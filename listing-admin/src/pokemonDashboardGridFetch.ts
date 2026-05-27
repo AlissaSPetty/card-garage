@@ -2,11 +2,14 @@ import { supabase } from "./supabaseClient";
 
 export const POKEMON_CARDS_PAGE_SIZE = 30;
 
+export type CardSortOption = "card_number" | "price_high" | "price_low";
+
 export type PokemonCardFilters = {
   name: string;
   series: string;
   card_set: string;
   card_number: string;
+  sort: CardSortOption;
 };
 
 export const EMPTY_POKEMON_CARD_FILTERS: PokemonCardFilters = {
@@ -14,6 +17,7 @@ export const EMPTY_POKEMON_CARD_FILTERS: PokemonCardFilters = {
   series: "",
   card_set: "",
   card_number: "",
+  sort: "card_number",
 };
 
 export type PokemonCardImageRow = {
@@ -98,9 +102,29 @@ export function fetchPokemonDashboardGrid(args: {
     q = q.not("id", "in", `(${list})`);
   }
   const seriesAndSet = Boolean(effectiveSeries && effectiveSet);
+  const seriesOnly = Boolean(effectiveSeries && !effectiveSet);
+  const sort = filters.sort ?? "card_number";
   let ordered = q;
   if (seriesAndSet) {
+    if (sort === "price_high") {
+      ordered = q
+        .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
+        .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
+        .order("card_number_sort_secondary", { ascending: true, nullsFirst: false });
+    } else if (sort === "price_low") {
+      ordered = q
+        .order("tcgplayer_price_cents", { ascending: true, nullsFirst: false })
+        .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
+        .order("card_number_sort_secondary", { ascending: true, nullsFirst: false });
+    } else {
+      ordered = q
+        .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
+        .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
+        .order("name", { ascending: true });
+    }
+  } else if (seriesOnly && (sort === "price_high" || sort === "price_low")) {
     ordered = q
+      .order("tcgplayer_price_cents", { ascending: sort === "price_low", nullsFirst: false })
       .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
       .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
       .order("name", { ascending: true });
@@ -120,5 +144,5 @@ export function fetchPokemonDashboardGrid(args: {
   return ordered.range(from, to).then(({ data, error: e, count }) => {
     if (e) throw e;
     return { rows: (data ?? []) as PokemonCardImageRow[], total: count ?? 0 };
-  });
+  }) as Promise<DashboardGridQueryResult>;
 }

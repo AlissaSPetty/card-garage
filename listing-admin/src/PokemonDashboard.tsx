@@ -16,6 +16,7 @@ import {
   type PokemonCardImageRow,
   type PokemonCardFilters,
   type DashboardGridQueryResult,
+  type CardSortOption,
 } from "./pokemonDashboardGridFetch";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
 
@@ -294,7 +295,6 @@ export default function PokemonDashboard({
   const [frozenGridSnapshot, setFrozenGridSnapshot] = useState<DashboardGridQueryResult | null>(
     null,
   );
-  const hotSoldRefreshSentRef = useRef(false);
   const [pokemonIngestBusy, setPokemonIngestBusy] = useState(false);
   const [pokemonIngestStatus, setPokemonIngestStatus] = useState("");
   const [soldCompsByKey, setSoldCompsByKey] = useState<
@@ -337,15 +337,24 @@ export default function PokemonDashboard({
 
   const updatePokemonCardFilter = useCallback(
     <K extends keyof PokemonCardFilters>(key: K, value: string) => {
-      setPokemonCardFilters((prev) => ({ ...prev, [key]: value }));
+      if (key === "card_set") {
+        setPokemonCardFilters((prev) => ({ ...prev, [key]: value, sort: "card_number" }));
+      } else {
+        setPokemonCardFilters((prev) => ({ ...prev, [key]: value }));
+      }
       setPokemonCardsPage(1);
     },
     [],
   );
 
+  const updatePokemonSortFilter = useCallback((value: CardSortOption) => {
+    setPokemonCardFilters((prev) => ({ ...prev, sort: value }));
+    setPokemonCardsPage(1);
+  }, []);
+
   const updatePokemonSeriesFilter = useCallback(
     (value: string) => {
-      setPokemonCardFilters((prev) => ({ ...prev, series: value, card_set: "" }));
+      setPokemonCardFilters((prev) => ({ ...prev, series: value, card_set: "", sort: "card_number" }));
       setPokemonCardsPage(1);
       void loadCardSetsForSeries(value);
     },
@@ -475,6 +484,66 @@ export default function PokemonDashboard({
   loadPokemonCardsRef.current = loadPokemonCards;
   const ingestRunningRef = useRef(false);
 
+  // D6: hover/focus prefetch — pure DB read, no Edge calls.
+  const prefetchTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const prefetchInFlightRef = useRef(0);
+  const MAX_PREFETCH_CONCURRENT = 3;
+  const PREFETCH_DEBOUNCE_MS = 200;
+
+  const prefetchCardDetail = useCallback(
+    (cardId: string) => {
+      // Clear any existing timer for this card.
+      const existing = prefetchTimersRef.current.get(cardId);
+      if (existing != null) clearTimeout(existing);
+
+      const timer = setTimeout(() => {
+        prefetchTimersRef.current.delete(cardId);
+        if (prefetchInFlightRef.current >= MAX_PREFETCH_CONCURRENT) return;
+        prefetchInFlightRef.current++;
+        void Promise.all([
+          queryClient.prefetchQuery({
+            queryKey: ["card-detail-identity", cardId],
+            staleTime: 60_000,
+            queryFn: async () => {
+              const { data } = await supabase
+                .from("pokemon_card_images_with_market_activity")
+                .select(
+                  "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, created_at, updated_at",
+                )
+                .eq("id", cardId)
+                .maybeSingle();
+              return data ?? null;
+            },
+          }),
+          queryClient.prefetchQuery({
+            queryKey: ["card-detail-sold-comps", cardId],
+            staleTime: 60_000,
+            queryFn: async () => {
+              const { data } = await supabase
+                .from("market_sold_comps")
+                .select("id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at")
+                .eq("pokemon_card_image_id", cardId);
+              return data ?? [];
+            },
+          }),
+        ]).finally(() => {
+          prefetchInFlightRef.current = Math.max(0, prefetchInFlightRef.current - 1);
+        });
+      }, PREFETCH_DEBOUNCE_MS);
+
+      prefetchTimersRef.current.set(cardId, timer);
+    },
+    [queryClient],
+  );
+
+  const cancelPrefetchCardDetail = useCallback((cardId: string) => {
+    const existing = prefetchTimersRef.current.get(cardId);
+    if (existing != null) {
+      clearTimeout(existing);
+      prefetchTimersRef.current.delete(cardId);
+    }
+  }, []);
+
   const prefetchDashboardQueries = useCallback(async () => {
     const status = queryClient.getQueryData<CatalogStatusRow | null>(
       LISTING_CATALOG_STATUS_QUERY_KEY,
@@ -533,35 +602,6 @@ export default function PokemonDashboard({
     if (seriesQuery.error) setError((seriesQuery.error as Error).message);
   }, [seriesQuery.error]);
 
-  useEffect(() => {
-    if (!sessionUserId) return;
-    const ids = hotIdsQuery.data ?? [];
-    if (ids.length === 0) return;
-    if (hotSoldRefreshSentRef.current) return;
-    hotSoldRefreshSentRef.current = true;
-    void (async () => {
-      const {
-        data: { session: s },
-      } = await supabase.auth.getSession();
-      if (!s) return;
-      try {
-        await fetch(
-          `${supabaseUrl.replace(/\/$/, "")}/functions/v1/market-sold-comps-hot-refresh`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${s.access_token}`,
-              apikey: supabaseAnonKey,
-            },
-            body: JSON.stringify({ pokemon_card_image_ids: ids }),
-          },
-        );
-      } catch {
-        /* ignore */
-      }
-    })();
-  }, [sessionUserId, hotIdsQuery.data]);
 
   const loadSafeAccount = useCallback(async () => {
     const { data } = await supabase.from("lp_ebay_accounts_safe").select("*").maybeSingle();
@@ -634,21 +674,54 @@ export default function PokemonDashboard({
     };
   }, [queryClient, prefetchDashboardQueries]);
 
-  /** Sold comps are cell-only updates; keep card ordering + filters unchanged. */
+  /**
+   * Sold comps: cell-only updates — keep card ordering and filters unchanged.
+   * B5: merge incoming realtime payloads with rAF debounce so a cron burst
+   * (up to 72 upserts) coalesces into a single React state update.
+   * Falls back to a single-id re-select when payload.new is missing required
+   * fields (RLS edge case or DELETE events).
+   */
   useEffect(() => {
+    let rafId: number | undefined;
+    const pending = new Map<string, MarketSoldCompRow>();
+
+    const flush = () => {
+      rafId = undefined;
+      if (pending.size === 0) return;
+      const updates = Object.fromEntries(pending);
+      pending.clear();
+      setSoldCompsByKey((prev) => ({ ...prev, ...updates }));
+    };
+
     const ch = supabase
       .channel("market_sold_comps_changes")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "market_sold_comps" },
-        async () => {
-          const ids = pokemonCards.map((r) => r.id);
-          const soldMap = await fetchSoldMarketCompsForIds(ids);
-          if (soldMap != null) setSoldCompsByKey(soldMap);
+        (payload) => {
+          const row = payload.new as MarketSoldCompRow | null | undefined;
+          const pid = row?.pokemon_card_image_id;
+          if (!pid || !row?.card_type) {
+            // DELETE or missing columns — fall back to a targeted re-select for
+            // the affected card if we can identify it, otherwise full page reload.
+            const oldId = (payload.old as { pokemon_card_image_id?: string } | undefined)
+              ?.pokemon_card_image_id;
+            const fallbackIds = oldId ? [oldId] : pokemonCards.map((r) => r.id);
+            void fetchSoldMarketCompsForIds(fallbackIds).then((soldMap) => {
+              if (soldMap != null) setSoldCompsByKey((prev) => ({ ...prev, ...soldMap }));
+            });
+            return;
+          }
+          pending.set(compKey(pid, row.card_type), row);
+          if (rafId == null) {
+            rafId = requestAnimationFrame(flush);
+          }
         },
       )
       .subscribe();
+
     return () => {
+      if (rafId != null) cancelAnimationFrame(rafId);
       void supabase.removeChannel(ch);
     };
   }, [pokemonCards, fetchSoldMarketCompsForIds]);
@@ -698,7 +771,11 @@ export default function PokemonDashboard({
   }, [queryClient, prefetchDashboardQueries]);
 
   const pokemonFiltersActive = useMemo(
-    () => Object.values(pokemonCardFilters).some((v) => v.trim() !== ""),
+    () =>
+      pokemonCardFilters.name.trim() !== "" ||
+      pokemonCardFilters.series.trim() !== "" ||
+      pokemonCardFilters.card_set.trim() !== "" ||
+      pokemonCardFilters.card_number.trim() !== "",
     [pokemonCardFilters],
   );
 
@@ -920,8 +997,7 @@ export default function PokemonDashboard({
           )}
           <p className="text-muted text-sm" style={{ marginTop: "0.5rem" }}>
             Active listing comps use the Browse API (<code>EBAY_APP_ID</code> +{" "}
-            <code>EBAY_CERT_ID</code>). Sold comps use the Finding API with App ID only (see{" "}
-            <code>market-sold-comps-ingest</code>).
+            <code>EBAY_CERT_ID</code>). Sold comps use the Finding API with App ID only, driven by the queue worker (<code>market-sold-comps-queue-worker</code>).
           </p>
         </section>
       )}
@@ -1048,6 +1124,24 @@ export default function PokemonDashboard({
               autoComplete="off"
             />
           </div>
+          {pokemonCardFilters.series.trim() && (
+            <div>
+              <label>Sort</label>
+              <select
+                value={pokemonCardFilters.sort}
+                onChange={(e) => updatePokemonSortFilter(e.target.value as CardSortOption)}
+                aria-label="Sort cards"
+              >
+                {pokemonCardFilters.card_set.trim() ? (
+                  <option value="card_number">Set number</option>
+                ) : (
+                  <option value="card_number">Default</option>
+                )}
+                <option value="price_high">Price: high to low</option>
+                <option value="price_low">Price: low to high</option>
+              </select>
+            </div>
+          )}
           <div className="filter-actions">
             <button
               type="button"
@@ -1079,7 +1173,13 @@ export default function PokemonDashboard({
               tcgplayer_price_cents: c.tcgplayer_price_cents,
             });
             return (
-            <article key={c.id} className="pokemon-card">
+            <article
+              key={c.id}
+              className="pokemon-card"
+              onMouseEnter={() => prefetchCardDetail(c.id)}
+              onMouseLeave={() => cancelPrefetchCardDetail(c.id)}
+              onFocus={() => prefetchCardDetail(c.id)}
+            >
               <Link
                 to={`/card/${c.id}`}
                 className="pokemon-card-detail-link"
