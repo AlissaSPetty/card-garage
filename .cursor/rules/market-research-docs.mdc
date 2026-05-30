@@ -1,0 +1,47 @@
+---
+description: Conventions for Market Research docs, user stories, and competitor analyses
+globs: Market Research/**
+alwaysApply: false
+---
+
+# Market Research documentation
+
+Applies when editing files under `Market Research/`.
+
+## Document roles
+
+| Path | Role | Audience |
+|------|------|----------|
+| `PLATFORM_OVERVIEW.md` | **Entry point** — product, tech, market, agent checklist | All new agents |
+| `BUSINESS_PLAN.md` | Business model, §14 portfolio, §15 scanner | Product + agents |
+| `competitors/COMPETITIVE_MARKET_SYNTHESIS.md` | Consolidated strategy; gap heatmap; build priority P0–P6 | Architecture + GTM |
+| `competitors/*.md` | Per-competitor analysis | Reference; cite in synthesis |
+| `user-stories/**/*.md` | Implementation briefs with AC, estimates, business rules | Delivering agents |
+
+**Hierarchy:** Code + `.cursor/rules/*.mdc` = runtime truth. `PLATFORM_OVERVIEW.md` = onboarding summary. User stories = task specs. Synthesis = strategy. If code and docs conflict, **fix docs or code in the same change** — do not leave drift.
+
+## User story conventions
+
+Each deliverable story must keep: Story ID, estimate, dependencies, existing repo assets, acceptance criteria, business rules, questions/follow-ups.
+
+- **Do not** mark capabilities ✅ in `00-FOUNDATION-ALREADY-BUILT.md` until shipped in code
+- **Do not** add user stories that violate platform invariants (e.g. user-triggered sold refresh, GitHub cron ingest)
+- Order: MVP (Seller Pro) → post-MVP easiest→hardest → `deferred/`
+- Time estimates assume one senior full-stack engineer familiar with this repo
+
+## Competitive claims
+
+- Gap counts (e.g. "18/18 lack per-finish sold") come from competitor files — update synthesis when adding competitors or changing our status
+- Positioning: displace **130point/Terapeak** (research), **PriceCharting** (SEO/history), **Collectr/Dex** (portfolio truth), **DittoDex** (sold at scan)
+- Explicit **non-goals v1:** marketplace checkout, Whatnot live, multi-TCG, EU Cardmarket, auction-house sold
+
+## When to update PLATFORM_OVERVIEW.md
+
+Same change as code when: new edge function writes sold/BIN data; new subscription tier ships; collection/alerts/scanner tables added; pg_cron schedule changes; major competitor capability we now match or exceed.
+
+## Agent workflow
+
+1. Read `PLATFORM_OVERVIEW.md` → open assigned `user-stories/{id}.md`
+2. Cross-check `00-FOUNDATION-ALREADY-BUILT.md` — reuse, don't rebuild
+3. Touch subsystem rule (e.g. `ebay-sold-comps.mdc`) if behavior changes
+4. Update story status / overview build table when done
