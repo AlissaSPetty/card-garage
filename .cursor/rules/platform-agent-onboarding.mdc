@@ -1,0 +1,58 @@
+---
+description: New-agent onboarding — product context, doc read order, and platform invariants (see Market Research/PLATFORM_OVERVIEW.md)
+alwaysApply: true
+---
+
+# Platform agent onboarding
+
+**Primary handoff:** [`Market Research/PLATFORM_OVERVIEW.md`](../../Market Research/PLATFORM_OVERVIEW.md) — product, market position, tech brief, build status.
+
+## Read before coding (in order)
+
+1. [`AGENTS.md`](../../AGENTS.md) — repo map; pg_cron scheduling policy
+2. [`Market Research/PLATFORM_OVERVIEW.md`](../../Market Research/PLATFORM_OVERVIEW.md) — what exists vs roadmap
+3. [`.cursor/rules/ebay-sold-comps.mdc`](./ebay-sold-comps.mdc) — if touching sold comps, queue, or dashboard sold UI
+4. [`Market Research/user-stories/00-FOUNDATION-ALREADY-BUILT.md`](../../Market Research/user-stories/00-FOUNDATION-ALREADY-BUILT.md) — do not rebuild shipped pipeline
+5. Assigned story in [`Market Research/user-stories/`](../../Market Research/user-stories/README.md) — acceptance criteria + estimates
+
+Competitive/strategy depth: [`Market Research/competitors/COMPETITIVE_MARKET_SYNTHESIS.md`](../../Market Research/competitors/COMPETITIVE_MARKET_SYNTHESIS.md). Business model §14–15: [`Market Research/BUSINESS_PLAN.md`](../../Market Research/BUSINESS_PLAN.md).
+
+## Product (one paragraph)
+
+Pokémon TCG **market-intelligence SaaS**: unify **TCGplayer** (nightly tcgcsv), **eBay sold** (Finding API, per finish), **eBay BIN** (Browse, partial) on catalog-linked card pages, plus **Hot 24** velocity. **Moat = pipeline** (finish scope, queue worker, snapshots), not React UI. Private MVP today; shipping **Seller Pro** ($12/mo) wraps auth + Stripe on existing research engine.
+
+**White space:** finish-aware eBay sold + multi-source research + (roadmap) collection/scanner — no incumbent owns all three.
+
+## Built vs not built
+
+| ✅ Shipped | ❌ Not yet |
+|-----------|-----------|
+| Per-finish sold comps, Hot 24, Realtime sold, catalog 250k+, card detail | Public sign-up, Stripe, tier gates |
+| Queue worker + pg_cron sold refresh | Collection, alerts, charts UI, scanner |
+| TCGplayer nightly sync | BIN queue parity (POST-06) |
+
+Do **not** recreate deleted sold paths: `market-sold-comps-ingest`, `market-sold-comps-card-fetch`, `market-sold-comps-hot-refresh`.
+
+## Non-negotiable invariants
+
+1. **`market-sold-comps-queue-worker`** only writer to `market_sold_comps` / sold snapshots / sold refresh rows
+2. **No user-triggered sold refresh** from React — read-only + Realtime
+3. **pg_cron only** — never add `.github/workflows/*.yml` cron for ingest/scheduling
+4. **Finish tri-sync:** SQL `tcgplayer_active_finishes()` ↔ `_shared/listing/tcg_finish_scope.ts` ↔ `listing-admin/src/tcgFinishScope.ts`
+5. **Hot 24 gates** auto sold enqueue; any collection boost must respect `ebay_finding_budget`
+6. **Scanner (future):** confirm screen reads sold from DB — no per-scan Finding API
+7. **New/changed subsystem behavior** → update matching `.cursor/rules/*.mdc` in same change
+
+## Where to implement
+
+| Work | Start |
+|------|-------|
+| MVP auth/billing/UI | `listing-admin/src/`, migrations |
+| Sold / queue | `supabase/functions/market-sold-comps-queue-worker/`, `ebay-sold-comps.mdc` |
+| Catalog | `supabase/functions/pokemon-card-images-ingest/` |
+| BIN parity | `.cursor/plans/bin-comps-streamlining.plan.md` |
+| Collection / alerts | user story + migrations + RLS on `auth.uid()` |
+
+## Maintenance
+
+When shipping a roadmap phase or changing gap status vs competitors, update **`Market Research/PLATFORM_OVERVIEW.md`**, the relevant **user story**, and **`COMPETITIVE_MARKET_SYNTHESIS.md`** if capability rows change.

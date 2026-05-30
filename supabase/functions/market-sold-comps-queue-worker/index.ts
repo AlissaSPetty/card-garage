@@ -1,0 +1,308 @@
+/**
+ * market-sold-comps-queue-worker — THE SINGLE WRITER for market_sold_comps.
+ *
+ * Invoked every minute by the sold-comps-queue-worker pg_cron schedule.
+ * Auth: x-cron-secret only. No user JWT path.
+ *
+ * Guarantees:
+ *   - Postgres advisory lock prevents concurrent invocations from racing.
+ *   - consume_finding_call() enforces the daily eBay Finding budget.
+ *   - Dead-letter after MARKET_SOLD_COMPS_MAX_ATTEMPTS failures per item.
+ */
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { ebayCompSearchQuery } from "../_shared/listing/market_comps.ts";
+import { prepareCardSoldFinishes, processSoldFinish } from "../_shared/listing/market_sold_comps_ingest_card.ts";
+import { serviceClient } from "../_shared/listing/supabase_admin.ts";
+import { maintenanceGate } from "../_shared/maintenance.ts";
+import type { MarketCardType } from "../_shared/listing/rss_market.ts";
+
+/** Max attempts before a queue item is moved to dead letter. */
+function maxAttempts(): number {
+  const raw = Deno.env.get("MARKET_SOLD_COMPS_MAX_ATTEMPTS")?.trim();
+  if (!raw) return 5;
+  const n = Number(raw);
+  return Math.min(20, Math.max(1, Number.isFinite(n) ? n : 5));
+}
+
+/** Exponential backoff for failed items: base 2 min, cap 24 h. */
+function failureLeaseSeconds(attempt: number): number {
+  const baseSeconds = 2 * 60;
+  const capSeconds = 24 * 60 * 60;
+  return Math.min(capSeconds, baseSeconds * 2 ** (attempt - 1));
+}
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, x-cron-secret",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, "Content-Type": "application/json" },
+  });
+}
+
+function authOk(req: Request): boolean {
+  const cron =
+    Deno.env.get("LISTING_CRON_SECRET") ??
+    Deno.env.get("MARKET_SOLD_COMPS_CRON_SECRET");
+  if (!cron) return false;
+  const secretHeader = req.headers.get("x-cron-secret");
+  if (secretHeader === cron) return true;
+  const auth = req.headers.get("Authorization");
+  if (auth?.startsWith("Bearer ") && auth.slice(7) === cron) return true;
+  return false;
+}
+
+function ebayAppIdOnly(): string | null {
+  const appId = Deno.env.get("EBAY_APP_ID") ?? Deno.env.get("EBAY_CLIENT_ID");
+  if (!appId?.trim()) return null;
+  return appId.trim();
+}
+
+function batchSize(): number {
+  const raw = Number(Deno.env.get("MARKET_SOLD_COMPS_BATCH_SIZE") ?? "6");
+  return Math.min(20, Math.max(1, Number.isFinite(raw) ? raw : 6));
+}
+
+function findingLimit(): number {
+  const raw = Number(Deno.env.get("MARKET_SOLD_COMPS_FINDING_LIMIT") ?? "100");
+  return Math.min(100, Math.max(1, Number.isFinite(raw) ? raw : 100));
+}
+
+function delayMs(): number {
+  return Math.max(0, Number(Deno.env.get("MARKET_SOLD_COMPS_SEARCH_DELAY_MS") ?? "0"));
+}
+
+Deno.serve(async (req) => {
+  const maintenance = maintenanceGate(req, cors);
+  if (maintenance) return maintenance;
+
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: cors });
+  }
+  if (req.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405);
+  }
+  if (!authOk(req)) {
+    return json({ error: "Unauthorized" }, 401);
+  }
+
+  const appId = ebayAppIdOnly();
+  if (!appId) {
+    return json({ error: "Missing EBAY_APP_ID (or EBAY_CLIENT_ID)" }, 500);
+  }
+
+  const admin = serviceClient();
+
+  // --- Advisory lock: skip if another invocation is already running. ---
+  // Uses public.try_sold_comps_advisory_lock() — a wrapper around
+  // pg_try_advisory_xact_lock(8675309) that is exposed via PostgREST.
+  const { data: lockData, error: lockError } = await admin
+    .rpc("try_sold_comps_advisory_lock");
+  if (lockError) {
+    console.error("advisory lock rpc error:", lockError.message);
+    // Proceed without lock on RPC error to avoid silently stalling the queue.
+  } else if (lockData === false) {
+    return json({ ok: true, skipped: true, reason: "lock_held" });
+  }
+
+  // --- Budget check (peek: p_n=0). ---
+  const { data: hasBudget, error: budgetPeekError } = await admin
+    .rpc("consume_finding_call", { p_n: 0 });
+  if (budgetPeekError) {
+    console.error("consume_finding_call peek error:", budgetPeekError.message);
+  }
+  if (hasBudget === false) {
+    return json({ ok: true, processed: 0, reason: "budget_exhausted" });
+  }
+
+  // --- Dequeue work items. ---
+  const { data: queueItems, error: dequeueError } = await admin
+    .rpc("market_sold_dequeue", {
+      p_n: batchSize(),
+      p_max_per_card: 2,
+    });
+  if (dequeueError) {
+    return json({ ok: false, error: dequeueError.message }, 500);
+  }
+  const items = (queueItems ?? []) as Array<{
+    pokemon_card_image_id: string;
+    card_type: string;
+    priority: number;
+    enqueued_at: string;
+    lease_until: string | null;
+    attempts: number;
+    last_error: string | null;
+  }>;
+
+  if (items.length === 0) {
+    return json({ ok: true, processed: 0, reason: "queue_empty" });
+  }
+
+  // --- Load card data for all items in one DB round-trip. ---
+  const uniqueCardIds = [...new Set(items.map((i) => i.pokemon_card_image_id))];
+  const { data: cardRows, error: cardError } = await admin
+    .from("pokemon_card_images")
+    .select(
+      "id, name, card_set, card_number, tcgplayer_prices_by_finish, tcgplayer_price_cents",
+    )
+    .in("id", uniqueCardIds);
+  if (cardError) {
+    return json({ ok: false, error: cardError.message }, 500);
+  }
+  const cardMap = new Map(
+    ((cardRows ?? []) as Array<{
+      id: string;
+      name: string | null;
+      card_set: string | null;
+      card_number: string | null;
+      tcgplayer_prices_by_finish: unknown;
+      tcgplayer_price_cents: number | null;
+    }>).map((c) => [c.id, c]),
+  );
+
+  // --- Per-item processing loop. ---
+  let processed = 0;
+  let tokenBudgetExhausted = false;
+  const errors: string[] = [];
+
+  for (const item of items) {
+    if (tokenBudgetExhausted) {
+      // Release remaining leases so items can be picked up on the next tick.
+      await admin
+        .from("market_sold_finish_queue")
+        .update({ lease_until: null })
+        .eq("pokemon_card_image_id", item.pokemon_card_image_id)
+        .eq("card_type", item.card_type);
+      continue;
+    }
+
+    const card = cardMap.get(item.pokemon_card_image_id);
+    if (!card) {
+      // Card deleted from catalog — remove from queue without dead-lettering.
+      await admin
+        .from("market_sold_finish_queue")
+        .delete()
+        .eq("pokemon_card_image_id", item.pokemon_card_image_id)
+        .eq("card_type", item.card_type);
+      continue;
+    }
+
+    // Consume a Finding token before each API call.
+    const { data: tokenOk, error: tokenError } = await admin
+      .rpc("consume_finding_call", { p_n: 1 });
+    if (tokenError) {
+      console.error("consume_finding_call error:", tokenError.message);
+    }
+    if (tokenOk === false) {
+      tokenBudgetExhausted = true;
+      // Release this item's lease so it isn't stuck until the 5-min expiry.
+      await admin
+        .from("market_sold_finish_queue")
+        .update({ lease_until: null })
+        .eq("pokemon_card_image_id", item.pokemon_card_image_id)
+        .eq("card_type", item.card_type);
+      continue;
+    }
+
+    // Optional inter-call delay.
+    const delay = delayMs();
+    if (delay > 0 && processed > 0) {
+      await new Promise((r) => setTimeout(r, delay));
+    }
+
+    // Derive the search query for dead-letter recording.
+    const searchQuery =
+      ebayCompSearchQuery(card, item.card_type as MarketCardType) ?? null;
+
+    try {
+      const result = await processSoldFinish(
+        admin,
+        appId,
+        card,
+        item.card_type as MarketCardType,
+        {
+          findingLimit: findingLimit(),
+          recordSnapshots: true,
+          refreshTier: "hot", // hot-mover cadence: 1 day
+        },
+      );
+
+      if (result.errors.length > 0) {
+        errors.push(...result.errors);
+        // Treat processing errors as retryable.
+        await handleItemFailure(admin, item, result.errors.join("; "), searchQuery, maxAttempts());
+      } else {
+        // Success: remove from queue.
+        await admin
+          .from("market_sold_finish_queue")
+          .delete()
+          .eq("pokemon_card_image_id", item.pokemon_card_image_id)
+          .eq("card_type", item.card_type);
+        processed++;
+      }
+    } catch (e) {
+      const msg = (e as Error).message;
+      errors.push(msg);
+      await handleItemFailure(admin, item, msg, searchQuery, maxAttempts());
+    }
+  }
+
+  return json({
+    ok: true,
+    processed,
+    budgetExhausted: tokenBudgetExhausted,
+    itemsDequeued: items.length,
+    errors,
+  });
+});
+
+async function handleItemFailure(
+  admin: ReturnType<typeof serviceClient>,
+  item: {
+    pokemon_card_image_id: string;
+    card_type: string;
+    attempts: number;
+    enqueued_at: string;
+  },
+  errorMsg: string,
+  searchQuery: string | null,
+  maxAttemptsCap: number,
+): Promise<void> {
+  const newAttempts = item.attempts + 1;
+
+  if (newAttempts >= maxAttemptsCap) {
+    // Move to dead letter.
+    await admin.from("market_sold_finish_dead_letter").insert({
+      pokemon_card_image_id: item.pokemon_card_image_id,
+      card_type: item.card_type,
+      attempts: newAttempts,
+      last_error: errorMsg,
+      search_query: searchQuery,
+      retry_after: null,
+      original_enqueued_at: item.enqueued_at,
+    });
+    await admin
+      .from("market_sold_finish_queue")
+      .delete()
+      .eq("pokemon_card_image_id", item.pokemon_card_image_id)
+      .eq("card_type", item.card_type);
+    return;
+  }
+
+  // Retry with exponential backoff lease.
+  const leaseSeconds = failureLeaseSeconds(newAttempts);
+  const leaseUntil = new Date(Date.now() + leaseSeconds * 1000).toISOString();
+  await admin
+    .from("market_sold_finish_queue")
+    .update({
+      attempts: newAttempts,
+      last_error: errorMsg,
+      lease_until: leaseUntil,
+    })
+    .eq("pokemon_card_image_id", item.pokemon_card_image_id)
+    .eq("card_type", item.card_type);
+}

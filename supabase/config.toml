@@ -372,19 +372,19 @@ verify_jwt = false
 [functions.market-comps-card-fetch]
 verify_jwt = false
 
-[functions.market-sold-comps-ingest]
-verify_jwt = false
-
-[functions.market-sold-comps-card-fetch]
-verify_jwt = false
-
-[functions.market-sold-comps-hot-refresh]
+[functions.market-sold-comps-queue-worker]
 verify_jwt = false
 
 [functions.pokemon-card-images-ingest]
 verify_jwt = false
 
 [functions.tcgcsv-catalog-scheduled-ingest]
+verify_jwt = false
+
+[functions.tcgcsv-catalog-retry-failed]
+verify_jwt = false
+
+[functions.market-comps-scheduled-ingest]
 verify_jwt = false
 
 [edge_runtime]

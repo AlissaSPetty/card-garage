@@ -236,25 +236,6 @@ type CardFetchResponse = {
   error?: string;
 };
 
-type SoldFetchResponse = {
-  ok?: boolean;
-  cached?: boolean;
-  cooldownMinutes?: number;
-  fetchedAt?: string | null;
-  rows?: MarketSoldCompRow[];
-  errors?: string[];
-  error?: string;
-  searches?: number;
-  findingDiagnostics?: Array<{
-    card_type: string;
-    query_preview: string;
-    sample_size: number;
-    raw?: Record<string, unknown>;
-  }>;
-  /** True when amounts came from Browse BIN because Finding was unavailable / rate-limited. */
-  soldBrowseFallbackUsed?: boolean;
-};
-
 export type CardDetailPageProps = {
   session: Session;
   theme: Theme;
@@ -288,21 +269,9 @@ export default function CardDetailPage({
     fetchedAt: string | null;
     cached: boolean;
   } | null>(null);
-  const [soldBusy, setSoldBusy] = useState(false);
-  const [soldManualBusy, setSoldManualBusy] = useState(false);
-  const [soldError, setSoldError] = useState<string | null>(null);
-  const [soldCachedNotice, setSoldCachedNotice] = useState<string | null>(null);
-  const [soldFetchedMeta, setSoldFetchedMeta] = useState<{
-    fetchedAt: string | null;
-    cached: boolean;
-  } | null>(null);
-  const [soldBrowseFallbackNotice, setSoldBrowseFallbackNotice] =
-    useState(false);
+  /** card_types that just received a realtime update (cleared after 3 s for highlight fade). */
+  const [soldJustUpdated, setSoldJustUpdated] = useState<Set<string>>(new Set());
   const [enlargedImageUrl, setEnlargedImageUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    setSoldBrowseFallbackNotice(false);
-  }, [cardId]);
 
   useEffect(() => {
     if (!enlargedImageUrl) return;
@@ -371,7 +340,7 @@ export default function CardDetailPage({
       observed_at: string;
       market_rss_cards: { rss_title: string | null } | null;
     };
-    const rows = ((data ?? []) as RawObs[]).map((r) => ({
+    const rows = ((data ?? []) as unknown as RawObs[]).map((r) => ({
       card_type: r.card_type,
       price_cents: r.price_cents,
       listing_url: r.listing_url,
@@ -429,64 +398,6 @@ export default function CardDetailPage({
     [cardId, fetchBinObservations],
   );
 
-  const fetchSoldComps = useCallback(
-    async (force: boolean) => {
-      if (!cardId) return;
-      setSoldManualBusy(force);
-      setSoldBusy(true);
-      setSoldError(null);
-      setSoldCachedNotice(null);
-      setSoldBrowseFallbackNotice(false);
-      try {
-        const { data, error } = await supabase.functions.invoke<SoldFetchResponse>(
-          "market-sold-comps-card-fetch",
-          {
-            body: { pokemon_card_image_id: cardId, force },
-          },
-        );
-        if (error) {
-          setSoldError(error.message);
-          return;
-        }
-        const payload = data as SoldFetchResponse | null;
-        if (payload?.error) {
-          setSoldError(payload.error);
-          return;
-        }
-        if (!payload?.ok) {
-          setSoldError("Unexpected response from server");
-          return;
-        }
-        const sm: Record<string, MarketSoldCompRow> = {};
-        for (const r of (payload.rows ?? []) as MarketSoldCompRow[]) {
-          sm[r.card_type] = r;
-        }
-        setSoldByFinish(sm);
-        setSoldFetchedMeta({
-          fetchedAt: payload.fetchedAt ?? null,
-          cached: Boolean(payload.cached),
-        });
-        if (!payload.cached && payload.soldBrowseFallbackUsed != null) {
-          setSoldBrowseFallbackNotice(Boolean(payload.soldBrowseFallbackUsed));
-        }
-        if (payload.cached) {
-          const m = payload.cooldownMinutes ?? 60;
-          setSoldCachedNotice(
-            `Using cached sold comps (refresh allowed every ${m} minutes unless you choose Refresh).`,
-          );
-        }
-        const errs = payload.errors?.filter(Boolean);
-        if (errs && errs.length > 0) {
-          setSoldError(errs.join("; "));
-        }
-      } finally {
-        setSoldBusy(false);
-        setSoldManualBusy(false);
-      }
-    },
-    [cardId],
-  );
-
   useEffect(() => {
     void loadCardAndSold();
   }, [loadCardAndSold]);
@@ -498,10 +409,55 @@ export default function CardDetailPage({
     void fetchBinComps();
   }, [cardId, sessionUserId, fetchBinComps]);
 
+  // Per-card realtime subscription: merges incoming sold comp updates directly
+  // into state without any Edge calls. This is the only way fresh values arrive
+  // after the initial DB read in loadCardAndSold.
   useEffect(() => {
-    if (!cardId || !sessionUserId) return;
-    void fetchSoldComps(false);
-  }, [cardId, sessionUserId, fetchSoldComps]);
+    if (!cardId) return;
+    const ch = supabase
+      .channel(`market_sold_comps:${cardId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "market_sold_comps",
+          filter: `pokemon_card_image_id=eq.${cardId}`,
+        },
+        (payload) => {
+          if (payload.eventType === "DELETE") {
+            const old = payload.old as { card_type?: string } | undefined;
+            if (old?.card_type) {
+              setSoldByFinish((prev) => {
+                const next = { ...prev };
+                delete next[old.card_type!];
+                return next;
+              });
+            }
+            return;
+          }
+          const row = payload.new as MarketSoldCompRow | undefined;
+          if (!row?.card_type) return;
+          setSoldByFinish((prev) => ({ ...prev, [row.card_type]: row }));
+          setSoldJustUpdated((prev) => {
+            const next = new Set(prev);
+            next.add(row.card_type);
+            return next;
+          });
+          setTimeout(() => {
+            setSoldJustUpdated((prev) => {
+              const next = new Set(prev);
+              next.delete(row.card_type);
+              return next;
+            });
+          }, 3_000);
+        },
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(ch);
+    };
+  }, [cardId]);
 
   const binByFinish = useMemo(() => {
     const m: Record<string, BinRow> = {};
@@ -605,129 +561,89 @@ export default function CardDetailPage({
             </div>
           </article>
 
-          <section
-            className="card-detail-section"
-            aria-busy={soldBusy || undefined}
-          >
+          <section className="card-detail-section">
             <div className="card-detail-bin-header">
               <h3>Market overview</h3>
-              <button
-                type="button"
-                className="secondary"
-                disabled={soldBusy}
-                onClick={() => void fetchSoldComps(true)}
-              >
-                {soldManualBusy
-                  ? "Refreshing…"
-                  : soldBusy
-                    ? "Updating…"
-                    : "Refresh sold comps"}
-              </button>
             </div>
             <p className="text-muted text-sm">
               Sold comps from eBay (Finding API) and TCGplayer subtype prices — same as the catalog grid.
             </p>
-            {soldBrowseFallbackNotice && (
-              <p className="text-muted text-sm" role="status">
-                eBay sold (Finding) was rate-limited or unavailable; the amounts below
-                are from <strong>active Buy It Now</strong> listings as an estimate, not
-                completed sales.
-              </p>
-            )}
-            {soldCachedNotice && (
-              <p className="text-muted text-sm" role="status">
-                {soldCachedNotice}
-              </p>
-            )}
-            {soldError && (
-              <p className="error">
-                {soldError}{" "}
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => void fetchSoldComps(false)}
-                >
-                  Retry
-                </button>
-              </p>
-            )}
-            <div className="card-detail-section-busy-wrap">
-              {soldBusy && (
-                <div
-                  className="card-detail-section-busy-overlay"
-                  aria-live="polite"
-                  role="status"
-                >
-                  <div className="card-detail-refresh-spinner" aria-hidden />
-                  <span className="card-detail-section-busy-label">
-                    {soldManualBusy ? "Refreshing sold comps…" : "Updating sold comps…"}
-                  </span>
-                </div>
-              )}
-              <table className="market-pricing-table card-detail-market-table">
-                <thead>
+            <table className="market-pricing-table card-detail-market-table">
+              <thead>
+                <tr>
+                  <th scope="col">Finish</th>
+                  <th scope="col">eBay sold</th>
+                  <th scope="col">TCGplayer</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activeFinishes.length === 0 ? (
                   <tr>
-                    <th scope="col">Finish</th>
-                    <th scope="col">eBay sold</th>
-                    <th scope="col">TCGplayer</th>
+                    <td colSpan={3} className="text-muted text-sm">
+                      No TCGplayer prices for any finish on this card — eBay sold comps and BIN pricing are not applicable.
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {activeFinishes.length === 0 ? (
-                    <tr>
-                      <td colSpan={3} className="text-muted text-sm">
-                        No TCGplayer prices for any finish on this card — eBay sold comps and BIN pricing are not applicable.
-                      </td>
-                    </tr>
-                  ) : (
-                    activeFinishes.map((finish) => {
-                      const soldRow = soldByFinish[finish];
-                      const tcgRaw = card.tcgplayer_prices_by_finish as
-                        | Record<string, unknown>
-                        | null
-                        | undefined;
-                      const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish);
-                      const tcgSummary =
-                        tcgPrimaryCents(tcgDetail) ??
-                        (finish === "Normal" ? card.tcgplayer_price_cents : null);
-                      return (
-                        <tr key={finish}>
-                          <td>{finish}</td>
-                          <td className="tabular-nums">
-                            {soldRow ? (
-                              <>
-                                {fmtCents(soldRow.average_price_cents)}
-                                <span className="text-muted text-sm">
-                                  {" "}
-                                  (n={soldRow.sample_size},{" "}
-                                  {formatRelativeAgo(soldRow.updated_at)})
-                                </span>
-                              </>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                          <td className="tabular-nums">{fmtCents(tcgSummary)}</td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-              {soldFetchedMeta?.fetchedAt && (
+                ) : (
+                  activeFinishes.map((finish) => {
+                    const soldRow = soldByFinish[finish];
+                    const tcgRaw = card.tcgplayer_prices_by_finish as
+                      | Record<string, unknown>
+                      | null
+                      | undefined;
+                    const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish);
+                    const tcgSummary =
+                      tcgPrimaryCents(tcgDetail) ??
+                      (finish === "Normal" ? card.tcgplayer_price_cents : null);
+                    return (
+                      <tr
+                        key={finish}
+                        className={soldJustUpdated.has(finish) ? "card-detail-row--just-updated" : undefined}
+                      >
+                        <td>{finish}</td>
+                        <td className="tabular-nums">
+                          {soldRow ? (
+                            <>
+                              {fmtCents(soldRow.average_price_cents)}
+                              <span className="text-muted text-sm">
+                                {" "}
+                                (n={soldRow.sample_size},{" "}
+                                {formatRelativeAgo(soldRow.updated_at)})
+                              </span>
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="tabular-nums">{fmtCents(tcgSummary)}</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+            {(() => {
+              const soldRows = Object.values(soldByFinish);
+              if (soldRows.length === 0) {
+                return (
+                  <p className="text-muted text-sm card-detail-asof">
+                    No sold comp data yet.
+                  </p>
+                );
+              }
+              const asOf = soldRows.reduce(
+                (max, r) => (r.updated_at > max ? r.updated_at : max),
+                soldRows[0].updated_at,
+              );
+              return (
                 <p className="text-muted text-sm card-detail-asof">
                   Sold as of{" "}
-                  <time
-                    dateTime={soldFetchedMeta.fetchedAt}
-                    title={soldFetchedMeta.fetchedAt}
-                  >
-                    {formatRelativeAgo(soldFetchedMeta.fetchedAt)} (
-                    {new Date(soldFetchedMeta.fetchedAt).toLocaleString()})
+                  <time dateTime={asOf} title={asOf}>
+                    {formatRelativeAgo(asOf)} ({new Date(asOf).toLocaleString()})
                   </time>
                   .
                 </p>
-              )}
-            </div>
+              );
+            })()}
           </section>
 
           <section

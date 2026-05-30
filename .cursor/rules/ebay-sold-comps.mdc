@@ -1,0 +1,197 @@
+---
+description: eBay sold comps subsystem reference (data model, edge functions, frontend, cron, invariants). Always loaded.
+alwaysApply: true
+---
+
+# eBay sold comps — agent reference
+
+## Overview
+
+eBay sold-price comps are aggregated by `(pokemon_card_image_id, card_type)` in `public.market_sold_comps` from the eBay Finding API (`findCompletedItems`, `SoldItemsOnly=true`).
+
+**Single-writer architecture (Phase 2+):** `market-sold-comps-queue-worker` is the ONLY edge function that writes `market_sold_comps`, `market_sold_comp_snapshots`, and `pokemon_card_market_refresh`. All former write paths (batch ingest, hot-refresh, card-fetch) are deleted. The card detail page and dashboard are read-only for sold comps.
+
+**`dashboard_hot_movers` is the sole refresh signal.** Cards in the top-24 hot movers are enqueued once per 24 h via `market_sold_enqueue_due()`. Cards not in the top-24 are never auto-refreshed. `refresh_tier` and `recompute_pokemon_market_tiers` are NOT consulted for sold comps.
+
+**Scheduling: pg_cron only.** There are no `.github/workflows/*.yml` files for sold-comps scheduling. All recurring work runs in pg_cron; secrets and edge URL are stored in Vault.
+
+## Data model
+
+Migrations of record:
+- `supabase/migrations/20260328120000_market_rss_cards.sql` — defines enum `public.market_rss_card_type = ('Normal','Holo','Reverse Holo','Full Art')`.
+- `supabase/migrations/20260330280000_market_sold_comps.sql` — `market_sold_comps` + view + initial `market_sold_comps_next_cards`.
+- `supabase/migrations/20260429120000_market_historical_and_refresh_tiers.sql` — `market_sold_comp_snapshots`, `pokemon_card_market_refresh`, `recompute_pokemon_market_tiers`.
+- `supabase/migrations/20260507120000_tcgplayer_snapshot_delta_in_view.sql` — adds delta columns to view.
+- `supabase/migrations/20260507234500_listing_catalog_meta_and_hot_movers.sql` — `listing_catalog_meta`, `dashboard_hot_movers`, RPCs, realtime.
+- `supabase/migrations/20260512000000_ebay_finding_budget.sql` — `ebay_finding_budget` table, `consume_finding_call` function.
+- `supabase/migrations/20260512010000_sold_comps_queue.sql` — `market_sold_finish_queue`, `market_sold_finish_dead_letter`, `tcgplayer_active_finishes()`, finish-sync trigger, `market_sold_enqueue()`, `market_sold_enqueue_due()`, `market_sold_dequeue()`, `market_sold_force_enqueue()`.
+- `supabase/migrations/20260512020000_pg_cron_setup.sql` — pg_cron + pg_net, `cron_http_errors`, `private.cron_post()`, all schedules.
+- `supabase/migrations/20260512030000_tcgcsv_failed_groups.sql` — `tcgcsv_ingest_failed_groups`, `tcgcsv_group_last_success_date`.
+
+### Core tables
+
+- `public.market_sold_comps` — PK `id uuid`; unique `(pokemon_card_image_id, card_type)`; cols `rss_title, card_name, card_set, card_number, average_price_cents, sample_size, created_at, updated_at`. RLS: authenticated select + all. Indexed `(pokemon_card_image_id, updated_at desc)`. In `supabase_realtime`.
+- `public.market_sold_comp_snapshots` — append-only history. Cols `pokemon_card_image_id, card_type, market_sold_comp_id (fk, on delete set null), search_query, average_price_cents, sample_size, ingested_at`. Snapshot is inserted **only when `(average_price_cents, sample_size)` changes** (Phase 5 B4). `updated_at` on `market_sold_comps` is always bumped regardless.
+- `public.pokemon_card_market_refresh` — PK `pokemon_card_image_id`. Cols `refresh_tier enum('hot','normal','cold') default 'normal'`, `next_active_refresh_at`, `next_sold_refresh_at`, `last_active_ingest_at`, `last_sold_ingest_at`. `refresh_tier` / `next_sold_refresh_at` are NOT used by the sold queue — only `last_sold_ingest_at` matters (24h window check in `market_sold_enqueue`).
+- `public.dashboard_hot_movers` — PK `pokemon_card_image_id`, unique `rank` (1..24). Cols `tcgplayer_card_max_abs_price_delta_cents`, `tcgplayer_card_price_delta_sign`. Populated by `finalize_listing_catalog_generation_bump()`. **Gating table for sold-comp enqueue.**
+- `public.listing_catalog_meta` — single-row table (PK `id boolean = true`). Cols `tcgcsv_catalog_generation bigint`, `tcgcsv_ingest_running boolean`, `updated_at`. In `supabase_realtime`. RPC `public.listing_catalog_status()` returns `(generation, ingest_running)`.
+- `public.pokemon_card_images_with_market_activity` (view, `security_invoker = true`) — includes delta fields; read by both dashboard and card detail page.
+
+### Queue tables
+
+- `public.market_sold_finish_queue` — PK `(pokemon_card_image_id, card_type)`. Cols `priority int (default 50)`, `enqueued_at`, `lease_until`, `attempts`, `last_error`. Index on due rows: `(priority desc, enqueued_at asc) where lease_until is null or lease_until < now()`.
+- `public.market_sold_finish_dead_letter` — append-only. Populated when a queue row exhausts `MARKET_SOLD_COMPS_MAX_ATTEMPTS` (default 5) failures. Cols: `id, pokemon_card_image_id, card_type, attempts, last_error, search_query, retry_after, original_enqueued_at, failed_at`.
+- `public.ebay_finding_budget` — PK `day_utc date`. Cols `calls_used, daily_cap (default 5000), refill_per_minute (default 4), tokens_available, last_refill_at`. One row per UTC day; lazily created by `consume_finding_call()`.
+
+### Observability tables
+
+- `public.cron_http_errors` — HTTP-level edge function failures detected by `private.cron_post` on subsequent ticks and written directly by edge functions on non-OK errors. Cols: `id, job_name, request_id, url, status_code, response, detected_at`.
+- `public.cron_recent_failures` (view) — selects from `cron.job_run_details` where `status != 'succeeded'` and `start_time > now() - interval '7 days'`.
+- `public.tcgcsv_ingest_failed_groups` — groups that failed the nightly TCGplayer ingest. PK `group_id`. Cols: `name, ingest_run_date, attempts, max_attempts (default 3), last_attempt_at, last_error`. Successful processing deletes the row.
+- `public.tcgcsv_group_last_success_date` — PK `group_id`. Permanent per-group success log; upserted on every successful group. Used for same-day skip in `pokemon-card-images-ingest`.
+
+### SQL functions
+
+- `public.tcgplayer_active_finishes(p_card_id uuid) returns setof public.market_rss_card_type` — SQL mirror of TypeScript `tcgplayerActiveFinishes()`. Reads `tcgplayer_prices_by_finish` JSONB; checks key variants per finish; drops Normal when Normal === Holo primary cents; falls back to full three-finish set when `tcgplayer_prices_by_finish IS NULL`. Must stay in sync with `_shared/listing/tcg_finish_scope.ts` and `listing-admin/src/tcgFinishScope.ts`.
+- `public.consume_finding_call(p_n int default 1) returns boolean` — token-bucket. `p_n=0`: peek (refill + return tokens>0, no consume). `p_n>0`: consume, return false if `calls_used+n > daily_cap` or `tokens_available < n`. Lazily creates today's row; lazy refill by whole-minute intervals.
+- `public.market_sold_enqueue(p_card_id, p_card_type, p_priority default 50)` — refuses non-hot-movers and cards with `last_sold_ingest_at > now() - interval '1 day'`. Upserts with `greatest(priority, p_priority)`. Lease preservation: active-lease rows only update `priority`.
+- `public.market_sold_enqueue_due() returns int` — iterates `dashboard_hot_movers` by rank, calls `tcgplayer_active_finishes()`, calls `market_sold_enqueue(rank=1→priority 99, rank=24→76)`. Returns rows added. Called by pg_cron every 30 min.
+- `public.market_sold_dequeue(p_n int, p_max_per_card int default 2) returns setof market_sold_finish_queue` — dequeues up to `p_n` due rows ordered by `priority desc, enqueued_at asc`; applies `p_max_per_card` cap per card; sets `lease_until = now() + interval '5 minutes'`. Uses `FOR UPDATE SKIP LOCKED`.
+- `public.market_sold_force_enqueue(p_card_id, p_card_type)` — bypasses hot-mover gate and 24h window. `service_role` only. **Not callable from the React app.** Operators use via psql for one-off non-hot-mover backfills.
+- `private.cron_post(p_url_path, p_body, p_job_name)` — reads `listing_cron_secret` and `supabase_functions_base_url` from Vault; issues `net.http_post`; detects prior failed responses and writes `cron_http_errors`. Returns `request_id bigint`.
+- `public.try_sold_comps_advisory_lock() returns boolean` — thin wrapper around `pg_try_advisory_xact_lock(8675309)` so the queue worker can call it via PostgREST `.rpc()`. Key `8675309` is stable; do not change without updating the worker. `service_role` only.
+- `public.market_sold_comps_next_cards(p_cursor_last_at, p_cursor_id, p_limit)` — retained but NOT used by the queue worker (legacy RPC for the deleted batch ingest). May be removed in a future migration.
+
+### Triggers
+
+- `trg_sync_market_sold_comps_finishes` (AFTER UPDATE OF `tcgplayer_prices_by_finish` ON `pokemon_card_images`) — fires exactly once per card when `tcgplayer_prices_by_finish` goes NULL→non-NULL. Calls `tcgplayer_active_finishes(new.id)` and deletes `market_sold_comps` rows for excluded finishes. Applies to all cards (not gated by hot-mover status).
+
+## Edge functions
+
+### `market-sold-comps-queue-worker` (THE SINGLE WRITER)
+- File: `supabase/functions/market-sold-comps-queue-worker/index.ts`. Method POST. CORS + maintenance. `verify_jwt = false`.
+- Auth: `x-cron-secret` or `Authorization: Bearer <cron-secret>` only. No user JWT.
+- Flow per invocation:
+  1. `try_sold_comps_advisory_lock()` — returns 200 `{skipped:true, reason:'lock_held'}` if lock already held. On RPC error, proceeds without lock.
+  2. `consume_finding_call(0)` peek — returns 200 `{processed:0, reason:'budget_exhausted'}` if false.
+  3. `market_sold_dequeue(MARKET_SOLD_COMPS_BATCH_SIZE, 2)` — returns 200 `{processed:0, reason:'queue_empty'}` if empty.
+  4. Loads card rows in one DB round-trip for all dequeued `pokemon_card_image_id`s.
+  5. For each item: `consume_finding_call(1)` → `processSoldFinish(card, finish, {recordSnapshots:true, refreshTier:'hot'})`.
+  6. On success: deletes queue row. On failure: increments `attempts`, sets exponential-backoff `lease_until`. After `MARKET_SOLD_COMPS_MAX_ATTEMPTS` failures: moves to `market_sold_finish_dead_letter`.
+  7. On `tokenBudgetExhausted`: clears remaining leases.
+- Env: `EBAY_APP_ID` (or `EBAY_CLIENT_ID`) required; `MARKET_SOLD_COMPS_BATCH_SIZE` default 6 clamped [1,20]; `MARKET_SOLD_COMPS_FINDING_LIMIT` default 100; `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` default 0; `MARKET_SOLD_COMPS_MAX_ATTEMPTS` default 5.
+- Response: `{ ok, processed, budgetExhausted, itemsDequeued, errors[] }`.
+
+### Deleted in Phase 2 (DO NOT RECREATE)
+- `market-sold-comps-ingest` — replaced by queue worker + `market_sold_enqueue_due`.
+- `market-sold-comps-card-fetch` — replaced by read-only DB + realtime on card detail page.
+- `market-sold-comps-hot-refresh` — replaced by `market_sold_enqueue_due` + queue worker.
+
+### `tcgcsv-catalog-retry-failed` (new in Phase 3)
+- File: `supabase/functions/tcgcsv-catalog-retry-failed/index.ts`. Auth: `x-cron-secret` only.
+- **Mandatory gate:** returns `{skipped:true, reason:'ingest_running'}` when `listing_catalog_meta.tcgcsv_ingest_running=true`.
+- Queries `tcgcsv_ingest_failed_groups` for today where `attempts < max_attempts`, posts to `pokemon-card-images-ingest` with `{targetGroupIds, emergencyBatch:true}`. Never bumps generation.
+- Env: `POKEMON_CARD_IMAGES_RETRY_BATCH` default 8.
+
+### `market-comps-scheduled-ingest` (new in Phase 3)
+- File: `supabase/functions/market-comps-scheduled-ingest/index.ts`. Auth: `x-cron-secret` only.
+- Chains `market-comps-ingest` until `completed:true`. Mirrors `tcgcsv-catalog-scheduled-ingest`. Env: `MARKET_COMPS_ORCHESTRATOR_MAX_BATCHES` default 2000.
+
+## Shared modules
+
+### `_shared/listing/market_sold_comps_ingest_card.ts`
+
+Phase 2 split:
+- `prepareCardSoldFinishes(admin, card) → {activeFinishes, errors}` — derives active finishes + deletes excluded `market_sold_comps` rows. Called once per card before the per-finish loop.
+- `processSoldFinish(admin, appId, card, cardType, {findingLimit, recordSnapshots, refreshTier}) → {upserted, errors}` — single Finding call + upsert + refresh row update. Phase 5: reads existing `(average_price_cents, sample_size)` before upsert; inserts snapshot only when values change; `updated_at` always bumped.
+- `ingestOneCardSoldComps()` — wrapper around the above two; retained for compatibility.
+
+### `_shared/listing/ebay_market.ts → fetchSoldCompsAverageCents(appId, query, limit=200)`
+- Retries: `MARKET_SOLD_COMPS_FINDING_MAX_RETRIES` (default 2, clamped [1,10]). Exponential backoff: base 1000ms, cap 5000ms. Retries on HTTP non-2xx and on `ack != "Success"/"Warning"`. "No items" is a clean terminal result — not retried.
+- `attempts` count included in `raw` on success.
+- Finding host derived from App ID containing `-SBX-` (sandbox); independent of `EBAY_USE_SANDBOX`.
+
+### `_shared/listing/tcg_finish_scope.ts`
+- `tcgplayerActiveFinishes`, `marketCompFinishesExcludedByTcg`, `cardHasTcgPricingScope`, `marketCompFinishesFallback` — same logic as the new SQL `tcgplayer_active_finishes()` and `listing-admin/src/tcgFinishScope.ts`. All three must stay in sync. Tested in `__tests__/listingPipeline/tcgFinishScope.test.ts`.
+
+## Frontend integration
+
+`listing-admin/src/PokemonDashboard.tsx`:
+- Sold comps are **read-only**. No hot-refresh trigger on mount. `hotSoldRefreshSentRef` is removed.
+- B5: `market_sold_comps_changes` realtime channel merges `payload.new` directly into `soldCompsByKey` with `requestAnimationFrame` debounce (coalesces cron bursts). Falls back to a single-id re-select on DELETE or missing columns.
+- D6: `prefetchCardDetail(cardId)` on `onMouseEnter`/`onFocus` on each grid card. 200ms debounce, concurrency cap 3. Prefetches `pokemon_card_images_with_market_activity` and `market_sold_comps` for the hovered card into TanStack cache keys `["card-detail-identity", id]` and `["card-detail-sold-comps", id]`. Pure DB reads — no Edge calls.
+
+`listing-admin/src/CardDetailPage.tsx`:
+- Sold section is **display-only**. No `fetchSoldComps`, no Refresh button, no busy overlay, no cooldown notice.
+- On mount: `loadCardAndSold()` reads `pokemon_card_images_with_market_activity` and `market_sold_comps` directly from DB.
+- Per-card realtime subscription: `supabase.channel("market_sold_comps:${cardId}")` with filter `pokemon_card_image_id=eq.${cardId}`. INSERT/UPDATE merges row into `soldByFinish`. DELETE removes the finish. Highlights updated rows for 3s via `soldJustUpdated` set.
+- "Sold as of": sources from `max(updated_at)` across all `soldByFinish` rows. Shows "No sold comp data yet" when empty.
+- BIN comps still call `market-comps-card-fetch` on mount (separate path, not changed by this plan).
+- The debug `fetch("http://127.0.0.1:7778/...")` (deb939) is removed (Phase 0 D8).
+
+`listing-admin/src/tcgFinishScope.ts` mirrors the Edge `tcg_finish_scope.ts` rules. Both must stay in sync; tested in `__tests__/listingPipeline/tcgFinishScope.test.ts`.
+
+## Cron + ops
+
+**All scheduling via pg_cron** (no GitHub Actions). Schedules installed by `supabase/migrations/20260512020000_pg_cron_setup.sql`:
+
+| Schedule name | Cron | Target |
+|---|---|---|
+| `sold-comps-queue-worker` | `* * * * *` | `market-sold-comps-queue-worker` |
+| `sold-comps-enqueue-due` | `*/30 * * * *` | `select market_sold_enqueue_due()` (pure SQL) |
+| `tcgcsv-catalog-ingest` | `20 20 * * *` | `tcgcsv-catalog-scheduled-ingest` |
+| `tcgcsv-catalog-retry-failed` | `0 21,23,1,3,5 * * *` | `tcgcsv-catalog-retry-failed` |
+| `market-comps-weekly-ingest` | `0 3 * * 0` | `market-comps-scheduled-ingest` |
+
+Secrets in Vault: `listing_cron_secret`, `supabase_functions_base_url`. `private.cron_post` reads both.
+
+Operator CLI: `listing-pipeline/cli/enqueue-due-sold-comps.ts` (`npx tsx cli/enqueue-due-sold-comps.ts`) — calls `select market_sold_enqueue_due()` directly. Use after a catalog ingest to force queue population without waiting for the 30-min pg_cron tick.
+
+One-off non-hot-mover backfill: `select public.market_sold_force_enqueue('<uuid>', 'Normal');` via psql. Not exposed in any CLI by default.
+
+Runbook hints:
+- 504 / `WORKER_LIMIT` on the Edge: lower `MARKET_SOLD_COMPS_BATCH_SIZE`, raise `MARKET_SOLD_COMPS_SEARCH_DELAY_MS`.
+- `EDGE_FUNCTIONS_MAINTENANCE=true` returns 503 from every edge function (`Retry-After: 3600`).
+- Budget exhausted: update `daily_cap` on today's `ebay_finding_budget` row, or wait for tomorrow.
+- Dead-lettered items: query `public.market_sold_finish_dead_letter`; re-enqueue via `market_sold_force_enqueue`.
+- HTTP failures: query `public.cron_http_errors` (job-level) or `public.cron_recent_failures` (SQL-level).
+- TCGplayer retry failed: query `public.tcgcsv_ingest_failed_groups`; manually invoke `tcgcsv-catalog-retry-failed` or call `pokemon-card-images-ingest` with `{targetGroupIds:[...], emergencyBatch:true}`.
+
+## Invariants & gotchas
+
+- Unique key on `market_sold_comps` is `(pokemon_card_image_id, card_type)` — upsert with `onConflict: "pokemon_card_image_id,card_type"`.
+- `card_type` is `public.market_rss_card_type` enum. Only `Normal|Holo|Reverse Holo` are written. `Full Art` is in the enum for parsing only.
+- **Single-writer invariant:** `market-sold-comps-queue-worker` is the only code that writes `market_sold_comps`. Enforced at runtime by `public.try_sold_comps_advisory_lock()` (wraps `pg_try_advisory_xact_lock(8675309)`). CI guard: `git grep -n 'from("market_sold_comps")' | grep -v queue-worker` should return only reads.
+- `dashboard_hot_movers` repopulates once daily (after 20:20 UTC TCGplayer ingest). A card that spikes mid-day enters the queue at most 30 min after the next `sold-comps-enqueue-due` tick.
+- Non-hot-movers never auto-refresh. They keep last-known sold data indefinitely until they enter the top-24.
+- 24h window check (`interval '1 day'`) in `market_sold_enqueue` is **hardcoded** — not env-tunable.
+- Lease preservation: `market_sold_enqueue` only updates `priority` when a row has an active lease. `lease_until` is never reset by the enqueue path.
+- Finish-sync trigger fires exactly once per card (`OLD IS NULL → non-NULL` on `tcgplayer_prices_by_finish`). Subsequent TCGplayer updates do not re-fire.
+- `tcgplayer_active_finishes()` SQL fallback: when `tcgplayer_prices_by_finish IS NULL`, returns all three finishes (do not delete comps). Falls through with `tcgplayer_price_cents` as legacy Normal signal.
+- `consume_finding_call` lazy refill advances `last_refill_at` by whole-minute intervals (not `now()`), preventing time drift.
+- Snapshot semantics: `market_sold_comps.updated_at` = "last checked" (always bumped). Snapshot row inserted only when `(average_price_cents, sample_size)` changes (Phase 5 B4).
+- `processSoldFinish` with `recordSnapshots=true` does one extra SELECT before the upsert to read prior values. This adds one DB round-trip per finish per queue-worker invocation.
+- `tcgcsv-catalog-retry-failed` gate on `ingest_running=true` is mandatory — not optional.
+- `MARKET_SOLD_COMPS_MAX_ATTEMPTS` minimum is 1. Clamped [1,20] in the worker.
+- `MARKET_SOLD_COMPS_BATCH_SIZE` default is 6 in the worker (vs 1 in the old batch ingest). Clamped [1,20].
+- Realtime: `market_sold_comps` and `listing_catalog_meta` are in `supabase_realtime`. Queue tables, dead letter, and `pokemon_card_market_refresh` are **not** realtime.
+- The `market_sold_comps_next_cards` RPC is retained but unused by the queue worker. May be dropped in a future migration.
+- `refresh_tier` and `recompute_pokemon_market_tiers` are still in service for the BIN/active comps path. Do NOT remove them — they are out of scope for the sold path.
+- D6 prefetch query keys: `["card-detail-identity", id]` and `["card-detail-sold-comps", id]`. These are populated by dashboard hover; `CardDetailPage` does not yet read these keys on mount (it calls `loadCardAndSold` directly). Wire to those keys only after measuring that cache hits are reliable.
+
+## Pointers to related features
+
+- Active BIN comps (Browse API): `supabase/functions/market-comps-ingest/`, `supabase/functions/market-comps-card-fetch/`, `_shared/listing/market_comps_ingest_card.ts`, tables `market_rss_cards`, `market_rss_active_observations`. Companion plan will apply same queue architecture.
+- BIN comps scheduled orchestrator: `supabase/functions/market-comps-scheduled-ingest/` (new), invoked by `market-comps-weekly-ingest` pg_cron.
+- TCGplayer catalog: `supabase/functions/pokemon-card-images-ingest/` (now with `targetGroupIds` support + per-group failure tracking), `supabase/functions/tcgcsv-catalog-scheduled-ingest/`, `supabase/functions/tcgcsv-catalog-retry-failed/` (new).
+- CLIs: `listing-pipeline/cli/enqueue-due-sold-comps.ts` (new), `listing-pipeline/cli/run-market-sold-comps-ingest.ts` (shim to above), `listing-pipeline/cli/run-market-comps-ingest.ts` (BIN).
+- Tests: `__tests__/listingPipeline/{tcgFinishScope.test.ts, ebayRss.test.ts, pricing.test.ts, bundling.test.ts, tcgcsvProduct.test.ts}`. TODO: add `soldCompsQueue.test.ts` and `soldCompsWorker.test.ts` per plan (Node Jest, local supabase start).
+
+## Maintenance policy for this doc
+
+Update this file **in the same change** when any of the following happen:
+- A new edge function is added that writes `market_sold_comps` or changes the queue/budget schema.
+- A migration touches `market_sold_comps`, `market_sold_comp_snapshots`, `pokemon_card_market_refresh`, `dashboard_hot_movers`, `market_sold_finish_queue`, `market_sold_finish_dead_letter`, `ebay_finding_budget`, or any RPC involved in sold-comp flow.
+- A new env var matching `MARKET_SOLD_COMPS_*` is introduced or its default/clamp changes.
+- Frontend code that reads `market_sold_comps` changes (channel subscription, cache keys, staleness behavior).
+- The pg_cron schedule for sold comps changes.

@@ -108,6 +108,8 @@ Deno.serve(async (req) => {
     groupsPerRun?: number;
     emergencyBatch?: boolean;
     fullNightlyRerun?: boolean;
+    /** Targeted retry mode: only process these specific groupIds. */
+    targetGroupIds?: number[];
   } = {};
   try {
     const t = await req.text();
@@ -134,11 +136,18 @@ Deno.serve(async (req) => {
   );
   const emergencyBatch = body.emergencyBatch === true;
   const fullNightlyRerun = body.fullNightlyRerun === true;
+  // runIsGenerationBumpEligible: retries always set emergencyBatch=true and never
+  // fullNightlyRerun=true, so this guard prevents generation bumps from retries.
   const runIsGenerationBumpEligible = !emergencyBatch || fullNightlyRerun;
   const runCount = Math.min(
     500,
     Math.max(1, Number(body.groupsPerRun ?? groupsPerRun)),
   );
+  // Targeted retry mode: when targetGroupIds is provided, skip cursor/pagination.
+  const targetGroupIds: Set<number> | null =
+    Array.isArray(body.targetGroupIds) && body.targetGroupIds.length > 0
+      ? new Set(body.targetGroupIds.map(Number).filter(Number.isFinite))
+      : null;
 
   const delayMs = Math.max(
     0,
@@ -146,7 +155,9 @@ Deno.serve(async (req) => {
   );
 
   const admin = serviceClient();
-  if (startGroupIndex === 0) {
+  // Only set ingest_running=true on the first batch of a full nightly run.
+  // targetGroupIds retry mode never sets ingest_running.
+  if (startGroupIndex === 0 && !targetGroupIds) {
     const { error: ingestStartErr } = await admin.rpc("set_listing_catalog_ingest_running", {
       p_running: true,
     });
@@ -236,7 +247,7 @@ Deno.serve(async (req) => {
     startGroupIndex + runCount,
     totalGroups,
   );
-  if (startGroupIndex >= totalGroups) {
+  if (startGroupIndex >= totalGroups && !targetGroupIds) {
     return json({
       ok: true,
       sourceBase: base,
@@ -251,15 +262,60 @@ Deno.serve(async (req) => {
     });
   }
 
-  for (let gi = startGroupIndex; gi < endIdxExclusive; gi++) {
-    const group = allGroups[gi]!;
+  // Pre-load today's successful group IDs for the same-day skip check.
+  // Only needed in non-targetGroupIds mode; retries explicitly target groups
+  // that are still in tcgcsv_ingest_failed_groups.
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  const todaySuccessGroupIds = new Set<number>();
+  if (!targetGroupIds) {
+    const batchGroupIds = allGroups
+      .slice(startGroupIndex, endIdxExclusive)
+      .map((g) => g.groupId);
+    if (batchGroupIds.length > 0) {
+      const { data: successRows } = await admin
+        .from("tcgcsv_group_last_success_date")
+        .select("group_id, last_success_date")
+        .in("group_id", batchGroupIds)
+        .eq("last_success_date", todayUtc);
+      for (const r of (successRows ?? []) as Array<{ group_id: number; last_success_date: string }>) {
+        todaySuccessGroupIds.add(r.group_id);
+      }
+    }
+  }
+
+  // Determine the groups to iterate: targetGroupIds mode overrides cursor logic.
+  const groupsToProcess = targetGroupIds
+    ? allGroups.filter((g) => targetGroupIds.has(g.groupId))
+    : allGroups.slice(startGroupIndex, endIdxExclusive);
+
+  for (const group of groupsToProcess) {
+    const gi = allGroups.indexOf(group);
+    // Same-day skip: in non-targetGroupIds mode, skip already-successful groups.
+    if (!targetGroupIds && todaySuccessGroupIds.has(group.groupId)) {
+      continue;
+    }
+
     let prodPayload: TcgcsvListPayload;
     try {
       prodPayload = await fetchJson(`${base}/${group.groupId}/products`);
     } catch (e) {
-      errors.push(
-        `group_${group.groupId}_fetch: ${(e as Error).message}`,
-      );
+      const errMsg = `group_${group.groupId}_fetch: ${(e as Error).message}`;
+      errors.push(errMsg);
+      // Track failure for targeted retry.
+      await admin
+        .from("tcgcsv_ingest_failed_groups")
+        .upsert({
+          group_id: group.groupId,
+          name: group.name,
+          ingest_run_date: todayUtc,
+          attempts: 1,
+          max_attempts: 3,
+          last_attempt_at: new Date().toISOString(),
+          last_error: errMsg,
+        }, { onConflict: "group_id" })
+        .then(({ error: upsErr }) => {
+          if (upsErr) console.error("tcgcsv_ingest_failed_groups upsert:", upsErr.message);
+        });
       if (delayMs > 0 && gi + 1 < endIdxExclusive) {
         await new Promise((r) => setTimeout(r, delayMs));
       }
@@ -383,9 +439,53 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Per-group outcome tracking.
+    if (groupUpsertFailed) {
+      const errMsg = errors[errors.length - 1] ?? `group_${group.groupId}: upsert failed`;
+      await admin
+        .from("tcgcsv_ingest_failed_groups")
+        .upsert({
+          group_id: group.groupId,
+          name: group.name,
+          ingest_run_date: todayUtc,
+          attempts: 1,
+          max_attempts: 3,
+          last_attempt_at: new Date().toISOString(),
+          last_error: errMsg,
+        }, { onConflict: "group_id" })
+        .then(({ error: upsErr }) => {
+          if (upsErr) console.error("tcgcsv_ingest_failed_groups upsert:", upsErr.message);
+        });
+    } else {
+      // Success: remove from failed groups + record last success date.
+      await admin
+        .from("tcgcsv_ingest_failed_groups")
+        .delete()
+        .eq("group_id", group.groupId);
+      await admin
+        .from("tcgcsv_group_last_success_date")
+        .upsert({ group_id: group.groupId, last_success_date: todayUtc }, { onConflict: "group_id" });
+    }
+
     if (delayMs > 0 && gi < endIdxExclusive - 1) {
       await new Promise((r) => setTimeout(r, delayMs));
     }
+  }
+
+  // In targetGroupIds mode the run is always "done" (no cursor to advance).
+  if (targetGroupIds) {
+    return json({
+      ok: errors.length === 0,
+      partial: errors.length > 0,
+      sourceBase: base,
+      totalGroups,
+      groupsProcessed: groupsToProcess.length,
+      rowsUpserted,
+      done: true,
+      nextStartGroupIndex: null,
+      targetGroupIds: [...targetGroupIds],
+      errors,
+    });
   }
 
   const endGroupIndex = endIdxExclusive - 1;
