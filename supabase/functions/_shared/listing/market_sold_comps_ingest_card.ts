@@ -202,7 +202,12 @@ export async function processSoldFinish(
 
   // Cards with no individual eBay listings get a 1-year dormant interval so
   // they stop consuming Finding API budget until prices might change.
-  const effectiveTier = sold.sampleSize === 0 ? "dormant" : refreshTier;
+  // Exception: high-value cards (TCGPlayer market >= $50) stay on their normal
+  // refresh tier even with 0 results — a zero return is more likely a search
+  // query mismatch than a genuine non-listing for expensive cards.
+  const isHighValue = (card.tcgplayer_price_cents ?? 0) >= 5000;
+  const effectiveTier =
+    sold.sampleSize === 0 && !isHighValue ? "dormant" : refreshTier;
 
   // Update refresh row (last_sold_ingest_at, next_sold_refresh_at).
   const { error: refErr } = await admin

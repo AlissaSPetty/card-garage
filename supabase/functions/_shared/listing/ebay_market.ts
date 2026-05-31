@@ -370,6 +370,9 @@ export async function fetchSoldCompsAverageCents(
     "RESPONSE-DATA-FORMAT": "JSON",
     "REST-PAYLOAD": "true",
     keywords: query.slice(0, 120),
+    // eBay category 183454 = Pokémon Individual Cards — narrows results without
+    // relying on set name keywords that sellers rarely use verbatim.
+    categoryId: "183454",
     "paginationInput.entriesPerPage": String(Math.min(Math.max(limit, 1), 100)),
     "itemFilter(0).name": "SoldItemsOnly",
     "itemFilter(0).value": "true",

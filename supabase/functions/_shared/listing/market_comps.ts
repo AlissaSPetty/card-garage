@@ -26,10 +26,13 @@ export function ebayCompSearchQuery(
   cardType: MarketCardType,
 ): string | null {
   const name = (row.name ?? "").trim();
-  const set = (row.card_set ?? "").trim();
   const num = (row.card_number ?? "").trim();
-  if (!name || !set || !num) return null;
-  const base = `${name} ${set} ${num}`;
+  if (!name || !num) return null;
+  // Strip the card number from the name if it was embedded (e.g. "Pikachu ex - 276/217")
+  // so it isn't duplicated in the query. Sellers title listings as "{name} {number}",
+  // not "{name with number} {set} {number}".
+  const cleanName = name.replace(num, "").replace(/[\s\-–]+$/, "").trim() || name;
+  const base = `${cleanName} ${num}`;
   if (cardType === "Normal") return base;
   if (cardType === "Holo") return `${base} holo`;
   if (cardType === "Reverse Holo") return `${base} reverse holo`;

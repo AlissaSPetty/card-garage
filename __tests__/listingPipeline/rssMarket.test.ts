@@ -140,11 +140,17 @@ describe("market_comps", () => {
   };
 
   it("ebayCompSearchQuery builds three variants", () => {
-    expect(ebayCompSearchQuery(row, "Normal")).toBe("Pikachu Base 58/102");
-    expect(ebayCompSearchQuery(row, "Holo")).toBe("Pikachu Base 58/102 holo");
+    expect(ebayCompSearchQuery(row, "Normal")).toBe("Pikachu 58/102");
+    expect(ebayCompSearchQuery(row, "Holo")).toBe("Pikachu 58/102 holo");
     expect(ebayCompSearchQuery(row, "Reverse Holo")).toBe(
-      "Pikachu Base 58/102 reverse holo",
+      "Pikachu 58/102 reverse holo",
     );
+  });
+
+  it("ebayCompSearchQuery strips embedded card number from name", () => {
+    const embedded = { id: "p2", name: "Pikachu ex - 276/217", card_set: "ME: Ascended Heroes", card_number: "276/217" };
+    expect(ebayCompSearchQuery(embedded, "Normal")).toBe("Pikachu ex 276/217");
+    expect(ebayCompSearchQuery(embedded, "Holo")).toBe("Pikachu ex 276/217 holo");
   });
 
   it("canonicalMarketRssTitle matches stored rss_title shape", () => {
