@@ -86,29 +86,15 @@ begin
 
   v_full_url := rtrim(v_base_url, '/') || '/' || ltrim(p_url_path, '/');
 
-  -- Check prior failed requests for this URL (detect failure on subsequent tick).
-  insert into public.cron_http_errors (job_name, request_id, url, status_code, response)
-  select
-    v_job,
-    r.id,
-    r.url,
-    r.status_code,
-    left(r.content::text, 2000)
-  from net._http_response r
-  where r.url = v_full_url
-    and r.status_code is not null
-    and (r.status_code < 200 or r.status_code >= 300)
-    and r.created > now() - interval '5 minutes'
-  on conflict do nothing;
-
   -- Issue the HTTP POST.
   select net.http_post(
-    url     := v_full_url,
-    headers := jsonb_build_object(
-                 'Content-Type', 'application/json',
-                 'x-cron-secret', v_secret
-               ),
-    body    := p_body
+    url                    := v_full_url,
+    headers                := jsonb_build_object(
+                                'Content-Type', 'application/json',
+                                'x-cron-secret', v_secret
+                              ),
+    body                   := p_body,
+    timeout_milliseconds   := 30000
   ) into v_req_id;
 
   return v_req_id;
@@ -143,11 +129,18 @@ grant select on public.cron_recent_failures to authenticated;
 -- pg_cron schedules
 -- ---------------------------------------------------------------------------
 
--- 1. Sold comps queue worker — every minute.
+-- 1. Sold comps queue worker — every 10 minutes.
+--    Guard: skips the HTTP call when the queue has no due items, so idle ticks
+--    generate zero DB load. Interval is 10 min to outlast the 5-min lease window.
 select cron.schedule(
   'sold-comps-queue-worker',
-  '* * * * *',
-  $$ select private.cron_post('/market-sold-comps-queue-worker') $$
+  '*/10 * * * *',
+  $$ select private.cron_post('/market-sold-comps-queue-worker')
+     where exists (
+       select 1 from public.market_sold_finish_queue
+       where lease_until is null or lease_until < now()
+       limit 1
+     ) $$
 );
 
 -- 2. Sold comps enqueue-due — every 30 minutes (pure SQL, no HTTP).
@@ -179,4 +172,13 @@ select cron.schedule(
   'market-comps-weekly-ingest',
   '0 3 * * 0',
   $$ select private.cron_post('/market-comps-scheduled-ingest') $$
+);
+
+-- 6. Prune pg_cron job_run_details — daily at 04:00 UTC.
+--    pg_cron never auto-prunes this table; without pruning it grows unboundedly
+--    and drives up disk I/O on every cron_recent_failures view query.
+select cron.schedule(
+  'prune-cron-job-run-details',
+  '0 4 * * *',
+  $$ delete from cron.job_run_details where end_time < now() - interval '7 days' $$
 );

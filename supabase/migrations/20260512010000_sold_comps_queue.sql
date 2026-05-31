@@ -2,6 +2,8 @@
 -- Phase 2: single-writer sold-comps queue gated by dashboard_hot_movers
 -- ---------------------------------------------------------------------------
 
+create schema if not exists private;
+
 -- ---------------------------------------------------------------------------
 -- market_sold_finish_queue
 -- Per-finish work item. PK = (pokemon_card_image_id, card_type) so the
@@ -18,10 +20,10 @@ create table public.market_sold_finish_queue (
   primary key (pokemon_card_image_id, card_type)
 );
 
--- Dequeue scan: due rows only (no active lease), highest priority first.
+-- Dequeue scan: highest priority first. Worker filters expired leases in query.
 create index idx_market_sold_finish_queue_due
   on public.market_sold_finish_queue (priority desc, enqueued_at asc)
-  where (lease_until is null or lease_until < now());
+  where lease_until is null;
 
 alter table public.market_sold_finish_queue enable row level security;
 
@@ -314,7 +316,7 @@ grant execute on function public.market_sold_enqueue(uuid, public.market_rss_car
 -- Called by the sold-comps-enqueue-due pg_cron job (Phase 3).
 -- ---------------------------------------------------------------------------
 create or replace function public.market_sold_enqueue_due()
-returns int
+returns void
 language plpgsql
 security definer
 set search_path = public
@@ -322,11 +324,7 @@ as $$
 declare
   v_card    record;
   v_finish  public.market_rss_card_type;
-  v_before  bigint;
-  v_after   bigint;
 begin
-  select count(*) into v_before from public.market_sold_finish_queue;
-
   for v_card in
     select pokemon_card_image_id, rank
       from public.dashboard_hot_movers
@@ -342,9 +340,6 @@ begin
       );
     end loop;
   end loop;
-
-  select count(*) into v_after from public.market_sold_finish_queue;
-  return (v_after - v_before)::int;
 end;
 $$;
 
@@ -368,15 +363,13 @@ security definer
 set search_path = public
 as $$
 declare
-  v_ids   record[];
-  v_row   public.market_sold_finish_queue%rowtype;
-  v_card  uuid;
+  v_row         public.market_sold_finish_queue%rowtype;
   v_card_counts jsonb := '{}'::jsonb;
-  v_selected    record[];
+  v_selected    public.market_sold_finish_queue%rowtype[];
   v_count       int;
 begin
   -- Collect candidates respecting p_max_per_card with a single pass.
-  v_selected := array[]::record[];
+  v_selected := array[]::public.market_sold_finish_queue[];
   for v_row in
     select *
       from public.market_sold_finish_queue
