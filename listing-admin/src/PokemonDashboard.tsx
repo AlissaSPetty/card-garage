@@ -1290,7 +1290,7 @@ export default function PokemonDashboard({
                           <td>
                             <div className="comp-metric-cell market-cell-ebay-line">
                               <div className="market-cell-ebay-main">
-                                {soldRow ? (
+                                {soldRow && soldRow.sample_size > 0 ? (
                                   <button
                                     type="button"
                                     className="comp-metric-toggle"
@@ -1313,15 +1313,18 @@ export default function PokemonDashboard({
                                       {soldOpen ? "▾" : "▸"}
                                     </span>
                                   </button>
+                                ) : soldRow ? (
+                                  <span className="market-cell-empty text-muted text-sm">
+                                    Not typically sold individually
+                                  </span>
                                 ) : (
                                   <span className="market-cell-empty">—</span>
                                 )}
                               </div>
-                              {soldOpen && soldRow && (
+                              {soldOpen && soldRow && soldRow.sample_size > 0 && (
                                 <ul className="comp-breakdown-list comp-breakdown-list--sold">
                                   <li className="tabular-nums">
-                                    Sample size:{" "}
-                                    {soldRow.sample_size > 0 ? soldRow.sample_size : "—"}
+                                    Sample size: {soldRow.sample_size}
                                   </li>
                                   <li>
                                     Updated: {formatRelativeAgo(soldRow.updated_at)}

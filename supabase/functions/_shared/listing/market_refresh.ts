@@ -9,6 +9,8 @@ const TIER_DAYS_SOLD: Record<string, number> = {
   hot: 1,
   normal: 3,
   cold: 14,
+  // Cards that returned 0 eBay sold results — not typically sold individually.
+  dormant: 365,
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;

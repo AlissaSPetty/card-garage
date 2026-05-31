@@ -601,7 +601,7 @@ export default function CardDetailPage({
                       >
                         <td>{finish}</td>
                         <td className="tabular-nums">
-                          {soldRow ? (
+                          {soldRow && soldRow.sample_size > 0 ? (
                             <>
                               {fmtCents(soldRow.average_price_cents)}
                               <span className="text-muted text-sm">
@@ -610,6 +610,10 @@ export default function CardDetailPage({
                                 {formatRelativeAgo(soldRow.updated_at)})
                               </span>
                             </>
+                          ) : soldRow ? (
+                            <span className="text-muted text-sm">
+                              Not typically sold individually
+                            </span>
                           ) : (
                             "—"
                           )}

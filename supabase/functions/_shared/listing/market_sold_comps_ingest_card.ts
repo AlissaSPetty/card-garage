@@ -200,6 +200,10 @@ export async function processSoldFinish(
     }
   }
 
+  // Cards with no individual eBay listings get a 1-year dormant interval so
+  // they stop consuming Finding API budget until prices might change.
+  const effectiveTier = sold.sampleSize === 0 ? "dormant" : refreshTier;
+
   // Update refresh row (last_sold_ingest_at, next_sold_refresh_at).
   const { error: refErr } = await admin
     .from("pokemon_card_market_refresh")
@@ -207,7 +211,7 @@ export async function processSoldFinish(
       {
         pokemon_card_image_id: card.id,
         last_sold_ingest_at: nowIso,
-        next_sold_refresh_at: nextSoldRefreshAtIso(refreshTier),
+        next_sold_refresh_at: nextSoldRefreshAtIso(effectiveTier),
         updated_at: nowIso,
       },
       { onConflict: "pokemon_card_image_id" },
