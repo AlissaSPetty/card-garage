@@ -482,7 +482,7 @@ export default function PokemonDashboard({
         ...prev,
         series: newestSeries,
         card_set: newestSet,
-        sort: "card_number",
+        sort: "price_high",
       }));
       setPokemonCardsPage(1);
     });
