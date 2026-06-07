@@ -1,0 +1,329 @@
+# CLAUDE.md — tcgcard-research-price-app
+
+**This is the primary entry point for all AI agents.** Read this file first. Do not index the entire repository. After reading this file, open only the files directly relevant to your assigned task.
+
+---
+
+## What This App Is
+
+A **Pokémon TCG market-intelligence platform** for operators/sellers. It unifies three data sources on a single catalog of 250k+ cards:
+
+- **TCGplayer prices** — nightly sync via [tcgcsv.com](https://tcgcsv.com) (free, no API key)
+- **eBay sold comps** — per-finish (Normal / Holo / Reverse Holo) via eBay Finding API
+- **eBay active BIN comps** — Browse API, triggered on card detail page view (cooldown-gated)
+
+The catalog grid shows sold + TCGplayer prices. BIN (active listings) data appears only on the card detail page. A **Hot 24** widget surfaces the top-24 cards by TCGplayer price movement, and those are the only cards that auto-refresh sold comps.
+
+**Current status:** Private MVP. Roadmap includes public sign-up, Stripe billing (Seller Pro $12/mo), collection management, price alerts, and a card scanner.
+
+---
+
+## Repository Layout
+
+```
+tcgcard-research-price-app/
+├── CLAUDE.md                          ← you are here; primary agent entry point
+├── AGENTS.md                          ← brief repo map; points here
+├── README.md                          ← setup / quick-start for humans
+├── supabase/
+│   ├── migrations/                    ← all schema changes (Postgres + pg_cron)
+│   └── functions/                     ← Deno Edge Functions (Supabase)
+│       ├── _shared/listing/           ← shared TypeScript modules
+│       ├── market-sold-comps-queue-worker/   ← SOLE writer to market_sold_comps
+│       ├── market-comps-ingest/              ← BIN comps batch (manual/operator)
+│       ├── market-comps-card-fetch/          ← BIN comps on card detail view
+│       ├── market-comps-scheduled-ingest/    ← BIN comps orchestrator (pg_cron weekly)
+│       ├── pokemon-card-images-ingest/       ← TCGplayer catalog via tcgcsv
+│       ├── tcgcsv-catalog-scheduled-ingest/ ← catalog orchestrator (pg_cron nightly)
+│       ├── tcgcsv-catalog-retry-failed/     ← retry failed catalog groups
+│       ├── ebay-oauth-start/                ← eBay OAuth flow (start)
+│       └── ebay-oauth-callback/             ← eBay OAuth flow (callback)
+├── listing-admin/                     ← Vite + React operator UI
+│   └── src/
+│       ├── App.tsx                    ← auth shell + routing
+│       ├── PokemonDashboard.tsx       ← main catalog grid + filters + sold comps
+│       ├── CardDetailPage.tsx         ← per-card detail: BIN + sold + TCGplayer
+│       ├── pokemonDashboardGridFetch.ts ← Supabase query for catalog grid
+│       ├── listingCatalogStatus.ts    ← catalog ingest status RPC wrapper
+│       ├── tcgFinishScope.ts          ← finish tri-sync (must match SQL + Edge)
+│       ├── supabaseClient.ts          ← Supabase JS client init
+│       ├── queryClient.ts             ← TanStack Query client + IDB persister
+│       └── theme.ts                   ← light/dark theme helpers
+├── listing-pipeline/                  ← Node tsx CLI scripts
+│   └── cli/                          ← operator scripts (ingest, enqueue, etc.)
+├── __tests__/                         ← Jest tests for shared pipeline logic
+├── Market Research/                   ← Business plan, competitors, user stories
+│   ├── PLATFORM_OVERVIEW.md          ← product strategy + roadmap summary
+│   ├── BUSINESS_PLAN.md
+│   ├── competitors/
+│   └── user-stories/
+└── .cursor/rules/                     ← agent behavior rules (Cursor + Claude)
+    ├── platform-agent-onboarding.mdc  ← always-on: read order + invariants
+    ├── ebay-sold-comps.mdc            ← sold comps subsystem deep reference
+    ├── market-research-docs.mdc       ← doc conventions for Market Research/
+    └── claude-md-maintenance.mdc      ← rule: keep this file current
+```
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|------------|
+| Database + Auth | Supabase (Postgres 15, RLS, Realtime, pg_cron, pg_net) |
+| Edge Functions | Deno (Supabase Edge Functions) |
+| Frontend | React 19, Vite 6, React Router 7, TanStack Query 5 |
+| Frontend persistence | IndexedDB via `idb-keyval` + TanStack persister |
+| Language | TypeScript ~5.9 throughout |
+| CLI runtime | Node + `tsx` (listing-pipeline) |
+| Testing | Jest 29 + ts-jest (root), Vitest 4 (listing-admin) |
+| Scheduling | pg_cron only — no GitHub Actions cron |
+| CI | GitHub Actions (`.github/workflows/`) — build/test only, not scheduling |
+
+---
+
+## Data Flows
+
+### 1. TCGplayer Catalog (nightly)
+
+```
+tcgcsv.com (JSON) 
+  → pokemon-card-images-ingest (Edge, per group/set)
+  → pokemon_card_images (upsert on tcgplayer_product_id)
+  → listing_catalog_meta (generation bump, realtime)
+  → dashboard_hot_movers (repopulate top-24 by price delta)
+```
+
+- Orchestrated by `tcgcsv-catalog-scheduled-ingest` via pg_cron at **20:20 UTC** daily.
+- Failures tracked in `tcgcsv_ingest_failed_groups`; retried by `tcgcsv-catalog-retry-failed` (pg_cron 5x/day).
+- Generation bump triggers `finalize_listing_catalog_generation_bump()` which repopulates `dashboard_hot_movers`.
+
+### 2. eBay Sold Comps (queue-based, hot movers only)
+
+```
+dashboard_hot_movers (top-24 cards)
+  → market_sold_enqueue_due() [pg_cron every 30 min]
+  → market_sold_finish_queue (one row per card+finish)
+  → market-sold-comps-queue-worker [pg_cron every 1 min]
+  → eBay Finding API (findCompletedItems, sold US)
+  → market_sold_comps (upsert) + market_sold_comp_snapshots (on change)
+  → Realtime → listing-admin UI
+```
+
+- **Only top-24 hot movers auto-refresh.** Non-hot-mover cards keep their last-known sold data indefinitely.
+- Budget-gated by `ebay_finding_budget` (token bucket, 5000 calls/day default).
+- Dead-letters after `MARKET_SOLD_COMPS_MAX_ATTEMPTS` (default 5) failures.
+
+### 3. eBay BIN / Active Comps (demand-triggered)
+
+```
+User opens card detail page in listing-admin
+  → market-comps-card-fetch (Edge, cooldown-gated)
+  → eBay Browse API
+  → market_rss_cards (upsert)
+  → CardDetailPage displays BIN section
+```
+
+- Full catalog BIN backfill: `market-comps-scheduled-ingest` (pg_cron weekly, Sundays 03:00 UTC).
+- Cooldown controlled by `MARKET_COMPS_CARD_COOLDOWN_MINUTES` env var.
+
+---
+
+## Key Database Tables
+
+| Table | Role |
+|-------|------|
+| `pokemon_card_images` | Master catalog — 250k+ cards, TCGplayer prices + metadata |
+| `pokemon_card_images_with_market_activity` | View: catalog + delta fields + last-comp timestamps |
+| `market_sold_comps` | eBay sold comp aggregates by `(card_id, card_type)` |
+| `market_sold_comp_snapshots` | Append-only sold comp history (inserted on value change) |
+| `market_sold_finish_queue` | Work queue for sold comp refresh jobs |
+| `market_sold_finish_dead_letter` | Failed queue items after max attempts |
+| `market_rss_cards` | eBay BIN (active listing) comps |
+| `pokemon_card_market_refresh` | Per-card refresh timestamps + tiers |
+| `dashboard_hot_movers` | Top-24 cards by price delta; gates sold enqueue |
+| `listing_catalog_meta` | Single-row: catalog generation + ingest_running flag |
+| `ebay_finding_budget` | Token bucket: daily eBay API call budget |
+| `lp_ebay_accounts` | eBay OAuth tokens per user |
+| `tcgplayer_price_snapshots` | TCGplayer price change-log per card+finish — change-only writes; pruned to 1 row/card/day for data >48h by pg_cron |
+| `market_rss_active_observations` | Append-only BIN listing observation log; pruned to last 30 days by pg_cron |
+| `tcgcsv_ingest_failed_groups` | Failed catalog groups pending retry |
+| `tcgcsv_group_last_success_date` | Per-group success log (skip same-day re-ingest) |
+| `cron_http_errors` | HTTP-level edge function failures from pg_cron |
+
+---
+
+## Key Shared Modules (`supabase/functions/_shared/listing/`)
+
+| File | Purpose |
+|------|---------|
+| `tcg_finish_scope.ts` | `tcgplayerActiveFinishes()` — must stay in sync with SQL + frontend |
+| `market_sold_comps_ingest_card.ts` | `processSoldFinish()`, `prepareCardSoldFinishes()` |
+| `market_comps_ingest_card.ts` | BIN comp ingest logic |
+| `market_comps.ts` | eBay search strings + canonical card titles |
+| `rss_market.ts` | Price/shipping rings, averages |
+| `ebay_market.ts` | `fetchSoldCompsAverageCents()` — Finding API with retry |
+| `ebay_env.ts` | eBay credential helpers |
+| `types.ts` | Shared TypeScript types |
+
+---
+
+## Frontend: `listing-admin/src/`
+
+| File | Role |
+|------|------|
+| `App.tsx` | Auth shell (email/password sign-in via Supabase), routing, theme toggle |
+| `PokemonDashboard.tsx` | Catalog grid — filters (name, series, set, card number, sort), pagination, sold comps (read-only), Realtime channel for live sold updates, hover-prefetch for card detail |
+| `CardDetailPage.tsx` | Per-card: TCGplayer per-finish prices, BIN comps (calls Edge on mount), sold comps (read-only, Realtime subscription) |
+| `pokemonDashboardGridFetch.ts` | `fetchPokemonDashboardGrid()` — queries `pokemon_card_images_with_market_activity` with filters + pagination |
+| `listingCatalogStatus.ts` | Calls `listing_catalog_status()` RPC for ingest status |
+| `tcgFinishScope.ts` | `tcgplayerActiveFinishes()` — **must stay in sync** with `_shared/listing/tcg_finish_scope.ts` and SQL `tcgplayer_active_finishes()` |
+| `queryClient.ts` | TanStack Query client; IDB-backed persistence via `idb-keyval` |
+
+**Key TanStack cache keys:**
+- `["listing-catalog-status"]` — catalog ingest status
+- `["card-detail-identity", id]` — card row (prefetched on hover)
+- `["card-detail-sold-comps", id]` — sold comps for card (prefetched on hover)
+
+---
+
+## Non-Negotiable Invariants
+
+1. **Single writer:** `market-sold-comps-queue-worker` is the ONLY code that writes `market_sold_comps`, `market_sold_comp_snapshots`, and `pokemon_card_market_refresh` (sold path). Enforced at runtime by `pg_try_advisory_xact_lock(8675309)`.
+
+2. **No user-triggered sold refresh:** The React app is read-only for sold comps. No buttons, no on-mount fetches, no refresh. Realtime only.
+
+3. **pg_cron scheduling only:** Never add `.github/workflows/*.yml` cron files for ingest or scheduling. All recurring work runs in pg_cron via migrations. Secrets in Vault; `private.cron_post()` handles HTTP calls.
+
+4. **Finish tri-sync:** `tcgplayerActiveFinishes()` logic exists in three places that must always agree:
+   - SQL: `public.tcgplayer_active_finishes()` in migrations
+   - Edge: `supabase/functions/_shared/listing/tcg_finish_scope.ts`
+   - Frontend: `listing-admin/src/tcgFinishScope.ts`
+
+5. **Hot 24 gate:** Only cards in `dashboard_hot_movers` (top-24) are auto-enqueued for sold refresh. Non-hot-mover backfill requires `market_sold_force_enqueue()` via psql (service_role only).
+
+6. **Do not recreate deleted paths:** `market-sold-comps-ingest`, `market-sold-comps-card-fetch` (sold variant), `market-sold-comps-hot-refresh` are permanently deleted. The queue worker replaced them.
+
+7. **CLAUDE.md stays current:** Update this file in the same change as any feature addition or subsystem modification (see `.cursor/rules/claude-md-maintenance.mdc`).
+
+---
+
+## pg_cron Schedules
+
+| Job | Schedule | Target | Migration |
+|-----|----------|--------|-----------|
+| `sold-comps-queue-worker` | `*/10 * * * *` | `market-sold-comps-queue-worker` | `20260512020000_pg_cron_setup.sql` |
+| `sold-comps-enqueue-due` | `*/30 * * * *` | `SELECT market_sold_enqueue_due()` | `20260512020000_pg_cron_setup.sql` |
+| `tcgcsv-catalog-ingest` | `20 */6 * * *` (every 6h) | `tcgcsv-catalog-scheduled-ingest` | `20260512020000_pg_cron_setup.sql` |
+| `tcgcsv-catalog-retry-failed` | `20 2,8,14,20 * * *` | `tcgcsv-catalog-retry-failed` | `20260512020000_pg_cron_setup.sql` |
+| `market-comps-weekly-ingest` | `0 3 * * 0` (Sundays) | `market-comps-scheduled-ingest` | `20260512020000_pg_cron_setup.sql` |
+| `tcgplayer-snapshots-prune` | `50 */6 * * *` | `prune_tcgplayer_price_snapshots(48)` | `20260606120000_prune_tcgplayer_price_snapshots.sql` |
+| `market-rss-observations-prune` | `15 1 * * *` (daily) | `prune_market_rss_active_observations(30)` | `20260607041448_prune_market_rss_active_observations.sql` |
+| `market_comps_ingest_every_minute` | `*/10 * * * *` | `market-comps-ingest` (BIN crawl) | `20260607040920_reduce_market_comps_ingest_frequency.sql` |
+
+Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
+
+---
+
+## Environment Variables
+
+**listing-admin** (`listing-admin/.env`, from `.env.example`):
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
+
+**Edge Functions** (see `supabase/edge-secrets.env.example`):
+- `EBAY_APP_ID` — required for BIN and sold comps
+- `EBAY_CERT_ID` — required for Browse API (BIN)
+- `LISTING_CRON_SECRET` — auth for cron + CLI calls
+- `MARKET_SOLD_COMPS_BATCH_SIZE` — default 6, clamp [1,20]
+- `MARKET_SOLD_COMPS_MAX_ATTEMPTS` — default 5
+- `MARKET_SOLD_COMPS_FINDING_LIMIT` — default 100
+- `POKEMON_CARD_IMAGES_GROUPS_PER_RUN` — default 1 (sets per catalog request)
+- `MARKET_COMPS_CARD_COOLDOWN_MINUTES` — BIN fetch cooldown
+- `EDGE_FUNCTIONS_MAINTENANCE` — set `true` to return 503 from all functions
+
+---
+
+## Quick Start
+
+```bash
+# 1. Supabase project
+supabase link
+supabase db push  # applies all migrations
+
+# 2. Deploy Edge Functions
+supabase functions deploy market-sold-comps-queue-worker
+supabase functions deploy market-comps-ingest
+supabase functions deploy market-comps-card-fetch
+supabase functions deploy market-comps-scheduled-ingest
+supabase functions deploy pokemon-card-images-ingest
+supabase functions deploy tcgcsv-catalog-scheduled-ingest
+supabase functions deploy tcgcsv-catalog-retry-failed
+
+# 3. Set secrets (see supabase/edge-secrets.env.example)
+
+# 4. Run listing-admin
+cp .env.example listing-admin/.env   # fill in VITE_SUPABASE_URL + ANON_KEY
+cd listing-admin && npm install && npm run dev
+
+# 5. Tests
+npm test                              # root Jest (shared logic)
+cd listing-admin && npm run test:run  # Vitest
+```
+
+---
+
+## Where to Start for Different Work
+
+| Task | Start here |
+|------|-----------|
+| Auth / billing / subscription UI | `listing-admin/src/App.tsx`, migrations for new tables |
+| Sold comps / queue / budget | `supabase/functions/market-sold-comps-queue-worker/`, `.cursor/rules/ebay-sold-comps.mdc` |
+| BIN / active comps | `supabase/functions/market-comps-ingest/`, `market-comps-card-fetch/` |
+| TCGplayer catalog sync | `supabase/functions/pokemon-card-images-ingest/` |
+| Catalog grid / filters / UI | `listing-admin/src/PokemonDashboard.tsx`, `pokemonDashboardGridFetch.ts` |
+| Card detail page | `listing-admin/src/CardDetailPage.tsx` |
+| Database schema | `supabase/migrations/` (newest file first) |
+| Finish logic (Normal/Holo/RH) | `listing-admin/src/tcgFinishScope.ts` + `_shared/listing/tcg_finish_scope.ts` — update both |
+| Collection / alerts / scanner | User stories in `Market Research/user-stories/` first |
+| Strategy / roadmap | `Market Research/PLATFORM_OVERVIEW.md` |
+
+---
+
+## Ops Runbook (Quick Reference)
+
+| Problem | Fix |
+|---------|-----|
+| `ingest_running` stuck true | `SELECT public.set_listing_catalog_ingest_running(false);` |
+| Dead-lettered sold items | Query `public.market_sold_finish_dead_letter`; re-enqueue via `market_sold_force_enqueue()` in psql |
+| Budget exhausted | Update `daily_cap` on today's `ebay_finding_budget` row |
+| 504 / WORKER_LIMIT on queue worker | Lower `MARKET_SOLD_COMPS_BATCH_SIZE`, raise `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` |
+| Cron HTTP failures | Query `public.cron_http_errors` or `public.cron_recent_failures` |
+| TCGplayer group failures | Query `tcgcsv_ingest_failed_groups`; trigger `tcgcsv-catalog-retry-failed` |
+| eBay OAuth lost after DB reset | Users must reconnect eBay in listing-admin; rows in `lp_ebay_accounts` were truncated |
+| Disk IO budget exhausted | Run `SELECT public.prune_tcgplayer_price_snapshots(48);` and `SELECT public.prune_market_rss_active_observations(30);` immediately. Verify `tcgplayer-snapshots-prune` and `market-rss-observations-prune` pg_cron jobs are active. |
+
+---
+
+## Subsystem Deep-Dives
+
+For more detail on specific subsystems, read the relevant cursor rule after this file:
+
+- **Sold comps (Finding API, queue, pg_cron, Realtime):** `.cursor/rules/ebay-sold-comps.mdc`
+- **Market Research docs and user story conventions:** `.cursor/rules/market-research-docs.mdc`
+- **Platform invariants and built vs roadmap:** `Market Research/PLATFORM_OVERVIEW.md`
+
+---
+
+## Maintenance
+
+**This file must be updated in the same PR/commit as:**
+- Any new Edge Function that reads or writes market/catalog data
+- Any migration that adds or changes a table, view, RPC, or pg_cron schedule
+- Any change to a non-negotiable invariant
+- Any new environment variable introduced to an Edge Function
+- Any Frontend route or major component added
+- Any change to the finish tri-sync logic
+- Any subsystem that moves from "not built" to "shipped"
+
+See `.cursor/rules/claude-md-maintenance.mdc` for the full rule.
