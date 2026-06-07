@@ -95,10 +95,10 @@ tcgcsv.com (JSON)
   → dashboard_hot_movers (repopulate top-24 by price delta)
 ```
 
-- Orchestrated by `tcgcsv-catalog-scheduled-ingest` via pg_cron at **20:20 UTC** daily.
+- Orchestrated by `tcgcsv-catalog-scheduled-ingest` via pg_cron at **every 6 hours** (`20 */6 * * *`).
 - Snapshot writes are **change-only**: a new `tcgplayer_price_snapshots` row is only inserted when `market_price_cents` differs from the last stored value. Cards with stable prices generate zero snapshot writes per ingest run.
 - Failures tracked in `tcgcsv_ingest_failed_groups`; retried by `tcgcsv-catalog-retry-failed` (pg_cron 5x/day).
-- Generation bump triggers `finalize_listing_catalog_generation_bump()` which repopulates `dashboard_hot_movers`.
+- Generation bump triggers `finalize_listing_catalog_generation_bump()`, which first calls `refresh_tcgplayer_price_deltas()` (materializes delta columns onto `pokemon_card_images`), then repopulates `dashboard_hot_movers` with the top-24 cards by delta. The refresh must run before finalize reads the deltas — this ordering is baked into `finalize` itself.
 
 ### 2. eBay Sold Comps (queue-based, hot movers only)
 
@@ -175,7 +175,7 @@ User opens card detail page in listing-admin
 | File | Role |
 |------|------|
 | `App.tsx` | Auth shell (email/password sign-in via Supabase), routing, theme toggle |
-| `PokemonDashboard.tsx` | Catalog grid — filters (name, series, set, card number, sort), pagination, sold comps (read-only), Realtime channel for live sold updates, hover-prefetch for card detail. **On first load** auto-selects the newest released series+set (release date ≤ today) sorted price high→low via `pickNewestReleasedName()`. |
+| `PokemonDashboard.tsx` | Catalog grid — filters (name, series, set, card number, sort), pagination, sold comps (read-only), Realtime channel for live sold updates, hover-prefetch for card detail. **On first load** auto-selects the newest released series+set (release date ≤ today) sorted price high→low via `pickNewestReleasedName()`. Renders the **Hot 24 widget** (horizontal scroll strip) above the filters when `dashboard_hot_movers` has rows; widget is hidden when empty. Hot 24 shows: rank + name, card image (shimmy on hover), set, card number, rarity, current TCGplayer price + previous price, and delta. Deltas and prices come from `dashboard_hot_movers` + `pokemon_card_images` directly — NOT the view (view delta columns are null for these cards). |
 | `CardDetailPage.tsx` | Per-card: TCGplayer per-finish prices, BIN comps (calls Edge on mount), sold comps (read-only, Realtime subscription) |
 | `pokemonDashboardGridFetch.ts` | `fetchPokemonDashboardGrid()` — queries `pokemon_card_images_with_market_activity` with filters + pagination |
 | `listingCatalogStatus.ts` | Calls `listing_catalog_status()` RPC for ingest status |
@@ -184,6 +184,10 @@ User opens card detail page in listing-admin
 
 **Key TanStack cache keys:**
 - `["listing-catalog-status"]` — catalog ingest status
+- `["pokemon-dashboard-hot-ids"]` — ordered list of hot mover card IDs from `dashboard_hot_movers`
+- `["pokemon-dashboard-hot-cards-v2", ids]` — card rows for hot movers fetched from `pokemon_card_images` directly (NOT the view — view delta columns are null for these cards; deltas come from `hot-deltas` instead)
+- `["pokemon-dashboard-hot-deltas"]` — delta cents + sign from `dashboard_hot_movers` keyed by card ID (view columns are null for these cards; use this instead)
+- `["pokemon-dashboard-hot-ingest-dates"]` — latest two ingest timestamps via `list_recent_tcgplayer_ingest_dates()` RPC; shown in Hot 24 heading
 - `["card-detail-identity", id]` — card row (prefetched on hover)
 - `["card-detail-sold-comps", id]` — sold comps for card (prefetched on hover)
 
@@ -283,7 +287,7 @@ cd listing-admin && npm run test:run  # Vitest
 | Sold comps / queue / budget | `supabase/functions/market-sold-comps-queue-worker/`, `.cursor/rules/ebay-sold-comps.mdc` |
 | BIN / active comps | `supabase/functions/market-comps-ingest/`, `market-comps-card-fetch/` |
 | TCGplayer catalog sync | `supabase/functions/pokemon-card-images-ingest/` |
-| Catalog grid / filters / UI | `listing-admin/src/PokemonDashboard.tsx`, `pokemonDashboardGridFetch.ts` |
+| Catalog grid / filters / Hot 24 widget | `listing-admin/src/PokemonDashboard.tsx`, `pokemonDashboardGridFetch.ts` |
 | Card detail page | `listing-admin/src/CardDetailPage.tsx` |
 | Database schema | `supabase/migrations/` (newest file first) |
 | Finish logic (Normal/Holo/RH) | `listing-admin/src/tcgFinishScope.ts` + `_shared/listing/tcg_finish_scope.ts` — update both |
@@ -297,6 +301,8 @@ cd listing-admin && npm run test:run  # Vitest
 | Problem | Fix |
 |---------|-----|
 | `ingest_running` stuck true | `SELECT public.set_listing_catalog_ingest_running(false);` |
+| Hot 24 widget not showing / `dashboard_hot_movers` empty | Unstick ingest if needed, then: `SELECT public.refresh_tcgplayer_price_deltas(); SELECT public.finalize_listing_catalog_generation_bump();` — or wait for the next successful catalog ingest, which calls both automatically. Hot movers only populates when cards have ≥2 price snapshots at different timestamps with a measurable delta. Also verify `dashboard_hot_movers` has an authenticated SELECT RLS policy (added in `20260607213126`). |
+| Hot 24 delta/price shows "—" | Delta columns on `pokemon_card_images_with_market_activity` are null for hot mover cards — the UI correctly reads deltas from `dashboard_hot_movers` directly via the `pokemon-dashboard-hot-deltas` cache key. If still blank, check `dashboard_hot_movers.tcgplayer_card_max_abs_price_delta_cents` is populated. |
 | Dead-lettered sold items | Query `public.market_sold_finish_dead_letter`; re-enqueue via `market_sold_force_enqueue()` in psql |
 | Budget exhausted | Update `daily_cap` on today's `ebay_finding_budget` row |
 | 504 / WORKER_LIMIT on queue worker | Lower `MARKET_SOLD_COMPS_BATCH_SIZE`, raise `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` |

@@ -1186,3 +1186,221 @@ html[data-theme="dark"] td.price-down {
     grid-template-columns: 1fr;
   }
 }
+
+/* ── Hot 24 widget ─────────────────────────────────────────────────────────── */
+
+.hot-movers-section {
+  margin-bottom: 1.5rem;
+}
+
+.hot-movers-heading {
+  font-size: 1rem;
+  font-weight: 700;
+  margin: 0 0 0.75rem 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.hot-movers-subheading {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--neutral-500);
+}
+
+.hot-movers-scroll {
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+}
+
+.hot-movers-track {
+  display: flex;
+  gap: 0.75rem;
+  width: max-content;
+  padding: 0.15rem 0.1rem;
+}
+
+.hot-mover-card {
+  position: relative;
+  width: 148px;
+  flex-shrink: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+  overflow: hidden;
+}
+
+.hot-mover-card:hover {
+  box-shadow: var(--shadow-md);
+}
+
+.hot-mover-card:hover .hot-mover-media img {
+  animation: hot-mover-shimmy 0.4s ease-in-out;
+}
+
+@keyframes hot-mover-shimmy {
+  0%   { transform: rotate(0deg); }
+  20%  { transform: rotate(-3deg); }
+  40%  { transform: rotate(3deg); }
+  60%  { transform: rotate(-2deg); }
+  80%  { transform: rotate(2deg); }
+  100% { transform: rotate(0deg); }
+}
+
+.hot-mover-card--up {
+  background: linear-gradient(180deg, #f0fdf4 0%, var(--surface) 60%);
+  border-color: rgba(21, 128, 61, 0.3);
+}
+
+.hot-mover-card--down {
+  background: linear-gradient(180deg, #fef2f2 0%, var(--surface) 60%);
+  border-color: rgba(185, 28, 28, 0.25);
+}
+
+.hot-mover-card--skeleton {
+  height: 220px;
+  background: linear-gradient(90deg, var(--neutral-100) 25%, var(--neutral-50) 50%, var(--neutral-100) 75%);
+  background-size: 200% 100%;
+  animation: hot-mover-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes hot-mover-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.hot-mover-card-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.6rem;
+  text-decoration: none;
+  color: inherit;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.hot-mover-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  margin-bottom: 0.2rem;
+}
+
+.hot-mover-rank {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--neutral-500);
+  line-height: 1.25;
+  flex-shrink: 0;
+}
+
+.hot-mover-media {
+  width: 100%;
+  aspect-ratio: 63 / 88;
+  position: relative;
+  background: var(--neutral-50);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--neutral-200);
+  flex-shrink: 0;
+  overflow: hidden;
+  margin-top: 0.15rem;
+}
+
+.hot-mover-media img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
+.hot-mover-media--empty {
+  position: absolute;
+  inset: 0;
+  background: var(--neutral-100);
+}
+
+.hot-mover-name {
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin: 0;
+  line-height: 1.25;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.hot-mover-set {
+  margin: 0;
+  font-size: 0.7rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hot-mover-meta {
+  margin: 0;
+  font-size: 0.7rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hot-mover-price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.hot-mover-price-label {
+  font-size: 0.65rem;
+  color: var(--neutral-500);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hot-mover-price {
+  font-size: 0.85rem;
+  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.hot-mover-prev-price {
+  font-size: 0.65rem;
+  font-weight: 400;
+  color: var(--neutral-500);
+}
+
+.hot-mover-delta {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.hot-mover-sold {
+  margin: 0;
+}
+
+html[data-theme="dark"] .hot-mover-card--up {
+  background: linear-gradient(180deg, rgba(21, 128, 61, 0.12) 0%, var(--surface) 60%);
+  border-color: rgba(21, 128, 61, 0.35);
+}
+
+html[data-theme="dark"] .hot-mover-card--down {
+  background: linear-gradient(180deg, rgba(185, 28, 28, 0.12) 0%, var(--surface) 60%);
+  border-color: rgba(185, 28, 28, 0.3);
+}
+
+html[data-theme="dark"] .hot-mover-card--skeleton {
+  background: linear-gradient(90deg, var(--neutral-800, #1e293b) 25%, var(--neutral-700, #334155) 50%, var(--neutral-800, #1e293b) 75%);
+  background-size: 200% 100%;
+  animation: hot-mover-shimmer 1.4s ease-in-out infinite;
+}
