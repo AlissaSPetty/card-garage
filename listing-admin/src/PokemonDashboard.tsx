@@ -89,6 +89,32 @@ function seriesFilterRowsFromRpc(data: unknown): { series: string; label: string
   return rows.map(({ series, label }) => ({ series, label }));
 }
 
+/**
+ * Returns the name of the most recently released item whose `sort_newest`
+ * date is on or before today. Used to skip sets that are announced but
+ * not yet released when auto-selecting the default view on load.
+ */
+function pickNewestReleasedName(
+  data: unknown,
+  nameKey: "series" | "card_set",
+): string | null {
+  if (data == null || !Array.isArray(data)) return null;
+  const now = Date.now();
+  let best: { name: string; t: number } | null = null;
+  for (const item of data) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const o = item as Record<string, unknown>;
+    const n = o[nameKey];
+    const dRaw = o.sort_newest;
+    if (typeof n !== "string" || !n.trim()) continue;
+    if (dRaw == null || dRaw === "") continue;
+    const t = new Date(String(dRaw)).getTime();
+    if (Number.isNaN(t) || t > now) continue; // skip future sets
+    if (best === null || t > best.t) best = { name: n.trim(), t };
+  }
+  return best?.name ?? null;
+}
+
 function filterOptionsByReleaseDate(
   data: unknown,
   nameKey: "series" | "card_set",
@@ -311,13 +337,13 @@ export default function PokemonDashboard({
 
   /** Fetches set names for a series. Call when the user picks a series. */
   const loadCardSetsForSeries = useCallback(
-    async (series: string): Promise<string[] | null> => {
+    async (series: string): Promise<{ names: string[]; released: string | null } | null> => {
       if (!session) return null;
       const t = series.trim();
       if (!t) {
         setCardSetOptions([]);
         setCardSetOptionsLoading(false);
-        return [];
+        return { names: [], released: null };
       }
       setCardSetOptionsLoading(true);
       setCardSetOptions([]);
@@ -329,10 +355,11 @@ export default function PokemonDashboard({
         setCardSetOptionsLoading(false);
         return null;
       }
-      const setNames = filterOptionsByReleaseDate(data, "card_set");
-      setCardSetOptions(setNames);
+      const names = filterOptionsByReleaseDate(data, "card_set");
+      const released = pickNewestReleasedName(data, "card_set");
+      setCardSetOptions(names);
       setCardSetOptionsLoading(false);
-      return setNames;
+      return { names, released };
     },
     [session],
   );
@@ -444,11 +471,13 @@ export default function PokemonDashboard({
   useEffect(() => {
     if (seriesFilterRows.length === 0) return;
     // Pre-warm always (keeps the first manual series pick instant).
-    void loadCardSetsForSeries(seriesFilterRows[0]!.series).then((sets) => {
+    void loadCardSetsForSeries(seriesFilterRows[0]!.series).then((result) => {
       if (hasAutoSelectedNewestRef.current) return;
       hasAutoSelectedNewestRef.current = true;
       const newestSeries = seriesFilterRows[0]!.series;
-      const newestSet = sets && sets.length > 0 ? sets[0]! : "";
+      // Prefer the newest set whose release date is on or before today;
+      // fall back to the first sorted name if all sets have no date data.
+      const newestSet = result?.released ?? result?.names[0] ?? "";
       setPokemonCardFilters((prev) => ({
         ...prev,
         series: newestSeries,
