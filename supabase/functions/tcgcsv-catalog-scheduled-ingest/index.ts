@@ -51,6 +51,38 @@ function authOk(req: Request): boolean {
   return false;
 }
 
+async function refreshTcgplayerPriceDeltas(
+  supabaseUrl: string,
+  serviceRoleKey: string | undefined,
+): Promise<void> {
+  if (!serviceRoleKey) {
+    console.warn("[refresh_tcgplayer_price_deltas] SUPABASE_SERVICE_ROLE_KEY not set, skipping");
+    return;
+  }
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/rpc/refresh_tcgplayer_price_deltas`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+        },
+        body: "{}",
+      },
+    );
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      console.error(
+        `[refresh_tcgplayer_price_deltas] HTTP ${res.status}: ${body.slice(0, 200)}`,
+      );
+    }
+  } catch (err) {
+    console.error("[refresh_tcgplayer_price_deltas] fetch error:", err);
+  }
+}
+
 Deno.serve(async (req) => {
   const maintenance = maintenanceGate(req, cors);
   if (maintenance) return maintenance;
@@ -114,6 +146,7 @@ Deno.serve(async (req) => {
   if (!supabaseUrl) {
     return json({ error: "SUPABASE_URL is not set" }, 500);
   }
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
   const ingestUrl = `${supabaseUrl}/functions/v1/pokemon-card-images-ingest`;
   const headers: Record<string, string> = {
@@ -199,6 +232,7 @@ Deno.serve(async (req) => {
     totalRowsUpserted += parsed.rowsUpserted ?? 0;
 
     if (parsed.done === true) {
+      await refreshTcgplayerPriceDeltas(supabaseUrl, serviceRoleKey);
       return json({
         ok: true,
         done: true,
@@ -212,6 +246,7 @@ Deno.serve(async (req) => {
 
     const next = parsed.nextStartGroupIndex;
     if (next == null || next < 0) {
+      await refreshTcgplayerPriceDeltas(supabaseUrl, serviceRoleKey);
       return json({
         ok: true,
         done: true,
