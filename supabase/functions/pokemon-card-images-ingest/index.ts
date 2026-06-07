@@ -427,11 +427,15 @@ Deno.serve(async (req) => {
         }
       }
 
+      // Only write snapshot rows where market_price_cents changed since the last
+      // stored value for that (product_id, sub_type_name) pair. Cards with stable
+      // prices generate zero writes; cards that moved generate exactly one new row.
+      // The RPC handles the change-detection in a single query per chunk using a
+      // LATERAL index seek on idx_tcgplayer_price_snapshots_product_ingested.
       for (let i = 0; i < snapshots.length; i += UPSERT_CHUNK) {
         const chunk = snapshots.slice(i, i + UPSERT_CHUNK);
         const { error: snapErr } = await admin
-          .from("tcgplayer_price_snapshots")
-          .insert(chunk);
+          .rpc("insert_tcgplayer_snapshots_if_changed", { p_snapshots: chunk });
         if (snapErr) {
           errors.push(`group_${group.groupId}_price_snapshots: ${snapErr.message}`);
           break;
