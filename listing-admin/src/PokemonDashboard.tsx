@@ -288,6 +288,8 @@ export default function PokemonDashboard({
   );
   const pokemonCardFiltersRef = useRef(pokemonCardFilters);
   pokemonCardFiltersRef.current = pokemonCardFilters;
+  /** Ensures the newest-set auto-selection only fires once on initial load. */
+  const hasAutoSelectedNewestRef = useRef(false);
   const pokemonCardsPageRef = useRef(pokemonCardsPage);
   pokemonCardsPageRef.current = pokemonCardsPage;
   const gridQueryDataRef = useRef<DashboardGridQueryResult | undefined>(undefined);
@@ -403,9 +405,8 @@ export default function PokemonDashboard({
   }, []);
 
   const gridQueryKeyFor = useCallback(
-    (page: number, filters: PokemonCardFilters, generation: number | null) => [
+    (page: number, filters: PokemonCardFilters) => [
       "pokemon-dashboard-grid",
-      generation ?? "ungated",
       page,
       filters,
     ] as const,
@@ -436,15 +437,37 @@ export default function PokemonDashboard({
   const seriesFilterRows = seriesQuery.data ?? [];
   const pokemonFilterBootstrapped = seriesQuery.isFetched;
 
+  // On first load: auto-select the newest series + newest set so the grid opens on
+  // the most recently released set rather than card-number order across all 250k cards.
+  // The ref guard ensures this only fires once and does not re-trigger when the user
+  // clears filters manually.
+  useEffect(() => {
+    if (seriesFilterRows.length === 0) return;
+    // Pre-warm always (keeps the first manual series pick instant).
+    void loadCardSetsForSeries(seriesFilterRows[0]!.series).then((sets) => {
+      if (hasAutoSelectedNewestRef.current) return;
+      hasAutoSelectedNewestRef.current = true;
+      const newestSeries = seriesFilterRows[0]!.series;
+      const newestSet = sets && sets.length > 0 ? sets[0]! : "";
+      setPokemonCardFilters((prev) => ({
+        ...prev,
+        series: newestSeries,
+        card_set: newestSet,
+        sort: "card_number",
+      }));
+      setPokemonCardsPage(1);
+    });
+  }, [seriesFilterRows, loadCardSetsForSeries]);
+
   const hotIdsQuery = useQuery({
-    queryKey: ["pokemon-dashboard-hot-ids", catalogGeneration ?? "ungated"],
+    queryKey: ["pokemon-dashboard-hot-ids"],
     queryFn: async () => (await fetchHotMoverCardIds()) ?? [],
     staleTime: 1000 * 60 * 5,
     enabled: Boolean(sessionUserId),
   });
 
   const gridQuery = useQuery({
-    queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters, catalogGeneration),
+    queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters),
     enabled: Boolean(sessionUserId),
     staleTime: 1000 * 60 * 5,
     queryFn: () =>
@@ -545,19 +568,15 @@ export default function PokemonDashboard({
   }, []);
 
   const prefetchDashboardQueries = useCallback(async () => {
-    const status = queryClient.getQueryData<CatalogStatusRow | null>(
-      LISTING_CATALOG_STATUS_QUERY_KEY,
-    );
-    const gen = status?.generation ?? null;
     await queryClient.prefetchQuery({
-      queryKey: ["pokemon-dashboard-hot-ids", gen ?? "ungated"],
+      queryKey: ["pokemon-dashboard-hot-ids"],
       queryFn: async () => (await fetchHotMoverCardIds()) ?? [],
       staleTime: 1000 * 60 * 5,
     });
     const hotIds =
-      queryClient.getQueryData<string[]>(["pokemon-dashboard-hot-ids", gen ?? "ungated"]) ?? [];
+      queryClient.getQueryData<string[]>(["pokemon-dashboard-hot-ids"]) ?? [];
     await queryClient.prefetchQuery({
-      queryKey: gridQueryKeyFor(pokemonCardsPageRef.current, pokemonCardFiltersRef.current, gen),
+      queryKey: gridQueryKeyFor(pokemonCardsPageRef.current, pokemonCardFiltersRef.current),
       queryFn: () =>
         fetchPokemonDashboardGrid({
           page: pokemonCardsPageRef.current,
