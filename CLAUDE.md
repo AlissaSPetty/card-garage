@@ -90,11 +90,13 @@ tcgcard-research-price-app/
 tcgcsv.com (JSON) 
   → pokemon-card-images-ingest (Edge, per group/set)
   → pokemon_card_images (upsert on tcgplayer_product_id)
+  → insert_tcgplayer_snapshots_if_changed() — change-only write to tcgplayer_price_snapshots
   → listing_catalog_meta (generation bump, realtime)
   → dashboard_hot_movers (repopulate top-24 by price delta)
 ```
 
 - Orchestrated by `tcgcsv-catalog-scheduled-ingest` via pg_cron at **20:20 UTC** daily.
+- Snapshot writes are **change-only**: a new `tcgplayer_price_snapshots` row is only inserted when `market_price_cents` differs from the last stored value. Cards with stable prices generate zero snapshot writes per ingest run.
 - Failures tracked in `tcgcsv_ingest_failed_groups`; retried by `tcgcsv-catalog-retry-failed` (pg_cron 5x/day).
 - Generation bump triggers `finalize_listing_catalog_generation_bump()` which repopulates `dashboard_hot_movers`.
 
@@ -173,7 +175,7 @@ User opens card detail page in listing-admin
 | File | Role |
 |------|------|
 | `App.tsx` | Auth shell (email/password sign-in via Supabase), routing, theme toggle |
-| `PokemonDashboard.tsx` | Catalog grid — filters (name, series, set, card number, sort), pagination, sold comps (read-only), Realtime channel for live sold updates, hover-prefetch for card detail |
+| `PokemonDashboard.tsx` | Catalog grid — filters (name, series, set, card number, sort), pagination, sold comps (read-only), Realtime channel for live sold updates, hover-prefetch for card detail. **On first load** auto-selects the newest released series+set (release date ≤ today) sorted price high→low via `pickNewestReleasedName()`. |
 | `CardDetailPage.tsx` | Per-card: TCGplayer per-finish prices, BIN comps (calls Edge on mount), sold comps (read-only, Realtime subscription) |
 | `pokemonDashboardGridFetch.ts` | `fetchPokemonDashboardGrid()` — queries `pokemon_card_images_with_market_activity` with filters + pagination |
 | `listingCatalogStatus.ts` | Calls `listing_catalog_status()` RPC for ingest status |
