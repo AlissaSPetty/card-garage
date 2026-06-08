@@ -12,9 +12,14 @@ export async function fetchListingCatalogStatus(): Promise<CatalogStatusRow | nu
   if (rpcErr) return null;
   const row = Array.isArray(data) ? data[0] : null;
   if (!row || typeof row !== "object") return null;
-  const rec = row as { generation?: number; ingest_running?: boolean };
-  if (typeof rec.generation !== "number" || typeof rec.ingest_running !== "boolean") {
+  const rec = row as { generation?: number | string; ingest_running?: boolean };
+  // PostgREST may return bigint as a string; coerce either form to number.
+  const generation =
+    typeof rec.generation === "string"
+      ? parseInt(rec.generation, 10)
+      : rec.generation;
+  if (typeof generation !== "number" || isNaN(generation) || typeof rec.ingest_running !== "boolean") {
     return null;
   }
-  return { generation: rec.generation, ingest_running: rec.ingest_running };
+  return { generation, ingest_running: rec.ingest_running };
 }

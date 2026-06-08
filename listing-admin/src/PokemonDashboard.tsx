@@ -371,7 +371,14 @@ export default function PokemonDashboard({
 
   const updatePokemonCardFilter = useCallback(
     <K extends keyof PokemonCardFilters>(key: K, value: string) => {
-      if (key === "card_set") {
+      if (key === "name") {
+        // Typing in the name search resets all other filters so the search is clean.
+        setPokemonCardFilters((prev) => ({
+          ...EMPTY_POKEMON_CARD_FILTERS,
+          sort: prev.sort,
+          name: value,
+        }));
+      } else if (key === "card_set") {
         setPokemonCardFilters((prev) => ({ ...prev, [key]: value, sort: "card_number" }));
       } else {
         setPokemonCardFilters((prev) => ({ ...prev, [key]: value }));
@@ -469,19 +476,32 @@ export default function PokemonDashboard({
   const seriesFilterRows = seriesQuery.data ?? [];
   const pokemonFilterBootstrapped = seriesQuery.isFetched;
 
+  /** Applies the default view: newest series + newest released set, sorted price high→low. */
+  const resetToDefaultFilters = useCallback(async () => {
+    if (seriesFilterRows.length === 0) return;
+    const newestSeries = seriesFilterRows[0]!.series;
+    const result = await loadCardSetsForSeries(newestSeries);
+    const newestSet = result?.released ?? result?.names[0] ?? "";
+    setPokemonCardFilters((prev) => ({
+      ...prev,
+      name: "",
+      card_number: "",
+      series: newestSeries,
+      card_set: newestSet,
+      sort: "price_high",
+    }));
+    setPokemonCardsPage(1);
+  }, [seriesFilterRows, loadCardSetsForSeries]);
+
   // On first load: auto-select the newest series + newest set so the grid opens on
   // the most recently released set rather than card-number order across all 250k cards.
-  // The ref guard ensures this only fires once and does not re-trigger when the user
-  // clears filters manually.
+  // The ref guard ensures this only fires once.
   useEffect(() => {
     if (seriesFilterRows.length === 0) return;
-    // Pre-warm always (keeps the first manual series pick instant).
     void loadCardSetsForSeries(seriesFilterRows[0]!.series).then((result) => {
       if (hasAutoSelectedNewestRef.current) return;
       hasAutoSelectedNewestRef.current = true;
       const newestSeries = seriesFilterRows[0]!.series;
-      // Prefer the newest set whose release date is on or before today;
-      // fall back to the first sorted name if all sets have no date data.
       const newestSet = result?.released ?? result?.names[0] ?? "";
       setPokemonCardFilters((prev) => ({
         ...prev,
@@ -747,8 +767,11 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
 
   const pokemonCards = visibleGridData?.rows ?? [];
   const pokemonCardsTotal = visibleGridData?.total ?? 0;
-  const catalogAwaitingFirstPaint =
-    gridQuery.isPending && frozenGridSnapshot === null && gridQuery.data === undefined;
+  // Show a loading state whenever the grid is fetching and we're not in a
+  // frozen-snapshot Realtime refresh. This blocks stale IDB-cached data from
+  // flashing before the correct cards arrive (e.g. on page refresh).
+  const gridIsLoading = frozenGridSnapshot === null && (gridQuery.isPending || gridQuery.isFetching);
+  const catalogAwaitingFirstPaint = gridIsLoading;
   const filterOptionsLoading = seriesQuery.isPending;
   useEffect(() => {
     setCompBreakdownOpen({});
@@ -886,10 +909,6 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
     [pokemonCardFilters],
   );
 
-  const nameSearchSpansCatalog = useMemo(
-    () => ilikeContainsPattern(pokemonCardFilters.name) != null,
-    [pokemonCardFilters.name],
-  );
 
   /** True when the current pick matches the top option in each dropdown (newest series + newest set in it). */
   const filtersMatchNewestByRelease = useMemo(() => {
@@ -1230,14 +1249,8 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
             </>
           )}
           Choose another series, then set, to browse a different print run the same way. Use{" "}
-          <strong>Clear filters</strong> to search the full catalog.
+          <strong>Clear filters</strong> to return to the newest set.
         </p>
-        {nameSearchSpansCatalog && (
-          <p className="filter-intro filter-name-global-hint">
-            Name search runs across the whole catalog; Series and Set are ignored until you clear the
-            name.
-          </p>
-        )}
         <div className="filter-grid">
           <div>
             <label>Name</label>
@@ -1331,12 +1344,7 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
               type="button"
               className="secondary"
               disabled={!pokemonFiltersActive}
-              onClick={() => {
-                setPokemonCardFilters({ ...EMPTY_POKEMON_CARD_FILTERS });
-                setCardSetOptions([]);
-                setCardSetOptionsLoading(false);
-                setPokemonCardsPage(1);
-              }}
+              onClick={() => void resetToDefaultFilters()}
             >
               Clear filters
             </button>
@@ -1345,9 +1353,16 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
         </div>
 
         {(filterOptionsLoading || catalogAwaitingFirstPaint) && (
-          <div className="text-muted text-sm" style={{ marginBottom: "1rem" }}>
-            {filterOptionsLoading && <p>Loading filter options…</p>}
-            {catalogAwaitingFirstPaint && <p>Loading catalog…</p>}
+          <div className="catalog-loading-state">
+            {filterOptionsLoading && !catalogAwaitingFirstPaint && (
+              <p className="text-muted text-sm">Loading filter options…</p>
+            )}
+            {catalogAwaitingFirstPaint && (
+              <>
+                <div className="app-loading-spinner" aria-hidden />
+                <p className="text-muted text-sm">Loading cards…</p>
+              </>
+            )}
           </div>
         )}
         {!catalogAwaitingFirstPaint && visibleGridData !== undefined && (

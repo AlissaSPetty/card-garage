@@ -144,7 +144,7 @@ User opens card detail page in listing-admin
 | `market_rss_cards` | eBay BIN (active listing) comps |
 | `pokemon_card_market_refresh` | Per-card refresh timestamps + tiers |
 | `dashboard_hot_movers` | Top-24 cards by price delta; gates sold enqueue |
-| `listing_catalog_meta` | Single-row: catalog generation + ingest_running flag |
+| `listing_catalog_meta` | Single-row: catalog generation + ingest_running flag. RLS enabled — requires authenticated SELECT policy (added in `20260608000000`). |
 | `ebay_finding_budget` | Token bucket: daily eBay API call budget |
 | `lp_ebay_accounts` | eBay OAuth tokens per user |
 | `tcgplayer_price_snapshots` | TCGplayer price change-log per card+finish — change-only writes; pruned to 1 row/card/day for data >48h by pg_cron |
@@ -175,10 +175,10 @@ User opens card detail page in listing-admin
 | File | Role |
 |------|------|
 | `App.tsx` | Auth shell (email/password sign-in via Supabase), routing, theme toggle |
-| `PokemonDashboard.tsx` | Catalog grid — filters (name, series, set, card number, sort), pagination, sold comps (read-only), Realtime channel for live sold updates, hover-prefetch for card detail. **On first load** auto-selects the newest released series+set (release date ≤ today) sorted price high→low via `pickNewestReleasedName()`. Renders the **Hot 24 widget** (horizontal scroll strip) above the filters when `dashboard_hot_movers` has rows; widget is hidden when empty. Hot 24 shows: rank + name, card image (shimmy on hover), set, card number, rarity, current TCGplayer price + previous price, and delta. Deltas and prices come from `dashboard_hot_movers` + `pokemon_card_images` directly — NOT the view (view delta columns are null for these cards). |
+| `PokemonDashboard.tsx` | Catalog grid — filters (name, series, set, card number, sort), pagination, sold comps (read-only), Realtime channel for live sold updates, hover-prefetch for card detail. **On first load** auto-selects the newest released series+set (release date ≤ today) sorted price high→low via `pickNewestReleasedName()`. **Clear filters** resets to that same default (not to empty). **Filter behavior:** typing in the name field clears series/set/card_number so the search spans the full catalog; then picking series/set/card_number is additive and narrows the name results. Grid shows a loading spinner (not stale IDB data) whenever a fetch is in progress and no frozen snapshot is active. Renders the **Hot 24 widget** (horizontal scroll strip) above the filters when `dashboard_hot_movers` has rows; widget is hidden when empty. Hot 24 shows: rank + name, card image (shimmy on hover), set, card number, rarity, current TCGplayer price + previous price, and delta. Deltas and prices come from `dashboard_hot_movers` + `pokemon_card_images` directly — NOT the view (view delta columns are null for these cards). |
 | `CardDetailPage.tsx` | Per-card: TCGplayer per-finish prices, BIN comps (calls Edge on mount), sold comps (read-only, Realtime subscription) |
-| `pokemonDashboardGridFetch.ts` | `fetchPokemonDashboardGrid()` — queries `pokemon_card_images_with_market_activity` with filters + pagination |
-| `listingCatalogStatus.ts` | Calls `listing_catalog_status()` RPC for ingest status |
+| `pokemonDashboardGridFetch.ts` | `fetchPokemonDashboardGrid()` — queries `pokemon_card_images_with_market_activity` with filters + pagination. All filters are additive; name + series/set narrow results together. |
+| `listingCatalogStatus.ts` | Calls `listing_catalog_status()` RPC for ingest status. Handles PostgREST bigint-as-string coercion for the `generation` field. |
 | `tcgFinishScope.ts` | `tcgplayerActiveFinishes()` — **must stay in sync** with `_shared/listing/tcg_finish_scope.ts` and SQL `tcgplayer_active_finishes()` |
 | `queryClient.ts` | TanStack Query client; IDB-backed persistence via `idb-keyval` |
 
@@ -301,6 +301,7 @@ cd listing-admin && npm run test:run  # Vitest
 | Problem | Fix |
 |---------|-----|
 | `ingest_running` stuck true | `SELECT public.set_listing_catalog_ingest_running(false);` |
+| "Catalog generation: unknown" in UI | `listing_catalog_meta` RLS is blocking the `listing_catalog_status()` RPC (function uses `security invoker`). Verify the authenticated SELECT policy exists: `SELECT policyname FROM pg_policies WHERE tablename = 'listing_catalog_meta';` — if missing, apply migration `20260608000000`. |
 | Hot 24 widget not showing / `dashboard_hot_movers` empty | Unstick ingest if needed, then: `SELECT public.refresh_tcgplayer_price_deltas(); SELECT public.finalize_listing_catalog_generation_bump();` — or wait for the next successful catalog ingest, which calls both automatically. Hot movers only populates when cards have ≥2 price snapshots at different timestamps with a measurable delta. Also verify `dashboard_hot_movers` has an authenticated SELECT RLS policy (added in `20260607213126`). |
 | Hot 24 delta/price shows "—" | Delta columns on `pokemon_card_images_with_market_activity` are null for hot mover cards — the UI correctly reads deltas from `dashboard_hot_movers` directly via the `pokemon-dashboard-hot-deltas` cache key. If still blank, check `dashboard_hot_movers.tcgplayer_card_max_abs_price_delta_cents` is populated. |
 | Dead-lettered sold items | Query `public.market_sold_finish_dead_letter`; re-enqueue via `market_sold_force_enqueue()` in psql |

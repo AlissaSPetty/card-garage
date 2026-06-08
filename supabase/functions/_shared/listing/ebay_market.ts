@@ -409,7 +409,7 @@ export async function fetchSoldCompsAverageCents(
         const item = raw as Record<string, unknown>;
         const rawPrice = item?.sellingStatus?.[0]?.currentPrice?.[0]?.__value__;
         const n = Number.parseFloat(String(rawPrice ?? ""));
-        if (Number.isNaN(n) || n <= 0 || n > 10000) continue;
+        if (Number.isNaN(n) || n <= 0 || n > 1_000_000) continue;
         cents.push(Math.round(n * 100));
       }
       if (cents.length) {

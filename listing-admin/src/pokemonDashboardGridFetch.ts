@@ -86,11 +86,8 @@ export function fetchPokemonDashboardGrid(args: {
   addIlike("name", filters.name);
   const seriesPick = filters.series.trim();
   const setPick = filters.card_set.trim();
-  const nameSearchSpansCatalog = ilikeContainsPattern(filters.name) != null;
-  const effectiveSeries = nameSearchSpansCatalog ? "" : seriesPick;
-  const effectiveSet = nameSearchSpansCatalog ? "" : setPick;
-  if (effectiveSeries) q = q.eq("series", effectiveSeries);
-  if (effectiveSet) q = q.eq("card_set", effectiveSet);
+  if (seriesPick) q = q.eq("series", seriesPick);
+  if (setPick) q = q.eq("card_set", setPick);
   addIlike("card_number", filters.card_number);
   const unfiltered =
     !filters.name.trim() &&
@@ -101,8 +98,8 @@ export function fetchPokemonDashboardGrid(args: {
     const list = hotIds.map((id) => `'${id}'`).join(",");
     q = q.not("id", "in", `(${list})`);
   }
-  const seriesAndSet = Boolean(effectiveSeries && effectiveSet);
-  const seriesOnly = Boolean(effectiveSeries && !effectiveSet);
+  const seriesAndSet = Boolean(seriesPick && setPick);
+  const seriesOnly = Boolean(seriesPick && !setPick);
   const sort = filters.sort ?? "card_number";
   let ordered = q;
   if (seriesAndSet) {
