@@ -51,6 +51,21 @@ function authOk(req: Request): boolean {
   return false;
 }
 
+/**
+ * Supabase Edge Functions have a ~150s wall-clock limit. We exit cleanly at
+ * ORCHESTRATOR_DEADLINE_MS (115s by default) so ingest_running gets cleared
+ * rather than the function being killed mid-loop with the flag stuck true.
+ * Override via TCGCSV_CATALOG_ORCHESTRATOR_DEADLINE_MS.
+ */
+function deadlineMs(): number {
+  const raw = Deno.env.get("TCGCSV_CATALOG_ORCHESTRATOR_DEADLINE_MS")?.trim();
+  if (raw) {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 0) return Math.min(140_000, n);
+  }
+  return 115_000;
+}
+
 async function refreshTcgplayerPriceDeltas(
   supabaseUrl: string,
   serviceRoleKey: string | undefined,
@@ -80,6 +95,33 @@ async function refreshTcgplayerPriceDeltas(
     }
   } catch (err) {
     console.error("[refresh_tcgplayer_price_deltas] fetch error:", err);
+  }
+}
+
+async function clearIngestRunning(
+  supabaseUrl: string,
+  serviceRoleKey: string | undefined,
+): Promise<void> {
+  if (!serviceRoleKey) return;
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/rpc/set_listing_catalog_ingest_running`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+        },
+        body: JSON.stringify({ running: false }),
+      },
+    );
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      console.error(`[clear_ingest_running] HTTP ${res.status}: ${body.slice(0, 200)}`);
+    }
+  } catch (err) {
+    console.error("[clear_ingest_running] fetch error:", err);
   }
 }
 
@@ -154,6 +196,9 @@ Deno.serve(async (req) => {
     "x-cron-secret": cron,
   };
 
+  const startMs = Date.now();
+  const budget = deadlineMs();
+
   let batch = 0;
   let totalRowsUpserted = 0;
   const batchSummaries: Array<{
@@ -165,6 +210,21 @@ Deno.serve(async (req) => {
   }> = [];
 
   for (;;) {
+    // Exit before the wall-clock limit kills us with ingest_running stuck true.
+    if (Date.now() - startMs >= budget) {
+      console.warn(`[orchestrator] deadline reached after ${batch} batches, clearing ingest_running`);
+      await clearIngestRunning(supabaseUrl, serviceRoleKey);
+      return json({
+        ok: true,
+        timedOut: true,
+        batchesRun: batch,
+        totalRowsUpserted,
+        nextStartGroupIndex: startGroupIndex,
+        note: "Deadline reached — ingest_running cleared. Next pg_cron run will resume from group 0.",
+        batchSummaries,
+      });
+    }
+
     batch++;
     if (batch > maxBatches) {
       return json(
