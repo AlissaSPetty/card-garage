@@ -1,7 +1,7 @@
 /**
  * market-sold-comps-queue-worker — THE SINGLE WRITER for market_sold_comps.
  *
- * Invoked every minute by the sold-comps-queue-worker pg_cron schedule.
+ * Invoked every 10 minutes by the sold-comps-queue-worker pg_cron schedule.
  * Auth: x-cron-secret only. No user JWT path.
  *
  * Guarantees:
@@ -63,8 +63,8 @@ function ebayAppIdOnly(): string | null {
 }
 
 function batchSize(): number {
-  const raw = Number(Deno.env.get("MARKET_SOLD_COMPS_BATCH_SIZE") ?? "6");
-  return Math.min(20, Math.max(1, Number.isFinite(raw) ? raw : 6));
+  const raw = Number(Deno.env.get("MARKET_SOLD_COMPS_BATCH_SIZE") ?? "4");
+  return Math.min(20, Math.max(1, Number.isFinite(raw) ? raw : 4));
 }
 
 function findingLimit(): number {
@@ -72,8 +72,10 @@ function findingLimit(): number {
   return Math.min(100, Math.max(1, Number.isFinite(raw) ? raw : 100));
 }
 
+/** Inter-call spacing. Default 3 s — bursting one IP is how the proxy gets flagged. */
 function delayMs(): number {
-  return Math.max(0, Number(Deno.env.get("MARKET_SOLD_COMPS_SEARCH_DELAY_MS") ?? "0"));
+  const raw = Number(Deno.env.get("MARKET_SOLD_COMPS_SEARCH_DELAY_MS") ?? "3000");
+  return Math.max(0, Number.isFinite(raw) ? raw : 3000);
 }
 
 /** Derive refresh tier from queue priority. Hot movers use 76–99, warm 40–75, cold below 40. */
@@ -173,6 +175,7 @@ Deno.serve(async (req) => {
 
   // --- Per-item processing loop. ---
   let processed = 0;
+  let attempted = 0;
   let tokenBudgetExhausted = false;
   const errors: string[] = [];
 
@@ -215,11 +218,13 @@ Deno.serve(async (req) => {
       continue;
     }
 
-    // Optional inter-call delay.
+    // Inter-call delay applies after every attempt, success or failure —
+    // failed calls hit eBay's rate limiter the same as successful ones.
     const delay = delayMs();
-    if (delay > 0 && processed > 0) {
+    if (delay > 0 && attempted > 0) {
       await new Promise((r) => setTimeout(r, delay));
     }
+    attempted++;
 
     // Derive the search query for dead-letter recording.
     const searchQuery =

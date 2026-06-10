@@ -21,8 +21,8 @@ describe("nextActiveRefreshAtIso", () => {
     expect(approxDaysFromNow(nextActiveRefreshAtIso("normal"), 3)).toBe(true);
   });
 
-  it("cold tier schedules 14 days ahead", () => {
-    expect(approxDaysFromNow(nextActiveRefreshAtIso("cold"), 14)).toBe(true);
+  it("cold tier schedules 30 days ahead", () => {
+    expect(approxDaysFromNow(nextActiveRefreshAtIso("cold"), 30)).toBe(true);
   });
 
   it("unknown tier falls back to normal (3 days)", () => {
@@ -46,7 +46,7 @@ describe("nextActiveRefreshAtIso", () => {
   it("is case-insensitive for tier names", () => {
     expect(approxDaysFromNow(nextActiveRefreshAtIso("HOT"), 1)).toBe(true);
     expect(approxDaysFromNow(nextActiveRefreshAtIso("Normal"), 3)).toBe(true);
-    expect(approxDaysFromNow(nextActiveRefreshAtIso("COLD"), 14)).toBe(true);
+    expect(approxDaysFromNow(nextActiveRefreshAtIso("COLD"), 30)).toBe(true);
   });
 });
 
@@ -59,8 +59,8 @@ describe("nextSoldRefreshAtIso", () => {
     expect(approxDaysFromNow(nextSoldRefreshAtIso("normal"), 3)).toBe(true);
   });
 
-  it("cold tier schedules 14 days ahead", () => {
-    expect(approxDaysFromNow(nextSoldRefreshAtIso("cold"), 14)).toBe(true);
+  it("cold tier schedules 30 days ahead", () => {
+    expect(approxDaysFromNow(nextSoldRefreshAtIso("cold"), 30)).toBe(true);
   });
 
   it("unknown tier falls back to normal (3 days)", () => {

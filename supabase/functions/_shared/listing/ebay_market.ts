@@ -473,10 +473,42 @@ async function fetchSoldCompsViaFindingProxy(
       continue;
     }
 
-    const data = await res.json() as Record<string, unknown>;
+    const bodyText = await res.text();
+    let data: Record<string, unknown>;
+    try {
+      data = JSON.parse(bodyText) as Record<string, unknown>;
+    } catch {
+      // eBay intermittently serves HTML error pages with HTTP 200.
+      lastReason = `finding_non_json_response:${bodyText.slice(0, 80)}`;
+      console.log("[finding_proxy_error]", JSON.stringify({
+        query: query.slice(0, 60),
+        status: res.status,
+        reason: "non_json_body",
+        attempt,
+      }));
+      continue;
+    }
+
     const resp = (data["findCompletedItemsResponse"] as unknown[])?.[0] as
       | Record<string, unknown>
       | undefined;
+    const ack = String((resp?.ack as unknown[])?.[0] ?? "").toLowerCase();
+
+    // ack=Failure (e.g. errorId 10001 rate limiting) must be a retryable
+    // error, NOT "no sold items" — a throttled response carries no market
+    // signal and must never erase stored data or park a card dormant.
+    if (!resp || (ack !== "success" && ack !== "warning")) {
+      const errBlob = JSON.stringify(resp?.errorMessage ?? data).slice(0, 120);
+      lastReason = `finding_ack_${ack || "missing"}:${errBlob}`;
+      console.log("[finding_proxy_error]", JSON.stringify({
+        query: query.slice(0, 60),
+        status: res.status,
+        reason: lastReason.slice(0, 160),
+        attempt,
+      }));
+      continue;
+    }
+
     const searchResult = (resp?.searchResult as unknown[])?.[0] as
       | Record<string, unknown>
       | undefined;
@@ -514,10 +546,11 @@ async function fetchSoldCompsViaFindingProxy(
       };
     }
 
+    // Reached only with ack=Success/Warning — a verified clean empty.
     return {
       averageCents: null,
       sampleSize: 0,
-      raw: { reason: "finding_no_sold_items" },
+      raw: { reason: "finding_no_sold_items", ack },
     };
   }
 

@@ -119,7 +119,9 @@ dashboard_hot_movers (top-24 cards)
 - **Only top-24 hot movers auto-refresh.** Non-hot-mover cards keep their last-known sold data indefinitely.
 - Budget-gated by `ebay_finding_budget` (token bucket, 5000 calls/day default).
 - Dead-letters after `MARKET_SOLD_COMPS_MAX_ATTEMPTS` (default 5) failures.
-- **Why the proxy:** eBay's Finding API (`svcs.ebay.com`) blocks Cloudflare IP ranges with HTTP 503. Supabase Edge Functions run on Deno Deploy (Cloudflare). The Railway proxy routes requests through a non-Cloudflare host. Source: `ebay-finding-proxy/`. Confirm real sold data is flowing: `raw->>'source' = 'finding_api_proxy'` in `market_sold_comps`.
+- **Finding API status (2026-06):** eBay decommissioned the Finding API on 2025-02-05. `svcs.ebay.com` returns HTTP 503 (HTML error page) from nearly all IPs at nearly all times — the old "Cloudflare IP block" explanation is obsolete. The Railway proxy (`ebay-finding-proxy/`) still forwards requests because rare residual windows succeed, but Finding is now opportunistic gravy, not a reliable source. See `SOLD_COMPS_RELIABILITY_PLAN.md` for the approved multi-source strategy (PriceCharting baseline, Browse observation inference, source labeling).
+- **No-overwrite semantics (Phase 0):** throttle/error responses (HTTP 503, HTML bodies, `ack=Failure`) throw and retry — they are never recorded as "no sold items". A verified-clean empty (ack=Success, 0 items) keeps the last-known-good comp values and bumps `market_sold_comps.last_checked_at` only. Cards park in the 365-day dormant tier only after 3 consecutive clean empties (`pokemon_card_market_refresh.consecutive_empty_sold_count`); cards ≥ $50 TCGplayer never park.
+- **Background sweep paused:** the catalog-wide sweep cron (`sold-comps-background-sweep`) was unscheduled in `20260610110000` — it burned budget into the dead Finding API. `market_sold_sweep_background()` still exists; re-enable is plan Phase 4.
 
 ### 3. eBay BIN / Active Comps (demand-triggered)
 
@@ -142,7 +144,7 @@ User opens card detail page in listing-admin
 |-------|------|
 | `pokemon_card_images` | Master catalog — 250k+ cards, TCGplayer prices + metadata |
 | `pokemon_card_images_with_market_activity` | View: catalog + delta fields + last-comp timestamps |
-| `market_sold_comps` | eBay sold comp aggregates by `(card_id, card_type)` |
+| `market_sold_comps` | eBay sold comp aggregates by `(card_id, card_type)`. `updated_at` = value last refreshed with data; `last_checked_at` = last fetch attempt of any outcome |
 | `market_sold_comp_snapshots` | Append-only sold comp history (inserted on value change) |
 | `market_sold_finish_queue` | Work queue for sold comp refresh jobs |
 | `market_sold_finish_dead_letter` | Failed queue items after max attempts |
@@ -248,7 +250,8 @@ Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
 - `EBAY_FINDING_PROXY_URL` — Railway proxy URL (`https://card-garage.up.railway.app`); enables real Finding API sold data. Omit to fall back to Browse API active-listing median.
 - `EBAY_FINDING_PROXY_SECRET` — shared secret matching `PROXY_SECRET` env var on the Railway service
 - `LISTING_CRON_SECRET` — auth for cron + CLI calls
-- `MARKET_SOLD_COMPS_BATCH_SIZE` — default 6, clamp [1,20]
+- `MARKET_SOLD_COMPS_BATCH_SIZE` — default 4, clamp [1,20]
+- `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` — inter-call spacing, default 3000
 - `MARKET_SOLD_COMPS_MAX_ATTEMPTS` — default 5
 - `MARKET_SOLD_COMPS_FINDING_LIMIT` — default 100
 - `POKEMON_CARD_IMAGES_GROUPS_PER_RUN` — default 1 (sets per catalog request)
@@ -312,6 +315,7 @@ cd listing-admin && npm run test:run  # Vitest
 | Hot 24 widget not showing / `dashboard_hot_movers` empty | Unstick ingest if needed, then: `SELECT public.refresh_tcgplayer_price_deltas(); SELECT public.finalize_listing_catalog_generation_bump();` — or wait for the next successful catalog ingest, which calls both automatically. Hot movers only populates when cards have ≥2 price snapshots at different timestamps with a measurable delta. Also verify `dashboard_hot_movers` has an authenticated SELECT RLS policy (added in `20260607213126`). |
 | Hot 24 delta/price shows "—" | Delta columns on `pokemon_card_images_with_market_activity` are null for hot mover cards — the UI correctly reads deltas from `dashboard_hot_movers` directly via the `pokemon-dashboard-hot-deltas` cache key. If still blank, check `dashboard_hot_movers.tcgplayer_card_max_abs_price_delta_cents` is populated. |
 | Sold comps reverting to Browse API fallback | Check `EBAY_FINDING_PROXY_URL` + `EBAY_FINDING_PROXY_SECRET` are set in Supabase secrets. Verify proxy is up: `curl https://card-garage.up.railway.app/health` → `ok`. Check Edge Function logs for `[finding_proxy_error]` lines. |
+| Sold comps stale / dead letters full of `finding_proxy_error:503` | Expected while the decommissioned Finding API 503s (see `SOLD_COMPS_RELIABILITY_PLAN.md`). Stored values are protected by no-overwrite semantics; freshness returns when a real source (PriceCharting / Marketplace Insights) lands. Check rare success windows: `select max(ingested_at) from market_sold_comp_snapshots where sample_size > 0;` |
 | Dead-lettered sold items | Query `public.market_sold_finish_dead_letter`; re-enqueue via `market_sold_force_enqueue()` in psql |
 | Budget exhausted | Update `daily_cap` on today's `ebay_finding_budget` row |
 | 504 / WORKER_LIMIT on queue worker | Lower `MARKET_SOLD_COMPS_BATCH_SIZE`, raise `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` |

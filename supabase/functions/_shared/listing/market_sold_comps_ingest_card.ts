@@ -62,6 +62,9 @@ export type ProcessSoldFinishResult = {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Consecutive verified-clean empty results before a card parks dormant. */
+const DORMANT_EMPTY_STREAK = 3;
+
 /**
  * Derive active finishes for a card and delete any market_sold_comps rows for
  * finishes that TCGPlayer no longer recognises.
@@ -155,75 +158,103 @@ export async function processSoldFinish(
 
   const nowIso = new Date().toISOString();
 
-  // Phase 5 snapshot-only-on-change: read current values before upsert.
-  let prevAverageCents: number | null = undefined as unknown as number | null;
-  let prevSampleSize: number | undefined;
-  let prevCompId: string | null = null;
-  if (recordSnapshots) {
-    const { data: existing } = await admin
-      .from("market_sold_comps")
-      .select("id, average_price_cents, sample_size")
-      .eq("pokemon_card_image_id", card.id)
-      .eq("card_type", cardType)
-      .maybeSingle();
-    prevAverageCents = existing?.average_price_cents ?? null;
-    prevSampleSize = existing?.sample_size;
-    prevCompId = existing?.id ?? null;
-  }
-
-  const { data: soldRow, error: upErr } = await admin
+  // Read current values: needed for snapshot-on-change and to guard against
+  // overwriting good data with an empty result.
+  const { data: existing } = await admin
     .from("market_sold_comps")
-    .upsert(
-      {
-        rss_title: title,
-        card_name: cardName || null,
-        card_number: cardNumber || null,
-        card_set: cardSet || null,
-        pokemon_card_image_id: card.id,
-        card_type: cardType,
-        average_price_cents: sold.averageCents,
-        sample_size: sold.sampleSize,
-        updated_at: nowIso,
-      },
-      { onConflict: "pokemon_card_image_id,card_type" },
-    )
-    .select("id")
-    .single();
+    .select("id, average_price_cents, sample_size")
+    .eq("pokemon_card_image_id", card.id)
+    .eq("card_type", cardType)
+    .maybeSingle();
+  const prevAverageCents = existing?.average_price_cents ?? null;
+  const prevSampleSize = existing?.sample_size;
+  const prevCompId = existing?.id ?? null;
 
-  if (upErr) {
-    errors.push(`${card.id} ${cardType} upsert: ${upErr.message}`);
-    return { upserted: false, errors };
-  }
+  // A 0-sample result here is a verified clean empty (ack=Success) — throttle
+  // and error responses throw inside fetchSoldCompsAverageCents and never
+  // reach this point.
+  const isEmptyResult = sold.sampleSize === 0;
 
-  // Insert snapshot only when (average_price_cents, sample_size) changed.
-  if (
-    recordSnapshots &&
-    (sold.averageCents !== prevAverageCents || sold.sampleSize !== prevSampleSize)
-  ) {
-    const { error: snapErr } = await admin
-      .from("market_sold_comp_snapshots")
-      .insert({
-        pokemon_card_image_id: card.id,
-        card_type: String(cardType),
-        market_sold_comp_id: soldRow?.id ?? prevCompId ?? null,
-        search_query: q,
-        average_price_cents: sold.averageCents,
-        sample_size: sold.sampleSize,
-        ingested_at: nowIso,
-      });
-    if (snapErr) {
-      errors.push(`market_sold_comp_snapshots: ${snapErr.message}`);
+  if (isEmptyResult && existing) {
+    // Keep the last-known-good values; only record that we checked.
+    const { error: checkErr } = await admin
+      .from("market_sold_comps")
+      .update({ last_checked_at: nowIso })
+      .eq("id", existing.id);
+    if (checkErr) {
+      errors.push(`${card.id} ${cardType} last_checked: ${checkErr.message}`);
+    }
+  } else {
+    const { data: soldRow, error: upErr } = await admin
+      .from("market_sold_comps")
+      .upsert(
+        {
+          rss_title: title,
+          card_name: cardName || null,
+          card_number: cardNumber || null,
+          card_set: cardSet || null,
+          pokemon_card_image_id: card.id,
+          card_type: cardType,
+          average_price_cents: sold.averageCents,
+          sample_size: sold.sampleSize,
+          updated_at: nowIso,
+          last_checked_at: nowIso,
+        },
+        { onConflict: "pokemon_card_image_id,card_type" },
+      )
+      .select("id")
+      .single();
+
+    if (upErr) {
+      errors.push(`${card.id} ${cardType} upsert: ${upErr.message}`);
+      return { upserted: false, errors };
+    }
+
+    // Insert snapshot only for real data whose values changed.
+    if (
+      recordSnapshots &&
+      sold.sampleSize > 0 &&
+      (sold.averageCents !== prevAverageCents || sold.sampleSize !== prevSampleSize)
+    ) {
+      const { error: snapErr } = await admin
+        .from("market_sold_comp_snapshots")
+        .insert({
+          pokemon_card_image_id: card.id,
+          card_type: String(cardType),
+          market_sold_comp_id: soldRow?.id ?? prevCompId ?? null,
+          search_query: q,
+          average_price_cents: sold.averageCents,
+          sample_size: sold.sampleSize,
+          ingested_at: nowIso,
+        });
+      if (snapErr) {
+        errors.push(`market_sold_comp_snapshots: ${snapErr.message}`);
+      }
     }
   }
 
-  // Cards with no individual eBay listings get a 1-year dormant interval so
-  // they stop consuming Finding API budget until prices might change.
-  // Exception: high-value cards (TCGPlayer market >= $50) stay on their normal
-  // refresh tier even with 0 results — a zero return is more likely a search
-  // query mismatch than a genuine non-listing for expensive cards.
+  // Track consecutive verified-clean empties per card. Cards only park in the
+  // 1-year dormant tier after DORMANT_EMPTY_STREAK clean empties in a row — a
+  // single empty is too weak a signal (query mismatch, sparse listing windows).
+  // Any finish returning data resets the card's streak.
+  let emptyStreak = 0;
+  if (isEmptyResult) {
+    const { data: refreshRow } = await admin
+      .from("pokemon_card_market_refresh")
+      .select("consecutive_empty_sold_count")
+      .eq("pokemon_card_image_id", card.id)
+      .maybeSingle();
+    emptyStreak = (refreshRow?.consecutive_empty_sold_count ?? 0) + 1;
+  }
+
+  // Exception: high-value cards (TCGPlayer market >= $50) never go dormant —
+  // a zero return is more likely a search query mismatch than a genuine
+  // non-listing for expensive cards.
   const isHighValue = (card.tcgplayer_price_cents ?? 0) >= 5000;
   const effectiveTier =
-    sold.sampleSize === 0 && !isHighValue ? "dormant" : refreshTier;
+    isEmptyResult && emptyStreak >= DORMANT_EMPTY_STREAK && !isHighValue
+      ? "dormant"
+      : refreshTier;
 
   // Update refresh row (last_sold_ingest_at, next_sold_refresh_at).
   const { error: refErr } = await admin
@@ -233,6 +264,7 @@ export async function processSoldFinish(
         pokemon_card_image_id: card.id,
         last_sold_ingest_at: nowIso,
         next_sold_refresh_at: nextSoldRefreshAtIso(effectiveTier),
+        consecutive_empty_sold_count: emptyStreak,
         updated_at: nowIso,
       },
       { onConflict: "pokemon_card_image_id" },

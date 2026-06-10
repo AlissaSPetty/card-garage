@@ -1,0 +1,90 @@
+# Sold Comps Reliability Plan
+
+**Date:** 2026-06-10
+**Status:** Approved — locked in
+**Goal:** Sold-price data users can trust. Every displayed number is traceable to a source, timestamped, and never silently corrupted by a failed fetch.
+
+## Context (investigation findings, 2026-06-10)
+
+- eBay **decommissioned the Finding API on 2025-02-05**. `findCompletedItems` returns HTTP 503 (HTML error page) from all IPs — verified from residential IP, matching Railway proxy dead letters. The "Cloudflare IP block" theory in CLAUDE.md is outdated; the endpoint is dead, with rare residual windows (last success burst: 2026-06-09 05:40 UTC).
+- Marketplace Insights API (official sold-data replacement) is restricted; approval is currently very hard to get. Application will be submitted anyway (free, background).
+- **Throttle-as-empty bug:** HTTP 200 + `ack=Failure` (eBay's throttle response) parses as "no sold items" → treated as success → existing average overwritten with null → card parked in 365-day dormant tier. ~5,800 cards parked 90+ days, many wrongly.
+- Queue worker runs 141–153 s, frequently dies with 546 WORKER_LIMIT mid-loop.
+- `try_sold_comps_advisory_lock()` is a no-op (xact-scoped lock releases when the RPC returns).
+- Background sweep enqueues ~2,400–7,200 jobs/day vs worker max ~864/day. Only ~400–860 of 5,000 daily budget tokens used — throughput, not budget, is the constraint.
+- Dead letters are terminal (manual psql only). Hot movers can vanish from refresh.
+- Schema drift: `min_price_cents` / `max_price_cents` / `most_recent_sold_*` exist in prod `market_sold_comps` + snapshots but in no migration and no code writes them. No `raw` column exists despite CLAUDE.md runbook referencing `raw->>'source'`.
+- Comp quality: queries don't exclude graded (PSA/BGS/CGC), lots, or Japanese listings; Browse fallback writes active-listing medians into the sold table unmarked.
+
+## Strategy decisions (locked)
+
+1. **PriceCharting API subscription (~$30/mo)** becomes the reliable catalog-wide sold-price baseline (nightly bulk).
+2. **Hardened Finding-proxy path** stays as opportunistic real-eBay-sold gravy while the endpoint twitches.
+3. **Browse-observation sold inference** (estimatedSoldQuantity deltas + disappearance inference) is the proprietary differentiator, built on `market_rss_active_observations`.
+4. **Never overwrite good data** with empty/failed results.
+5. **Fix all infra bugs** in the same effort.
+6. Marketplace Insights application submitted in background; ingest built behind an adapter so it can slot in if approved.
+
+---
+
+## Phase 0 — Stop the bleeding (no new vendors, ship first)
+
+**Status: SHIPPED 2026-06-10** — migrations `20260610100000` + `20260610110000` applied, worker/card-fetch/comps-ingest functions deployed, ~5,800 wrongly-dormant cards un-parked, sweep cron unscheduled, verified live (503s now surface as retryable errors).
+
+1. **Fix throttle-as-empty** (`_shared/listing/ebay_market.ts`):
+   - Parse `ack` from the Finding response. Only `ack: Success`/`Warning` with an empty `searchResult` is a true empty.
+   - `ack: Failure`, error payloads, and 503/HTML bodies → throw (retryable), never "no items".
+2. **No-overwrite semantics** (`market_sold_comps_ingest_card.ts`):
+   - `sampleSize === 0` → do NOT upsert null over an existing average. Bump a new `last_checked_at` column on `market_sold_comps` instead.
+   - Snapshots only on real value change from a successful fetch.
+3. **Dormant parking fix:**
+   - Stop 365-day parking on a single empty. Park only after N (default 3) consecutive *confirmed-clean* empties (tracked via a small counter column on `pokemon_card_market_refresh`).
+   - Migration/ops script: un-park cards wrongly dormant (next_sold_refresh_at > 90d out whose recent snapshots were sample_size=0 during the broken period) → reset to tier-appropriate schedule.
+4. **Pause the background sweep cron** (`sold-comps-background-sweep`) — it burns calls into a dead API. Re-enable in Phase 4 with new sources.
+5. **Pacing defaults:** `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` default 3000; batch size default 4. Goal: stay far from WORKER_LIMIT and stop bursting the proxy IP.
+
+## Phase 1 — Worker & queue infrastructure hardening
+
+1. **Real single-writer lock:** replace the xact-scoped advisory lock with a claim table (`market_sold_worker_lock`: holder, locked_until) claimed/renewed atomically; or accept lease-only protection and make every write idempotent + guarded. Pick claim table (explicit, observable).
+2. **WORKER_LIMIT fix:** wall-clock budget inside the worker (~100 s); stop dequeuing when exceeded, release unprocessed leases, return partial stats. Remove long in-function retry sleeps — the queue IS the retry mechanism (drop `findingMaxAttempts` HTTP-level retry loop to 1 attempt; let item-level backoff handle it).
+3. **Dead-letter recovery:** pg_cron job re-enqueues dead letters with `retry_after` decay (1d → 3d → 7d, max 3 resurrections); ops RPC `market_sold_requeue_dead_letters()`; stop dead-lettering hot movers (they re-enqueue daily anyway — just reset attempts).
+4. **Budget accounting:** consume a token per actual outbound HTTP attempt; track Browse and Finding budgets separately (Browse quota is shared with the BIN crawl + card-detail fetch).
+5. **Schema reconciliation:** write migrations that formally adopt (or drop) the drifted columns (`min_price_cents`, `max_price_cents`, `most_recent_sold_price_cents`, `most_recent_sold_end_at`); populate min/max/most-recent from fetch results where the source provides them.
+6. **Observability:** add `source` (enum: `finding_api`, `pricecharting`, `browse_estimate`, `observed`, `marketplace_insights`) + `last_checked_at` to `market_sold_comps`; `source` on snapshots; a `market_sold_fetch_log` (or extend cron_http_errors) for per-run success/failure/throttle counts. Ops view: fetch success rate last 24 h.
+
+## Phase 2 — PriceCharting integration (reliability baseline)
+
+1. **Adapter:** `SoldPriceSource` interface in `_shared/listing/`; implementations: `findingProxySource`, `priceChartingSource`, `browseEstimateSource` (and later `marketplaceInsightsSource`). Queue worker consumes the interface.
+2. **Mapping:** new table `pricecharting_products` (pricecharting_id, pokemon_card_image_id, match_confidence, matched_by, verified). Match on normalized name + set + card number; ambiguous matches land in a review queue (start with hot movers + top-value cards; expand).
+3. **Nightly bulk ingest:** new Edge Function `pricecharting-prices-ingest` + pg_cron nightly. Use PriceCharting's bulk price-guide download (premium tier) → `pricecharting_prices` table (raw price, graded tiers, pc product id, as_of). No per-card API calls — full catalog coverage in one nightly job, sidestepping the queue-throughput ceiling entirely.
+4. **Source precedence per card+finish:** real eBay sold (Finding/Insights, fresh ≤7d) > observed sales (Phase 3) > PriceCharting > Browse asking-median. Stored explicitly, never blended silently.
+5. **New secret:** `PRICECHARTING_API_KEY` (Supabase secrets + edge-secrets.env.example).
+
+## Phase 3 — Proprietary sold inference (differentiator)
+
+1. **Sold-quantity deltas:** for multi-quantity BIN listings on tracked cards, poll Browse `getItem` → record `estimatedSoldQuantity`; deltas between observations = real sold events → new table `market_observed_sales` (listing id, card id, finish, price_cents, qty, observed_at, method='qty_delta').
+2. **Disappearance inference:** single-quantity listings present in `market_rss_active_observations` that vanish before natural end, priced within the card's price ring → probable-sold events (method='disappearance', confidence score).
+3. **Retention:** keep derived `market_observed_sales` permanently (small); observations stay on 30-day prune.
+4. **Blend:** observed sales feed `market_sold_comps` under `source='observed'` with sample size + confidence; UI labels them "observed sales".
+5. Scope initially to hot movers + cards above a price floor (e.g., ≥ $5) to respect Browse quota.
+
+## Phase 4 — Refresh scope, sized honestly
+
+- **Hot 24:** daily eBay-path refresh (unchanged gate), now with correct error semantics.
+- **Catalog-wide:** covered by the PriceCharting nightly bulk — the background sweep no longer needs to generate eBay calls for 30k cards.
+- **Background sweep:** repurpose to schedule Phase-3 observation polling for the priced subset, sized to real throughput; re-enable only then.
+- **On-demand:** card-detail view continues to trigger BIN fetch (existing cooldown); optionally also a one-shot observed-sales refresh.
+
+## Phase 5 — UI trust signals + docs
+
+1. **UI:** source badge + "as of" timestamp + sample size on every sold figure (dashboard grid + card detail). Distinct styling for "asking median" vs sold. Stale data (> tier interval × 2) gets a muted/stale indicator rather than silently looking current.
+2. **CLAUDE.md updates** (same PRs as the changes): Finding API status, new tables/functions/crons/secrets, corrected runbook (remove `raw->>'source'`), source-precedence rules.
+3. **Tests:** Finding response parsing (ack=Failure, 503 HTML, clean empty), no-overwrite semantics, dormant counter, adapter precedence, PriceCharting row mapping.
+4. **Submit Marketplace Insights application** (manual, background).
+
+## Sequencing
+
+Phase 0 → 1 are pure fixes, no new dependencies — ship immediately, in order.
+Phase 2 starts as soon as the PriceCharting subscription exists (mapping work can begin against their free lookup while waiting).
+Phase 3 follows 2 (uses the same source/labeling plumbing).
+Phase 4–5 land incrementally with 2–3.
