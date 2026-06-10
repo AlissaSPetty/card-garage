@@ -1,4 +1,4 @@
-FROM denoland/deno:2-alpine
+FROM denoland/deno:alpine
 WORKDIR /app
 COPY index.ts .
 EXPOSE 8080
