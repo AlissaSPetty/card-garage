@@ -2,4 +2,4 @@ FROM denoland/deno:alpine
 WORKDIR /app
 COPY index.ts .
 EXPOSE 8080
-CMD ["deno", "run", "--allow-net=svcs.ebay.com", "--allow-env=PROXY_SECRET", "index.ts"]
+CMD ["deno", "run", "--allow-net", "--allow-env=PROXY_SECRET", "index.ts"]
