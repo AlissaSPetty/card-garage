@@ -56,6 +56,11 @@
 
 ## Phase 2 — PokemonPriceTracker integration (free tier, decided 2026-06-10)
 
+**Status: SHIPPED 2026-06-10** — key live, extractor locked to confirmed
+response shape (`ebay.salesByGrade.ungraded`, dollars), verified end-to-end:
+hot-mover comps writing with `source='pokemonpricetracker'`, min/max ranges,
+snapshots accumulating, credits gated (16/96 used on day one).
+
 PriceCharting's $50/mo is deferred until the product earns revenue (decision below).
 PokemonPriceTracker's free tier (100 credits/day) covers hot movers and starts
 accumulating sold history into `market_sold_comp_snapshots` immediately.
