@@ -30,6 +30,7 @@ tcgcard-research-price-app/
 │   └── functions/                     ← Deno Edge Functions (Supabase)
 │       ├── _shared/listing/           ← shared TypeScript modules
 │       ├── market-sold-comps-queue-worker/   ← SOLE writer to market_sold_comps
+│       ├── market-observed-qty-poll/         ← observed sales: getItem qty deltas (pg_cron 2x/day)
 │       ├── market-comps-ingest/              ← BIN comps batch (manual/operator)
 │       ├── market-comps-card-fetch/          ← BIN comps on card detail view
 │       ├── market-comps-scheduled-ingest/    ← BIN comps orchestrator (pg_cron weekly)
@@ -122,6 +123,8 @@ dashboard_hot_movers (top-24 cards)
 - **Finding API status (2026-06):** eBay decommissioned the Finding API on 2025-02-05. `svcs.ebay.com` returns HTTP 503 (HTML error page) from nearly all IPs at nearly all times — the old "Cloudflare IP block" explanation is obsolete. The Railway proxy (`ebay-finding-proxy/`) still forwards requests because rare residual windows succeed, but Finding is now opportunistic gravy, not a reliable source. See `SOLD_COMPS_RELIABILITY_PLAN.md` for the approved multi-source strategy (PriceCharting baseline, Browse observation inference, source labeling).
 - **No-overwrite semantics (Phase 0):** throttle/error responses (HTTP 503, HTML bodies, `ack=Failure`) throw and retry — they are never recorded as "no sold items". A verified-clean empty (ack=Success, 0 items) keeps the last-known-good comp values and bumps `market_sold_comps.last_checked_at` only. Cards park in the 365-day dormant tier only after 3 consecutive clean empties (`pokemon_card_market_refresh.consecutive_empty_sold_count`); cards ≥ $50 TCGplayer never park.
 - **Background sweep paused:** the catalog-wide sweep cron (`sold-comps-background-sweep`) was unscheduled in `20260610110000` — it burned budget into the dead Finding API. `market_sold_sweep_background()` still exists; re-enable is plan Phase 4.
+- **Sold-source fallback chain (worker, per queue item):** Finding proxy → **observed sales** (our own inferred events via `market_observed_sold_summary`; per finish; needs sample ≥ 3 within 30 days; `source='observed'`) → **PokemonPriceTracker** (card-level; primary finish only; `source='pokemonpricetracker'`) → retryable error.
+- **Observed-sales inference (Phase 3):** `market_observed_detect_disappearances()` (pg_cron every 30 min) turns vanished single-quantity BIN listings into probabilistic sale events; `market-observed-qty-poll` (Edge, 2x/day) polls Browse getItem `estimatedSoldQuantity` deltas on hot-mover listings for certain sales. Events accumulate permanently in `market_observed_sales`.
 
 ### 3. eBay BIN / Active Comps (demand-triggered)
 
@@ -156,6 +159,9 @@ User opens card detail page in listing-admin
 | `listing_catalog_meta` | Single-row: catalog generation + ingest_running flag. RLS enabled — requires authenticated SELECT policy (added in `20260608000000`). |
 | `ebay_finding_budget` | Token bucket: daily eBay API call budget |
 | `ppt_api_budget` | Daily counter for PokemonPriceTracker credits (`consume_ppt_call()`, cap 96/day) |
+| `market_observed_sales` | **Permanent** observed-sale events inferred from our Browse data: `qty_delta` (real sales, confidence 1.0) + `disappearance` (probabilistic, 0.5–0.9). The accumulating moat dataset |
+| `market_listing_qty_observations` | estimatedSoldQuantity time series per listing (qty poller); pruned to 90 days |
+| `browse_getitem_budget` | Daily cap on Browse getItem polling (`consume_browse_getitem_call()`, 400/day) |
 | `lp_ebay_accounts` | eBay OAuth tokens per user |
 | `tcgplayer_price_snapshots` | TCGplayer price change-log per card+finish — change-only writes; pruned to 1 row/card/day for data >48h by pg_cron |
 | `market_rss_active_observations` | Append-only BIN listing observation log; pruned to last 30 days by pg_cron |
@@ -177,6 +183,7 @@ User opens card detail page in listing-admin
 | `ebay_market.ts` | `fetchSoldCompsAverageCents()` — Finding API via Railway proxy, Browse API fallback. Returns avg/min/max/most-recent + `source` |
 | `finding_sold_parse.ts` | Pure parser for findCompletedItems bodies (error vs clean-empty vs data) — Jest-tested, no Deno deps |
 | `pokemon_price_tracker.ts` | PokemonPriceTracker sold-data source — joins on `tcgplayer_product_id`, strict ungraded-sold extractor (refuses unknown shapes), used as Finding-failure fallback for a card's primary finish only |
+| `browse_item_qty.ts` | Pure parser for Browse getItem `estimatedSoldQuantity` — Jest-tested, feeds the qty-delta observed-sales method |
 | `ebay_env.ts` | eBay credential helpers |
 | `types.ts` | Shared TypeScript types |
 
@@ -240,6 +247,9 @@ User opens card detail page in listing-admin
 | `market_comps_ingest_every_minute` | `*/10 * * * *` | `market-comps-ingest` (BIN crawl) | `20260607040920_reduce_market_comps_ingest_frequency.sql` |
 | `sold-comps-requeue-dead-letters` | `40 4 * * *` (daily) | `market_sold_requeue_dead_letters(200)` | `20260610130000_sold_comps_dead_letter_recovery.sql` |
 | `market-sold-fetch-log-prune` | `25 1 * * *` (daily) | prune `market_sold_fetch_log` to 30 days | `20260610140000_sold_comps_schema_adoption_fetch_log.sql` |
+| `market-observed-detect-disappearances` | `*/30 * * * *` | `market_observed_detect_disappearances()` | `20260610160000_observed_sales.sql` |
+| `market-observed-qty-poll` | `15 7,19 * * *` (2x/day) | `market-observed-qty-poll` (Browse getItem) | `20260610160000_observed_sales.sql` |
+| `market-listing-qty-obs-prune` | `35 1 * * *` (daily) | prune qty observations to 90 days | `20260610160000_observed_sales.sql` |
 | ~~`sold-comps-background-sweep`~~ | paused | unscheduled in `20260610110000` (re-enable is plan Phase 4) | `20260610041520_background_sold_comps_sweep.sql` |
 
 Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
@@ -262,6 +272,7 @@ Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
 - `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` — inter-call spacing, default 3000
 - `MARKET_SOLD_COMPS_TIME_BUDGET_MS` — worker wall-clock budget, default 100000, clamp [10s, 140s]
 - `POKEMONPRICETRACKER_API_KEY` — enables the PPT sold-data fallback (free tier 100 credits/day); integration is inert without it
+- `MARKET_OBSERVED_QTY_BATCH` — listings per qty-poll run, default 40, clamp [1,150]
 - `MARKET_SOLD_COMPS_MAX_ATTEMPTS` — default 5
 - `MARKET_SOLD_COMPS_FINDING_LIMIT` — default 100
 - `POKEMON_CARD_IMAGES_GROUPS_PER_RUN` — default 1 (sets per catalog request)

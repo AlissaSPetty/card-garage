@@ -69,6 +69,48 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const DORMANT_EMPTY_STREAK = 3;
 
 /**
+ * Observed-sales fallback (Phase 3): our own sold events inferred from the
+ * Browse observation log (qty deltas + disappearance inference). Per-finish,
+ * unlike PPT, so it applies to every queue item. Requires a meaningful recent
+ * sample: >= 3 events with the most recent inside 30 days.
+ */
+async function tryObservedSoldFallback(
+  admin: ServiceAdmin,
+  card: PokemonCardCompSource,
+  cardType: MarketCardType,
+): Promise<SoldCompsFetchResult | null> {
+  const { data, error } = await admin
+    .from("market_observed_sold_summary")
+    .select(
+      "sample_size, average_price_cents, min_price_cents, max_price_cents, most_recent_price_cents, most_recent_observed_at",
+    )
+    .eq("pokemon_card_image_id", card.id)
+    .eq("card_type", cardType)
+    .maybeSingle();
+  if (error) {
+    console.error("observed summary read error:", error.message);
+    return null;
+  }
+  if (!data || data.sample_size < 3) return null;
+
+  const recentMs = new Date(data.most_recent_observed_at).getTime();
+  if (!Number.isFinite(recentMs) || recentMs < Date.now() - 30 * 24 * 60 * 60 * 1000) {
+    return null;
+  }
+
+  return {
+    averageCents: data.average_price_cents,
+    sampleSize: data.sample_size,
+    source: "observed",
+    minCents: data.min_price_cents,
+    maxCents: data.max_price_cents,
+    mostRecentSoldCents: data.most_recent_price_cents,
+    mostRecentSoldEndAt: data.most_recent_observed_at,
+    raw: { source: "observed" },
+  };
+}
+
+/**
  * PokemonPriceTracker fallback for when the Finding proxy fails.
  *
  * PPT data is card-level (ungraded eBay sold aggregate), not finish-level, so
@@ -220,9 +262,11 @@ export async function processSoldFinish(
   try {
     sold = await fetchSoldCompsAverageCents(appId, q, findingLimit);
   } catch (e) {
-    // Finding proxy failed (decommissioned API 503s most of the time) — try
-    // PokemonPriceTracker for the card's primary finish before giving up.
-    const fallback = await tryPptSoldFallback(admin, card, cardType, sealed);
+    // Finding proxy failed (decommissioned API 503s most of the time).
+    // Fallback precedence: our own observed sales (per finish) beat
+    // PokemonPriceTracker (card-level, primary finish only).
+    const fallback = (await tryObservedSoldFallback(admin, card, cardType)) ??
+      (await tryPptSoldFallback(admin, card, cardType, sealed));
     if (!fallback) {
       errors.push(`${card.id} ${cardType}: ${(e as Error).message}`);
       return { upserted: false, errors };

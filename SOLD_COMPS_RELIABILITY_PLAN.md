@@ -95,6 +95,13 @@ The adapter interface + source column mean this is additive, not a rework.
 
 ## Phase 3 — Proprietary sold inference (differentiator)
 
+**Status: SHIPPED 2026-06-10** — disappearance detector found 1,355 events
+from existing observation history on first run (all confidence 0.60–0.90,
+74 card+finish pairs with usable summaries); qty poller live (28 hot-mover
+listings baselined, 2x/day cron); fallback chain verified end-to-end with a
+real `source='observed'` comp written by the queue worker (Gyarados XY60
+Prerelease Holo: $471.62 avg over 3 observed sales, range $350–$600).
+
 1. **Sold-quantity deltas:** for multi-quantity BIN listings on tracked cards, poll Browse `getItem` → record `estimatedSoldQuantity`; deltas between observations = real sold events → new table `market_observed_sales` (listing id, card id, finish, price_cents, qty, observed_at, method='qty_delta').
 2. **Disappearance inference:** single-quantity listings present in `market_rss_active_observations` that vanish before natural end, priced within the card's price ring → probable-sold events (method='disappearance', confidence score).
 3. **Retention:** keep derived `market_observed_sales` permanently (small); observations stay on 30-day prune.
