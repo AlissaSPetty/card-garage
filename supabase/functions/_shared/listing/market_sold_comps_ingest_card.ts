@@ -57,6 +57,8 @@ export type ProcessSoldFinishOptions = {
 
 export type ProcessSoldFinishResult = {
   upserted: boolean;
+  /** True when the fetch was a verified clean empty (no sold items). */
+  emptyResult?: boolean;
   errors: string[];
 };
 
@@ -197,6 +199,11 @@ export async function processSoldFinish(
           card_type: cardType,
           average_price_cents: sold.averageCents,
           sample_size: sold.sampleSize,
+          min_price_cents: sold.minCents ?? null,
+          max_price_cents: sold.maxCents ?? null,
+          most_recent_sold_price_cents: sold.mostRecentSoldCents ?? null,
+          most_recent_sold_end_at: sold.mostRecentSoldEndAt ?? null,
+          source: sold.sampleSize > 0 ? sold.source : null,
           updated_at: nowIso,
           last_checked_at: nowIso,
         },
@@ -225,6 +232,11 @@ export async function processSoldFinish(
           search_query: q,
           average_price_cents: sold.averageCents,
           sample_size: sold.sampleSize,
+          min_price_cents: sold.minCents ?? null,
+          max_price_cents: sold.maxCents ?? null,
+          most_recent_sold_price_cents: sold.mostRecentSoldCents ?? null,
+          most_recent_sold_end_at: sold.mostRecentSoldEndAt ?? null,
+          source: sold.source,
           ingested_at: nowIso,
         });
       if (snapErr) {
@@ -273,7 +285,7 @@ export async function processSoldFinish(
     errors.push(`pokemon_card_market_refresh (sold): ${refErr.message}`);
   }
 
-  return { upserted: true, errors };
+  return { upserted: true, emptyResult: isEmptyResult, errors };
 }
 
 /**

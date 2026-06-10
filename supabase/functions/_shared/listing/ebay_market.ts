@@ -5,6 +5,20 @@ import {
   ebayUseSandbox,
 } from "./ebay_env.ts";
 import type { ShippingEntry } from "./rss_market.ts";
+import { parseFindingSoldBody } from "./finding_sold_parse.ts";
+
+/** Result of a sold-comps fetch, regardless of which source produced it. */
+export type SoldCompsFetchResult = {
+  averageCents: number | null;
+  sampleSize: number;
+  /** Where the value came from: finding_api | browse_estimate | none. */
+  source: string;
+  minCents?: number | null;
+  maxCents?: number | null;
+  mostRecentSoldCents?: number | null;
+  mostRecentSoldEndAt?: string | null;
+  raw?: Record<string, unknown>;
+};
 
 /** Active BIN listing from Browse `item_summary` search. */
 export interface BrowseBinListing {
@@ -158,16 +172,18 @@ function parseBrowseItemSummaries(
 /**
  * Max attempts for Finding API calls (HTTP non-2xx or ack error).
  * "No items" is not retried — it is a clean terminal result.
- * Override via MARKET_SOLD_COMPS_FINDING_MAX_RETRIES (default 2, clamped [1,10]).
+ * Default 1: the queue's exponential-backoff lease is the retry mechanism;
+ * in-function retry chains burn worker wall clock (546 WORKER_LIMIT).
+ * Override via MARKET_SOLD_COMPS_FINDING_MAX_RETRIES (clamped [1,10]).
  */
 function findingMaxAttempts(): number {
   const g = globalThis as {
     Deno?: { env: { get: (k: string) => string | undefined } };
   };
   const raw = g.Deno?.env.get("MARKET_SOLD_COMPS_FINDING_MAX_RETRIES")?.trim();
-  if (!raw) return 2;
+  if (!raw) return 1;
   const n = Number(raw);
-  return Math.min(10, Math.max(1, Number.isFinite(n) ? n : 2));
+  return Math.min(10, Math.max(1, Number.isFinite(n) ? n : 1));
 }
 
 const FINDING_BASE_BACKOFF_MS = 1_000;
@@ -354,9 +370,9 @@ export async function fetchSoldCompsAverageCents(
   appId: string | null,
   query: string,
   limit = 100,
-): Promise<{ averageCents: number | null; sampleSize: number; raw?: Record<string, unknown> }> {
+): Promise<SoldCompsFetchResult> {
   if (!appId?.trim()) {
-    return { averageCents: null, sampleSize: 0, raw: { reason: "no_ebay_app_id" } };
+    return { averageCents: null, sampleSize: 0, source: "none", raw: { reason: "no_ebay_app_id" } };
   }
 
   const proxyUrl = Deno.env.get("EBAY_FINDING_PROXY_URL")?.trim();
@@ -375,7 +391,7 @@ export async function fetchSoldCompsAverageCents(
   const certId = Deno.env.get("EBAY_CERT_ID")?.trim();
   if (!certId) {
     console.error("[sold_comps] EBAY_CERT_ID not set and no proxy configured");
-    return { averageCents: null, sampleSize: 0, raw: { reason: "no_ebay_cert_id" } };
+    return { averageCents: null, sampleSize: 0, source: "none", raw: { reason: "no_ebay_cert_id" } };
   }
 
   const token = await ebayClientCredentialsToken(appId.trim(), certId);
@@ -398,7 +414,7 @@ export async function fetchSoldCompsAverageCents(
   }
 
   if (items.length === 0) {
-    return { averageCents: null, sampleSize: 0, raw: { reason: "browse_no_items" } };
+    return { averageCents: null, sampleSize: 0, source: "browse_estimate", raw: { reason: "browse_no_items" } };
   }
 
   const sorted = items.map((i) => i.priceCents).sort((a, b) => a - b);
@@ -410,6 +426,9 @@ export async function fetchSoldCompsAverageCents(
   return {
     averageCents: median,
     sampleSize: items.length,
+    source: "browse_estimate",
+    minCents: sorted[0],
+    maxCents: sorted[sorted.length - 1],
     raw: { source: "browse_active_listings", fetched: items.length },
   };
 }
@@ -425,7 +444,7 @@ async function fetchSoldCompsViaFindingProxy(
   proxySecret: string,
   query: string,
   limit: number,
-): Promise<{ averageCents: number | null; sampleSize: number; raw?: Record<string, unknown> }> {
+): Promise<SoldCompsFetchResult> {
   const effectiveLimit = Math.min(Math.max(limit, 1), 100);
 
   const params = new URLSearchParams({
@@ -474,83 +493,46 @@ async function fetchSoldCompsViaFindingProxy(
     }
 
     const bodyText = await res.text();
-    let data: Record<string, unknown>;
-    try {
-      data = JSON.parse(bodyText) as Record<string, unknown>;
-    } catch {
-      // eBay intermittently serves HTML error pages with HTTP 200.
-      lastReason = `finding_non_json_response:${bodyText.slice(0, 80)}`;
+    const parsed = parseFindingSoldBody(bodyText);
+
+    if (parsed.kind === "error") {
+      // Throttle (ack=Failure), HTML body, or malformed payload — retryable,
+      // never recorded as "no sold items".
+      lastReason = parsed.reason;
       console.log("[finding_proxy_error]", JSON.stringify({
         query: query.slice(0, 60),
         status: res.status,
-        reason: "non_json_body",
+        reason: parsed.reason.slice(0, 160),
         attempt,
       }));
       continue;
     }
-
-    const resp = (data["findCompletedItemsResponse"] as unknown[])?.[0] as
-      | Record<string, unknown>
-      | undefined;
-    const ack = String((resp?.ack as unknown[])?.[0] ?? "").toLowerCase();
-
-    // ack=Failure (e.g. errorId 10001 rate limiting) must be a retryable
-    // error, NOT "no sold items" — a throttled response carries no market
-    // signal and must never erase stored data or park a card dormant.
-    if (!resp || (ack !== "success" && ack !== "warning")) {
-      const errBlob = JSON.stringify(resp?.errorMessage ?? data).slice(0, 120);
-      lastReason = `finding_ack_${ack || "missing"}:${errBlob}`;
-      console.log("[finding_proxy_error]", JSON.stringify({
-        query: query.slice(0, 60),
-        status: res.status,
-        reason: lastReason.slice(0, 160),
-        attempt,
-      }));
-      continue;
-    }
-
-    const searchResult = (resp?.searchResult as unknown[])?.[0] as
-      | Record<string, unknown>
-      | undefined;
-    const rawItems = (searchResult?.item as unknown[]) ?? [];
 
     console.log("[finding_proxy_result]", JSON.stringify({
       query: query.slice(0, 60),
-      count: searchResult?.["@count"],
-      parsed: rawItems.length,
+      parsed: parsed.kind === "data" ? parsed.sampleSize : 0,
       attempt,
     }));
 
-    const cents: number[] = [];
-    for (const raw of rawItems) {
-      const item = raw as Record<string, unknown>;
-      const sellingStatus = (item.sellingStatus as unknown[])?.[0] as
-        | Record<string, unknown>
-        | undefined;
-      const priceObj = (sellingStatus?.convertedCurrentPrice as unknown[])?.[0] as
-        | Record<string, unknown>
-        | undefined;
-      const n = Number.parseFloat(String(priceObj?.__value__ ?? ""));
-      if (Number.isNaN(n) || n <= 0 || n > 1_000_000) continue;
-      cents.push(Math.round(n * 100));
-    }
-
-    if (cents.length > 0) {
-      const average = Math.round(
-        cents.reduce((sum, p) => sum + p, 0) / cents.length,
-      );
+    if (parsed.kind === "empty") {
+      // Verified clean empty (ack=Success/Warning, zero items).
       return {
-        averageCents: average,
-        sampleSize: cents.length,
-        raw: { source: "finding_api_proxy", count: cents.length },
+        averageCents: null,
+        sampleSize: 0,
+        source: "finding_api",
+        raw: { reason: "finding_no_sold_items", ack: parsed.ack },
       };
     }
 
-    // Reached only with ack=Success/Warning — a verified clean empty.
     return {
-      averageCents: null,
-      sampleSize: 0,
-      raw: { reason: "finding_no_sold_items", ack },
+      averageCents: parsed.averageCents,
+      sampleSize: parsed.sampleSize,
+      source: "finding_api",
+      minCents: parsed.minCents,
+      maxCents: parsed.maxCents,
+      mostRecentSoldCents: parsed.mostRecentSoldCents,
+      mostRecentSoldEndAt: parsed.mostRecentSoldEndAt,
+      raw: { source: "finding_api_proxy", count: parsed.sampleSize },
     };
   }
 

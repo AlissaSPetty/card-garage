@@ -147,7 +147,9 @@ User opens card detail page in listing-admin
 | `market_sold_comps` | eBay sold comp aggregates by `(card_id, card_type)`. `updated_at` = value last refreshed with data; `last_checked_at` = last fetch attempt of any outcome |
 | `market_sold_comp_snapshots` | Append-only sold comp history (inserted on value change) |
 | `market_sold_finish_queue` | Work queue for sold comp refresh jobs |
-| `market_sold_finish_dead_letter` | Failed queue items after max attempts |
+| `market_sold_finish_dead_letter` | Failed queue items after max attempts. Auto-resurrected by daily pg_cron with decay (1d → 3d → 7d, max 3); hot movers are never dead-lettered |
+| `market_sold_worker_lock` | Single-row claim lock enforcing the queue worker's single-writer guarantee |
+| `market_sold_fetch_log` | Per-run worker summary (dequeued/processed/empties/errors); `market_sold_fetch_health` view aggregates the trailing 24 h; pruned to 30 days |
 | `market_rss_cards` | eBay BIN (active listing) comps |
 | `pokemon_card_market_refresh` | Per-card refresh timestamps + tiers |
 | `dashboard_hot_movers` | Top-24 cards by price delta; gates sold enqueue |
@@ -171,7 +173,8 @@ User opens card detail page in listing-admin
 | `market_comps_ingest_card.ts` | BIN comp ingest logic |
 | `market_comps.ts` | eBay search strings + canonical card titles |
 | `rss_market.ts` | Price/shipping rings, averages |
-| `ebay_market.ts` | `fetchSoldCompsAverageCents()` — Finding API via Railway proxy, Browse API fallback |
+| `ebay_market.ts` | `fetchSoldCompsAverageCents()` — Finding API via Railway proxy, Browse API fallback. Returns avg/min/max/most-recent + `source` |
+| `finding_sold_parse.ts` | Pure parser for findCompletedItems bodies (error vs clean-empty vs data) — Jest-tested, no Deno deps |
 | `ebay_env.ts` | eBay credential helpers |
 | `types.ts` | Shared TypeScript types |
 
@@ -202,7 +205,7 @@ User opens card detail page in listing-admin
 
 ## Non-Negotiable Invariants
 
-1. **Single writer:** `market-sold-comps-queue-worker` is the ONLY code that writes `market_sold_comps`, `market_sold_comp_snapshots`, and `pokemon_card_market_refresh` (sold path). Enforced at runtime by `pg_try_advisory_xact_lock(8675309)`.
+1. **Single writer:** `market-sold-comps-queue-worker` is the ONLY code that writes `market_sold_comps`, `market_sold_comp_snapshots`, and `pokemon_card_market_refresh` (sold path). Enforced at runtime by the `market_sold_worker_lock` claim table (`claim_sold_comps_worker_lock()` / `release_sold_comps_worker_lock()`, TTL 240 s). The old advisory-lock wrapper was a no-op (xact-scoped) and was dropped in `20260610120000`.
 
 2. **No user-triggered sold refresh:** The React app is read-only for sold comps. No buttons, no on-mount fetches, no refresh. Realtime only.
 
@@ -233,6 +236,9 @@ User opens card detail page in listing-admin
 | `tcgplayer-snapshots-prune` | `50 */6 * * *` | `prune_tcgplayer_price_snapshots(48)` | `20260606120000_prune_tcgplayer_price_snapshots.sql` |
 | `market-rss-observations-prune` | `15 1 * * *` (daily) | `prune_market_rss_active_observations(30)` | `20260607041448_prune_market_rss_active_observations.sql` |
 | `market_comps_ingest_every_minute` | `*/10 * * * *` | `market-comps-ingest` (BIN crawl) | `20260607040920_reduce_market_comps_ingest_frequency.sql` |
+| `sold-comps-requeue-dead-letters` | `40 4 * * *` (daily) | `market_sold_requeue_dead_letters(200)` | `20260610130000_sold_comps_dead_letter_recovery.sql` |
+| `market-sold-fetch-log-prune` | `25 1 * * *` (daily) | prune `market_sold_fetch_log` to 30 days | `20260610140000_sold_comps_schema_adoption_fetch_log.sql` |
+| ~~`sold-comps-background-sweep`~~ | paused | unscheduled in `20260610110000` (re-enable is plan Phase 4) | `20260610041520_background_sold_comps_sweep.sql` |
 
 Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
 
@@ -252,6 +258,7 @@ Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
 - `LISTING_CRON_SECRET` — auth for cron + CLI calls
 - `MARKET_SOLD_COMPS_BATCH_SIZE` — default 4, clamp [1,20]
 - `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` — inter-call spacing, default 3000
+- `MARKET_SOLD_COMPS_TIME_BUDGET_MS` — worker wall-clock budget, default 100000, clamp [10s, 140s]
 - `MARKET_SOLD_COMPS_MAX_ATTEMPTS` — default 5
 - `MARKET_SOLD_COMPS_FINDING_LIMIT` — default 100
 - `POKEMON_CARD_IMAGES_GROUPS_PER_RUN` — default 1 (sets per catalog request)
@@ -316,7 +323,8 @@ cd listing-admin && npm run test:run  # Vitest
 | Hot 24 delta/price shows "—" | Delta columns on `pokemon_card_images_with_market_activity` are null for hot mover cards — the UI correctly reads deltas from `dashboard_hot_movers` directly via the `pokemon-dashboard-hot-deltas` cache key. If still blank, check `dashboard_hot_movers.tcgplayer_card_max_abs_price_delta_cents` is populated. |
 | Sold comps reverting to Browse API fallback | Check `EBAY_FINDING_PROXY_URL` + `EBAY_FINDING_PROXY_SECRET` are set in Supabase secrets. Verify proxy is up: `curl https://card-garage.up.railway.app/health` → `ok`. Check Edge Function logs for `[finding_proxy_error]` lines. |
 | Sold comps stale / dead letters full of `finding_proxy_error:503` | Expected while the decommissioned Finding API 503s (see `SOLD_COMPS_RELIABILITY_PLAN.md`). Stored values are protected by no-overwrite semantics; freshness returns when a real source (PriceCharting / Marketplace Insights) lands. Check rare success windows: `select max(ingested_at) from market_sold_comp_snapshots where sample_size > 0;` |
-| Dead-lettered sold items | Query `public.market_sold_finish_dead_letter`; re-enqueue via `market_sold_force_enqueue()` in psql |
+| Dead-lettered sold items | Auto-resurrected daily with decay (`market_sold_requeue_dead_letters()`, max 3 tries). For an immediate retry: `select public.market_sold_requeue_dead_letters(200);` or `market_sold_force_enqueue()` per card |
+| Sold worker health | `select * from market_sold_fetch_health;` — runs/processed/empties/errors over trailing 24 h |
 | Budget exhausted | Update `daily_cap` on today's `ebay_finding_budget` row |
 | 504 / WORKER_LIMIT on queue worker | Lower `MARKET_SOLD_COMPS_BATCH_SIZE`, raise `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` |
 | Cron HTTP failures | Query `public.cron_http_errors` or `public.cron_recent_failures` |

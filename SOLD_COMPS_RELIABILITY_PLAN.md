@@ -45,6 +45,8 @@
 
 ## Phase 1 — Worker & queue infrastructure hardening
 
+**Status: SHIPPED 2026-06-10** — claim lock live (advisory no-op dropped), 100s wall-clock budget, Finding in-function retries dropped to 1, dead-letter resurrection cron (79 scheduled), drifted columns adopted + populated, `source` column live, `market_sold_fetch_log` + health view live. Deferred to Phase 2: separate Browse-vs-Finding budget buckets (lands with the source adapter refactor; accounting is accurate-by-construction now that Finding makes 1 call per token).
+
 1. **Real single-writer lock:** replace the xact-scoped advisory lock with a claim table (`market_sold_worker_lock`: holder, locked_until) claimed/renewed atomically; or accept lease-only protection and make every write idempotent + guarded. Pick claim table (explicit, observable).
 2. **WORKER_LIMIT fix:** wall-clock budget inside the worker (~100 s); stop dequeuing when exceeded, release unprocessed leases, return partial stats. Remove long in-function retry sleeps — the queue IS the retry mechanism (drop `findingMaxAttempts` HTTP-level retry loop to 1 attempt; let item-level backoff handle it).
 3. **Dead-letter recovery:** pg_cron job re-enqueues dead letters with `retry_after` decay (1d → 3d → 7d, max 3 resurrections); ops RPC `market_sold_requeue_dead_letters()`; stop dead-lettering hot movers (they re-enqueue daily anyway — just reset attempts).

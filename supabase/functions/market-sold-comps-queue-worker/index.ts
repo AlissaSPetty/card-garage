@@ -85,6 +85,14 @@ function refreshTierFromPriority(priority: number): string {
   return "cold";
 }
 
+/** Wall-clock budget per run. The Edge runtime kills the worker around ~150 s
+ * (546 WORKER_LIMIT), losing partial work and stranding leases — stop
+ * dequeuing well before that. Override via MARKET_SOLD_COMPS_TIME_BUDGET_MS. */
+function timeBudgetMs(): number {
+  const raw = Number(Deno.env.get("MARKET_SOLD_COMPS_TIME_BUDGET_MS") ?? "100000");
+  return Math.min(140_000, Math.max(10_000, Number.isFinite(raw) ? raw : 100_000));
+}
+
 Deno.serve(async (req) => {
   const maintenance = maintenanceGate(req, cors);
   if (maintenance) return maintenance;
@@ -106,17 +114,36 @@ Deno.serve(async (req) => {
 
   const admin = serviceClient();
 
-  // --- Advisory lock: skip if another invocation is already running. ---
-  // Uses public.try_sold_comps_advisory_lock() — a wrapper around
-  // pg_try_advisory_xact_lock(8675309) that is exposed via PostgREST.
+  // --- Single-writer claim lock (market_sold_worker_lock). ---
+  // The TTL outlives the wall-clock budget so a crashed run cannot block the
+  // queue past one cron tick; release is holder-guarded.
+  const holder = crypto.randomUUID();
   const { data: lockData, error: lockError } = await admin
-    .rpc("try_sold_comps_advisory_lock");
+    .rpc("claim_sold_comps_worker_lock", { p_holder: holder, p_ttl_seconds: 240 });
   if (lockError) {
-    console.error("advisory lock rpc error:", lockError.message);
+    console.error("claim lock rpc error:", lockError.message);
     // Proceed without lock on RPC error to avoid silently stalling the queue.
   } else if (lockData === false) {
     return json({ ok: true, skipped: true, reason: "lock_held" });
   }
+
+  try {
+    return await processQueue(admin, appId);
+  } finally {
+    const { error: releaseError } = await admin
+      .rpc("release_sold_comps_worker_lock", { p_holder: holder });
+    if (releaseError) {
+      console.error("release lock rpc error:", releaseError.message);
+    }
+  }
+});
+
+async function processQueue(
+  admin: ReturnType<typeof serviceClient>,
+  appId: string,
+): Promise<Response> {
+  const startedAt = Date.now();
+  const budgetMs = timeBudgetMs();
 
   // --- Budget check (peek: p_n=0). ---
   const { data: hasBudget, error: budgetPeekError } = await admin
@@ -176,11 +203,16 @@ Deno.serve(async (req) => {
   // --- Per-item processing loop. ---
   let processed = 0;
   let attempted = 0;
+  let emptyResults = 0;
   let tokenBudgetExhausted = false;
+  let timeBudgetExhausted = false;
   const errors: string[] = [];
 
   for (const item of items) {
-    if (tokenBudgetExhausted) {
+    if (!timeBudgetExhausted && Date.now() - startedAt > budgetMs) {
+      timeBudgetExhausted = true;
+    }
+    if (tokenBudgetExhausted || timeBudgetExhausted) {
       // Release remaining leases so items can be picked up on the next tick.
       await admin
         .from("market_sold_finish_queue")
@@ -255,6 +287,7 @@ Deno.serve(async (req) => {
           .eq("pokemon_card_image_id", item.pokemon_card_image_id)
           .eq("card_type", item.card_type);
         processed++;
+        if (result.emptyResult) emptyResults++;
       }
     } catch (e) {
       const msg = (e as Error).message;
@@ -263,20 +296,37 @@ Deno.serve(async (req) => {
     }
   }
 
+  // Per-run summary powering the market_sold_fetch_health view.
+  const { error: logErr } = await admin.from("market_sold_fetch_log").insert({
+    items_dequeued: items.length,
+    processed,
+    empty_results: emptyResults,
+    error_count: errors.length,
+    budget_exhausted: tokenBudgetExhausted,
+    time_budget_exhausted: timeBudgetExhausted,
+    duration_ms: Date.now() - startedAt,
+    first_error: errors[0]?.slice(0, 300) ?? null,
+  });
+  if (logErr) {
+    console.error("fetch log insert error:", logErr.message);
+  }
+
   return json({
     ok: true,
     processed,
     budgetExhausted: tokenBudgetExhausted,
+    timeBudgetExhausted,
     itemsDequeued: items.length,
     errors,
   });
-});
+}
 
 async function handleItemFailure(
   admin: ReturnType<typeof serviceClient>,
   item: {
     pokemon_card_image_id: string;
     card_type: string;
+    priority: number;
     attempts: number;
     enqueued_at: string;
   },
@@ -284,17 +334,26 @@ async function handleItemFailure(
   searchQuery: string | null,
   maxAttemptsCap: number,
 ): Promise<void> {
-  const newAttempts = item.attempts + 1;
+  let newAttempts = item.attempts + 1;
 
-  if (newAttempts >= maxAttemptsCap) {
-    // Move to dead letter.
+  // Hot movers (priority >= 76) are never dead-lettered — they are the
+  // product's core freshness promise. Cap attempts below the dead-letter
+  // threshold so their retry backoff plateaus at the max lease instead.
+  const isHotMover = item.priority >= 76;
+  if (isHotMover && newAttempts >= maxAttemptsCap) {
+    newAttempts = Math.max(1, maxAttemptsCap - 1);
+  }
+
+  if (!isHotMover && newAttempts >= maxAttemptsCap) {
+    // Move to dead letter; the daily requeue cron resurrects it with decay
+    // (1d → 3d → 7d, max 3 times) via market_sold_requeue_dead_letters().
     await admin.from("market_sold_finish_dead_letter").insert({
       pokemon_card_image_id: item.pokemon_card_image_id,
       card_type: item.card_type,
       attempts: newAttempts,
       last_error: errorMsg,
       search_query: searchQuery,
-      retry_after: null,
+      retry_after: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
       original_enqueued_at: item.enqueued_at,
     });
     await admin
