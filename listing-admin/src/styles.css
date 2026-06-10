@@ -604,6 +604,29 @@ section.market-dashboard table {
   border-radius: var(--radius-sm);
 }
 
+.set-value-rank-badge {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  font-size: 0.67rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0.22rem 0.38rem;
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+  z-index: 1;
+  pointer-events: none;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+
+.set-value-rank-of {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
 .pokemon-card-title {
   font-family: "Nunito", "Inter", sans-serif;
   font-size: 1.02rem;

@@ -566,13 +566,13 @@ export default function CardDetailPage({
               <h3>Market overview</h3>
             </div>
             <p className="text-muted text-sm">
-              Sold comps from eBay (Finding API) and TCGplayer subtype prices — same as the catalog grid.
+              eBay active listing prices (Browse API) and TCGplayer subtype prices — same as the catalog grid.
             </p>
             <table className="market-pricing-table card-detail-market-table">
               <thead>
                 <tr>
                   <th scope="col">Finish</th>
-                  <th scope="col">eBay sold</th>
+                  <th scope="col">eBay price</th>
                   <th scope="col">TCGplayer</th>
                 </tr>
               </thead>
@@ -580,7 +580,7 @@ export default function CardDetailPage({
                 {activeFinishes.length === 0 ? (
                   <tr>
                     <td colSpan={3} className="text-muted text-sm">
-                      No TCGplayer prices for any finish on this card — eBay sold comps and BIN pricing are not applicable.
+                      No TCGplayer prices for any finish on this card — eBay pricing and BIN comps are not applicable.
                     </td>
                   </tr>
                 ) : (

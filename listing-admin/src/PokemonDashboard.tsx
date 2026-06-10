@@ -33,7 +33,7 @@ type MarketSoldCompRow = {
 const MAX_DASHBOARD_PAGES_UNFILTERED = 50;
 /** Column headers = marketplace (BIN comps live on card detail page only). */
 const MARKETPLACE_COLUMNS = [
-  { id: "ebay-sold" as const, label: "eBay sold" },
+  { id: "ebay-sold" as const, label: "eBay price" },
   { id: "tcgplayer" as const, label: "TCGplayer" },
 ] as const;
 
@@ -1122,8 +1122,8 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
             </>
           )}
           <p className="text-muted text-sm" style={{ marginTop: "0.5rem" }}>
-            Active listing comps use the Browse API (<code>EBAY_APP_ID</code> +{" "}
-            <code>EBAY_CERT_ID</code>). Sold comps use the Finding API with App ID only, driven by the queue worker (<code>market-sold-comps-queue-worker</code>).
+            eBay prices use the Browse API (<code>EBAY_APP_ID</code> +{" "}
+            <code>EBAY_CERT_ID</code>), driven by the queue worker (<code>market-sold-comps-queue-worker</code>).
           </p>
         </section>
       )}
@@ -1367,11 +1367,15 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
         )}
         {!catalogAwaitingFirstPaint && visibleGridData !== undefined && (
         <div className="pokemon-card-grid">
-          {pokemonCards.map((c) => {
+          {pokemonCards.map((c, cardIndex) => {
             const finishes = tcgplayerActiveFinishes({
               tcgplayer_prices_by_finish: c.tcgplayer_prices_by_finish,
               tcgplayer_price_cents: c.tcgplayer_price_cents,
             });
+            const setValueRank =
+              pokemonCardFilters.card_set.trim() && pokemonCardFilters.sort === "price_high"
+                ? (pokemonCardsPage - 1) * POKEMON_CARDS_PAGE_SIZE + cardIndex + 1
+                : null;
             return (
             <article
               key={c.id}
@@ -1386,6 +1390,15 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                 aria-label={`Open details for ${c.name}`}
               >
               <div className="pokemon-card-media">
+                {setValueRank != null && (
+                  <span
+                    className="set-value-rank-badge"
+                    aria-label={`Value rank ${setValueRank} of ${pokemonCardsTotal} in set`}
+                  >
+                    #{setValueRank}
+                    <span className="set-value-rank-of"> of {pokemonCardsTotal}</span>
+                  </span>
+                )}
                 {c.image_url ? (
                   <img src={c.image_url} alt={c.name} loading="lazy" />
                 ) : (
@@ -1417,10 +1430,10 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                 </span>
                 {c.last_sold_comp_at ? (
                   <time dateTime={c.last_sold_comp_at} title={c.last_sold_comp_at}>
-                    eBay sold comps: {formatRelativeAgo(c.last_sold_comp_at)}
+                    eBay price: {formatRelativeAgo(c.last_sold_comp_at)}
                   </time>
                 ) : (
-                  <span title="No sold comps for this card yet">eBay sold: —</span>
+                  <span title="No eBay price data for this card yet">eBay price: —</span>
                 )}
               </p>
               </Link>

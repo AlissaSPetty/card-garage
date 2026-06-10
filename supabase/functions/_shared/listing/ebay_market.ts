@@ -20,14 +20,6 @@ function browseBase(): string {
   return `${ebayApiOrigin()}/buy/browse/v1`;
 }
 
-/** Finding Service host: derive from App ID only — do not use ebayApiOrigin() / EBAY_USE_SANDBOX here. */
-function findingBase(appId: string | null): string {
-  const appLooksSandbox = (appId ?? "").includes("-SBX-");
-  return appLooksSandbox
-    ? "https://svcs.sandbox.ebay.com/services/search/FindingService/v1"
-    : "https://svcs.ebay.com/services/search/FindingService/v1";
-}
-
 /**
  * Application-derived OAuth token (client credentials) for Browse API search only.
  */
@@ -349,38 +341,111 @@ export function mockComps(fixedCents: number): CompResult {
   };
 }
 
+/**
+ * Fetch eBay sold comps via the Finding API (findCompletedItems), routed through
+ * a proxy to avoid the Cloudflare IP block on svcs.ebay.com from Deno Deploy.
+ *
+ * Set EBAY_FINDING_PROXY_URL + EBAY_FINDING_PROXY_SECRET to enable real sold data.
+ * Falls back to Browse API active-listing median when no proxy is configured.
+ *
+ * Proxy source: ebay-finding-proxy/ (deploy to Fly.io).
+ */
 export async function fetchSoldCompsAverageCents(
   appId: string | null,
   query: string,
-  limit = 200,
+  limit = 100,
 ): Promise<{ averageCents: number | null; sampleSize: number; raw?: Record<string, unknown> }> {
   if (!appId?.trim()) {
-    return {
-      averageCents: null,
-      sampleSize: 0,
-      raw: { reason: "no_ebay_app_id" },
-    };
+    return { averageCents: null, sampleSize: 0, raw: { reason: "no_ebay_app_id" } };
   }
 
-  const id = appId.trim();
+  const proxyUrl = Deno.env.get("EBAY_FINDING_PROXY_URL")?.trim();
+  if (proxyUrl) {
+    const proxySecret = Deno.env.get("EBAY_FINDING_PROXY_SECRET")?.trim() ?? "";
+    return fetchSoldCompsViaFindingProxy(
+      appId.trim(),
+      proxyUrl,
+      proxySecret,
+      query,
+      limit,
+    );
+  }
+
+  // No proxy configured — fall back to Browse API active listing median.
+  const certId = Deno.env.get("EBAY_CERT_ID")?.trim();
+  if (!certId) {
+    console.error("[sold_comps] EBAY_CERT_ID not set and no proxy configured");
+    return { averageCents: null, sampleSize: 0, raw: { reason: "no_ebay_cert_id" } };
+  }
+
+  const token = await ebayClientCredentialsToken(appId.trim(), certId);
+  const effectiveLimit = Math.min(Math.max(limit, 1), 200);
+  const { items, error, status } = await searchBrowseBinListings(
+    token,
+    query,
+    effectiveLimit,
+  );
+
+  console.log("[browse_sold_fallback]", JSON.stringify({
+    query: query.slice(0, 60),
+    fetched: items.length,
+    error: error?.slice(0, 120) ?? null,
+    status: status ?? null,
+  }));
+
+  if (error && items.length === 0) {
+    throw new Error(`browse_api_error:${status ?? "?"}:${error.slice(0, 80)}`);
+  }
+
+  if (items.length === 0) {
+    return { averageCents: null, sampleSize: 0, raw: { reason: "browse_no_items" } };
+  }
+
+  const sorted = items.map((i) => i.priceCents).sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2 === 0
+    ? Math.round((sorted[mid - 1] + sorted[mid]) / 2)
+    : sorted[mid];
+
+  return {
+    averageCents: median,
+    sampleSize: items.length,
+    raw: { source: "browse_active_listings", fetched: items.length },
+  };
+}
+
+/**
+ * Finding API via the Fly.io proxy (ebay-finding-proxy/).
+ * Returns average price in cents from US Fixed-Price sold listings.
+ * Throws on HTTP error so the queue worker retries with backoff.
+ */
+async function fetchSoldCompsViaFindingProxy(
+  appId: string,
+  proxyUrl: string,
+  proxySecret: string,
+  query: string,
+  limit: number,
+): Promise<{ averageCents: number | null; sampleSize: number; raw?: Record<string, unknown> }> {
+  const effectiveLimit = Math.min(Math.max(limit, 1), 100);
+
   const params = new URLSearchParams({
     "OPERATION-NAME": "findCompletedItems",
-    "SERVICE-VERSION": "1.13.0",
-    "SECURITY-APPNAME": id,
+    "SERVICE-VERSION": "1.0.0",
+    "SECURITY-APPNAME": appId,
     "RESPONSE-DATA-FORMAT": "JSON",
-    "REST-PAYLOAD": "true",
-    keywords: query.slice(0, 120),
-    // eBay category 183454 = Pokémon Individual Cards — narrows results without
-    // relying on set name keywords that sellers rarely use verbatim.
-    categoryId: "183454",
-    "paginationInput.entriesPerPage": String(Math.min(Math.max(limit, 1), 100)),
+    "keywords": query.slice(0, 120),
     "itemFilter(0).name": "SoldItemsOnly",
     "itemFilter(0).value": "true",
-    "itemFilter(1).name": "GlobalId",
-    "itemFilter(1).value": "EBAY_US",
-    sortOrder: "EndTimeSoonest",
+    "itemFilter(1).name": "ListingType",
+    "itemFilter(1).value": "FixedPrice",
+    "itemFilter(2).name": "LocatedIn",
+    "itemFilter(2).value": "US",
+    "itemFilter(3).name": "Currency",
+    "itemFilter(3).value": "USD",
+    "paginationInput.entriesPerPage": String(effectiveLimit),
+    "sortOrder": "EndTimeSoonest",
   });
-  const findingUrl = `${findingBase(id)}?${params.toString()}`;
+
   const maxAttempts = findingMaxAttempts();
   let lastReason: string | null = null;
 
@@ -393,62 +458,71 @@ export async function fetchSoldCompsAverageCents(
       await new Promise((r) => setTimeout(r, backoff));
     }
 
-    const findingRes = await fetch(findingUrl);
+    const res = await fetch(`${proxyUrl}?${params}`, {
+      headers: { "x-proxy-secret": proxySecret },
+    });
 
-    if (findingRes.ok) {
-      const body = await findingRes.json() as Record<string, unknown>;
-      const ack = body?.findCompletedItemsResponse?.[0]?.ack?.[0];
-      if (ack && ack !== "Success" && ack !== "Warning") {
-        // Retryable: API returned a failure ack (e.g. invalid app ID, service error).
-        lastReason = `finding_api_ack_error:${ack}`;
-        continue;
-      }
-      const items = normalizeFindingItems(body);
-      const cents: number[] = [];
-      for (const raw of items) {
-        const item = raw as Record<string, unknown>;
-        const rawPrice = item?.sellingStatus?.[0]?.currentPrice?.[0]?.__value__;
-        const n = Number.parseFloat(String(rawPrice ?? ""));
-        if (Number.isNaN(n) || n <= 0 || n > 1_000_000) continue;
-        cents.push(Math.round(n * 100));
-      }
-      if (cents.length) {
-        const average = Math.round(cents.reduce((sum, p) => sum + p, 0) / cents.length);
-        return {
-          averageCents: average,
-          sampleSize: cents.length,
-          raw: { source: "finding_api", parsedCount: cents.length, attempts: attempt + 1 },
-        };
-      }
-      // "No items" is a clean terminal result — not retried.
+    if (!res.ok) {
+      const errTxt = await res.text();
+      lastReason = `finding_proxy_error:${res.status}:${errTxt.slice(0, 80)}`;
+      console.log("[finding_proxy_error]", JSON.stringify({
+        query: query.slice(0, 60),
+        status: res.status,
+        attempt,
+      }));
+      continue;
+    }
+
+    const data = await res.json() as Record<string, unknown>;
+    const resp = (data["findCompletedItemsResponse"] as unknown[])?.[0] as
+      | Record<string, unknown>
+      | undefined;
+    const searchResult = (resp?.searchResult as unknown[])?.[0] as
+      | Record<string, unknown>
+      | undefined;
+    const rawItems = (searchResult?.item as unknown[]) ?? [];
+
+    console.log("[finding_proxy_result]", JSON.stringify({
+      query: query.slice(0, 60),
+      count: searchResult?.["@count"],
+      parsed: rawItems.length,
+      attempt,
+    }));
+
+    const cents: number[] = [];
+    for (const raw of rawItems) {
+      const item = raw as Record<string, unknown>;
+      const sellingStatus = (item.sellingStatus as unknown[])?.[0] as
+        | Record<string, unknown>
+        | undefined;
+      const priceObj = (sellingStatus?.convertedCurrentPrice as unknown[])?.[0] as
+        | Record<string, unknown>
+        | undefined;
+      const n = Number.parseFloat(String(priceObj?.__value__ ?? ""));
+      if (Number.isNaN(n) || n <= 0 || n > 1_000_000) continue;
+      cents.push(Math.round(n * 100));
+    }
+
+    if (cents.length > 0) {
+      const average = Math.round(
+        cents.reduce((sum, p) => sum + p, 0) / cents.length,
+      );
       return {
-        averageCents: null,
-        sampleSize: 0,
-        raw: { reason: "finding_api_no_items" },
+        averageCents: average,
+        sampleSize: cents.length,
+        raw: { source: "finding_api_proxy", count: cents.length },
       };
     }
 
-    // HTTP error — retryable.
-    const errTxt = await findingRes.text();
-    lastReason = `finding_api_http_error:${findingRes.status}:${errTxt.slice(0, 120)}`;
+    return {
+      averageCents: null,
+      sampleSize: 0,
+      raw: { reason: "finding_no_sold_items" },
+    };
   }
 
-  return {
-    averageCents: null,
-    sampleSize: 0,
-    raw: { reason: lastReason ?? "finding_api_failed" },
-  };
+  throw new Error(lastReason ?? "finding_proxy_all_attempts_failed");
 }
 
 export type { SoldRssCompRow } from "./ebay_rss_sold.ts";
 export { parseEbaySoldRssItems } from "./ebay_rss_sold.ts";
-
-function normalizeFindingItems(body: Record<string, unknown>): unknown[] {
-  const resp = (body?.findCompletedItemsResponse as unknown[] | undefined)?.[0] as
-    | Record<string, unknown>
-    | undefined;
-  const sr = (resp?.searchResult as unknown[] | undefined)?.[0] as Record<string, unknown> | undefined;
-  const raw = sr?.item;
-  if (raw == null) return [];
-  return Array.isArray(raw) ? raw : [raw];
-}
