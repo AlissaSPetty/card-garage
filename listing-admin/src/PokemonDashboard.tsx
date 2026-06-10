@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { applyThemeToDocument, type Theme } from "./theme";
@@ -33,7 +33,7 @@ type MarketSoldCompRow = {
 const MAX_DASHBOARD_PAGES_UNFILTERED = 50;
 /** Column headers = marketplace (BIN comps live on card detail page only). */
 const MARKETPLACE_COLUMNS = [
-  { id: "ebay-sold" as const, label: "eBay price" },
+  { id: "ebay-sold" as const, label: "eBay sold" },
   { id: "tcgplayer" as const, label: "TCGplayer" },
 ] as const;
 
@@ -304,6 +304,7 @@ export default function PokemonDashboard({
   onSignOut,
 }: PokemonDashboardProps) {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
     applyThemeToDocument(theme);
   }, [theme]);
@@ -313,14 +314,43 @@ export default function PokemonDashboard({
   const [error, setError] = useState<string | null>(null);
   const [ebayConnected, setEbayConnected] = useState(false);
   const [oauthTabPending, setOauthTabPending] = useState(false);
-  const [pokemonCardsPage, setPokemonCardsPage] = useState(1);
-  const [pokemonCardFilters, setPokemonCardFilters] = useState<PokemonCardFilters>(
-    () => ({ ...EMPTY_POKEMON_CARD_FILTERS }),
-  );
+  const [pokemonCardsPage, setPokemonCardsPage] = useState(() => {
+    const p = Number(searchParams.get("page"));
+    return Number.isFinite(p) && p > 0 ? Math.floor(p) : 1;
+  });
+  const [pokemonCardFilters, setPokemonCardFilters] = useState<PokemonCardFilters>(() => {
+    const sort = searchParams.get("sort");
+    const validSorts: CardSortOption[] = ["card_number", "price_high", "price_low"];
+    return {
+      name: searchParams.get("name") ?? "",
+      series: searchParams.get("series") ?? "",
+      card_set: searchParams.get("set") ?? "",
+      card_number: searchParams.get("number") ?? "",
+      sort: validSorts.includes(sort as CardSortOption)
+        ? (sort as CardSortOption)
+        : "card_number",
+    };
+  });
   const pokemonCardFiltersRef = useRef(pokemonCardFilters);
   pokemonCardFiltersRef.current = pokemonCardFilters;
   /** Ensures the newest-set auto-selection only fires once on initial load. */
   const hasAutoSelectedNewestRef = useRef(false);
+  /** True when the URL already carries explicit filter state (back-navigation from card detail). */
+  const hasUrlFilters = Boolean(
+    searchParams.get("series") || searchParams.get("name") || searchParams.get("set"),
+  );
+
+  // Keep URL in sync with filter state so browser back restores filters after card detail navigation.
+  useEffect(() => {
+    const p: Record<string, string> = {};
+    if (pokemonCardFilters.name) p.name = pokemonCardFilters.name;
+    if (pokemonCardFilters.series) p.series = pokemonCardFilters.series;
+    if (pokemonCardFilters.card_set) p.set = pokemonCardFilters.card_set;
+    if (pokemonCardFilters.card_number) p.number = pokemonCardFilters.card_number;
+    if (pokemonCardFilters.sort !== "card_number") p.sort = pokemonCardFilters.sort;
+    if (pokemonCardsPage > 1) p.page = String(pokemonCardsPage);
+    setSearchParams(p, { replace: true });
+  }, [pokemonCardFilters, pokemonCardsPage, setSearchParams]);
   const pokemonCardsPageRef = useRef(pokemonCardsPage);
   pokemonCardsPageRef.current = pokemonCardsPage;
   const gridQueryDataRef = useRef<DashboardGridQueryResult | undefined>(undefined);
@@ -495,9 +525,10 @@ export default function PokemonDashboard({
 
   // On first load: auto-select the newest series + newest set so the grid opens on
   // the most recently released set rather than card-number order across all 250k cards.
-  // The ref guard ensures this only fires once.
+  // Skipped when URL already carries filters (back-navigation from card detail).
   useEffect(() => {
     if (seriesFilterRows.length === 0) return;
+    if (hasUrlFilters) { hasAutoSelectedNewestRef.current = true; return; }
     void loadCardSetsForSeries(seriesFilterRows[0]!.series).then((result) => {
       if (hasAutoSelectedNewestRef.current) return;
       hasAutoSelectedNewestRef.current = true;
@@ -1122,8 +1153,7 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
             </>
           )}
           <p className="text-muted text-sm" style={{ marginTop: "0.5rem" }}>
-            eBay prices use the Browse API (<code>EBAY_APP_ID</code> +{" "}
-            <code>EBAY_CERT_ID</code>), driven by the queue worker (<code>market-sold-comps-queue-worker</code>).
+            eBay sold prices use the Finding API via proxy (<code>EBAY_APP_ID</code>), driven by the queue worker (<code>market-sold-comps-queue-worker</code>).
           </p>
         </section>
       )}
@@ -1430,10 +1460,10 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                 </span>
                 {c.last_sold_comp_at ? (
                   <time dateTime={c.last_sold_comp_at} title={c.last_sold_comp_at}>
-                    eBay price: {formatRelativeAgo(c.last_sold_comp_at)}
+                    eBay sold: {formatRelativeAgo(c.last_sold_comp_at)}
                   </time>
                 ) : (
-                  <span title="No eBay price data for this card yet">eBay price: —</span>
+                  <span title="No eBay sold data for this card yet">eBay sold: —</span>
                 )}
               </p>
               </Link>

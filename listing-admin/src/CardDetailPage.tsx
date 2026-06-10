@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { applyThemeToDocument, type Theme } from "./theme";
 import { tcgplayerActiveFinishes, type TcgFinish } from "./tcgFinishScope";
@@ -253,6 +253,7 @@ export default function CardDetailPage({
     applyThemeToDocument(theme);
   }, [theme]);
 
+  const navigate = useNavigate();
   const { cardId } = useParams<{ cardId: string }>();
   const [card, setCard] = useState<PokemonCardImageRow | null>(null);
   const [soldByFinish, setSoldByFinish] = useState<
@@ -272,6 +273,7 @@ export default function CardDetailPage({
   /** card_types that just received a realtime update (cleared after 3 s for highlight fade). */
   const [soldJustUpdated, setSoldJustUpdated] = useState<Set<string>>(new Set());
   const [enlargedImageUrl, setEnlargedImageUrl] = useState<string | null>(null);
+  const [lastIngestAt, setLastIngestAt] = useState<string | null>(null);
 
   useEffect(() => {
     if (!enlargedImageUrl) return;
@@ -302,6 +304,12 @@ export default function CardDetailPage({
       return;
     }
     setCard((row ?? null) as PokemonCardImageRow | null);
+
+    const { data: catalogMeta } = await supabase
+      .from("listing_catalog_meta")
+      .select("updated_at")
+      .maybeSingle();
+    setLastIngestAt((catalogMeta as { updated_at: string } | null)?.updated_at ?? null);
 
     const { data: soldRows, error: e2 } = await supabase
       .from("market_sold_comps")
@@ -494,9 +502,9 @@ export default function CardDetailPage({
     <div className="app-shell">
       <header className="app-header">
         <div className="app-header-row">
-          <Link to="/" className="secondary card-detail-back">
+          <button onClick={() => navigate(-1)} className="secondary card-detail-back">
             ← Back to catalog
-          </Link>
+          </button>
           <h1 className="app-title">Card details</h1>
         </div>
         <div className="app-header-actions">
@@ -554,8 +562,8 @@ export default function CardDetailPage({
                 </li>
               </ul>
               <p className="pokemon-card-fetched">
-                <time dateTime={card.updated_at} title={card.updated_at}>
-                  TCGplayer/catalog: {formatRelativeAgo(card.updated_at)}
+                <time dateTime={lastIngestAt ?? ""} title={lastIngestAt ?? ""}>
+                  TCGplayer/catalog: {formatRelativeAgo(lastIngestAt)}
                 </time>
               </p>
             </div>
@@ -572,7 +580,7 @@ export default function CardDetailPage({
               <thead>
                 <tr>
                   <th scope="col">Finish</th>
-                  <th scope="col">eBay price</th>
+                  <th scope="col">eBay sold</th>
                   <th scope="col">TCGplayer</th>
                 </tr>
               </thead>
