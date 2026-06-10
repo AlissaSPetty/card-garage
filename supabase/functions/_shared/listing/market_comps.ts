@@ -53,3 +53,20 @@ export function canonicalMarketRssTitle(
   if (cardType === "Reverse Holo") return `${base} Reverse Holo`;
   return base;
 }
+
+/** True when card has no card number — i.e. sealed product (booster box, case, bundle). */
+export function isSealedProduct(row: PokemonCardCompSource): boolean {
+  return !(row.card_number ?? "").trim();
+}
+
+/** eBay search query for a sealed product: search by product name only. */
+export function ebaySealedSearchQuery(row: PokemonCardCompSource): string | null {
+  const name = (row.name ?? "").trim();
+  return name || null;
+}
+
+/** Stored `rss_title` for a sealed product. */
+export function canonicalSealedRssTitle(row: PokemonCardCompSource): string | null {
+  const name = (row.name ?? "").trim();
+  return name ? `Pokemon TCG ${name}` : null;
+}

@@ -1,14 +1,16 @@
 /** Cadence after a successful comp ingest pass, by tier (hot = volatile). */
 const TIER_DAYS_ACTIVE: Record<string, number> = {
   hot: 1,
+  warm: 7,
   normal: 3,
-  cold: 14,
+  cold: 30,
 };
 
 const TIER_DAYS_SOLD: Record<string, number> = {
   hot: 1,
+  warm: 7,
   normal: 3,
-  cold: 14,
+  cold: 30,
   // Cards that returned 0 eBay sold results — not typically sold individually.
   dormant: 365,
 };

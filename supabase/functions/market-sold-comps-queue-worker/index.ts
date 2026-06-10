@@ -76,6 +76,13 @@ function delayMs(): number {
   return Math.max(0, Number(Deno.env.get("MARKET_SOLD_COMPS_SEARCH_DELAY_MS") ?? "0"));
 }
 
+/** Derive refresh tier from queue priority. Hot movers use 76–99, warm 40–75, cold below 40. */
+function refreshTierFromPriority(priority: number): string {
+  if (priority >= 76) return "hot";
+  if (priority >= 40) return "warm";
+  return "cold";
+}
+
 Deno.serve(async (req) => {
   const maintenance = maintenanceGate(req, cors);
   if (maintenance) return maintenance;
@@ -227,7 +234,7 @@ Deno.serve(async (req) => {
         {
           findingLimit: findingLimit(),
           recordSnapshots: true,
-          refreshTier: "hot", // hot-mover cadence: 1 day
+          refreshTier: refreshTierFromPriority(item.priority),
         },
       );
 

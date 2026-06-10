@@ -10,7 +10,10 @@
 import { fetchSoldCompsAverageCents } from "./ebay_market.ts";
 import {
   canonicalMarketRssTitle,
+  canonicalSealedRssTitle,
   ebayCompSearchQuery,
+  ebaySealedSearchQuery,
+  isSealedProduct,
   type PokemonCardCompSource,
 } from "./market_comps.ts";
 import {
@@ -73,7 +76,9 @@ export async function prepareCardSoldFinishes(
 ): Promise<PrepareCardSoldFinishesResult> {
   const errors: string[] = [];
 
-  const activeFinishes = cardHasTcgPricingScope(card)
+  const activeFinishes = isSealedProduct(card)
+    ? (["Normal"] as MarketCardType[])
+    : cardHasTcgPricingScope(card)
     ? tcgplayerActiveFinishes(card)
     : marketCompFinishesFallback();
 
@@ -115,12 +120,23 @@ export async function processSoldFinish(
   const { findingLimit, recordSnapshots, refreshTier } = options;
   const errors: string[] = [];
 
-  const q = ebayCompSearchQuery(card, cardType);
+  const sealed = isSealedProduct(card);
+
+  // Sealed products have no finish variants — only a single "Normal" comp row.
+  if (sealed && cardType !== "Normal") {
+    return { upserted: false, errors };
+  }
+
+  const q = sealed
+    ? ebaySealedSearchQuery(card)
+    : ebayCompSearchQuery(card, cardType);
   if (!q) {
     return { upserted: false, errors };
   }
 
-  const title = canonicalMarketRssTitle(card, cardType);
+  const title = sealed
+    ? canonicalSealedRssTitle(card)
+    : canonicalMarketRssTitle(card, cardType);
   if (!title) {
     return { upserted: false, errors };
   }
