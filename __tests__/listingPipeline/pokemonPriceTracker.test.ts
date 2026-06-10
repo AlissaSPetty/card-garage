@@ -22,7 +22,42 @@ describe("firstCardFromPptResponse", () => {
 });
 
 describe("extractPptUngradedSold", () => {
-  it("extracts an ungraded block with avg and count", () => {
+  it("extracts the real salesByGrade shape (confirmed live 2026-06-10)", () => {
+    const result = extractPptUngradedSold({
+      name: "Mew Star (Delta Species)",
+      tcgPlayerId: "87408",
+      ebay: {
+        updatedAt: "2026-06-10T07:47:55.100Z",
+        salesByGrade: {
+          psa9: { count: 36, averagePrice: 7774.03, medianPrice: 7700 },
+          ungraded: {
+            count: 21,
+            averagePrice: 2194.07,
+            medianPrice: 1802.5,
+            minPrice: 750,
+            maxPrice: 4999.99,
+            marketTrend: "down",
+          },
+        },
+        priceHistory: {
+          psa9: {},
+          ungraded: { "2026-06-08": { average: 2100, count: 2 } },
+        },
+        totalSales: 275,
+      },
+    });
+    expect(result).toEqual({
+      kind: "data",
+      averageCents: 219407,
+      sampleSize: 21,
+      minCents: 75000,
+      maxCents: 499999,
+      mostRecentSoldCents: 210000,
+      mostRecentSoldEndAt: "2026-06-08T00:00:00.000Z",
+    });
+  });
+
+  it("extracts an ungraded block with avg and count (legacy plausible shape)", () => {
     const result = extractPptUngradedSold({
       name: "Charizard",
       ebay: {
@@ -36,6 +71,8 @@ describe("extractPptUngradedSold", () => {
       kind: "data",
       averageCents: 4250,
       sampleSize: 17,
+      minCents: null,
+      maxCents: null,
       mostRecentSoldCents: 4500,
       mostRecentSoldEndAt: "2026-06-09T12:00:00.000Z",
     });

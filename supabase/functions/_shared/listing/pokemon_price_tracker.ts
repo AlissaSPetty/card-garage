@@ -15,6 +15,8 @@ export type PptSoldResult =
     kind: "data";
     averageCents: number;
     sampleSize: number;
+    minCents: number | null;
+    maxCents: number | null;
     mostRecentSoldCents: number | null;
     mostRecentSoldEndAt: string | null;
   }
@@ -43,11 +45,15 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-/** Keys that plausibly hold the ungraded/raw price block or value. */
+/** Keys that plausibly hold the ungraded/raw price block or value.
+ * Confirmed live 2026-06-10: ebay.salesByGrade.ungraded. */
 const UNGRADED_KEYS = ["ungraded", "raw", "Ungraded", "Raw", "loose", "base"];
-/** Keys that plausibly hold an average price inside a grade block. */
-const AVG_KEYS = ["avg", "average", "avgPrice", "averagePrice", "price", "value"];
+/** Keys that plausibly hold an average price inside a grade block.
+ * Confirmed live: averagePrice (dollars). */
+const AVG_KEYS = ["averagePrice", "avg", "average", "avgPrice", "price", "value"];
 const COUNT_KEYS = ["count", "sales", "salesCount", "numSales", "volume", "sampleSize"];
+const MIN_KEYS = ["minPrice", "min"];
+const MAX_KEYS = ["maxPrice", "max"];
 const RECENT_PRICE_KEYS = ["lastSoldPrice", "latestSalePrice", "mostRecentPrice", "lastSale"];
 const RECENT_DATE_KEYS = ["lastSoldDate", "latestSaleDate", "mostRecentDate", "lastSaleDate"];
 
@@ -83,6 +89,29 @@ function pickDateIso(block: Record<string, unknown>, keys: string[]): string | n
 }
 
 /**
+ * Most recent ungraded sale from ebay.priceHistory.ungraded daily buckets
+ * (confirmed live shape: { "2026-06-08": { average: 2100, count: 2 } }).
+ */
+function mostRecentFromPriceHistory(
+  ebay: Record<string, unknown>,
+): { cents: number | null; dateIso: string | null } {
+  const history = asRecord(ebay.priceHistory);
+  const ungradedDays = history ? asRecord(history.ungraded) : null;
+  if (!ungradedDays) return { cents: null, dateIso: null };
+  const dates = Object.keys(ungradedDays)
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort();
+  for (let i = dates.length - 1; i >= 0; i--) {
+    const day = asRecord(ungradedDays[dates[i]]);
+    const cents = day ? pickNumber(day, AVG_KEYS) : null;
+    if (cents != null) {
+      return { cents, dateIso: `${dates[i]}T00:00:00.000Z` };
+    }
+  }
+  return { cents: null, dateIso: null };
+}
+
+/**
  * Extract the ungraded/raw eBay sold aggregate from a card payload.
  * Pure + exported for Jest. Returns "unavailable" rather than guessing.
  */
@@ -93,8 +122,12 @@ export function extractPptUngradedSold(cardPayload: unknown): PptSoldResult {
   const ebay = asRecord(card.ebay) ?? asRecord(card.ebayData) ?? asRecord(card.ebaySales);
   if (!ebay) return { kind: "unavailable", reason: "ppt_no_ebay_section" };
 
-  // The eBay section may nest grade blocks directly or under prices/grades.
-  const gradeHost = asRecord(ebay.prices) ?? asRecord(ebay.grades) ?? ebay;
+  // Confirmed live shape hosts grade blocks under salesByGrade; older/other
+  // shapes may nest under prices/grades or directly on the ebay object.
+  const gradeHost = asRecord(ebay.salesByGrade) ??
+    asRecord(ebay.prices) ??
+    asRecord(ebay.grades) ??
+    ebay;
 
   for (const key of UNGRADED_KEYS) {
     if (!(key in gradeHost)) continue;
@@ -105,13 +138,16 @@ export function extractPptUngradedSold(cardPayload: unknown): PptSoldResult {
         return { kind: "unavailable", reason: `ppt_ungraded_block_no_avg:${key}` };
       }
       const count = pickCount(block, COUNT_KEYS);
+      const recent = mostRecentFromPriceHistory(ebay);
       return {
         kind: "data",
         averageCents: avgCents,
         // Sample size unknown when the API omits a count; 1 = "at least one sale".
         sampleSize: count && count > 0 ? count : 1,
-        mostRecentSoldCents: pickNumber(block, RECENT_PRICE_KEYS),
-        mostRecentSoldEndAt: pickDateIso(block, RECENT_DATE_KEYS),
+        minCents: pickNumber(block, MIN_KEYS),
+        maxCents: pickNumber(block, MAX_KEYS),
+        mostRecentSoldCents: recent.cents ?? pickNumber(block, RECENT_PRICE_KEYS),
+        mostRecentSoldEndAt: recent.dateIso ?? pickDateIso(block, RECENT_DATE_KEYS),
       };
     }
     // Ungraded value directly as a number (e.g. { ungraded: 12.5 }).
@@ -121,6 +157,8 @@ export function extractPptUngradedSold(cardPayload: unknown): PptSoldResult {
         kind: "data",
         averageCents: direct,
         sampleSize: 1,
+        minCents: null,
+        maxCents: null,
         mostRecentSoldCents: null,
         mostRecentSoldEndAt: null,
       };
@@ -155,7 +193,8 @@ export async function fetchPptSoldByTcgplayerId(
   apiKey: string,
   tcgplayerProductId: number | string,
 ): Promise<PptSoldResult> {
-  const url = `${PPT_BASE}/cards?tcgPlayerId=${encodeURIComponent(String(tcgplayerProductId))}&includeEbay=true`;
+  // days=90 balances recency against sample size for the sold aggregates.
+  const url = `${PPT_BASE}/cards?tcgPlayerId=${encodeURIComponent(String(tcgplayerProductId))}&includeEbay=true&days=90`;
 
   let res: Response;
   try {

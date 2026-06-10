@@ -112,6 +112,8 @@ async function tryPptSoldFallback(
       averageCents: result.averageCents,
       sampleSize: result.sampleSize,
       source: "pokemonpricetracker",
+      minCents: result.minCents,
+      maxCents: result.maxCents,
       mostRecentSoldCents: result.mostRecentSoldCents,
       mostRecentSoldEndAt: result.mostRecentSoldEndAt,
       raw: { source: "pokemonpricetracker" },
