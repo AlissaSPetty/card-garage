@@ -7,7 +7,8 @@
  *   ingestOneCardSoldComps()  — thin wrapper around the above two used by the
  *                               queue worker for single-card full processing.
  */
-import { fetchSoldCompsAverageCents } from "./ebay_market.ts";
+import { fetchSoldCompsAverageCents, type SoldCompsFetchResult } from "./ebay_market.ts";
+import { fetchPptSoldByTcgplayerId, pptApiKey } from "./pokemon_price_tracker.ts";
 import {
   canonicalMarketRssTitle,
   canonicalSealedRssTitle,
@@ -66,6 +67,69 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Consecutive verified-clean empty results before a card parks dormant. */
 const DORMANT_EMPTY_STREAK = 3;
+
+/**
+ * PokemonPriceTracker fallback for when the Finding proxy fails.
+ *
+ * PPT data is card-level (ungraded eBay sold aggregate), not finish-level, so
+ * it is applied ONLY to the card's primary active finish — one number is
+ * never duplicated across finish rows. Budget-gated (2 credits per call,
+ * free tier 100/day) and inert when POKEMONPRICETRACKER_API_KEY is unset.
+ *
+ * Returns null when the fallback does not apply (caller keeps the original
+ * error path so the queue retries the Finding proxy later).
+ */
+async function tryPptSoldFallback(
+  admin: ServiceAdmin,
+  card: PokemonCardCompSource,
+  cardType: MarketCardType,
+  sealed: boolean,
+): Promise<SoldCompsFetchResult | null> {
+  const apiKey = pptApiKey();
+  if (!apiKey) return null;
+
+  const productId = card.tcgplayer_product_id;
+  if (productId == null || String(productId).trim() === "") return null;
+
+  const primaryFinish: MarketCardType = sealed
+    ? "Normal"
+    : (cardHasTcgPricingScope(card)
+      ? tcgplayerActiveFinishes(card)
+      : marketCompFinishesFallback())[0];
+  if (cardType !== primaryFinish) return null;
+
+  const { data: budgetOk, error: budgetErr } = await admin
+    .rpc("consume_ppt_call", { p_n: 2 });
+  if (budgetErr) {
+    console.error("consume_ppt_call error:", budgetErr.message);
+    return null;
+  }
+  if (budgetOk === false) return null;
+
+  const result = await fetchPptSoldByTcgplayerId(apiKey, productId);
+  if (result.kind === "data") {
+    return {
+      averageCents: result.averageCents,
+      sampleSize: result.sampleSize,
+      source: "pokemonpricetracker",
+      mostRecentSoldCents: result.mostRecentSoldCents,
+      mostRecentSoldEndAt: result.mostRecentSoldEndAt,
+      raw: { source: "pokemonpricetracker" },
+    };
+  }
+  if (result.kind === "empty") {
+    // Verified: PPT has graded data for the card but no raw/ungraded sales.
+    return {
+      averageCents: null,
+      sampleSize: 0,
+      source: "pokemonpricetracker",
+      raw: { reason: "ppt_no_ungraded_sales" },
+    };
+  }
+  // "unavailable" (rate limit, unknown shape, HTTP error) — let the queue
+  // retry the normal path later.
+  return null;
+}
 
 /**
  * Derive active finishes for a card and delete any market_sold_comps rows for
@@ -150,12 +214,18 @@ export async function processSoldFinish(
   const cardNumber = (card.card_number ?? "").trim();
   const cardSet = (card.card_set ?? "").trim();
 
-  let sold: Awaited<ReturnType<typeof fetchSoldCompsAverageCents>>;
+  let sold: SoldCompsFetchResult;
   try {
     sold = await fetchSoldCompsAverageCents(appId, q, findingLimit);
   } catch (e) {
-    errors.push(`${card.id} ${cardType}: ${(e as Error).message}`);
-    return { upserted: false, errors };
+    // Finding proxy failed (decommissioned API 503s most of the time) — try
+    // PokemonPriceTracker for the card's primary finish before giving up.
+    const fallback = await tryPptSoldFallback(admin, card, cardType, sealed);
+    if (!fallback) {
+      errors.push(`${card.id} ${cardType}: ${(e as Error).message}`);
+      return { upserted: false, errors };
+    }
+    sold = fallback;
   }
 
   const nowIso = new Date().toISOString();

@@ -155,6 +155,7 @@ User opens card detail page in listing-admin
 | `dashboard_hot_movers` | Top-24 cards by price delta; gates sold enqueue |
 | `listing_catalog_meta` | Single-row: catalog generation + ingest_running flag. RLS enabled — requires authenticated SELECT policy (added in `20260608000000`). |
 | `ebay_finding_budget` | Token bucket: daily eBay API call budget |
+| `ppt_api_budget` | Daily counter for PokemonPriceTracker credits (`consume_ppt_call()`, cap 96/day) |
 | `lp_ebay_accounts` | eBay OAuth tokens per user |
 | `tcgplayer_price_snapshots` | TCGplayer price change-log per card+finish — change-only writes; pruned to 1 row/card/day for data >48h by pg_cron |
 | `market_rss_active_observations` | Append-only BIN listing observation log; pruned to last 30 days by pg_cron |
@@ -175,6 +176,7 @@ User opens card detail page in listing-admin
 | `rss_market.ts` | Price/shipping rings, averages |
 | `ebay_market.ts` | `fetchSoldCompsAverageCents()` — Finding API via Railway proxy, Browse API fallback. Returns avg/min/max/most-recent + `source` |
 | `finding_sold_parse.ts` | Pure parser for findCompletedItems bodies (error vs clean-empty vs data) — Jest-tested, no Deno deps |
+| `pokemon_price_tracker.ts` | PokemonPriceTracker sold-data source — joins on `tcgplayer_product_id`, strict ungraded-sold extractor (refuses unknown shapes), used as Finding-failure fallback for a card's primary finish only |
 | `ebay_env.ts` | eBay credential helpers |
 | `types.ts` | Shared TypeScript types |
 
@@ -259,6 +261,7 @@ Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
 - `MARKET_SOLD_COMPS_BATCH_SIZE` — default 4, clamp [1,20]
 - `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` — inter-call spacing, default 3000
 - `MARKET_SOLD_COMPS_TIME_BUDGET_MS` — worker wall-clock budget, default 100000, clamp [10s, 140s]
+- `POKEMONPRICETRACKER_API_KEY` — enables the PPT sold-data fallback (free tier 100 credits/day); integration is inert without it
 - `MARKET_SOLD_COMPS_MAX_ATTEMPTS` — default 5
 - `MARKET_SOLD_COMPS_FINDING_LIMIT` — default 100
 - `POKEMON_CARD_IMAGES_GROUPS_PER_RUN` — default 1 (sets per catalog request)

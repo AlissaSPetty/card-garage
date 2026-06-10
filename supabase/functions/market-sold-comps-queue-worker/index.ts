@@ -183,7 +183,7 @@ async function processQueue(
   const { data: cardRows, error: cardError } = await admin
     .from("pokemon_card_images")
     .select(
-      "id, name, card_set, card_number, tcgplayer_prices_by_finish, tcgplayer_price_cents",
+      "id, name, card_set, card_number, tcgplayer_prices_by_finish, tcgplayer_price_cents, tcgplayer_product_id",
     )
     .in("id", uniqueCardIds);
   if (cardError) {
@@ -197,6 +197,7 @@ async function processQueue(
       card_number: string | null;
       tcgplayer_prices_by_finish: unknown;
       tcgplayer_price_cents: number | null;
+      tcgplayer_product_id: number | string | null;
     }>).map((c) => [c.id, c]),
   );
 

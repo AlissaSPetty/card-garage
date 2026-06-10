@@ -16,6 +16,8 @@ export interface PokemonCardCompSource {
   tcgplayer_prices_by_finish?: unknown;
   /** Legacy aggregate; counts as Normal when subtype Normal is absent. */
   tcgplayer_price_cents?: number | null;
+  /** TCGplayer product ID — join key for PokemonPriceTracker lookups. */
+  tcgplayer_product_id?: number | string | null;
 }
 
 /**

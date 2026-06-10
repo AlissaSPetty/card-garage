@@ -54,13 +54,39 @@
 5. **Schema reconciliation:** write migrations that formally adopt (or drop) the drifted columns (`min_price_cents`, `max_price_cents`, `most_recent_sold_price_cents`, `most_recent_sold_end_at`); populate min/max/most-recent from fetch results where the source provides them.
 6. **Observability:** add `source` (enum: `finding_api`, `pricecharting`, `browse_estimate`, `observed`, `marketplace_insights`) + `last_checked_at` to `market_sold_comps`; `source` on snapshots; a `market_sold_fetch_log` (or extend cron_http_errors) for per-run success/failure/throttle counts. Ops view: fetch success rate last 24 h.
 
-## Phase 2 — PriceCharting integration (reliability baseline)
+## Phase 2 — PokemonPriceTracker integration (free tier, decided 2026-06-10)
 
-1. **Adapter:** `SoldPriceSource` interface in `_shared/listing/`; implementations: `findingProxySource`, `priceChartingSource`, `browseEstimateSource` (and later `marketplaceInsightsSource`). Queue worker consumes the interface.
-2. **Mapping:** new table `pricecharting_products` (pricecharting_id, pokemon_card_image_id, match_confidence, matched_by, verified). Match on normalized name + set + card number; ambiguous matches land in a review queue (start with hot movers + top-value cards; expand).
-3. **Nightly bulk ingest:** new Edge Function `pricecharting-prices-ingest` + pg_cron nightly. Use PriceCharting's bulk price-guide download (premium tier) → `pricecharting_prices` table (raw price, graded tiers, pc product id, as_of). No per-card API calls — full catalog coverage in one nightly job, sidestepping the queue-throughput ceiling entirely.
-4. **Source precedence per card+finish:** real eBay sold (Finding/Insights, fresh ≤7d) > observed sales (Phase 3) > PriceCharting > Browse asking-median. Stored explicitly, never blended silently.
-5. **New secret:** `PRICECHARTING_API_KEY` (Supabase secrets + edge-secrets.env.example).
+PriceCharting's $50/mo is deferred until the product earns revenue (decision below).
+PokemonPriceTracker's free tier (100 credits/day) covers hot movers and starts
+accumulating sold history into `market_sold_comp_snapshots` immediately.
+
+1. **Adapter:** `_shared/listing/pokemon_price_tracker.ts` — GET
+   `https://www.pokemonpricetracker.com/api/v2/cards?tcgPlayerId=<id>&includeEbay=true`
+   with `Authorization: Bearer $POKEMONPRICETRACKER_API_KEY`. Joins on
+   `pokemon_card_images.tcgplayer_product_id` — no mapping table needed.
+   2 credits per card (1 base + 1 eBay).
+2. **Strict extractor:** ungraded/raw eBay sold price only; if the response
+   shape is ambiguous the adapter REFUSES to write and logs the raw payload
+   (no guessed values — reliability rule). Shape to be confirmed against one
+   real call once the API key exists; eBay data is grade-keyed
+   (`psa10: { avg: ... }`-style) per public docs.
+3. **Budget:** `ppt_api_budget` daily counter + `consume_ppt_call()` RPC,
+   default cap 96/day (free tier 100, small headroom). Worker consumes 2 per
+   call before fetching.
+4. **Wiring:** PPT is the fallback when the Finding proxy fails, applied only
+   to the card's PRIMARY active finish — card-level data is never duplicated
+   across finish rows. `source = 'pokemonpricetracker'`.
+5. **Source precedence per card+finish:** real eBay sold (Finding/Insights,
+   fresh) > observed sales (Phase 3) > PokemonPriceTracker > Browse
+   asking-median. Stored explicitly, never blended silently.
+6. **New secret:** `POKEMONPRICETRACKER_API_KEY` (Supabase secrets +
+   edge-secrets.env.example). Integration deploys inert without it.
+
+### Phase 2b — PriceCharting (deferred until revenue)
+
+Revisit when any of: paying users exist; Marketplace Insights is denied AND
+observed-sales coverage is thin; graded-card prices become a product need.
+The adapter interface + source column mean this is additive, not a rework.
 
 ## Phase 3 — Proprietary sold inference (differentiator)
 
