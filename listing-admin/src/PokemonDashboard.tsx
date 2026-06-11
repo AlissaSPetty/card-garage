@@ -19,6 +19,7 @@ import {
   type CardSortOption,
 } from "./pokemonDashboardGridFetch";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
+import { soldSourceMeta, soldStaleness } from "./soldCompSource";
 
 type MarketSoldCompRow = {
   id: string;
@@ -27,7 +28,16 @@ type MarketSoldCompRow = {
   average_price_cents: number | null;
   sample_size: number;
   updated_at: string;
+  source: string | null;
+  last_checked_at: string | null;
+  min_price_cents: number | null;
+  max_price_cents: number | null;
+  most_recent_sold_price_cents: number | null;
+  most_recent_sold_end_at: string | null;
 };
+
+const SOLD_COMP_SELECT =
+  "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, last_checked_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at";
 
 /** When no catalog filters are applied, pagination UI is limited to this many pages. */
 const MAX_DASHBOARD_PAGES_UNFILTERED = 50;
@@ -441,7 +451,7 @@ export default function PokemonDashboard({
       if (ids.length === 0) return {};
       const { data, error: e } = await supabase
         .from("market_sold_comps")
-        .select("id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at")
+        .select(SOLD_COMP_SELECT)
         .in("pokemon_card_image_id", ids);
 
       if (e) {
@@ -683,7 +693,7 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
             queryFn: async () => {
               const { data } = await supabase
                 .from("market_sold_comps")
-                .select("id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at")
+                .select(SOLD_COMP_SELECT)
                 .eq("pokemon_card_image_id", cardId);
               return data ?? [];
             },
@@ -1549,9 +1559,22 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                                         : "Show sold comp details"
                                     }
                                   >
-                                    <span className="tabular-nums">
+                                    <span
+                                      className={`tabular-nums sold-value sold-value--${soldStaleness(soldRow.updated_at)}`}
+                                    >
                                       {fmtCents(soldRow.average_price_cents)}
                                     </span>
+                                    {(() => {
+                                      const meta = soldSourceMeta(soldRow.source);
+                                      return meta ? (
+                                        <span
+                                          className={`sold-source-badge sold-source-badge--${meta.variant}`}
+                                          title={meta.title}
+                                        >
+                                          {meta.label}
+                                        </span>
+                                      ) : null;
+                                    })()}
                                     <span className="comp-metric-chevron" aria-hidden>
                                       {soldOpen ? "▾" : "▸"}
                                     </span>
@@ -1569,9 +1592,30 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                                   <li className="tabular-nums">
                                     Sample size: {soldRow.sample_size}
                                   </li>
+                                  {soldRow.min_price_cents != null &&
+                                    soldRow.max_price_cents != null && (
+                                    <li className="tabular-nums">
+                                      Range: {fmtCents(soldRow.min_price_cents)}–
+                                      {fmtCents(soldRow.max_price_cents)}
+                                    </li>
+                                  )}
+                                  {soldRow.most_recent_sold_price_cents != null && (
+                                    <li className="tabular-nums">
+                                      Last sale: {fmtCents(soldRow.most_recent_sold_price_cents)}
+                                      {soldRow.most_recent_sold_end_at
+                                        ? ` (${formatRelativeAgo(soldRow.most_recent_sold_end_at)})`
+                                        : ""}
+                                    </li>
+                                  )}
                                   <li>
                                     Updated: {formatRelativeAgo(soldRow.updated_at)}
                                   </li>
+                                  {soldRow.last_checked_at &&
+                                    soldRow.last_checked_at > soldRow.updated_at && (
+                                    <li>
+                                      Checked: {formatRelativeAgo(soldRow.last_checked_at)}
+                                    </li>
+                                  )}
                                 </ul>
                               )}
                             </div>

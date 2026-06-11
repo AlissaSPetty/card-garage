@@ -1436,3 +1436,76 @@ html[data-theme="dark"] .hot-mover-card--skeleton {
   background-size: 200% 100%;
   animation: hot-mover-shimmer 1.4s ease-in-out infinite;
 }
+
+/* --- Sold comp trust signals (SOLD_COMPS_RELIABILITY_PLAN.md Phase 5) --- */
+.sold-source-badge {
+  display: inline-block;
+  margin-left: 0.4em;
+  padding: 0.05em 0.45em;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.sold-source-badge--sold {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.sold-source-badge--observed {
+  background: #e0e7ff;
+  color: #3730a3;
+  border-color: #c7d2fe;
+}
+
+.sold-source-badge--tracker {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.sold-source-badge--estimate {
+  background: #f1f5f9;
+  color: #475569;
+  border-color: #e2e8f0;
+}
+
+html[data-theme="dark"] .sold-source-badge--sold {
+  background: rgba(22, 101, 52, 0.35);
+  color: #86efac;
+  border-color: rgba(134, 239, 172, 0.35);
+}
+
+html[data-theme="dark"] .sold-source-badge--observed {
+  background: rgba(55, 48, 163, 0.35);
+  color: #a5b4fc;
+  border-color: rgba(165, 180, 252, 0.35);
+}
+
+html[data-theme="dark"] .sold-source-badge--tracker {
+  background: rgba(146, 64, 14, 0.35);
+  color: #fcd34d;
+  border-color: rgba(252, 211, 77, 0.35);
+}
+
+html[data-theme="dark"] .sold-source-badge--estimate {
+  background: rgba(71, 85, 105, 0.35);
+  color: #cbd5e1;
+  border-color: rgba(203, 213, 225, 0.3);
+}
+
+/* Value freshness: fresh = default, aging = slightly muted, stale = muted + dashed underline cue */
+.sold-value--aging {
+  opacity: 0.85;
+}
+
+.sold-value--stale {
+  opacity: 0.6;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}

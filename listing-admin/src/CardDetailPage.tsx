@@ -4,6 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import { applyThemeToDocument, type Theme } from "./theme";
 import { tcgplayerActiveFinishes, type TcgFinish } from "./tcgFinishScope";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
+import { soldSourceMeta, soldStaleness } from "./soldCompSource";
 
 type PokemonCardImageRow = {
   id: string;
@@ -31,7 +32,16 @@ type MarketSoldCompRow = {
   average_price_cents: number | null;
   sample_size: number;
   updated_at: string;
+  source: string | null;
+  last_checked_at: string | null;
+  min_price_cents: number | null;
+  max_price_cents: number | null;
+  most_recent_sold_price_cents: number | null;
+  most_recent_sold_end_at: string | null;
 };
+
+const SOLD_COMP_SELECT =
+  "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, last_checked_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at";
 
 type BinRow = {
   id: string;
@@ -313,7 +323,7 @@ export default function CardDetailPage({
 
     const { data: soldRows, error: e2 } = await supabase
       .from("market_sold_comps")
-      .select("id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at")
+      .select(SOLD_COMP_SELECT)
       .eq("pokemon_card_image_id", cardId);
     if (e2) {
       setBinError(e2.message);
@@ -611,11 +621,30 @@ export default function CardDetailPage({
                         <td className="tabular-nums">
                           {soldRow && soldRow.sample_size > 0 ? (
                             <>
-                              {fmtCents(soldRow.average_price_cents)}
+                              <span
+                                className={`sold-value sold-value--${soldStaleness(soldRow.updated_at)}`}
+                              >
+                                {fmtCents(soldRow.average_price_cents)}
+                              </span>
+                              {(() => {
+                                const meta = soldSourceMeta(soldRow.source);
+                                return meta ? (
+                                  <span
+                                    className={`sold-source-badge sold-source-badge--${meta.variant}`}
+                                    title={meta.title}
+                                  >
+                                    {meta.label}
+                                  </span>
+                                ) : null;
+                              })()}
                               <span className="text-muted text-sm">
                                 {" "}
-                                (n={soldRow.sample_size},{" "}
-                                {formatRelativeAgo(soldRow.updated_at)})
+                                (n={soldRow.sample_size}
+                                {soldRow.min_price_cents != null &&
+                                soldRow.max_price_cents != null
+                                  ? `, ${fmtCents(soldRow.min_price_cents)}–${fmtCents(soldRow.max_price_cents)}`
+                                  : ""}
+                                , {formatRelativeAgo(soldRow.updated_at)})
                               </span>
                             </>
                           ) : soldRow ? (
@@ -646,12 +675,26 @@ export default function CardDetailPage({
                 (max, r) => (r.updated_at > max ? r.updated_at : max),
                 soldRows[0].updated_at,
               );
+              const lastChecked = soldRows.reduce<string>(
+                (max, r) =>
+                  r.last_checked_at && r.last_checked_at > max ? r.last_checked_at : max,
+                asOf,
+              );
               return (
                 <p className="text-muted text-sm card-detail-asof">
                   Sold as of{" "}
                   <time dateTime={asOf} title={asOf}>
                     {formatRelativeAgo(asOf)} ({new Date(asOf).toLocaleString()})
                   </time>
+                  {lastChecked > asOf && (
+                    <>
+                      {" "}· last checked{" "}
+                      <time dateTime={lastChecked} title={lastChecked}>
+                        {formatRelativeAgo(lastChecked)}
+                      </time>
+                      , no newer sales found
+                    </>
+                  )}
                   .
                 </p>
               );

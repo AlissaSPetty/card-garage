@@ -126,6 +126,13 @@ resized sweep within minutes.
 
 ## Phase 5 — UI trust signals + docs
 
+**Status: SHIPPED 2026-06-10 (UI portion)** — source badges (eBay sold /
+Observed sales / PriceTracker / Asking median) with tooltips, min–max range
++ last-sale in breakdowns, staleness styling (fresh/aging/stale on
+updated_at), and "last checked … no newer sales found" notes in both the
+dashboard grid and card detail page via `soldCompSource.ts`. Marketplace
+Insights application remains a manual to-do.
+
 1. **UI:** source badge + "as of" timestamp + sample size on every sold figure (dashboard grid + card detail). Distinct styling for "asking median" vs sold. Stale data (> tier interval × 2) gets a muted/stale indicator rather than silently looking current.
 2. **CLAUDE.md updates** (same PRs as the changes): Finding API status, new tables/functions/crons/secrets, corrected runbook (remove `raw->>'source'`), source-precedence rules.
 3. **Tests:** Finding response parsing (ack=Failure, 503 HTML, clean empty), no-overwrite semantics, dormant counter, adapter precedence, PriceCharting row mapping.

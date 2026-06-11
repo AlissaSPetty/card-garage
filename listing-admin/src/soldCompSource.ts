@@ -1,0 +1,70 @@
+/**
+ * Sold-comp source metadata + staleness tiers for the UI trust signals
+ * (SOLD_COMPS_RELIABILITY_PLAN.md Phase 5).
+ *
+ * `market_sold_comps.source` values are written by the queue worker — see
+ * supabase/functions/_shared/listing/. Rows from before 2026-06-10 have a
+ * null source (no badge).
+ */
+
+export type SoldSourceMeta = {
+  /** Short badge text. */
+  label: string;
+  /** Tooltip explaining where the number comes from. */
+  title: string;
+  /** Badge styling variant. */
+  variant: "sold" | "observed" | "tracker" | "estimate";
+};
+
+const SOLD_SOURCE_META: Record<string, SoldSourceMeta> = {
+  finding_api: {
+    label: "eBay sold",
+    title: "Average of real eBay sold listings (Finding API)",
+    variant: "sold",
+  },
+  observed: {
+    label: "Observed sales",
+    title:
+      "Sales detected by our own listing tracking (quantity deltas + listings that sold out)",
+    variant: "observed",
+  },
+  pokemonpricetracker: {
+    label: "PriceTracker",
+    title: "Ungraded eBay sold average via PokemonPriceTracker",
+    variant: "tracker",
+  },
+  marketplace_insights: {
+    label: "eBay sold",
+    title: "eBay sold history (Marketplace Insights API)",
+    variant: "sold",
+  },
+  browse_estimate: {
+    label: "Asking median",
+    title:
+      "Median ASKING price of active eBay listings — not sold data",
+    variant: "estimate",
+  },
+};
+
+export function soldSourceMeta(source: string | null | undefined): SoldSourceMeta | null {
+  if (!source) return null;
+  return SOLD_SOURCE_META[source] ?? null;
+}
+
+export type SoldStaleness = "fresh" | "aging" | "stale";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How current the stored sold VALUE is (updated_at = last refresh with data;
+ * last_checked_at may be newer when checks found nothing new).
+ * fresh < 7 days; aging 7–21 days; stale > 21 days.
+ */
+export function soldStaleness(updatedAtIso: string | null | undefined): SoldStaleness {
+  if (!updatedAtIso) return "stale";
+  const ageMs = Date.now() - new Date(updatedAtIso).getTime();
+  if (!Number.isFinite(ageMs)) return "stale";
+  if (ageMs < 7 * DAY_MS) return "fresh";
+  if (ageMs < 21 * DAY_MS) return "aging";
+  return "stale";
+}
