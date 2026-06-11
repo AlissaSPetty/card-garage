@@ -338,14 +338,26 @@ async function handleItemFailure(
   let newAttempts = item.attempts + 1;
 
   // Hot movers (priority >= 76) are never dead-lettered — they are the
-  // product's core freshness promise. Cap attempts below the dead-letter
-  // threshold so their retry backoff plateaus at the max lease instead.
+  // product's core freshness promise. Once attempts are exhausted they park
+  // on a long plateau lease (retried ~4x/day for rare Finding windows)
+  // instead of short-cycling, which would starve sweep items out of the
+  // small worker batch.
   const isHotMover = item.priority >= 76;
   if (isHotMover && newAttempts >= maxAttemptsCap) {
-    newAttempts = Math.max(1, maxAttemptsCap - 1);
+    const plateauLeaseUntil = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
+    await admin
+      .from("market_sold_finish_queue")
+      .update({
+        attempts: Math.max(1, maxAttemptsCap - 1),
+        last_error: errorMsg,
+        lease_until: plateauLeaseUntil,
+      })
+      .eq("pokemon_card_image_id", item.pokemon_card_image_id)
+      .eq("card_type", item.card_type);
+    return;
   }
 
-  if (!isHotMover && newAttempts >= maxAttemptsCap) {
+  if (newAttempts >= maxAttemptsCap) {
     // Move to dead letter; the daily requeue cron resurrects it with decay
     // (1d → 3d → 7d, max 3 times) via market_sold_requeue_dead_letters().
     await admin.from("market_sold_finish_dead_letter").insert({

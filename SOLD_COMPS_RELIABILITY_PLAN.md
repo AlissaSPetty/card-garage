@@ -110,6 +110,15 @@ Prerelease Holo: $471.62 avg over 3 observed sales, range $350–$600).
 
 ## Phase 4 — Refresh scope, sized honestly
 
+**Status: SHIPPED 2026-06-10** — sweep re-enabled, resized to servable work
+only: Part A (observed-covered cards, 30-min cron, free) + Part B (PPT
+tranche, hourly, primary finish only, 24 cards/day). Qty-poll targets
+widened to priced (≥ $5) cards. Added during live verification: hot-mover
+6-hour failure plateau (was starving sweep items), `ppt_lookup_misses`
+negative cache (retry churn drained the day's 96 credits), stale pre-pause
+queue backlog cleared. Verified: 8 `source='observed'` comps written by the
+resized sweep within minutes.
+
 - **Hot 24:** daily eBay-path refresh (unchanged gate), now with correct error semantics.
 - **Catalog-wide:** covered by the PriceCharting nightly bulk — the background sweep no longer needs to generate eBay calls for 30k cards.
 - **Background sweep:** repurpose to schedule Phase-3 observation polling for the priced subset, sized to real throughput; re-enable only then.

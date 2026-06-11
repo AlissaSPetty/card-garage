@@ -122,7 +122,9 @@ dashboard_hot_movers (top-24 cards)
 - Dead-letters after `MARKET_SOLD_COMPS_MAX_ATTEMPTS` (default 5) failures.
 - **Finding API status (2026-06):** eBay decommissioned the Finding API on 2025-02-05. `svcs.ebay.com` returns HTTP 503 (HTML error page) from nearly all IPs at nearly all times — the old "Cloudflare IP block" explanation is obsolete. The Railway proxy (`ebay-finding-proxy/`) still forwards requests because rare residual windows succeed, but Finding is now opportunistic gravy, not a reliable source. See `SOLD_COMPS_RELIABILITY_PLAN.md` for the approved multi-source strategy (PriceCharting baseline, Browse observation inference, source labeling).
 - **No-overwrite semantics (Phase 0):** throttle/error responses (HTTP 503, HTML bodies, `ack=Failure`) throw and retry — they are never recorded as "no sold items". A verified-clean empty (ack=Success, 0 items) keeps the last-known-good comp values and bumps `market_sold_comps.last_checked_at` only. Cards park in the 365-day dormant tier only after 3 consecutive clean empties (`pokemon_card_market_refresh.consecutive_empty_sold_count`); cards ≥ $50 TCGplayer never park.
-- **Background sweep paused:** the catalog-wide sweep cron (`sold-comps-background-sweep`) was unscheduled in `20260610110000` — it burned budget into the dead Finding API. `market_sold_sweep_background()` still exists; re-enable is plan Phase 4.
+- **Background sweep (resized, Phase 4):** `market_sold_sweep_background(p_observed_batch, p_ppt_batch)` only enqueues work the source chain can serve. Part A (every 30 min, priority 50 → 7-day cycle): non-hot-mover cards with usable observed summaries. Part B (`sold-comps-ppt-tranche`, hourly, priority 35 → 30-day cycle): priced (≥ $3) cards for PPT, PRIMARY FINISH ONLY, 24 cards/day to fit the credit budget.
+- **Hot-mover failure plateau:** hot items that exhaust attempts park on a 6-hour lease (retried ~4x/day for residual Finding windows) instead of short-cycling, so they don't starve sweep items out of the batch.
+- **PPT miss cache:** cards PPT doesn't know are recorded in `ppt_lookup_misses` and skipped for 7 days — lookups cost 2 credits and retry churn was draining the daily budget.
 - **Sold-source fallback chain (worker, per queue item):** Finding proxy → **observed sales** (our own inferred events via `market_observed_sold_summary`; per finish; needs sample ≥ 3 within 30 days; `source='observed'`) → **PokemonPriceTracker** (card-level; primary finish only; `source='pokemonpricetracker'`) → retryable error.
 - **Observed-sales inference (Phase 3):** `market_observed_detect_disappearances()` (pg_cron every 30 min) turns vanished single-quantity BIN listings into probabilistic sale events; `market-observed-qty-poll` (Edge, 2x/day) polls Browse getItem `estimatedSoldQuantity` deltas on hot-mover listings for certain sales. Events accumulate permanently in `market_observed_sales`.
 
@@ -162,6 +164,7 @@ User opens card detail page in listing-admin
 | `market_observed_sales` | **Permanent** observed-sale events inferred from our Browse data: `qty_delta` (real sales, confidence 1.0) + `disappearance` (probabilistic, 0.5–0.9). The accumulating moat dataset |
 | `market_listing_qty_observations` | estimatedSoldQuantity time series per listing (qty poller); pruned to 90 days |
 | `browse_getitem_budget` | Daily cap on Browse getItem polling (`consume_browse_getitem_call()`, 400/day) |
+| `ppt_lookup_misses` | Negative cache: cards not in PPT's database, skipped for 7 days to protect credits |
 | `lp_ebay_accounts` | eBay OAuth tokens per user |
 | `tcgplayer_price_snapshots` | TCGplayer price change-log per card+finish — change-only writes; pruned to 1 row/card/day for data >48h by pg_cron |
 | `market_rss_active_observations` | Append-only BIN listing observation log; pruned to last 30 days by pg_cron |
@@ -250,7 +253,8 @@ User opens card detail page in listing-admin
 | `market-observed-detect-disappearances` | `*/30 * * * *` | `market_observed_detect_disappearances()` | `20260610160000_observed_sales.sql` |
 | `market-observed-qty-poll` | `15 7,19 * * *` (2x/day) | `market-observed-qty-poll` (Browse getItem) | `20260610160000_observed_sales.sql` |
 | `market-listing-qty-obs-prune` | `35 1 * * *` (daily) | prune qty observations to 90 days | `20260610160000_observed_sales.sql` |
-| ~~`sold-comps-background-sweep`~~ | paused | unscheduled in `20260610110000` (re-enable is plan Phase 4) | `20260610041520_background_sold_comps_sweep.sql` |
+| `sold-comps-background-sweep` | `*/30 * * * *` | `market_sold_sweep_background(10, 0)` — observed-servable cards | `20260610180000_ppt_miss_cache_and_tranche_cadence.sql` |
+| `sold-comps-ppt-tranche` | `45 * * * *` (hourly) | `market_sold_sweep_background(0, 1)` — PPT tranche, primary finish | `20260610180000_ppt_miss_cache_and_tranche_cadence.sql` |
 
 Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
 

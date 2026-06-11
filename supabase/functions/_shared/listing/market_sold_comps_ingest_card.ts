@@ -140,6 +140,20 @@ async function tryPptSoldFallback(
       : marketCompFinishesFallback())[0];
   if (cardType !== primaryFinish) return null;
 
+  // Negative-result cache: cards PPT does not know burn 2 credits per lookup
+  // and retry churn repeats that daily. Skip cards that missed within 7 days.
+  const { data: missRow } = await admin
+    .from("ppt_lookup_misses")
+    .select("last_miss_at")
+    .eq("pokemon_card_image_id", card.id)
+    .maybeSingle();
+  if (
+    missRow?.last_miss_at &&
+    new Date(missRow.last_miss_at).getTime() > Date.now() - 7 * 24 * 60 * 60 * 1000
+  ) {
+    return null;
+  }
+
   const { data: budgetOk, error: budgetErr } = await admin
     .rpc("consume_ppt_call", { p_n: 2 });
   if (budgetErr) {
@@ -170,8 +184,21 @@ async function tryPptSoldFallback(
       raw: { reason: "ppt_no_ungraded_sales" },
     };
   }
-  // "unavailable" (rate limit, unknown shape, HTTP error) — let the queue
-  // retry the normal path later.
+  // Card not in PPT's database — cache the miss so retries don't re-burn
+  // credits for 7 days. Other "unavailable" reasons (rate limit, transient
+  // HTTP, unknown shape) are NOT cached; the queue retries them normally.
+  if (result.kind === "unavailable" && result.reason === "ppt_no_card_in_response") {
+    const { data: prevMiss } = await admin
+      .from("ppt_lookup_misses")
+      .select("misses")
+      .eq("pokemon_card_image_id", card.id)
+      .maybeSingle();
+    await admin.from("ppt_lookup_misses").upsert({
+      pokemon_card_image_id: card.id,
+      last_miss_at: new Date().toISOString(),
+      misses: (prevMiss?.misses ?? 0) + 1,
+    });
+  }
   return null;
 }
 
