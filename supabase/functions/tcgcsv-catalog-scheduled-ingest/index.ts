@@ -125,6 +125,36 @@ async function clearIngestRunning(
   }
 }
 
+async function clearStaleIngestLock(
+  supabaseUrl: string,
+  serviceRoleKey: string | undefined,
+  maxAgeMinutes = 120,
+): Promise<void> {
+  if (!serviceRoleKey) return;
+  try {
+    const res = await fetch(
+      `${supabaseUrl}/rest/v1/rpc/reset_stale_catalog_ingest_lock`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+        },
+        body: JSON.stringify({ p_max_age_minutes: maxAgeMinutes }),
+      },
+    );
+    if (res.ok) {
+      const body = await res.text().catch(() => "");
+      if (body && body !== "null") {
+        console.warn(`[orchestrator] stale ingest lock detected and cleared (age > ${maxAgeMinutes}m)`);
+      }
+    }
+  } catch (err) {
+    console.error("[clear_stale_ingest_lock] fetch error:", err);
+  }
+}
+
 Deno.serve(async (req) => {
   const maintenance = maintenanceGate(req, cors);
   if (maintenance) return maintenance;
@@ -190,6 +220,10 @@ Deno.serve(async (req) => {
   }
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
+  // Self-heal: if a previous run crashed without clearing the flag, reset it
+  // before proceeding so this run isn't blocked by stale state.
+  await clearStaleIngestLock(supabaseUrl, serviceRoleKey, 120);
+
   const ingestUrl = `${supabaseUrl}/functions/v1/pokemon-card-images-ingest`;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -227,6 +261,7 @@ Deno.serve(async (req) => {
 
     batch++;
     if (batch > maxBatches) {
+      await clearIngestRunning(supabaseUrl, serviceRoleKey);
       return json(
         {
           ok: false,
@@ -256,6 +291,7 @@ Deno.serve(async (req) => {
     try {
       parsed = JSON.parse(text) as PokemonIngestResponse;
     } catch {
+      await clearIngestRunning(supabaseUrl, serviceRoleKey);
       return json(
         {
           ok: false,
@@ -276,6 +312,7 @@ Deno.serve(async (req) => {
     });
 
     if (!res.ok) {
+      await clearIngestRunning(supabaseUrl, serviceRoleKey);
       return json(
         {
           ok: false,
@@ -319,6 +356,7 @@ Deno.serve(async (req) => {
     }
 
     if (next === prevStart) {
+      await clearIngestRunning(supabaseUrl, serviceRoleKey);
       return json(
         {
           ok: false,

@@ -47,6 +47,8 @@ tcgcard-research-price-app/
 │       ├── pokemonDashboardGridFetch.ts ← Supabase query for catalog grid
 │       ├── listingCatalogStatus.ts    ← catalog ingest status RPC wrapper
 │       ├── tcgFinishScope.ts          ← finish tri-sync (must match SQL + Edge)
+│       ├── useCollection.ts           ← user collection hooks (query + adjust RPC)
+│       ├── CollectionQuantityStepper.tsx ← shared − qty + stepper
 │       ├── supabaseClient.ts          ← Supabase JS client init
 │       ├── queryClient.ts             ← TanStack Query client + IDB persister
 │       └── theme.ts                   ← light/dark theme helpers
@@ -166,6 +168,8 @@ User opens card detail page in listing-admin
 | `browse_getitem_budget` | Daily cap on Browse getItem polling (`consume_browse_getitem_call()`, 400/day) |
 | `ppt_lookup_misses` | Negative cache: cards not in PPT's database, skipped for 7 days to protect credits |
 | `lp_ebay_accounts` | eBay OAuth tokens per user |
+| `user_collections` | Per-user collection headers. One implicit default per user today (`is_default` + partial unique index); designed so named collections later need no schema change |
+| `user_collection_cards` | Owned quantities per `(collection, card, card_type)`. Per-user RLS; delete-at-zero (`check quantity > 0`). All writes go through the `collection_adjust_quantity(card_id, card_type, delta)` RPC — atomic delta upsert returning the new quantity; the app's only frontend write path |
 | `tcgplayer_price_snapshots` | TCGplayer price change-log per card+finish — change-only writes; pruned to 1 row/card/day for data >48h by pg_cron |
 | `market_rss_active_observations` | Append-only BIN listing observation log; pruned to last 30 days by pg_cron |
 | `tcgcsv_ingest_failed_groups` | Failed catalog groups pending retry |
@@ -197,13 +201,16 @@ User opens card detail page in listing-admin
 | File | Role |
 |------|------|
 | `App.tsx` | Auth shell (email/password sign-in via Supabase), routing, theme toggle |
-| `PokemonDashboard.tsx` | Catalog grid — filters (name, series, set, card number, sort), pagination, sold comps (read-only), Realtime channel for live sold updates, hover-prefetch for card detail. **On first load** auto-selects the newest released series+set (release date ≤ today) sorted price high→low via `pickNewestReleasedName()`. **Clear filters** resets to that same default (not to empty). **Filter behavior:** typing in the name field clears series/set/card_number so the search spans the full catalog; then picking series/set/card_number is additive and narrows the name results. Grid shows a loading spinner (not stale IDB data) whenever a fetch is in progress and no frozen snapshot is active. Renders the **Hot 24 widget** (horizontal scroll strip) above the filters when `dashboard_hot_movers` has rows; widget is hidden when empty. Hot 24 shows: rank + name, card image (shimmy on hover), set, card number, rarity, current TCGplayer price + previous price, and delta. Deltas and prices come from `dashboard_hot_movers` + `pokemon_card_images` directly — NOT the view (view delta columns are null for these cards). |
-| `CardDetailPage.tsx` | Per-card: TCGplayer per-finish prices, BIN comps (calls Edge on mount), sold comps (read-only, Realtime subscription). Sold values show source badge, min–max range, staleness styling, and a "last checked" note when checks found no newer sales |
+| `PokemonDashboard.tsx` | Catalog grid — filters (name, series, set, card number, sort), pagination, sold comps (read-only), Realtime channel for live sold updates, hover-prefetch for card detail. **On first load** auto-selects the newest released series+set (release date ≤ today) sorted price high→low via `pickNewestReleasedName()`. **Clear filters** resets to that same default (not to empty). **Filter behavior:** typing in the name field clears series/set/card_number so the search spans the full catalog; then picking series/set/card_number is additive and narrows the name results. Grid shows a loading spinner (not stale IDB data) whenever a fetch is in progress and no frozen snapshot is active. Renders the **Hot 24 widget** (horizontal scroll strip) above the filters when `dashboard_hot_movers` has rows; widget is hidden when empty. Hot 24 shows: rank + name, card image (shimmy on hover), set, card number, rarity, current TCGplayer price + previous price, and delta. Deltas and prices come from `dashboard_hot_movers` + `pokemon_card_images` directly — NOT the view (view delta columns are null for these cards). Each tile's per-finish pricing table has an **Owned** column with a collection quantity stepper (`CollectionQuantityStepper`). |
+| `CardDetailPage.tsx` | Per-card: TCGplayer per-finish prices, BIN comps (calls Edge on mount), sold comps (read-only, Realtime subscription). Sold values show source badge, min–max range, staleness styling, and a "last checked" note when checks found no newer sales. Renders `PriceHistoryChart` between market overview and BIN sections. The top identity article includes an "In my collection" panel (per-finish steppers; renders the union of active + owned finishes so owned finishes that lose TCGplayer pricing stay decrementable) |
+| `PriceHistoryChart.tsx` | Recharts line chart of daily TCGplayer market price per finish, read from `tcgplayer_price_snapshots`. Change-only snapshot rows are collapsed to last-per-day and forward-filled into a per-day series (step lines). Hidden behind a "not enough history" note until ≥2 days of data |
 | `soldCompSource.ts` | Phase 5 trust signals: `soldSourceMeta()` (source → badge label/tooltip/variant) + `soldStaleness()` (fresh < 7d, aging 7–21d, stale > 21d). Both sold-comp views use it |
 | `pokemonDashboardGridFetch.ts` | `fetchPokemonDashboardGrid()` — queries `pokemon_card_images_with_market_activity` with filters + pagination. All filters are additive; name + series/set narrow results together. |
 | `listingCatalogStatus.ts` | Calls `listing_catalog_status()` RPC for ingest status. Handles PostgREST bigint-as-string coercion for the `generation` field. |
 | `tcgFinishScope.ts` | `tcgplayerActiveFinishes()` — **must stay in sync** with `_shared/listing/tcg_finish_scope.ts` and SQL `tcgplayer_active_finishes()` |
-| `queryClient.ts` | TanStack Query client; IDB-backed persistence via `idb-keyval` |
+| `useCollection.ts` | Collection hooks: `useCollectionQuantities(userId)` (whole collection as a `cardId::finish → qty` map) + `useCollectionAdjust(userId)` (optimistic mutation wrapping the `collection_adjust_quantity` RPC; reconciles to the server quantity only when it is the last in-flight adjust for that card+finish) |
+| `CollectionQuantityStepper.tsx` | Presentational − qty + stepper shared by grid tiles and card detail; stops click propagation; minus disabled at 0 |
+| `queryClient.ts` | TanStack Query client; IDB-backed persistence via `idb-keyval`. `main.tsx` excludes `user-collection` keys from IDB persistence (per-user data must not outlive the session on a shared browser) |
 
 **Key TanStack cache keys:**
 - `["listing-catalog-status"]` — catalog ingest status
@@ -213,6 +220,7 @@ User opens card detail page in listing-admin
 - `["pokemon-dashboard-hot-ingest-dates"]` — latest two ingest timestamps via `list_recent_tcgplayer_ingest_dates()` RPC; shown in Hot 24 heading
 - `["card-detail-identity", id]` — card row (prefetched on hover)
 - `["card-detail-sold-comps", id]` — sold comps for card (prefetched on hover)
+- `["user-collection", userId]` — the user's whole collection as a `cardId::finish → qty` map. The userId in the key is mandatory (cache persists to IDB); additionally excluded from persistence in `main.tsx`
 
 ---
 
@@ -256,6 +264,7 @@ User opens card detail page in listing-admin
 | `market-listing-qty-obs-prune` | `35 1 * * *` (daily) | prune qty observations to 90 days | `20260610160000_observed_sales.sql` |
 | `sold-comps-background-sweep` | `*/30 * * * *` | `market_sold_sweep_background(10, 0)` — observed-servable cards | `20260610180000_ppt_miss_cache_and_tranche_cadence.sql` |
 | `sold-comps-ppt-tranche` | `45 * * * *` (hourly) | `market_sold_sweep_background(0, 1)` — PPT tranche, primary finish | `20260610180000_ppt_miss_cache_and_tranche_cadence.sql` |
+| `catalog-ingest-lock-watchdog` | `10 * * * *` (hourly) | `reset_stale_catalog_ingest_lock(120)` — clears `tcgcsv_ingest_running` if stuck > 2 h | `20260614000000_catalog_ingest_lock_watchdog.sql` |
 
 Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
 
@@ -327,7 +336,8 @@ cd listing-admin && npm run test:run  # Vitest
 | Card detail page | `listing-admin/src/CardDetailPage.tsx` |
 | Database schema | `supabase/migrations/` (newest file first) |
 | Finish logic (Normal/Holo/RH) | `listing-admin/src/tcgFinishScope.ts` + `_shared/listing/tcg_finish_scope.ts` — update both |
-| Collection / alerts / scanner | User stories in `Market Research/user-stories/` first |
+| Collections (owned quantities) | `listing-admin/src/useCollection.ts`, `CollectionQuantityStepper.tsx`, migration `20260611090000_user_collections.sql` |
+| Alerts / scanner | User stories in `Market Research/user-stories/` first |
 | Strategy / roadmap | `Market Research/PLATFORM_OVERVIEW.md` |
 
 ---
@@ -336,7 +346,7 @@ cd listing-admin && npm run test:run  # Vitest
 
 | Problem | Fix |
 |---------|-----|
-| `ingest_running` stuck true | `SELECT public.set_listing_catalog_ingest_running(false);` |
+| `ingest_running` stuck true | Auto-cleared within 2 h by `catalog-ingest-lock-watchdog` pg_cron job, or on the next orchestrator fire via self-heal. For immediate manual fix: `SELECT public.set_listing_catalog_ingest_running(false);` |
 | "Catalog generation: unknown" in UI | `listing_catalog_meta` RLS is blocking the `listing_catalog_status()` RPC (function uses `security invoker`). Verify the authenticated SELECT policy exists: `SELECT policyname FROM pg_policies WHERE tablename = 'listing_catalog_meta';` — if missing, apply migration `20260608000000`. |
 | Hot 24 widget not showing / `dashboard_hot_movers` empty | Unstick ingest if needed, then: `SELECT public.refresh_tcgplayer_price_deltas(); SELECT public.finalize_listing_catalog_generation_bump();` — or wait for the next successful catalog ingest, which calls both automatically. Hot movers only populates when cards have ≥2 price snapshots at different timestamps with a measurable delta. Also verify `dashboard_hot_movers` has an authenticated SELECT RLS policy (added in `20260607213126`). |
 | Hot 24 delta/price shows "—" | Delta columns on `pokemon_card_images_with_market_activity` are null for hot mover cards — the UI correctly reads deltas from `dashboard_hot_movers` directly via the `pokemon-dashboard-hot-deltas` cache key. If still blank, check `dashboard_hot_movers.tcgplayer_card_max_abs_price_delta_cents` is populated. |
