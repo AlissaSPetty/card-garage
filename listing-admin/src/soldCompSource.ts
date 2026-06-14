@@ -23,13 +23,13 @@ const SOLD_SOURCE_META: Record<string, SoldSourceMeta> = {
     variant: "sold",
   },
   observed: {
-    label: "Observed sales",
+    label: "Observed",
     title:
       "Sales detected by our own listing tracking (quantity deltas + listings that sold out)",
     variant: "observed",
   },
   pokemonpricetracker: {
-    label: "PriceTracker",
+    label: "Tracker",
     title: "Ungraded eBay sold average via PokemonPriceTracker",
     variant: "tracker",
   },
@@ -39,7 +39,7 @@ const SOLD_SOURCE_META: Record<string, SoldSourceMeta> = {
     variant: "sold",
   },
   browse_estimate: {
-    label: "Asking median",
+    label: "Asking",
     title:
       "Median ASKING price of active eBay listings — not sold data",
     variant: "estimate",

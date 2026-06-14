@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { applyThemeToDocument, type Theme } from "./theme";
 import { tcgplayerActiveFinishes, type TcgFinish } from "./tcgFinishScope";
 import {
@@ -13,13 +13,19 @@ import {
   POKEMON_CARDS_PAGE_SIZE,
   EMPTY_POKEMON_CARD_FILTERS,
   fetchPokemonDashboardGrid,
+  fetchSetValueRankIds,
   type PokemonCardImageRow,
   type PokemonCardFilters,
   type DashboardGridQueryResult,
   type CardSortOption,
 } from "./pokemonDashboardGridFetch";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
-import { soldSourceMeta, soldStaleness } from "./soldCompSource";
+import {
+  collectionKey,
+  useCollectionAdjust,
+  useCollectionQuantities,
+} from "./useCollection";
+import CollectionQuantityStepper from "./CollectionQuantityStepper";
 
 type MarketSoldCompRow = {
   id: string;
@@ -43,9 +49,16 @@ const SOLD_COMP_SELECT =
 const MAX_DASHBOARD_PAGES_UNFILTERED = 50;
 /** Column headers = marketplace (BIN comps live on card detail page only). */
 const MARKETPLACE_COLUMNS = [
-  { id: "ebay-sold" as const, label: "eBay sold" },
-  { id: "tcgplayer" as const, label: "TCGplayer" },
+  {
+    id: "tcgplayer" as const,
+    label: "TCGplayer market",
+    title:
+      "TCGplayer's market-price estimate (what copies currently sell for there), synced from the catalog every 6 hours. Expand for low/high/direct.",
+  },
 ] as const;
+
+/** Only badge cards whose TCGplayer price is at or above this threshold. */
+const SET_VALUE_RANK_MIN_CENTS = 100;
 
 const SHOW_EBAY_CONNECTION = false;
 
@@ -179,6 +192,14 @@ function tcgplayerDeltaToneClass(cents: number | null): string {
   if (cents > 0) return "tcgplayer-delta-up";
   if (cents < 0) return "tcgplayer-delta-down";
   return "tcgplayer-delta-flat";
+}
+
+/** 1 → "1st", 2 → "2nd", 23 → "23rd" — for the set value rank tooltip. */
+function ordinal(n: number): string {
+  const rem100 = n % 100;
+  if (rem100 >= 11 && rem100 <= 13) return `${n}th`;
+  const suffix = { 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th";
+  return `${n}${suffix}`;
 }
 
 function fmtCents(cents: number | null): string {
@@ -377,6 +398,9 @@ export default function PokemonDashboard({
   const [cardSetOptionsLoading, setCardSetOptionsLoading] = useState(false);
   /** Per-cell expand: e.g. `${cardId}::${finish}::ebay-listed` */
   const [compBreakdownOpen, setCompBreakdownOpen] = useState<Record<string, boolean>>({});
+  /** Owned quantities by `${cardId}::${finish}` + atomic adjust mutation. */
+  const collectionQuantities = useCollectionQuantities(sessionUserId);
+  const collectionAdjust = useCollectionAdjust(sessionUserId);
   /** Bumps on an interval so “Xm ago” labels stay current (re-render only). */
   const [, setCompsTimeTick] = useState(0);
 
@@ -619,6 +643,10 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
     queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters),
     enabled: Boolean(sessionUserId),
     staleTime: 1000 * 60 * 5,
+    // Keep the previous page's data (and its `total`) while the next page
+    // loads so pokemonCardsTotalPages doesn't collapse to 1 mid-fetch and
+    // clamp the page back to 1 (the spinner still shows via isFetching).
+    placeholderData: keepPreviousData,
     queryFn: () =>
       fetchPokemonDashboardGrid({
         page: pokemonCardsPage,
@@ -629,6 +657,32 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
 
   const visibleGridData: DashboardGridQueryResult | undefined =
     frozenGridSnapshot !== null ? frozenGridSnapshot : (gridQuery.data ?? undefined);
+
+  // Set-wide value ranking (price high → low) so the rank badge stays stable
+  // no matter which sort the user picks within a set.
+  const setValueRankQuery = useQuery({
+    queryKey: [
+      "pokemon-dashboard-set-value-ranks",
+      pokemonCardFilters.series.trim(),
+      pokemonCardFilters.card_set.trim(),
+    ],
+    enabled: Boolean(sessionUserId && pokemonCardFilters.card_set.trim()),
+    staleTime: 1000 * 60 * 5,
+    queryFn: () =>
+      fetchSetValueRankIds({
+        series: pokemonCardFilters.series,
+        card_set: pokemonCardFilters.card_set.trim(),
+      }),
+  });
+
+  const setValueRankById = useMemo(() => {
+    const ids = setValueRankQuery.data;
+    if (!ids) return null;
+    const m = new Map<string, number>();
+    ids.forEach((id, i) => m.set(id, i + 1));
+    return m;
+  }, [setValueRankQuery.data]);
+  const setValueRankTotal = setValueRankQuery.data?.length ?? 0;
 
   const soldCompsQuery = useQuery({
     queryKey: [
@@ -970,9 +1024,14 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
 
   const pokemonCardsPageSafe = Math.min(pokemonCardsPage, pokemonCardsTotalPages);
 
+  // Only clamp once real data for the current key has arrived — while a page
+  // change is fetching, the total is a placeholder (or undefined) and clamping
+  // would snap the page back to 1 before the new page's cards ever render.
+  const gridHasSettledData = gridQuery.isSuccess && !gridQuery.isPlaceholderData;
   useEffect(() => {
+    if (!gridHasSettledData) return;
     setPokemonCardsPage((p) => Math.min(p, pokemonCardsTotalPages));
-  }, [pokemonCardsTotalPages]);
+  }, [pokemonCardsTotalPages, gridHasSettledData]);
 
   useEffect(() => {
     if (!oauthTabPending) return;
@@ -1264,10 +1323,6 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
         )}
         <div className="pokemon-dashboard-filters">
         <h3>Filters</h3>
-        <p className="text-muted text-sm">
-          Catalog generation: {catalogGeneration ?? "unknown"}{" "}
-          {ingestRunning ? "(ingest running)" : ""}
-        </p>
         <p className="filter-intro">
           {filtersMatchNewestByRelease ? (
             <>
@@ -1392,6 +1447,56 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
         </div>
         </div>
 
+        <details className="price-legend">
+          <summary className="price-legend-summary">
+            <span className="price-legend-q" aria-hidden>?</span> What do these prices mean?
+          </summary>
+          <div className="price-legend-body text-sm">
+            <dl className="price-legend-terms">
+              <dt>Sold avg (eBay)</dt>
+              <dd>
+                Average of recent <em>actual sales</em> for that card + finish — the best signal of
+                what it really sells for. Expand a price for sample size, range, and last sale.
+              </dd>
+              <dt>TCGplayer market</dt>
+              <dd>
+                TCGplayer&apos;s own market-price estimate, synced every 6 hours. Expand for
+                low / high / direct prices.
+              </dd>
+              <dt>
+                <span className="set-value-rank-badge set-value-rank-badge--legend">
+                  <span className="set-value-rank-label">By price</span>
+                  <span className="set-value-rank-line">
+                    #X<span className="set-value-rank-of"> of Y</span>
+                  </span>
+                </span>
+              </dt>
+              <dd>
+                This card has the Xth-highest TCGplayer price of the Y cards in the set. Only cards
+                priced $1 or more get a badge, and the rank is fixed by price, so it stays the same
+                even when you sort by card number.
+              </dd>
+            </dl>
+            <p className="price-legend-row">
+              <strong>Source badges:</strong>{" "}
+              <span className="sold-source-badge sold-source-badge--sold">eBay sold</span> real eBay
+              sold history ·{" "}
+              <span className="sold-source-badge sold-source-badge--observed">Observed</span>{" "}
+              sales our own listing tracking detected ·{" "}
+              <span className="sold-source-badge sold-source-badge--tracker">Tracker</span>{" "}
+              ungraded sold average via PokemonPriceTracker ·{" "}
+              <span className="sold-source-badge sold-source-badge--estimate">Asking</span>{" "}
+              median <em>asking</em> price of active listings — not sold data.
+            </p>
+            <p className="price-legend-row">
+              <strong>Freshness:</strong> <span className="sold-value">normal</span> = updated within
+              7 days · <span className="sold-value sold-value--aging">dimmed</span> = 7–21 days ·{" "}
+              <span className="sold-value sold-value--stale">dotted underline</span> = over 21 days
+              old. Hot 24 cards refresh automatically; other cards keep their last-known sold data.
+            </p>
+          </div>
+        </details>
+
         {(filterOptionsLoading || catalogAwaitingFirstPaint) && (
           <div className="catalog-loading-state">
             {filterOptionsLoading && !catalogAwaitingFirstPaint && (
@@ -1407,14 +1512,20 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
         )}
         {!catalogAwaitingFirstPaint && visibleGridData !== undefined && (
         <div className="pokemon-card-grid">
-          {pokemonCards.map((c, cardIndex) => {
+          {pokemonCards.map((c) => {
             const finishes = tcgplayerActiveFinishes({
               tcgplayer_prices_by_finish: c.tcgplayer_prices_by_finish,
               tcgplayer_price_cents: c.tcgplayer_price_cents,
             });
+            const setValueRankRaw =
+              pokemonCardFilters.card_set.trim() && setValueRankById
+                ? (setValueRankById.get(c.id) ?? null)
+                : null;
+            // Only badge cards with a TCGplayer price above the minimum threshold.
             const setValueRank =
-              pokemonCardFilters.card_set.trim() && pokemonCardFilters.sort === "price_high"
-                ? (pokemonCardsPage - 1) * POKEMON_CARDS_PAGE_SIZE + cardIndex + 1
+              setValueRankRaw != null &&
+              (c.tcgplayer_price_cents ?? 0) >= SET_VALUE_RANK_MIN_CENTS
+                ? setValueRankRaw
                 : null;
             return (
             <article
@@ -1433,10 +1544,16 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                 {setValueRank != null && (
                   <span
                     className="set-value-rank-badge"
-                    aria-label={`Value rank ${setValueRank} of ${pokemonCardsTotal} in set`}
+                    aria-label={`By price: number ${setValueRank} of ${setValueRankTotal} — this card has the ${ordinal(setValueRank)}-highest price in the set`}
+                    title={`This card has the ${ordinal(setValueRank)}-highest TCGplayer price of the ${setValueRankTotal} cards in this set. Rank stays the same no matter how you sort.`}
                   >
-                    #{setValueRank}
-                    <span className="set-value-rank-of"> of {pokemonCardsTotal}</span>
+                    <span className="set-value-rank-label" aria-hidden>
+                      By price
+                    </span>
+                    <span className="set-value-rank-line" aria-hidden>
+                      #{setValueRank}
+                      <span className="set-value-rank-of"> of {setValueRankTotal}</span>
+                    </span>
                   </span>
                 )}
                 {c.image_url ? (
@@ -1461,13 +1578,6 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                 </li>
               </ul>
               <p className="pokemon-card-fetched">
-                <time dateTime={c.updated_at} title={c.updated_at}>
-                  TCGplayer/catalog: {formatRelativeAgo(c.updated_at)}
-                </time>
-                <span className="pokemon-card-fetched-sep" aria-hidden>
-                  {" "}
-                  ·{" "}
-                </span>
                 {c.last_sold_comp_at ? (
                   <time dateTime={c.last_sold_comp_at} title={c.last_sold_comp_at}>
                     eBay sold: {formatRelativeAgo(c.last_sold_comp_at)}
@@ -1508,10 +1618,16 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                     <tr className="comps-head-row">
                       <th scope="col">Finish</th>
                       {MARKETPLACE_COLUMNS.map((col) => (
-                        <th key={col.id} scope="col">
+                        <th key={col.id} scope="col" title={col.title}>
                           {col.label}
                         </th>
                       ))}
+                      <th
+                        scope="col"
+                        title="How many copies of this card + finish are in your collection."
+                      >
+                        Owned
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1523,10 +1639,7 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                       </tr>
                     ) : (
                       finishes.map((finish) => {
-                      const soldRow = soldCompsByKey[compKey(c.id, finish)];
-                      const bkSold = `${c.id}::${finish}::ebay-sold`;
                       const bkTcg = `${c.id}::${finish}::tcgplayer`;
-                      const soldOpen = !!compBreakdownOpen[bkSold];
                       const tcgOpen = !!compBreakdownOpen[bkTcg];
                       const tcgRaw = c.tcgplayer_prices_by_finish as
                         | Record<string, unknown>
@@ -1540,86 +1653,6 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                       return (
                         <tr key={finish} className="comps-finish-row">
                           <td>{finish}</td>
-                          <td>
-                            <div className="comp-metric-cell market-cell-ebay-line">
-                              <div className="market-cell-ebay-main">
-                                {soldRow && soldRow.sample_size > 0 ? (
-                                  <button
-                                    type="button"
-                                    className="comp-metric-toggle"
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      toggleCompBreakdown(bkSold);
-                                    }}
-                                    aria-expanded={soldOpen}
-                                    aria-label={
-                                      soldOpen
-                                        ? "Hide sold comp details"
-                                        : "Show sold comp details"
-                                    }
-                                  >
-                                    <span
-                                      className={`tabular-nums sold-value sold-value--${soldStaleness(soldRow.updated_at)}`}
-                                    >
-                                      {fmtCents(soldRow.average_price_cents)}
-                                    </span>
-                                    {(() => {
-                                      const meta = soldSourceMeta(soldRow.source);
-                                      return meta ? (
-                                        <span
-                                          className={`sold-source-badge sold-source-badge--${meta.variant}`}
-                                          title={meta.title}
-                                        >
-                                          {meta.label}
-                                        </span>
-                                      ) : null;
-                                    })()}
-                                    <span className="comp-metric-chevron" aria-hidden>
-                                      {soldOpen ? "▾" : "▸"}
-                                    </span>
-                                  </button>
-                                ) : soldRow ? (
-                                  <span className="market-cell-empty text-muted text-sm">
-                                    Not typically sold individually
-                                  </span>
-                                ) : (
-                                  <span className="market-cell-empty">—</span>
-                                )}
-                              </div>
-                              {soldOpen && soldRow && soldRow.sample_size > 0 && (
-                                <ul className="comp-breakdown-list comp-breakdown-list--sold">
-                                  <li className="tabular-nums">
-                                    Sample size: {soldRow.sample_size}
-                                  </li>
-                                  {soldRow.min_price_cents != null &&
-                                    soldRow.max_price_cents != null && (
-                                    <li className="tabular-nums">
-                                      Range: {fmtCents(soldRow.min_price_cents)}–
-                                      {fmtCents(soldRow.max_price_cents)}
-                                    </li>
-                                  )}
-                                  {soldRow.most_recent_sold_price_cents != null && (
-                                    <li className="tabular-nums">
-                                      Last sale: {fmtCents(soldRow.most_recent_sold_price_cents)}
-                                      {soldRow.most_recent_sold_end_at
-                                        ? ` (${formatRelativeAgo(soldRow.most_recent_sold_end_at)})`
-                                        : ""}
-                                    </li>
-                                  )}
-                                  <li>
-                                    Updated: {formatRelativeAgo(soldRow.updated_at)}
-                                  </li>
-                                  {soldRow.last_checked_at &&
-                                    soldRow.last_checked_at > soldRow.updated_at && (
-                                    <li>
-                                      Checked: {formatRelativeAgo(soldRow.last_checked_at)}
-                                    </li>
-                                  )}
-                                </ul>
-                              )}
-                            </div>
-                          </td>
                           <td>
                             <div className="comp-metric-cell">
                               <button
@@ -1661,6 +1694,20 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                                 </ul>
                               )}
                             </div>
+                          </td>
+                          <td className="collection-stepper-cell">
+                            <CollectionQuantityStepper
+                              quantity={
+                                collectionQuantities.data?.[collectionKey(c.id, finish)] ?? 0
+                              }
+                              finishLabel={`${c.name} ${finish}`}
+                              onAdjust={(delta) =>
+                                collectionAdjust.mutate(
+                                  { cardId: c.id, cardType: finish, delta },
+                                  { onError: (e) => setError(e.message) },
+                                )
+                              }
+                            />
                           </td>
                         </tr>
                       );
