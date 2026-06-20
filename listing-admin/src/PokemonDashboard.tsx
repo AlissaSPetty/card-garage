@@ -18,6 +18,7 @@ import {
   type PokemonCardFilters,
   type DashboardGridQueryResult,
   type CardSortOption,
+  type OwnedFilterOption,
 } from "./pokemonDashboardGridFetch";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
 import {
@@ -195,6 +196,12 @@ function tcgplayerDeltaToneClass(cents: number | null): string {
 }
 
 /** 1 → "1st", 2 → "2nd", 23 → "23rd" — for the set value rank tooltip. */
+function isCardOwned(cardId: string, quantities: Record<string, number> | undefined): boolean {
+  if (!quantities) return false;
+  const prefix = `${cardId}::`;
+  return Object.keys(quantities).some((k) => k.startsWith(prefix) && quantities[k] > 0);
+}
+
 function ordinal(n: number): string {
   const rem100 = n % 100;
   if (rem100 >= 11 && rem100 <= 13) return `${n}th`;
@@ -360,6 +367,7 @@ export default function PokemonDashboard({
       sort: validSorts.includes(sort as CardSortOption)
         ? (sort as CardSortOption)
         : "card_number",
+      owned: "all",
     };
   });
   const pokemonCardFiltersRef = useRef(pokemonCardFilters);
@@ -401,6 +409,16 @@ export default function PokemonDashboard({
   /** Owned quantities by `${cardId}::${finish}` + atomic adjust mutation. */
   const collectionQuantities = useCollectionQuantities(sessionUserId);
   const collectionAdjust = useCollectionAdjust(sessionUserId);
+
+  const ownedCardIds = useMemo(() => {
+    const qty = collectionQuantities.data;
+    if (!qty) return [];
+    const seen = new Set<string>();
+    for (const key of Object.keys(qty)) {
+      if (qty[key] > 0) seen.add(key.split("::")[0]);
+    }
+    return Array.from(seen);
+  }, [collectionQuantities.data]);
   /** Bumps on an interval so “Xm ago” labels stay current (re-render only). */
   const [, setCompsTimeTick] = useState(0);
 
@@ -507,11 +525,15 @@ export default function PokemonDashboard({
       .filter((id): id is string => Boolean(id));
   }, []);
 
+  const ownedCardIdsRef = useRef<string[]>([]);
+  ownedCardIdsRef.current = ownedCardIds;
+
   const gridQueryKeyFor = useCallback(
-    (page: number, filters: PokemonCardFilters) => [
+    (page: number, filters: PokemonCardFilters, ownedIds: string[] = []) => [
       "pokemon-dashboard-grid",
       page,
       filters,
+      filters.owned !== "all" ? ownedIds : [],
     ] as const,
     [],
   );
@@ -640,7 +662,7 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
   });
 
   const gridQuery = useQuery({
-    queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters),
+    queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters, ownedCardIds),
     enabled: Boolean(sessionUserId),
     staleTime: 1000 * 60 * 5,
     // Keep the previous page's data (and its `total`) while the next page
@@ -652,6 +674,7 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
         page: pokemonCardsPage,
         filters: pokemonCardFilters,
         hotIds,
+        ownedCardIds,
       }),
   });
 
@@ -779,12 +802,13 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
     const hotIds =
       queryClient.getQueryData<string[]>(["pokemon-dashboard-hot-ids"]) ?? [];
     await queryClient.prefetchQuery({
-      queryKey: gridQueryKeyFor(pokemonCardsPageRef.current, pokemonCardFiltersRef.current),
+      queryKey: gridQueryKeyFor(pokemonCardsPageRef.current, pokemonCardFiltersRef.current, ownedCardIdsRef.current),
       queryFn: () =>
         fetchPokemonDashboardGrid({
           page: pokemonCardsPageRef.current,
           filters: pokemonCardFiltersRef.current,
           hotIds,
+          ownedCardIds: ownedCardIdsRef.current,
         }),
       staleTime: 1000 * 60 * 5,
     });
@@ -1000,7 +1024,8 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
       pokemonCardFilters.name.trim() !== "" ||
       pokemonCardFilters.series.trim() !== "" ||
       pokemonCardFilters.card_set.trim() !== "" ||
-      pokemonCardFilters.card_number.trim() !== "",
+      pokemonCardFilters.card_number.trim() !== "" ||
+      pokemonCardFilters.owned !== "all",
     [pokemonCardFilters],
   );
 
@@ -1314,6 +1339,9 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                               </span>
                             </div>
                           </Link>
+                          {isCardOwned(c.id, collectionQuantities.data) && (
+                            <span className="owned-indicator" aria-label="In your collection" title="In your collection" />
+                          )}
                         </article>
                       );
                     })}
@@ -1434,6 +1462,20 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
               </select>
             </div>
           )}
+          <div>
+            <label>Collection</label>
+            <select
+              value={pokemonCardFilters.owned}
+              onChange={(e) =>
+                updatePokemonCardFilter("owned", e.target.value as OwnedFilterOption)
+              }
+              aria-label="Filter by collection ownership"
+            >
+              <option value="all">All cards</option>
+              <option value="owned">Owned</option>
+              <option value="not_owned">Not owned</option>
+            </select>
+          </div>
           <div className="filter-actions">
             <button
               type="button"
@@ -1587,6 +1629,9 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                 )}
               </p>
               </Link>
+              {isCardOwned(c.id, collectionQuantities.data) && (
+                <span className="owned-indicator" aria-label="In your collection" title="In your collection" />
+              )}
               <div className="pokemon-card-comps-wrap">
                 {finishes.length === 0 ? (
                   <p className="text-muted text-sm">

@@ -604,6 +604,23 @@ section.market-dashboard table {
   border-radius: var(--radius-sm);
 }
 
+.owned-indicator {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pk-blue-600);
+  border: 2px solid var(--surface);
+  z-index: 2;
+  pointer-events: none;
+}
+
+html[data-theme="dark"] .owned-indicator {
+  background: var(--pk-blue-400);
+}
+
 .set-value-rank-badge {
   position: absolute;
   top: 0.35rem;

@@ -1,4 +1,5 @@
 import type { Session } from "@supabase/supabase-js";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -111,6 +112,26 @@ function buildFromMock({
         }),
       };
     }
+    if (table === "listing_catalog_meta") {
+      return {
+        select: vi.fn().mockReturnValue({
+          maybeSingle: vi
+            .fn()
+            .mockResolvedValue({ data: { updated_at: "2024-01-01T00:00:00Z" }, error: null }),
+        }),
+      };
+    }
+    if (table === "user_collection_cards") {
+      return {
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          }),
+        }),
+      };
+    }
     return { select: vi.fn().mockResolvedValue({ data: [], error: null }) };
   };
 }
@@ -118,22 +139,27 @@ function buildFromMock({
 const session = { user: { id: "u1", email: "tester@example.com" } } as Session;
 
 function renderPage() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
   return render(
-    <MemoryRouter initialEntries={[`/cards/${CARD_ID}`]}>
-      <Routes>
-        <Route
-          path="/cards/:cardId"
-          element={
-            <CardDetailPage
-              session={session}
-              theme="light"
-              setTheme={() => {}}
-              onSignOut={() => {}}
-            />
-          }
-        />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[`/cards/${CARD_ID}`]}>
+        <Routes>
+          <Route
+            path="/cards/:cardId"
+            element={
+              <CardDetailPage
+                session={session}
+                theme="light"
+                setTheme={() => {}}
+                onSignOut={() => {}}
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

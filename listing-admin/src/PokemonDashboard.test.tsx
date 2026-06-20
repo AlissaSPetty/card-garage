@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import PokemonDashboard from "./PokemonDashboard";
 
@@ -77,6 +78,17 @@ beforeEach(() => {
       };
       return chain;
     }
+    if (table === "user_collection_cards") {
+      return {
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockResolvedValue({ data: [], error: null }),
+            }),
+          }),
+        }),
+      };
+    }
     return {
       select: vi.fn().mockResolvedValue({ data: [], error: null }),
     };
@@ -87,7 +99,11 @@ function harness(ui: ReactElement) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return <QueryClientProvider client={qc}>{ui}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>
+  );
 }
 
 describe("PokemonDashboard", () => {
@@ -109,6 +125,98 @@ describe("PokemonDashboard", () => {
 
     await waitFor(() => {
       expect(screen.queryByText(/Loading catalog…/)).not.toBeInTheDocument();
+    });
+  });
+
+  it("renders the Owned column with a collection stepper on grid tiles", async () => {
+    const cardRow = {
+      id: "card-1",
+      tcgplayer_product_id: 1,
+      tcgplayer_price_cents: 250,
+      tcgplayer_prices_by_finish: {
+        Normal: { market_cents: 250, low_cents: 200, high_cents: 300, direct_cents: 240 },
+      },
+      name: "Charizard",
+      image_url: null,
+      holo_image_url: null,
+      reverse_holo_image_url: null,
+      series: "Base Set Series",
+      card_set: "Base Set",
+      details: null,
+      rarity: "Rare Holo",
+      artist: null,
+      card_number: "4/102",
+      created_at: "2024-01-01T00:00:00Z",
+      updated_at: "2024-01-01T00:00:00Z",
+      last_sold_comp_at: null,
+      tcgplayer_delta_normal_cents: null,
+      tcgplayer_delta_holo_cents: null,
+      tcgplayer_delta_reverse_holo_cents: null,
+    };
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "dashboard_hot_movers") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          order: vi.fn().mockResolvedValue({ data: [], error: null }),
+        };
+      }
+      if (table === "market_sold_comps") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          in: vi.fn().mockResolvedValue({ data: [], error: null }),
+        };
+      }
+      if (table === "pokemon_card_images_with_market_activity") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          not: vi.fn().mockReturnThis(),
+          neq: vi.fn().mockReturnThis(),
+          ilike: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          order: vi.fn().mockReturnThis(),
+          range: vi.fn().mockResolvedValue({ data: [cardRow], error: null, count: 1 }),
+        };
+      }
+      if (table === "user_collection_cards") {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              order: vi.fn().mockReturnValue({
+                range: vi.fn().mockResolvedValue({
+                  data: [
+                    { pokemon_card_image_id: "card-1", card_type: "Normal", quantity: 3 },
+                  ],
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      return { select: vi.fn().mockResolvedValue({ data: [], error: null }) };
+    });
+
+    const session = { user: { id: "u1", email: "a@b.com" } } as Session;
+    render(
+      harness(
+        <PokemonDashboard
+          session={session}
+          theme="light"
+          setTheme={() => {}}
+          onSignOut={() => {}}
+        />,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Charizard")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("columnheader", { name: "Owned" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add one Charizard Normal to collection" }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("3");
     });
   });
 });

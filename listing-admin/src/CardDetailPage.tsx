@@ -5,6 +5,13 @@ import { applyThemeToDocument, type Theme } from "./theme";
 import { tcgplayerActiveFinishes, type TcgFinish } from "./tcgFinishScope";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
 import { soldSourceMeta, soldStaleness } from "./soldCompSource";
+import PriceHistoryChart from "./PriceHistoryChart";
+import {
+  collectionKey,
+  useCollectionAdjust,
+  useCollectionQuantities,
+} from "./useCollection";
+import CollectionQuantityStepper from "./CollectionQuantityStepper";
 
 type PokemonCardImageRow = {
   id: string;
@@ -493,6 +500,21 @@ export default function CardDetailPage({
     });
   }, [card]);
 
+  const collectionQuantities = useCollectionQuantities(sessionUserId);
+  const collectionAdjust = useCollectionAdjust(sessionUserId);
+  const [collectionError, setCollectionError] = useState<string | null>(null);
+  /**
+   * Union of active finishes and finishes the user already owns, so an owned
+   * finish that later loses TCGplayer pricing stays visible and decrementable.
+   */
+  const collectionFinishes = useMemo((): string[] => {
+    if (!cardId) return [];
+    const owned = Object.keys(collectionQuantities.data ?? {})
+      .filter((k) => k.startsWith(`${cardId}::`))
+      .map((k) => k.slice(cardId.length + 2));
+    return [...activeFinishes, ...owned.filter((f) => !(activeFinishes as string[]).includes(f))];
+  }, [cardId, activeFinishes, collectionQuantities.data]);
+
   const binShowSkeleton = binLoading && fetchedMeta === null;
   const binShowOverlay = binLoading && fetchedMeta !== null;
 
@@ -577,6 +599,34 @@ export default function CardDetailPage({
                 </time>
               </p>
             </div>
+            {collectionFinishes.length > 0 && (
+              <div className="card-detail-collection">
+                <h3 className="card-detail-collection-title">In my collection</h3>
+                <ul className="card-detail-collection-list">
+                  {collectionFinishes.map((finish) => (
+                    <li key={finish} className="card-detail-collection-row">
+                      <span className="card-detail-collection-finish">{finish}</span>
+                      <CollectionQuantityStepper
+                        quantity={
+                          collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0
+                        }
+                        finishLabel={`${card.name} ${finish}`}
+                        onAdjust={(delta) => {
+                          setCollectionError(null);
+                          collectionAdjust.mutate(
+                            { cardId, cardType: finish, delta },
+                            { onError: (e) => setCollectionError(e.message) },
+                          );
+                        }}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                {collectionError && (
+                  <p className="error text-sm">{collectionError}</p>
+                )}
+              </div>
+            )}
           </article>
 
           <section className="card-detail-section">
@@ -637,8 +687,7 @@ export default function CardDetailPage({
                                   </span>
                                 ) : null;
                               })()}
-                              <span className="text-muted text-sm">
-                                {" "}
+                              <span className="text-muted text-sm" style={{ display: "block" }}>
                                 (n={soldRow.sample_size}
                                 {soldRow.min_price_cents != null &&
                                 soldRow.max_price_cents != null
@@ -700,6 +749,8 @@ export default function CardDetailPage({
               );
             })()}
           </section>
+
+          <PriceHistoryChart cardId={cardId} />
 
           <section
             className="card-detail-section card-detail-bin"

@@ -1,11 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
+import { defaultShouldDehydrateQuery } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import App from "./App";
 import { PersistHydrationGate } from "./PersistHydrationGate";
 import { initThemeFromStorage } from "./theme";
 import { queryClient, queryPersister } from "./queryClient";
+import { USER_COLLECTION_QUERY_PREFIX } from "./useCollection";
 import "./styles.css";
 
 initThemeFromStorage();
@@ -16,7 +18,18 @@ if (el) {
     <StrictMode>
       <PersistQueryClientProvider
         client={queryClient}
-        persistOptions={{ persister: queryPersister, maxAge: 1000 * 60 * 60 * 24 }}
+        persistOptions={{
+          persister: queryPersister,
+          maxAge: 1000 * 60 * 60 * 24,
+          dehydrateOptions: {
+            // Never persist per-user collection data to IndexedDB: even with
+            // the userId in the key, there is no reason for it to outlive the
+            // session on a shared browser (it is one cheap select to refetch).
+            shouldDehydrateQuery: (query) =>
+              defaultShouldDehydrateQuery(query) &&
+              query.queryKey[0] !== USER_COLLECTION_QUERY_PREFIX,
+          },
+        }}
       >
         <PersistHydrationGate>
           <BrowserRouter>
