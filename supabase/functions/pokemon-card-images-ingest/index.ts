@@ -45,6 +45,19 @@ type TcgplayerSnapshotInsert = {
   ingested_at: string;
 };
 
+type RunLogEntry = {
+  triggeredBy: string;
+  ok: boolean;
+  done: boolean;
+  durationMs: number;
+  totalGroups: number;
+  groupsProcessed: number;
+  groupsSkipped: number;
+  groupsFailed: number;
+  rowsUpserted: number;
+  errorSummary: string | null;
+};
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -88,6 +101,29 @@ async function fetchJson(url: string): Promise<TcgcsvListPayload> {
   return (await res.json()) as TcgcsvListPayload;
 }
 
+async function writeRunLog(
+  admin: ReturnType<typeof serviceClient>,
+  entry: RunLogEntry,
+): Promise<void> {
+  try {
+    await admin.from("ingest_run_log").insert({
+      function_name: "pokemon-card-images-ingest",
+      triggered_by: entry.triggeredBy,
+      ok: entry.ok,
+      done: entry.done,
+      duration_ms: entry.durationMs,
+      items_processed: entry.groupsProcessed,
+      items_skipped: entry.groupsSkipped,
+      items_failed: entry.groupsFailed,
+      rows_written: entry.rowsUpserted,
+      error_summary: entry.errorSummary,
+      meta: { total_groups: entry.totalGroups },
+    });
+  } catch (e) {
+    console.error("ingest_run_log write:", (e as Error).message);
+  }
+}
+
 Deno.serve(async (req) => {
   const maintenance = maintenanceGate(req, cors);
   if (maintenance) return maintenance;
@@ -122,12 +158,11 @@ Deno.serve(async (req) => {
     Deno.env.get("TCGCSV_CATEGORY_BASE")?.trim() || DEFAULT_TCGCSV_BASE
   ).replace(/\/$/, "");
 
-  /** One group per invocation by default so a bad set does not block the rest; raise via env to batch. */
   const groupsPerRun = Math.min(
     500,
     Math.max(
       1,
-      Number(Deno.env.get("POKEMON_CARD_IMAGES_GROUPS_PER_RUN") ?? "1"),
+      Number(Deno.env.get("POKEMON_CARD_IMAGES_GROUPS_PER_RUN") ?? "500"),
     ),
   );
   const startGroupIndex = Math.max(
@@ -149,12 +184,20 @@ Deno.serve(async (req) => {
       ? new Set(body.targetGroupIds.map(Number).filter(Number.isFinite))
       : null;
 
+  const triggeredBy = targetGroupIds !== null
+    ? "retry"
+    : emergencyBatch && !fullNightlyRerun
+    ? "retry"
+    : "cron";
+
   const delayMs = Math.max(
     0,
     Number(Deno.env.get("POKEMON_CARD_IMAGES_GROUP_DELAY_MS") ?? "150"),
   );
 
   const admin = serviceClient();
+  const startMs = Date.now();
+
   // Only set ingest_running=true on the first batch of a full nightly run.
   // targetGroupIds retry mode never sets ingest_running.
   if (startGroupIndex === 0 && !targetGroupIds) {
@@ -173,16 +216,28 @@ Deno.serve(async (req) => {
   }
   const errors: string[] = [];
   let rowsUpserted = 0;
+  let groupsSkipped = 0;
+  let groupsFailed = 0;
 
   let allGroups: TcgcsvGroup[] = [];
   try {
     const gPayload = await fetchJson(`${base}/groups`);
     const raw = gPayload.results ?? [];
     if (!Array.isArray(raw)) {
-      return json(
-        { ok: false, errors: ["tcgcsv groups: invalid results array"] },
-        500,
-      );
+      const errMsg = "tcgcsv groups: invalid results array";
+      await writeRunLog(admin, {
+        triggeredBy,
+        ok: false,
+        done: false,
+        durationMs: Date.now() - startMs,
+        totalGroups: 0,
+        groupsProcessed: 0,
+        groupsSkipped: 0,
+        groupsFailed: 0,
+        rowsUpserted: 0,
+        errorSummary: errMsg,
+      });
+      return json({ ok: false, errors: [errMsg] }, 500);
     }
     allGroups = raw
       .map((r) => {
@@ -201,18 +256,39 @@ Deno.serve(async (req) => {
       })
       .filter((g): g is TcgcsvGroup => g != null);
   } catch (e) {
+    const errMsg = `fetch_groups: ${(e as Error).message}`;
+    await writeRunLog(admin, {
+      triggeredBy,
+      ok: false,
+      done: false,
+      durationMs: Date.now() - startMs,
+      totalGroups: 0,
+      groupsProcessed: 0,
+      groupsSkipped: 0,
+      groupsFailed: 0,
+      rowsUpserted: 0,
+      errorSummary: errMsg,
+    });
     return json(
-      {
-        ok: false,
-        errors: [`fetch_groups: ${(e as Error).message}`],
-        sourceBase: base,
-      },
+      { ok: false, errors: [errMsg], sourceBase: base },
       500,
     );
   }
 
   const totalGroups = allGroups.length;
   if (totalGroups === 0) {
+    await writeRunLog(admin, {
+      triggeredBy,
+      ok: true,
+      done: true,
+      durationMs: Date.now() - startMs,
+      totalGroups: 0,
+      groupsProcessed: 0,
+      groupsSkipped: 0,
+      groupsFailed: 0,
+      rowsUpserted: 0,
+      errorSummary: null,
+    });
     return json({
       ok: true,
       sourceBase: base,
@@ -248,6 +324,18 @@ Deno.serve(async (req) => {
     totalGroups,
   );
   if (startGroupIndex >= totalGroups && !targetGroupIds) {
+    await writeRunLog(admin, {
+      triggeredBy,
+      ok: true,
+      done: true,
+      durationMs: Date.now() - startMs,
+      totalGroups,
+      groupsProcessed: 0,
+      groupsSkipped: 0,
+      groupsFailed: 0,
+      rowsUpserted: 0,
+      errorSummary: "startGroupIndex is past the end of the group list",
+    });
     return json({
       ok: true,
       sourceBase: base,
@@ -292,6 +380,7 @@ Deno.serve(async (req) => {
     const gi = allGroups.indexOf(group);
     // Same-day skip: in non-targetGroupIds mode, skip already-successful groups.
     if (!targetGroupIds && todaySuccessGroupIds.has(group.groupId)) {
+      groupsSkipped++;
       continue;
     }
 
@@ -301,6 +390,7 @@ Deno.serve(async (req) => {
     } catch (e) {
       const errMsg = `group_${group.groupId}_fetch: ${(e as Error).message}`;
       errors.push(errMsg);
+      groupsFailed++;
       // Track failure for targeted retry.
       await admin
         .from("tcgcsv_ingest_failed_groups")
@@ -346,6 +436,7 @@ Deno.serve(async (req) => {
     const products = prodPayload.results ?? [];
     if (!Array.isArray(products)) {
       errors.push(`group_${group.groupId}_products: not an array`);
+      groupsFailed++;
       if (delayMs > 0 && gi + 1 < endIdxExclusive) {
         await new Promise((r) => setTimeout(r, delayMs));
       }
@@ -445,6 +536,7 @@ Deno.serve(async (req) => {
 
     // Per-group outcome tracking.
     if (groupUpsertFailed) {
+      groupsFailed++;
       const errMsg = errors[errors.length - 1] ?? `group_${group.groupId}: upsert failed`;
       await admin
         .from("tcgcsv_ingest_failed_groups")
@@ -478,9 +570,22 @@ Deno.serve(async (req) => {
 
   // In targetGroupIds mode the run is always "done" (no cursor to advance).
   if (targetGroupIds) {
+    const ok = errors.length === 0;
+    await writeRunLog(admin, {
+      triggeredBy,
+      ok,
+      done: true,
+      durationMs: Date.now() - startMs,
+      totalGroups,
+      groupsProcessed: groupsToProcess.length - groupsFailed,
+      groupsSkipped,
+      groupsFailed,
+      rowsUpserted,
+      errorSummary: errors[0] ?? null,
+    });
     return json({
-      ok: errors.length === 0,
-      partial: errors.length > 0,
+      ok,
+      partial: !ok,
       sourceBase: base,
       totalGroups,
       groupsProcessed: groupsToProcess.length,
@@ -496,13 +601,27 @@ Deno.serve(async (req) => {
   const nextStart = endIdxExclusive < totalGroups ? endIdxExclusive : null;
   const done = nextStart === null;
   const partial = errors.length > 0;
+  const groupsProcessed = endIdxExclusive - startGroupIndex - groupsSkipped;
 
   if (done) {
     if (runIsGenerationBumpEligible) {
       const { data: generation, error: finalizeErr } = await admin.rpc(
         "finalize_listing_catalog_generation_bump",
+        { p_triggered_by: "cron" },
       );
       if (finalizeErr) {
+        await writeRunLog(admin, {
+          triggeredBy,
+          ok: false,
+          done: true,
+          durationMs: Date.now() - startMs,
+          totalGroups,
+          groupsProcessed,
+          groupsSkipped,
+          groupsFailed,
+          rowsUpserted,
+          errorSummary: `finalize_listing_catalog_generation_bump: ${finalizeErr.message}`,
+        });
         return json(
           {
             ok: false,
@@ -520,6 +639,20 @@ Deno.serve(async (req) => {
           500,
         );
       }
+      // finalize writes its own catalog-finalize row to ingest_run_log; write the
+      // pokemon-card-images-ingest row here so both phases are independently visible.
+      await writeRunLog(admin, {
+        triggeredBy,
+        ok: !partial,
+        done: true,
+        durationMs: Date.now() - startMs,
+        totalGroups,
+        groupsProcessed,
+        groupsSkipped,
+        groupsFailed,
+        rowsUpserted,
+        errorSummary: errors[0] ?? null,
+      });
       return json({
         ok: !partial,
         partial,
@@ -541,6 +674,18 @@ Deno.serve(async (req) => {
       p_running: false,
     });
     if (ingestStopErr) {
+      await writeRunLog(admin, {
+        triggeredBy,
+        ok: false,
+        done: true,
+        durationMs: Date.now() - startMs,
+        totalGroups,
+        groupsProcessed,
+        groupsSkipped,
+        groupsFailed,
+        rowsUpserted,
+        errorSummary: `set_listing_catalog_ingest_running(false): ${ingestStopErr.message}`,
+      });
       return json(
         {
           ok: false,
@@ -561,6 +706,18 @@ Deno.serve(async (req) => {
   }
 
   // HTTP 200 so callers advance nextStartGroupIndex even when some groups failed.
+  await writeRunLog(admin, {
+    triggeredBy,
+    ok: !partial,
+    done,
+    durationMs: Date.now() - startMs,
+    totalGroups,
+    groupsProcessed,
+    groupsSkipped,
+    groupsFailed,
+    rowsUpserted,
+    errorSummary: errors[0] ?? null,
+  });
   return json({
     ok: !partial,
     partial,

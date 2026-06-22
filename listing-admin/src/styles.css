@@ -1723,3 +1723,250 @@ html[data-theme="dark"] .sold-source-badge--estimate {
     margin-bottom: 0.4rem;
   }
 }
+
+/* --- Set browser --- */
+.set-browser-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+@media (max-width: 900px) {
+  .set-browser-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .set-browser-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.set-browser-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.65rem;
+  background: var(--surface);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+  width: 100%;
+  box-sizing: border-box;
+  box-shadow: var(--shadow-card);
+}
+
+.set-browser-tile:hover {
+  border-color: var(--pk-blue-600);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.set-browser-tile:active {
+  transform: translateY(0);
+}
+
+.set-browser-tile-media {
+  aspect-ratio: 3 / 4;
+  background: var(--neutral-100);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.set-browser-tile-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.set-browser-tile-media--empty {
+  padding: 0.5rem;
+  color: var(--neutral-500);
+  font-size: 0.7rem;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.set-browser-tile-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.set-browser-tile-date {
+  font-size: 0.72rem;
+  color: var(--neutral-500);
+  margin: 0;
+}
+
+html[data-theme="dark"] .set-browser-tile-media {
+  background: var(--neutral-800, #1e293b);
+}
+
+html[data-theme="dark"] .set-browser-tile-media--empty {
+  color: var(--neutral-400, #94a3b8);
+}
+
+/* ── Admin / Ingest Health page ─────────────────────────────────────────── */
+
+.admin-nav-link {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--pk-blue-700);
+  text-decoration: none;
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--pk-blue-100);
+  background: var(--pk-blue-50);
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+.admin-nav-link:hover {
+  background: var(--pk-blue-100);
+}
+
+.admin-running { color: var(--pk-orange-500); font-weight: 600; }
+.admin-idle    { color: var(--pk-green-700);  font-weight: 600; }
+
+.admin-refresh-note {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--neutral-500);
+  margin-left: 0.75em;
+}
+
+.admin-table-wrap {
+  overflow-x: auto;
+}
+
+.admin-fn-name {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.admin-time-cell {
+  white-space: nowrap;
+  font-size: 0.82rem;
+  color: var(--neutral-600);
+}
+
+.admin-counts-cell {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.admin-fail-count {
+  color: var(--pk-red-700);
+  font-weight: 600;
+}
+
+.admin-notes-cell {
+  max-width: 280px;
+  font-size: 0.8rem;
+}
+
+.admin-error-text {
+  color: var(--pk-red-700);
+  font-size: 0.8rem;
+}
+
+/* Row-level highlights */
+.admin-row--error td { background: rgba(185, 28, 28, 0.04); }
+.admin-row--warn  td { background: rgba(234, 88, 12, 0.04);  }
+
+/* Status badge */
+.admin-status {
+  display: inline-block;
+  padding: 0.1em 0.55em;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.admin-status--ok      { background: var(--pk-green-100);  color: var(--pk-green-700);  border-color: #bbf7d0; }
+.admin-status--warn    { background: var(--pk-orange-100); color: var(--pk-orange-500); border-color: #fed7aa; }
+.admin-status--partial { background: var(--pk-yellow-100); color: #78350f;              border-color: var(--pk-yellow-400); }
+.admin-status--error   { background: var(--pk-red-100);    color: var(--pk-red-700);    border-color: #fca5a5; }
+
+/* Sold comps stat strip */
+.admin-stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin-top: 0.25rem;
+}
+.admin-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 60px;
+}
+.admin-stat-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--neutral-950);
+  font-variant-numeric: tabular-nums;
+}
+.admin-stat-value--good   { color: var(--pk-green-700); }
+.admin-stat-value--errors { color: var(--pk-red-700); }
+.admin-stat-label {
+  font-size: 0.75rem;
+  color: var(--neutral-500);
+  margin-top: 0.1em;
+}
+
+.admin-health-warning {
+  margin-top: 0.75rem;
+  margin-bottom: 0;
+  font-size: 0.82rem;
+  color: var(--pk-orange-500);
+  font-weight: 500;
+}
+
+/* Dark mode */
+html[data-theme="dark"] .admin-nav-link {
+  color: var(--pk-blue-600);
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.25);
+}
+html[data-theme="dark"] .admin-nav-link:hover {
+  background: rgba(37, 99, 235, 0.2);
+}
+html[data-theme="dark"] .admin-row--error td { background: rgba(185, 28, 28, 0.1); }
+html[data-theme="dark"] .admin-row--warn  td { background: rgba(234, 88, 12, 0.1); }
+html[data-theme="dark"] .admin-status--ok {
+  background: rgba(21, 128, 61, 0.2);
+  color: #86efac;
+  border-color: rgba(134, 239, 172, 0.3);
+}
+html[data-theme="dark"] .admin-status--warn {
+  background: rgba(234, 88, 12, 0.2);
+  color: #fb923c;
+  border-color: rgba(251, 146, 60, 0.3);
+}
+html[data-theme="dark"] .admin-status--partial {
+  background: rgba(234, 179, 8, 0.15);
+  color: #fde047;
+  border-color: rgba(253, 224, 71, 0.3);
+}
+html[data-theme="dark"] .admin-status--error {
+  background: rgba(185, 28, 28, 0.2);
+  color: #fca5a5;
+  border-color: rgba(252, 165, 165, 0.3);
+}
+html[data-theme="dark"] .admin-stat-value { color: var(--neutral-100, #f1f5f9); }

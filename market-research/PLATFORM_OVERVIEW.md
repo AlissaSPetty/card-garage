@@ -174,6 +174,15 @@ Cross-competitor analysis of **18 tools** ([`competitors/COMPETITIVE_MARKET_SYNT
 | Shop buylist at counter speed | P5 | Replace Sortly + spreadsheet + 130point stack |
 | Sold comp at scan confirm | P6 | Uncontested in Pokémon scanner space |
 
+### Hot 24 — future refinement considered
+
+**Time-windowed movers filter (Day / Week / Month toggle).**
+Currently the Hot 24 ranks cards by the absolute dollar delta between each card's two most recent distinct price change events, with no time constraint. This means a card that spiked once in May can hold a top slot indefinitely until something else moves more — it reflects "biggest single price event on record" more than "what's moving right now."
+
+A Day/Week/Month toggle would recalculate the delta within the selected window, making the widget behave as a genuine trending feed. Week is likely the right default: daily is too thin/noisy (few cards reprice in any 24-hour window), and monthly smooths over intraday spikes that are most actionable.
+
+**Implementation note:** requires `refresh_tcgplayer_price_deltas()` and `finalize_listing_catalog_generation_bump()` to accept a lookback window parameter, or a live per-window query path bypassing the materialized columns. The Hot 24 widget UI would need window toggle buttons and a cache key per window.
+
 ### Tier-1 displacement map
 
 | Competitor | Price | Our win message | Easiest gap-fill score |

@@ -52,9 +52,11 @@ function authOk(req: Request): boolean {
 }
 
 /**
- * Supabase Edge Functions have a ~150s wall-clock limit. We exit cleanly at
- * ORCHESTRATOR_DEADLINE_MS (115s by default) so ingest_running gets cleared
+ * Supabase Edge Functions have a ~150s wall-clock limit, but in practice the
+ * runtime kills the function much sooner (observed ~62s). We exit cleanly at
+ * ORCHESTRATOR_DEADLINE_MS (50s by default) so ingest_running gets cleared
  * rather than the function being killed mid-loop with the flag stuck true.
+ * Same-day-skip in subsequent pg_cron runs will process remaining groups.
  * Override via TCGCSV_CATALOG_ORCHESTRATOR_DEADLINE_MS.
  */
 function deadlineMs(): number {
@@ -63,7 +65,7 @@ function deadlineMs(): number {
     const n = Number(raw);
     if (Number.isFinite(n) && n > 0) return Math.min(140_000, n);
   }
-  return 115_000;
+  return 50_000;
 }
 
 async function refreshTcgplayerPriceDeltas(
@@ -276,15 +278,31 @@ Deno.serve(async (req) => {
     }
 
     const prevStart = startGroupIndex;
-    const res = await fetch(ingestUrl, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        startGroupIndex,
-        fullNightlyRerun,
-        emergencyBatch: false,
-      }),
-    });
+    let res: Response;
+    try {
+      res = await fetch(ingestUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          startGroupIndex,
+          fullNightlyRerun,
+          emergencyBatch: false,
+        }),
+      });
+    } catch (err) {
+      console.error("[orchestrator] fetch to pokemon-card-images-ingest threw:", err);
+      await clearIngestRunning(supabaseUrl, serviceRoleKey);
+      return json(
+        {
+          ok: false,
+          error: `fetch threw: ${(err as Error).message}`,
+          batchesRun: batch,
+          totalRowsUpserted,
+          batchSummaries,
+        },
+        502,
+      );
+    }
 
     const text = await res.text();
     let parsed: PokemonIngestResponse;

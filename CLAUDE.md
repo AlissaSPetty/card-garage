@@ -102,9 +102,11 @@ tcgcsv.com (JSON)
 ```
 
 - Orchestrated by `tcgcsv-catalog-scheduled-ingest` via pg_cron at **every 6 hours** (`20 */6 * * *`).
+- `POKEMON_CARD_IMAGES_GROUPS_PER_RUN` defaults to 500 — the entire catalog is processed in a single `pokemon-card-images-ingest` call, so the orchestrator loop completes in one iteration. Override via env var if needed.
 - Snapshot writes are **change-only**: a new `tcgplayer_price_snapshots` row is only inserted when `market_price_cents` differs from the last stored value. Cards with stable prices generate zero snapshot writes per ingest run.
 - Failures tracked in `tcgcsv_ingest_failed_groups`; retried by `tcgcsv-catalog-retry-failed` (pg_cron 5x/day).
 - Generation bump triggers `finalize_listing_catalog_generation_bump()`, which first calls `refresh_tcgplayer_price_deltas()` (materializes delta columns onto `pokemon_card_images`), then repopulates `dashboard_hot_movers` with the top-24 cards by delta. The refresh must run before finalize reads the deltas — this ordering is baked into `finalize` itself.
+- **Finalize safety net:** `maybe_finalize_catalog_generation()` (pg_cron every 30 min) fires `finalize` if all groups have a success record for today, `ingest_running = false`, and `dashboard_hot_movers` hasn't been updated today. Catches the case where the Edge Function was killed before reaching the `done` path.
 
 ### 2. eBay Sold Comps (queue-based, hot movers only)
 
@@ -174,6 +176,7 @@ User opens card detail page in listing-admin
 | `market_rss_active_observations` | Append-only BIN listing observation log; pruned to last 30 days by pg_cron |
 | `tcgcsv_ingest_failed_groups` | Failed catalog groups pending retry |
 | `tcgcsv_group_last_success_date` | Per-group success log (skip same-day re-ingest) |
+| `ingest_run_log` | Unified run log for all large-data ingest calls. One row per function invocation: `function_name` (`pokemon-card-images-ingest`, `catalog-finalize`, future callers), `triggered_by`, `ok`, `done`, `items_processed/skipped/failed`, `rows_written`, `error_summary`, `meta` (function-specific jsonb). Pruned to 30 days. Query: `select function_name, ran_at, ok, done, items_processed, items_failed, error_summary from ingest_run_log order by ran_at desc limit 50;` |
 | `cron_http_errors` | HTTP-level edge function failures from pg_cron |
 
 ---
@@ -265,6 +268,8 @@ User opens card detail page in listing-admin
 | `sold-comps-background-sweep` | `*/30 * * * *` | `market_sold_sweep_background(10, 0)` — observed-servable cards | `20260610180000_ppt_miss_cache_and_tranche_cadence.sql` |
 | `sold-comps-ppt-tranche` | `45 * * * *` (hourly) | `market_sold_sweep_background(0, 1)` — PPT tranche, primary finish | `20260610180000_ppt_miss_cache_and_tranche_cadence.sql` |
 | `catalog-ingest-lock-watchdog` | `10 * * * *` (hourly) | `reset_stale_catalog_ingest_lock(120)` — clears `tcgcsv_ingest_running` if stuck > 2 h | `20260614000000_catalog_ingest_lock_watchdog.sql` |
+| `catalog-finalize-safety-net` | `*/30 * * * *` | `maybe_finalize_catalog_generation()` — fires `finalize` if all groups processed today but hot movers not yet updated | `20260620015439_catalog_finalize_safety_net.sql` |
+| `ingest-run-log-prune` | `10 2 * * *` (daily) | prune `ingest_run_log` to 30 days | `20260622030000_ingest_run_log.sql` |
 
 Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
 
@@ -289,7 +294,7 @@ Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
 - `MARKET_OBSERVED_QTY_BATCH` — listings per qty-poll run, default 40, clamp [1,150]
 - `MARKET_SOLD_COMPS_MAX_ATTEMPTS` — default 5
 - `MARKET_SOLD_COMPS_FINDING_LIMIT` — default 100
-- `POKEMON_CARD_IMAGES_GROUPS_PER_RUN` — default 1 (sets per catalog request)
+- `POKEMON_CARD_IMAGES_GROUPS_PER_RUN` — default 500 (entire catalog in one call; override to lower for debugging)
 - `MARKET_COMPS_CARD_COOLDOWN_MINUTES` — BIN fetch cooldown
 - `EDGE_FUNCTIONS_MAINTENANCE` — set `true` to return 503 from all functions
 
@@ -348,7 +353,7 @@ cd listing-admin && npm run test:run  # Vitest
 |---------|-----|
 | `ingest_running` stuck true | Auto-cleared within 2 h by `catalog-ingest-lock-watchdog` pg_cron job, or on the next orchestrator fire via self-heal. For immediate manual fix: `SELECT public.set_listing_catalog_ingest_running(false);` |
 | "Catalog generation: unknown" in UI | `listing_catalog_meta` RLS is blocking the `listing_catalog_status()` RPC (function uses `security invoker`). Verify the authenticated SELECT policy exists: `SELECT policyname FROM pg_policies WHERE tablename = 'listing_catalog_meta';` — if missing, apply migration `20260608000000`. |
-| Hot 24 widget not showing / `dashboard_hot_movers` empty | Unstick ingest if needed, then: `SELECT public.refresh_tcgplayer_price_deltas(); SELECT public.finalize_listing_catalog_generation_bump();` — or wait for the next successful catalog ingest, which calls both automatically. Hot movers only populates when cards have ≥2 price snapshots at different timestamps with a measurable delta. Also verify `dashboard_hot_movers` has an authenticated SELECT RLS policy (added in `20260607213126`). |
+| Hot 24 widget not showing / `dashboard_hot_movers` empty | The `catalog-finalize-safety-net` pg_cron job fires every 30 min and will call finalize automatically once all groups are processed for today. For immediate fix: `SELECT public.refresh_tcgplayer_price_deltas(); SELECT public.finalize_listing_catalog_generation_bump();` Hot movers only populates when cards have ≥2 price snapshots at different timestamps with a measurable delta. Also verify `dashboard_hot_movers` has an authenticated SELECT RLS policy (added in `20260607213126`). |
 | Hot 24 delta/price shows "—" | Delta columns on `pokemon_card_images_with_market_activity` are null for hot mover cards — the UI correctly reads deltas from `dashboard_hot_movers` directly via the `pokemon-dashboard-hot-deltas` cache key. If still blank, check `dashboard_hot_movers.tcgplayer_card_max_abs_price_delta_cents` is populated. |
 | Sold comps reverting to Browse API fallback | Check `EBAY_FINDING_PROXY_URL` + `EBAY_FINDING_PROXY_SECRET` are set in Supabase secrets. Verify proxy is up: `curl https://card-garage.up.railway.app/health` → `ok`. Check Edge Function logs for `[finding_proxy_error]` lines. |
 | Sold comps stale / dead letters full of `finding_proxy_error:503` | Expected while the decommissioned Finding API 503s (see `SOLD_COMPS_RELIABILITY_PLAN.md`). Stored values are protected by no-overwrite semantics; freshness returns when a real source (PriceCharting / Marketplace Insights) lands. Check rare success windows: `select max(ingested_at) from market_sold_comp_snapshots where sample_size > 0;` |
@@ -357,6 +362,7 @@ cd listing-admin && npm run test:run  # Vitest
 | Budget exhausted | Update `daily_cap` on today's `ebay_finding_budget` row |
 | 504 / WORKER_LIMIT on queue worker | Lower `MARKET_SOLD_COMPS_BATCH_SIZE`, raise `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` |
 | Cron HTTP failures | Query `public.cron_http_errors` or `public.cron_recent_failures` |
+| Ingest run health (catalog + finalize) | `select function_name, ran_at, ok, done, items_processed, items_failed, error_summary from ingest_run_log order by ran_at desc limit 20;` — shows both `pokemon-card-images-ingest` and `catalog-finalize` rows. `ok=false` or `items_failed > 0` with a non-null `error_summary` is the signal. Check `meta` for `total_groups` vs `items_processed` to spot incomplete runs. |
 | TCGplayer group failures | Query `tcgcsv_ingest_failed_groups`; trigger `tcgcsv-catalog-retry-failed` |
 | eBay OAuth lost after DB reset | Users must reconnect eBay in listing-admin; rows in `lp_ebay_accounts` were truncated |
 | Disk IO budget exhausted | Run `SELECT public.prune_tcgplayer_price_snapshots(48);` and `SELECT public.prune_market_rss_active_observations(30);` immediately. Verify `tcgplayer-snapshots-prune` and `market-rss-observations-prune` pg_cron jobs are active. |

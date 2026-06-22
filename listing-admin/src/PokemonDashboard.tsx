@@ -13,9 +13,20 @@ import {
   POKEMON_CARDS_PAGE_SIZE,
   EMPTY_POKEMON_CARD_FILTERS,
   fetchPokemonDashboardGrid,
+  fetchSeriesSetBrowser,
   fetchSetValueRankIds,
+  SUN_AND_MOON_DISPLAY,
+  SUN_AND_MOON_SERIES_VALUES,
+  stripSmPrefix,
+  XY_DISPLAY,
+  XY_SERIES_VALUES,
+  stripXyPrefix,
+  PROMO_PARENT_SERIES,
+  PARENT_PROMO_SERIES,
+  SUBSUMED_PROMO_CARD_SETS,
   type PokemonCardImageRow,
   type PokemonCardFilters,
+  type SetBrowserRow,
   type DashboardGridQueryResult,
   type CardSortOption,
   type OwnedFilterOption,
@@ -434,6 +445,38 @@ export default function PokemonDashboard({
       }
       setCardSetOptionsLoading(true);
       setCardSetOptions([]);
+
+      if (t === SUN_AND_MOON_DISPLAY || t === XY_DISPLAY) {
+        const virtualValues = (t === SUN_AND_MOON_DISPLAY ? SUN_AND_MOON_SERIES_VALUES : XY_SERIES_VALUES) as unknown as string[];
+        const { data, error: e } = await supabase
+          .from("pokemon_card_images")
+          .select("card_set, set_release_date")
+          .in("series", virtualValues)
+          .not("card_set", "is", null);
+        if (e) { setError(e.message); setCardSetOptionsLoading(false); return null; }
+        type Row = { card_set: string | null; set_release_date: string | null };
+        const setDateMap = new Map<string, string | null>();
+        for (const row of (data ?? []) as Row[]) {
+          if (!row.card_set) continue;
+          const prev = setDateMap.get(row.card_set);
+          if (prev === undefined || (row.set_release_date && (!prev || row.set_release_date > prev))) {
+            setDateMap.set(row.card_set, row.set_release_date ?? null);
+          }
+        }
+        const today = new Date().toISOString().slice(0, 10);
+        const sorted = [...setDateMap.entries()].sort(([aSet, aDate], [bSet, bDate]) => {
+          if (!aDate && !bDate) return aSet.localeCompare(bSet);
+          if (!aDate) return 1;
+          if (!bDate) return -1;
+          return bDate > aDate ? 1 : bDate < aDate ? -1 : 0;
+        });
+        const names = sorted.map(([card_set]) => card_set);
+        const released = sorted.find(([, date]) => date != null && date <= today)?.[0] ?? names[0] ?? null;
+        setCardSetOptions(names);
+        setCardSetOptionsLoading(false);
+        return { names, released };
+      }
+
       const { data, error: e } = await supabase.rpc("list_distinct_pokemon_card_sets_for_series", {
         p_series: t,
       });
@@ -444,6 +487,25 @@ export default function PokemonDashboard({
       }
       const names = filterOptionsByReleaseDate(data, "card_set");
       const released = pickNewestReleasedName(data, "card_set");
+
+      // Append promo sets that belong under this parent series.
+      const promoSeriesValues = PARENT_PROMO_SERIES[t.toUpperCase()] ?? [];
+      if (promoSeriesValues.length > 0) {
+        const { data: promoData } = await supabase
+          .from("pokemon_card_images")
+          .select("card_set, set_release_date")
+          .in("series", promoSeriesValues)
+          .not("card_set", "is", null);
+        type Row = { card_set: string | null; set_release_date: string | null };
+        const seen = new Set(names);
+        for (const row of (promoData ?? []) as Row[]) {
+          if (row.card_set && !seen.has(row.card_set)) {
+            seen.add(row.card_set);
+            names.push(row.card_set);
+          }
+        }
+      }
+
       setCardSetOptions(names);
       setCardSetOptionsLoading(false);
       return { names, released };
@@ -559,7 +621,33 @@ export default function PokemonDashboard({
     },
   });
 
-  const seriesFilterRows = seriesQuery.data ?? [];
+  const seriesFilterRows = useMemo(() => {
+    const raw = seriesQuery.data ?? [];
+    const smSet = new Set(SUN_AND_MOON_SERIES_VALUES as unknown as string[]);
+    const xySet = new Set(XY_SERIES_VALUES as unknown as string[]);
+
+    const isSmSeries = (s: string) => smSet.has(s) || s.toUpperCase().startsWith("SM");
+    const isXySeries = (s: string) => xySet.has(s) || s.toUpperCase().startsWith("XY");
+    const isSubsumedPromo = (s: string) => s.toUpperCase() in PROMO_PARENT_SERIES;
+
+    const firstSmIdx = raw.findIndex((r) => isSmSeries(r.series));
+    const firstXyIdx = raw.findIndex((r) => isXySeries(r.series));
+
+    const cleaned = raw.filter((r) => !isSmSeries(r.series) && !isXySeries(r.series) && !isSubsumedPromo(r.series));
+
+    // Inject virtual entries at the positions where the first real entry was.
+    // Work highest index first so earlier splices don't shift later positions.
+    const injections: Array<{ idx: number; entry: { series: string; label: string } }> = [];
+    if (firstSmIdx !== -1) injections.push({ idx: firstSmIdx, entry: { series: SUN_AND_MOON_DISPLAY, label: SUN_AND_MOON_DISPLAY } });
+    if (firstXyIdx !== -1) injections.push({ idx: firstXyIdx, entry: { series: XY_DISPLAY, label: XY_DISPLAY } });
+    injections.sort((a, b) => b.idx - a.idx);
+
+    const result = [...cleaned];
+    for (const { idx, entry } of injections) {
+      result.splice(Math.min(idx, result.length), 0, entry);
+    }
+    return result;
+  }, [seriesQuery.data]);
   const pokemonFilterBootstrapped = seriesQuery.isFetched;
 
   /** Applies the default view: newest series + newest released set, sorted price high→low. */
@@ -661,9 +749,14 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
     },
   });
 
+  // True when user has picked a series but no set yet — show set browser instead of card grid.
+  const showSetBrowser = Boolean(
+    pokemonCardFilters.series.trim() && !pokemonCardFilters.card_set.trim(),
+  );
+
   const gridQuery = useQuery({
     queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters, ownedCardIds),
-    enabled: Boolean(sessionUserId),
+    enabled: Boolean(sessionUserId) && !showSetBrowser,
     staleTime: 1000 * 60 * 5,
     // Keep the previous page's data (and its `total`) while the next page
     // loads so pokemonCardsTotalPages doesn't collapse to 1 mid-fetch and
@@ -706,6 +799,13 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
     return m;
   }, [setValueRankQuery.data]);
   const setValueRankTotal = setValueRankQuery.data?.length ?? 0;
+
+  const setsBrowserQuery = useQuery({
+    queryKey: ["series-set-browser", pokemonCardFilters.series],
+    enabled: Boolean(sessionUserId) && showSetBrowser,
+    staleTime: 1000 * 60 * 30,
+    queryFn: () => fetchSeriesSetBrowser(pokemonCardFilters.series),
+  });
 
   const soldCompsQuery = useQuery({
     queryKey: [
@@ -1211,6 +1311,9 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
       <header className="app-header">
         <h1 className="app-title">Pokemon Cards</h1>
         <div className="app-header-actions">
+          <Link to="/admin" className="admin-nav-link">
+            Ingest Health
+          </Link>
           <button
             type="button"
             className="theme-toggle secondary"
@@ -1274,10 +1377,8 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
             <h2 className="hot-movers-heading">
               🔥 Hot 24{" "}
               <span className="hot-movers-subheading">
-                Biggest TCGplayer price swings
-                {hotIngestDatesQuery.data?.previous && hotIngestDatesQuery.data?.latest
-                  ? ` · ${formatIngestDate(hotIngestDatesQuery.data.previous)} → ${formatIngestDate(hotIngestDatesQuery.data.latest)}`
-                  : hotIngestDatesQuery.data?.latest
+                Largest price change between each card's two most recent TCGplayer updates
+                {hotIngestDatesQuery.data?.latest
                   ? ` · as of ${formatIngestDate(hotIngestDatesQuery.data.latest)}`
                   : ""}
               </span>
@@ -1352,7 +1453,12 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
         <div className="pokemon-dashboard-filters">
         <h3>Filters</h3>
         <p className="filter-intro">
-          {filtersMatchNewestByRelease ? (
+          {showSetBrowser ? (
+            <>
+              Select a set to browse its cards. Use <strong>Clear filters</strong> to return to the
+              newest set.
+            </>
+          ) : filtersMatchNewestByRelease ? (
             <>
               Default view is{" "}
               <strong>
@@ -1360,19 +1466,25 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                   pokemonCardFilters.series}
               </strong>{" "}
               /{" "}
-              <strong>{pokemonCardFilters.card_set}</strong> (newest series, then newest set in that
+              <strong>
+                {pokemonCardFilters.series === SUN_AND_MOON_DISPLAY
+                  ? stripSmPrefix(pokemonCardFilters.card_set)
+                  : pokemonCardFilters.series === XY_DISPLAY
+                    ? stripXyPrefix(pokemonCardFilters.card_set)
+                    : pokemonCardFilters.card_set}
+              </strong> (newest series, then newest set in that
               series, by <strong>set release date</strong> in your catalog), sorted by collector
               number.{" "}
+              Choose another series to browse its sets. Use <strong>Clear filters</strong> to return
+              here.
             </>
           ) : (
             <>
-              Series and set are listed newest-to-oldest by <strong>set release date</strong> (per
-              series, then per set in a series). Pick a series and set to browse one print run by
-              collector number; leave them unset to browse or search the full catalog.{" "}
+              Series and set are listed newest-to-oldest by <strong>set release date</strong>.
+              Choose another series to browse its sets, or pick a set directly from the dropdown.
+              Use <strong>Clear filters</strong> to return to the newest set.
             </>
           )}
-          Choose another series, then set, to browse a different print run the same way. Use{" "}
-          <strong>Clear filters</strong> to return to the newest set.
         </p>
         <div className="filter-grid">
           <div>
@@ -1430,7 +1542,11 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
               </option>
               {cardSetOptions.map((s) => (
                 <option key={s} value={s}>
-                  {s}
+                  {pokemonCardFilters.series === SUN_AND_MOON_DISPLAY
+                    ? stripSmPrefix(s)
+                    : pokemonCardFilters.series === XY_DISPLAY
+                      ? stripXyPrefix(s)
+                      : s}
                 </option>
               ))}
             </select>
@@ -1539,7 +1655,57 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
           </div>
         </details>
 
-        {(filterOptionsLoading || catalogAwaitingFirstPaint) && (
+        {showSetBrowser && (
+          setsBrowserQuery.isPending ? (
+            <div className="catalog-loading-state">
+              <div className="app-loading-spinner" aria-hidden />
+              <p className="text-muted text-sm">Loading sets…</p>
+            </div>
+          ) : (setsBrowserQuery.data?.length ?? 0) === 0 ? (
+            <p className="empty-state">No sets found for this series.</p>
+          ) : (
+            <div className="set-browser-grid">
+              {(setsBrowserQuery.data ?? []).map((set: SetBrowserRow) => (
+                <button
+                  key={set.card_set}
+                  type="button"
+                  className="set-browser-tile"
+                  onClick={() => updatePokemonCardFilter("card_set", set.card_set)}
+                >
+                  <div className="set-browser-tile-media">
+                    {set.pack_image_url ? (
+                      <img src={set.pack_image_url} alt={set.card_set} loading="lazy" />
+                    ) : (
+                      <div className="set-browser-tile-media--empty">
+                        {pokemonCardFilters.series === SUN_AND_MOON_DISPLAY
+                          ? stripSmPrefix(set.card_set)
+                          : pokemonCardFilters.series === XY_DISPLAY
+                            ? stripXyPrefix(set.card_set)
+                            : set.card_set}
+                      </div>
+                    )}
+                  </div>
+                  <p className="set-browser-tile-name">
+                    {pokemonCardFilters.series === SUN_AND_MOON_DISPLAY
+                      ? stripSmPrefix(set.card_set)
+                      : pokemonCardFilters.series === XY_DISPLAY
+                        ? stripXyPrefix(set.card_set)
+                        : set.card_set}
+                  </p>
+                  {set.set_release_date && (
+                    <p className="set-browser-tile-date">
+                      {new Date(set.set_release_date).toLocaleDateString(undefined, {
+                        year: "numeric",
+                        month: "short",
+                      })}
+                    </p>
+                  )}
+                </button>
+              ))}
+            </div>
+          )
+        )}
+        {!showSetBrowser && (filterOptionsLoading || catalogAwaitingFirstPaint) && (
           <div className="catalog-loading-state">
             {filterOptionsLoading && !catalogAwaitingFirstPaint && (
               <p className="text-muted text-sm">Loading filter options…</p>
@@ -1552,7 +1718,7 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
             )}
           </div>
         )}
-        {!catalogAwaitingFirstPaint && visibleGridData !== undefined && (
+        {!showSetBrowser && !catalogAwaitingFirstPaint && visibleGridData !== undefined && (
         <div className="pokemon-card-grid">
           {pokemonCards.map((c) => {
             const finishes = tcgplayerActiveFinishes({
@@ -1766,7 +1932,7 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
           })}
         </div>
         )}
-        {!catalogAwaitingFirstPaint && pokemonCardsTotal > 0 && visibleGridData !== undefined && (
+        {!showSetBrowser && !catalogAwaitingFirstPaint && pokemonCardsTotal > 0 && visibleGridData !== undefined && (
           <div className="pagination-bar">
             <span className="tabular-nums">
               {(pokemonCardsPageSafe - 1) * POKEMON_CARDS_PAGE_SIZE + 1}–
@@ -1826,7 +1992,7 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
             </button>
           </div>
         )}
-        {!catalogAwaitingFirstPaint && pokemonCardsTotal === 0 && visibleGridData !== undefined && (
+        {!showSetBrowser && !catalogAwaitingFirstPaint && pokemonCardsTotal === 0 && visibleGridData !== undefined && (
           <p className="empty-state">
             {pokemonFiltersActive
               ? "No cards match the current filters."

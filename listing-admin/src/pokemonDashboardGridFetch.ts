@@ -2,6 +2,80 @@ import { supabase } from "./supabaseClient";
 
 export const POKEMON_CARDS_PAGE_SIZE = 30;
 
+export const SUN_AND_MOON_DISPLAY = "Sun and Moon";
+
+// Real series values stored in the DB for Sun & Moon era cards.
+export const SUN_AND_MOON_SERIES_VALUES = [
+  "SM - BURNING SHADOWS",
+  "SM - CELESTIAL STORM",
+  "SM - COSMIC ECLIPSE",
+  "SM - CRIMSON INVASION",
+  "SM - FORBIDDEN LIGHT",
+  "SM - GUARDIANS RISING",
+  "SM - LOST THUNDER",
+  "SM - TEAM UP",
+  "SM - ULTRA PRISM",
+  "SM - UNBROKEN BONDS",
+  "SM - UNIFIED MINDS",
+  "SM BASE SET",
+  "SM PROMOS",
+  "SM TRAINER KIT",
+] as const;
+
+/** Strips the "SM - " / "SM " prefix from a set display name. */
+export function stripSmPrefix(name: string): string {
+  return name.replace(/^SM\s*-\s*/i, "").replace(/^SM\s+/i, "").trim();
+}
+
+export const XY_DISPLAY = "XY";
+
+// Real series values stored in the DB for XY era cards.
+export const XY_SERIES_VALUES = [
+  "XY - ANCIENT ORIGINS",
+  "XY - BREAKPOINT",
+  "XY - BREAKTHROUGH",
+  "XY - EVOLUTIONS",
+  "XY - FATES COLLIDE",
+  "XY - FLASHFIRE",
+  "XY - FURIOUS FISTS",
+  "XY - PHANTOM FORCES",
+  "XY - PRIMAL CLASH",
+  "XY - ROARING SKIES",
+  "XY - STEAM SIEGE",
+  "XY BASE SET",
+  "XY PROMOS",
+  "XY TRAINER KIT",
+] as const;
+
+/** Strips the "XY - " / "XY " prefix from a set display name. */
+export function stripXyPrefix(name: string): string {
+  return name.replace(/^XY\s*-\s*/i, "").replace(/^XY\s+/i, "").trim();
+}
+
+// Promo series that live under a parent series in the UI.
+// Key = promo DB series value, value = parent DB series value.
+export const PROMO_PARENT_SERIES: Record<string, string> = {
+  "BLACK AND WHITE PROMOS": "BLACK AND WHITE",
+  "DIAMOND AND PEARL PROMOS": "DIAMOND AND PEARL",
+  "HGSS PROMOS": "HEARTGOLD SOULSILVER",
+};
+
+// Inverse: parent DB series value → promo DB series values to append as sets.
+export const PARENT_PROMO_SERIES: Record<string, string[]> = {
+  "BLACK AND WHITE": ["BLACK AND WHITE PROMOS"],
+  "DIAMOND AND PEARL": ["DIAMOND AND PEARL PROMOS"],
+  "HEARTGOLD SOULSILVER": ["HGSS PROMOS"],
+};
+
+// card_set values (exact) that belong to a subsumed promo series.
+// When one of these is the active set filter, the parent series filter must be skipped —
+// promo cards have a different `series` column value than their display parent.
+export const SUBSUMED_PROMO_CARD_SETS = new Set([
+  "Black and White Promos",
+  "Diamond and Pearl Promos",
+  "HGSS Promos",
+]);
+
 export type CardSortOption = "card_number" | "price_high" | "price_low";
 export type OwnedFilterOption = "all" | "owned" | "not_owned";
 
@@ -80,7 +154,16 @@ export function fetchSetValueRankIds(args: {
     .not("card_number", "is", null)
     .neq("card_number", "")
     .eq("card_set", card_set);
-  if (series.trim()) q = q.eq("series", series.trim());
+  // Virtual groupings and subsumed promos — card_set alone identifies the set.
+  const seriesTrim = series.trim();
+  if (
+    seriesTrim &&
+    seriesTrim !== SUN_AND_MOON_DISPLAY &&
+    seriesTrim !== XY_DISPLAY &&
+    !SUBSUMED_PROMO_CARD_SETS.has(card_set)
+  ) {
+    q = q.eq("series", seriesTrim);
+  }
   return q
     .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
     .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
@@ -123,8 +206,26 @@ export function fetchPokemonDashboardGrid(args: {
   addIlike("name", filters.name);
   const seriesPick = filters.series.trim();
   const setPick = filters.card_set.trim();
-  if (seriesPick) q = q.eq("series", seriesPick);
-  if (setPick) q = q.eq("card_set", setPick);
+  if (seriesPick === SUN_AND_MOON_DISPLAY) {
+    if (setPick) {
+      q = q.eq("card_set", setPick);
+    } else {
+      q = q.in("series", SUN_AND_MOON_SERIES_VALUES as unknown as string[]);
+    }
+  } else if (seriesPick === XY_DISPLAY) {
+    if (setPick) {
+      q = q.eq("card_set", setPick);
+    } else {
+      q = q.in("series", XY_SERIES_VALUES as unknown as string[]);
+    }
+  } else if (setPick && SUBSUMED_PROMO_CARD_SETS.has(setPick)) {
+    // Promo set displayed under a parent series — its real series differs from the parent,
+    // so filter by card_set alone.
+    q = q.eq("card_set", setPick);
+  } else {
+    if (seriesPick) q = q.eq("series", seriesPick);
+    if (setPick) q = q.eq("card_set", setPick);
+  }
   addIlike("card_number", filters.card_number);
   if (filters.owned === "owned" && ownedCardIds.length > 0) {
     q = q.in("id", ownedCardIds);
@@ -185,4 +286,131 @@ export function fetchPokemonDashboardGrid(args: {
     if (e) throw e;
     return { rows: (data ?? []) as PokemonCardImageRow[], total: count ?? 0 };
   }) as Promise<DashboardGridQueryResult>;
+}
+
+export type SetBrowserRow = {
+  card_set: string;
+  set_release_date: string | null;
+  pack_image_url: string | null;
+};
+
+export async function fetchSeriesSetBrowser(series: string): Promise<SetBrowserRow[]> {
+  const seriesTrim = series.trim();
+  const isSunAndMoon = seriesTrim === SUN_AND_MOON_DISPLAY;
+  const isXy = seriesTrim === XY_DISPLAY;
+  const isVirtual = isSunAndMoon || isXy;
+  const virtualValues = (isSunAndMoon
+    ? SUN_AND_MOON_SERIES_VALUES
+    : isXy
+      ? XY_SERIES_VALUES
+      : []) as unknown as string[];
+
+  const packsBaseQuery = supabase
+    .from("pokemon_card_images")
+    .select("card_set, image_url, name")
+    .ilike("name", "%booster pack%")
+    .not("name", "ilike", "%mini booster%")
+    .not("name", "ilike", "%booster bundle%");
+
+  const [setsResult, packsResult] = await Promise.all([
+    isVirtual
+      ? supabase
+          .from("pokemon_card_images")
+          .select("card_set, set_release_date")
+          .in("series", virtualValues)
+          .not("card_set", "is", null)
+      : supabase.rpc("list_distinct_pokemon_card_sets_for_series", { p_series: seriesTrim }),
+    isVirtual
+      ? packsBaseQuery.in("series", virtualValues)
+      : packsBaseQuery.eq("series", seriesTrim),
+  ]);
+
+  if (setsResult.error) throw setsResult.error;
+
+  // Prefer standalone pack art over code-card images
+  const packImageBySet = new Map<string, { url: string; isCodeCard: boolean }>();
+  type PackRow = { card_set: string | null; image_url: string | null; name: string | null };
+  for (const row of (packsResult.data ?? []) as PackRow[]) {
+    if (!row.card_set || !row.image_url) continue;
+    const isCodeCard = row.name?.toLowerCase().includes("code card") ?? false;
+    const existing = packImageBySet.get(row.card_set);
+    if (!existing || (existing.isCodeCard && !isCodeCard)) {
+      packImageBySet.set(row.card_set, { url: row.image_url, isCodeCard });
+    }
+  }
+
+  const rows: SetBrowserRow[] = [];
+  if (isVirtual) {
+    // Direct table query returns { card_set, set_release_date }. Deduplicate by card_set,
+    // keeping the newest date seen per set.
+    type TableRow = { card_set: string | null; set_release_date: string | null };
+    const setDateMap = new Map<string, string | null>();
+    for (const item of (setsResult.data as TableRow[] | null) ?? []) {
+      if (!item.card_set) continue;
+      const prev = setDateMap.get(item.card_set);
+      if (prev === undefined || (item.set_release_date && (!prev || item.set_release_date > prev))) {
+        setDateMap.set(item.card_set, item.set_release_date ?? null);
+      }
+    }
+    for (const [card_set, set_release_date] of setDateMap) {
+      rows.push({ card_set, set_release_date, pack_image_url: packImageBySet.get(card_set)?.url ?? null });
+    }
+  } else {
+    type RpcRow = { card_set: string | null; sort_newest: string | null };
+    for (const item of (setsResult.data as RpcRow[] | null) ?? []) {
+      if (!item.card_set) continue;
+      rows.push({
+        card_set: item.card_set,
+        set_release_date: item.sort_newest ?? null,
+        pack_image_url: packImageBySet.get(item.card_set)?.url ?? null,
+      });
+    }
+  }
+
+  // Append any promo sets that belong under this parent series.
+  const promoSeriesValues = !isVirtual ? (PARENT_PROMO_SERIES[seriesTrim.toUpperCase()] ?? []) : [];
+  if (promoSeriesValues.length > 0) {
+    const { data: promoData } = await supabase
+      .from("pokemon_card_images")
+      .select("card_set, set_release_date")
+      .in("series", promoSeriesValues)
+      .not("card_set", "is", null);
+    type TableRow = { card_set: string | null; set_release_date: string | null };
+    const promoSetMap = new Map<string, string | null>();
+    for (const item of (promoData ?? []) as TableRow[]) {
+      if (!item.card_set) continue;
+      const prev = promoSetMap.get(item.card_set);
+      if (prev === undefined || (item.set_release_date && (!prev || item.set_release_date > prev))) {
+        promoSetMap.set(item.card_set, item.set_release_date ?? null);
+      }
+    }
+    for (const [card_set, set_release_date] of promoSetMap) {
+      rows.push({ card_set, set_release_date, pack_image_url: null });
+    }
+  }
+
+  rows.sort((a, b) => {
+    if (!a.set_release_date && !b.set_release_date) return a.card_set.localeCompare(b.card_set);
+    if (!a.set_release_date) return 1;
+    if (!b.set_release_date) return -1;
+    return new Date(b.set_release_date).getTime() - new Date(a.set_release_date).getTime();
+  });
+
+  // Promo sets (e.g. "SV: Scarlet & Violet Promo Cards", "SWSH: Sword & Shield Promo Cards")
+  // get the base series set's pack art — the oldest non-promo set with an image.
+  const baseImage =
+    [...rows]
+      .reverse()
+      .find((r) => r.pack_image_url !== null && !/\bPromos?\b/i.test(r.card_set))
+      ?.pack_image_url ?? null;
+
+  if (baseImage) {
+    for (const row of rows) {
+      if (/\bPromos?\b/i.test(row.card_set)) {
+        row.pack_image_url = baseImage;
+      }
+    }
+  }
+
+  return rows;
 }
