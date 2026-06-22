@@ -254,7 +254,7 @@ User opens card detail page in listing-admin
 |-----|----------|--------|-----------|
 | `sold-comps-queue-worker` | `*/10 * * * *` | `market-sold-comps-queue-worker` | `20260512020000_pg_cron_setup.sql` |
 | `sold-comps-enqueue-due` | `*/30 * * * *` | `SELECT market_sold_enqueue_due()` | `20260512020000_pg_cron_setup.sql` |
-| `tcgcsv-catalog-ingest` | `20 */6 * * *` (every 6h) | `tcgcsv-catalog-scheduled-ingest` | `20260512020000_pg_cron_setup.sql` |
+| `tcgcsv-catalog-ingest` | `20 0,6 * * *` (00:20 + 06:20 UTC) | `tcgcsv-catalog-scheduled-ingest` | `20260622031000_tcgcsv_catalog_ingest_twice_daily.sql` |
 | `tcgcsv-catalog-retry-failed` | `20 2,8,14,20 * * *` | `tcgcsv-catalog-retry-failed` | `20260512020000_pg_cron_setup.sql` |
 | `market-comps-weekly-ingest` | `0 3 * * 0` (Sundays) | `market-comps-scheduled-ingest` | `20260512020000_pg_cron_setup.sql` |
 | `tcgplayer-snapshots-prune` | `50 */6 * * *` | `prune_tcgplayer_price_snapshots(48)` | `20260606120000_prune_tcgplayer_price_snapshots.sql` |
