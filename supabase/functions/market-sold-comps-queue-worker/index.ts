@@ -273,6 +273,7 @@ async function processQueue(
           findingLimit: findingLimit(),
           recordSnapshots: true,
           refreshTier: refreshTierFromPriority(item.priority),
+          pptBucket: item.priority >= 76 ? "hot_mover" : "sweep",
         },
       );
 

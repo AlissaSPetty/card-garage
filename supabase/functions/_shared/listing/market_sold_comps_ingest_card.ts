@@ -54,6 +54,8 @@ export type ProcessSoldFinishOptions = {
   findingLimit: number;
   recordSnapshots: boolean;
   refreshTier: string;
+  /** PPT budget bucket: 'hot_mover' for priority queue items, 'sweep' for background. */
+  pptBucket?: string;
 };
 
 export type ProcessSoldFinishResult = {
@@ -126,6 +128,7 @@ async function tryPptSoldFallback(
   card: PokemonCardCompSource,
   cardType: MarketCardType,
   sealed: boolean,
+  pptBucket = "sweep",
 ): Promise<SoldCompsFetchResult | null> {
   const apiKey = pptApiKey();
   if (!apiKey) return null;
@@ -155,7 +158,7 @@ async function tryPptSoldFallback(
   }
 
   const { data: budgetOk, error: budgetErr } = await admin
-    .rpc("consume_ppt_call", { p_n: 2 });
+    .rpc("consume_ppt_call", { p_n: 2, p_bucket: pptBucket });
   if (budgetErr) {
     console.error("consume_ppt_call error:", budgetErr.message);
     return null;
@@ -257,7 +260,7 @@ export async function processSoldFinish(
   cardType: MarketCardType,
   options: ProcessSoldFinishOptions,
 ): Promise<ProcessSoldFinishResult> {
-  const { findingLimit, recordSnapshots, refreshTier } = options;
+  const { findingLimit, recordSnapshots, refreshTier, pptBucket = "sweep" } = options;
   const errors: string[] = [];
 
   const sealed = isSealedProduct(card);
@@ -293,7 +296,7 @@ export async function processSoldFinish(
     // Fallback precedence: our own observed sales (per finish) beat
     // PokemonPriceTracker (card-level, primary finish only).
     const fallback = (await tryObservedSoldFallback(admin, card, cardType)) ??
-      (await tryPptSoldFallback(admin, card, cardType, sealed));
+      (await tryPptSoldFallback(admin, card, cardType, sealed, pptBucket));
     if (!fallback) {
       errors.push(`${card.id} ${cardType}: ${(e as Error).message}`);
       return { upserted: false, errors };
