@@ -1,112 +1,87 @@
 # tcgcard-research-price-app
 
-**Market workflow:** **`market-sold-comps-ingest`** runs three eBay **Finding API** searches (`findCompletedItems`, sold US) per Normal / Holo / Reverse Holo into **`market_sold_comps`**. **Buy It Now (Browse)** comps are written to **`market_rss_cards`** only when a user opens a card in **`listing-admin`** (Edge **`market-comps-card-fetch`**, with cooldown + optional refresh). Optional batch backfill: **`market-comps-ingest`** can still process the full catalog when invoked manually (GitHub **`workflow_dispatch`** or CLI). The catalog grid shows **sold + TCGplayer**; **live BIN** appears on the card detail page.
+A **Pokémon TCG market-intelligence platform** for operators and sellers. Unifies TCGplayer prices (via tcgcsv nightly sync), eBay sold comps (per finish, queue-based), and eBay BIN active comps into a single catalog of 250k+ cards. See [`CLAUDE.md`](CLAUDE.md) for the full technical reference.
 
 ## Layout
 
 | Path | Role |
 |------|------|
-| **`supabase/migrations/`** | `market_rss_cards`, `pokemon_card_images`, `lp_*` schema |
-| **`supabase/functions/market-comps-ingest/`** | Browse API batch → `market_rss_cards` (manual / operators) |
-| **`supabase/functions/market-comps-card-fetch/`** | Browse API one card → `market_rss_cards` (listing-admin detail; cooldown) |
-| **`supabase/functions/market-sold-comps-ingest/`** | Finding API sold comps → `market_sold_comps` (App ID only) |
-| **`supabase/functions/pokemon-card-images-ingest/`** | tcgcsv.com (TCGPlayer) → `pokemon_card_images` |
-| **`supabase/functions/tcgcsv-catalog-scheduled-ingest/`** | Cron helper — loops **`pokemon-card-images-ingest`** until all tcgcsv groups finish |
-| **`supabase/functions/_shared/listing/market_comps.ts`** | eBay search strings + canonical titles |
-| **`supabase/functions/_shared/listing/rss_market.ts`** | Price/shipping rings, averages (shared helpers) |
-| **`listing-admin/`** | Vite + React: sign-in, eBay OAuth, Pokémon cards + comps, audit log |
-| **`listing-pipeline/`** | Optional CLI — see [`listing-pipeline/README.md`](listing-pipeline/README.md) |
+| `supabase/migrations/` | All schema changes (Postgres + pg_cron) |
+| `supabase/functions/` | Deno Edge Functions |
+| `supabase/functions/market-sold-comps-queue-worker/` | Sole writer to `market_sold_comps` |
+| `supabase/functions/pokemon-card-images-ingest/` | tcgcsv → `pokemon_card_images` (catalog fetch) |
+| `supabase/functions/tcgcsv-catalog-scheduled-ingest/` | Catalog orchestrator (pg_cron, 2×/day) |
+| `supabase/functions/tcgcsv-catalog-retry-failed/` | Retry failed catalog groups |
+| `supabase/functions/market-comps-card-fetch/` | On-demand BIN comps (card detail view) |
+| `supabase/functions/market-comps-scheduled-ingest/` | Weekly BIN batch (pg_cron) |
+| `listing-admin/` | Vite + React operator UI |
+| `listing-pipeline/` | Node tsx CLI scripts (see `listing-pipeline/README.md`) |
+| `ebay-finding-proxy/` | Deno HTTP proxy for eBay Finding API (Railway) |
 
 ## Quick start
 
-1. Create a Supabase project and link the CLI: `supabase link`
-2. Apply migrations: `supabase db push` (or `supabase db reset` locally)
+1. Link your Supabase project: `supabase link`
+2. Apply migrations: `supabase db push`
 3. Deploy Edge Functions:
    ```bash
-   supabase functions deploy market-comps-ingest
-   supabase functions deploy market-comps-card-fetch
-   supabase functions deploy market-sold-comps-ingest
+   supabase functions deploy market-sold-comps-queue-worker
    supabase functions deploy pokemon-card-images-ingest
    supabase functions deploy tcgcsv-catalog-scheduled-ingest
+   supabase functions deploy tcgcsv-catalog-retry-failed
+   supabase functions deploy market-comps-card-fetch
+   supabase functions deploy market-comps-scheduled-ingest
    ```
-4. Set secrets — see [`supabase/edge-secrets.env.example`](supabase/edge-secrets.env.example). Required for active comps: **`EBAY_APP_ID`**, **`EBAY_CERT_ID`** (Browse client credentials). Sold ingest uses **`EBAY_APP_ID`** only (Finding API). **`LISTING_CRON_SECRET`** for cron. Catalog ingest uses **tcgcsv.com** (no API key). Optional: **`TCGCSV_CATEGORY_BASE`**, **`POKEMON_CARD_IMAGES_GROUPS_PER_RUN`**, **`MARKET_COMPS_*`**, **`MARKET_SOLD_COMPS_*`** batching envs.
-5. Copy [`.env.example`](.env.example) → **`listing-admin/.env`** with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`
-6. `cd listing-admin && npm install && npm run dev` — sign in, open Pokémon cards + comps
+4. Set secrets — see [`supabase/edge-secrets.env.example`](supabase/edge-secrets.env.example). Required: `EBAY_APP_ID`, `EBAY_CERT_ID`, `LISTING_CRON_SECRET`. Optional: `EBAY_FINDING_PROXY_URL`, `POKEMONPRICETRACKER_API_KEY`, and batching env vars (`MARKET_SOLD_COMPS_BATCH_SIZE`, etc.).
+5. Copy `.env.example` → `listing-admin/.env` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`
+6. `cd listing-admin && npm install && npm run dev`
 
 ## Tests
 
 ```bash
-npm install
-npm test
+npm install && npm test                  # root Jest (shared logic)
+cd listing-admin && npm run test:run     # Vitest
 ```
 
-## Market comps (Browse / active BIN)
+## Scheduling
 
-**Scheduled cron is disabled** for `market-comps-ingest`; live BIN data is populated by **`market-comps-card-fetch`** when users open a card in listing-admin (see **`MARKET_COMPS_CARD_COOLDOWN_MINUTES`** in [`supabase/edge-secrets.env.example`](supabase/edge-secrets.env.example)).
+**All recurring work runs via pg_cron — no GitHub Actions cron jobs.** Secrets live in Vault; `private.cron_post()` handles HTTP calls to Edge Functions.
 
-To **backfill or re-run** the full-catalog Browse ingest manually, use GitHub Actions **`workflow_dispatch`** on [`.github/workflows/market-comps-cron.yml`](.github/workflows/market-comps-cron.yml) or the listing-pipeline CLI (below). Auth:
+Key schedules:
 
-- **`Authorization: Bearer <session JWT>`**, or  
-- **`x-cron-secret: <LISTING_CRON_SECRET>`** (or `MARKET_COMPS_CRON_SECRET` if set)
+| Job | Schedule | What it does |
+|-----|----------|-------------|
+| `tcgcsv-catalog-ingest` | `20 0,6 * * *` | Full catalog fetch (00:20 + 06:20 UTC, matches tcgcsv update windows) |
+| `sold-comps-queue-worker` | `*/10 * * * *` | Process sold comp refresh queue |
+| `sold-comps-enqueue-due` | `*/30 * * * *` | Enqueue hot movers for sold refresh |
+| `market-comps-weekly-ingest` | `0 3 * * 0` | Weekly BIN backfill |
+| `catalog-finalize-safety-net` | `*/30 * * * *` | Fires finalize if all groups done but hot movers not updated |
 
-**GitHub Actions:** [`.github/workflows/market-comps-cron.yml`](.github/workflows/market-comps-cron.yml) (manual only)
+See `CLAUDE.md` → pg_cron Schedules for the full table.
 
-| Secret | Value |
-|--------|--------|
-| `SUPABASE_MARKET_COMPS_INGEST_URL` | `https://<project-ref>.supabase.co/functions/v1/market-comps-ingest` |
-| `LISTING_CRON_SECRET` | Same as Edge secret `LISTING_CRON_SECRET` |
+## Catalog sync
 
-Optional env on the function: **`MARKET_COMPS_OFFSET`**, **`MARKET_COMPS_BATCH_SIZE`**, **`MARKET_COMPS_BROWSE_LIMIT`**, **`MARKET_COMPS_MAX_LISTINGS_PER_SEARCH`**, **`MARKET_COMPS_SEARCH_DELAY_MS`**, **`MARKET_COMPS_BROWSE_MAX_RETRIES`** (eBay rate-limit retries per search; default **4**). If you see **WORKER_LIMIT** or **504** from Edge, lower **`MARKET_COMPS_MAX_LISTINGS_PER_SEARCH`** and **`MARKET_COMPS_BROWSE_MAX_RETRIES`**, keep **`MARKET_COMPS_BATCH_SIZE=1`**, and redeploy.
+Catalog data comes from [tcgcsv.com](https://tcgcsv.com) (free TCGplayer mirror, no API key). The orchestrator (`tcgcsv-catalog-scheduled-ingest`) fires twice daily; `pokemon-card-images-ingest` processes all 250k+ cards in a single call. Change-only snapshot writes ensure `tcgplayer_price_snapshots` only grows when prices actually change.
 
-**Manual single run:** `cd listing-pipeline && npm run market-comps-ingest` or **`npm run market-sold-comps-ingest`** (same **`SUPABASE_URL`** + cron or operator auth as [`listing-pipeline/README.md`](listing-pipeline/README.md)).
-
-## Cron (sold comps)
-
-Schedule **`POST`** `/functions/v1/market-sold-comps-ingest` (default workflow **02:00 UTC**). Same auth as market comps. **GitHub Actions:** [`.github/workflows/market-sold-comps-cron.yml`](.github/workflows/market-sold-comps-cron.yml)
-
-| Secret | Value |
-|--------|--------|
-| `SUPABASE_MARKET_SOLD_COMPS_INGEST_URL` | `https://<project-ref>.supabase.co/functions/v1/market-sold-comps-ingest` |
-| `LISTING_CRON_SECRET` | Same as Edge secret |
-
-**Finding API:** eBay may restrict or deprecate `findCompletedItems` depending on your developer program. If responses are empty or non-success ACKs, check the [eBay Developers Program](https://developer.ebay.com/) docs and your app’s API access before relying on sold comps in production.
-
-## Pokémon catalog sync
-
-Populate / update **`pokemon_card_images`** by calling the **`pokemon-card-images-ingest`** Edge Function (**[tcgcsv.com](https://tcgcsv.com)** JSON, TCGPlayer **`productId`** → upsert on **`tcgplayer_product_id`**). Same auth as other functions: **`Authorization: Bearer <session JWT>`** (signed-in **listing-admin** — use **Refresh catalog from tcgcsv (TCGPlayer)**) or **`x-cron-secret: <LISTING_CRON_SECRET>`** (CLI / automation).
-
-Catalog generation is controlled through `listing_catalog_meta`:
-
-- `tcgcsv_ingest_running=true` while scheduled or emergency ingest batches are in flight.
-- `tcgcsv_catalog_generation` bumps only after successful scheduled completion (or explicit full rerun).
-- Emergency batch repair clears `tcgcsv_ingest_running` without bumping generation/hot movers.
-- Dashboard listens to Realtime on `listing_catalog_meta` for ingest completion.
-
-CLI (loops group batches like the dashboard button): `cd listing-pipeline && npm run refresh-pokemon-cards` — requires **`SUPABASE_URL`** and **`LISTING_CRON_SECRET`** or operator **`LISTING_EMAIL`** / **`LISTING_PASSWORD`** / **`SUPABASE_ANON_KEY`** in `.env`.
-
-**Chunking:** Each POST walks **`POKEMON_CARD_IMAGES_GROUPS_PER_RUN`** tcgcsv groups (default **1**, so one set per request). If a group fails (fetch, upsert, snapshots), that slice still returns **HTTP 200** with **`partial: true`** and **`errors`**, and **`nextStartGroupIndex`** advances so orchestrators and the dashboard **keep going**. Raise **`POKEMON_CARD_IMAGES_GROUPS_PER_RUN`** (for example **4**) when you want fewer round-trips per full refresh.
-
-### Daily schedule (after tcgcsv publish)
-
-tcgcsv refreshes catalog data around **20:00 UTC**; waiting **~20 minutes** avoids hitting their API before new prices land.
-
-**Option A — GitHub Actions (recommended for long full-catalog runs):** [`.github/workflows/tcgcsv-catalog-cron.yml`](.github/workflows/tcgcsv-catalog-cron.yml) runs at **20:20 UTC** and POSTs **`pokemon-card-images-ingest`** in a loop until **`done`**. Repository secrets: **`SUPABASE_POKEMON_CARD_IMAGES_INGEST_URL`** (`https://<project-ref>.supabase.co/functions/v1/pokemon-card-images-ingest`), **`LISTING_CRON_SECRET`**.
-
-**Option B — Edge orchestrator + pg_cron:** Deploy **`tcgcsv-catalog-scheduled-ingest`**, then schedule **`POST`** `/functions/v1/tcgcsv-catalog-scheduled-ingest` with **`x-cron-secret`** (same secret). That function chains **`pokemon-card-images-ingest`** until finished. See [Scheduling Edge Functions](https://supabase.com/docs/guides/functions/schedule-functions) (`pg_cron` + **`pg_net`** + Vault). Example schedule: **`20 20 * * *`** (20:20 UTC daily). If a single invocation exceeds your project’s Edge time limit, use Option A or raise limits — full Pokémon catalog ingestion can run for several minutes across many batches.
-
-### Ops recovery: `ingest_running` stuck true
-
-If an ingest run aborts unexpectedly and `listing_catalog_status()` keeps returning `ingest_running=true`, clear it manually:
-
+Recovery — if `ingest_running` gets stuck:
 ```sql
 select public.set_listing_catalog_ingest_running(false);
 ```
+(Auto-cleared within 2h by the `catalog-ingest-lock-watchdog` pg_cron job.)
 
-Use this only for recovery after confirming no ingest jobs are still running.
+## Sold comps
 
-## After a full database reset migration
+`market-sold-comps-queue-worker` is the **only** writer to `market_sold_comps`. It processes a priority queue, falling back through: eBay Finding API → observed sales inference → PokemonPriceTracker → error. Only cards in `dashboard_hot_movers` (top 24 by TCGplayer delta) auto-enqueue for refresh.
 
-If you apply a migration that **truncates `lp_*` and market tables** (for example switching the catalog to tcgcsv), note:
+PPT budget is split into two isolated buckets — `hot_mover` (48 credits/day) and `sweep` (48 credits/day) — so neither path can starve the other.
 
-- **eBay OAuth:** rows in **`lp_ebay_accounts`** are removed. Users must **connect eBay again** in listing-admin.
-- **Storage:** `TRUNCATE` does not delete objects in the **`listing-card-images`** bucket. Clear it in the Supabase dashboard or with the Storage API if you want uploaded card photos removed.
+## Ops observability
+
+An `/admin` page in `listing-admin` shows:
+- **Ingest Run Log** — last 60 rows from `ingest_run_log` (catalog fetch + finalize, 30s refresh)
+- **Sold Comps Worker** — trailing 24h health from `market_sold_fetch_health`
+- **Failed Catalog Groups** — entries in `tcgcsv_ingest_failed_groups`
+
+## After a full database reset
+
+- **eBay OAuth:** rows in `lp_ebay_accounts` are removed — users must reconnect eBay in listing-admin.
+- **Storage:** `TRUNCATE` does not delete objects in the `listing-card-images` bucket.

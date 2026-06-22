@@ -71,10 +71,11 @@ The **research engine is built**. The app is a password-gated operator UI (`list
 | Automated sold refresh (queue + pg_cron) | ✅ | 15/18 require manual search |
 | **Realtime** sold comp push (Supabase Realtime) | ✅ | 14/18 have no live push |
 | Catalog-linked research (250k+ cards, not keyword-only) | ✅ | Beats 130point/Terapeak search UX |
-| TCGplayer nightly catalog sync (tcgcsv) | ✅ | Foundation for all pricing |
+| TCGplayer catalog sync (tcgcsv, 2×/day) | ✅ | Foundation for all pricing |
+| Price history charts | ✅ | Recharts line chart of daily TCGplayer price per finish |
+| Collection / owned quantities | ✅ | Per-finish stepper on grid + card detail |
+| Operator observability dashboard (`/admin`) | ✅ | Ingest run log, sold comps health, failed groups |
 | eBay BIN comps per finish | ⚠️ Partial | On-demand + weekly batch; queue parity planned |
-| Price history charts | ⚠️ Data only | Snapshots exist; UI thin |
-| Collection / portfolio | ❌ | Roadmap P2 |
 | Price alerts | ❌ | Roadmap P3 |
 | Card scanner | ❌ | Roadmap P6 |
 
@@ -98,8 +99,9 @@ Sold comps are aggregated by `(pokemon_card_image_id, card_type)` into `market_s
 
 | Surface | Path | Behavior |
 |---------|------|----------|
-| Dashboard | `listing-admin/src/PokemonDashboard.tsx` | Hot 24 strip, paginated catalog grid, filters, sold Realtime merge, hover prefetch |
-| Card detail | `listing-admin/src/CardDetailPage.tsx` | Per-finish TCGplayer + sold + BIN; sold read-only with Realtime; no refresh button |
+| Dashboard | `listing-admin/src/PokemonDashboard.tsx` | Hot 24 strip, paginated catalog grid, filters, sold Realtime merge, hover prefetch, owned-quantity steppers |
+| Card detail | `listing-admin/src/CardDetailPage.tsx` | Per-finish TCGplayer + sold + BIN; price history chart; sold read-only with Realtime; no refresh button |
+| Admin | `listing-admin/src/AdminPage.tsx` | Ingest run log (last 60 rows), sold comps worker health, failed catalog groups |
 | Auth | `listing-admin/src/App.tsx` | Email/password sign-in only (no public sign-up) |
 
 **Stack:** React 19, Vite 6, React Router 7, TanStack Query 5, Supabase JS 2.49.
@@ -122,7 +124,7 @@ Detailed user stories with acceptance criteria, estimates, and business rules li
 | MVP-04 | Landing page + onboarding | 1w |
 | MVP-05 | Finish spread conversion demo UX | 2–4d |
 | MVP-06 | Data freshness & trust signals | 2–3d |
-| MVP-07 | Operator observability dashboard | 1w |
+| MVP-07 | Operator observability dashboard | ✅ Shipped (`/admin` page) |
 | MVP-08 | Free tier catalog limits | 3–5d |
 
 **MVP does not rebuild the pipeline** — it wraps it in self-serve auth, billing, and GTM UX.
@@ -291,10 +293,13 @@ tcgcard-research-price-app/
 | `dashboard_hot_movers` | Top 24 cards by TCGplayer delta |
 | `market_sold_finish_queue` | Sold refresh work queue |
 | `ebay_finding_budget` | Daily Finding API token bucket |
+| `ppt_api_budget` | Daily PPT credits — split into `hot_mover` (48/day) and `sweep` (48/day) buckets |
+| `ingest_run_log` | Unified ingest observability — one row per function invocation (`pokemon-card-images-ingest`, `catalog-finalize`, etc.) |
 | `listing_catalog_meta` | Catalog generation + ingest status |
 | `market_rss_*` | BIN comp tables (partial) |
+| `user_collections` / `user_collection_cards` | Per-user owned quantities (RLS, per-finish stepper) |
 
-**Planned tables:** `user_collection_items`, `alert_subscriptions`, `billing_subscriptions`, `organizations` — see user stories.
+**Planned tables:** `alert_subscriptions`, `billing_subscriptions`, `organizations` — see user stories.
 
 ### Architecture diagram
 
