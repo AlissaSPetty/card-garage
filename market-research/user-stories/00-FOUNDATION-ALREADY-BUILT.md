@@ -23,7 +23,7 @@ Agents must **reuse** this foundation when implementing MVP and post-MVP stories
 | Hot movers | `public.dashboard_hot_movers` | Top 24 by TCGplayer delta; drives enqueue priority |
 | Single writer | `supabase/functions/market-sold-comps-queue-worker/` | ONLY writer to sold comps |
 | Enqueue cron | `market_sold_enqueue_due()` via pg_cron `*/30 * * * *` | SQL-only |
-| Worker cron | pg_cron `* * * * *` → queue worker | Every minute |
+| Worker cron | pg_cron `*/10 * * * *` → queue worker | Every 10 min |
 | Shared ingest | `supabase/functions/_shared/listing/market_sold_comps_ingest_card.ts` | `prepareCardSoldFinishes`, `processSoldFinish` |
 | eBay Finding | `supabase/functions/_shared/listing/ebay_market.ts` | `fetchSoldCompsAverageCents` with retries |
 | Finish scope | `supabase/functions/_shared/listing/tcg_finish_scope.ts` + SQL `tcgplayer_active_finishes()` | Must stay in sync with `listing-admin/src/tcgFinishScope.ts` |
@@ -66,13 +66,15 @@ Agents must **reuse** this foundation when implementing MVP and post-MVP stories
 | Component | File | Capabilities |
 |-----------|------|--------------|
 | Auth gate | `src/App.tsx` | Email/password sign-in only; no public sign-up |
-| Dashboard | `src/PokemonDashboard.tsx` | Hot 24 strip, paginated grid, filters, sold comps Realtime merge, prefetch on hover |
-| Card detail | `src/CardDetailPage.tsx` | TCGplayer + sold + BIN per finish; sold Realtime; read-only sold section |
+| Dashboard | `src/PokemonDashboard.tsx` | Hot 24 strip, paginated grid, filters, sold comps Realtime merge, prefetch on hover, owned-qty steppers |
+| Card detail | `src/CardDetailPage.tsx` | TCGplayer + sold + BIN per finish; price history chart; sold Realtime; read-only sold section |
+| Admin | `src/AdminPage.tsx` | Ingest run log (last 60 rows), sold comps worker health, failed catalog groups |
+| Collection | `src/useCollection.ts`, `CollectionQuantityStepper.tsx` | Per-user owned quantities; optimistic `collection_adjust_quantity` RPC |
 | Finish scope | `src/tcgFinishScope.ts` | Mirrors edge `tcg_finish_scope.ts` |
 | Grid fetch | `src/pokemonDashboardGridFetch.ts` | TanStack Query integration |
 | Stack | React 19, Vite 6, React Router 7, TanStack Query 5, Supabase JS 2.49 |
 
-**Not built:** Stripe, tier gating, public routes, collection tables, alerts, charts UI, scanner.
+**Not built:** Stripe, tier gating, public routes, price alerts, scanner.
 
 ---
 
@@ -82,7 +84,7 @@ All recurring jobs in `supabase/migrations/20260512020000_pg_cron_setup.sql`:
 
 - `sold-comps-queue-worker` — every minute
 - `sold-comps-enqueue-due` — every 30 min
-- `tcgcsv-catalog-ingest` — 20:20 UTC daily
+- `tcgcsv-catalog-ingest` — 00:20 + 06:20 UTC (2×/day)
 - `tcgcsv-catalog-retry-failed` — staggered retries
 - `market-comps-weekly-ingest` — Sunday 03:00 UTC
 

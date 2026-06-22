@@ -31,8 +31,11 @@ Pokémon TCG **market-intelligence SaaS**: unify **TCGplayer** (nightly tcgcsv),
 | ✅ Shipped | ❌ Not yet |
 |-----------|-----------|
 | Per-finish sold comps, Hot 24, Realtime sold, catalog 250k+, card detail | Public sign-up, Stripe, tier gates |
-| Queue worker + pg_cron sold refresh | Collection, alerts, charts UI, scanner |
-| TCGplayer nightly sync | BIN queue parity (POST-06) |
+| Queue worker + pg_cron sold refresh | Price alerts, scanner |
+| TCGplayer 2×/day sync (00:20 + 06:20 UTC) | BIN queue parity (POST-06) |
+| Collection / owned quantities (per-finish stepper) | — |
+| Price history charts (TCGplayer snapshots) | — |
+| Operator `/admin` observability page (ingest log, sold health, failed groups) | — |
 
 Do **not** recreate deleted sold paths: `market-sold-comps-ingest`, `market-sold-comps-card-fetch`, `market-sold-comps-hot-refresh`.
 

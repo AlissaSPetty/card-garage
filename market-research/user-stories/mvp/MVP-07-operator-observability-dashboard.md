@@ -3,11 +3,23 @@
 | Field | Value |
 |-------|-------|
 | **Story ID** | MVP-07 |
+| **Status** | ✅ **Shipped (v1 — operator-only, no access gate yet)** |
 | **Priority** | P0 — Ops (required before scale) |
 | **Estimate** | **M — 1 engineering week** |
 | **Depends on** | 00-FOUNDATION (queue, budget, cron tables) |
 | **Blocks** | Safe public launch |
 | **Displaces** | N/A (internal) — enables SaaS reliability vs ad-hoc tools |
+
+### What shipped (v1)
+
+`/admin` route in `listing-admin/src/AdminPage.tsx` — linked from the dashboard header as "Ingest Health". Three panels:
+- **Ingest Run Log** — last 60 rows from `ingest_run_log` (catalog fetch + finalize, 30s refresh). Color-coded: ok / partial (done=false) / warn (items_failed>0) / error (ok=false).
+- **Sold Comps Worker** — trailing 24h stats from `market_sold_fetch_health` (runs/processed/empties/errors). Warning indicator when error rate > 3× processed.
+- **Failed Catalog Groups** — entries in `tcgcsv_ingest_failed_groups`.
+
+Header shows catalog generation and `ingest_running` state.
+
+**Not yet built from original spec:** operator access gate (`profiles.is_operator`), Finding budget panel with 7-day chart, queue depth by priority bucket, dead letter panel, card diagnostic lookup tool. These remain valid follow-up scope.
 
 ---
 
