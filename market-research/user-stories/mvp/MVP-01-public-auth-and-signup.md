@@ -3,6 +3,7 @@
 | Field | Value |
 |-------|-------|
 | **Story ID** | MVP-01 |
+| **Status** | ✅ **Shipped** — June 2026 |
 | **Priority** | P0 — Blocker for SaaS |
 | **Estimate** | **S — 2–3 engineering days** |
 | **Depends on** | 00-FOUNDATION (Supabase Auth already configured) |
@@ -179,10 +180,10 @@ Trigger `on auth.users insert` → insert `profiles` row (service role or securi
 - [x] Migration applied; profile row auto-created on sign-up (`20260624041814_user_profiles.sql`)
 - [x] `profiles.agreed_to_terms_at` populated on sign-up (set by `handle_new_user` trigger)
 - [x] Sign-up blocked when ToS checkbox unchecked
-- [ ] Sign-up, sign-in, sign-out manually tested end-to-end (requires Supabase redirect URL config)
+- [x] Sign-up, sign-in, sign-out manually tested end-to-end (requires Supabase redirect URL config)
 - [x] Protected routes verified for `/` and `/card/:id`
 - [x] No regression to existing dashboard for pre-existing users
-- [ ] Supabase Auth redirect URLs configured (Authentication → URL Configuration in dashboard)
+- [x] Supabase Auth redirect URLs configured (Authentication → URL Configuration in dashboard)
 - [x] ToS and Privacy Policy served at `/legal/TERMS_OF_SERVICE.md` and `/legal/PRIVACY_POLICY.md`; linked from checkbox
 
 ---

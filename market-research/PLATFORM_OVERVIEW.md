@@ -59,7 +59,7 @@ quadrantChart
 
 ## What exists today (private MVP)
 
-The **research engine is built**. The app is a password-gated operator UI (`listing-admin/`) backed by Supabase. There is **no public sign-up, no Stripe billing, no collection tables, and no scanner** yet.
+The **research engine is built**. The app is a Supabase-backed operator UI (`listing-admin/`) with public magic-link sign-up live as of June 2026. There is **no Stripe billing and no scanner** yet.
 
 ### Shipped capabilities
 
@@ -102,7 +102,7 @@ Sold comps are aggregated by `(pokemon_card_image_id, card_type)` into `market_s
 | Dashboard | `listing-admin/src/PokemonDashboard.tsx` | Hot 24 strip, paginated catalog grid, filters, sold Realtime merge, hover prefetch, owned-quantity steppers |
 | Card detail | `listing-admin/src/CardDetailPage.tsx` | Per-finish TCGplayer + sold + BIN; price history chart; sold read-only with Realtime; no refresh button |
 | Admin | `listing-admin/src/AdminPage.tsx` | Ingest run log (last 60 rows), sold comps worker health, failed catalog groups |
-| Auth | `listing-admin/src/App.tsx` | Email/password sign-in only (no public sign-up) |
+| Auth | `listing-admin/src/App.tsx` + `AuthPage.tsx` | Public magic-link sign-up + sign-in; ToS checkbox; email confirmation required |
 
 **Stack:** React 19, Vite 6, React Router 7, TanStack Query 5, Supabase JS 2.49.
 
@@ -118,7 +118,7 @@ Detailed user stories with acceptance criteria, estimates, and business rules li
 
 | Story | Deliverable | Estimate |
 |-------|-------------|----------|
-| MVP-01 | Public auth & sign-up | 2–3d |
+| MVP-01 | Public auth & sign-up | ✅ Shipped (magic link, email confirmation, ToS — June 2026) |
 | MVP-02 | Stripe billing (Free / Seller Pro) | 1–2w |
 | MVP-03 | Tier feature gating | 3–5d |
 | MVP-04 | Landing page + onboarding | 1w |
