@@ -21,7 +21,7 @@
 
 ## Scope
 
-**In:** P&L = (current unit value - purchase_price_cents) × qty; portfolio history chart from daily `portfolio_snapshots` job; optional CSV export of P&L; tier: full history Collector Pro, 30d Free.
+**In:** P&L = (current unit value - purchase_price_cents) × qty; portfolio history chart from daily `portfolio_snapshots` job; optional CSV export of P&L; tier: full history Collector Pro only — Free users see current portfolio value (POST-08) but no history chart or P&L view.
 
 **Out:** Realized gains on sold items (need disposal workflow); tax lots.
 
@@ -31,7 +31,7 @@
 
 1. Items without purchase price show value only, P&L column "—".
 2. Daily cron inserts `portfolio_snapshots(user_id, total_cents, snapshot_date)` idempotent.
-3. Chart renders 90d for Pro from snapshots table.
+3. Chart renders 90d for Collector Pro from snapshots table; Free users see an upgrade CTA in place of the chart.
 4. Total unrealized P&L sums line P&L.
 
 ---

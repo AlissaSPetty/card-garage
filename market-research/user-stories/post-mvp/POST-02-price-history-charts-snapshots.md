@@ -6,7 +6,7 @@
 | **Priority** | Post-MVP #2 |
 | **Estimate** | **M — 1.5–2 engineering weeks** |
 | **Difficulty** | 4.5 / 10 |
-| **Depends on** | MVP-03 (tier retention: 7d free / 90d Pro) |
+| **Depends on** | MVP-03 (price history gated to Pro; Free sees current price only) |
 | **Displaces** | **PriceCharting** historical charts (win on daily decisions + finish) |
 
 ---
@@ -18,8 +18,8 @@
 **So that** I see velocity and trend without exporting to a spreadsheet or opening PriceCharting.
 
 **As a** Free user,  
-**I want** a 7-day sold history teaser on one finish,  
-**So that** I see charts exist before upgrading.
+**I want** to see the current price on the card detail page without history charts,  
+**So that** I understand charts exist but need to upgrade to see trends over time.
 
 ---
 
@@ -47,7 +47,7 @@
 ## Acceptance Criteria
 
 1. **Given** ≥2 sold snapshots for RH finish **When** opening card detail **Then** chart renders with correct cents axis.
-2. **Given** Free tier **When** viewing chart **Then** data clipped to 7 UTC days.
+2. **Given** Free tier **When** viewing card detail **Then** chart section is hidden with an upgrade CTA; no snapshot data is fetched.
 3. **Given** Seller Pro **When** viewing **Then** 90 UTC days (configurable).
 4. **Given** snapshot inserted on value change only **When** flat period **Then** chart shows flat line (no fake daily points — use actual snapshot timestamps).
 5. Chart loads in <500ms p95 for cards with ≤200 snapshot rows (index verified).

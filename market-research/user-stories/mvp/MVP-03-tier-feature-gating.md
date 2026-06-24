@@ -54,10 +54,11 @@ Free tier must be **generous enough for SEO/demo** (POST-03 funnel) but **limite
 | eBay sold comps (read) | ✅ On accessible cards | ✅ |
 | eBay BIN comps | ❌ Hidden / locked | ✅ |
 | TCGplayer finish rows | ✅ | ✅ |
-| Price history charts | ❌ (until POST-02) | ✅ 90d when shipped |
+| Price history charts | ❌ Current price only (no history) | ✅ 90d when shipped |
 | CSV export | ❌ | ✅ Basic (POST-13 expands) |
 | Realtime sold updates | ✅ | ✅ |
-| Collection | ❌ | ❌ until POST-07 |
+| Collection (unlimited items) | ✅ Current prices only | ✅ (until POST-07) |
+| Collection price history + portfolio chart | ❌ | ❌ until POST-10 (Collector Pro) |
 
 *Exact numbers are product tunables — encode in config table, not hardcoded scatter.*
 

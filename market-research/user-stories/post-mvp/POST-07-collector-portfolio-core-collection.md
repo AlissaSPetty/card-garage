@@ -46,7 +46,7 @@
 2. Unique constraint `(user_id, pokemon_card_image_id, card_type, condition)` or allow duplicate rows with merge on add — **pick one** (recommend unique per finish+condition).
 3. Add flow: search → select card → choose finish from active finishes → qty ≥1 → save.
 4. List view: sort by name, set, date added; filter by set.
-5. Free tier: max 50 items (business plan); Collector Pro unlimited.
+5. Free tier: unlimited tracked items; collection management is fully accessible regardless of tier. Price history and portfolio value-over-time chart require Collector Pro (POST-10).
 
 ---
 

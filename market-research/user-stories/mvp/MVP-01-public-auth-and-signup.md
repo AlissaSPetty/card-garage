@@ -57,6 +57,8 @@
 - Basic auth error messaging (duplicate email, weak password per Supabase settings)
 - Optional: `display_name` in `auth.users` raw metadata for greeting
 
+- Terms of Service and Privacy Policy checkbox on sign-up form; stores `profiles.agreed_to_terms_at` timestamp on acceptance
+
 ### Out of scope
 
 - Google/Apple OAuth (follow-up)
@@ -74,6 +76,18 @@
 - **Given** I am logged out on the auth page  
 - **When** I submit a valid email + password (≥8 chars per project policy) on Sign up  
 - **Then** Supabase creates a user, and I see either (a) "Check your email" if confirmation required, or (b) I am signed in and redirected to the dashboard.
+
+### AC-1a: ToS checkbox required
+
+- **Given** I am on the sign-up form  
+- **When** I attempt to submit without checking the ToS/Privacy Policy checkbox  
+- **Then** the form does not submit and displays a validation error prompting me to accept the terms.
+
+### AC-1b: ToS acceptance recorded
+
+- **Given** I complete sign-up with the checkbox checked  
+- **When** my account is created  
+- **Then** `profiles.agreed_to_terms_at` is set to the UTC timestamp of sign-up.
 
 ### AC-2: Sign-in
 
@@ -121,6 +135,7 @@ create table public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text,
   display_name text,
+  agreed_to_terms_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -155,17 +170,20 @@ Trigger `on auth.users insert` → insert `profiles` row (service role or securi
 2. **Single app vs split marketing site?** MVP can keep auth in `listing-admin`; marketing landing (MVP-04) may later be separate origin.
 3. **Username vs email-only?** Default email-only display ("Signed in as {email}") matches current UI.
 4. **Waitlist mode?** If launch is invite-only briefly, add `profiles.invited_at` — product decision.
-5. **Terms of service checkbox on sign-up?** Legal input needed before public launch.
+5. **Terms of service checkbox on sign-up?** Resolved — checkbox is in scope (see AC-1a/1b). Legal documents are drafted at `legal/TERMS_OF_SERVICE.md` and `legal/PRIVACY_POLICY.md`; attorney review required before public launch.
 
 ---
 
 ## Definition of Done
 
 - [ ] Migration applied; profile row auto-created on sign-up
+- [ ] `profiles.agreed_to_terms_at` populated on sign-up
+- [ ] Sign-up blocked when ToS checkbox unchecked
 - [ ] Sign-up, sign-in, sign-out, password reset manually tested
 - [ ] Protected routes verified for `/` and `/card/:id`
 - [ ] No regression to existing dashboard for pre-existing users
 - [ ] Supabase Auth redirect URLs documented in README or deploy notes
+- [ ] ToS and Privacy Policy URLs wired into checkbox links (fill placeholders in `legal/` before launch)
 
 ---
 

@@ -129,8 +129,8 @@ Focus on **serious resellers and shop owners** — people spending real time on 
 
 | Tier | Price | Target user | Key limits |
 |------|-------|-------------|------------|
-| **Free** | $0 | Casual collectors | Top 100 cards by activity; 7-day price history; no BIN comps |
-| **Pro** | $12/mo | Active sellers | Full catalog; 90-day history; BIN comps; CSV export |
+| **Free** | $0 | Casual collectors | Top 100 cards by activity; current prices only (no price history); no BIN comps |
+| **Pro** | $12/mo | Active sellers | Full catalog; 90-day price history; BIN comps; CSV export |
 | **Shop** | $25/mo | Card shops / power sellers | Everything in Pro; bulk pricing export; watch lists; buylist calculator (roadmap); priority support |
 | **Enterprise** | Custom | Multi-location shops, tools vendors | API access; white-label; custom data feeds |
 
@@ -401,8 +401,8 @@ The collector feature fits naturally into a **Collector tier** alongside the exi
 
 | Tier | Price | Primary user |
 |------|-------|-------------|
-| **Collector Free** | $0 | Up to 50 tracked items; 30-day history |
-| **Collector Pro** | $8/mo | Unlimited items; full history; price alerts; sealed products |
+| **Collector Free** | $0 | Unlimited tracked items; current prices only (no price history or portfolio value-over-time chart) |
+| **Collector Pro** | $8/mo | Unlimited items; full price history; portfolio value-over-time chart; price alerts; sealed products |
 | **Seller Pro** | $12/mo | Full research dashboard (existing) |
 | **Collector + Seller** | $18/mo | Everything bundled; target power users who both collect and sell |
 
