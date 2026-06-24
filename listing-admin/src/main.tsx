@@ -8,6 +8,7 @@ import { PersistHydrationGate } from "./PersistHydrationGate";
 import { initThemeFromStorage } from "./theme";
 import { queryClient, queryPersister } from "./queryClient";
 import { USER_COLLECTION_QUERY_PREFIX } from "./useCollection";
+import { BILLING_QUERY_PREFIX } from "./BillingPage";
 import "./styles.css";
 
 initThemeFromStorage();
@@ -27,7 +28,8 @@ if (el) {
             // session on a shared browser (it is one cheap select to refetch).
             shouldDehydrateQuery: (query) =>
               defaultShouldDehydrateQuery(query) &&
-              query.queryKey[0] !== USER_COLLECTION_QUERY_PREFIX,
+              query.queryKey[0] !== USER_COLLECTION_QUERY_PREFIX &&
+              query.queryKey[0] !== BILLING_QUERY_PREFIX,
           },
         }}
       >

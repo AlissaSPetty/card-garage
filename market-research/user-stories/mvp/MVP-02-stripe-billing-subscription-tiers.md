@@ -180,12 +180,14 @@ Register in `supabase/config.toml`; webhook `verify_jwt = false`.
 
 ## Definition of Done
 
-- [ ] Stripe products/prices created in test mode
-- [ ] Checkout → webhook → DB tier update E2E tested with Stripe CLI
-- [ ] Customer Portal cancel/renew tested
-- [ ] RLS policies on billing table verified
-- [ ] Deploy docs: webhook URL, secrets in Vault
-- [ ] MVP-03 can read `tier` reliably
+- [ ] Stripe products/prices created in test mode ← **pending: operator to create in Stripe Dashboard**
+- [ ] Checkout → webhook → DB tier update E2E tested with Stripe CLI ← **pending: requires Stripe setup above**
+- [ ] Customer Portal cancel/renew tested ← **pending: requires Stripe setup above**
+- [x] RLS policies on billing table verified — migrations applied, `billing_own` SELECT policy active
+- [x] Deploy docs: webhook URL (`https://hfkjjzgueqljzosatjhd.supabase.co/functions/v1/stripe-webhook`), secrets documented in `supabase/edge-secrets.env.example`
+- [ ] MVP-03 can read `tier` reliably ← unblocked; `billing_subscriptions.tier` is live
+
+**Engineering implementation complete as of 2026-06-24.** Three edge functions deployed (`stripe-create-checkout`, `stripe-create-portal`, `stripe-webhook`), `BillingPage.tsx` + `/billing` route shipped, `billing_subscriptions` and `stripe_webhook_events` tables live. Blocked only on Stripe Dashboard setup (Products, Prices, Webhook registration) and the resulting E2E CLI test.
 
 ---
 

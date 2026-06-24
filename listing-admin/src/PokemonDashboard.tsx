@@ -1295,6 +1295,9 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
       <header className="app-header">
         <h1 className="app-title">Pokemon Cards</h1>
         <div className="app-header-actions">
+          <Link to="/billing" className="admin-nav-link">
+            Billing
+          </Link>
           <Link to="/admin" className="admin-nav-link">
             Ingest Health
           </Link>

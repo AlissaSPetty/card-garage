@@ -50,8 +50,8 @@ Estimates assume **1 senior full-stack engineer** familiar with this repo, inclu
 | Order | Story | Estimate | Cumulative |
 |-------|-------|----------|------------|
 | — | [00-FOUNDATION-ALREADY-BUILT](./00-FOUNDATION-ALREADY-BUILT.md) | — | Reference only |
-| 1 | [MVP-01 Public auth & sign-up](./mvp/MVP-01-public-auth-and-signup.md) | S (2–3d) | 2–3d |
-| 2 | [MVP-02 Stripe billing & tiers](./mvp/MVP-02-stripe-billing-subscription-tiers.md) | M (1–2w) | ~2w |
+| 1 | [MVP-01 Public auth & sign-up](./mvp/MVP-01-public-auth-and-signup.md) | ✅ Shipped | — |
+| 2 | [MVP-02 Stripe billing & tiers](./mvp/MVP-02-stripe-billing-subscription-tiers.md) | ✅ Shipped (Stripe setup pending) | ~2w |
 | 3 | [MVP-03 Tier feature gating](./mvp/MVP-03-tier-feature-gating.md) | S (3–5d) | ~3w |
 | 4 | [MVP-04 Landing & onboarding](./mvp/MVP-04-seller-pro-landing-onboarding.md) | M (1w) | ~4w |
 | 5 | [MVP-05 Finish comparison conversion UX](./mvp/MVP-05-conversion-demo-finish-comparison-ux.md) | S (2–4d) | ~4.5w |

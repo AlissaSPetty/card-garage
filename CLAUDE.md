@@ -14,7 +14,7 @@ A **Pokémon TCG market-intelligence platform** for operators/sellers. It unifie
 
 The catalog grid shows sold + TCGplayer prices. BIN (active listings) data appears only on the card detail page. A **Hot 24** widget surfaces the top-24 cards by TCGplayer price movement, and those are the only cards that auto-refresh sold comps.
 
-**Current status:** Public sign-up shipped (magic link, email confirmation required). Roadmap includes Stripe billing (Seller Pro $12/mo), tier gating, price alerts, and a card scanner.
+**Current status:** Public sign-up shipped (magic link, email confirmation required). Stripe billing shipped (Seller Pro $12/mo, 14-day trial). Roadmap includes tier gating (MVP-03), price alerts, and a card scanner.
 
 ---
 
@@ -38,11 +38,15 @@ tcgcard-research-price-app/
 │       ├── tcgcsv-catalog-scheduled-ingest/ ← catalog orchestrator (pg_cron nightly)
 │       ├── tcgcsv-catalog-retry-failed/     ← retry failed catalog groups
 │       ├── ebay-oauth-start/                ← eBay OAuth flow (start)
-│       └── ebay-oauth-callback/             ← eBay OAuth flow (callback)
+│       ├── ebay-oauth-callback/             ← eBay OAuth flow (callback)
+│       ├── stripe-create-checkout/          ← create Stripe Checkout Session (user JWT auth)
+│       ├── stripe-create-portal/            ← create Stripe Customer Portal session (user JWT auth)
+│       └── stripe-webhook/                  ← sync Stripe subscription state → billing_subscriptions (Stripe sig auth)
 ├── listing-admin/                     ← Vite + React operator UI
 │   └── src/
 │       ├── App.tsx                    ← auth shell + routing (delegates to AuthPage when unauthenticated)
 │       ├── AuthPage.tsx               ← public sign-up/sign-in via magic link + ToS checkbox
+│       ├── BillingPage.tsx            ← subscription tier display, Upgrade CTA, Manage Subscription link
 │       ├── ThemeToggle.tsx            ← shared theme toggle button
 │       ├── PokemonDashboard.tsx       ← main catalog grid + filters + sold comps
 │       ├── CardDetailPage.tsx         ← per-card detail: BIN + sold + TCGplayer
@@ -172,6 +176,8 @@ User opens card detail page in listing-admin
 | `browse_getitem_budget` | Daily cap on Browse getItem polling (`consume_browse_getitem_call()`, 400/day) |
 | `ppt_lookup_misses` | Negative cache: cards not in PPT's database, skipped for 7 days to protect credits |
 | `profiles` | One row per auth user — `email`, `display_name`, `agreed_to_terms_at` (set by `handle_new_user` trigger on first sign-up). RLS: users read/update own row only. |
+| `billing_subscriptions` | One row per user — `stripe_customer_id`, `stripe_subscription_id`, `tier` (enum: free/collector_pro/seller_pro/collector_seller/shop), `status` (enum: active/trialing/past_due/canceled/incomplete), `current_period_end`. Provisioned free on sign-up by `handle_new_user`; all paid writes via `stripe-webhook` service role. RLS: users SELECT own row only. |
+| `stripe_webhook_events` | Idempotency log — one row per processed Stripe event ID (`evt_...`). Service role only; no authenticated grants. |
 | `lp_ebay_accounts` | eBay OAuth tokens per user |
 | `user_collections` | Per-user collection headers. One implicit default per user today (`is_default` + partial unique index); designed so named collections later need no schema change |
 | `user_collection_cards` | Owned quantities per `(collection, card, card_type)`. Per-user RLS; delete-at-zero (`check quantity > 0`). All writes go through the `collection_adjust_quantity(card_id, card_type, delta)` RPC — atomic delta upsert returning the new quantity; the app's only frontend write path |
@@ -208,6 +214,7 @@ User opens card detail page in listing-admin
 |------|------|
 | `App.tsx` | Auth shell — routing, session management via `getSession` + `onAuthStateChange`. Delegates unauthenticated rendering to `AuthPage`. |
 | `AuthPage.tsx` | Public auth UI — magic link sign-in (email + ToS checkbox → `signInWithOtp`). Modes: `request-link` → `check-email`. Mode is local state; resets on sign-out automatically. |
+| `BillingPage.tsx` | `/billing` route — current tier + status display, past-due banner, Upgrade CTA (→ `stripe-create-checkout`), Manage Subscription (→ `stripe-create-portal`). Exports `BILLING_QUERY_PREFIX` used to exclude billing data from IDB persistence. |
 | `ThemeToggle.tsx` | Shared theme toggle button — used in `AuthPage` and the App loading shell. |
 | `PokemonDashboard.tsx` | Catalog grid — filters (name, series, set, card number, sort), pagination, sold comps (read-only), Realtime channel for live sold updates, hover-prefetch for card detail. **On first load** auto-selects the newest released series+set (release date ≤ today) sorted price high→low via `pickNewestReleasedName()`. **Clear filters** resets to that same default (not to empty). **Filter behavior:** typing in the name field clears series/set/card_number so the search spans the full catalog; then picking series/set/card_number is additive and narrows the name results. Grid shows a loading spinner (not stale IDB data) whenever a fetch is in progress and no frozen snapshot is active. Renders the **Hot 24 widget** (horizontal scroll strip) above the filters when `dashboard_hot_movers` has rows; widget is hidden when empty. Hot 24 shows: rank + name, card image (shimmy on hover), set, card number, rarity, current TCGplayer price + previous price, and delta. Deltas and prices come from `dashboard_hot_movers` + `pokemon_card_images` directly — NOT the view (view delta columns are null for these cards). Each tile's per-finish pricing table has an **Owned** column with a collection quantity stepper (`CollectionQuantityStepper`). |
 | `CardDetailPage.tsx` | Per-card: TCGplayer per-finish prices, BIN comps (calls Edge on mount), sold comps (read-only, Realtime subscription). Sold values show source badge, min–max range, staleness styling, and a "last checked" note when checks found no newer sales. Renders `PriceHistoryChart` between market overview and BIN sections. The top identity article includes an "In my collection" panel (per-finish steppers; renders the union of active + owned finishes so owned finishes that lose TCGplayer pricing stay decrementable) |
@@ -229,6 +236,7 @@ User opens card detail page in listing-admin
 - `["card-detail-identity", id]` — card row (prefetched on hover)
 - `["card-detail-sold-comps", id]` — sold comps for card (prefetched on hover)
 - `["user-collection", userId]` — the user's whole collection as a `cardId::finish → qty` map. The userId in the key is mandatory (cache persists to IDB); additionally excluded from persistence in `main.tsx`
+- `["billing-subscription", userId]` — the user's `billing_subscriptions` row. Excluded from IDB persistence (must not outlive the session)
 
 ---
 
@@ -296,6 +304,12 @@ Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
 - `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` — inter-call spacing, default 3000
 - `MARKET_SOLD_COMPS_TIME_BUDGET_MS` — worker wall-clock budget, default 100000, clamp [10s, 140s]
 - `POKEMONPRICETRACKER_API_KEY` — enables the PPT sold-data fallback (free tier 100 credits/day); integration is inert without it
+- `STRIPE_SECRET_KEY` — Stripe server-side API key (test or live); required for all three Stripe edge functions
+- `STRIPE_WEBHOOK_SECRET` — signing secret for `stripe-webhook`; get from Stripe Dashboard after registering the webhook endpoint
+- `STRIPE_SELLER_PRO_MONTHLY_PRICE_ID` — Stripe Price ID for Seller Pro $12/mo; required for `stripe-create-checkout`
+- `STRIPE_COLLECTOR_PRO_MONTHLY_PRICE_ID` / `STRIPE_COLLECTOR_SELLER_MONTHLY_PRICE_ID` / `STRIPE_SHOP_MONTHLY_PRICE_ID` — future tier Price IDs (create now, wire gating in MVP-03+)
+- `STRIPE_TRIAL_DAYS` — days of free trial on new subscriptions (default 14; set 0 to skip trial)
+- `PUBLIC_APP_URL` — public URL of listing-admin (used for Checkout success/cancel redirect defaults)
 - `MARKET_OBSERVED_QTY_BATCH` — listings per qty-poll run, default 40, clamp [1,150]
 - `MARKET_SOLD_COMPS_MAX_ATTEMPTS` — default 5
 - `MARKET_SOLD_COMPS_FINDING_LIMIT` — default 100
@@ -338,7 +352,8 @@ cd listing-admin && npm run test:run  # Vitest
 
 | Task | Start here |
 |------|-----------|
-| Auth / billing / subscription UI | `listing-admin/src/App.tsx`, migrations for new tables |
+| Auth / sign-up UI | `listing-admin/src/App.tsx`, `AuthPage.tsx`, migrations for new tables |
+| Billing / subscription | `listing-admin/src/BillingPage.tsx`, `supabase/functions/stripe-webhook/`, `supabase/migrations/20260624120000_stripe_billing.sql` |
 | Sold comps / queue / budget / proxy | `supabase/functions/market-sold-comps-queue-worker/`, `ebay-finding-proxy/`, `.cursor/rules/ebay-sold-comps.mdc` |
 | BIN / active comps | `supabase/functions/market-comps-ingest/`, `market-comps-card-fetch/` |
 | TCGplayer catalog sync | `supabase/functions/pokemon-card-images-ingest/` |

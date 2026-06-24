@@ -11,6 +11,7 @@ import ThemeToggle from "./ThemeToggle";
 
 const CardDetailPage = lazy(() => import("./CardDetailPage"));
 const AdminPage = lazy(() => import("./AdminPage"));
+const BillingPage = lazy(() => import("./BillingPage"));
 
 const url = import.meta.env.VITE_SUPABASE_URL ?? "";
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -95,6 +96,17 @@ export default function App() {
           path="/admin"
           element={
             <AdminPage
+              session={session}
+              theme={theme}
+              setTheme={setTheme}
+              onSignOut={signOut}
+            />
+          }
+        />
+        <Route
+          path="/billing"
+          element={
+            <BillingPage
               session={session}
               theme={theme}
               setTheme={setTheme}
