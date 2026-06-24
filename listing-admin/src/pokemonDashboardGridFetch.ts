@@ -230,7 +230,7 @@ export function fetchPokemonDashboardGrid(args: {
   if (filters.owned === "owned" && ownedCardIds.length > 0) {
     q = q.in("id", ownedCardIds);
   } else if (filters.owned === "not_owned" && ownedCardIds.length > 0) {
-    q = q.not("id", "in", `(${ownedCardIds.map((id) => `'${id}'`).join(",")})`);
+    q = q.not("id", "in", `(${ownedCardIds.join(",")})`);
   }
   const unfiltered =
     !filters.name.trim() &&
