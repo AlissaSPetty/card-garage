@@ -35,7 +35,7 @@ const MOCK_CARD = {
   tcgplayer_price_cents: 250,
   tcgplayer_prices_by_finish: {
     Normal: { market_cents: 250, low_cents: 200, high_cents: 300, direct_cents: 240 },
-  },
+  } as Record<string, unknown>,
   name: "Charizard",
   image_url: "https://example.com/charizard.jpg",
   holo_image_url: null,

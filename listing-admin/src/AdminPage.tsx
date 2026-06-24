@@ -95,7 +95,7 @@ function metaNote(row: IngestRunRow): string | null {
   return null;
 }
 
-export default function AdminPage({ session, theme, setTheme, onSignOut }: Props) {
+export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
   const { data: ingestRows, dataUpdatedAt: ingestUpdated } = useQuery({
     queryKey: ["admin-ingest-run-log"],
     queryFn: async () => {

@@ -6,6 +6,8 @@ import { fetchListingCatalogStatus, LISTING_CATALOG_STATUS_QUERY_KEY } from "./l
 import { queryClient } from "./queryClient";
 import { supabase } from "./supabaseClient";
 import PokemonDashboard from "./PokemonDashboard";
+import AuthPage from "./AuthPage";
+import ThemeToggle from "./ThemeToggle";
 
 const CardDetailPage = lazy(() => import("./CardDetailPage"));
 const AdminPage = lazy(() => import("./AdminPage"));
@@ -24,9 +26,6 @@ export default function App() {
 
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     supabase.auth
@@ -47,13 +46,6 @@ export default function App() {
     });
   }, [session?.user?.id]);
 
-  async function signIn(ev: React.FormEvent) {
-    ev.preventDefault();
-    setError(null);
-    const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
-    if (authError) setError(authError.message);
-  }
-
   async function signOut() {
     await supabase.auth.signOut();
   }
@@ -70,14 +62,7 @@ export default function App() {
     return (
       <div className="app-loading-shell" aria-busy="true" aria-live="polite">
         <div className="auth-toolbar app-loading-toolbar">
-          <button
-            type="button"
-            className="theme-toggle secondary"
-            onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-            aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-          >
-            {theme === "light" ? "Dark mode" : "Light mode"}
-          </button>
+          <ThemeToggle theme={theme} setTheme={setTheme} />
         </div>
         <div className="app-loading-inner">
           <div className="app-loading-spinner" aria-hidden />
@@ -89,36 +74,7 @@ export default function App() {
   }
 
   if (!session) {
-    return (
-      <div className="app-shell app-shell--auth">
-        <div className="auth-toolbar">
-          <button
-            type="button"
-            className="theme-toggle secondary"
-            onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-            aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-          >
-            {theme === "light" ? "Dark mode" : "Light mode"}
-          </button>
-        </div>
-        <h1 className="app-title">Pokemon Cards</h1>
-        <section>
-          <h2>Sign in</h2>
-          <form onSubmit={signIn}>
-            <label>Email</label>
-            <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" />
-            <label>Password</label>
-            <input
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              type="password"
-            />
-            <button type="submit">Sign in</button>
-          </form>
-          {error && <p className="error">{error}</p>}
-        </section>
-      </div>
-    );
+    return <AuthPage theme={theme} setTheme={setTheme} />;
   }
 
   return (

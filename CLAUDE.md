@@ -14,7 +14,7 @@ A **Pokémon TCG market-intelligence platform** for operators/sellers. It unifie
 
 The catalog grid shows sold + TCGplayer prices. BIN (active listings) data appears only on the card detail page. A **Hot 24** widget surfaces the top-24 cards by TCGplayer price movement, and those are the only cards that auto-refresh sold comps.
 
-**Current status:** Private MVP. Roadmap includes public sign-up, Stripe billing (Seller Pro $12/mo), collection management, price alerts, and a card scanner.
+**Current status:** Public sign-up shipped (magic link, email confirmation required). Roadmap includes Stripe billing (Seller Pro $12/mo), tier gating, price alerts, and a card scanner.
 
 ---
 
@@ -41,7 +41,9 @@ tcgcard-research-price-app/
 │       └── ebay-oauth-callback/             ← eBay OAuth flow (callback)
 ├── listing-admin/                     ← Vite + React operator UI
 │   └── src/
-│       ├── App.tsx                    ← auth shell + routing
+│       ├── App.tsx                    ← auth shell + routing (delegates to AuthPage when unauthenticated)
+│       ├── AuthPage.tsx               ← public sign-up/sign-in via magic link + ToS checkbox
+│       ├── ThemeToggle.tsx            ← shared theme toggle button
 │       ├── PokemonDashboard.tsx       ← main catalog grid + filters + sold comps
 │       ├── CardDetailPage.tsx         ← per-card detail: BIN + sold + TCGplayer
 │       ├── pokemonDashboardGridFetch.ts ← Supabase query for catalog grid
@@ -169,6 +171,7 @@ User opens card detail page in listing-admin
 | `market_listing_qty_observations` | estimatedSoldQuantity time series per listing (qty poller); pruned to 90 days |
 | `browse_getitem_budget` | Daily cap on Browse getItem polling (`consume_browse_getitem_call()`, 400/day) |
 | `ppt_lookup_misses` | Negative cache: cards not in PPT's database, skipped for 7 days to protect credits |
+| `profiles` | One row per auth user — `email`, `display_name`, `agreed_to_terms_at` (set by `handle_new_user` trigger on first sign-up). RLS: users read/update own row only. |
 | `lp_ebay_accounts` | eBay OAuth tokens per user |
 | `user_collections` | Per-user collection headers. One implicit default per user today (`is_default` + partial unique index); designed so named collections later need no schema change |
 | `user_collection_cards` | Owned quantities per `(collection, card, card_type)`. Per-user RLS; delete-at-zero (`check quantity > 0`). All writes go through the `collection_adjust_quantity(card_id, card_type, delta)` RPC — atomic delta upsert returning the new quantity; the app's only frontend write path |
@@ -203,7 +206,9 @@ User opens card detail page in listing-admin
 
 | File | Role |
 |------|------|
-| `App.tsx` | Auth shell (email/password sign-in via Supabase), routing, theme toggle |
+| `App.tsx` | Auth shell — routing, session management via `getSession` + `onAuthStateChange`. Delegates unauthenticated rendering to `AuthPage`. |
+| `AuthPage.tsx` | Public auth UI — magic link sign-in (email + ToS checkbox → `signInWithOtp`). Modes: `request-link` → `check-email`. Mode is local state; resets on sign-out automatically. |
+| `ThemeToggle.tsx` | Shared theme toggle button — used in `AuthPage` and the App loading shell. |
 | `PokemonDashboard.tsx` | Catalog grid — filters (name, series, set, card number, sort), pagination, sold comps (read-only), Realtime channel for live sold updates, hover-prefetch for card detail. **On first load** auto-selects the newest released series+set (release date ≤ today) sorted price high→low via `pickNewestReleasedName()`. **Clear filters** resets to that same default (not to empty). **Filter behavior:** typing in the name field clears series/set/card_number so the search spans the full catalog; then picking series/set/card_number is additive and narrows the name results. Grid shows a loading spinner (not stale IDB data) whenever a fetch is in progress and no frozen snapshot is active. Renders the **Hot 24 widget** (horizontal scroll strip) above the filters when `dashboard_hot_movers` has rows; widget is hidden when empty. Hot 24 shows: rank + name, card image (shimmy on hover), set, card number, rarity, current TCGplayer price + previous price, and delta. Deltas and prices come from `dashboard_hot_movers` + `pokemon_card_images` directly — NOT the view (view delta columns are null for these cards). Each tile's per-finish pricing table has an **Owned** column with a collection quantity stepper (`CollectionQuantityStepper`). |
 | `CardDetailPage.tsx` | Per-card: TCGplayer per-finish prices, BIN comps (calls Edge on mount), sold comps (read-only, Realtime subscription). Sold values show source badge, min–max range, staleness styling, and a "last checked" note when checks found no newer sales. Renders `PriceHistoryChart` between market overview and BIN sections. The top identity article includes an "In my collection" panel (per-finish steppers; renders the union of active + owned finishes so owned finishes that lose TCGplayer pricing stay decrementable) |
 | `PriceHistoryChart.tsx` | Recharts line chart of daily TCGplayer market price per finish, read from `tcgplayer_price_snapshots`. Change-only snapshot rows are collapsed to last-per-day and forward-filled into a per-day series (step lines). Hidden behind a "not enough history" note until ≥2 days of data |

@@ -23,7 +23,6 @@ import {
   stripXyPrefix,
   PROMO_PARENT_SERIES,
   PARENT_PROMO_SERIES,
-  SUBSUMED_PROMO_CARD_SETS,
   type PokemonCardImageRow,
   type PokemonCardFilters,
   type SetBrowserRow,
@@ -76,13 +75,6 @@ const SHOW_EBAY_CONNECTION = false;
 
 const SHOW_REFRESH_CATALOG_BUTTON = false;
 
-function ilikeContainsPattern(raw: string): string | null {
-  const t = raw.trim();
-  if (!t) return null;
-  const safe = t.replace(/[%_\\]/g, "");
-  if (!safe) return null;
-  return `%${safe}%`;
-}
 
 type ReleaseSortRow = { name: string; t: number | null };
 
@@ -410,9 +402,6 @@ export default function PokemonDashboard({
   );
   const [pokemonIngestBusy, setPokemonIngestBusy] = useState(false);
   const [pokemonIngestStatus, setPokemonIngestStatus] = useState("");
-  const [soldCompsByKey, setSoldCompsByKey] = useState<
-    Record<string, MarketSoldCompRow>
-  >({});
   const [cardSetOptions, setCardSetOptions] = useState<string[]>([]);
   const [cardSetOptionsLoading, setCardSetOptionsLoading] = useState(false);
   /** Per-cell expand: e.g. `${cardId}::${finish}::ebay-listed` */
@@ -979,10 +968,6 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
     if (soldCompsQuery.error) setError((soldCompsQuery.error as Error).message);
   }, [soldCompsQuery.error]);
 
-  useEffect(() => {
-    if (!soldCompsQuery.data) return;
-    setSoldCompsByKey(soldCompsQuery.data);
-  }, [soldCompsQuery.data]);
 
   const pokemonCards = visibleGridData?.rows ?? [];
   const pokemonCardsTotal = visibleGridData?.total ?? 0;
@@ -1037,9 +1022,8 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
     const flush = () => {
       rafId = undefined;
       if (pending.size === 0) return;
-      const updates = Object.fromEntries(pending);
       pending.clear();
-      setSoldCompsByKey((prev) => ({ ...prev, ...updates }));
+      void soldCompsQuery.refetch();
     };
 
     const ch = supabase
@@ -1057,7 +1041,7 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
               ?.pokemon_card_image_id;
             const fallbackIds = oldId ? [oldId] : pokemonCards.map((r) => r.id);
             void fetchSoldMarketCompsForIds(fallbackIds).then((soldMap) => {
-              if (soldMap != null) setSoldCompsByKey((prev) => ({ ...prev, ...soldMap }));
+              if (soldMap != null) void soldCompsQuery.refetch();
             });
             return;
           }
@@ -1073,7 +1057,7 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
       if (rafId != null) cancelAnimationFrame(rafId);
       void supabase.removeChannel(ch);
     };
-  }, [pokemonCards, fetchSoldMarketCompsForIds]);
+  }, [pokemonCards, fetchSoldMarketCompsForIds, soldCompsQuery]);
 
   useEffect(() => {
     const ch = supabase

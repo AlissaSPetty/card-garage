@@ -188,10 +188,12 @@ export default function PriceHistoryChart({ cardId }: PriceHistoryChartProps) {
                 domain={["auto", "auto"]}
               />
               <Tooltip
-                formatter={(value: number | string) =>
-                  typeof value === "number" ? fmtDollars(value) : value
+                formatter={(value) =>
+                  typeof value === "number" ? fmtDollars(value) : String(value ?? "")
                 }
-                labelFormatter={fmtDayLabel}
+                labelFormatter={(label) =>
+                  fmtDayLabel(typeof label === "string" ? label : "")
+                }
               />
               <Legend />
               {finishes.map((finish) => (
