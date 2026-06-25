@@ -661,7 +661,12 @@ export default function PokemonDashboard({
   // Skipped when URL already carries filters (back-navigation from card detail).
   useEffect(() => {
     if (seriesFilterRows.length === 0) return;
-    if (hasUrlFilters) { hasAutoSelectedNewestRef.current = true; return; }
+    if (hasUrlFilters) {
+      hasAutoSelectedNewestRef.current = true;
+      const urlSeries = pokemonCardFiltersRef.current.series;
+      if (urlSeries) void loadCardSetsForSeries(urlSeries);
+      return;
+    }
     void loadCardSetsForSeries(seriesFilterRows[0]!.series).then((result) => {
       if (hasAutoSelectedNewestRef.current) return;
       hasAutoSelectedNewestRef.current = true;
