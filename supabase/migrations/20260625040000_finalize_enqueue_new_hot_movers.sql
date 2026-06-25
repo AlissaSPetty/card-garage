@@ -127,7 +127,7 @@ begin
   select array_agg(pokemon_card_image_id) into v_prev_hot_ids
     from public.dashboard_hot_movers;
 
-  delete from public.dashboard_hot_movers;
+  delete from public.dashboard_hot_movers where true;
   insert into public.dashboard_hot_movers (
     pokemon_card_image_id,
     rank,
