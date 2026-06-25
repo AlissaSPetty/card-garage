@@ -16,6 +16,7 @@ import { parseEbaySoldRssItems } from "../../supabase/functions/_shared/listing/
 import {
   canonicalMarketRssTitle,
   ebayCompSearchQuery,
+  ebayFindingSearchQuery,
 } from "../../supabase/functions/_shared/listing/market_comps";
 
 describe("rss_market", () => {
@@ -139,18 +140,24 @@ describe("market_comps", () => {
     card_number: "58/102",
   };
 
-  it("ebayCompSearchQuery builds three variants", () => {
-    expect(ebayCompSearchQuery(row, "Normal")).toBe("Pikachu 58/102");
-    expect(ebayCompSearchQuery(row, "Holo")).toBe("Pikachu 58/102 holo");
+  it("ebayCompSearchQuery (Browse/BIN) builds three variants with graded exclusions", () => {
+    expect(ebayCompSearchQuery(row, "Normal")).toBe("Pikachu 58/102 -PSA -CGC -BGS -SGC -BCCG -graded");
+    expect(ebayCompSearchQuery(row, "Holo")).toBe("Pikachu 58/102 holo -PSA -CGC -BGS -SGC -BCCG -graded");
     expect(ebayCompSearchQuery(row, "Reverse Holo")).toBe(
-      "Pikachu 58/102 reverse holo",
+      "Pikachu 58/102 reverse holo -PSA -CGC -BGS -SGC -BCCG -graded",
     );
+  });
+
+  it("ebayFindingSearchQuery (Finding API) builds three variants without graded exclusions", () => {
+    expect(ebayFindingSearchQuery(row, "Normal")).toBe("Pikachu 58/102");
+    expect(ebayFindingSearchQuery(row, "Holo")).toBe("Pikachu 58/102 holo");
+    expect(ebayFindingSearchQuery(row, "Reverse Holo")).toBe("Pikachu 58/102 reverse holo");
   });
 
   it("ebayCompSearchQuery strips embedded card number from name", () => {
     const embedded = { id: "p2", name: "Pikachu ex - 276/217", card_set: "ME: Ascended Heroes", card_number: "276/217" };
-    expect(ebayCompSearchQuery(embedded, "Normal")).toBe("Pikachu ex 276/217");
-    expect(ebayCompSearchQuery(embedded, "Holo")).toBe("Pikachu ex 276/217 holo");
+    expect(ebayCompSearchQuery(embedded, "Normal")).toBe("Pikachu ex 276/217 -PSA -CGC -BGS -SGC -BCCG -graded");
+    expect(ebayCompSearchQuery(embedded, "Holo")).toBe("Pikachu ex 276/217 holo -PSA -CGC -BGS -SGC -BCCG -graded");
   });
 
   it("canonicalMarketRssTitle matches stored rss_title shape", () => {

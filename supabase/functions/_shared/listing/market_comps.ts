@@ -23,10 +23,10 @@ export interface PokemonCardCompSource {
 /**
  * eBay search query strings: base, + holo, + reverse holo (order per plan).
  */
-export function ebayCompSearchQuery(
-  row: PokemonCardCompSource,
-  cardType: MarketCardType,
-): string | null {
+/** Appended to Browse/BIN searches to exclude graded card listings. */
+const GRADED_EXCLUSIONS = "-PSA -CGC -BGS -SGC -BCCG -graded";
+
+function baseQuery(row: PokemonCardCompSource, cardType: MarketCardType): string | null {
   const name = (row.name ?? "").trim();
   const num = (row.card_number ?? "").trim();
   if (!name || !num) return null;
@@ -39,6 +39,30 @@ export function ebayCompSearchQuery(
   if (cardType === "Holo") return `${base} holo`;
   if (cardType === "Reverse Holo") return `${base} reverse holo`;
   return null;
+}
+
+/**
+ * eBay search query for the Finding API (sold comps).
+ * Does NOT include graded exclusions — graded listings are separated at parse
+ * time by title detection and stored in graded_card_sold_comps instead.
+ */
+export function ebayFindingSearchQuery(
+  row: PokemonCardCompSource,
+  cardType: MarketCardType,
+): string | null {
+  return baseQuery(row, cardType);
+}
+
+/**
+ * eBay search query for Browse API (BIN / active listing comps).
+ * Includes graded exclusions because Browse results cannot be filtered by title.
+ */
+export function ebayCompSearchQuery(
+  row: PokemonCardCompSource,
+  cardType: MarketCardType,
+): string | null {
+  const base = baseQuery(row, cardType);
+  return base ? `${base} ${GRADED_EXCLUSIONS}` : null;
 }
 
 /** Stored `rss_title` / identity (not from eBay listing titles). */

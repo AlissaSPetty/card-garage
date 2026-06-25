@@ -37,6 +37,7 @@ import {
   useCollectionQuantities,
 } from "./useCollection";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
+import { soldSourceMeta, soldStaleness } from "./soldCompSource";
 
 type MarketSoldCompRow = {
   id: string;
@@ -728,6 +729,30 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
     },
   });
 
+  const hotSoldCompsQuery = useQuery({
+    queryKey: ["pokemon-dashboard-hot-sold-comps", hotIds.join(",")],
+    enabled: Boolean(sessionUserId) && hotIds.length > 0,
+    staleTime: 1000 * 60 * 5,
+    queryFn: async () => {
+      const { data, error: e } = await supabase
+        .from("market_sold_comps")
+        .select(SOLD_COMP_SELECT)
+        .in("pokemon_card_image_id", hotIds);
+      if (e) throw e;
+      // Pick the highest-avg comp per card (most valuable finish wins).
+      const best: Record<string, MarketSoldCompRow> = {};
+      for (const row of (data ?? []) as MarketSoldCompRow[]) {
+        const pid = row.pokemon_card_image_id;
+        if (!pid) continue;
+        const prev = best[pid];
+        if (!prev || (row.average_price_cents ?? 0) > (prev.average_price_cents ?? 0)) {
+          best[pid] = row;
+        }
+      }
+      return best;
+    },
+  });
+
   const hotIngestDatesQuery = useQuery({
     queryKey: ["pokemon-dashboard-hot-ingest-dates"],
     enabled: Boolean(sessionUserId),
@@ -1365,6 +1390,7 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
           </div>
         )}
         {hotIds.length > 0 && (
+          <>
           <section className="hot-movers-section" aria-label="Hot 24 — top price movers">
             <h2 className="hot-movers-heading">
               🔥 Hot 24{" "}
@@ -1431,6 +1457,22 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
                                 {deltaCents != null ? `$${(deltaCents / 100).toFixed(2)}` : "—"}
                               </span>
                             </div>
+                            {(() => {
+                              const soldComp = hotSoldCompsQuery.data?.[c.id];
+                              if (!soldComp?.average_price_cents) return null;
+                              const meta = soldSourceMeta(soldComp.source);
+                              const isEstimate = meta?.variant === "observed" || meta?.variant === "estimate";
+                              const isPpt = soldComp.source === "pokemonpricetracker";
+                              const staleness = soldStaleness(soldComp.updated_at);
+                              return (
+                                <div className="hot-mover-price-row">
+                                  <span className="hot-mover-price-label">{isPpt ? "PPT* last sold" : `eBay last sold${isEstimate ? " (est)" : ""}`}</span>
+                                  <span className={`sold-value${staleness === "aging" ? " sold-value--aging" : staleness === "stale" ? " sold-value--stale" : ""}`}>
+                                    {fmtCents(soldComp.average_price_cents)}
+                                  </span>
+                                </div>
+                              );
+                            })()}
                           </Link>
                           {isCardOwned(c.id, collectionQuantities.data) && (
                             <span className="owned-indicator" aria-label="In your collection" title="In your collection" />
@@ -1441,6 +1483,8 @@ const rankMap = new Map(hotIds.map((id, i) => [id, i]));
               </div>
             </div>
           </section>
+          <p className="hot-movers-footnote">* PPT = PokémonPriceTracker (3rd party)</p>
+          </>
         )}
         <div className="pokemon-dashboard-filters">
         <h3>Filters</h3>

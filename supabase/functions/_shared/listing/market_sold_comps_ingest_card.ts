@@ -12,7 +12,7 @@ import { fetchPptSoldByTcgplayerId, pptApiKey } from "./pokemon_price_tracker.ts
 import {
   canonicalMarketRssTitle,
   canonicalSealedRssTitle,
-  ebayCompSearchQuery,
+  ebayFindingSearchQuery,
   ebaySealedSearchQuery,
   isSealedProduct,
   type PokemonCardCompSource,
@@ -272,7 +272,7 @@ export async function processSoldFinish(
 
   const q = sealed
     ? ebaySealedSearchQuery(card)
-    : ebayCompSearchQuery(card, cardType);
+    : ebayFindingSearchQuery(card, cardType);
   if (!q) {
     return { upserted: false, errors };
   }
@@ -302,6 +302,24 @@ export async function processSoldFinish(
       return { upserted: false, errors };
     }
     sold = fallback;
+  }
+
+  // Store any graded listings extracted from the Finding API response.
+  if (sold.gradedItems && sold.gradedItems.length > 0) {
+    const { error: gradedErr } = await admin.from("graded_card_sold_comps").insert(
+      sold.gradedItems.map((g) => ({
+        pokemon_card_image_id: card.id,
+        card_type: cardType,
+        grading_company: g.grading_company,
+        grade: g.grade,
+        price_cents: g.price_cents,
+        sold_at: g.sold_at,
+        source: sold.source,
+      })),
+    );
+    if (gradedErr) {
+      errors.push(`graded_card_sold_comps insert: ${gradedErr.message}`);
+    }
   }
 
   const nowIso = new Date().toISOString();
@@ -463,7 +481,7 @@ export async function ingestOneCardSoldComps(
 
   let cardSearchCount = 0;
   for (const cardType of activeFinishes) {
-    const q = ebayCompSearchQuery(card, cardType as MarketCardType);
+    const q = ebayFindingSearchQuery(card, cardType as MarketCardType);
     if (q) cardSearchCount++;
   }
 
@@ -500,7 +518,7 @@ export async function ingestOneCardSoldComps(
     if (result.upserted) {
       searches++;
       rowsUpserted++;
-    } else if (ebayCompSearchQuery(card, cardType as MarketCardType)) {
+    } else if (ebayFindingSearchQuery(card, cardType as MarketCardType)) {
       searches++;
     }
 

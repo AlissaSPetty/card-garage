@@ -10,7 +10,7 @@
  *   - Dead-letter after MARKET_SOLD_COMPS_MAX_ATTEMPTS failures per item.
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { ebayCompSearchQuery } from "../_shared/listing/market_comps.ts";
+import { ebayFindingSearchQuery } from "../_shared/listing/market_comps.ts";
 import { prepareCardSoldFinishes, processSoldFinish } from "../_shared/listing/market_sold_comps_ingest_card.ts";
 import { serviceClient } from "../_shared/listing/supabase_admin.ts";
 import { maintenanceGate } from "../_shared/maintenance.ts";
@@ -261,7 +261,7 @@ async function processQueue(
 
     // Derive the search query for dead-letter recording.
     const searchQuery =
-      ebayCompSearchQuery(card, item.card_type as MarketCardType) ?? null;
+      ebayFindingSearchQuery(card, item.card_type as MarketCardType) ?? null;
 
     try {
       const result = await processSoldFinish(

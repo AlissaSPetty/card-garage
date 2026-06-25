@@ -5,7 +5,7 @@ import {
   ebayUseSandbox,
 } from "./ebay_env.ts";
 import type { ShippingEntry } from "./rss_market.ts";
-import { parseFindingSoldBody } from "./finding_sold_parse.ts";
+import { parseFindingSoldBody, type GradedSoldItem } from "./finding_sold_parse.ts";
 
 /** Result of a sold-comps fetch, regardless of which source produced it. */
 export type SoldCompsFetchResult = {
@@ -18,6 +18,8 @@ export type SoldCompsFetchResult = {
   mostRecentSoldCents?: number | null;
   mostRecentSoldEndAt?: string | null;
   raw?: Record<string, unknown>;
+  /** Graded listings extracted from Finding API results for separate storage. */
+  gradedItems?: GradedSoldItem[];
 };
 
 /** Active BIN listing from Browse `item_summary` search. */
@@ -396,9 +398,12 @@ export async function fetchSoldCompsAverageCents(
 
   const token = await ebayClientCredentialsToken(appId.trim(), certId);
   const effectiveLimit = Math.min(Math.max(limit, 1), 200);
+  // Browse fallback cannot filter graded listings at parse time (no title in summary),
+  // so exclude them at the query level to keep the sold estimate ungraded-only.
+  const browseQuery = `${query} -PSA -CGC -BGS -SGC -BCCG -graded`;
   const { items, error, status } = await searchBrowseBinListings(
     token,
-    query,
+    browseQuery,
     effectiveLimit,
   );
 
@@ -532,6 +537,7 @@ async function fetchSoldCompsViaFindingProxy(
       maxCents: parsed.maxCents,
       mostRecentSoldCents: parsed.mostRecentSoldCents,
       mostRecentSoldEndAt: parsed.mostRecentSoldEndAt,
+      gradedItems: parsed.gradedItems,
       raw: { source: "finding_api_proxy", count: parsed.sampleSize },
     };
   }

@@ -50,6 +50,14 @@ type MarketSoldCompRow = {
 const SOLD_COMP_SELECT =
   "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, last_checked_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at";
 
+type GradedCompRow = {
+  card_type: string;
+  grading_company: string;
+  grade: string;
+  price_cents: number;
+  sold_at: string | null;
+};
+
 type BinRow = {
   id: string;
   card_type: string;
@@ -273,9 +281,13 @@ export default function CardDetailPage({
   const navigate = useNavigate();
   const { cardId } = useParams<{ cardId: string }>();
   const [card, setCard] = useState<PokemonCardImageRow | null>(null);
+  const [cardLoading, setCardLoading] = useState(true);
   const [soldByFinish, setSoldByFinish] = useState<
     Record<string, MarketSoldCompRow>
   >({});
+  const [soldLoading, setSoldLoading] = useState(true);
+  const [gradedComps, setGradedComps] = useState<GradedCompRow[]>([]);
+  const [gradedPage, setGradedPage] = useState(0);
   const [binRows, setBinRows] = useState<BinRow[]>([]);
   const [binObservations, setBinObservations] = useState<BinObservationRow[]>(
     [],
@@ -306,34 +318,39 @@ export default function CardDetailPage({
     };
   }, [enlargedImageUrl]);
 
-  const loadCardAndSold = useCallback(async () => {
+  const loadCard = useCallback(async () => {
     if (!cardId) return;
-    const { data: row, error: e1 } = await supabase
-      .from("pokemon_card_images_with_market_activity")
-      .select(
-        "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, created_at, updated_at",
-      )
-      .eq("id", cardId)
-      .maybeSingle();
+    setCardLoading(true);
+    const [{ data: row, error: e1 }, { data: catalogMeta }] = await Promise.all([
+      supabase
+        .from("pokemon_card_images_with_market_activity")
+        .select(
+          "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, created_at, updated_at",
+        )
+        .eq("id", cardId)
+        .maybeSingle(),
+      supabase.from("listing_catalog_meta").select("updated_at").maybeSingle(),
+    ]);
     if (e1) {
       setBinError(e1.message);
       setCard(null);
+      setCardLoading(false);
       return;
     }
     setCard((row ?? null) as PokemonCardImageRow | null);
-
-    const { data: catalogMeta } = await supabase
-      .from("listing_catalog_meta")
-      .select("updated_at")
-      .maybeSingle();
     setLastIngestAt((catalogMeta as { updated_at: string } | null)?.updated_at ?? null);
+    setCardLoading(false);
+  }, [cardId]);
 
+  const loadSoldComps = useCallback(async () => {
+    if (!cardId) return;
+    setSoldLoading(true);
     const { data: soldRows, error: e2 } = await supabase
       .from("market_sold_comps")
       .select(SOLD_COMP_SELECT)
       .eq("pokemon_card_image_id", cardId);
     if (e2) {
-      setBinError(e2.message);
+      setSoldLoading(false);
       return;
     }
     const sm: Record<string, MarketSoldCompRow> = {};
@@ -341,6 +358,19 @@ export default function CardDetailPage({
       sm[r.card_type] = r;
     }
     setSoldByFinish(sm);
+    setSoldLoading(false);
+  }, [cardId]);
+
+  const loadGradedComps = useCallback(async () => {
+    if (!cardId) return;
+    setGradedPage(0);
+    const { data } = await supabase
+      .from("graded_card_sold_comps")
+      .select("card_type, grading_company, grade, price_cents, sold_at")
+      .eq("pokemon_card_image_id", cardId)
+      .order("sold_at", { ascending: false, nullsFirst: false })
+      .limit(500);
+    setGradedComps((data ?? []) as GradedCompRow[]);
   }, [cardId]);
 
   const fetchBinObservations = useCallback(async () => {
@@ -424,8 +454,10 @@ export default function CardDetailPage({
   );
 
   useEffect(() => {
-    void loadCardAndSold();
-  }, [loadCardAndSold]);
+    void loadCard();
+    void loadSoldComps();
+    void loadGradedComps();
+  }, [loadCard, loadSoldComps, loadGradedComps]);
 
   const sessionUserId = session.user.id;
 
@@ -557,12 +589,25 @@ export default function CardDetailPage({
         </div>
       </header>
 
-      {!card && !binError && (
-        <p className="text-muted text-sm">Loading card…</p>
-      )}
-      {card && (
-        <>
-          <article className="card-detail-identity">
+      <article className="card-detail-identity">
+        {cardLoading ? (
+          <>
+            <div className="card-detail-media">
+              <div className="skeleton-block skeleton-block--card-image" />
+            </div>
+            <div className="card-detail-meta card-detail-meta-skeleton">
+              <div className="skeleton-block skeleton-block--heading" />
+              <ul className="pokemon-card-meta">
+                {[0, 1, 2, 3].map((i) => (
+                  <li key={i}>
+                    <div className="skeleton-block skeleton-block--line" style={i === 3 ? { width: "50%" } : undefined} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </>
+        ) : card ? (
+          <>
             <div className="card-detail-media">
               {card.image_url ? (
                 <button
@@ -627,237 +672,307 @@ export default function CardDetailPage({
                 )}
               </div>
             )}
-          </article>
+          </>
+        ) : null}
+      </article>
 
-          <section className="card-detail-section">
-            <div className="card-detail-bin-header">
-              <h3>Market overview</h3>
-            </div>
-            <p className="text-muted text-sm">
-              eBay active listing prices (Browse API) and TCGplayer subtype prices — same as the catalog grid.
-            </p>
-            <table className="market-pricing-table card-detail-market-table">
-              <thead>
-                <tr>
-                  <th scope="col">Finish</th>
-                  <th scope="col">eBay sold</th>
-                  <th scope="col">TCGplayer</th>
+      <section className="card-detail-section">
+        <div className="card-detail-bin-header">
+          <h3>Market overview</h3>
+        </div>
+        <p className="text-muted text-sm">
+          eBay active listing prices (Browse API) and TCGplayer subtype prices — same as the catalog grid.
+        </p>
+        <table className="market-pricing-table card-detail-market-table">
+          <thead>
+            <tr>
+              <th scope="col">Finish</th>
+              <th scope="col">eBay sold</th>
+              <th scope="col">TCGplayer</th>
+            </tr>
+          </thead>
+          <tbody>
+            {cardLoading ? (
+              [0, 1].map((i) => (
+                <tr key={i}>
+                  <td><div className="skeleton-block skeleton-block--cell" /></td>
+                  <td><div className="skeleton-block skeleton-block--cell" /></td>
+                  <td><div className="skeleton-block skeleton-block--cell" /></td>
                 </tr>
-              </thead>
-              <tbody>
-                {activeFinishes.length === 0 ? (
-                  <tr>
-                    <td colSpan={3} className="text-muted text-sm">
-                      No TCGplayer prices for any finish on this card — eBay pricing and BIN comps are not applicable.
-                    </td>
-                  </tr>
-                ) : (
-                  activeFinishes.map((finish) => {
-                    const soldRow = soldByFinish[finish];
-                    const tcgRaw = card.tcgplayer_prices_by_finish as
-                      | Record<string, unknown>
-                      | null
-                      | undefined;
-                    const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish);
-                    const tcgSummary =
-                      tcgPrimaryCents(tcgDetail) ??
-                      (finish === "Normal" ? card.tcgplayer_price_cents : null);
-                    return (
-                      <tr
-                        key={finish}
-                        className={soldJustUpdated.has(finish) ? "card-detail-row--just-updated" : undefined}
-                      >
-                        <td>{finish}</td>
-                        <td className="tabular-nums">
-                          {soldRow && soldRow.sample_size > 0 ? (
-                            <>
-                              <span
-                                className={`sold-value sold-value--${soldStaleness(soldRow.updated_at)}`}
-                              >
-                                {fmtCents(soldRow.average_price_cents)}
-                              </span>
-                              {(() => {
-                                const meta = soldSourceMeta(soldRow.source);
-                                return meta ? (
-                                  <span
-                                    className={`sold-source-badge sold-source-badge--${meta.variant}`}
-                                    title={meta.title}
-                                  >
-                                    {meta.label}
-                                  </span>
-                                ) : null;
-                              })()}
-                              <span className="text-muted text-sm" style={{ display: "block" }}>
-                                (n={soldRow.sample_size}
-                                {soldRow.min_price_cents != null &&
-                                soldRow.max_price_cents != null
-                                  ? `, ${fmtCents(soldRow.min_price_cents)}–${fmtCents(soldRow.max_price_cents)}`
-                                  : ""}
-                                , {formatRelativeAgo(soldRow.updated_at)})
-                              </span>
-                            </>
-                          ) : soldRow ? (
-                            <span className="text-muted text-sm">
-                              Not typically sold individually
-                            </span>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                        <td className="tabular-nums">{fmtCents(tcgSummary)}</td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-            {(() => {
-              const soldRows = Object.values(soldByFinish);
-              if (soldRows.length === 0) {
+              ))
+            ) : activeFinishes.length === 0 ? (
+              <tr>
+                <td colSpan={3} className="text-muted text-sm">
+                  No TCGplayer prices for any finish on this card — eBay pricing and BIN comps are not applicable.
+                </td>
+              </tr>
+            ) : (
+              activeFinishes.map((finish) => {
+                const soldRow = soldByFinish[finish];
+                const tcgRaw = card!.tcgplayer_prices_by_finish as
+                  | Record<string, unknown>
+                  | null
+                  | undefined;
+                const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish);
+                const tcgSummary =
+                  tcgPrimaryCents(tcgDetail) ??
+                  (finish === "Normal" ? card!.tcgplayer_price_cents : null);
                 return (
-                  <p className="text-muted text-sm card-detail-asof">
-                    No sold comp data yet.
-                  </p>
+                  <tr
+                    key={finish}
+                    className={soldJustUpdated.has(finish) ? "card-detail-row--just-updated" : undefined}
+                  >
+                    <td>{finish}</td>
+                    <td className="tabular-nums">
+                      {soldLoading ? (
+                        <div className="skeleton-block skeleton-block--cell" />
+                      ) : soldRow && soldRow.sample_size > 0 ? (
+                        <>
+                          <span
+                            className={`sold-value sold-value--${soldStaleness(soldRow.updated_at)}`}
+                          >
+                            {fmtCents(soldRow.average_price_cents)}
+                          </span>
+                          {(() => {
+                            const meta = soldSourceMeta(soldRow.source);
+                            return meta ? (
+                              <span
+                                className={`sold-source-badge sold-source-badge--${meta.variant}`}
+                                title={meta.title}
+                              >
+                                {meta.label}
+                              </span>
+                            ) : null;
+                          })()}
+                          <span className="text-muted text-sm" style={{ display: "block" }}>
+                            (n={soldRow.sample_size}
+                            {soldRow.min_price_cents != null &&
+                            soldRow.max_price_cents != null
+                              ? `, ${fmtCents(soldRow.min_price_cents)}–${fmtCents(soldRow.max_price_cents)}`
+                              : ""}
+                            , {formatRelativeAgo(soldRow.updated_at)})
+                          </span>
+                        </>
+                      ) : soldRow && soldRow.last_checked_at ? (
+                        <span className="text-muted text-sm">
+                          Not typically sold individually
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="tabular-nums">{fmtCents(tcgSummary)}</td>
+                  </tr>
                 );
-              }
-              const asOf = soldRows.reduce(
-                (max, r) => (r.updated_at > max ? r.updated_at : max),
-                soldRows[0].updated_at,
-              );
-              const lastChecked = soldRows.reduce<string>(
-                (max, r) =>
-                  r.last_checked_at && r.last_checked_at > max ? r.last_checked_at : max,
-                asOf,
-              );
-              return (
-                <p className="text-muted text-sm card-detail-asof">
-                  Sold as of{" "}
-                  <time dateTime={asOf} title={asOf}>
-                    {formatRelativeAgo(asOf)} ({new Date(asOf).toLocaleString()})
-                  </time>
-                  {lastChecked > asOf && (
-                    <>
-                      {" "}· last checked{" "}
-                      <time dateTime={lastChecked} title={lastChecked}>
-                        {formatRelativeAgo(lastChecked)}
-                      </time>
-                      , no newer sales found
-                    </>
-                  )}
-                  .
-                </p>
-              );
-            })()}
-          </section>
-
-          <PriceHistoryChart cardId={cardId} />
-
-          <section
-            className="card-detail-section card-detail-bin"
-            aria-busy={binLoading || undefined}
-          >
-            <div className="card-detail-bin-header">
-              <h3>Buy It Now on eBay</h3>
-            </div>
-            <p className="text-muted text-sm">
-              Averages come from search-derived Buy It Now listings; they are not a guaranteed checkout price.
-            </p>
-
-            {cachedNotice && (
-              <p className="text-muted text-sm" role="status">
-                {cachedNotice}
-              </p>
+              })
             )}
-
-            <div className="card-detail-bin-body" aria-busy={binLoading || undefined}>
-              {binShowSkeleton && (
-                <p className="card-detail-bin-loading-msg text-muted text-sm" aria-live="polite">
-                  Fetching Buy It Now listings from eBay…
-                </p>
+          </tbody>
+        </table>
+        {!cardLoading && (() => {
+          const soldRows = Object.values(soldByFinish);
+          if (soldLoading) {
+            return <div className="skeleton-block skeleton-block--line-short card-detail-asof" style={{ marginTop: "0.75rem" }} />;
+          }
+          if (soldRows.length === 0) {
+            return (
+              <p className="text-muted text-sm card-detail-asof">
+                No sold comp data yet.
+              </p>
+            );
+          }
+          const asOf = soldRows.reduce(
+            (max, r) => (r.updated_at > max ? r.updated_at : max),
+            soldRows[0].updated_at,
+          );
+          const lastChecked = soldRows.reduce<string>(
+            (max, r) =>
+              r.last_checked_at && r.last_checked_at > max ? r.last_checked_at : max,
+            asOf,
+          );
+          return (
+            <p className="text-muted text-sm card-detail-asof">
+              Sold as of{" "}
+              <time dateTime={asOf} title={asOf}>
+                {formatRelativeAgo(asOf)} ({new Date(asOf).toLocaleString()})
+              </time>
+              {lastChecked > asOf && (
+                <>
+                  {" "}· last checked{" "}
+                  <time dateTime={lastChecked} title={lastChecked}>
+                    {formatRelativeAgo(lastChecked)}
+                  </time>
+                  , no newer sales found
+                </>
               )}
-
-              {!binShowSkeleton && binError && (
-                <p className="error">
-                  {binError}{" "}
-                  <button type="button" className="secondary" onClick={() => void fetchBinComps()}>
-                    Retry
+              .
+            </p>
+          );
+        })()}
+        {gradedComps.length > 0 && (() => {
+          const PAGE_SIZE = 10;
+          const totalPages = Math.ceil(gradedComps.length / PAGE_SIZE);
+          const pageRows = gradedComps.slice(gradedPage * PAGE_SIZE, (gradedPage + 1) * PAGE_SIZE);
+          return (
+            <div className="graded-comps-block">
+              <h4 className="graded-comps-heading">Graded (eBay sold)</h4>
+              <table className="market-pricing-table graded-comps-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Finish</th>
+                    <th scope="col">Company</th>
+                    <th scope="col">Grade</th>
+                    <th scope="col">Sold price</th>
+                    <th scope="col">Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((r, i) => (
+                    <tr key={gradedPage * PAGE_SIZE + i}>
+                      <td>{r.card_type}</td>
+                      <td>{r.grading_company}</td>
+                      <td className="tabular-nums">{r.grade}</td>
+                      <td className="tabular-nums">{fmtCents(r.price_cents)}</td>
+                      <td className="text-muted text-sm">
+                        {r.sold_at ? formatRelativeAgo(r.sold_at) : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {totalPages > 1 && (
+                <div className="graded-comps-pagination">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setGradedPage((p) => Math.max(0, p - 1))}
+                    disabled={gradedPage === 0}
+                  >
+                    ← Prev
                   </button>
-                </p>
-              )}
-
-              {!binShowSkeleton && !binError && fetchedMeta && (
-                <div className="card-detail-section-busy-wrap card-detail-bin-results-wrap">
-                  {binShowOverlay && (
-                    <div
-                      className="card-detail-section-busy-overlay"
-                      aria-live="polite"
-                      role="status"
-                    >
-                      <div className="card-detail-refresh-spinner" aria-hidden />
-                      <span className="card-detail-section-busy-label">
-                        Updating Buy It Now listings…
-                      </span>
-                    </div>
-                  )}
-                  <p className="text-muted text-sm card-detail-asof">
-                    Results as of{" "}
-                    {fetchedMeta.fetchedAt
-                      ? `${formatRelativeAgo(fetchedMeta.fetchedAt)} (${new Date(fetchedMeta.fetchedAt).toLocaleString()})`
-                      : "—"}
-                    .
-                  </p>
-                  {activeFinishes.length === 0 ? (
-                    <p className="text-muted text-sm card-detail-bin-empty-finishes">
-                      No TCGplayer-priced finishes — Buy It Now listings are not fetched for this card.
-                    </p>
-                  ) : (
-                    <div className="card-detail-bin-sample-groups">
-                      {activeFinishes.map((finish) => {
-                        const row = binByFinish[finish];
-                        const samples = linkedSamplesForFinish(
-                          finish,
-                          binObservations,
-                          row,
-                        );
-                        return (
-                          <div key={finish} className="card-detail-bin-finish-block">
-                            <h4 className="card-detail-bin-finish-heading">{finish}</h4>
-                            {samples.length > 0 ? (
-                              <ul className="card-detail-bin-finish-prices">
-                                {samples.map((s, idx) => (
-                                  <li key={`${finish}-${s.price_cents}-${idx}`}>
-                                    <a
-                                      href={s.href}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                    >
-                                      {s.title}
-                                    </a>
-                                    <span className="tabular-nums">
-                                      {" "}
-                                      ({fmtCents(s.price_cents)})
-                                    </span>
-                                  </li>
-                                ))}
-                              </ul>
-                            ) : (
-                              <p className="text-muted text-sm card-detail-bin-finish-empty">
-                                —
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                  <span className="graded-comps-page-label">
+                    {gradedPage + 1} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setGradedPage((p) => Math.min(totalPages - 1, p + 1))}
+                    disabled={gradedPage === totalPages - 1}
+                  >
+                    Next →
+                  </button>
                 </div>
               )}
             </div>
-          </section>
-        </>
-      )}
+          );
+        })()}
+      </section>
 
-      {binError && !card && <p className="error">{binError}</p>}
+      <PriceHistoryChart cardId={cardId} />
+
+      <section
+        className="card-detail-section card-detail-bin"
+        aria-busy={binLoading || undefined}
+      >
+        <div className="card-detail-bin-header">
+          <h3>Buy It Now on eBay</h3>
+        </div>
+        <p className="text-muted text-sm">
+          Averages come from search-derived Buy It Now listings; they are not a guaranteed checkout price.
+        </p>
+
+        {cachedNotice && (
+          <p className="text-muted text-sm" role="status">
+            {cachedNotice}
+          </p>
+        )}
+
+        <div className="card-detail-bin-body" aria-busy={binLoading || undefined}>
+          {binShowSkeleton && (
+            <p className="card-detail-bin-loading-msg text-muted text-sm" aria-live="polite">
+              Fetching Buy It Now listings from eBay…
+            </p>
+          )}
+
+          {!binShowSkeleton && binError && (
+            <p className="error">
+              {binError}{" "}
+              <button type="button" className="secondary" onClick={() => void fetchBinComps()}>
+                Retry
+              </button>
+            </p>
+          )}
+
+          {!binShowSkeleton && !binError && fetchedMeta && (
+            <div className="card-detail-section-busy-wrap card-detail-bin-results-wrap">
+              {binShowOverlay && (
+                <div
+                  className="card-detail-section-busy-overlay"
+                  aria-live="polite"
+                  role="status"
+                >
+                  <div className="card-detail-refresh-spinner" aria-hidden />
+                  <span className="card-detail-section-busy-label">
+                    Updating Buy It Now listings…
+                  </span>
+                </div>
+              )}
+              <p className="text-muted text-sm card-detail-asof">
+                Results as of{" "}
+                {fetchedMeta.fetchedAt
+                  ? `${formatRelativeAgo(fetchedMeta.fetchedAt)} (${new Date(fetchedMeta.fetchedAt).toLocaleString()})`
+                  : "—"}
+                .
+              </p>
+              {activeFinishes.length === 0 ? (
+                <p className="text-muted text-sm card-detail-bin-empty-finishes">
+                  No TCGplayer-priced finishes — Buy It Now listings are not fetched for this card.
+                </p>
+              ) : (
+                <div className="card-detail-bin-sample-groups">
+                  {activeFinishes.map((finish) => {
+                    const row = binByFinish[finish];
+                    const samples = linkedSamplesForFinish(
+                      finish,
+                      binObservations,
+                      row,
+                    );
+                    return (
+                      <div key={finish} className="card-detail-bin-finish-block">
+                        <h4 className="card-detail-bin-finish-heading">{finish}</h4>
+                        {samples.length > 0 ? (
+                          <ul className="card-detail-bin-finish-prices">
+                            {samples.map((s, idx) => (
+                              <li key={`${finish}-${s.price_cents}-${idx}`}>
+                                <a
+                                  href={s.href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  {s.title}
+                                </a>
+                                <span className="tabular-nums">
+                                  {" "}
+                                  ({fmtCents(s.price_cents)})
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-muted text-sm card-detail-bin-finish-empty">
+                            —
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {binError && !card && !cardLoading && <p className="error">{binError}</p>}
 
       {enlargedImageUrl && card && (
         <div

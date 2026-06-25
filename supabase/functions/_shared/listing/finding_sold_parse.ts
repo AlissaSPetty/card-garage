@@ -6,9 +6,19 @@
  *   - "error": throttle (ack=Failure), HTML body, or malformed payload —
  *     retryable, carries no market signal, must never be recorded as empty.
  *   - "empty": verified clean empty (ack=Success/Warning, zero items).
- *   - "data":  aggregates over valid sold items. Items arrive in
+ *   - "data":  aggregates over valid UNGRADED sold items. Items arrive in
  *     EndTimeSoonest order, so the first valid item is the most recent sale.
+ *     Graded listings (PSA/CGC/BGS/SGC/BCCG) are separated into gradedItems
+ *     for storage in graded_card_sold_comps rather than the main average.
  */
+import { detectGradedInfo } from "./graded_detect.ts";
+
+export type GradedSoldItem = {
+  grading_company: string;
+  grade: string;
+  price_cents: number;
+  sold_at: string | null;
+};
 
 export type FindingSoldParse =
   | { kind: "error"; reason: string }
@@ -22,6 +32,7 @@ export type FindingSoldParse =
     maxCents: number;
     mostRecentSoldCents: number | null;
     mostRecentSoldEndAt: string | null;
+    gradedItems: GradedSoldItem[];
   };
 
 function first(value: unknown): unknown {
@@ -49,6 +60,11 @@ function itemEndTimeIso(item: Record<string, unknown>): string | null {
   const d = new Date(raw);
   if (Number.isNaN(d.getTime())) return null;
   return d.toISOString();
+}
+
+function itemTitle(item: Record<string, unknown>): string {
+  const t = first(item.title);
+  return typeof t === "string" ? t.trim() : "";
 }
 
 export function parseFindingSoldBody(bodyText: string): FindingSoldParse {
@@ -82,12 +98,24 @@ export function parseFindingSoldBody(bodyText: string): FindingSoldParse {
   const rawItems = (searchResult?.item as unknown[]) ?? [];
 
   const cents: number[] = [];
+  const gradedItems: GradedSoldItem[] = [];
   let mostRecentSoldCents: number | null = null;
   let mostRecentSoldEndAt: string | null = null;
   for (const raw of rawItems) {
     const item = raw as Record<string, unknown>;
     const price = itemPriceCents(item);
     if (price == null) continue;
+    const title = itemTitle(item);
+    const graded = detectGradedInfo(title);
+    if (graded) {
+      gradedItems.push({
+        grading_company: graded.company,
+        grade: graded.grade,
+        price_cents: price,
+        sold_at: itemEndTimeIso(item),
+      });
+      continue;
+    }
     if (cents.length === 0) {
       mostRecentSoldCents = price;
       mostRecentSoldEndAt = itemEndTimeIso(item);
@@ -108,5 +136,6 @@ export function parseFindingSoldBody(bodyText: string): FindingSoldParse {
     maxCents: Math.max(...cents),
     mostRecentSoldCents,
     mostRecentSoldEndAt,
+    gradedItems,
   };
 }
