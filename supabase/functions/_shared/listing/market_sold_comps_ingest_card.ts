@@ -7,16 +7,22 @@
  *   ingestOneCardSoldComps()  — thin wrapper around the above two used by the
  *                               queue worker for single-card full processing.
  */
-import { fetchSoldCompsAverageCents, type SoldCompsFetchResult } from "./ebay_market.ts";
+import {
+  ebayClientCredentialsToken,
+  searchBrowseBinListings,
+  type SoldCompsFetchResult,
+} from "./ebay_market.ts";
 import { fetchPptSoldByTcgplayerId, pptApiKey } from "./pokemon_price_tracker.ts";
 import {
   canonicalMarketRssTitle,
   canonicalSealedRssTitle,
+  ebayCompSearchQuery,
   ebayFindingSearchQuery,
   ebaySealedSearchQuery,
   isSealedProduct,
   type PokemonCardCompSource,
 } from "./market_comps.ts";
+import { ingestBrowseListingsForFinish } from "./market_comps_ingest_card.ts";
 import {
   cardHasTcgPricingScope,
   marketCompFinishesExcludedByTcg,
@@ -84,7 +90,7 @@ async function tryObservedSoldFallback(
   const { data, error } = await admin
     .from("market_observed_sold_summary")
     .select(
-      "sample_size, average_price_cents, min_price_cents, max_price_cents, most_recent_price_cents, most_recent_observed_at",
+      "sample_size, average_price_cents, min_price_cents, max_price_cents, most_recent_price_cents, most_recent_observed_at, confidence_avg",
     )
     .eq("pokemon_card_image_id", card.id)
     .eq("card_type", cardType)
@@ -108,6 +114,7 @@ async function tryObservedSoldFallback(
     maxCents: data.max_price_cents,
     mostRecentSoldCents: data.most_recent_price_cents,
     mostRecentSoldEndAt: data.most_recent_observed_at,
+    sourceConfidence: data.confidence_avg ?? null,
     raw: { source: "observed" },
   };
 }
@@ -205,6 +212,96 @@ async function tryPptSoldFallback(
   return null;
 }
 
+function ebayBrowseCertId(): string | null {
+  const g = globalThis as { Deno?: { env: { get: (k: string) => string | undefined } } };
+  return g.Deno?.env.get("EBAY_CERT_ID")?.trim() ?? null;
+}
+
+/**
+ * Browse API fallback (4th in chain): active BIN listings median as a sold price
+ * proxy. Also writes those listings to market_rss_cards + market_rss_active_observations
+ * so the card detail BIN section stays current without a separate crawl.
+ *
+ * Not applied to sealed products — the BIN query for sealed uses a different
+ * search strategy than the Finding sold query, so the match quality would be poor.
+ */
+async function tryBrowseSoldFallback(
+  admin: ServiceAdmin,
+  appId: string,
+  card: PokemonCardCompSource,
+  cardType: MarketCardType,
+  sealed: boolean,
+): Promise<SoldCompsFetchResult | null> {
+  if (sealed) return null;
+
+  const certId = ebayBrowseCertId();
+  if (!certId) return null;
+
+  const q = ebayCompSearchQuery(card, cardType);
+  if (!q) return null;
+
+  let token: string;
+  try {
+    token = await ebayClientCredentialsToken(appId, certId);
+  } catch (e) {
+    console.error("[browse_sold_fallback] token error:", (e as Error).message);
+    return null;
+  }
+
+  const { items, error, status } = await searchBrowseBinListings(token, q, 25);
+
+  console.log("[browse_sold_fallback]", JSON.stringify({
+    card: card.id,
+    cardType,
+    fetched: items.length,
+    error: error?.slice(0, 80) ?? null,
+    status: status ?? null,
+  }));
+
+  // Hard Browse error with no items — don't dead-letter, just return null so the
+  // queue retries later (Browse 429s / transient outages should not dead-letter).
+  if (error && items.length === 0) return null;
+
+  // Write BIN data as side effect regardless of whether there are items (even a
+  // confirmed empty refreshes the BIN observation so disappearance detection works).
+  if (items.length > 0) {
+    const binResult = await ingestBrowseListingsForFinish(
+      admin,
+      card,
+      cardType,
+      items,
+      { recordActiveObservations: true },
+    );
+    if (binResult.errors.length > 0) {
+      console.error("[browse_sold_fallback] bin write errors:", binResult.errors);
+    }
+  }
+
+  if (items.length === 0) {
+    return {
+      averageCents: null,
+      sampleSize: 0,
+      source: "browse_estimate",
+      raw: { reason: "browse_no_items" },
+    };
+  }
+
+  const sorted = items.map((i) => i.priceCents).sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2 === 0
+    ? Math.round((sorted[mid - 1] + sorted[mid]) / 2)
+    : sorted[mid];
+
+  return {
+    averageCents: median,
+    sampleSize: items.length,
+    source: "browse_estimate",
+    minCents: sorted[0],
+    maxCents: sorted[sorted.length - 1],
+    raw: { source: "browse_active_listings" },
+  };
+}
+
 /**
  * Derive active finishes for a card and delete any market_sold_comps rows for
  * finishes that TCGPlayer no longer recognises.
@@ -288,25 +385,25 @@ export async function processSoldFinish(
   const cardNumber = (card.card_number ?? "").trim();
   const cardSet = (card.card_set ?? "").trim();
 
-  let sold: SoldCompsFetchResult;
-  try {
-    sold = await fetchSoldCompsAverageCents(appId, q, findingLimit);
-  } catch (e) {
-    // Finding proxy failed (decommissioned API 503s most of the time).
-    // Fallback precedence: our own observed sales (per finish) beat
-    // PokemonPriceTracker (card-level, primary finish only).
-    const fallback = (await tryObservedSoldFallback(admin, card, cardType)) ??
-      (await tryPptSoldFallback(admin, card, cardType, sealed, pptBucket));
-    if (!fallback) {
-      errors.push(`${card.id} ${cardType}: ${(e as Error).message}`);
-      return { upserted: false, errors };
-    }
-    sold = fallback;
+  // eBay Finding API was decommissioned 2025-02-05 — skip it entirely and go
+  // straight to the fallback chain: observed sales → PPT → Browse BIN estimate.
+  const fallback =
+    (await tryObservedSoldFallback(admin, card, cardType)) ??
+    (await tryPptSoldFallback(admin, card, cardType, sealed, pptBucket)) ??
+    (await tryBrowseSoldFallback(admin, appId, card, cardType, sealed));
+  if (!fallback) {
+    errors.push(`${card.id} ${cardType}: no_sold_data_source_available`);
+    return { upserted: false, errors };
   }
+  const sold: SoldCompsFetchResult = fallback;
 
   // Store any graded listings extracted from the Finding API response.
+  // Upsert on ebay_item_id (ignoring duplicates) so re-running a refresh on the
+  // same card does not re-insert the same graded sale on every run. Items with a
+  // null ebay_item_id (rare; older/odd payloads) bypass the dedup index and are
+  // still inserted, matching the legacy behavior for those rows.
   if (sold.gradedItems && sold.gradedItems.length > 0) {
-    const { error: gradedErr } = await admin.from("graded_card_sold_comps").insert(
+    const { error: gradedErr } = await admin.from("graded_card_sold_comps").upsert(
       sold.gradedItems.map((g) => ({
         pokemon_card_image_id: card.id,
         card_type: cardType,
@@ -315,10 +412,12 @@ export async function processSoldFinish(
         price_cents: g.price_cents,
         sold_at: g.sold_at,
         source: sold.source,
+        ebay_item_id: g.ebay_item_id,
       })),
+      { onConflict: "ebay_item_id", ignoreDuplicates: true },
     );
     if (gradedErr) {
-      errors.push(`graded_card_sold_comps insert: ${gradedErr.message}`);
+      errors.push(`graded_card_sold_comps upsert: ${gradedErr.message}`);
     }
   }
 
@@ -336,16 +435,17 @@ export async function processSoldFinish(
   const prevSampleSize = existing?.sample_size;
   const prevCompId = existing?.id ?? null;
 
-  // A 0-sample result here is a verified clean empty (ack=Success) — throttle
-  // and error responses throw inside fetchSoldCompsAverageCents and never
-  // reach this point.
+  // A 0-sample result is a verified clean empty — the fallbacks return sampleSize=0
+  // for confirmed no-data (observed summary too sparse, PPT no sales, Browse no items).
   const isEmptyResult = sold.sampleSize === 0;
 
   if (isEmptyResult && existing) {
-    // Keep the last-known-good values; only record that we checked.
+    // Keep the last-known-good values; record that we checked and confirmed empty.
+    // Clear source_confidence so stale confidence from a previous observed result
+    // doesn't mislead when the source later changes.
     const { error: checkErr } = await admin
       .from("market_sold_comps")
-      .update({ last_checked_at: nowIso })
+      .update({ last_checked_at: nowIso, last_verified_empty_at: nowIso, source_confidence: null })
       .eq("id", existing.id);
     if (checkErr) {
       errors.push(`${card.id} ${cardType} last_checked: ${checkErr.message}`);
@@ -368,8 +468,10 @@ export async function processSoldFinish(
           most_recent_sold_price_cents: sold.mostRecentSoldCents ?? null,
           most_recent_sold_end_at: sold.mostRecentSoldEndAt ?? null,
           source: sold.sampleSize > 0 ? sold.source : null,
+          source_confidence: sold.sampleSize > 0 ? (sold.sourceConfidence ?? null) : null,
           updated_at: nowIso,
           last_checked_at: nowIso,
+          last_verified_empty_at: null,
         },
         { onConflict: "pokemon_card_image_id,card_type" },
       )

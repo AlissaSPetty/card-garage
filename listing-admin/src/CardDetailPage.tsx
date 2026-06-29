@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { applyThemeToDocument, type Theme } from "./theme";
@@ -7,11 +7,13 @@ import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
 import { soldSourceMeta, soldStaleness } from "./soldCompSource";
 import PriceHistoryChart from "./PriceHistoryChart";
 import {
-  collectionKey,
-  useCollectionAdjust,
   useCollectionQuantities,
 } from "./useCollection";
-import CollectionQuantityStepper from "./CollectionQuantityStepper";
+import {
+  useCollectionLots,
+  useAddCollectionLot,
+  useDeleteCollectionLot,
+} from "./useCollectionLots";
 
 type PokemonCardImageRow = {
   id: string;
@@ -40,7 +42,9 @@ type MarketSoldCompRow = {
   sample_size: number;
   updated_at: string;
   source: string | null;
+  source_confidence: number | null;
   last_checked_at: string | null;
+  last_verified_empty_at: string | null;
   min_price_cents: number | null;
   max_price_cents: number | null;
   most_recent_sold_price_cents: number | null;
@@ -48,7 +52,7 @@ type MarketSoldCompRow = {
 };
 
 const SOLD_COMP_SELECT =
-  "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, last_checked_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at";
+  "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, source_confidence, last_checked_at, last_verified_empty_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at";
 
 type GradedCompRow = {
   card_type: string;
@@ -92,6 +96,13 @@ function formatRelativeAgo(iso: string | null | undefined): string {
     day: "numeric",
     year: d > 300 ? "numeric" : undefined,
   });
+}
+
+function fmtShortDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 function formatCardNumberDisplay(n: string | null | undefined): string {
@@ -166,7 +177,6 @@ type BinObservationRow = {
   listing_url: string | null;
   ebay_item_id: string | null;
   observed_at: string;
-  /** Joined from `market_rss_cards` via `market_rss_card_id`. */
   rss_title: string | null;
 };
 
@@ -184,7 +194,6 @@ function listingTitleForObservation(r: BinObservationRow): string {
   return "eBay listing";
 }
 
-/** Avoid scheme-less hostnames being resolved as paths on the current origin. */
 function normalizeListingUrl(raw: string): string {
   const t = raw.trim();
   if (!t) return t;
@@ -205,10 +214,6 @@ function ebayListingHref(row: {
   return null;
 }
 
-/**
- * Observation rows are loaded newest-first. Keep only one sample per exact
- * listing URL so one eBay item cannot show up repeatedly with stale prices.
- */
 function linkedSamplesFromObservations(
   rows: BinObservationRow[],
   finish: string,
@@ -232,6 +237,20 @@ function linkedSamplesFromObservations(
   return newestDistinctFirst.slice().reverse();
 }
 
+function allLinkedBinSamples(
+  finishes: TcgFinish[],
+  observations: BinObservationRow[],
+  binByFinish: Record<string, BinRow>,
+): Array<LinkedBinSample & { finish: string }> {
+  const all: Array<LinkedBinSample & { finish: string }> = [];
+  for (const finish of finishes) {
+    for (const s of linkedSamplesForFinish(finish, observations, binByFinish[finish])) {
+      all.push({ ...s, finish });
+    }
+  }
+  return all.sort((a, b) => a.price_cents - b.price_cents);
+}
+
 function linkedSamplesForFinish(
   finish: TcgFinish,
   observations: BinObservationRow[],
@@ -251,6 +270,27 @@ function linkedSamplesForFinish(
   return [{ price_cents: latestPrice, href, title }];
 }
 
+const ENERGY_TYPE_CLASS: Record<string, string> = {
+  fire: "energy--fire",
+  water: "energy--water",
+  grass: "energy--grass",
+  lightning: "energy--lightning",
+  psychic: "energy--psychic",
+  fighting: "energy--fighting",
+  darkness: "energy--darkness",
+  metal: "energy--metal",
+  dragon: "energy--dragon",
+  fairy: "energy--fairy",
+  colorless: "energy--colorless",
+};
+
+function parseEnergyType(details: string | null): string | null {
+  if (!details) return null;
+  const m = details.match(/^Type:\s*(.+)$/m);
+  if (!m) return null;
+  return m[1].trim();
+}
+
 type CardFetchResponse = {
   ok?: boolean;
   cached?: boolean;
@@ -260,6 +300,28 @@ type CardFetchResponse = {
   errors?: string[];
   error?: string;
 };
+
+type SetCardRow = { id: string; rarity: string | null };
+
+const RARITY_TIERS: Array<{ label: string; set: ReadonlySet<string> }> = [
+  {
+    label: "SIR",
+    set: new Set(["Special Illustration Rare", "Illustration Rare", "Hyper Rare"]),
+  },
+  {
+    label: "UR",
+    set: new Set(["Ultra Rare", "Double Rare", "Shiny Ultra Rare"]),
+  },
+  {
+    label: "RARE",
+    set: new Set([
+      "Rare", "Holo Rare", "Secret Rare", "Shiny Holo Rare", "Shiny Rare",
+      "ACE SPEC Rare", "Amazing Rare", "Rainbow Rare", "Rare BREAK", "Rare Ace",
+      "Radiant Rare", "Prism Rare", "Classic Collection",
+    ]),
+  },
+  { label: "CMN", set: new Set(["Common", "Uncommon"]) },
+];
 
 export type CardDetailPageProps = {
   session: Session;
@@ -282,40 +344,34 @@ export default function CardDetailPage({
   const { cardId } = useParams<{ cardId: string }>();
   const [card, setCard] = useState<PokemonCardImageRow | null>(null);
   const [cardLoading, setCardLoading] = useState(true);
-  const [soldByFinish, setSoldByFinish] = useState<
-    Record<string, MarketSoldCompRow>
-  >({});
+  const [soldByFinish, setSoldByFinish] = useState<Record<string, MarketSoldCompRow>>({});
   const [soldLoading, setSoldLoading] = useState(true);
   const [gradedComps, setGradedComps] = useState<GradedCompRow[]>([]);
   const [gradedPage, setGradedPage] = useState(0);
   const [binRows, setBinRows] = useState<BinRow[]>([]);
-  const [binObservations, setBinObservations] = useState<BinObservationRow[]>(
-    [],
-  );
+  const [binObservations, setBinObservations] = useState<BinObservationRow[]>([]);
   const [binLoading, setBinLoading] = useState(true);
   const [binError, setBinError] = useState<string | null>(null);
   const [cachedNotice, setCachedNotice] = useState<string | null>(null);
-  const [fetchedMeta, setFetchedMeta] = useState<{
-    fetchedAt: string | null;
-    cached: boolean;
-  } | null>(null);
-  /** card_types that just received a realtime update (cleared after 3 s for highlight fade). */
+  const [fetchedMeta, setFetchedMeta] = useState<{ fetchedAt: string | null; cached: boolean } | null>(null);
   const [soldJustUpdated, setSoldJustUpdated] = useState<Set<string>>(new Set());
   const [enlargedImageUrl, setEnlargedImageUrl] = useState<string | null>(null);
   const [lastIngestAt, setLastIngestAt] = useState<string | null>(null);
+  const [velocity, setVelocity] = useState<{ d7: number; d30: number; d90: number } | null>(null);
+  const [setCards, setSetCards] = useState<SetCardRow[] | null>(null);
+  const [addLotFinish, setAddLotFinish] = useState<string | null>(null);
+  const [addLotQty, setAddLotQty] = useState("1");
+  const [addLotPrice, setAddLotPrice] = useState("");
+  const [addLotDate, setAddLotDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const addLotPriceRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!enlargedImageUrl) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setEnlargedImageUrl(null);
-    };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === "Escape") setEnlargedImageUrl(null); };
     document.addEventListener("keydown", onKeyDown);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = prevOverflow;
-    };
+    return () => { document.removeEventListener("keydown", onKeyDown); document.body.style.overflow = prevOverflow; };
   }, [enlargedImageUrl]);
 
   const loadCard = useCallback(async () => {
@@ -324,19 +380,12 @@ export default function CardDetailPage({
     const [{ data: row, error: e1 }, { data: catalogMeta }] = await Promise.all([
       supabase
         .from("pokemon_card_images_with_market_activity")
-        .select(
-          "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, created_at, updated_at",
-        )
+        .select("id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, created_at, updated_at")
         .eq("id", cardId)
         .maybeSingle(),
       supabase.from("listing_catalog_meta").select("updated_at").maybeSingle(),
     ]);
-    if (e1) {
-      setBinError(e1.message);
-      setCard(null);
-      setCardLoading(false);
-      return;
-    }
+    if (e1) { setBinError(e1.message); setCard(null); setCardLoading(false); return; }
     setCard((row ?? null) as PokemonCardImageRow | null);
     setLastIngestAt((catalogMeta as { updated_at: string } | null)?.updated_at ?? null);
     setCardLoading(false);
@@ -349,14 +398,9 @@ export default function CardDetailPage({
       .from("market_sold_comps")
       .select(SOLD_COMP_SELECT)
       .eq("pokemon_card_image_id", cardId);
-    if (e2) {
-      setSoldLoading(false);
-      return;
-    }
+    if (e2) { setSoldLoading(false); return; }
     const sm: Record<string, MarketSoldCompRow> = {};
-    for (const r of (soldRows ?? []) as MarketSoldCompRow[]) {
-      sm[r.card_type] = r;
-    }
+    for (const r of (soldRows ?? []) as MarketSoldCompRow[]) { sm[r.card_type] = r; }
     setSoldByFinish(sm);
     setSoldLoading(false);
   }, [cardId]);
@@ -373,91 +417,85 @@ export default function CardDetailPage({
     setGradedComps((data ?? []) as GradedCompRow[]);
   }, [cardId]);
 
+  const loadVelocity = useCallback(async () => {
+    if (!cardId) return;
+    const { data } = await supabase
+      .from("market_observed_sales")
+      .select("quantity, observed_at")
+      .eq("pokemon_card_image_id", cardId);
+    if (!data || data.length === 0) { setVelocity({ d7: 0, d30: 0, d90: 0 }); return; }
+    const now = Date.now();
+    const MS = { d7: 7 * 86400_000, d30: 30 * 86400_000, d90: 90 * 86400_000 };
+    let d7 = 0, d30 = 0, d90 = 0;
+    for (const r of data as { quantity: number; observed_at: string }[]) {
+      const age = now - new Date(r.observed_at).getTime();
+      const qty = r.quantity ?? 0;
+      if (age <= MS.d90) { d90 += qty; if (age <= MS.d30) { d30 += qty; if (age <= MS.d7) d7 += qty; } }
+    }
+    setVelocity({ d7, d30, d90 });
+  }, [cardId]);
+
+  const loadSetCompletion = useCallback(async (cardSet: string, series: string | null) => {
+    let q = supabase
+      .from("pokemon_card_images")
+      .select("id, rarity")
+      .eq("card_set", cardSet);
+    if (series) q = q.eq("series", series);
+    const { data } = await q;
+    setSetCards((data ?? []) as SetCardRow[]);
+  }, []);
+
   const fetchBinObservations = useCallback(async () => {
     if (!cardId) return;
     const { data, error } = await supabase
       .from("market_rss_active_observations")
-      .select(
-        "card_type, price_cents, listing_url, ebay_item_id, observed_at, market_rss_cards ( rss_title )",
-      )
+      .select("card_type, price_cents, listing_url, ebay_item_id, observed_at, market_rss_cards ( rss_title )")
       .eq("pokemon_card_image_id", cardId)
       .order("observed_at", { ascending: false })
       .limit(250);
-    if (error) {
-      setBinObservations([]);
-      return;
-    }
-    type RawObs = {
-      card_type: string;
-      price_cents: number;
-      listing_url: string | null;
-      ebay_item_id: string | null;
-      observed_at: string;
-      market_rss_cards: { rss_title: string | null } | null;
-    };
+    if (error) { setBinObservations([]); return; }
+    type RawObs = { card_type: string; price_cents: number; listing_url: string | null; ebay_item_id: string | null; observed_at: string; market_rss_cards: { rss_title: string | null } | null; };
     const rows = ((data ?? []) as unknown as RawObs[]).map((r) => ({
-      card_type: r.card_type,
-      price_cents: r.price_cents,
-      listing_url: r.listing_url,
-      ebay_item_id: r.ebay_item_id,
-      observed_at: r.observed_at,
+      card_type: r.card_type, price_cents: r.price_cents, listing_url: r.listing_url,
+      ebay_item_id: r.ebay_item_id, observed_at: r.observed_at,
       rss_title: r.market_rss_cards?.rss_title ?? null,
     }));
     setBinObservations(rows);
   }, [cardId]);
 
-  const fetchBinComps = useCallback(
-    async () => {
-      if (!cardId) return;
-      setBinLoading(true);
-      setBinError(null);
-      setCachedNotice(null);
-      try {
-        const { data, error } = await supabase.functions.invoke<CardFetchResponse>(
-          "market-comps-card-fetch",
-          {
-            body: { pokemon_card_image_id: cardId, force: false },
-          },
-        );
-        if (error) {
-          setBinError(error.message);
-          return;
-        }
-        const payload = data as CardFetchResponse | null;
-        if (payload?.error) {
-          setBinError(payload.error);
-          return;
-        }
-        if (!payload?.ok) {
-          setBinError("Unexpected response from server");
-          return;
-        }
-        setBinRows((payload.rows ?? []) as BinRow[]);
-        setFetchedMeta({
-          fetchedAt: payload.fetchedAt ?? null,
-          cached: Boolean(payload.cached),
-        });
-        if (payload.cached) {
-          const m = payload.cooldownMinutes ?? 15;
-          setCachedNotice(`Using cached results (refresh allowed every ${m} minutes).`);
-        }
-        const errs = payload.errors?.filter(Boolean);
-        if (errs && errs.length > 0 && !(payload.rows && payload.rows.length > 0)) {
-          setBinError(errs.join("; "));
-        }
-      } finally {
-        setBinLoading(false);
-        void fetchBinObservations();
+  const fetchBinComps = useCallback(async () => {
+    if (!cardId) return;
+    setBinLoading(true); setBinError(null); setCachedNotice(null);
+    try {
+      const { data, error } = await supabase.functions.invoke<CardFetchResponse>(
+        "market-comps-card-fetch", { body: { pokemon_card_image_id: cardId, force: false } },
+      );
+      if (error) { setBinError(error.message); return; }
+      const payload = data as CardFetchResponse | null;
+      if (payload?.error) { setBinError(payload.error); return; }
+      if (!payload?.ok) { setBinError("Unexpected response from server"); return; }
+      setBinRows((payload.rows ?? []) as BinRow[]);
+      setFetchedMeta({ fetchedAt: payload.fetchedAt ?? null, cached: Boolean(payload.cached) });
+      if (payload.cached) {
+        const m = payload.cooldownMinutes ?? 15;
+        setCachedNotice(`Using cached results (refresh allowed every ${m} minutes).`);
       }
-    },
-    [cardId, fetchBinObservations],
-  );
+      const errs = payload.errors?.filter(Boolean);
+      if (errs && errs.length > 0 && !(payload.rows && payload.rows.length > 0)) setBinError(errs.join("; "));
+    } finally {
+      setBinLoading(false);
+      void fetchBinObservations();
+    }
+  }, [cardId, fetchBinObservations]);
 
   useEffect(() => {
-    void loadCard();
-    void loadSoldComps();
-    void loadGradedComps();
-  }, [loadCard, loadSoldComps, loadGradedComps]);
+    void loadCard(); void loadSoldComps(); void loadGradedComps(); void loadVelocity();
+  }, [loadCard, loadSoldComps, loadGradedComps, loadVelocity]);
+
+  useEffect(() => {
+    if (!card?.card_set) return;
+    void loadSetCompletion(card.card_set, card.series ?? null);
+  }, [card?.card_set, card?.series, loadSetCompletion]);
 
   const sessionUserId = session.user.id;
 
@@ -466,61 +504,31 @@ export default function CardDetailPage({
     void fetchBinComps();
   }, [cardId, sessionUserId, fetchBinComps]);
 
-  // Per-card realtime subscription: merges incoming sold comp updates directly
-  // into state without any Edge calls. This is the only way fresh values arrive
-  // after the initial DB read in loadCardAndSold.
   useEffect(() => {
     if (!cardId) return;
     const ch = supabase
       .channel(`market_sold_comps:${cardId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "market_sold_comps",
-          filter: `pokemon_card_image_id=eq.${cardId}`,
-        },
-        (payload) => {
-          if (payload.eventType === "DELETE") {
-            const old = payload.old as { card_type?: string } | undefined;
-            if (old?.card_type) {
-              setSoldByFinish((prev) => {
-                const next = { ...prev };
-                delete next[old.card_type!];
-                return next;
-              });
-            }
-            return;
-          }
-          const row = payload.new as MarketSoldCompRow | undefined;
-          if (!row?.card_type) return;
-          setSoldByFinish((prev) => ({ ...prev, [row.card_type]: row }));
-          setSoldJustUpdated((prev) => {
-            const next = new Set(prev);
-            next.add(row.card_type);
-            return next;
-          });
-          setTimeout(() => {
-            setSoldJustUpdated((prev) => {
-              const next = new Set(prev);
-              next.delete(row.card_type);
-              return next;
-            });
-          }, 3_000);
-        },
-      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "market_sold_comps", filter: `pokemon_card_image_id=eq.${cardId}` }, (payload) => {
+        if (payload.eventType === "DELETE") {
+          const old = payload.old as { card_type?: string } | undefined;
+          if (old?.card_type) setSoldByFinish((prev) => { const next = { ...prev }; delete next[old.card_type!]; return next; });
+          return;
+        }
+        const row = payload.new as MarketSoldCompRow | undefined;
+        if (!row?.card_type) return;
+        setSoldByFinish((prev) => ({ ...prev, [row.card_type]: row }));
+        setSoldJustUpdated((prev) => { const next = new Set(prev); next.add(row.card_type); return next; });
+        setTimeout(() => {
+          setSoldJustUpdated((prev) => { const next = new Set(prev); next.delete(row.card_type); return next; });
+        }, 3_000);
+      })
       .subscribe();
-    return () => {
-      void supabase.removeChannel(ch);
-    };
+    return () => { void supabase.removeChannel(ch); };
   }, [cardId]);
 
   const binByFinish = useMemo(() => {
     const m: Record<string, BinRow> = {};
-    for (const r of binRows) {
-      m[r.card_type] = r;
-    }
+    for (const r of binRows) { m[r.card_type] = r; }
     return m;
   }, [binRows]);
 
@@ -533,447 +541,812 @@ export default function CardDetailPage({
   }, [card]);
 
   const collectionQuantities = useCollectionQuantities(sessionUserId);
-  const collectionAdjust = useCollectionAdjust(sessionUserId);
-  const [collectionError, setCollectionError] = useState<string | null>(null);
-  /**
-   * Union of active finishes and finishes the user already owns, so an owned
-   * finish that later loses TCGplayer pricing stays visible and decrementable.
-   */
+  const collectionLots = useCollectionLots(sessionUserId, cardId ?? "");
+  const addLot = useAddCollectionLot(sessionUserId, cardId ?? "");
+  const deleteLot = useDeleteCollectionLot(sessionUserId, cardId ?? "");
+
   const collectionFinishes = useMemo((): string[] => {
     if (!cardId) return [];
-    const owned = Object.keys(collectionQuantities.data ?? {})
-      .filter((k) => k.startsWith(`${cardId}::`))
-      .map((k) => k.slice(cardId.length + 2));
-    return [...activeFinishes, ...owned.filter((f) => !(activeFinishes as string[]).includes(f))];
-  }, [cardId, activeFinishes, collectionQuantities.data]);
+    const lotFinishes = [...new Set((collectionLots.data ?? []).map((l) => l.card_type))];
+    return [...activeFinishes, ...lotFinishes.filter((f) => !(activeFinishes as string[]).includes(f))];
+  }, [cardId, activeFinishes, collectionLots.data]);
+
+  const ownedCardIds = useMemo(
+    () => new Set(Object.keys(collectionQuantities.data ?? {}).map((k) => k.split("::")[0])),
+    [collectionQuantities.data],
+  );
+
+  const setCompletionStats = useMemo(() => {
+    if (!setCards || setCards.length === 0 || collectionQuantities.data == null) return null;
+    const total = setCards.length;
+    const ownedInSet = setCards.filter((c) => ownedCardIds.has(c.id));
+    const owned = ownedInSet.length;
+    const chips = RARITY_TIERS.flatMap((tier) => {
+      const count = ownedInSet.filter((c) => c.rarity != null && tier.set.has(c.rarity)).length;
+      return count > 0 ? [{ label: tier.label, count }] : [];
+    });
+    return { total, owned, chips };
+  }, [setCards, ownedCardIds, collectionQuantities.data]);
 
   const binShowSkeleton = binLoading && fetchedMeta === null;
   const binShowOverlay = binLoading && fetchedMeta !== null;
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    return (
-      <p className="error">
-        Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY for this app.
-      </p>
-    );
+    return <p className="error">Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY for this app.</p>;
   }
-
   if (!cardId) {
     return <p className="error">Missing card id.</p>;
   }
 
+  const totalOwned = (collectionLots.data ?? []).reduce((s, l) => s + l.quantity, 0);
+
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <div className="app-header-row">
-          <button onClick={() => navigate(-1)} className="secondary card-detail-back">
-            ← Back to catalog
-          </button>
-          <h1 className="app-title">Card details</h1>
-        </div>
-        <div className="app-header-actions">
+    <div className="cd-shell">
+
+      {/* ── Sticky header ──────────────────────────────────────────────────── */}
+      <header className="cd-header">
+        <div className="cd-header-inner">
           <button
             type="button"
-            className="theme-toggle secondary"
-            onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-            aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+            className="cd-back secondary"
+            onClick={() => navigate(-1)}
           >
-            {theme === "light" ? "Dark mode" : "Light mode"}
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+            Catalog
           </button>
-          <p className="app-header-meta">
-            Signed in as {session.user.email}{" "}
-            <button type="button" className="secondary" onClick={() => void onSignOut()}>
-              Sign out
+
+          <div className="cd-header-title">
+            {cardLoading ? (
+              <div className="skeleton-block" style={{ width: 200, height: 16, borderRadius: 4 }} />
+            ) : (
+              <>
+                <span className="cd-header-name">{card?.name ?? "—"}</span>
+                <span className="cd-header-sub">
+                  {[card?.series, card?.card_set, formatCardNumberDisplay(card?.card_number)]
+                    .filter(Boolean).join(" · ")}
+                </span>
+              </>
+            )}
+          </div>
+
+          {!cardLoading && totalOwned > 0 && (
+            <div className="cd-owned-badge">
+              <svg width="8" height="10" viewBox="0 0 7 9" fill="currentColor">
+                <path d="M0 0H7V9L3.5 7L0 9Z" />
+              </svg>
+              {totalOwned} owned
+            </div>
+          )}
+
+          <div className="cd-header-actions">
+            <button
+              type="button"
+              className="theme-toggle secondary"
+              onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+              aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+            >
+              {theme === "light" ? "Dark mode" : "Light mode"}
             </button>
-          </p>
+            <p className="app-header-meta" style={{ margin: 0 }}>
+              {session.user.email}{" "}
+              <button type="button" className="secondary" onClick={() => void onSignOut()}>
+                Sign out
+              </button>
+            </p>
+          </div>
         </div>
       </header>
 
-      <article className="card-detail-identity">
-        {cardLoading ? (
-          <>
-            <div className="card-detail-media">
-              <div className="skeleton-block skeleton-block--card-image" />
-            </div>
-            <div className="card-detail-meta card-detail-meta-skeleton">
-              <div className="skeleton-block skeleton-block--heading" />
-              <ul className="pokemon-card-meta">
-                {[0, 1, 2, 3].map((i) => (
-                  <li key={i}>
-                    <div className="skeleton-block skeleton-block--line" style={i === 3 ? { width: "50%" } : undefined} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </>
-        ) : card ? (
-          <>
-            <div className="card-detail-media">
-              {card.image_url ? (
-                <button
-                  type="button"
-                  className="card-detail-media-button"
-                  onClick={() => setEnlargedImageUrl(card.image_url)}
-                  aria-label={`View large image: ${card.name}`}
-                >
-                  <img src={card.image_url} alt="" decoding="async" />
-                </button>
-              ) : (
-                <div className="pokemon-card-media--empty">No image</div>
-              )}
-            </div>
-            <div className="card-detail-meta">
-              <h2>{card.name}</h2>
-              <ul className="pokemon-card-meta">
-                <li>
-                  <strong>Series:</strong> {card.series ?? "—"}
-                </li>
-                <li>
-                  <strong>Set:</strong> {card.card_set ?? "—"}
-                </li>
-                <li>
-                  <strong>#</strong> {formatCardNumberDisplay(card.card_number)}
-                </li>
-                <li>
-                  <strong>Rarity:</strong> {card.rarity ?? "—"}
-                </li>
-              </ul>
-              <p className="pokemon-card-fetched">
-                <time dateTime={lastIngestAt ?? ""} title={lastIngestAt ?? ""}>
-                  TCGplayer/catalog: {formatRelativeAgo(lastIngestAt)}
-                </time>
-              </p>
-            </div>
-            {collectionFinishes.length > 0 && (
-              <div className="card-detail-collection">
-                <h3 className="card-detail-collection-title">In my collection</h3>
-                <ul className="card-detail-collection-list">
-                  {collectionFinishes.map((finish) => (
-                    <li key={finish} className="card-detail-collection-row">
-                      <span className="card-detail-collection-finish">{finish}</span>
-                      <CollectionQuantityStepper
-                        quantity={
-                          collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0
-                        }
-                        finishLabel={`${card.name} ${finish}`}
-                        onAdjust={(delta) => {
-                          setCollectionError(null);
-                          collectionAdjust.mutate(
-                            { cardId, cardType: finish, delta },
-                            { onError: (e) => setCollectionError(e.message) },
-                          );
-                        }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-                {collectionError && (
-                  <p className="error text-sm">{collectionError}</p>
-                )}
+      {/* ── 2-column body ──────────────────────────────────────────────────── */}
+      <div className="cd-body">
+
+        {/* ── LEFT column ───────────────────────────────────────────────── */}
+        <aside className="cd-left">
+
+          {/* Card art */}
+          <div className="cd-art-wrap">
+            {!cardLoading && card?.card_number && (
+              <span className="cd-art-number">{formatCardNumberDisplay(card.card_number)}</span>
+            )}
+            {!cardLoading && (() => {
+              const type = parseEnergyType(card?.details ?? null);
+              if (!type) return null;
+              const cls = ENERGY_TYPE_CLASS[type.toLowerCase()] ?? "energy--colorless";
+              return (
+                <span className={`cd-art-type ${cls}`}>{type}</span>
+              );
+            })()}
+            {cardLoading ? (
+              <div className="skeleton-block cd-art-skeleton" />
+            ) : card?.image_url ? (
+              <button
+                type="button"
+                className="cd-art-btn"
+                onClick={() => setEnlargedImageUrl(card.image_url)}
+                aria-label={`View large image: ${card.name}`}
+              >
+                <img src={card.image_url} alt={card.name} decoding="async" />
+              </button>
+            ) : (
+              <div className="cd-art-placeholder" aria-hidden>
+                <span className="cd-art-initial">{card?.name?.charAt(0) ?? "?"}</span>
+                {card && <div className="cd-art-fallback-name">{card.name.toUpperCase()}</div>}
               </div>
             )}
-          </>
-        ) : null}
-      </article>
+          </div>
 
-      <section className="card-detail-section">
-        <div className="card-detail-bin-header">
-          <h3>Market overview</h3>
-        </div>
-        <p className="text-muted text-sm">
-          eBay active listing prices (Browse API) and TCGplayer subtype prices — same as the catalog grid.
-        </p>
-        <table className="market-pricing-table card-detail-market-table">
-          <thead>
-            <tr>
-              <th scope="col">Finish</th>
-              <th scope="col">eBay sold</th>
-              <th scope="col">TCGplayer</th>
-            </tr>
-          </thead>
-          <tbody>
-            {cardLoading ? (
-              [0, 1].map((i) => (
-                <tr key={i}>
-                  <td><div className="skeleton-block skeleton-block--cell" /></td>
-                  <td><div className="skeleton-block skeleton-block--cell" /></td>
-                  <td><div className="skeleton-block skeleton-block--cell" /></td>
-                </tr>
-              ))
-            ) : activeFinishes.length === 0 ? (
-              <tr>
-                <td colSpan={3} className="text-muted text-sm">
-                  No TCGplayer prices for any finish on this card — eBay pricing and BIN comps are not applicable.
-                </td>
-              </tr>
-            ) : (
-              activeFinishes.map((finish) => {
-                const soldRow = soldByFinish[finish];
-                const tcgRaw = card!.tcgplayer_prices_by_finish as
-                  | Record<string, unknown>
-                  | null
-                  | undefined;
-                const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish);
-                const tcgSummary =
-                  tcgPrimaryCents(tcgDetail) ??
-                  (finish === "Normal" ? card!.tcgplayer_price_cents : null);
-                return (
-                  <tr
-                    key={finish}
-                    className={soldJustUpdated.has(finish) ? "card-detail-row--just-updated" : undefined}
-                  >
-                    <td>{finish}</td>
-                    <td className="tabular-nums">
-                      {soldLoading ? (
-                        <div className="skeleton-block skeleton-block--cell" />
-                      ) : soldRow && soldRow.sample_size > 0 ? (
-                        <>
-                          <span
-                            className={`sold-value sold-value--${soldStaleness(soldRow.updated_at)}`}
-                          >
-                            {fmtCents(soldRow.average_price_cents)}
-                          </span>
-                          {(() => {
-                            const meta = soldSourceMeta(soldRow.source);
-                            return meta ? (
-                              <span
-                                className={`sold-source-badge sold-source-badge--${meta.variant}`}
-                                title={meta.title}
-                              >
-                                {meta.label}
-                              </span>
-                            ) : null;
-                          })()}
-                          <span className="text-muted text-sm" style={{ display: "block" }}>
-                            (n={soldRow.sample_size}
-                            {soldRow.min_price_cents != null &&
-                            soldRow.max_price_cents != null
-                              ? `, ${fmtCents(soldRow.min_price_cents)}–${fmtCents(soldRow.max_price_cents)}`
-                              : ""}
-                            , {formatRelativeAgo(soldRow.updated_at)})
-                          </span>
-                        </>
-                      ) : soldRow && soldRow.last_checked_at ? (
-                        <span className="text-muted text-sm">
-                          Not typically sold individually
-                        </span>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="tabular-nums">{fmtCents(tcgSummary)}</td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-        {!cardLoading && (() => {
-          const soldRows = Object.values(soldByFinish);
-          if (soldLoading) {
-            return <div className="skeleton-block skeleton-block--line-short card-detail-asof" style={{ marginTop: "0.75rem" }} />;
-          }
-          if (soldRows.length === 0) {
-            return (
-              <p className="text-muted text-sm card-detail-asof">
-                No sold comp data yet.
-              </p>
-            );
-          }
-          const asOf = soldRows.reduce(
-            (max, r) => (r.updated_at > max ? r.updated_at : max),
-            soldRows[0].updated_at,
-          );
-          const lastChecked = soldRows.reduce<string>(
-            (max, r) =>
-              r.last_checked_at && r.last_checked_at > max ? r.last_checked_at : max,
-            asOf,
-          );
-          return (
-            <p className="text-muted text-sm card-detail-asof">
-              Sold as of{" "}
-              <time dateTime={asOf} title={asOf}>
-                {formatRelativeAgo(asOf)} ({new Date(asOf).toLocaleString()})
-              </time>
-              {lastChecked > asOf && (
-                <>
-                  {" "}· last checked{" "}
-                  <time dateTime={lastChecked} title={lastChecked}>
-                    {formatRelativeAgo(lastChecked)}
-                  </time>
-                  , no newer sales found
-                </>
-              )}
-              .
-            </p>
-          );
-        })()}
-        {gradedComps.length > 0 && (() => {
-          const PAGE_SIZE = 10;
-          const totalPages = Math.ceil(gradedComps.length / PAGE_SIZE);
-          const pageRows = gradedComps.slice(gradedPage * PAGE_SIZE, (gradedPage + 1) * PAGE_SIZE);
-          return (
-            <div className="graded-comps-block">
-              <h4 className="graded-comps-heading">Graded (eBay sold)</h4>
-              <table className="market-pricing-table graded-comps-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Finish</th>
-                    <th scope="col">Company</th>
-                    <th scope="col">Grade</th>
-                    <th scope="col">Sold price</th>
-                    <th scope="col">Date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pageRows.map((r, i) => (
-                    <tr key={gradedPage * PAGE_SIZE + i}>
-                      <td>{r.card_type}</td>
-                      <td>{r.grading_company}</td>
-                      <td className="tabular-nums">{r.grade}</td>
-                      <td className="tabular-nums">{fmtCents(r.price_cents)}</td>
-                      <td className="text-muted text-sm">
-                        {r.sold_at ? formatRelativeAgo(r.sold_at) : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {totalPages > 1 && (
-                <div className="graded-comps-pagination">
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => setGradedPage((p) => Math.max(0, p - 1))}
-                    disabled={gradedPage === 0}
-                  >
-                    ← Prev
-                  </button>
-                  <span className="graded-comps-page-label">
-                    {gradedPage + 1} / {totalPages}
-                  </span>
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => setGradedPage((p) => Math.min(totalPages - 1, p + 1))}
-                    disabled={gradedPage === totalPages - 1}
-                  >
-                    Next →
-                  </button>
-                </div>
-              )}
+          {/* Finish tabs — informational, highlight only */}
+          {activeFinishes.length > 1 && (
+            <div className="cd-finish-tabs">
+              {activeFinishes.map((f) => (
+                <button key={f} type="button" className="cd-finish-tab secondary">
+                  {f === "Reverse Holo" ? "Rev. Holo" : f}
+                </button>
+              ))}
             </div>
-          );
-        })()}
-      </section>
-
-      <PriceHistoryChart cardId={cardId} />
-
-      <section
-        className="card-detail-section card-detail-bin"
-        aria-busy={binLoading || undefined}
-      >
-        <div className="card-detail-bin-header">
-          <h3>Buy It Now on eBay</h3>
-        </div>
-        <p className="text-muted text-sm">
-          Averages come from search-derived Buy It Now listings; they are not a guaranteed checkout price.
-        </p>
-
-        {cachedNotice && (
-          <p className="text-muted text-sm" role="status">
-            {cachedNotice}
-          </p>
-        )}
-
-        <div className="card-detail-bin-body" aria-busy={binLoading || undefined}>
-          {binShowSkeleton && (
-            <p className="card-detail-bin-loading-msg text-muted text-sm" aria-live="polite">
-              Fetching Buy It Now listings from eBay…
-            </p>
           )}
 
-          {!binShowSkeleton && binError && (
-            <p className="error">
-              {binError}{" "}
-              <button type="button" className="secondary" onClick={() => void fetchBinComps()}>
-                Retry
-              </button>
-            </p>
-          )}
+          {/* Collection panel */}
+          {collectionFinishes.length > 0 && (
+            <div className="cd-collection-panel">
+              <div className="cd-collection-heading">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--pk-blue-700)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+                My Collection
+              </div>
+              <ul className="cd-collection-list">
+                {collectionFinishes.map((finish) => {
+                  const finishLots = (collectionLots.data ?? []).filter((l) => l.card_type === finish);
+                  const totalSpentCents = finishLots.reduce((s, l) => s + l.price_cents * l.quantity, 0);
+                  const totalLotQty = finishLots.reduce((s, l) => s + l.quantity, 0);
+                  const avgPaidCents = totalLotQty > 0 ? Math.round(totalSpentCents / totalLotQty) : null;
+                  const isAddingHere = addLotFinish === finish;
 
-          {!binShowSkeleton && !binError && fetchedMeta && (
-            <div className="card-detail-section-busy-wrap card-detail-bin-results-wrap">
-              {binShowOverlay && (
-                <div
-                  className="card-detail-section-busy-overlay"
-                  aria-live="polite"
-                  role="status"
-                >
-                  <div className="card-detail-refresh-spinner" aria-hidden />
-                  <span className="card-detail-section-busy-label">
-                    Updating Buy It Now listings…
-                  </span>
-                </div>
-              )}
-              <p className="text-muted text-sm card-detail-asof">
-                Results as of{" "}
-                {fetchedMeta.fetchedAt
-                  ? `${formatRelativeAgo(fetchedMeta.fetchedAt)} (${new Date(fetchedMeta.fetchedAt).toLocaleString()})`
-                  : "—"}
-                .
-              </p>
-              {activeFinishes.length === 0 ? (
-                <p className="text-muted text-sm card-detail-bin-empty-finishes">
-                  No TCGplayer-priced finishes — Buy It Now listings are not fetched for this card.
-                </p>
-              ) : (
-                <div className="card-detail-bin-sample-groups">
-                  {activeFinishes.map((finish) => {
-                    const row = binByFinish[finish];
-                    const samples = linkedSamplesForFinish(
-                      finish,
-                      binObservations,
-                      row,
-                    );
-                    return (
-                      <div key={finish} className="card-detail-bin-finish-block">
-                        <h4 className="card-detail-bin-finish-heading">{finish}</h4>
-                        {samples.length > 0 ? (
-                          <ul className="card-detail-bin-finish-prices">
-                            {samples.map((s, idx) => (
-                              <li key={`${finish}-${s.price_cents}-${idx}`}>
-                                <a
-                                  href={s.href}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                  {s.title}
-                                </a>
-                                <span className="tabular-nums">
-                                  {" "}
-                                  ({fmtCents(s.price_cents)})
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="text-muted text-sm card-detail-bin-finish-empty">
-                            —
-                          </p>
+                  return (
+                    <li key={finish} className="cd-collection-row cd-collection-row--lots">
+                      {/* Finish label row */}
+                      <div className="cd-lot-finish-header">
+                        <span className="cd-collection-finish">
+                          {finish === "Reverse Holo" ? "Rev. Holo" : finish}
+                        </span>
+                        {!isAddingHere && finishLots.length === 0 && (
+                          <button
+                            type="button"
+                            className="cd-lot-add-btn"
+                            onClick={() => {
+                              setAddLotFinish(finish);
+                              setTimeout(() => addLotPriceRef.current?.focus(), 50);
+                            }}
+                          >
+                            + Add
+                          </button>
                         )}
                       </div>
-                    );
-                  })}
+
+                      {/* Lot entries */}
+                      {finishLots.length > 0 && (
+                        <ul className="cd-lot-list">
+                          {finishLots.map((lot) => (
+                            <li key={lot.id} className="cd-lot-row">
+                              <span className="cd-lot-qty">{lot.quantity}×</span>
+                              <span className="cd-lot-price-wrap">
+                                <span className="cd-lot-price-sym">$</span>
+                                <span className="cd-lot-price">{(lot.price_cents / 100).toFixed(2)}</span>
+                              </span>
+                              <span className="cd-lot-date">{fmtShortDate(lot.acquired_at)}</span>
+                              <button
+                                type="button"
+                                className="cd-lot-delete"
+                                aria-label="Delete lot"
+                                onClick={() => deleteLot.mutate({ id: lot.id, quantity: lot.quantity, card_type: lot.card_type })}
+                              >
+                                ×
+                              </button>
+                            </li>
+                          ))}
+                          {/* Summary + inline Add */}
+                          {!isAddingHere && avgPaidCents != null && (
+                            <li className="cd-lot-summary">
+                              <span>{totalLotQty} owned · avg paid {fmtCents(avgPaidCents)}</span>
+                              <button
+                                type="button"
+                                className="cd-lot-add-btn"
+                                onClick={() => {
+                                  setAddLotFinish(finish);
+                                  setTimeout(() => addLotPriceRef.current?.focus(), 50);
+                                }}
+                              >
+                                + Add
+                              </button>
+                            </li>
+                          )}
+                        </ul>
+                      )}
+
+                      {/* Add lot form */}
+                      {isAddingHere && (
+                        <form
+                          className="cd-lot-form"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const qty = parseInt(addLotQty, 10);
+                            const priceDollars = parseFloat(addLotPrice);
+                            if (!qty || qty < 1 || isNaN(priceDollars) || priceDollars < 0) return;
+                            addLot.mutate(
+                              {
+                                card_type: finish,
+                                quantity: qty,
+                                price_cents: Math.round(priceDollars * 100),
+                                acquired_at: addLotDate,
+                              },
+                              {
+                                onSuccess: () => {
+                                  setAddLotFinish(null);
+                                  setAddLotQty("1");
+                                  setAddLotPrice("");
+                                  setAddLotDate(new Date().toISOString().slice(0, 10));
+                                },
+                              },
+                            );
+                          }}
+                        >
+                          <input
+                            type="number"
+                            className="cd-lot-input cd-lot-input--qty"
+                            value={addLotQty}
+                            min={1}
+                            max={99}
+                            onChange={(e) => setAddLotQty(e.target.value)}
+                            aria-label="Quantity"
+                            placeholder="Qty"
+                          />
+                          <input
+                            ref={addLotPriceRef}
+                            type="number"
+                            className="cd-lot-input cd-lot-input--price"
+                            value={addLotPrice}
+                            min={0}
+                            step="0.01"
+                            onChange={(e) => setAddLotPrice(e.target.value)}
+                            aria-label="Price paid"
+                            placeholder="Price"
+                          />
+                          <input
+                            type="date"
+                            className="cd-lot-input cd-lot-input--date"
+                            value={addLotDate}
+                            onChange={(e) => setAddLotDate(e.target.value)}
+                            aria-label="Date acquired"
+                          />
+                          <button type="submit" className="cd-lot-save" disabled={addLot.isPending}>
+                            {addLot.isPending ? "…" : "Save"}
+                          </button>
+                          <button
+                            type="button"
+                            className="cd-lot-cancel"
+                            onClick={() => setAddLotFinish(null)}
+                          >
+                            Cancel
+                          </button>
+                        </form>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {/* P&L block — 3-column grid, shown when ≥1 lot exists */}
+              {(() => {
+                const lots = collectionLots.data ?? [];
+                if (lots.length === 0) return null;
+                const costBasisCents = lots.reduce((s, l) => s + l.price_cents * l.quantity, 0);
+                const mktValueCents = collectionFinishes.reduce((s, finish) => {
+                  const finishLots = lots.filter((l) => l.card_type === finish);
+                  const qty = finishLots.reduce((s2, l) => s2 + l.quantity, 0);
+                  if (qty === 0) return s;
+                  const tcgRaw = card?.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
+                  const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish as TcgFinish);
+                  const cents = tcgPrimaryCents(tcgDetail) ?? card?.tcgplayer_price_cents ?? null;
+                  return cents != null ? s + cents * qty : s;
+                }, 0);
+                const plCents = mktValueCents - costBasisCents;
+                const plPct = costBasisCents > 0 ? (plCents / costBasisCents) * 100 : null;
+                const plPositive = plCents >= 0;
+                return (
+                  <div className="cd-pl-block">
+                    <div className="cd-pl-col">
+                      <span className="cd-pl-col-label">Cost Basis</span>
+                      <span className="cd-pl-col-value">{fmtCents(costBasisCents)}</span>
+                    </div>
+                    <div className="cd-pl-col">
+                      <span className="cd-pl-col-label">Mkt Value</span>
+                      <span className="cd-pl-col-value cd-pl-col-value--mkt">
+                        {mktValueCents > 0 ? fmtCents(mktValueCents) : "—"}
+                      </span>
+                    </div>
+                    <div className="cd-pl-col">
+                      <span className="cd-pl-col-label">P&amp;L</span>
+                      {mktValueCents > 0 && plPct != null ? (
+                        <span className={`cd-pl-col-value cd-pl-col-value--${plPositive ? "up" : "down"}`}>
+                          {plPositive ? "+" : ""}{plPct.toFixed(1)}%
+                        </span>
+                      ) : (
+                        <span className="cd-pl-col-value">—</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {/* Set completion */}
+          {setCompletionStats && card?.card_set && (
+            <div className="cd-set-completion">
+              <div className="cd-set-completion-head">
+                <span className="cd-collection-heading">Set Completion</span>
+                <span className="cd-set-completion-fraction">
+                  {setCompletionStats.owned}/{setCompletionStats.total}
+                </span>
+              </div>
+              <div className="cd-set-completion-bar">
+                <div
+                  className="cd-set-completion-fill"
+                  style={{
+                    width: `${((setCompletionStats.owned / setCompletionStats.total) * 100).toFixed(1)}%`,
+                  }}
+                />
+              </div>
+              <p className="cd-set-completion-sub">
+                {card.card_set} · {((setCompletionStats.owned / setCompletionStats.total) * 100).toFixed(1)}% complete
+              </p>
+              {setCompletionStats.chips.length > 0 && (
+                <div className="cd-set-completion-chips">
+                  {setCompletionStats.chips.map(({ label, count }) => (
+                    <span key={label} className="cd-set-completion-chip">
+                      <span className="cd-set-completion-chip-count">{count}</span>
+                      <span className="cd-set-completion-chip-label">{label}</span>
+                    </span>
+                  ))}
                 </div>
               )}
             </div>
           )}
+
+          {/* Artist / TCG ID meta */}
+          {!cardLoading && card && (card.artist || card.tcgplayer_product_id) && (
+            <p className="cd-card-meta">
+              {card.artist && (
+                <><span className="cd-meta-label">Artist</span>{" "}{card.artist}</>
+              )}
+              {card.artist && card.tcgplayer_product_id && (
+                <span className="cd-meta-sep"> · </span>
+              )}
+              {card.tcgplayer_product_id && (
+                <><span className="cd-meta-label">TCG ID</span>{" "}{card.tcgplayer_product_id}</>
+              )}
+            </p>
+          )}
+          {!cardLoading && lastIngestAt && (
+            <p className="cd-card-meta" style={{ marginTop: "0.2rem" }}>
+              <span className="cd-meta-label">Catalog</span>{" "}
+              <time dateTime={lastIngestAt} title={lastIngestAt}>{formatRelativeAgo(lastIngestAt)}</time>
+            </p>
+          )}
+        </aside>
+
+        {/* ── RIGHT column ──────────────────────────────────────────────── */}
+        <div className="cd-right">
+
+          {/* Name + tags + rarity */}
+          <div className="cd-name-block">
+            {cardLoading ? (
+              <>
+                <div className="skeleton-block" style={{ width: "55%", height: 34, marginBottom: 8, borderRadius: 6 }} />
+                <div className="skeleton-block" style={{ width: "70%", height: 14, marginBottom: 6, borderRadius: 4 }} />
+                <div className="skeleton-block" style={{ width: "40%", height: 12, borderRadius: 4 }} />
+              </>
+            ) : card ? (
+              <>
+                <h2 className="cd-card-name">{card.name}</h2>
+                <div className="cd-tags">
+                  {card.series && <span className="cd-tag">{card.series}</span>}
+                  {card.card_set && <span className="cd-tag">{card.card_set}</span>}
+                  {card.card_number && <span className="cd-tag">{formatCardNumberDisplay(card.card_number)}</span>}
+                </div>
+                {card.rarity && <p className="cd-rarity">{card.rarity}</p>}
+              </>
+            ) : null}
+          </div>
+
+          {/* ── Hero price row ───────────────────────────────────────────── */}
+          {activeFinishes.length > 0 && (() => {
+            const primaryFinish = activeFinishes[0];
+            const soldRow = soldByFinish[primaryFinish];
+            const tcgRaw = card?.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
+            const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, primaryFinish);
+            const tcgMktCents = tcgPrimaryCents(tcgDetail) ?? card?.tcgplayer_price_cents ?? null;
+            const eBayAvg = soldRow?.average_price_cents ?? null;
+            const deltaPct =
+              eBayAvg != null && tcgMktCents != null && tcgMktCents > 0
+                ? ((eBayAvg - tcgMktCents) / tcgMktCents) * 100
+                : null;
+            const trendingUp =
+              soldRow?.most_recent_sold_price_cents != null && soldRow?.average_price_cents != null
+                ? soldRow.most_recent_sold_price_cents >= soldRow.average_price_cents
+                : null;
+            return (
+              <div className="cd-hero-row">
+                <div className="cd-hero-sold">
+                  <div className="cd-hero-sold-header">
+                    <span className="cd-hero-sold-title">eBay Sold</span>
+                    <span className="cd-hero-ebay-badge">eBay</span>
+                  </div>
+                  <div className="cd-hero-price">
+                    {soldLoading ? (
+                      <div className="skeleton-block" style={{ width: 120, height: 40, borderRadius: 6 }} />
+                    ) : (
+                      fmtCents(eBayAvg)
+                    )}
+                  </div>
+                  <div className="cd-hero-meta">
+                    {!soldLoading && deltaPct != null && (
+                      <span className={`cd-hero-delta cd-hero-delta--${deltaPct >= 0 ? "up" : "down"}`}>
+                        {deltaPct >= 0 ? "+" : ""}{deltaPct.toFixed(1)}% vs TCG
+                      </span>
+                    )}
+                    {!soldLoading && soldRow?.most_recent_sold_end_at && (
+                      <span className="cd-hero-time">
+                        {formatRelativeAgo(soldRow.most_recent_sold_end_at)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="cd-hero-chart-wrap">
+                  <div className="cd-hero-chart-label">
+                    Price History · {primaryFinish}
+                    {trendingUp != null && (
+                      <span className={`cd-hero-trend-badge cd-hero-trend-badge--${trendingUp ? "up" : "down"}`}>
+                        {trendingUp ? "↑ trending up" : "↓ trending down"}
+                      </span>
+                    )}
+                  </div>
+                  {cardId && <PriceHistoryChart cardId={cardId} compact />}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* ── Sales velocity stats ─────────────────────────────────────── */}
+          {velocity && velocity.d90 > 0 && (
+            <div className="cd-stats-row">
+              <div className="cd-stat-box">
+                <span className="cd-stat-value">{velocity.d7}</span>
+                <span className="cd-stat-label">7-Day Sales</span>
+                <span className="cd-stat-sub">observed</span>
+              </div>
+              <div className="cd-stat-box">
+                <span className="cd-stat-value">{velocity.d30}</span>
+                <span className="cd-stat-label">30-Day Sales</span>
+                {velocity.d30 >= 5 && <span className="cd-stat-badge">● Liquid</span>}
+              </div>
+              <div className="cd-stat-box">
+                <span className="cd-stat-value">{velocity.d90}</span>
+                <span className="cd-stat-label">90-Day Sales</span>
+                <span className="cd-stat-sub">~{(velocity.d90 / 90).toFixed(1)} / day</span>
+              </div>
+            </div>
+          )}
+
+          {/* ── Market Overview ──────────────────────────────────────────── */}
+          <div className="cd-section">
+            <div className="cd-section-head">
+              <h3>Market Overview</h3>
+            </div>
+
+            {cardLoading ? (
+              <div style={{ padding: "0.75rem 1rem", display: "flex", flexDirection: "column", gap: 8 }}>
+                {[0, 1].map((i) => (
+                  <div key={i} className="skeleton-block" style={{ height: 28, borderRadius: 5 }} />
+                ))}
+              </div>
+            ) : activeFinishes.length === 0 ? (
+              <p className="text-muted text-sm" style={{ padding: "0.75rem 1rem", margin: 0 }}>
+                No TCGplayer prices for any finish — eBay pricing is not tracked for this card.
+              </p>
+            ) : (
+              <>
+                <table className="market-pricing-table cd-market-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Finish</th>
+                      <th scope="col" style={{ textAlign: "right" }}>eBay Sold</th>
+                      <th scope="col" style={{ textAlign: "right" }}>TCG Mkt</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Low</th>
+                      <th scope="col" style={{ textAlign: "right" }}>High</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Direct</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeFinishes.map((finish) => {
+                      const soldRow = soldByFinish[finish];
+                      const tcgRaw = card!.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
+                      const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish);
+                      const tcgSummary =
+                        tcgPrimaryCents(tcgDetail) ??
+                        (finish === "Normal" ? card!.tcgplayer_price_cents : null);
+                      const sourceMeta = soldRow ? soldSourceMeta(soldRow.source, soldRow.source_confidence) : null;
+                      const staleness = soldRow ? soldStaleness(soldRow.updated_at) : null;
+                      return (
+                        <tr
+                          key={finish}
+                          className={soldJustUpdated.has(finish) ? "card-detail-row--just-updated" : undefined}
+                        >
+                          <td className="cd-finish-cell">{finish}</td>
+                          <td className="tabular-nums" style={{ textAlign: "right" }}>
+                            {soldLoading ? (
+                              <div className="skeleton-block skeleton-block--cell" style={{ marginLeft: "auto" }} />
+                            ) : soldRow && soldRow.sample_size > 0 ? (
+                              <span>
+                                <span className={`sold-value sold-value--${staleness ?? "fresh"}`}>
+                                  {fmtCents(soldRow.average_price_cents)}
+                                </span>
+                                {sourceMeta && (
+                                  <span
+                                    className={`sold-source-badge sold-source-badge--${sourceMeta.variant}`}
+                                    title={sourceMeta.title}
+                                  >
+                                    {sourceMeta.label}
+                                  </span>
+                                )}
+                              </span>
+                            ) : soldRow?.last_checked_at ? (
+                              <span className="text-muted text-sm">Not individually sold</span>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                          <td className="tabular-nums" style={{ textAlign: "right" }}>{fmtCents(tcgSummary)}</td>
+                          <td className="tabular-nums" style={{ textAlign: "right" }}>{fmtCents(tcgDetail?.low_cents ?? null)}</td>
+                          <td className="tabular-nums" style={{ textAlign: "right" }}>{fmtCents(tcgDetail?.high_cents ?? null)}</td>
+                          <td className="tabular-nums" style={{ textAlign: "right" }}>{fmtCents(tcgDetail?.direct_cents ?? null)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+
+                {/* Sold as-of footnote */}
+                {(() => {
+                  const soldRows = Object.values(soldByFinish);
+                  if (soldLoading) {
+                    return (
+                      <div
+                        className="skeleton-block skeleton-block--line-short"
+                        style={{ margin: "0.5rem 1rem 0.75rem" }}
+                      />
+                    );
+                  }
+                  if (!soldRows.length) {
+                    return (
+                      <p className="text-muted text-sm" style={{ margin: "0.5rem 1rem 0.75rem" }}>
+                        No sold comp data yet.
+                      </p>
+                    );
+                  }
+                  const asOf = soldRows.reduce(
+                    (max, r) => (r.updated_at > max ? r.updated_at : max),
+                    soldRows[0].updated_at,
+                  );
+                  const lastChecked = soldRows.reduce<string>(
+                    (max, r) => (r.last_checked_at && r.last_checked_at > max ? r.last_checked_at : max),
+                    asOf,
+                  );
+                  const lastVerifiedEmpty = soldRows.reduce<string | null>(
+                    (max, r) =>
+                      r.last_verified_empty_at && (!max || r.last_verified_empty_at > max)
+                        ? r.last_verified_empty_at
+                        : max,
+                    null,
+                  );
+                  const STALE_MS = 7 * 24 * 60 * 60 * 1000;
+                  const lastCheckedAgeMs = lastChecked
+                    ? Date.now() - new Date(lastChecked).getTime()
+                    : Infinity;
+                  const updatedAgeMs = Date.now() - new Date(asOf).getTime();
+                  if (lastCheckedAgeMs > STALE_MS && updatedAgeMs > STALE_MS) {
+                    return (
+                      <p className="text-muted text-sm" style={{ margin: "0.5rem 1rem 0.75rem" }}>
+                        Sold data as of{" "}
+                        <time dateTime={asOf} title={asOf}>{formatRelativeAgo(asOf)}</time>
+                        {" "}· last checked{" "}
+                        <time dateTime={lastChecked} title={lastChecked}>{formatRelativeAgo(lastChecked)}</time>
+                        {" "}· <span style={{ color: "var(--pk-red-700)" }}>not currently refreshing</span>
+                      </p>
+                    );
+                  }
+                  const verifiedEmptyRecent =
+                    lastVerifiedEmpty &&
+                    Date.now() - new Date(lastVerifiedEmpty).getTime() < STALE_MS;
+                  return (
+                    <p className="text-muted text-sm" style={{ margin: "0.5rem 1rem 0.75rem" }}>
+                      Sold as of{" "}
+                      <time dateTime={asOf} title={asOf}>{formatRelativeAgo(asOf)}</time>
+                      {verifiedEmptyRecent && lastVerifiedEmpty ? (
+                        <>
+                          {" "}· verified no new sales as of{" "}
+                          <time dateTime={lastVerifiedEmpty} title={lastVerifiedEmpty}>
+                            {formatRelativeAgo(lastVerifiedEmpty)}
+                          </time>
+                        </>
+                      ) : lastChecked > asOf ? (
+                        <>
+                          {" "}· last checked{" "}
+                          <time dateTime={lastChecked} title={lastChecked}>
+                            {formatRelativeAgo(lastChecked)}
+                          </time>
+                          , no newer sales found
+                        </>
+                      ) : null}.
+                    </p>
+                  );
+                })()}
+              </>
+            )}
+          </div>
+
+          {/* ── Active eBay Listings — flat list ────────────────────────── */}
+          <div className="cd-section" aria-busy={binLoading || undefined}>
+            <div className="cd-section-head">
+              <h3>Active eBay Listings</h3>
+              {!binLoading && fetchedMeta && (() => {
+                const count = allLinkedBinSamples(activeFinishes, binObservations, binByFinish).length;
+                return <span className="text-muted text-sm">{count} listing{count !== 1 ? "s" : ""}</span>;
+              })()}
+            </div>
+
+            {binShowSkeleton && (
+              <p className="text-muted text-sm" aria-live="polite" style={{ padding: "0.75rem 1rem", margin: 0 }}>
+                Fetching Buy It Now listings from eBay…
+              </p>
+            )}
+
+            {!binShowSkeleton && binError && (
+              <p className="error" style={{ padding: "0.75rem 1rem", margin: 0 }}>
+                {binError}{" "}
+                <button type="button" className="secondary" onClick={() => void fetchBinComps()}>
+                  Retry
+                </button>
+              </p>
+            )}
+
+            {!binShowSkeleton && !binError && fetchedMeta && (
+              <div className="card-detail-section-busy-wrap">
+                {binShowOverlay && (
+                  <div className="card-detail-section-busy-overlay" aria-live="polite" role="status">
+                    <div className="card-detail-refresh-spinner" aria-hidden />
+                    <span className="card-detail-section-busy-label">Updating listings…</span>
+                  </div>
+                )}
+                {cachedNotice && (
+                  <p className="text-muted text-sm" role="status" style={{ padding: "0.5rem 1rem 0", margin: 0 }}>
+                    {cachedNotice}
+                  </p>
+                )}
+                {activeFinishes.length === 0 ? (
+                  <p className="text-muted text-sm" style={{ padding: "0.75rem 1rem", margin: 0 }}>
+                    No TCGplayer-priced finishes — Buy It Now listings are not fetched for this card.
+                  </p>
+                ) : (() => {
+                  const samples = allLinkedBinSamples(activeFinishes, binObservations, binByFinish);
+                  return samples.length === 0 ? (
+                    <p className="text-muted text-sm" style={{ padding: "0.75rem 1rem", margin: 0 }}>
+                      No active listings found.
+                    </p>
+                  ) : (
+                    <div className="cd-bin-list">
+                      {samples.map((s, idx) => (
+                        <div key={`${s.href}-${idx}`} className="cd-bin-row">
+                          <div className="cd-bin-row-left">
+                            <span className="cd-bin-row-title">{s.title}</span>
+                            <span className="cd-bin-row-sub">{s.finish}</span>
+                          </div>
+                          <div className="cd-bin-row-right">
+                            <span className="cd-bin-row-price">{fmtCents(s.price_cents)}</span>
+                            <a
+                              href={s.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="cd-bin-row-link"
+                            >
+                              View on eBay →
+                            </a>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+                <p className="text-muted text-sm" style={{ padding: "0.5rem 1rem 0.75rem", margin: 0 }}>
+                  As of{" "}
+                  {fetchedMeta.fetchedAt
+                    ? formatRelativeAgo(fetchedMeta.fetchedAt)
+                    : "—"}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* ── Graded Sales ─────────────────────────────────────────────── */}
+          {gradedComps.length > 0 && (() => {
+            const PAGE_SIZE = 10;
+            const totalPages = Math.ceil(gradedComps.length / PAGE_SIZE);
+            const pageRows = gradedComps.slice(gradedPage * PAGE_SIZE, (gradedPage + 1) * PAGE_SIZE);
+            return (
+              <div className="cd-section">
+                <div className="cd-section-head">
+                  <h3>Graded Sales</h3>
+                  <span className="text-muted text-sm">{gradedComps.length} results</span>
+                </div>
+                <table className="market-pricing-table cd-market-table graded-comps-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Grader</th>
+                      <th scope="col">Grade</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Price</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pageRows.map((r, i) => (
+                      <tr key={gradedPage * PAGE_SIZE + i}>
+                        <td>
+                          <span className={`cd-grader-badge cd-grader-badge--${r.grading_company.toLowerCase()}`}>
+                            {r.grading_company}
+                          </span>
+                        </td>
+                        <td className="tabular-nums">{r.grade}</td>
+                        <td className="tabular-nums" style={{ textAlign: "right" }}>{fmtCents(r.price_cents)}</td>
+                        <td className="text-muted text-sm" style={{ textAlign: "right" }}>
+                          {fmtShortDate(r.sold_at)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {totalPages > 1 && (
+                  <div className="graded-comps-pagination" style={{ padding: "0.5rem 1rem 0.75rem" }}>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => setGradedPage((p) => Math.max(0, p - 1))}
+                      disabled={gradedPage === 0}
+                    >
+                      ← Prev
+                    </button>
+                    <span className="graded-comps-page-label">{gradedPage + 1} / {totalPages}</span>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => setGradedPage((p) => Math.min(totalPages - 1, p + 1))}
+                      disabled={gradedPage === totalPages - 1}
+                    >
+                      Next →
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          <div style={{ height: "2rem" }} />
         </div>
-      </section>
+      </div>
 
-      {binError && !card && !cardLoading && <p className="error">{binError}</p>}
-
+      {/* ── Image lightbox ─────────────────────────────────────────────────── */}
       {enlargedImageUrl && card && (
         <div
           className="card-image-lightbox"

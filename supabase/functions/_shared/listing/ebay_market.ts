@@ -5,7 +5,7 @@ import {
   ebayUseSandbox,
 } from "./ebay_env.ts";
 import type { ShippingEntry } from "./rss_market.ts";
-import { parseFindingSoldBody, type GradedSoldItem } from "./finding_sold_parse.ts";
+import type { GradedSoldItem } from "./finding_sold_parse.ts";
 
 /** Result of a sold-comps fetch, regardless of which source produced it. */
 export type SoldCompsFetchResult = {
@@ -20,6 +20,8 @@ export type SoldCompsFetchResult = {
   raw?: Record<string, unknown>;
   /** Graded listings extracted from Finding API results for separate storage. */
   gradedItems?: GradedSoldItem[];
+  /** For source=observed: weighted avg confidence of underlying events (1.0 = all qty-delta). */
+  sourceConfidence?: number | null;
 };
 
 /** Active BIN listing from Browse `item_summary` search. */
@@ -170,26 +172,6 @@ function parseBrowseItemSummaries(
   }
   return items;
 }
-
-/**
- * Max attempts for Finding API calls (HTTP non-2xx or ack error).
- * "No items" is not retried — it is a clean terminal result.
- * Default 1: the queue's exponential-backoff lease is the retry mechanism;
- * in-function retry chains burn worker wall clock (546 WORKER_LIMIT).
- * Override via MARKET_SOLD_COMPS_FINDING_MAX_RETRIES (clamped [1,10]).
- */
-function findingMaxAttempts(): number {
-  const g = globalThis as {
-    Deno?: { env: { get: (k: string) => string | undefined } };
-  };
-  const raw = g.Deno?.env.get("MARKET_SOLD_COMPS_FINDING_MAX_RETRIES")?.trim();
-  if (!raw) return 1;
-  const n = Number(raw);
-  return Math.min(10, Math.max(1, Number.isFinite(n) ? n : 1));
-}
-
-const FINDING_BASE_BACKOFF_MS = 1_000;
-const FINDING_BACKOFF_CAP_MS = 5_000;
 
 /** Tuned for Supabase Edge CPU/time: long retry chains cause 504 / WORKER_LIMIT. Override via MARKET_COMPS_BROWSE_MAX_RETRIES. */
 function browseRateLimitMaxAttempts(): number {
@@ -359,191 +341,6 @@ export function mockComps(fixedCents: number): CompResult {
   };
 }
 
-/**
- * Fetch eBay sold comps via the Finding API (findCompletedItems), routed through
- * a proxy to avoid the Cloudflare IP block on svcs.ebay.com from Deno Deploy.
- *
- * Set EBAY_FINDING_PROXY_URL + EBAY_FINDING_PROXY_SECRET to enable real sold data.
- * Falls back to Browse API active-listing median when no proxy is configured.
- *
- * Proxy source: ebay-finding-proxy/ (deploy to Fly.io).
- */
-export async function fetchSoldCompsAverageCents(
-  appId: string | null,
-  query: string,
-  limit = 100,
-): Promise<SoldCompsFetchResult> {
-  if (!appId?.trim()) {
-    return { averageCents: null, sampleSize: 0, source: "none", raw: { reason: "no_ebay_app_id" } };
-  }
-
-  const proxyUrl = Deno.env.get("EBAY_FINDING_PROXY_URL")?.trim();
-  if (proxyUrl) {
-    const proxySecret = Deno.env.get("EBAY_FINDING_PROXY_SECRET")?.trim() ?? "";
-    return fetchSoldCompsViaFindingProxy(
-      appId.trim(),
-      proxyUrl,
-      proxySecret,
-      query,
-      limit,
-    );
-  }
-
-  // No proxy configured — fall back to Browse API active listing median.
-  const certId = Deno.env.get("EBAY_CERT_ID")?.trim();
-  if (!certId) {
-    console.error("[sold_comps] EBAY_CERT_ID not set and no proxy configured");
-    return { averageCents: null, sampleSize: 0, source: "none", raw: { reason: "no_ebay_cert_id" } };
-  }
-
-  const token = await ebayClientCredentialsToken(appId.trim(), certId);
-  const effectiveLimit = Math.min(Math.max(limit, 1), 200);
-  // Browse fallback cannot filter graded listings at parse time (no title in summary),
-  // so exclude them at the query level to keep the sold estimate ungraded-only.
-  const browseQuery = `${query} -PSA -CGC -BGS -SGC -BCCG -graded`;
-  const { items, error, status } = await searchBrowseBinListings(
-    token,
-    browseQuery,
-    effectiveLimit,
-  );
-
-  console.log("[browse_sold_fallback]", JSON.stringify({
-    query: query.slice(0, 60),
-    fetched: items.length,
-    error: error?.slice(0, 120) ?? null,
-    status: status ?? null,
-  }));
-
-  if (error && items.length === 0) {
-    throw new Error(`browse_api_error:${status ?? "?"}:${error.slice(0, 80)}`);
-  }
-
-  if (items.length === 0) {
-    return { averageCents: null, sampleSize: 0, source: "browse_estimate", raw: { reason: "browse_no_items" } };
-  }
-
-  const sorted = items.map((i) => i.priceCents).sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 === 0
-    ? Math.round((sorted[mid - 1] + sorted[mid]) / 2)
-    : sorted[mid];
-
-  return {
-    averageCents: median,
-    sampleSize: items.length,
-    source: "browse_estimate",
-    minCents: sorted[0],
-    maxCents: sorted[sorted.length - 1],
-    raw: { source: "browse_active_listings", fetched: items.length },
-  };
-}
-
-/**
- * Finding API via the Fly.io proxy (ebay-finding-proxy/).
- * Returns average price in cents from US Fixed-Price sold listings.
- * Throws on HTTP error so the queue worker retries with backoff.
- */
-async function fetchSoldCompsViaFindingProxy(
-  appId: string,
-  proxyUrl: string,
-  proxySecret: string,
-  query: string,
-  limit: number,
-): Promise<SoldCompsFetchResult> {
-  const effectiveLimit = Math.min(Math.max(limit, 1), 100);
-
-  const params = new URLSearchParams({
-    "OPERATION-NAME": "findCompletedItems",
-    "SERVICE-VERSION": "1.0.0",
-    "SECURITY-APPNAME": appId,
-    "RESPONSE-DATA-FORMAT": "JSON",
-    "keywords": query.slice(0, 120),
-    "itemFilter(0).name": "SoldItemsOnly",
-    "itemFilter(0).value": "true",
-    "itemFilter(1).name": "ListingType",
-    "itemFilter(1).value": "FixedPrice",
-    "itemFilter(2).name": "LocatedIn",
-    "itemFilter(2).value": "US",
-    "itemFilter(3).name": "Currency",
-    "itemFilter(3).value": "USD",
-    "paginationInput.entriesPerPage": String(effectiveLimit),
-    "sortOrder": "EndTimeSoonest",
-  });
-
-  const maxAttempts = findingMaxAttempts();
-  let lastReason: string | null = null;
-
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    if (attempt > 0) {
-      const backoff = Math.min(
-        FINDING_BACKOFF_CAP_MS,
-        FINDING_BASE_BACKOFF_MS * 2 ** (attempt - 1),
-      );
-      await new Promise((r) => setTimeout(r, backoff));
-    }
-
-    const res = await fetch(`${proxyUrl}?${params}`, {
-      headers: { "x-proxy-secret": proxySecret },
-    });
-
-    if (!res.ok) {
-      const errTxt = await res.text();
-      lastReason = `finding_proxy_error:${res.status}:${errTxt.slice(0, 80)}`;
-      console.log("[finding_proxy_error]", JSON.stringify({
-        query: query.slice(0, 60),
-        status: res.status,
-        attempt,
-      }));
-      continue;
-    }
-
-    const bodyText = await res.text();
-    const parsed = parseFindingSoldBody(bodyText);
-
-    if (parsed.kind === "error") {
-      // Throttle (ack=Failure), HTML body, or malformed payload — retryable,
-      // never recorded as "no sold items".
-      lastReason = parsed.reason;
-      console.log("[finding_proxy_error]", JSON.stringify({
-        query: query.slice(0, 60),
-        status: res.status,
-        reason: parsed.reason.slice(0, 160),
-        attempt,
-      }));
-      continue;
-    }
-
-    console.log("[finding_proxy_result]", JSON.stringify({
-      query: query.slice(0, 60),
-      parsed: parsed.kind === "data" ? parsed.sampleSize : 0,
-      attempt,
-    }));
-
-    if (parsed.kind === "empty") {
-      // Verified clean empty (ack=Success/Warning, zero items).
-      return {
-        averageCents: null,
-        sampleSize: 0,
-        source: "finding_api",
-        raw: { reason: "finding_no_sold_items", ack: parsed.ack },
-      };
-    }
-
-    return {
-      averageCents: parsed.averageCents,
-      sampleSize: parsed.sampleSize,
-      source: "finding_api",
-      minCents: parsed.minCents,
-      maxCents: parsed.maxCents,
-      mostRecentSoldCents: parsed.mostRecentSoldCents,
-      mostRecentSoldEndAt: parsed.mostRecentSoldEndAt,
-      gradedItems: parsed.gradedItems,
-      raw: { source: "finding_api_proxy", count: parsed.sampleSize },
-    };
-  }
-
-  throw new Error(lastReason ?? "finding_proxy_all_attempts_failed");
-}
 
 export type { SoldRssCompRow } from "./ebay_rss_sold.ts";
 export { parseEbaySoldRssItems } from "./ebay_rss_sold.ts";

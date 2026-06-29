@@ -18,6 +18,7 @@ export type GradedSoldItem = {
   grade: string;
   price_cents: number;
   sold_at: string | null;
+  ebay_item_id: string | null;
 };
 
 export type FindingSoldParse =
@@ -67,6 +68,13 @@ function itemTitle(item: Record<string, unknown>): string {
   return typeof t === "string" ? t.trim() : "";
 }
 
+function itemId(item: Record<string, unknown>): string | null {
+  const raw = first(item.itemId);
+  if (typeof raw === "string" && raw.trim()) return raw.trim();
+  if (typeof raw === "number") return String(raw);
+  return null;
+}
+
 export function parseFindingSoldBody(bodyText: string): FindingSoldParse {
   let data: Record<string, unknown>;
   try {
@@ -113,6 +121,7 @@ export function parseFindingSoldBody(bodyText: string): FindingSoldParse {
         grade: graded.grade,
         price_cents: price,
         sold_at: itemEndTimeIso(item),
+        ebay_item_id: itemId(item),
       });
       continue;
     }

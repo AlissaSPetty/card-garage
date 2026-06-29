@@ -7,6 +7,14 @@ function item(priceUsd: string, endTime?: string) {
   };
 }
 
+function gradedItem(priceUsd: string, title: string, itemId?: string, endTime?: string) {
+  return {
+    ...item(priceUsd, endTime),
+    title: [title],
+    ...(itemId ? { itemId: [itemId] } : {}),
+  };
+}
+
 function successBody(items: unknown[]) {
   return JSON.stringify({
     findCompletedItemsResponse: [{
@@ -86,6 +94,42 @@ describe("parseFindingSoldBody", () => {
     if (result.kind === "data") {
       expect(result.averageCents).toBe(550);
       expect(result.mostRecentSoldEndAt).toBeNull();
+    }
+  });
+
+  it("separates graded listings and parses their ebay_item_id", () => {
+    const body = successBody([
+      item("10.00", "2026-06-09T15:30:00.000Z"),
+      gradedItem("250.00", "Charizard Base Set PSA 10", "1234567890", "2026-06-08T10:00:00.000Z"),
+    ]);
+    const result = parseFindingSoldBody(body);
+    expect(result.kind).toBe("data");
+    if (result.kind === "data") {
+      // Graded item excluded from the ungraded average.
+      expect(result.sampleSize).toBe(1);
+      expect(result.averageCents).toBe(1000);
+      expect(result.gradedItems).toEqual([
+        {
+          grading_company: "PSA",
+          grade: "10",
+          price_cents: 25000,
+          sold_at: "2026-06-08T10:00:00.000Z",
+          ebay_item_id: "1234567890",
+        },
+      ]);
+    }
+  });
+
+  it("yields a null ebay_item_id when the graded item carries no itemId", () => {
+    const body = successBody([
+      item("10.00"),
+      gradedItem("99.00", "Pikachu CGC 9.5"),
+    ]);
+    const result = parseFindingSoldBody(body);
+    expect(result.kind).toBe("data");
+    if (result.kind === "data") {
+      expect(result.gradedItems).toHaveLength(1);
+      expect(result.gradedItems[0].ebay_item_id).toBeNull();
     }
   });
 

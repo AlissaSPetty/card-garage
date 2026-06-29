@@ -22,11 +22,15 @@ const SOLD_SOURCE_META: Record<string, SoldSourceMeta> = {
     title: "Average of real eBay sold listings (Finding API)",
     variant: "sold",
   },
-  observed: {
+  observed_confirmed: {
     label: "Observed",
-    title:
-      "Sales detected by our own listing tracking (quantity deltas + listings that sold out)",
+    title: "Sales confirmed via eBay quantity deltas",
     variant: "observed",
+  },
+  observed_inferred: {
+    label: "Observed (est)",
+    title: "Sales inferred from listing disappearances — probabilistic, not confirmed",
+    variant: "estimate",
   },
   pokemonpricetracker: {
     label: "Tracker",
@@ -44,11 +48,23 @@ const SOLD_SOURCE_META: Record<string, SoldSourceMeta> = {
       "Median ASKING price of active eBay listings — not sold data",
     variant: "estimate",
   },
+  legacy: {
+    label: "Legacy",
+    title: "Source unknown — data written before source tracking was added (Jun 2026)",
+    variant: "estimate",
+  },
 };
 
-export function soldSourceMeta(source: string | null | undefined): SoldSourceMeta | null {
-  if (!source) return null;
-  return SOLD_SOURCE_META[source] ?? null;
+export function soldSourceMeta(
+  source: string | null | undefined,
+  confidence?: number | null,
+): SoldSourceMeta | null {
+  if (!source) return SOLD_SOURCE_META["legacy"] ?? null;
+  if (source === "observed") {
+    const key = confidence != null && confidence >= 0.9 ? "observed_confirmed" : "observed_inferred";
+    return SOLD_SOURCE_META[key] ?? null;
+  }
+  return SOLD_SOURCE_META[source] ?? SOLD_SOURCE_META["legacy"] ?? null;
 }
 
 export type SoldStaleness = "fresh" | "aging" | "stale";

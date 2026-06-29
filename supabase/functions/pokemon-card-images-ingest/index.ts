@@ -639,6 +639,40 @@ Deno.serve(async (req) => {
           500,
         );
       }
+      // Null generation means the UPDATE of listing_catalog_meta matched 0 rows:
+      // ingest_running stays stuck true and the generation never bumped.
+      if (generation == null) {
+        const silentFailMsg =
+          "finalize_listing_catalog_generation_bump returned null — listing_catalog_meta UPDATE matched 0 rows";
+        await writeRunLog(admin, {
+          triggeredBy,
+          ok: false,
+          done: true,
+          durationMs: Date.now() - startMs,
+          totalGroups,
+          groupsProcessed,
+          groupsSkipped,
+          groupsFailed,
+          rowsUpserted,
+          errorSummary: silentFailMsg,
+        });
+        return json(
+          {
+            ok: false,
+            partial,
+            sourceBase: base,
+            totalGroups,
+            startGroupIndex,
+            endGroupIndex,
+            groupsProcessed: endIdxExclusive - startGroupIndex,
+            rowsUpserted,
+            nextStartGroupIndex: nextStart,
+            done,
+            errors: [...errors, silentFailMsg],
+          },
+          500,
+        );
+      }
       // finalize writes its own catalog-finalize row to ingest_run_log; write the
       // pokemon-card-images-ingest row here so both phases are independently visible.
       await writeRunLog(admin, {

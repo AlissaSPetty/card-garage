@@ -115,9 +115,10 @@ export function buildDailySeries(rows: SnapshotRow[]): {
 
 export type PriceHistoryChartProps = {
   cardId: string;
+  compact?: boolean;
 };
 
-export default function PriceHistoryChart({ cardId }: PriceHistoryChartProps) {
+export default function PriceHistoryChart({ cardId, compact }: PriceHistoryChartProps) {
   const [rows, setRows] = useState<SnapshotRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -149,42 +150,64 @@ export default function PriceHistoryChart({ cardId }: PriceHistoryChartProps) {
     [rows],
   );
 
-  return (
-    <section className="card-detail-section">
-      <div className="card-detail-bin-header">
-        <h3>Price history</h3>
+  if (compact) {
+    if (rows === null || points.length < 2) return null;
+    return (
+      <div className="cd-hero-chart">
+        <ResponsiveContainer width="100%" height={110}>
+          <LineChart data={points} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
+            <XAxis dataKey="day" hide />
+            <YAxis hide domain={["auto", "auto"]} />
+            {finishes.map((finish) => (
+              <Line
+                key={finish}
+                type="monotone"
+                dataKey={finish}
+                stroke={FINISH_COLORS[finish]}
+                dot={false}
+                strokeWidth={2}
+                connectNulls
+                isAnimationActive={false}
+              />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
       </div>
-      <p className="text-muted text-sm">
-        TCGplayer market price per day, per finish. Days without a recorded
-        change carry the last known price forward.
-      </p>
+    );
+  }
+
+  return (
+    <div className="cd-section">
+      <div className="cd-section-head">
+        <h3>Price History</h3>
+        <span className="text-muted text-sm">TCGplayer market price · per finish</span>
+      </div>
       {error ? (
-        <p className="error">{error}</p>
+        <p className="error" style={{ padding: "0.75rem 1rem" }}>{error}</p>
       ) : rows === null ? (
-        <p className="text-muted text-sm">Loading price history…</p>
+        <p className="text-muted text-sm" style={{ padding: "0.75rem 1rem", margin: 0 }}>Loading price history…</p>
       ) : points.length < 2 ? (
-        <p className="text-muted text-sm">
-          Not enough price history yet — check back after a couple of catalog
-          ingests.
+        <p className="text-muted text-sm" style={{ padding: "0.75rem 1rem", margin: 0 }}>
+          Not enough price history yet — check back after a couple of catalog ingests.
         </p>
       ) : (
-        <div className="price-history-chart">
-          <ResponsiveContainer width="100%" height={280}>
+        <div style={{ padding: "0.75rem 0 0.5rem" }}>
+          <ResponsiveContainer width="100%" height={220}>
             <LineChart
               data={points}
-              margin={{ top: 8, right: 16, bottom: 4, left: 4 }}
+              margin={{ top: 4, right: 16, bottom: 4, left: 4 }}
             >
-              <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.35} />
+              <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.25} />
               <XAxis
                 dataKey="day"
                 tickFormatter={fmtDayLabel}
-                minTickGap={28}
-                tick={{ fontSize: 12 }}
+                minTickGap={32}
+                tick={{ fontSize: 11 }}
               />
               <YAxis
                 tickFormatter={fmtDollars}
-                tick={{ fontSize: 12 }}
-                width={64}
+                tick={{ fontSize: 11 }}
+                width={58}
                 domain={["auto", "auto"]}
               />
               <Tooltip
@@ -212,6 +235,6 @@ export default function PriceHistoryChart({ cardId }: PriceHistoryChartProps) {
           </ResponsiveContainer>
         </div>
       )}
-    </section>
+    </div>
   );
 }

@@ -1,3 +1,8 @@
+-- SUPERSEDED: This migration wrote logs to catalog_finalize_log, which was dropped in
+-- 20260622030000_ingest_run_log.sql. Every finalize call threw "relation catalog_finalize_log
+-- does not exist" and rolled back. Fixed by 20260626032200_finalize_verifier_and_fix_log_table.sql,
+-- which recreates both overloads writing to ingest_run_log instead.
+--
 -- Add SET statement_timeout TO '10min' to finalize_listing_catalog_generation_bump.
 --
 -- The inner function (refresh_tcgplayer_price_deltas) already carries this

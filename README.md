@@ -16,7 +16,6 @@ A **Pokémon TCG market-intelligence platform** for operators and sellers. Unifi
 | `supabase/functions/market-comps-scheduled-ingest/` | Weekly BIN batch (pg_cron) |
 | `listing-admin/` | Vite + React operator UI |
 | `listing-pipeline/` | Node tsx CLI scripts (see `listing-pipeline/README.md`) |
-| `ebay-finding-proxy/` | Deno HTTP proxy for eBay Finding API (Railway) |
 
 ## Quick start
 
@@ -31,7 +30,7 @@ A **Pokémon TCG market-intelligence platform** for operators and sellers. Unifi
    supabase functions deploy market-comps-card-fetch
    supabase functions deploy market-comps-scheduled-ingest
    ```
-4. Set secrets — see [`supabase/edge-secrets.env.example`](supabase/edge-secrets.env.example). Required: `EBAY_APP_ID`, `EBAY_CERT_ID`, `LISTING_CRON_SECRET`. Optional: `EBAY_FINDING_PROXY_URL`, `POKEMONPRICETRACKER_API_KEY`, and batching env vars (`MARKET_SOLD_COMPS_BATCH_SIZE`, etc.).
+4. Set secrets — see [`supabase/edge-secrets.env.example`](supabase/edge-secrets.env.example). Required: `EBAY_APP_ID`, `EBAY_CERT_ID`, `LISTING_CRON_SECRET`. Optional: `POKEMONPRICETRACKER_API_KEY`, and batching env vars (`MARKET_SOLD_COMPS_BATCH_SIZE`, etc.).
 5. Copy `.env.example` → `listing-admin/.env` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`
 6. `cd listing-admin && npm install && npm run dev`
 
@@ -70,7 +69,7 @@ select public.set_listing_catalog_ingest_running(false);
 
 ## Sold comps
 
-`market-sold-comps-queue-worker` is the **only** writer to `market_sold_comps`. It processes a priority queue, falling back through: eBay Finding API → observed sales inference → PokemonPriceTracker → error. Only cards in `dashboard_hot_movers` (top 24 by TCGplayer delta) auto-enqueue for refresh.
+`market-sold-comps-queue-worker` is the **only** writer to `market_sold_comps`. It processes a priority queue, falling back through: observed sales inference → PokemonPriceTracker → Browse BIN estimate → error. Only cards in `dashboard_hot_movers` (top 24 by TCGplayer delta) auto-enqueue for refresh.
 
 PPT budget is split into two isolated buckets — `hot_mover` (48 credits/day) and `sweep` (48 credits/day) — so neither path can starve the other.
 

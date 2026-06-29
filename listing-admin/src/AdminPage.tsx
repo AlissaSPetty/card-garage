@@ -53,6 +53,68 @@ type CatalogMeta = {
   updated_at: string;
 };
 
+type SoldSourceStat = {
+  source: string;
+  total: number;
+  fresh_7d: number;
+  aging_21d: number;
+  stale_21d: number;
+  most_recent_updated_at: string | null;
+};
+
+type ApiBudgetRow = {
+  calls_used: number;
+  daily_cap: number;
+  tokens_available?: number | null;
+};
+
+type DeadLetterRow = {
+  id: string;
+  pokemon_card_image_id: string;
+  card_type: string;
+  attempts: number;
+  last_error: string | null;
+  failed_at: string;
+  retry_after: string | null;
+};
+
+type ObservedCoverage = {
+  events_30d: number;
+  qty_delta_30d: number;
+  disappearance_30d: number;
+  cards_with_events_30d: number;
+};
+
+type CatalogAnomalyRow = {
+  function_name: string;
+  ran_at: string;
+  triggered_by: string;
+  items_processed: number | null;
+  items_failed: number | null;
+  items_skipped: number | null;
+  error_summary: string | null;
+};
+
+type CronErrorRow = {
+  id: string;
+  job_name: string;
+  status_code: number | null;
+  response: string | null;
+  detected_at: string;
+};
+
+type SoldCompOutlierRow = {
+  pokemon_card_image_id: string;
+  card_name: string;
+  card_type: string;
+  source: string;
+  sample_size: number | null;
+  average_price_cents: number;
+  tcgplayer_price_cents: number;
+  price_ratio: number;
+  updated_at: string;
+};
+
 function relativeTime(iso: string): string {
   const diff = (Date.now() - new Date(iso).getTime()) / 1000;
   if (diff < 90) return `${Math.round(diff)}s ago`;
@@ -70,6 +132,7 @@ function formatDuration(ms: number | null): string {
 function friendlyName(fn: string): string {
   if (fn === "pokemon-card-images-ingest") return "Catalog Fetch";
   if (fn === "catalog-finalize") return "Finalize";
+  if (fn === "catalog-finalize-verifier") return "Finalize Verifier";
   if (fn === "market-observed-qty-poll") return "Qty Poll";
   if (fn === "market-comps-ingest") return "BIN Comps";
   return fn;
@@ -88,12 +151,49 @@ function metaNote(row: IngestRunRow): string | null {
     const gen = row.meta.generation;
     return gen != null ? `gen ${gen}` : null;
   }
+  if (row.function_name === "catalog-finalize-verifier") {
+    const gen = row.meta.generation;
+    const ingestAt = row.meta.ingest_completed_at;
+    const genNote = gen != null ? `gen ${gen}` : null;
+    const lagNote = ingestAt
+      ? `${Math.round((new Date(row.ran_at).getTime() - new Date(String(ingestAt)).getTime()) / 1000)}s after ingest`
+      : null;
+    return [genNote, lagNote].filter(Boolean).join(" · ") || null;
+  }
   if (row.function_name === "pokemon-card-images-ingest") {
     const total = row.meta.total_groups;
     return total != null ? `${total} groups total` : null;
   }
   return null;
 }
+
+function sourceLabel(source: string): string {
+  const MAP: Record<string, string> = {
+    finding_api: "eBay Finding API",
+    observed: "Observed (our data)",
+    pokemonpricetracker: "PokemonPriceTracker",
+    browse_estimate: "Browse Estimate (ask price)",
+    marketplace_insights: "Marketplace Insights",
+    legacy: "Legacy (null source)",
+  };
+  return MAP[source] ?? source;
+}
+
+function pctBar(used: number, cap: number): string {
+  if (cap === 0) return "—";
+  const pct = Math.round((used / cap) * 100);
+  return `${used.toLocaleString()} / ${cap.toLocaleString()} (${pct}%)`;
+}
+
+function budgetClass(used: number, cap: number): string {
+  if (cap === 0) return "";
+  const pct = used / cap;
+  if (pct >= 0.9) return "admin-stat-value--errors";
+  if (pct >= 0.7) return "admin-stat-value--warn";
+  return "admin-stat-value--good";
+}
+
+const TODAY = new Date().toISOString().slice(0, 10);
 
 export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
   const { data: ingestRows, dataUpdatedAt: ingestUpdated } = useQuery({
@@ -142,6 +242,115 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
     },
     refetchInterval: 30_000,
   });
+
+  // --- new panels ---
+
+  const { data: soldSourceStats } = useQuery({
+    queryKey: ["admin-sold-source-summary"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("admin_sold_source_summary")
+        .select("source, total, fresh_7d, aging_21d, stale_21d, most_recent_updated_at");
+      if (error) throw error;
+      return (data ?? []) as SoldSourceStat[];
+    },
+    refetchInterval: 60_000,
+  });
+
+  const { data: apiBudgets } = useQuery({
+    queryKey: ["admin-api-budgets", TODAY],
+    queryFn: async () => {
+      const [ppt, finding, browse] = await Promise.all([
+        supabase.from("ppt_api_budget").select("calls_used, daily_cap").eq("day_utc", TODAY).maybeSingle(),
+        supabase.from("ebay_finding_budget").select("calls_used, daily_cap, tokens_available").eq("day_utc", TODAY).maybeSingle(),
+        supabase.from("browse_getitem_budget").select("calls_used, daily_cap").eq("day_utc", TODAY).maybeSingle(),
+      ]);
+      return {
+        ppt: ppt.data as ApiBudgetRow | null,
+        finding: finding.data as ApiBudgetRow | null,
+        browse: browse.data as ApiBudgetRow | null,
+      };
+    },
+    refetchInterval: 60_000,
+  });
+
+  const { data: deadLetters } = useQuery({
+    queryKey: ["admin-dead-letters"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("market_sold_finish_dead_letter")
+        .select("id, pokemon_card_image_id, card_type, attempts, last_error, failed_at, retry_after")
+        .order("failed_at", { ascending: false })
+        .limit(20);
+      if (error) throw error;
+      return (data ?? []) as DeadLetterRow[];
+    },
+    refetchInterval: 60_000,
+  });
+
+  const { data: observedCoverage } = useQuery({
+    queryKey: ["admin-observed-coverage"],
+    queryFn: async () => {
+      const [summary, usableCount] = await Promise.all([
+        supabase.from("admin_observed_coverage").select("*").single(),
+        supabase
+          .from("market_observed_sold_summary")
+          .select("pokemon_card_image_id", { count: "exact", head: true })
+          .gte("sample_size", 3),
+      ]);
+      if (summary.error) throw summary.error;
+      return {
+        ...(summary.data as ObservedCoverage),
+        cards_usable: usableCount.count ?? 0,
+      };
+    },
+    refetchInterval: 120_000,
+  });
+
+  const { data: catalogAnomalies } = useQuery({
+    queryKey: ["admin-catalog-anomalies"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("catalog_ingest_anomalies")
+        .select("function_name, ran_at, triggered_by, items_processed, items_failed, items_skipped, error_summary")
+        .limit(10);
+      if (error) throw error;
+      return (data ?? []) as CatalogAnomalyRow[];
+    },
+    refetchInterval: 60_000,
+  });
+
+  const { data: soldCompOutliers } = useQuery({
+    queryKey: ["admin-sold-comp-outliers"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("admin_sold_comp_outliers")
+        .select("pokemon_card_image_id, card_name, card_type, source, sample_size, average_price_cents, tcgplayer_price_cents, price_ratio, updated_at")
+        .limit(50);
+      if (error) throw error;
+      return (data ?? []) as SoldCompOutlierRow[];
+    },
+    refetchInterval: 120_000,
+  });
+
+  const { data: cronErrors } = useQuery({
+    queryKey: ["admin-cron-errors"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("cron_http_errors")
+        .select("id, job_name, status_code, response, detected_at")
+        .gte("detected_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+        .order("detected_at", { ascending: false })
+        .limit(20);
+      if (error) throw error;
+      return (data ?? []) as CronErrorRow[];
+    },
+    refetchInterval: 60_000,
+  });
+
+  const totalSoldComps = soldSourceStats?.reduce((s, r) => s + r.total, 0) ?? 0;
+  const totalFresh = soldSourceStats?.reduce((s, r) => s + r.fresh_7d, 0) ?? 0;
+  const totalStale = soldSourceStats?.reduce((s, r) => s + r.stale_21d, 0) ?? 0;
 
   return (
     <div className="app-shell">
@@ -306,6 +515,395 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
               </p>
             )}
           </>
+        )}
+      </section>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* Data Freshness                                                       */}
+      {/* ------------------------------------------------------------------ */}
+      <section>
+        <h2>Sold Comp Data Freshness</h2>
+        {!soldSourceStats ? (
+          <p className="text-muted text-sm">Loading…</p>
+        ) : soldSourceStats.length === 0 ? (
+          <p className="text-muted text-sm">No sold comp rows yet.</p>
+        ) : (
+          <>
+            <div className="admin-stat-row" style={{ marginBottom: "1rem" }}>
+              <div className="admin-stat">
+                <span className="admin-stat-value">{totalSoldComps.toLocaleString()}</span>
+                <span className="admin-stat-label">total comp rows</span>
+              </div>
+              <div className="admin-stat">
+                <span className={`admin-stat-value ${totalSoldComps > 0 && totalFresh / totalSoldComps >= 0.5 ? "admin-stat-value--good" : "admin-stat-value--warn"}`}>
+                  {totalFresh.toLocaleString()}
+                </span>
+                <span className="admin-stat-label">fresh (≤7d)</span>
+              </div>
+              <div className="admin-stat">
+                <span className={`admin-stat-value ${totalStale > totalSoldComps * 0.5 ? "admin-stat-value--errors" : ""}`}>
+                  {totalStale.toLocaleString()}
+                </span>
+                <span className="admin-stat-label">stale (&gt;21d)</span>
+              </div>
+            </div>
+            <div className="admin-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Source</th>
+                    <th title="Total rows">Total</th>
+                    <th title="Updated within 7 days">Fresh ≤7d</th>
+                    <th title="Updated 7–21 days ago">Aging 7–21d</th>
+                    <th title="Updated more than 21 days ago">Stale &gt;21d</th>
+                    <th title="Most recently updated row">Last update</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {soldSourceStats.map((row) => (
+                    <tr
+                      key={row.source}
+                      className={row.stale_21d > row.total * 0.8 ? "admin-row--warn" : ""}
+                    >
+                      <td>{sourceLabel(row.source)}</td>
+                      <td>{row.total.toLocaleString()}</td>
+                      <td className={row.fresh_7d > 0 ? "admin-stat-value--good" : ""}>
+                        {row.fresh_7d.toLocaleString()}
+                      </td>
+                      <td>{row.aging_21d.toLocaleString()}</td>
+                      <td className={row.stale_21d > row.total * 0.8 ? "admin-fail-count" : ""}>
+                        {row.stale_21d.toLocaleString()}
+                      </td>
+                      <td className="text-muted text-xs" title={row.most_recent_updated_at ?? ""}>
+                        {row.most_recent_updated_at ? relativeTime(row.most_recent_updated_at) : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* Dead Letters                                                         */}
+      {/* ------------------------------------------------------------------ */}
+      <section>
+        <h2>
+          Dead Letters (sold comps)
+          {deadLetters && deadLetters.length > 0 && (
+            <span className="admin-status admin-status--warn" style={{ marginLeft: "0.6em" }}>
+              {deadLetters.length}{deadLetters.length === 20 ? "+" : ""}
+            </span>
+          )}
+        </h2>
+        {!deadLetters ? (
+          <p className="text-muted text-sm">Loading…</p>
+        ) : deadLetters.length === 0 ? (
+          <p className="success text-sm">No dead letters — all cards are retrying normally.</p>
+        ) : (
+          <>
+            <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
+              Cards that exhausted all retry attempts. Retry via psql: <code>select public.market_sold_requeue_dead_letters(200);</code>
+            </p>
+            <div className="admin-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Card ID</th>
+                    <th>Finish</th>
+                    <th>Attempts</th>
+                    <th>Failed</th>
+                    <th>Retry after</th>
+                    <th>Last error</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {deadLetters.map((row) => (
+                    <tr key={row.id} className="admin-row--warn">
+                      <td className="text-xs" title={row.pokemon_card_image_id}>
+                        <Link to={`/card/${row.pokemon_card_image_id}`} className="admin-nav-link">
+                          {row.pokemon_card_image_id.slice(0, 8)}…
+                        </Link>
+                      </td>
+                      <td>{row.card_type}</td>
+                      <td>{row.attempts}</td>
+                      <td className="text-muted text-xs" title={row.failed_at}>
+                        {relativeTime(row.failed_at)}
+                      </td>
+                      <td className="text-muted text-xs" title={row.retry_after ?? ""}>
+                        {row.retry_after ? relativeTime(row.retry_after) : "—"}
+                      </td>
+                      <td className="admin-error-text text-xs" title={row.last_error ?? ""}>
+                        {row.last_error
+                          ? row.last_error.length > 70
+                            ? row.last_error.slice(0, 70) + "…"
+                            : row.last_error
+                          : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* API Budgets                                                          */}
+      {/* ------------------------------------------------------------------ */}
+      <section>
+        <h2>API Budgets (today)</h2>
+        {!apiBudgets ? (
+          <p className="text-muted text-sm">Loading…</p>
+        ) : (
+          <>
+            <div className="admin-stat-row">
+              <div className="admin-stat">
+                <span className={`admin-stat-value ${apiBudgets.ppt ? budgetClass(apiBudgets.ppt.calls_used, apiBudgets.ppt.daily_cap) : ""}`}>
+                  {apiBudgets.ppt ? pctBar(apiBudgets.ppt.calls_used, apiBudgets.ppt.daily_cap) : "no calls yet"}
+                </span>
+                <span className="admin-stat-label">PPT credits</span>
+              </div>
+              <div className="admin-stat">
+                <span className={`admin-stat-value ${apiBudgets.finding ? budgetClass(apiBudgets.finding.calls_used, apiBudgets.finding.daily_cap) : ""}`}>
+                  {apiBudgets.finding
+                    ? `${pctBar(apiBudgets.finding.calls_used, apiBudgets.finding.daily_cap)} · ${apiBudgets.finding.tokens_available ?? "?"} tokens left`
+                    : "no calls yet"}
+                </span>
+                <span className="admin-stat-label">eBay Finding calls</span>
+              </div>
+              <div className="admin-stat">
+                <span className={`admin-stat-value ${apiBudgets.browse ? budgetClass(apiBudgets.browse.calls_used, apiBudgets.browse.daily_cap) : ""}`}>
+                  {apiBudgets.browse ? pctBar(apiBudgets.browse.calls_used, apiBudgets.browse.daily_cap) : "no calls yet"}
+                </span>
+                <span className="admin-stat-label">Browse getItem calls</span>
+              </div>
+            </div>
+            <p className="text-muted text-xs" style={{ marginTop: "0.5rem", marginBottom: 0 }}>
+              PPT cap {apiBudgets.ppt?.daily_cap ?? 96}/day · Finding cap {apiBudgets.finding?.daily_cap ?? 5000}/day · Browse getItem cap {apiBudgets.browse?.daily_cap ?? 400}/day
+            </p>
+          </>
+        )}
+      </section>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* Observed Sales Coverage                                              */}
+      {/* ------------------------------------------------------------------ */}
+      <section>
+        <h2>Observed Sales Coverage (last 30 d)</h2>
+        {!observedCoverage ? (
+          <p className="text-muted text-sm">Loading…</p>
+        ) : (
+          <>
+            <div className="admin-stat-row">
+              <div className="admin-stat">
+                <span className="admin-stat-value">{observedCoverage.events_30d.toLocaleString()}</span>
+                <span className="admin-stat-label">total events</span>
+              </div>
+              <div className="admin-stat">
+                <span className="admin-stat-value admin-stat-value--good">
+                  {observedCoverage.qty_delta_30d.toLocaleString()}
+                </span>
+                <span className="admin-stat-label">qty delta (confirmed)</span>
+              </div>
+              <div className="admin-stat">
+                <span className="admin-stat-value">
+                  {observedCoverage.disappearance_30d.toLocaleString()}
+                </span>
+                <span className="admin-stat-label">disappearance (inferred)</span>
+              </div>
+              <div className="admin-stat">
+                <span className="admin-stat-value">
+                  {observedCoverage.cards_with_events_30d.toLocaleString()}
+                </span>
+                <span className="admin-stat-label">cards with any event</span>
+              </div>
+              <div className="admin-stat">
+                <span className={`admin-stat-value ${observedCoverage.cards_usable > 0 ? "admin-stat-value--good" : ""}`}>
+                  {observedCoverage.cards_usable.toLocaleString()}
+                </span>
+                <span className="admin-stat-label">cards usable as fallback (≥3 events)</span>
+              </div>
+            </div>
+            {observedCoverage.qty_delta_30d === 0 && (
+              <p className="admin-health-warning">
+                No qty-delta events in 30 days — Browse getItem qty polling may not be running or hot movers have no BIN listings tracked.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* Catalog Anomalies                                                    */}
+      {/* ------------------------------------------------------------------ */}
+      <section>
+        <h2>
+          Catalog Ingest Anomalies
+          {catalogAnomalies && catalogAnomalies.length > 0 && (
+            <span className="admin-status admin-status--warn" style={{ marginLeft: "0.6em" }}>
+              {catalogAnomalies.length}
+            </span>
+          )}
+        </h2>
+        <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
+          Runs that completed ok=true but had individual card-level failures (items_failed &gt; 0). Those cards kept stale prices.
+        </p>
+        {!catalogAnomalies ? (
+          <p className="text-muted text-sm">Loading…</p>
+        ) : catalogAnomalies.length === 0 ? (
+          <p className="success text-sm">No anomalies — all completed runs had zero card failures.</p>
+        ) : (
+          <div className="admin-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Function</th>
+                  <th>Time</th>
+                  <th>By</th>
+                  <th title="Processed / failed / skipped">Proc / Fail / Skip</th>
+                  <th>Error sample</th>
+                </tr>
+              </thead>
+              <tbody>
+                {catalogAnomalies.map((row, i) => (
+                  <tr key={i} className="admin-row--warn">
+                    <td className="admin-fn-name">{friendlyName(row.function_name)}</td>
+                    <td className="admin-time-cell text-xs" title={row.ran_at}>
+                      {relativeTime(row.ran_at)}
+                    </td>
+                    <td className="text-muted text-xs">{row.triggered_by}</td>
+                    <td className="admin-counts-cell">
+                      <span>{row.items_processed ?? "—"}</span>
+                      <span className="admin-fail-count"> / {row.items_failed ?? "—"}</span>
+                      <span className="text-muted"> / {row.items_skipped ?? "—"}</span>
+                    </td>
+                    <td className="admin-error-text text-xs" title={row.error_summary ?? ""}>
+                      {row.error_summary
+                        ? row.error_summary.length > 80
+                          ? row.error_summary.slice(0, 80) + "…"
+                          : row.error_summary
+                        : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* Sold Comp Outliers                                                   */}
+      {/* ------------------------------------------------------------------ */}
+      <section>
+        <h2>
+          Sold Comp Outliers
+          {soldCompOutliers && soldCompOutliers.length > 0 && (
+            <span className="admin-status admin-status--warn" style={{ marginLeft: "0.6em" }}>
+              {soldCompOutliers.length}{soldCompOutliers.length === 50 ? "+" : ""}
+            </span>
+          )}
+        </h2>
+        <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
+          Sold comps whose price is outside 25%–400% of the card's TCGplayer market price — likely parse errors, wrong-card matches, or lots/slabs that slipped through.
+        </p>
+        {!soldCompOutliers ? (
+          <p className="text-muted text-sm">Loading…</p>
+        ) : soldCompOutliers.length === 0 ? (
+          <p className="success text-sm">No outliers — all sold comps are within the plausibility range.</p>
+        ) : (
+          <div className="admin-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Card</th>
+                  <th>Finish</th>
+                  <th>Source</th>
+                  <th title="Sample size">n</th>
+                  <th>Sold comp</th>
+                  <th>TCGplayer</th>
+                  <th title="sold comp / TCGplayer">Ratio</th>
+                  <th>Last updated</th>
+                </tr>
+              </thead>
+              <tbody>
+                {soldCompOutliers.map((row) => (
+                  <tr key={`${row.pokemon_card_image_id}::${row.card_type}`} className="admin-row--warn">
+                    <td className="text-xs" title={row.pokemon_card_image_id}>
+                      <Link to={`/card/${row.pokemon_card_image_id}`} className="admin-nav-link">
+                        {row.card_name.length > 30 ? row.card_name.slice(0, 30) + "…" : row.card_name}
+                      </Link>
+                    </td>
+                    <td>{row.card_type}</td>
+                    <td className="text-xs">{sourceLabel(row.source)}</td>
+                    <td>{row.sample_size ?? "—"}</td>
+                    <td>${(row.average_price_cents / 100).toFixed(2)}</td>
+                    <td>${(row.tcgplayer_price_cents / 100).toFixed(2)}</td>
+                    <td className={row.price_ratio < 0.25 || row.price_ratio > 4 ? "admin-fail-count" : ""}>
+                      {row.price_ratio}×
+                    </td>
+                    <td className="admin-time-cell text-xs" title={row.updated_at}>
+                      {relativeTime(row.updated_at)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* Cron HTTP Errors                                                     */}
+      {/* ------------------------------------------------------------------ */}
+      <section>
+        <h2>
+          Cron HTTP Errors (last 24 h)
+          {cronErrors && cronErrors.length > 0 && (
+            <span className="admin-status admin-status--error" style={{ marginLeft: "0.6em" }}>
+              {cronErrors.length}
+            </span>
+          )}
+        </h2>
+        {!cronErrors ? (
+          <p className="text-muted text-sm">Loading…</p>
+        ) : cronErrors.length === 0 ? (
+          <p className="success text-sm">No HTTP errors from pg_cron in the last 24 h.</p>
+        ) : (
+          <div className="admin-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Job</th>
+                  <th>Status</th>
+                  <th>Detected</th>
+                  <th>Response</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cronErrors.map((row) => (
+                  <tr key={row.id} className="admin-row--error">
+                    <td className="text-xs">{row.job_name}</td>
+                    <td>{row.status_code ?? "—"}</td>
+                    <td className="admin-time-cell text-xs" title={row.detected_at}>
+                      {relativeTime(row.detected_at)}
+                    </td>
+                    <td className="admin-error-text text-xs" title={row.response ?? ""}>
+                      {row.response
+                        ? row.response.length > 100
+                          ? row.response.slice(0, 100) + "…"
+                          : row.response
+                        : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 

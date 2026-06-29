@@ -1,3 +1,9 @@
+-- SUPERSEDED: This migration wrote logs to catalog_finalize_log, which was dropped in
+-- 20260622030000_ingest_run_log.sql. Every finalize call threw "relation catalog_finalize_log
+-- does not exist" and rolled back. Fixed by 20260626032200_finalize_verifier_and_fix_log_table.sql,
+-- which recreates both overloads writing to ingest_run_log instead and preserves the
+-- new-entrant enqueue loop added here.
+--
 -- When finalize repopulates dashboard_hot_movers, immediately enqueue any
 -- cards that are new entrants (not in the previous hot mover set) so their
 -- sold comps are fetched ASAP rather than waiting up to 30 min for the next
@@ -52,6 +58,7 @@ begin
     now()
   from public.pokemon_card_images_with_market_activity v
   where v.tcgplayer_card_max_abs_price_delta_cents is not null
+    and v.tcgplayer_price_cents is not null
     and v.card_number is not null
   limit 24;
 
@@ -148,6 +155,7 @@ begin
     now()
   from public.pokemon_card_images_with_market_activity v
   where v.tcgplayer_card_max_abs_price_delta_cents is not null
+    and v.tcgplayer_price_cents is not null
     and v.card_number is not null
   limit 24;
 

@@ -68,38 +68,6 @@ function deadlineMs(): number {
   return 50_000;
 }
 
-async function refreshTcgplayerPriceDeltas(
-  supabaseUrl: string,
-  serviceRoleKey: string | undefined,
-): Promise<void> {
-  if (!serviceRoleKey) {
-    console.warn("[refresh_tcgplayer_price_deltas] SUPABASE_SERVICE_ROLE_KEY not set, skipping");
-    return;
-  }
-  try {
-    const res = await fetch(
-      `${supabaseUrl}/rest/v1/rpc/refresh_tcgplayer_price_deltas`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-        },
-        body: "{}",
-      },
-    );
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      console.error(
-        `[refresh_tcgplayer_price_deltas] HTTP ${res.status}: ${body.slice(0, 200)}`,
-      );
-    }
-  } catch (err) {
-    console.error("[refresh_tcgplayer_price_deltas] fetch error:", err);
-  }
-}
-
 async function clearIngestRunning(
   supabaseUrl: string,
   serviceRoleKey: string | undefined,
@@ -347,9 +315,8 @@ Deno.serve(async (req) => {
     totalRowsUpserted += parsed.rowsUpserted ?? 0;
 
     if (parsed.done === true) {
-      await refreshTcgplayerPriceDeltas(supabaseUrl, serviceRoleKey);
       return json({
-        ok: true,
+        ok: parsed.ok ?? true,
         done: true,
         batchesRun: batch,
         totalRowsUpserted,
@@ -361,9 +328,8 @@ Deno.serve(async (req) => {
 
     const next = parsed.nextStartGroupIndex;
     if (next == null || next < 0) {
-      await refreshTcgplayerPriceDeltas(supabaseUrl, serviceRoleKey);
       return json({
-        ok: true,
+        ok: parsed.ok ?? true,
         done: true,
         batchesRun: batch,
         totalRowsUpserted,

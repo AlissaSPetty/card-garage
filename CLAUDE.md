@@ -58,9 +58,6 @@ tcgcard-research-price-app/
 │       ├── supabaseClient.ts          ← Supabase JS client init
 │       ├── queryClient.ts             ← TanStack Query client + IDB persister
 │       └── theme.ts                   ← light/dark theme helpers
-├── ebay-finding-proxy/                ← Deno HTTP proxy deployed on Railway (card-garage.up.railway.app)
-│   ├── index.ts                       ← forwards Finding API calls to svcs.ebay.com
-│   └── Dockerfile                     ← denoland/deno:alpine, port 8080
 ├── listing-pipeline/                  ← Node tsx CLI scripts
 │   └── cli/                          ← operator scripts (ingest, enqueue, etc.)
 ├── __tests__/                         ← Jest tests for shared pipeline logic
@@ -112,10 +109,10 @@ tcgcsv.com (JSON)
 - Snapshot writes are **change-only**: a new `tcgplayer_price_snapshots` row is only inserted when `market_price_cents` differs from the last stored value. Cards with stable prices generate zero snapshot writes per ingest run.
 - Failures tracked in `tcgcsv_ingest_failed_groups`; retried by `tcgcsv-catalog-retry-failed` (pg_cron 5x/day).
 - Generation bump triggers `finalize_listing_catalog_generation_bump()`, which first calls `refresh_tcgplayer_price_deltas()` (materializes delta columns onto `pokemon_card_images`), then repopulates `dashboard_hot_movers` with the top-24 cards by delta. The refresh must run before finalize reads the deltas — this ordering is baked into `finalize` itself.
-- **`refresh_tcgplayer_price_deltas()` performance:** Uses a single `MATERIALIZED` CTE with `ROW_NUMBER() OVER (PARTITION BY pokemon_card_image_id, sub_type_name ORDER BY ingested_at DESC)` — one index scan via `idx_tcgplayer_price_snapshots_card_ingested`, no sort step. `rn=1` = latest price, `rn=2` = previous price. The function carries `SET statement_timeout = '10min'` at the function level (migration `20260625020038`). The old two-scan self-join approach was timing out at the 2-minute database default as the snapshots table grew past ~500k rows.
-- **`finalize_listing_catalog_generation_bump()` timeout:** Also carries `SET statement_timeout = '10min'` (migration `20260625032203`). Previously the session default (2 min) was restored after `refresh_tcgplayer_price_deltas()` returned, cancelling the hot-mover INSERT and meta UPDATE on slow runs.
-- **`finalize` null-price guard:** Cards are only inserted into `dashboard_hot_movers` when `tcgplayer_price_cents IS NOT NULL` (migration `20260625_hot_movers_exclude_null_price_cards`). Rare vintage cards can have a non-null snapshot delta (from historical data) but a null current price when TCGplayer's live feed has no market data for them — without the guard they top the Hot 24 with "—" for price.
-- **Finalize safety net:** `maybe_finalize_catalog_generation()` (pg_cron every 30 min) fires `finalize` if all groups have a success record for today, `ingest_running = false`, and `dashboard_hot_movers` hasn't been updated today. Catches the case where the Edge Function was killed before reaching the `done` path. Failed safety-net attempts are caught and written to `ingest_run_log` (`function_name='catalog-finalize'`, `triggered_by='safety_net'`, `ok=false`) so they are visible. Note: the safety net checks `ingest_running` first — a stuck `true` lock blocks it; use `SELECT public.force_catalog_finalize();` to clear the lock and run finalize in one call, or `SELECT * FROM catalog_finalize_status();` to diagnose first.
+- **`refresh_tcgplayer_price_deltas()` performance:** Uses a single `MATERIALIZED` CTE with `ROW_NUMBER() OVER (PARTITION BY pokemon_card_image_id, sub_type_name ORDER BY ingested_at DESC)` — one index scan via `idx_tcgplayer_price_snapshots_card_ingested`, no sort step. `rn=1` = latest price, `rn=2` = previous price. The function carries `SET statement_timeout = '10min'` at the function level (migration `20260625020038`).
+- **`finalize_listing_catalog_generation_bump()` timeout:** Also carries `SET statement_timeout = '10min'` (migration `20260625032203`). Without it the session default (2 min) cancels the hot-mover INSERT and meta UPDATE on slow runs.
+- **`finalize` null-price guard:** Cards are only inserted into `dashboard_hot_movers` when `tcgplayer_price_cents IS NOT NULL` (migration `20260625_hot_movers_exclude_null_price_cards`). Vintage cards can have a non-null snapshot delta but a null current price when TCGplayer has no market data — without the guard they top the Hot 24 with "—".
+- **Finalize safety net:** `maybe_finalize_catalog_generation()` (pg_cron every 30 min) fires `finalize` if all groups have a success record for today, `ingest_running = false`, and `dashboard_hot_movers` hasn't been updated today. Catches the case where the Edge Function was killed before reaching the `done` path. Failed attempts are written to `ingest_run_log` (`triggered_by='safety_net'`, `ok=false`). A stuck `ingest_running=true` blocks it — use `SELECT public.force_catalog_finalize();` to clear the lock and run finalize, or `SELECT * FROM catalog_finalize_status();` to diagnose.
 
 ### 2. eBay Sold Comps (queue-based, hot movers only)
 
@@ -124,8 +121,7 @@ dashboard_hot_movers (top-24 cards)
   → market_sold_enqueue_due() [pg_cron every 30 min]
   → market_sold_finish_queue (one row per card+finish)
   → market-sold-comps-queue-worker [pg_cron every 10 min]
-  → ebay-finding-proxy (Railway) → svcs.ebay.com Finding API (findCompletedItems, sold US)
-    (fallback: eBay Browse API active-listing median, when EBAY_FINDING_PROXY_URL not set)
+  → observed sales inference OR PokemonPriceTracker OR Browse BIN estimate
   → market_sold_comps (upsert) + market_sold_comp_snapshots (on change)
   → Realtime → listing-admin UI
 ```
@@ -133,12 +129,12 @@ dashboard_hot_movers (top-24 cards)
 - **Only top-24 hot movers auto-refresh.** Non-hot-mover cards keep their last-known sold data indefinitely.
 - Budget-gated by `ebay_finding_budget` (token bucket, 5000 calls/day default).
 - Dead-letters after `MARKET_SOLD_COMPS_MAX_ATTEMPTS` (default 5) failures.
-- **Finding API status (2026-06):** eBay decommissioned the Finding API on 2025-02-05. `svcs.ebay.com` returns HTTP 503 (HTML error page) from nearly all IPs at nearly all times — the old "Cloudflare IP block" explanation is obsolete. The Railway proxy (`ebay-finding-proxy/`) still forwards requests because rare residual windows succeed, but Finding is now opportunistic gravy, not a reliable source. See `SOLD_COMPS_RELIABILITY_PLAN.md` for the approved multi-source strategy (PriceCharting baseline, Browse observation inference, source labeling).
+- **Finding API status (2026-06):** eBay permanently decommissioned the Finding API on 2025-02-05. The worker no longer calls it. The Railway proxy (`ebay-finding-proxy/`) is retired — remove the Railway service and `EBAY_FINDING_PROXY_URL` / `EBAY_FINDING_PROXY_SECRET` env vars when convenient. See `SOLD_COMPS_RELIABILITY_PLAN.md` for the approved multi-source strategy.
 - **No-overwrite semantics (Phase 0):** throttle/error responses (HTTP 503, HTML bodies, `ack=Failure`) throw and retry — they are never recorded as "no sold items". A verified-clean empty (ack=Success, 0 items) keeps the last-known-good comp values and bumps `market_sold_comps.last_checked_at` only. Cards park in the 365-day dormant tier only after 3 consecutive clean empties (`pokemon_card_market_refresh.consecutive_empty_sold_count`); cards ≥ $50 TCGplayer never park.
 - **Background sweep (resized, Phase 4):** `market_sold_sweep_background(p_observed_batch, p_ppt_batch)` only enqueues work the source chain can serve. Part A (every 30 min, priority 50 → 7-day cycle): non-hot-mover cards with usable observed summaries. Part B (`sold-comps-ppt-tranche`, hourly, priority 35 → 30-day cycle): priced (≥ $3) cards for PPT, PRIMARY FINISH ONLY, 24 cards/day to fit the credit budget.
 - **Hot-mover failure plateau:** hot items that exhaust attempts park on a 6-hour lease (retried ~4x/day for residual Finding windows) instead of short-cycling, so they don't starve sweep items out of the batch.
 - **PPT miss cache:** cards PPT doesn't know are recorded in `ppt_lookup_misses` and skipped for 7 days — lookups cost 2 credits and retry churn was draining the daily budget.
-- **Sold-source fallback chain (worker, per queue item):** Finding proxy → **observed sales** (our own inferred events via `market_observed_sold_summary`; per finish; needs sample ≥ 3 within 30 days; `source='observed'`) → **PokemonPriceTracker** (card-level; primary finish only; `source='pokemonpricetracker'`) → retryable error.
+- **Sold-source fallback chain (worker, per queue item):** **observed sales** (our own inferred events via `market_observed_sold_summary`; per finish; needs sample ≥ 3 within 30 days; `source='observed'`) → **PokemonPriceTracker** (card-level; primary finish only; `source='pokemonpricetracker'`) → **Browse BIN estimate** (active listing median; `source='browse_estimate'`; also writes BIN data to `market_rss_cards` as side effect) → retryable error. The eBay Finding API was permanently decommissioned on 2025-02-05 and is no longer called. `market_observed_sold_summary.average_price_cents` is the **median** (`percentile_cont(0.5)`) — outlier-robust, not the mean — and the view also exposes `price_spread_cents` (IQR) for dispersion (migration `20260628150000`).
 - **Graded card separation:** When the Finding API returns results, graded listings (PSA / CGC / BGS / SGC / BCCG) are detected by title regex in `finding_sold_parse.ts` and routed to `graded_card_sold_comps` instead of the sold average. The ungraded average in `market_sold_comps` is graded-free. Browse API fallback uses query-level exclusion (`-PSA -CGC -BGS -SGC -BCCG -graded`) because title parsing isn't available on item summaries.
 - **Observed-sales inference (Phase 3):** `market_observed_detect_disappearances()` (pg_cron every 30 min) turns vanished single-quantity BIN listings into probabilistic sale events; `market-observed-qty-poll` (Edge, 2x/day) polls Browse getItem `estimatedSoldQuantity` deltas on hot-mover listings for certain sales. Events accumulate permanently in `market_observed_sales`.
 
@@ -163,10 +159,10 @@ User opens card detail page in listing-admin
 |-------|------|
 | `pokemon_card_images` | Master catalog — 250k+ cards, TCGplayer prices + metadata |
 | `pokemon_card_images_with_market_activity` | View: catalog + delta fields + last-comp timestamps |
-| `market_sold_comps` | eBay sold comp aggregates by `(card_id, card_type)`. `updated_at` = value last refreshed with data; `last_checked_at` = last fetch attempt of any outcome |
+| `market_sold_comps` | eBay sold comp aggregates by `(card_id, card_type)`. `updated_at` = value last refreshed with data; `last_checked_at` = last fetch attempt of any outcome; `source_confidence` = for source=observed, weighted avg confidence of underlying events (1.0 = all qty-delta, <1.0 = mix of disappearance inferences) |
 | `market_sold_comp_snapshots` | Append-only sold comp history (inserted on value change) |
 | `market_sold_finish_queue` | Work queue for sold comp refresh jobs |
-| `market_sold_finish_dead_letter` | Failed queue items after max attempts. Auto-resurrected by daily pg_cron with decay (1d → 3d → 7d, max 3); hot movers are never dead-lettered |
+| `market_sold_finish_dead_letter` | Failed queue items after max attempts. Auto-resurrected by daily pg_cron with decay (1d → 3d → 7d, max 3); hot movers are never dead-lettered. **Servability filter (migration `20260628170000`):** `market_sold_requeue_dead_letters()` immediately retires (resurrections=3) any dead letter that has no current fallback — no observed data for the finish AND not PPT-eligible (wrong finish or no product ID or recent PPT miss). Retired items stay as history; the resized sweep re-enqueues them independently once observed data grows. |
 | `market_sold_worker_lock` | Single-row claim lock enforcing the queue worker's single-writer guarantee |
 | `market_sold_fetch_log` | Per-run worker summary (dequeued/processed/empties/errors); `market_sold_fetch_health` view aggregates the trailing 24 h; pruned to 30 days |
 | `market_rss_cards` | eBay BIN (active listing) comps |
@@ -180,17 +176,19 @@ User opens card detail page in listing-admin
 | `browse_getitem_budget` | Daily cap on Browse getItem polling (`consume_browse_getitem_call()`, 400/day) |
 | `ppt_lookup_misses` | Negative cache: cards not in PPT's database, skipped for 7 days to protect credits |
 | `profiles` | One row per auth user — `email`, `display_name`, `agreed_to_terms_at` (set by `handle_new_user` trigger on first sign-up). RLS: users read/update own row only. |
-| `billing_subscriptions` | One row per user — `stripe_customer_id`, `stripe_subscription_id`, `tier` (enum: free/collector_pro/seller_pro/collector_seller/shop), `status` (enum: active/trialing/past_due/canceled/incomplete), `current_period_end`. Provisioned free on sign-up by `handle_new_user`; all paid writes via `stripe-webhook` service role. RLS: users SELECT own row only. |
+| `billing_subscriptions` | One row per user — `stripe_customer_id`, `stripe_subscription_id`, `tier` (free/collector_pro/seller_pro/collector_seller/shop), `status` (active/trialing/past_due/canceled/incomplete), `current_period_end`. Provisioned free on sign-up by `handle_new_user`; all paid writes via `stripe-webhook` service role. RLS: users SELECT own row only. |
 | `stripe_webhook_events` | Idempotency log — one row per processed Stripe event ID (`evt_...`). Service role only; no authenticated grants. |
 | `lp_ebay_accounts` | eBay OAuth tokens per user |
 | `user_collections` | Per-user collection headers. One implicit default per user today (`is_default` + partial unique index); designed so named collections later need no schema change |
 | `user_collection_cards` | Owned quantities per `(collection, card, card_type)`. Per-user RLS; delete-at-zero (`check quantity > 0`). All writes go through the `collection_adjust_quantity(card_id, card_type, delta)` RPC — atomic delta upsert returning the new quantity; the app's only frontend write path |
+| `user_collection_card_lots` | Per-user purchase lots for cost-basis tracking: `(user_id, pokemon_card_image_id, card_type, quantity, price_cents, acquired_at)`. Supplementary to `user_collection_cards` — the stepper remains the source-of-truth for owned count. RLS: authenticated users manage their own rows. Written by `useAddCollectionLot` / `useDeleteCollectionLot` hooks in `listing-admin/src/useCollectionLots.ts`. |
 | `tcgplayer_price_snapshots` | TCGplayer price change-log per card+finish — change-only writes; pruned to 1 row/card/day for data >48h by pg_cron |
 | `market_rss_active_observations` | Append-only BIN listing observation log; pruned to last 30 days by pg_cron |
-| `graded_card_sold_comps` | Individual graded card sold prices extracted from Finding API responses — excluded from `market_sold_comps` averages (ungraded-only). Columns: `pokemon_card_image_id`, `card_type`, `grading_company` (PSA/CGC/BGS/SGC/BCCG), `grade`, `price_cents`, `sold_at`, `source`. RLS: authenticated SELECT. Written by `processSoldFinish()` when Finding API returns graded listings. |
+| `graded_card_sold_comps` | Individual graded card sold prices extracted from Finding API responses — excluded from `market_sold_comps` averages (ungraded-only). Columns: `pokemon_card_image_id`, `card_type`, `grading_company`, `grade`, `price_cents`, `sold_at`, `source`, `ebay_item_id`. RLS: authenticated SELECT. Written by `processSoldFinish()` via `upsert(onConflict: ebay_item_id, ignoreDuplicates)` — dedup index `uq_graded_card_sold_comps_item` (partial, where `ebay_item_id is not null`) stops the same graded sale being re-inserted on every refresh (migration `20260628140000`). |
+| `admin_sold_comp_outliers` | View: sold comps whose price is outside 25%–400% of the card's TCGplayer market price — likely parse errors, wrong-card matches, or graded/lot items that slipped through. Columns: `card_name`, `card_type`, `source`, `sample_size`, `average_price_cents`, `tcgplayer_price_cents`, `price_ratio`, `updated_at`. RLS: authenticated SELECT. Surfaced in AdminPage "Sold Comp Outliers" panel (migration `20260628160000`). |
 | `tcgcsv_ingest_failed_groups` | Failed catalog groups pending retry |
 | `tcgcsv_group_last_success_date` | Per-group success log (skip same-day re-ingest) |
-| `ingest_run_log` | Unified run log for all large-data ingest calls. One row per function invocation: `function_name` (`pokemon-card-images-ingest`, `catalog-finalize`, future callers), `triggered_by`, `ok`, `done`, `items_processed/skipped/failed`, `rows_written`, `error_summary`, `meta` (function-specific jsonb). Pruned to 30 days. Query: `select function_name, ran_at, ok, done, items_processed, items_failed, error_summary from ingest_run_log order by ran_at desc limit 50;` |
+| `ingest_run_log` | Unified run log for all large-data ingest calls. One row per function invocation: `function_name` (`pokemon-card-images-ingest`, `catalog-finalize`, future callers), `triggered_by`, `ok`, `done`, `items_processed/skipped/failed`, `rows_written`, `error_summary`, `meta` (function-specific jsonb). Pruned to 30 days. |
 | `cron_http_errors` | HTTP-level edge function failures from pg_cron |
 
 ---
@@ -202,10 +200,10 @@ User opens card detail page in listing-admin
 | `tcg_finish_scope.ts` | `tcgplayerActiveFinishes()` — must stay in sync with SQL + frontend |
 | `market_sold_comps_ingest_card.ts` | `processSoldFinish()`, `prepareCardSoldFinishes()` |
 | `market_comps_ingest_card.ts` | BIN comp ingest logic |
-| `market_comps.ts` | eBay search strings + canonical card titles. **Two query functions:** `ebayFindingSearchQuery()` (no graded exclusions — used for Finding API, graded listings are filtered at parse time) and `ebayCompSearchQuery()` (appends `-PSA -CGC -BGS -SGC -BCCG -graded` — used for Browse/BIN where title parsing is not available) |
+| `market_comps.ts` | eBay search strings + canonical card titles. `ebayFindingSearchQuery()` (no graded exclusions — Finding API, filtered at parse time) and `ebayCompSearchQuery()` (appends `-PSA -CGC -BGS -SGC -BCCG -graded` — Browse/BIN) |
 | `graded_detect.ts` | Pure utility: `detectGradedInfo(title)` — extracts grading company + grade from an eBay listing title. No Deno deps, Jest-testable |
 | `rss_market.ts` | Price/shipping rings, averages |
-| `ebay_market.ts` | `fetchSoldCompsAverageCents()` — Finding API via Railway proxy, Browse API fallback. Returns avg/min/max/most-recent + `source` + `gradedItems`. Browse fallback appends graded exclusions to the query. |
+| `ebay_market.ts` | Browse BIN listing search (`searchBrowseBinListings`), OAuth token helper, `BrowseBinListing` + `SoldCompsFetchResult` types. |
 | `finding_sold_parse.ts` | Pure parser for findCompletedItems bodies (error vs clean-empty vs data) — Jest-tested, no Deno deps. Detects graded listings by title and returns them in `gradedItems` separately from the ungraded average. |
 | `pokemon_price_tracker.ts` | PokemonPriceTracker sold-data source — joins on `tcgplayer_product_id`, strict ungraded-sold extractor (refuses unknown shapes), used as Finding-failure fallback for a card's primary finish only |
 | `browse_item_qty.ts` | Pure parser for Browse getItem `estimatedSoldQuantity` — Jest-tested, feeds the qty-delta observed-sales method |
@@ -219,36 +217,37 @@ User opens card detail page in listing-admin
 | File | Role |
 |------|------|
 | `App.tsx` | Auth shell — routing, session management via `getSession` + `onAuthStateChange`. Delegates unauthenticated rendering to `AuthPage`. |
-| `AuthPage.tsx` | Public auth UI — magic link sign-in (email + ToS checkbox → `signInWithOtp`). Modes: `request-link` → `check-email`. Mode is local state; resets on sign-out automatically. |
-| `BillingPage.tsx` | `/billing` route — current tier + status display, past-due banner, Upgrade CTA (→ `stripe-create-checkout`), Manage Subscription (→ `stripe-create-portal`). Exports `BILLING_QUERY_PREFIX` used to exclude billing data from IDB persistence. |
-| `ThemeToggle.tsx` | Shared theme toggle button — used in `AuthPage` and the App loading shell. |
-| `PokemonDashboard.tsx` | Catalog grid — filters (name, series, set, card number, sort), pagination, sold comps (read-only), Realtime channel for live sold updates, hover-prefetch for card detail. **On first load** auto-selects the newest released series+set (release date ≤ today) sorted price high→low via `pickNewestReleasedName()`. **Clear filters** resets to that same default (not to empty). **Filter behavior:** typing in the name field clears series/set/card_number so the search spans the full catalog; then picking series/set/card_number is additive and narrows the name results. Grid shows a loading spinner (not stale IDB data) whenever a fetch is in progress and no frozen snapshot is active. Renders the **Hot 24 widget** (horizontal scroll strip) above the filters when `dashboard_hot_movers` has rows; widget is hidden when empty. Hot 24 shows: rank + name, card image (shimmy on hover), set, card number, rarity, current TCGplayer price + previous price, and delta. Deltas and prices come from `dashboard_hot_movers` + `pokemon_card_images` directly — NOT the view (view delta columns are null for these cards). **Hot 24 sold label:** shows "eBay last sold", "eBay last sold (est)" for inferred/asking-price sources, or "PPT* last sold" for PokemonPriceTracker; no source badge shown. A footnote below the widget explains "* PPT = PokémonPriceTracker (3rd party)". Each tile's per-finish pricing table has an **Owned** column with a collection quantity stepper (`CollectionQuantityStepper`). |
-| `CardDetailPage.tsx` | Per-card: TCGplayer per-finish prices, BIN comps (calls Edge on mount), sold comps (read-only, Realtime subscription). **Progressive loading**: page skeleton renders immediately; card identity, sold comps, and graded comps fetch in parallel — each section fills in independently. Sold values show source badge, min–max range, staleness styling, and a "last checked" note when checks found no newer sales. Market Overview section also includes a **Graded (eBay sold)** table showing individual graded sale records from `graded_card_sold_comps`, paginated at 10 rows, only rendered when data exists. Renders `PriceHistoryChart` between market overview and BIN sections. The top identity article includes an "In my collection" panel (per-finish steppers; renders the union of active + owned finishes so owned finishes that lose TCGplayer pricing stay decrementable) |
-| `PriceHistoryChart.tsx` | Recharts line chart of daily TCGplayer market price per finish, read from `tcgplayer_price_snapshots`. Change-only snapshot rows are collapsed to last-per-day and forward-filled into a per-day series (step lines). Hidden behind a "not enough history" note until ≥2 days of data |
-| `soldCompSource.ts` | Phase 5 trust signals: `soldSourceMeta()` (source → badge label/tooltip/variant) + `soldStaleness()` (fresh < 7d, aging 7–21d, stale > 21d). Both sold-comp views use it |
-| `pokemonDashboardGridFetch.ts` | `fetchPokemonDashboardGrid()` — queries `pokemon_card_images_with_market_activity` with filters + pagination. All filters are additive; name + series/set narrow results together. |
-| `listingCatalogStatus.ts` | Calls `listing_catalog_status()` RPC for ingest status. Handles PostgREST bigint-as-string coercion for the `generation` field. |
+| `AuthPage.tsx` | Public auth UI — magic link sign-in (email + ToS checkbox → `signInWithOtp`). Modes: `request-link` → `check-email`. |
+| `BillingPage.tsx` | `/billing` route — tier + status display, past-due banner, Upgrade CTA (→ `stripe-create-checkout`), Manage Subscription (→ `stripe-create-portal`). Exports `BILLING_QUERY_PREFIX` to exclude from IDB persistence. |
+| `ThemeToggle.tsx` | Shared theme toggle. |
+| `PokemonDashboard.tsx` | Catalog grid — filters (name, series, set, card number, sort), pagination, sold comps (read-only), Realtime, hover-prefetch. Auto-selects newest released series+set on first load via `pickNewestReleasedName()`; Clear filters resets to same default. Name filter clears series/set; series/set is additive. Renders **Hot 24 widget** above filters; deltas/prices from `dashboard_hot_movers` + `pokemon_card_images` directly (NOT the view — delta columns are null for hot movers there). Each tile has an **Owned** column (`CollectionQuantityStepper`). |
+| `CardDetailPage.tsx` | Per-card: TCGplayer per-finish prices, BIN comps (Edge on mount), sold comps (read-only, Realtime). Skeleton renders immediately; identity, sold comps, graded comps load in parallel. Sold values show source badge, min–max, staleness. **Graded (eBay sold)** table from `graded_card_sold_comps` (paginated, only when data exists). `PriceHistoryChart` between market overview and BIN. "In my collection" per-finish steppers (union of active + owned finishes). |
+| `PriceHistoryChart.tsx` | Recharts line chart of daily TCGplayer price per finish from `tcgplayer_price_snapshots`. Collapsed to last-per-day, forward-filled (step lines). Hidden until ≥2 days of data. |
+| `soldCompSource.ts` | `soldSourceMeta(source, confidence?)` (source → badge label/tooltip/variant) + `soldStaleness()` (fresh < 7d, aging 7–21d, stale > 21d). For source=observed: confidence ≥ 0.9 → "Observed" badge (confirmed qty-delta); <0.9 or null → "Observed (est)" badge (probabilistic disappearances). |
+| `pokemonDashboardGridFetch.ts` | `fetchPokemonDashboardGrid()` — queries `pokemon_card_images_with_market_activity` with filters + pagination. |
+| `listingCatalogStatus.ts` | Calls `listing_catalog_status()` RPC. Handles PostgREST bigint-as-string coercion for `generation`. |
 | `tcgFinishScope.ts` | `tcgplayerActiveFinishes()` — **must stay in sync** with `_shared/listing/tcg_finish_scope.ts` and SQL `tcgplayer_active_finishes()` |
-| `useCollection.ts` | Collection hooks: `useCollectionQuantities(userId)` (whole collection as a `cardId::finish → qty` map) + `useCollectionAdjust(userId)` (optimistic mutation wrapping the `collection_adjust_quantity` RPC; reconciles to the server quantity only when it is the last in-flight adjust for that card+finish) |
-| `CollectionQuantityStepper.tsx` | Presentational − qty + stepper shared by grid tiles and card detail; stops click propagation; minus disabled at 0 |
-| `queryClient.ts` | TanStack Query client; IDB-backed persistence via `idb-keyval`. `main.tsx` excludes `user-collection` keys from IDB persistence (per-user data must not outlive the session on a shared browser) |
+| `useCollection.ts` | `useCollectionQuantities(userId)` (`cardId::finish → qty` map) + `useCollectionAdjust(userId)` (optimistic mutation via `collection_adjust_quantity` RPC). |
+| `useCollectionLots.ts` | `useCollectionLots(userId, cardId)` (fetch lots), `useAddCollectionLot`, `useDeleteCollectionLot` — cost-basis tracking for `user_collection_card_lots`. Cache key `["collection-lots", userId, cardId]`. |
+| `CollectionQuantityStepper.tsx` | Presentational − qty + stepper; stops click propagation; minus disabled at 0. |
+| `queryClient.ts` | TanStack Query client with IDB persistence via `idb-keyval`. `main.tsx` excludes `user-collection` keys from IDB. |
 
 **Key TanStack cache keys:**
 - `["listing-catalog-status"]` — catalog ingest status
-- `["pokemon-dashboard-hot-ids"]` — ordered list of hot mover card IDs from `dashboard_hot_movers`
-- `["pokemon-dashboard-hot-cards-v2", ids]` — card rows for hot movers fetched from `pokemon_card_images` directly (NOT the view — view delta columns are null for these cards; deltas come from `hot-deltas` instead)
-- `["pokemon-dashboard-hot-deltas"]` — delta cents + sign from `dashboard_hot_movers` keyed by card ID (view columns are null for these cards; use this instead)
-- `["pokemon-dashboard-hot-ingest-dates"]` — latest two ingest timestamps via `list_recent_tcgplayer_ingest_dates()` RPC; shown in Hot 24 heading
+- `["pokemon-dashboard-hot-ids"]` — hot mover card IDs from `dashboard_hot_movers`
+- `["pokemon-dashboard-hot-cards-v2", ids]` — card rows from `pokemon_card_images` directly (NOT the view — delta columns are null there)
+- `["pokemon-dashboard-hot-deltas"]` — delta cents + sign from `dashboard_hot_movers` keyed by card ID
+- `["pokemon-dashboard-hot-ingest-dates"]` — latest two ingest timestamps via `list_recent_tcgplayer_ingest_dates()` RPC
 - `["card-detail-identity", id]` — card row (prefetched on hover)
-- `["card-detail-sold-comps", id]` — sold comps for card (prefetched on hover)
-- `["user-collection", userId]` — the user's whole collection as a `cardId::finish → qty` map. The userId in the key is mandatory (cache persists to IDB); additionally excluded from persistence in `main.tsx`
-- `["billing-subscription", userId]` — the user's `billing_subscriptions` row. Excluded from IDB persistence (must not outlive the session)
+- `["card-detail-sold-comps", id]` — sold comps (prefetched on hover)
+- `["user-collection", userId]` — `cardId::finish → qty` map; excluded from IDB persistence
+- `["billing-subscription", userId]` — `billing_subscriptions` row; excluded from IDB persistence
 
 ---
 
 ## Non-Negotiable Invariants
 
-1. **Single writer:** `market-sold-comps-queue-worker` is the ONLY code that writes `market_sold_comps`, `market_sold_comp_snapshots`, and `pokemon_card_market_refresh` (sold path). Enforced at runtime by the `market_sold_worker_lock` claim table (`claim_sold_comps_worker_lock()` / `release_sold_comps_worker_lock()`, TTL 240 s). The old advisory-lock wrapper was a no-op (xact-scoped) and was dropped in `20260610120000`.
+1. **Single writer:** `market-sold-comps-queue-worker` is the ONLY code that writes `market_sold_comps`, `market_sold_comp_snapshots`, and `pokemon_card_market_refresh` (sold path). Enforced by the `market_sold_worker_lock` claim table (`claim_sold_comps_worker_lock()` / `release_sold_comps_worker_lock()`, TTL 240 s).
 
 2. **No user-triggered sold refresh:** The React app is read-only for sold comps. No buttons, no on-mount fetches, no refresh. Realtime only.
 
@@ -288,6 +287,7 @@ User opens card detail page in listing-admin
 | `sold-comps-ppt-tranche` | `45 * * * *` (hourly) | `market_sold_sweep_background(0, 1)` — PPT tranche, primary finish | `20260610180000_ppt_miss_cache_and_tranche_cadence.sql` |
 | `catalog-ingest-lock-watchdog` | `10 * * * *` (hourly) | `reset_stale_catalog_ingest_lock(120)` — clears `tcgcsv_ingest_running` if stuck > 2 h | `20260614000000_catalog_ingest_lock_watchdog.sql` |
 | `catalog-finalize-safety-net` | `*/30 * * * *` | `maybe_finalize_catalog_generation()` — fires `finalize` if all groups processed today but hot movers not yet updated | `20260620015439_catalog_finalize_safety_net.sql` |
+| `catalog-finalize-verifier` | `*/10 * * * *` | `verify_catalog_finalize_if_recent_ingest()` — fires `finalize` only within the 20-min window after a completed ingest when hot movers haven't been updated today; logs to `ingest_run_log` as `catalog-finalize-verifier` | `20260626032200_finalize_verifier_and_fix_log_table.sql` |
 | `ingest-run-log-prune` | `10 2 * * *` (daily) | prune `ingest_run_log` to 30 days | `20260622030000_ingest_run_log.sql` |
 
 Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
@@ -303,8 +303,6 @@ Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
 **Edge Functions** (see `supabase/edge-secrets.env.example`):
 - `EBAY_APP_ID` — required for BIN and sold comps
 - `EBAY_CERT_ID` — required for Browse API (BIN) and Browse fallback for sold comps
-- `EBAY_FINDING_PROXY_URL` — Railway proxy URL (`https://card-garage.up.railway.app`); enables real Finding API sold data. Omit to fall back to Browse API active-listing median.
-- `EBAY_FINDING_PROXY_SECRET` — shared secret matching `PROXY_SECRET` env var on the Railway service
 - `LISTING_CRON_SECRET` — auth for cron + CLI calls
 - `MARKET_SOLD_COMPS_BATCH_SIZE` — default 4, clamp [1,20]
 - `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` — inter-call spacing, default 3000
@@ -325,42 +323,13 @@ Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`.
 
 ---
 
-## Quick Start
-
-```bash
-# 1. Supabase project
-supabase link
-supabase db push  # applies all migrations
-
-# 2. Deploy Edge Functions
-supabase functions deploy market-sold-comps-queue-worker
-supabase functions deploy market-comps-ingest
-supabase functions deploy market-comps-card-fetch
-supabase functions deploy market-comps-scheduled-ingest
-supabase functions deploy pokemon-card-images-ingest
-supabase functions deploy tcgcsv-catalog-scheduled-ingest
-supabase functions deploy tcgcsv-catalog-retry-failed
-
-# 3. Set secrets (see supabase/edge-secrets.env.example)
-
-# 4. Run listing-admin
-cp .env.example listing-admin/.env   # fill in VITE_SUPABASE_URL + ANON_KEY
-cd listing-admin && npm install && npm run dev
-
-# 5. Tests
-npm test                              # root Jest (shared logic)
-cd listing-admin && npm run test:run  # Vitest
-```
-
----
-
 ## Where to Start for Different Work
 
 | Task | Start here |
 |------|-----------|
 | Auth / sign-up UI | `listing-admin/src/App.tsx`, `AuthPage.tsx`, migrations for new tables |
 | Billing / subscription | `listing-admin/src/BillingPage.tsx`, `supabase/functions/stripe-webhook/`, `supabase/migrations/20260624120000_stripe_billing.sql` |
-| Sold comps / queue / budget / proxy | `supabase/functions/market-sold-comps-queue-worker/`, `ebay-finding-proxy/`, `.cursor/rules/ebay-sold-comps.mdc` |
+| Sold comps / queue / budget | `supabase/functions/market-sold-comps-queue-worker/`, `.cursor/rules/ebay-sold-comps.mdc` |
 | BIN / active comps | `supabase/functions/market-comps-ingest/`, `market-comps-card-fetch/` |
 | TCGplayer catalog sync | `supabase/functions/pokemon-card-images-ingest/` |
 | Catalog grid / filters / Hot 24 widget | `listing-admin/src/PokemonDashboard.tsx`, `pokemonDashboardGridFetch.ts` |
@@ -377,21 +346,21 @@ cd listing-admin && npm run test:run  # Vitest
 
 | Problem | Fix |
 |---------|-----|
-| `ingest_running` stuck true | Auto-cleared within 2 h by `catalog-ingest-lock-watchdog` pg_cron job, or on the next orchestrator fire via self-heal. For immediate manual fix: `SELECT public.set_listing_catalog_ingest_running(false);` |
-| "Catalog generation: unknown" in UI | `listing_catalog_meta` RLS is blocking the `listing_catalog_status()` RPC (function uses `security invoker`). Verify the authenticated SELECT policy exists: `SELECT policyname FROM pg_policies WHERE tablename = 'listing_catalog_meta';` — if missing, apply migration `20260608000000`. |
-| Hot 24 widget not showing / `dashboard_hot_movers` empty | Check status: `SELECT * FROM catalog_finalize_status();` — if `needs_finalize = true`, run `SELECT public.force_catalog_finalize();` (clears stuck lock + runs finalize in one call). The `catalog-finalize-safety-net` pg_cron fires every 30 min and will also recover automatically once all groups are done for today; failed safety-net attempts are now logged to `ingest_run_log` as `catalog-finalize / safety_net / ok=false`. Hot movers only populates when cards have ≥2 price snapshots at different timestamps with a measurable delta. Also verify `dashboard_hot_movers` has an authenticated SELECT RLS policy (added in `20260607213126`). |
-| Hot 24 delta/price shows "—" | Delta columns on `pokemon_card_images_with_market_activity` are null for hot mover cards — the UI correctly reads deltas from `dashboard_hot_movers` directly via the `pokemon-dashboard-hot-deltas` cache key. If still blank, check `dashboard_hot_movers.tcgplayer_card_max_abs_price_delta_cents` is populated. Cards with a null `tcgplayer_price_cents` are excluded from hot movers by the finalize function (they have historical deltas but no current price). |
-| Sold comps reverting to Browse API fallback | Check `EBAY_FINDING_PROXY_URL` + `EBAY_FINDING_PROXY_SECRET` are set in Supabase secrets. Verify proxy is up: `curl https://card-garage.up.railway.app/health` → `ok`. Check Edge Function logs for `[finding_proxy_error]` lines. |
-| Sold comps stale / dead letters full of `finding_proxy_error:503` | Expected while the decommissioned Finding API 503s (see `SOLD_COMPS_RELIABILITY_PLAN.md`). Stored values are protected by no-overwrite semantics; freshness returns when a real source (PriceCharting / Marketplace Insights) lands. Check rare success windows: `select max(ingested_at) from market_sold_comp_snapshots where sample_size > 0;` |
-| Dead-lettered sold items | Auto-resurrected daily with decay (`market_sold_requeue_dead_letters()`, max 3 tries). For an immediate retry: `select public.market_sold_requeue_dead_letters(200);` or `market_sold_force_enqueue()` per card |
-| Sold worker health | `select * from market_sold_fetch_health;` — runs/processed/empties/errors over trailing 24 h |
-| Budget exhausted | Update `daily_cap` on today's `ebay_finding_budget` row |
-| 504 / WORKER_LIMIT on queue worker | Lower `MARKET_SOLD_COMPS_BATCH_SIZE`, raise `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` |
-| Cron HTTP failures | Query `public.cron_http_errors` or `public.cron_recent_failures` |
-| Ingest run health (catalog + finalize) | `select function_name, ran_at, ok, done, items_processed, items_failed, error_summary from ingest_run_log order by ran_at desc limit 20;` — shows both `pokemon-card-images-ingest` and `catalog-finalize` rows. `ok=false` or `items_failed > 0` with a non-null `error_summary` is the signal. Check `meta` for `total_groups` vs `items_processed` to spot incomplete runs. |
-| TCGplayer group failures | Query `tcgcsv_ingest_failed_groups`; trigger `tcgcsv-catalog-retry-failed` |
-| eBay OAuth lost after DB reset | Users must reconnect eBay in listing-admin; rows in `lp_ebay_accounts` were truncated |
-| Disk IO budget exhausted | Run `SELECT public.prune_tcgplayer_price_snapshots(48);` and `SELECT public.prune_market_rss_active_observations(30);` immediately. Verify `tcgplayer-snapshots-prune` and `market-rss-observations-prune` pg_cron jobs are active. |
+| `ingest_running` stuck true | Auto-cleared within 2 h by `catalog-ingest-lock-watchdog`. Immediate: `SELECT public.set_listing_catalog_ingest_running(false);` |
+| "Catalog generation: unknown" in UI | RLS blocking `listing_catalog_status()`. Check: `SELECT policyname FROM pg_policies WHERE tablename = 'listing_catalog_meta';` — if missing, apply migration `20260608000000`. |
+| Hot 24 empty / not showing | `SELECT * FROM catalog_finalize_status();` — if `needs_finalize = true`, run `SELECT public.force_catalog_finalize();`. Safety-net pg_cron fires every 30 min and recovers automatically. Hot movers requires ≥2 price snapshots with a measurable delta. |
+| Hot 24 delta/price shows "—" | View delta columns are null for hot movers — UI reads from `dashboard_hot_movers` via `pokemon-dashboard-hot-deltas` cache key. Null `tcgplayer_price_cents` cards are excluded by finalize. |
+| Sold comps stale / no fallback data | Check `market_sold_fetch_health`. Observed data needs ≥3 events/30 days per card+finish; PPT covers primary finish only. Both build over time. |
+| Sold comps stale / 503 dead letters | Expected — Finding API decommissioned. No-overwrite semantics protect stored values. |
+| Dead-lettered sold items | `select public.market_sold_requeue_dead_letters(200);` — items with no current fallback (no observed data, wrong finish for PPT) are retired immediately without consuming a resurrection slot. `market_sold_force_enqueue()` per card for manual override. |
+| Sold worker health | `select * from market_sold_fetch_health;` |
+| Budget exhausted | `UPDATE public.ebay_finding_budget SET daily_cap = <new_cap> WHERE day_utc = CURRENT_DATE;` — columns: `day_utc`, `calls_used`, `daily_cap`, `tokens_available`. |
+| 504 / WORKER_LIMIT | Lower `MARKET_SOLD_COMPS_BATCH_SIZE`, raise `MARKET_SOLD_COMPS_SEARCH_DELAY_MS`. |
+| Cron HTTP failures | `select * from public.cron_http_errors order by detected_at desc limit 20;` |
+| Ingest run health | `select function_name, ran_at, ok, items_processed, items_failed, error_summary from ingest_run_log order by ran_at desc limit 20;` |
+| Catalog cards silently failing | `SELECT function_name, ran_at, items_processed, items_failed, error_summary FROM ingest_run_log WHERE ok = true AND items_failed > 0 ORDER BY ran_at DESC LIMIT 20;` — or query `catalog_ingest_anomalies` view |
+| TCGplayer group failures | Query `tcgcsv_ingest_failed_groups`; trigger `tcgcsv-catalog-retry-failed`. |
+| Disk IO budget exhausted | `SELECT public.prune_tcgplayer_price_snapshots(48); SELECT public.prune_market_rss_active_observations(30);` |
 
 ---
 
