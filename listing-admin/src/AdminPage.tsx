@@ -85,6 +85,14 @@ type ObservedCoverage = {
   cards_with_events_30d: number;
 };
 
+type CalibrationBandRow = {
+  confidence_band: string;
+  n: number;
+  /** PostgREST serializes numeric as string. */
+  median_rel_error: string | number;
+  p80_rel_error: string | number;
+};
+
 type CatalogAnomalyRow = {
   function_name: string;
   ran_at: string;
@@ -305,6 +313,18 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
       };
     },
     refetchInterval: 120_000,
+  });
+
+  const { data: observedCalibration } = useQuery({
+    queryKey: ["admin-observed-calibration"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("observed_confidence_calibration_summary")
+        .select("confidence_band, n, median_rel_error, p80_rel_error");
+      if (error) throw error;
+      return (data ?? []) as CalibrationBandRow[];
+    },
+    refetchInterval: 300_000,
   });
 
   const { data: catalogAnomalies } = useQuery({
@@ -731,6 +751,18 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
             {observedCoverage.qty_delta_30d === 0 && (
               <p className="admin-health-warning">
                 No qty-delta events in 30 days — Browse getItem qty polling may not be running or hot movers have no BIN listings tracked.
+              </p>
+            )}
+            {observedCalibration && observedCalibration.length > 0 && (
+              <p className="text-muted text-sm">
+                Inferred-price calibration vs confirmed sales (nearest qty-delta pair ≤ 14 d), by confidence band:{" "}
+                {observedCalibration
+                  .map((b) => {
+                    const med = Math.round(Number(b.median_rel_error) * 100);
+                    const p80 = Math.round(Number(b.p80_rel_error) * 100);
+                    return `${b.confidence_band}: within ±${med}% (median), ±${p80}% (80th pct), n=${b.n}`;
+                  })
+                  .join(" · ")}
               </p>
             )}
           </>

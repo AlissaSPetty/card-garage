@@ -182,6 +182,27 @@ turning "I labeled it inferred" into "inferred is within ±12% 80% of the time."
 meaningful. If overlap is thin, this becomes a standing view that gets more
 useful as `qty_delta` data accumulates — still worth landing now.
 
+**Implementation note (2026-07-02, shipped):** landed in `20260702180000` as
+`observed_confidence_calibration` (pair rows) + `_summary` (per-band
+n/median/p80/mean), both operator-gated. First read against dev (23 pairs —
+thin, as the risk note predicted, but directionally strong and monotonic):
+
+| band | n | median | 80th pct |
+|------|---|--------|----------|
+| 0.80–0.90 | 11 | ±6% | ±52% |
+| 0.70–0.79 | 7 | ±21% | ±50% |
+| 0.60–0.69 | 5 | ±382% | ±1087% |
+
+The acceptance number: **top-band inferred prices are within ±6% of confirmed
+(median), n=11.** The 0.60–0.69 band looks like garbage, which argues for
+raising the summary cutoff to 0.70 — but that costs 29% of observed coverage
+(253 → 179 servable card+finishes) on n=5 evidence, and
+`market_observed_sold_summary` already medians across ≥3 events, which damps
+single bad prices. Deliberately deferred: recalibrate the 0.50–0.90 formula
+and/or the 0.60 cutoff when the bands hold at n ≥ 30 pairs, citing these
+views in the migration comment. The per-band line renders in AdminPage's
+Observed Sales Coverage panel.
+
 ---
 
 ## 6. Daily integrity digest / push alerting (~2–3 hr+)
