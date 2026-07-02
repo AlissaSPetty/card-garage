@@ -375,6 +375,18 @@ async function handleItemFailure(
       .delete()
       .eq("pokemon_card_image_id", item.pokemon_card_image_id)
       .eq("card_type", item.card_type);
+    // Sink the card in the background-sweep ordering: Part B orders by
+    // next_sold_refresh_at asc, and a failure that leaves it unset lets the
+    // same unservable card monopolize the hourly PPT tranche forever
+    // (2026-07-02 dead-letter loop). Resurrection stays on the requeue
+    // ladder's own schedule regardless of this timestamp.
+    await admin
+      .from("pokemon_card_market_refresh")
+      .update({
+        next_sold_refresh_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("pokemon_card_image_id", item.pokemon_card_image_id);
     return;
   }
 
