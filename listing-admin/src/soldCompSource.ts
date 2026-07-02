@@ -67,6 +67,34 @@ export function soldSourceMeta(
   return SOLD_SOURCE_META[source] ?? SOLD_SOURCE_META["legacy"] ?? null;
 }
 
+/**
+ * Plausibility bounds for a sold comp vs the card-level TCGplayer market
+ * price. MUST stay in sync with SQL `public.sold_comp_ratio_ok()` (migration
+ * `20260702130000`) — the same definition drives `admin_sold_comp_outliers`
+ * and the data-health digest. Computed client-side because sold values arrive
+ * over Realtime table events, which bypass any server-side view.
+ */
+export const SOLD_COMP_RATIO_MIN = 0.25;
+export const SOLD_COMP_RATIO_MAX = 4.0;
+
+export const SOLD_COMP_FLAGGED_TITLE =
+  "Outside plausible range vs TCGplayer — under review";
+
+/**
+ * True when a sold comp is implausibly far from the card's TCGplayer market
+ * price (ratio outside [0.25, 4.0]). Missing comp or missing baseline → not
+ * flagged (nothing to judge). Flagged values are dimmed, never hidden —
+ * hiding data silently is its own trust problem; labeling it is honest.
+ */
+export function soldCompFlagged(
+  avgCents: number | null | undefined,
+  tcgCents: number | null | undefined,
+): boolean {
+  if (avgCents == null || tcgCents == null || tcgCents <= 0) return false;
+  const ratio = avgCents / tcgCents;
+  return ratio < SOLD_COMP_RATIO_MIN || ratio > SOLD_COMP_RATIO_MAX;
+}
+
 export type SoldStaleness = "fresh" | "aging" | "stale";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

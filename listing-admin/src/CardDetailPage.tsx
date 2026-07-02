@@ -4,7 +4,12 @@ import type { Session } from "@supabase/supabase-js";
 import { applyThemeToDocument, type Theme } from "./theme";
 import { tcgplayerActiveFinishes, type TcgFinish } from "./tcgFinishScope";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
-import { soldSourceMeta, soldStaleness } from "./soldCompSource";
+import {
+  soldCompFlagged,
+  SOLD_COMP_FLAGGED_TITLE,
+  soldSourceMeta,
+  soldStaleness,
+} from "./soldCompSource";
 import PriceHistoryChart from "./PriceHistoryChart";
 import {
   useCollectionQuantities,
@@ -1080,6 +1085,9 @@ export default function CardDetailPage({
                         (finish === "Normal" ? card!.tcgplayer_price_cents : null);
                       const sourceMeta = soldRow ? soldSourceMeta(soldRow.source, soldRow.source_confidence) : null;
                       const staleness = soldRow ? soldStaleness(soldRow.updated_at) : null;
+                      // Same card-level baseline as admin_sold_comp_outliers /
+                      // sold_comp_ratio_ok() so this always agrees with the admin panel.
+                      const flagged = soldCompFlagged(soldRow?.average_price_cents, card!.tcgplayer_price_cents);
                       return (
                         <tr
                           key={finish}
@@ -1091,7 +1099,10 @@ export default function CardDetailPage({
                               <div className="skeleton-block skeleton-block--cell" style={{ marginLeft: "auto" }} />
                             ) : soldRow && soldRow.sample_size > 0 ? (
                               <span>
-                                <span className={`sold-value sold-value--${staleness ?? "fresh"}`}>
+                                <span
+                                  className={`sold-value sold-value--${staleness ?? "fresh"}${flagged ? " sold-value--flagged" : ""}`}
+                                  title={flagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
+                                >
                                   {fmtCents(soldRow.average_price_cents)}
                                 </span>
                                 {sourceMeta && (

@@ -1808,6 +1808,15 @@ html[data-theme="dark"] .sold-source-badge--estimate {
   text-underline-offset: 3px;
 }
 
+/* Sold comp outside plausible range vs TCGplayer (sold_comp_ratio_ok) —
+   dimmed but never hidden; the title attribute explains why. */
+.sold-value--flagged {
+  opacity: 0.4;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
 .sold-sample-tag {
   font-size: 0.58em;
   font-weight: 500;

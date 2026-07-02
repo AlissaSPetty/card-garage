@@ -1,0 +1,65 @@
+# Schema-drift tripwire (DATA_STRUCTURE_PLAN item 2).
+#
+# The 2026-06-10 investigation found prod columns that existed in no migration
+# and no code — hotfix SQL applied via the dashboard or psql had silently
+# diverged from supabase/migrations/. This job fails the workflow whenever the
+# linked database differs from the committed migration history.
+#
+# If the diff is INTENTIONAL, the fix is to capture it as a migration:
+#     supabase db diff --linked --schema public,private -f <name>
+# then commit the generated file. Never skip or mute this check.
+#
+# This is a CI check, not scheduling — the pg_cron-only invariant (#3) bans
+# GitHub Actions *cron*, not build/test/verification workflows.
+#
+# Required repository secrets (Settings → Secrets and variables → Actions):
+#   SUPABASE_ACCESS_TOKEN — personal access token (https://supabase.com/dashboard/account/tokens)
+#   SUPABASE_DB_PASSWORD  — the project's database password
+name: schema-drift
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  # Not a secret — the project ref is public in the API URL.
+  SUPABASE_PROJECT_REF: hfkjjzgueqljzosatjhd
+
+jobs:
+  schema-drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Link project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+
+      - name: Diff linked database against committed migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # -f writes a migration file only when the schemas differ, which is
+          # a cleaner signal than parsing stdout.
+          supabase db diff --linked --schema public,private -f ci_drift_check
+          drift=$(find supabase/migrations -name '*_ci_drift_check.sql' -size +0c -print -quit)
+          if [ -n "$drift" ]; then
+            echo "::error::Schema drift detected — the linked database contains DDL missing from supabase/migrations/."
+            echo "── Missing DDL ────────────────────────────────────────────────"
+            cat "$drift"
+            echo "───────────────────────────────────────────────────────────────"
+            echo "If this change is intentional, capture it as a migration:"
+            echo "    supabase db diff --linked --schema public,private -f <name>"
+            echo "and commit the generated file. Do not skip this check."
+            exit 1
+          fi
+          echo "No schema drift — database matches committed migrations."

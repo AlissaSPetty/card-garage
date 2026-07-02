@@ -48,7 +48,7 @@ Things that must be completed before the platform goes live and accepts paying u
 - [ ] Register a production domain
 - [ ] Configure Supabase project for production (separate from dev/staging)
 - [ ] Set all Edge Function secrets in Supabase Vault for production
-- [ ] Confirm Railway proxy (`ebay-finding-proxy`) is running and `EBAY_FINDING_PROXY_URL` + `EBAY_FINDING_PROXY_SECRET` are set
+- [x] ~~Railway proxy (`ebay-finding-proxy`) — decommissioned; eBay Finding API was shut down 2025-02-05. Remove the Railway service and delete `EBAY_FINDING_PROXY_URL` / `EBAY_FINDING_PROXY_SECRET` from Supabase secrets.~~
 - [ ] Verify all pg_cron jobs are active in production
 - [ ] Set up transactional email provider and configure Supabase SMTP settings
 

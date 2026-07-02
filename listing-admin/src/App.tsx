@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { applyThemeToDocument, type Theme } from "./theme";
 import { fetchListingCatalogStatus, LISTING_CATALOG_STATUS_QUERY_KEY } from "./listingCatalogStatus";
 import { queryClient } from "./queryClient";
 import { supabase } from "./supabaseClient";
+import { useIsOperator } from "./useIsOperator";
 import PokemonDashboard from "./PokemonDashboard";
 import AuthPage from "./AuthPage";
 import ThemeToggle from "./ThemeToggle";
@@ -46,6 +47,10 @@ export default function App() {
       queryFn: fetchListingCatalogStatus,
     });
   }, [session?.user?.id]);
+
+  // Server-side enforcement lives in migration 20260702120000 (operator
+  // policies + view predicates); this only decides what the UI renders.
+  const { isOperator, isOperatorReady } = useIsOperator(session?.user?.id);
 
   async function signOut() {
     await supabase.auth.signOut();
@@ -95,12 +100,16 @@ export default function App() {
         <Route
           path="/admin"
           element={
-            <AdminPage
-              session={session}
-              theme={theme}
-              setTheme={setTheme}
-              onSignOut={signOut}
-            />
+            !isOperatorReady ? null : isOperator ? (
+              <AdminPage
+                session={session}
+                theme={theme}
+                setTheme={setTheme}
+                onSignOut={signOut}
+              />
+            ) : (
+              <Navigate to="/" replace />
+            )
           }
         />
         <Route
