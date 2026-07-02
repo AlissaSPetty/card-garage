@@ -282,9 +282,18 @@ async function processQueue(
         // Treat processing errors as retryable.
         await handleItemFailure(admin, item, result.errors.join("; "), searchQuery, maxAttempts());
       } else {
-        // Success: remove from queue.
+        // Success: remove from queue and clear any dead-letter rows (active or
+        // retired) for this card+finish. A dead-letter row means "this item's
+        // most recent outcome is failure" — no longer true. Clearing also
+        // re-opens sweep Part B eligibility and stops the daily requeue from
+        // resurrecting a healthy item.
         await admin
           .from("market_sold_finish_queue")
+          .delete()
+          .eq("pokemon_card_image_id", item.pokemon_card_image_id)
+          .eq("card_type", item.card_type);
+        await admin
+          .from("market_sold_finish_dead_letter")
           .delete()
           .eq("pokemon_card_image_id", item.pokemon_card_image_id)
           .eq("card_type", item.card_type);
