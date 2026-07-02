@@ -89,10 +89,15 @@ function parseIsoDate(raw: string | null | undefined): string | null {
   return null;
 }
 
+/**
+ * USD → cents with the same plausibility bounds as the PPT adapter's
+ * dollarsToCents(): finite, > 0, ≤ $1M. Upstream sentinel/garbage values
+ * (e.g. $9,999,999) parse to null instead of poisoning the catalog.
+ */
 function parseUsdToCents(value: unknown): number | null {
   if (value == null) return null;
   const n = Number(value);
-  if (!Number.isFinite(n) || n < 0) return null;
+  if (!Number.isFinite(n) || n <= 0 || n > 1_000_000) return null;
   return Math.round(n * 100);
 }
 
@@ -168,6 +173,186 @@ export function tcgcsvFinishPriceMapFromResults(
     out.set(pid, byFinish);
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Strict contract validation (DATA_STRUCTURE_PLAN item 6)
+//
+// tcgcsv is a volunteer-run upstream with no SLA. Mirror the PPT adapter's
+// posture: refuse unknown shapes rather than guessing. A group whose payload
+// fails these checks must go to tcgcsv_ingest_failed_groups with a
+// shape_mismatch error and produce NO partial upsert.
+// ---------------------------------------------------------------------------
+
+export type TcgcsvGroupValidation =
+  | { kind: "ok" }
+  | { kind: "shape_mismatch"; reason: string };
+
+const PRICE_FIELDS = [
+  "marketPrice",
+  "lowPrice",
+  "midPrice",
+  "highPrice",
+  "directLowPrice",
+  "lowPriceWithShipping",
+] as const;
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** null/undefined = legitimately unpriced; a number must be finite, > 0, ≤ $1M. */
+function priceFieldViolation(value: unknown): string | null {
+  if (value == null) return null;
+  if (typeof value !== "number") return `non-numeric (${typeof value})`;
+  if (!Number.isFinite(value)) return "non-finite";
+  if (value < 0) return "negative";
+  if (value > 1_000_000) return `implausible (${value} > $1M)`;
+  return null;
+}
+
+function productIdViolation(value: unknown): string | null {
+  const n = Number(value);
+  if (value == null) return "missing productId";
+  if (!Number.isFinite(n) || n <= 0) return `invalid productId (${String(value)})`;
+  return null;
+}
+
+/**
+ * Validate a tcgcsv group's `/products` + `/prices` payloads field-by-field
+ * against the consumed contract. Returns the first few violations so the
+ * failed-groups panel shows what drifted upstream.
+ */
+export function validateTcgcsvGroupPayload(
+  products: unknown,
+  priceResults: unknown,
+): TcgcsvGroupValidation {
+  const violations: string[] = [];
+  const flag = (msg: string) => {
+    if (violations.length < 5) violations.push(msg);
+  };
+
+  if (!Array.isArray(products)) {
+    return { kind: "shape_mismatch", reason: "products: not an array" };
+  }
+  if (!Array.isArray(priceResults)) {
+    return { kind: "shape_mismatch", reason: "prices: not an array" };
+  }
+
+  for (let i = 0; i < products.length && violations.length < 5; i++) {
+    const p = products[i];
+    if (!isPlainObject(p)) {
+      flag(`products[${i}]: not an object`);
+      continue;
+    }
+    const pidErr = productIdViolation(p.productId);
+    if (pidErr) flag(`products[${i}]: ${pidErr}`);
+    if (p.name != null && typeof p.name !== "string") {
+      flag(`products[${i}].name: non-string`);
+    }
+    if (p.imageUrl != null && typeof p.imageUrl !== "string") {
+      flag(`products[${i}].imageUrl: non-string`);
+    }
+    if (p.extendedData != null) {
+      if (!Array.isArray(p.extendedData)) {
+        flag(`products[${i}].extendedData: not an array`);
+      } else {
+        for (const e of p.extendedData) {
+          if (!isPlainObject(e) || typeof e.name !== "string") {
+            flag(`products[${i}].extendedData: entry without string name`);
+            break;
+          }
+        }
+      }
+    }
+    if (p.presaleInfo != null && !isPlainObject(p.presaleInfo)) {
+      flag(`products[${i}].presaleInfo: not an object`);
+    }
+  }
+
+  for (let i = 0; i < priceResults.length && violations.length < 5; i++) {
+    const r = priceResults[i];
+    if (!isPlainObject(r)) {
+      flag(`prices[${i}]: not an object`);
+      continue;
+    }
+    const pidErr = productIdViolation(r.productId);
+    if (pidErr) flag(`prices[${i}]: ${pidErr}`);
+    if (r.subTypeName != null && typeof r.subTypeName !== "string") {
+      flag(`prices[${i}].subTypeName: non-string`);
+    }
+    for (const field of PRICE_FIELDS) {
+      const err = priceFieldViolation(r[field]);
+      if (err) flag(`prices[${i}].${field}: ${err}`);
+    }
+  }
+
+  if (violations.length > 0) {
+    return { kind: "shape_mismatch", reason: violations.join("; ") };
+  }
+  return { kind: "ok" };
+}
+
+export type TcgcsvPlausibilityResult =
+  | { kind: "ok"; checked: number; implausible: number }
+  | { kind: "implausible"; reason: string; checked: number; implausible: number };
+
+/**
+ * Run-level plausibility gate: if applying a group's incoming prices would
+ * null — or materially shift (> relChangeThreshold relative) — more than
+ * maxImplausibleRatio of the group's existing non-null prices, refuse the
+ * whole group. Treat it as an upstream data bug until proven otherwise; the
+ * catalog keeps yesterday's prices (the stale-acceptable posture the grid
+ * already assumes).
+ *
+ * "Change" is material change, not any change: cent-level daily market drift
+ * on a volatile set can legitimately touch most of a group, so counting any
+ * delta would fail healthy groups closed. Nulling always counts. A unit-shift
+ * bug (100x) or an all-null run trips the gate either way.
+ *
+ * @param existingCents productId → stored non-null price cents
+ * @param incomingCents productId → new primary price cents (null = would clear)
+ */
+export function tcgcsvGroupPricePlausibility(
+  existingCents: Map<number, number>,
+  incomingCents: Map<number, number | null>,
+  opts?: {
+    maxImplausibleRatio?: number;
+    relChangeThreshold?: number;
+    minSample?: number;
+  },
+): TcgcsvPlausibilityResult {
+  const maxRatio = opts?.maxImplausibleRatio ?? 0.4;
+  const relThreshold = opts?.relChangeThreshold ?? 0.5;
+  const minSample = opts?.minSample ?? 5;
+
+  let checked = 0;
+  let nulled = 0;
+  let shifted = 0;
+  for (const [pid, oldCents] of existingCents) {
+    if (!incomingCents.has(pid)) continue; // product absent from payload → untouched
+    checked++;
+    const next = incomingCents.get(pid) ?? null;
+    if (next == null) {
+      nulled++;
+    } else if (Math.abs(next - oldCents) / oldCents > relThreshold) {
+      shifted++;
+    }
+  }
+
+  const implausible = nulled + shifted;
+  if (checked < minSample || implausible / checked <= maxRatio) {
+    return { kind: "ok", checked, implausible };
+  }
+  return {
+    kind: "implausible",
+    reason:
+      `${implausible}/${checked} existing non-null prices would be ` +
+      `nulled (${nulled}) or shift > ${Math.round(relThreshold * 100)}% (${shifted}) ` +
+      `— refusing group as a suspected upstream data bug`,
+    checked,
+    implausible,
+  };
 }
 
 /**

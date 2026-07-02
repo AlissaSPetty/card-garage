@@ -3,8 +3,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import {
   mapTcgcsvProductToRow,
   tcgcsvFinishPriceMapFromResults,
+  tcgcsvGroupPricePlausibility,
   tcgcsvPriceRowMapFromResults,
   tcgcsvSeriesPrefixFromGroupName,
+  validateTcgcsvGroupPayload,
   type TcgcsvGroup,
   type TcgcsvPriceDetail,
 } from "../_shared/listing/tcgcsv_product.ts";
@@ -99,6 +101,29 @@ async function fetchJson(url: string): Promise<TcgcsvListPayload> {
     throw new Error(`HTTP ${res.status} for ${url}`);
   }
   return (await res.json()) as TcgcsvListPayload;
+}
+
+/** Track a group failure for targeted retry (tcgcsv-catalog-retry-failed). */
+async function recordFailedGroup(
+  admin: ReturnType<typeof serviceClient>,
+  group: TcgcsvGroup,
+  todayUtc: string,
+  errMsg: string,
+): Promise<void> {
+  const { error } = await admin
+    .from("tcgcsv_ingest_failed_groups")
+    .upsert({
+      group_id: group.groupId,
+      name: group.name,
+      ingest_run_date: todayUtc,
+      attempts: 1,
+      max_attempts: 3,
+      last_attempt_at: new Date().toISOString(),
+      last_error: errMsg,
+    }, { onConflict: "group_id" });
+  if (error) {
+    console.error("tcgcsv_ingest_failed_groups upsert:", error.message);
+  }
 }
 
 async function writeRunLog(
@@ -391,57 +416,48 @@ Deno.serve(async (req) => {
       const errMsg = `group_${group.groupId}_fetch: ${(e as Error).message}`;
       errors.push(errMsg);
       groupsFailed++;
-      // Track failure for targeted retry.
-      await admin
-        .from("tcgcsv_ingest_failed_groups")
-        .upsert({
-          group_id: group.groupId,
-          name: group.name,
-          ingest_run_date: todayUtc,
-          attempts: 1,
-          max_attempts: 3,
-          last_attempt_at: new Date().toISOString(),
-          last_error: errMsg,
-        }, { onConflict: "group_id" })
-        .then(({ error: upsErr }) => {
-          if (upsErr) console.error("tcgcsv_ingest_failed_groups upsert:", upsErr.message);
-        });
+      await recordFailedGroup(admin, group, todayUtc, errMsg);
       if (delayMs > 0 && gi + 1 < endIdxExclusive) {
         await new Promise((r) => setTimeout(r, delayMs));
       }
       continue;
     }
 
-    let priceByProductId = new Map<number, Record<string, unknown>>();
-    let finishPriceByProductId = new Map<
-      number,
-      Record<string, TcgcsvPriceDetail>
-    >();
+    // A failed /prices fetch must fail the group closed: proceeding would
+    // upsert every row with tcgplayer_price_cents null, wiping stored prices.
+    let priceResults: unknown[];
     try {
       const pricePayload = await fetchJson(`${base}/${group.groupId}/prices`);
-      const priceResults = pricePayload.results ?? [];
-      if (Array.isArray(priceResults)) {
-        priceByProductId = tcgcsvPriceRowMapFromResults(priceResults);
-        finishPriceByProductId = tcgcsvFinishPriceMapFromResults(priceResults);
-      } else {
-        errors.push(`group_${group.groupId}_prices: not an array`);
-      }
+      priceResults = pricePayload.results ?? [];
     } catch (e) {
-      console.error(
-        `group_${group.groupId}_prices_fetch:`,
-        (e as Error).message,
-      );
-    }
-
-    const products = prodPayload.results ?? [];
-    if (!Array.isArray(products)) {
-      errors.push(`group_${group.groupId}_products: not an array`);
+      const errMsg = `group_${group.groupId}_prices_fetch: ${(e as Error).message}`;
+      errors.push(errMsg);
       groupsFailed++;
+      await recordFailedGroup(admin, group, todayUtc, errMsg);
       if (delayMs > 0 && gi + 1 < endIdxExclusive) {
         await new Promise((r) => setTimeout(r, delayMs));
       }
       continue;
     }
+
+    // Strict contract validation (DATA_STRUCTURE_PLAN item 6): a payload that
+    // fails field/type/range checks is refused wholesale — no partial upsert.
+    const products = prodPayload.results ?? [];
+    const validation = validateTcgcsvGroupPayload(products, priceResults);
+    if (validation.kind === "shape_mismatch") {
+      const errMsg = `group_${group.groupId}_shape_mismatch: ${validation.reason}`;
+      errors.push(errMsg);
+      groupsFailed++;
+      await recordFailedGroup(admin, group, todayUtc, errMsg);
+      if (delayMs > 0 && gi + 1 < endIdxExclusive) {
+        await new Promise((r) => setTimeout(r, delayMs));
+      }
+      continue;
+    }
+
+    const priceByProductId = tcgcsvPriceRowMapFromResults(priceResults);
+    const finishPriceByProductId: Map<number, Record<string, TcgcsvPriceDetail>> =
+      tcgcsvFinishPriceMapFromResults(priceResults);
 
     const rows = products
       .map((c) => {
@@ -460,6 +476,55 @@ Deno.serve(async (req) => {
         ...r,
         updated_at: new Date().toISOString(),
       }));
+
+    // Run-level plausibility gate (DATA_STRUCTURE_PLAN item 6): refuse the
+    // group when the incoming payload would null or materially shift most of
+    // its existing non-null prices — upstream data bug until proven otherwise;
+    // the catalog keeps yesterday's prices.
+    {
+      const incomingCents = new Map<number, number | null>(
+        rows.map((r) => [r.tcgplayer_product_id, r.tcgplayer_price_cents]),
+      );
+      const existingCents = new Map<number, number>();
+      const pids = [...incomingCents.keys()];
+      let existingFetchFailed = false;
+      for (let i = 0; i < pids.length; i += 200) {
+        const { data: existRows, error: existErr } = await admin
+          .from("pokemon_card_images")
+          .select("tcgplayer_product_id, tcgplayer_price_cents")
+          .in("tcgplayer_product_id", pids.slice(i, i + 200))
+          .not("tcgplayer_price_cents", "is", null);
+        if (existErr) {
+          // Can't evaluate the gate — fail closed rather than write unchecked.
+          const errMsg = `group_${group.groupId}_plausibility_fetch: ${existErr.message}`;
+          errors.push(errMsg);
+          groupsFailed++;
+          await recordFailedGroup(admin, group, todayUtc, errMsg);
+          existingFetchFailed = true;
+          break;
+        }
+        for (const r of (existRows ?? []) as Array<{ tcgplayer_product_id: number; tcgplayer_price_cents: number }>) {
+          existingCents.set(r.tcgplayer_product_id, r.tcgplayer_price_cents);
+        }
+      }
+      if (existingFetchFailed) {
+        if (delayMs > 0 && gi + 1 < endIdxExclusive) {
+          await new Promise((r) => setTimeout(r, delayMs));
+        }
+        continue;
+      }
+      const plausibility = tcgcsvGroupPricePlausibility(existingCents, incomingCents);
+      if (plausibility.kind === "implausible") {
+        const errMsg = `group_${group.groupId}_plausibility: ${plausibility.reason}`;
+        errors.push(errMsg);
+        groupsFailed++;
+        await recordFailedGroup(admin, group, todayUtc, errMsg);
+        if (delayMs > 0 && gi + 1 < endIdxExclusive) {
+          await new Promise((r) => setTimeout(r, delayMs));
+        }
+        continue;
+      }
+    }
 
     const imageIdByProductId = new Map<number, string>();
     let groupUpsertFailed = false;
@@ -538,20 +603,7 @@ Deno.serve(async (req) => {
     if (groupUpsertFailed) {
       groupsFailed++;
       const errMsg = errors[errors.length - 1] ?? `group_${group.groupId}: upsert failed`;
-      await admin
-        .from("tcgcsv_ingest_failed_groups")
-        .upsert({
-          group_id: group.groupId,
-          name: group.name,
-          ingest_run_date: todayUtc,
-          attempts: 1,
-          max_attempts: 3,
-          last_attempt_at: new Date().toISOString(),
-          last_error: errMsg,
-        }, { onConflict: "group_id" })
-        .then(({ error: upsErr }) => {
-          if (upsErr) console.error("tcgcsv_ingest_failed_groups upsert:", upsErr.message);
-        });
+      await recordFailedGroup(admin, group, todayUtc, errMsg);
     } else {
       // Success: remove from failed groups + record last success date.
       await admin

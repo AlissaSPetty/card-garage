@@ -214,6 +214,21 @@ highest-blast-radius data risk left: it would poison the catalog, deltas, Hot
 "prices all became null" group fails closed and surfaces in the failed-groups
 panel and digest.
 
+**Implementation note (2026-07-02, shipped):** landed as
+`validateTcgcsvGroupPayload()` + `tcgcsvGroupPricePlausibility()` in
+`tcgcsv_product.ts`, wired into `pokemon-card-images-ingest` ahead of any
+upsert, with the digest WARN `catalog_failed_groups` in `20260702160000`.
+One refinement to the spec: the plausibility gate counts a price as "changed"
+only on a **material** shift (> 50% relative), not any delta — cent-level
+daily market drift can legitimately touch most of a volatile group, and
+counting it would fail healthy groups closed every run. Nulls always count;
+an all-null run or a 100x unit-shift bug trips the gate either way
+(min sample 5 existing non-null prices). A failed `/prices` fetch now also
+fails the group closed — previously it proceeded and would have nulled every
+stored price in the group. Verified in dev: synthetic failed group produced
+the digest WARN + sample; a real group (1533, 62 rows) passed the gates
+cleanly.
+
 ---
 
 ## 7. Carry-forward from DATA_CONFIDENCE_PLAN (unchanged, re-sequenced)

@@ -1,11 +1,13 @@
 import {
   mapTcgcsvProductToRow,
   pickTcgcsvPriceRowForProduct,
+  tcgcsvGroupPricePlausibility,
   tcgcsvPriceRowMapFromResults,
   tcgplayerPriceCentsFrom,
   seriesFromGroupName,
   tcgcsvSeriesPrefixFromGroupName,
   tcgplayerImageLarger,
+  validateTcgcsvGroupPayload,
 } from "../../supabase/functions/_shared/listing/tcgcsv_product";
 
 describe("mapTcgcsvProductToRow", () => {
@@ -115,6 +117,205 @@ describe("tcgcsvSeriesPrefixFromGroupName", () => {
   });
   it("keeps letter-only codes", () => {
     expect(tcgcsvSeriesPrefixFromGroupName("SV: Scarlet & Violet")).toBe("SV");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Strict contract validation (DATA_STRUCTURE_PLAN item 6) — recorded-shape
+// payload plus mutated variants asserting refusal, mirroring
+// pokemonPriceTracker.test.ts's posture: unknown shapes are refused, never
+// partially ingested.
+// ---------------------------------------------------------------------------
+
+/** Recorded shape from tcgcsv GET /tcgplayer/3/{groupId}/products. */
+const REAL_PRODUCTS = [
+  {
+    productId: 654340,
+    name: "Bulbasaur - 001/132",
+    cleanName: "Bulbasaur 001132",
+    imageUrl: "https://tcgplayer-cdn.tcgplayer.com/product/654340_200w.jpg",
+    categoryId: 3,
+    groupId: 24380,
+    url: "https://www.tcgplayer.com/product/654340",
+    modifiedOn: "2025-09-26T00:00:00",
+    imageCount: 1,
+    presaleInfo: { isPresale: false, releasedOn: null, note: null },
+    extendedData: [
+      { name: "Number", value: "001/132" },
+      { name: "Rarity", value: "Common" },
+      { name: "Card Type", value: "Grass" },
+      { name: "HP", value: "80" },
+    ],
+  },
+  {
+    productId: 654341,
+    name: "Ivysaur - 002/132",
+    imageUrl: "https://tcgplayer-cdn.tcgplayer.com/product/654341_200w.jpg",
+    presaleInfo: { isPresale: false, releasedOn: null, note: null },
+    extendedData: [
+      { name: "Number", value: "002/132" },
+      { name: "Rarity", value: "Uncommon" },
+    ],
+  },
+];
+
+/** Recorded shape from tcgcsv GET /tcgplayer/3/{groupId}/prices. */
+const REAL_PRICES = [
+  {
+    productId: 654340,
+    lowPrice: 0.01,
+    midPrice: 0.25,
+    highPrice: 5.0,
+    marketPrice: 0.09,
+    directLowPrice: null,
+    subTypeName: "Normal",
+  },
+  {
+    productId: 654340,
+    lowPrice: 0.15,
+    midPrice: 0.5,
+    highPrice: 9.99,
+    marketPrice: 0.31,
+    directLowPrice: 0.29,
+    subTypeName: "Reverse Holofoil",
+  },
+  {
+    productId: 654341,
+    lowPrice: 0.03,
+    midPrice: 0.3,
+    highPrice: 4.2,
+    marketPrice: 0.12,
+    directLowPrice: null,
+    subTypeName: "Normal",
+  },
+];
+
+describe("validateTcgcsvGroupPayload", () => {
+  it("accepts the recorded real payload", () => {
+    expect(validateTcgcsvGroupPayload(REAL_PRODUCTS, REAL_PRICES)).toEqual({ kind: "ok" });
+  });
+
+  it("refuses a product missing productId", () => {
+    const mutated = [{ ...REAL_PRODUCTS[0] } as Record<string, unknown>, REAL_PRODUCTS[1]];
+    delete mutated[0].productId;
+    const v = validateTcgcsvGroupPayload(mutated, REAL_PRICES);
+    expect(v.kind).toBe("shape_mismatch");
+    expect((v as { reason: string }).reason).toContain("missing productId");
+  });
+
+  it("refuses a string-typed price", () => {
+    const mutated = [
+      { ...REAL_PRICES[0], marketPrice: "0.09" },
+      ...REAL_PRICES.slice(1),
+    ];
+    const v = validateTcgcsvGroupPayload(REAL_PRODUCTS, mutated);
+    expect(v.kind).toBe("shape_mismatch");
+    expect((v as { reason: string }).reason).toContain("marketPrice: non-numeric");
+  });
+
+  it("refuses a sentinel price above $1M", () => {
+    const mutated = [
+      { ...REAL_PRICES[0], marketPrice: 9_999_999 },
+      ...REAL_PRICES.slice(1),
+    ];
+    const v = validateTcgcsvGroupPayload(REAL_PRODUCTS, mutated);
+    expect(v.kind).toBe("shape_mismatch");
+    expect((v as { reason: string }).reason).toContain("implausible");
+  });
+
+  it("refuses a negative price", () => {
+    const mutated = [{ ...REAL_PRICES[0], lowPrice: -0.01 }, ...REAL_PRICES.slice(1)];
+    const v = validateTcgcsvGroupPayload(REAL_PRODUCTS, mutated);
+    expect(v.kind).toBe("shape_mismatch");
+    expect((v as { reason: string }).reason).toContain("negative");
+  });
+
+  it("refuses a nulled product block", () => {
+    const v = validateTcgcsvGroupPayload([null, ...REAL_PRODUCTS.slice(1)], REAL_PRICES);
+    expect(v.kind).toBe("shape_mismatch");
+    expect((v as { reason: string }).reason).toContain("not an object");
+  });
+
+  it("refuses non-array payloads", () => {
+    expect(validateTcgcsvGroupPayload(null, REAL_PRICES).kind).toBe("shape_mismatch");
+    expect(validateTcgcsvGroupPayload(REAL_PRODUCTS, { results: [] }).kind).toBe("shape_mismatch");
+  });
+
+  it("refuses extendedData entries without a string name", () => {
+    const mutated = [
+      { ...REAL_PRODUCTS[0], extendedData: [{ value: "001/132" }] },
+      REAL_PRODUCTS[1],
+    ];
+    const v = validateTcgcsvGroupPayload(mutated, REAL_PRICES);
+    expect(v.kind).toBe("shape_mismatch");
+  });
+
+  it("accepts legitimately unpriced fields (null prices)", () => {
+    const unpriced = [{ productId: 1, marketPrice: null, lowPrice: null, subTypeName: "Normal" }];
+    expect(validateTcgcsvGroupPayload(REAL_PRODUCTS, unpriced)).toEqual({ kind: "ok" });
+  });
+});
+
+describe("tcgcsvGroupPricePlausibility", () => {
+  const existing = new Map<number, number>([
+    [1, 100], [2, 250], [3, 999], [4, 40], [5, 1200], [6, 75],
+  ]);
+
+  it("fails closed when a run would null all existing prices", () => {
+    const incoming = new Map<number, number | null>(
+      [...existing.keys()].map((pid) => [pid, null]),
+    );
+    const v = tcgcsvGroupPricePlausibility(existing, incoming);
+    expect(v.kind).toBe("implausible");
+    expect((v as { reason: string }).reason).toContain("nulled (6)");
+  });
+
+  it("fails closed on a unit-shift bug (all prices 100x)", () => {
+    const incoming = new Map<number, number | null>(
+      [...existing].map(([pid, cents]) => [pid, cents * 100]),
+    );
+    expect(tcgcsvGroupPricePlausibility(existing, incoming).kind).toBe("implausible");
+  });
+
+  it("accepts normal daily market drift", () => {
+    const incoming = new Map<number, number | null>(
+      [...existing].map(([pid, cents]) => [pid, Math.round(cents * 1.1)]),
+    );
+    expect(tcgcsvGroupPricePlausibility(existing, incoming)).toEqual({
+      kind: "ok",
+      checked: 6,
+      implausible: 0,
+    });
+  });
+
+  it("skips the gate below the minimum sample (tiny/new groups)", () => {
+    const few = new Map<number, number>([[1, 100], [2, 250]]);
+    const incoming = new Map<number, number | null>([[1, null], [2, null]]);
+    expect(tcgcsvGroupPricePlausibility(few, incoming).kind).toBe("ok");
+  });
+
+  it("ignores products absent from the incoming payload", () => {
+    // Only pid 1 is in the payload and it's stable — the other 5 untouched.
+    const incoming = new Map<number, number | null>([[1, 100]]);
+    expect(tcgcsvGroupPricePlausibility(existing, incoming).kind).toBe("ok");
+  });
+
+  it("passes a brand-new group with no existing prices", () => {
+    const incoming = new Map<number, number | null>([[9, 500], [10, null]]);
+    expect(tcgcsvGroupPricePlausibility(new Map(), incoming).kind).toBe("ok");
+  });
+});
+
+describe("parseUsdToCents bounds (via tcgplayerPriceCentsFrom)", () => {
+  it("refuses the $9,999,999 sentinel and falls through to the next field", () => {
+    expect(
+      tcgplayerPriceCentsFrom({ productId: 1 }, { marketPrice: 9_999_999, lowPrice: 0.5 }),
+    ).toBe(50);
+  });
+
+  it("refuses zero and negative prices", () => {
+    expect(tcgplayerPriceCentsFrom({ productId: 1 }, { marketPrice: 0 })).toBeNull();
+    expect(tcgplayerPriceCentsFrom({ productId: 1 }, { marketPrice: -1 })).toBeNull();
   });
 });
 
