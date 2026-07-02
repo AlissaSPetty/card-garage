@@ -128,7 +128,7 @@ describe("PokemonDashboard", () => {
     });
   });
 
-  it("renders the Owned column with a collection stepper on grid tiles", async () => {
+  it("renders a collection stepper on grid tiles", async () => {
     const cardRow = {
       id: "card-1",
       tcgplayer_product_id: 1,
@@ -211,7 +211,6 @@ describe("PokemonDashboard", () => {
     await waitFor(() => {
       expect(screen.getByText("Charizard")).toBeInTheDocument();
     });
-    expect(screen.getByRole("columnheader", { name: "Owned" })).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Add one Charizard Normal to collection" }),
     ).toBeInTheDocument();

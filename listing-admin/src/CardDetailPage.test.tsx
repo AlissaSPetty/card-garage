@@ -77,62 +77,54 @@ function channelStub() {
   return { on: vi.fn().mockReturnThis(), subscribe: vi.fn() };
 }
 
+type QueryResponse = { data: unknown; error: { message: string } | null };
+
+/**
+ * Chainable + thenable stand-in for a PostgREST query builder. Any filter /
+ * modifier call returns the builder; awaiting it (or calling maybeSingle)
+ * resolves with the given response. Pass a never-resolving promise to model
+ * an in-flight query.
+ */
+function queryBuilder(response: QueryResponse | Promise<QueryResponse>) {
+  const promise = Promise.resolve(response);
+  const builder: Record<string, unknown> = {
+    maybeSingle: () =>
+      promise.then(({ data, error }) => ({
+        data: Array.isArray(data) ? (data[0] ?? null) : data,
+        error,
+      })),
+    then: (
+      onFulfilled?: (value: QueryResponse) => unknown,
+      onRejected?: (reason: unknown) => unknown,
+    ) => promise.then(onFulfilled, onRejected),
+  };
+  for (const method of ["select", "eq", "neq", "not", "in", "ilike", "order", "limit", "range"]) {
+    builder[method] = () => builder;
+  }
+  return builder;
+}
+
 function buildFromMock({
   card = MOCK_CARD as typeof MOCK_CARD | null,
   cardError = null as { message: string } | null,
-  soldComps = MOCK_SOLD_COMPS as typeof MOCK_SOLD_COMPS,
+  soldComps = MOCK_SOLD_COMPS as unknown[],
   soldError = null as { message: string } | null,
   observations = [] as unknown[],
 } = {}) {
   return (table: string) => {
     if (table === "pokemon_card_images_with_market_activity") {
-      return {
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({ data: card, error: cardError }),
-          }),
-        }),
-      };
+      return queryBuilder({ data: card, error: cardError });
     }
     if (table === "market_sold_comps") {
-      return {
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockResolvedValue({ data: soldComps, error: soldError }),
-        }),
-      };
+      return queryBuilder({ data: soldComps, error: soldError });
     }
     if (table === "market_rss_active_observations") {
-      return {
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
-              limit: vi.fn().mockResolvedValue({ data: observations, error: null }),
-            }),
-          }),
-        }),
-      };
+      return queryBuilder({ data: observations, error: null });
     }
     if (table === "listing_catalog_meta") {
-      return {
-        select: vi.fn().mockReturnValue({
-          maybeSingle: vi
-            .fn()
-            .mockResolvedValue({ data: { updated_at: "2024-01-01T00:00:00Z" }, error: null }),
-        }),
-      };
+      return queryBuilder({ data: { updated_at: "2024-01-01T00:00:00Z" }, error: null });
     }
-    if (table === "user_collection_cards") {
-      return {
-        select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
-              range: vi.fn().mockResolvedValue({ data: [], error: null }),
-            }),
-          }),
-        }),
-      };
-    }
-    return { select: vi.fn().mockResolvedValue({ data: [], error: null }) };
+    return queryBuilder({ data: [], error: null });
   };
 }
 
@@ -182,19 +174,13 @@ afterEach(() => {
 // Tests
 // ---------------------------------------------------------------------------
 describe("CardDetailPage — card metadata", () => {
-  it("shows a loading message before card data arrives", () => {
+  it("shows skeleton placeholders before card data arrives", () => {
     // Card resolves eventually; check the initial render state
-    mockFrom.mockImplementation(() => ({
-      select: vi.fn().mockReturnValue({
-        eq: vi.fn().mockReturnValue({
-          maybeSingle: vi.fn().mockReturnValue(new Promise(() => {})),
-        }),
-      }),
-    }));
+    mockFrom.mockImplementation(() => queryBuilder(new Promise(() => {})));
     mockInvoke.mockReturnValue(new Promise(() => {}));
 
-    renderPage();
-    expect(screen.getByText(/Loading card/)).toBeInTheDocument();
+    const { container } = renderPage();
+    expect(container.querySelector(".skeleton-block")).toBeInTheDocument();
   });
 
   it("renders card name after load", async () => {
@@ -211,7 +197,8 @@ describe("CardDetailPage — card metadata", () => {
     });
     // Use regex to match set label without colliding with series text
     expect(screen.getAllByText(/Base Set/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("4/102")).toBeInTheDocument();
+    // Card number renders in both the art overlay and the tag row
+    expect(screen.getAllByText("4/102").length).toBeGreaterThanOrEqual(1);
   });
 
   it("renders rarity", async () => {
@@ -239,10 +226,21 @@ describe("CardDetailPage — market overview (sold comps)", () => {
     });
   });
 
-  it("shows sample size metadata", async () => {
+  it("shows 'Not individually sold' when checked but sample size is zero", async () => {
+    mockFrom.mockImplementation(
+      buildFromMock({
+        soldComps: [
+          {
+            ...MOCK_SOLD_COMPS[0],
+            sample_size: 0,
+            last_checked_at: "2024-01-01T00:00:00Z",
+          },
+        ],
+      }),
+    );
     renderPage();
     await waitFor(() => {
-      expect(screen.getByText(/n=10/)).toBeInTheDocument();
+      expect(screen.getByText(/Not individually sold/)).toBeInTheDocument();
     });
   });
 
@@ -335,10 +333,10 @@ describe("CardDetailPage — BIN section", () => {
     });
   });
 
-  it("shows 'Results as of' timestamp after successful fetch", async () => {
+  it("shows the listing count after successful fetch", async () => {
     renderPage();
     await waitFor(() => {
-      expect(screen.getByText(/Results as of/)).toBeInTheDocument();
+      expect(screen.getByText(/0 listings/)).toBeInTheDocument();
     });
   });
 });
