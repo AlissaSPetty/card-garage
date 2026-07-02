@@ -182,6 +182,29 @@ on:** the display phase may add series toggles, never new table reads.
 **Acceptance:** card detail chart renders TCGplayer + sold history from one
 query; no frontend file imports snapshot-table names directly.
 
+**Implementation note (2026-07-02, shipped):** `card_price_history` landed in
+`20260702170000` (security_invoker, authenticated grant). Two findings during
+implementation:
+- `market_sold_comp_snapshots` had no `source_confidence` column (the plan
+  assumed it did — only `market_sold_comps` carried it). Added in the same
+  migration; the queue worker (the table's single writer) now persists it per
+  snapshot. Historical rows stay null.
+- `card_type` is normalized to the canonical finish vocabulary
+  ('Normal'/'Holo'/'Reverse Holo') inside the view — tcgcsv's
+  'Holofoil'/'Reverse Holofoil' map down — so the display layer reads one
+  vocabulary across all three series. The chart's SUBTYPE_TO_FINISH mapping
+  was deleted with the rewire.
+- Scope note: CardDetailPage's graded-comps *table* still reads
+  `graded_card_sold_comps` directly because it renders grading_company/grade,
+  which are deliberately not part of the history contract. That is an
+  existing event-detail read, not history plumbing; the freeze bars *new*
+  table reads.
+
+Per-card plans verified via EXPLAIN ANALYZE: all three union branches index
+scans (idx_tcgplayer_price_snapshots_card_ingested,
+idx_market_sold_snap_pokemon_ingested, idx_graded_card_sold_comps_card),
+~37 ms cold on a 67-row card.
+
 ---
 
 ## 6. tcgcsv ingestion contract parity (~1–2 hr)

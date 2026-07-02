@@ -503,6 +503,7 @@ export async function processSoldFinish(
           most_recent_sold_price_cents: sold.mostRecentSoldCents ?? null,
           most_recent_sold_end_at: sold.mostRecentSoldEndAt ?? null,
           source: sold.source,
+          source_confidence: sold.sourceConfidence ?? null,
           ingested_at: nowIso,
         });
       if (snapErr) {

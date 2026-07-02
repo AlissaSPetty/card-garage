@@ -12,18 +12,19 @@ import {
 import { supabase } from "./supabaseClient";
 import type { TcgFinish } from "./tcgFinishScope";
 
-export type SnapshotRow = {
-  sub_type_name: string;
-  market_price_cents: number | null;
-  ingested_at: string;
+/**
+ * Row from the unified price-history contract view `card_price_history`
+ * (DATA_STRUCTURE_PLAN item 5) — the ONLY history surface the frontend
+ * reads. card_type arrives normalized to the canonical finish vocabulary.
+ */
+export type PriceHistoryRow = {
+  card_type: string;
+  series: "tcgplayer" | "ebay_sold" | "graded_sold";
+  price_cents: number | null;
+  observed_at: string;
 };
 
-/** tcgcsv subTypeName → display finish (must agree with tcgFinishScope naming). */
-const SUBTYPE_TO_FINISH: Record<string, TcgFinish> = {
-  Normal: "Normal",
-  Holofoil: "Holo",
-  "Reverse Holofoil": "Reverse Holo",
-};
+const KNOWN_FINISHES: readonly TcgFinish[] = ["Normal", "Holo", "Reverse Holo"];
 
 const FINISH_COLORS: Record<TcgFinish, string> = {
   Normal: "#2563eb",
@@ -31,10 +32,16 @@ const FINISH_COLORS: Record<TcgFinish, string> = {
   "Reverse Holo": "#059669",
 };
 
+/** Chart data key for a sold-series line. */
+function soldKey(finish: TcgFinish): string {
+  return `${finish} (sold)`;
+}
+
 type ChartPoint = {
-  /** YYYY-MM-DD (local) */
+  /** YYYY-MM-DD (local); other keys are per-line dollar values. */
+  [key: string]: number | string | undefined;
   day: string;
-} & Partial<Record<TcgFinish, number>>;
+};
 
 function localDayKey(iso: string): string {
   const d = new Date(iso);
@@ -57,59 +64,72 @@ function fmtDollars(v: number): string {
 }
 
 /**
- * Snapshots are change-only (and pruned to ~1 row/day beyond 48h), so days
- * without a price change have no row. Collapse to the last snapshot per day
- * per finish, then forward-fill so every day from the first snapshot to today
- * has a price — a true price-per-day series.
+ * Both history series are change-only (and the TCGplayer one is pruned to
+ * ~1 row/day beyond 48h), so days without a change have no row. Collapse to
+ * the last value per day per line, then forward-fill so every day from the
+ * first observation to today has a value — a true price-per-day series.
  */
-export function buildDailySeries(rows: SnapshotRow[]): {
+export function buildDailySeries(rows: PriceHistoryRow[]): {
   points: ChartPoint[];
   finishes: TcgFinish[];
+  soldFinishes: TcgFinish[];
 } {
-  // last value per (finish, day); rows arrive ordered by ingested_at asc
-  const byFinish = new Map<TcgFinish, Map<string, number>>();
+  // last value per (line key, day); rows arrive ordered by observed_at asc
+  const byKey = new Map<string, Map<string, number>>();
+  const finishSet = new Set<TcgFinish>();
+  const soldSet = new Set<TcgFinish>();
   for (const r of rows) {
-    const finish = SUBTYPE_TO_FINISH[r.sub_type_name];
-    if (!finish || r.market_price_cents == null) continue;
-    let days = byFinish.get(finish);
+    const finish = KNOWN_FINISHES.find((f) => f === r.card_type);
+    if (!finish || r.price_cents == null) continue;
+    let key: string;
+    if (r.series === "tcgplayer") {
+      key = finish;
+      finishSet.add(finish);
+    } else if (r.series === "ebay_sold") {
+      key = soldKey(finish);
+      soldSet.add(finish);
+    } else {
+      continue; // graded_sold is a future scatter toggle, not a line
+    }
+    let days = byKey.get(key);
     if (!days) {
       days = new Map();
-      byFinish.set(finish, days);
+      byKey.set(key, days);
     }
-    days.set(localDayKey(r.ingested_at), r.market_price_cents / 100);
+    days.set(localDayKey(r.observed_at), r.price_cents / 100);
   }
-  if (byFinish.size === 0) return { points: [], finishes: [] };
+  if (byKey.size === 0) return { points: [], finishes: [], soldFinishes: [] };
 
   let firstDay = "9999-99-99";
-  for (const days of byFinish.values()) {
+  for (const days of byKey.values()) {
     for (const day of days.keys()) {
       if (day < firstDay) firstDay = day;
     }
   }
 
   const points: ChartPoint[] = [];
-  const lastValue = new Map<TcgFinish, number>();
+  const lastValue = new Map<string, number>();
   const [fy, fm, fd] = firstDay.split("-").map(Number);
   const cursor = new Date(fy, fm - 1, fd);
   const todayKey = localDayKey(new Date().toISOString());
   for (;;) {
     const dayKey = localDayKey(cursor.toISOString());
     const point: ChartPoint = { day: dayKey };
-    for (const [finish, days] of byFinish) {
+    for (const [key, days] of byKey) {
       const v = days.get(dayKey);
-      if (v != null) lastValue.set(finish, v);
-      const filled = lastValue.get(finish);
-      if (filled != null) point[finish] = filled;
+      if (v != null) lastValue.set(key, v);
+      const filled = lastValue.get(key);
+      if (filled != null) point[key] = filled;
     }
     points.push(point);
     if (dayKey >= todayKey) break;
     cursor.setDate(cursor.getDate() + 1);
   }
 
-  const order: TcgFinish[] = ["Normal", "Holo", "Reverse Holo"];
   return {
     points,
-    finishes: order.filter((f) => byFinish.has(f)),
+    finishes: KNOWN_FINISHES.filter((f) => finishSet.has(f)),
+    soldFinishes: KNOWN_FINISHES.filter((f) => soldSet.has(f)),
   };
 }
 
@@ -119,7 +139,7 @@ export type PriceHistoryChartProps = {
 };
 
 export default function PriceHistoryChart({ cardId, compact }: PriceHistoryChartProps) {
-  const [rows, setRows] = useState<SnapshotRow[] | null>(null);
+  const [rows, setRows] = useState<PriceHistoryRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -128,24 +148,25 @@ export default function PriceHistoryChart({ cardId, compact }: PriceHistoryChart
     setError(null);
     void (async () => {
       const { data, error: e } = await supabase
-        .from("tcgplayer_price_snapshots")
-        .select("sub_type_name, market_price_cents, ingested_at")
-        .eq("pokemon_card_image_id", cardId)
-        .order("ingested_at", { ascending: true })
-        .limit(2000);
+        .from("card_price_history")
+        .select("card_type, series, price_cents, observed_at")
+        .eq("card_id", cardId)
+        .in("series", ["tcgplayer", "ebay_sold"])
+        .order("observed_at", { ascending: true })
+        .limit(4000);
       if (cancelled) return;
       if (e) {
         setError(e.message);
         return;
       }
-      setRows((data ?? []) as SnapshotRow[]);
+      setRows((data ?? []) as PriceHistoryRow[]);
     })();
     return () => {
       cancelled = true;
     };
   }, [cardId]);
 
-  const { points, finishes } = useMemo(
+  const { points, finishes, soldFinishes } = useMemo(
     () => buildDailySeries(rows ?? []),
     [rows],
   );
@@ -180,7 +201,9 @@ export default function PriceHistoryChart({ cardId, compact }: PriceHistoryChart
     <div className="cd-section">
       <div className="cd-section-head">
         <h3>Price History</h3>
-        <span className="text-muted text-sm">TCGplayer market price · per finish</span>
+        <span className="text-muted text-sm">
+          TCGplayer market price{soldFinishes.length > 0 ? " + eBay sold (dashed)" : ""} · per finish
+        </span>
       </div>
       {error ? (
         <p className="error" style={{ padding: "0.75rem 1rem" }}>{error}</p>
@@ -227,6 +250,19 @@ export default function PriceHistoryChart({ cardId, compact }: PriceHistoryChart
                   stroke={FINISH_COLORS[finish]}
                   dot={false}
                   strokeWidth={2}
+                  connectNulls
+                  isAnimationActive={false}
+                />
+              ))}
+              {soldFinishes.map((finish) => (
+                <Line
+                  key={soldKey(finish)}
+                  type="stepAfter"
+                  dataKey={soldKey(finish)}
+                  stroke={FINISH_COLORS[finish]}
+                  strokeDasharray="5 4"
+                  dot={false}
+                  strokeWidth={1.5}
                   connectNulls
                   isAnimationActive={false}
                 />
