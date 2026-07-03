@@ -21,9 +21,12 @@
   --pk-red-100: #fee2e2;
 
   --neutral-950: #0f172a;
+  --neutral-900: #1e293b;
+  --neutral-800: #334155;
   --neutral-700: #334155;
   --neutral-600: #475569;
   --neutral-500: #64748b;
+  --neutral-400: #94a3b8;
   --neutral-200: #e2e8f0;
   --neutral-100: #f1f5f9;
   --neutral-50: #f8fafc;
@@ -991,9 +994,12 @@ html[data-theme="dark"] {
   color-scheme: dark;
 
   --neutral-950: #f1f5f9;
+  --neutral-900: #e2e8f0;
+  --neutral-800: #cbd5e1;
   --neutral-700: #cbd5e1;
   --neutral-600: #94a3b8;
   --neutral-500: #64748b;
+  --neutral-400: #94a3b8;
   --neutral-200: #334155;
   --neutral-100: #1e293b;
   --neutral-50: #0f172a;
@@ -1444,7 +1450,7 @@ html[data-theme="dark"] td.price-down {
 
 .collection-stepper-button:disabled {
   color: var(--neutral-500);
-  border-color: var(--neutral-200);
+  border-color: var(--neutral-800);
   background: transparent;
   cursor: default;
 }
@@ -1724,13 +1730,13 @@ html[data-theme="dark"] .hot-mover-card--down {
 }
 
 html[data-theme="dark"] .hot-mover-card--skeleton {
-  background: linear-gradient(90deg, var(--neutral-800, #1e293b) 25%, var(--neutral-700, #334155) 50%, var(--neutral-800, #1e293b) 75%);
+  background: linear-gradient(90deg, var(--neutral-100) 25%, var(--neutral-200) 50%, var(--neutral-100) 75%);
   background-size: 200% 100%;
   animation: hot-mover-shimmer 1.4s ease-in-out infinite;
 }
 
 html[data-theme="dark"] .skeleton-block {
-  background: linear-gradient(90deg, var(--neutral-800, #1e293b) 25%, var(--neutral-700, #334155) 50%, var(--neutral-800, #1e293b) 75%);
+  background: linear-gradient(90deg, var(--neutral-100) 25%, var(--neutral-200) 50%, var(--neutral-100) 75%);
   background-size: 200% 100%;
   animation: skeleton-shimmer 1.4s ease-in-out infinite;
 }
@@ -1817,23 +1823,15 @@ html[data-theme="dark"] .sold-source-badge--estimate {
   cursor: help;
 }
 
-.sold-sample-tag {
-  font-size: 0.58em;
+.sold-sample-count {
   font-weight: 500;
-  letter-spacing: 0;
-  color: var(--neutral-400);
-  margin-left: 2px;
-  vertical-align: super;
-  line-height: 1;
+  color: var(--neutral-500);
   font-family: "Inter", sans-serif;
 }
-.sold-sample-tag--thin {
+.sold-sample-count--thin {
   color: var(--pk-orange-500);
 }
-html[data-theme="dark"] .sold-sample-tag {
-  color: var(--neutral-500);
-}
-html[data-theme="dark"] .sold-sample-tag--thin {
+html[data-theme="dark"] .sold-sample-count--thin {
   color: #fb923c;
 }
 
@@ -2002,7 +2000,7 @@ html[data-theme="dark"] .sold-sample-tag--thin {
 }
 
 html[data-theme="dark"] .set-browser-tile-media {
-  background: var(--neutral-800, #1e293b);
+  background: var(--neutral-100);
 }
 
 html[data-theme="dark"] .set-browser-tile-media--empty {
@@ -2159,7 +2157,7 @@ html[data-theme="dark"] .admin-status--error {
   color: #fca5a5;
   border-color: rgba(252, 165, 165, 0.3);
 }
-html[data-theme="dark"] .admin-stat-value { color: var(--neutral-100, #f1f5f9); }
+html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
 
 /* ==========================================================================
    Card Detail — 2-column redesign (cd-* classes)
@@ -2642,7 +2640,7 @@ html[data-theme="dark"] .cd-owned-badge {
 }
 
 html[data-theme="dark"] .cd-hero-price {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .cd-hero-meta {
@@ -2782,7 +2780,7 @@ html[data-theme="dark"] .cd-hero-trend-badge--down {
 }
 
 html[data-theme="dark"] .cd-bin-row-title {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .cd-bin-row-sub {
@@ -2806,7 +2804,7 @@ html[data-theme="dark"] .cd-bin-row-title {
 }
 
 html[data-theme="dark"] .cd-bin-row-price {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .cd-bin-row-link {
@@ -2873,7 +2871,7 @@ html[data-theme="dark"] .cd-grader-badge--bccg { color: #34d399; }
 }
 
 html[data-theme="dark"] .cd-stat-value {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .cd-stat-label {
@@ -2928,7 +2926,7 @@ html[data-theme="dark"] .cd-set-completion {
 }
 
 html[data-theme="dark"] .cd-set-completion-fraction {
-  color: var(--neutral-200);
+  color: var(--neutral-800);
 }
 
 .cd-set-completion-bar {
@@ -2985,7 +2983,7 @@ html[data-theme="dark"] .cd-set-completion-chip {
 }
 
 html[data-theme="dark"] .cd-set-completion-chip-count {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .cd-set-completion-chip-label {
@@ -3017,7 +3015,7 @@ html[data-theme="dark"] .cd-set-completion-chip-count {
 }
 
 html[data-theme="dark"] .db-hot-title {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .db-hot-badge {
@@ -3111,7 +3109,7 @@ html[data-theme="dark"] .db-hot-title {
 }
 
 html[data-theme="dark"] .db-portfolio-title {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .db-live-pill {
@@ -3154,7 +3152,7 @@ html[data-theme="dark"] .db-live-pill {
 }
 
 html[data-theme="dark"] .db-portfolio-stat-val {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .db-portfolio-stat-lbl {
@@ -3299,7 +3297,7 @@ html[data-theme="dark"] .db-filter-tabs button.active {
 }
 
 html[data-theme="dark"] .db-filter-tabs button:hover:not(.active) {
-  color: var(--neutral-200);
+  color: var(--neutral-800);
 }
 
 .db-filter-spacer {
@@ -3327,7 +3325,7 @@ html[data-theme="dark"] .db-filter-tabs button:hover:not(.active) {
 }
 
 html[data-theme="dark"] .db-controls-count strong {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .db-controls-sort {
@@ -3372,7 +3370,7 @@ html[data-theme="dark"] .db-view-toggle button.active {
 }
 
 html[data-theme="dark"] .db-view-toggle button:hover:not(.active) {
-  color: var(--neutral-200);
+  color: var(--neutral-800);
 }
 
 /* ── Card tile (card view) ────────────────────────────────────────────────── */
@@ -3453,7 +3451,7 @@ html[data-theme="dark"] .db-view-toggle button:hover:not(.active) {
 }
 
 html[data-theme="dark"] .db-card-name {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .db-owned-badge-sm {
@@ -3515,7 +3513,7 @@ html[data-theme="dark"] .db-card-name {
 }
 
 html[data-theme="dark"] .db-card-price {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .db-card-last-sold {
@@ -3551,7 +3549,7 @@ html[data-theme="dark"] .db-card-price {
 }
 
 html[data-theme="dark"] .db-card-tcg-row:hover {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .db-card-tcg-label {
@@ -3697,7 +3695,7 @@ html[data-theme="dark"] .db-card-stepper-row {
 }
 
 html[data-theme="dark"] .db-compact-name {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .db-compact-sub {
@@ -3725,7 +3723,7 @@ html[data-theme="dark"] .db-compact-name {
 }
 
 html[data-theme="dark"] .db-compact-price {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .db-compact-source {
@@ -3826,7 +3824,7 @@ html[data-theme="dark"] .db-list-header {
 }
 
 html[data-theme="dark"] .db-list-name {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .db-list-sub {
@@ -3846,7 +3844,7 @@ html[data-theme="dark"] .db-list-name {
 }
 
 html[data-theme="dark"] .db-list-price {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .db-list-price--tcg {
@@ -3945,7 +3943,7 @@ html[data-theme="dark"] .db-list-price {
 }
 
 html[data-theme="dark"] .cd-lot-row {
-  color: var(--neutral-200);
+  color: var(--neutral-800);
 }
 
 .cd-lot-qty {
@@ -3973,7 +3971,7 @@ html[data-theme="dark"] .cd-lot-row {
 }
 
 html[data-theme="dark"] .cd-lot-price {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .cd-lot-date {
@@ -4050,7 +4048,7 @@ html[data-theme="dark"] .cd-lot-price {
 
 html[data-theme="dark"] .cd-lot-input {
   background: rgba(15, 23, 42, 0.5);
-  color: var(--neutral-100);
+  color: var(--neutral-900);
   border-color: rgba(255, 255, 255, 0.12);
 }
 
@@ -4155,7 +4153,7 @@ html[data-theme="dark"] .cd-pl-block {
 }
 
 html[data-theme="dark"] .cd-pl-col-value {
-  color: var(--neutral-100);
+  color: var(--neutral-900);
 }
 
 .cd-pl-col-value--mkt {

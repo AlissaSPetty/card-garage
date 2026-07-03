@@ -471,11 +471,7 @@ Deno.serve(async (req) => {
           : null;
         return mapTcgcsvProductToRow(rec, group, priceRow, priceFinish);
       })
-      .filter((r): r is NonNullable<typeof r> => r != null)
-      .map((r) => ({
-        ...r,
-        updated_at: new Date().toISOString(),
-      }));
+      .filter((r): r is NonNullable<typeof r> => r != null);
 
     // Run-level plausibility gate (DATA_STRUCTURE_PLAN item 6): refuse the
     // group when the incoming payload would null or materially shift most of
@@ -548,6 +544,32 @@ Deno.serve(async (req) => {
         }
       }
       rowsUpserted += chunk.length;
+    }
+
+    // Rows suppressed as no-op updates (trg_pokemon_card_images_noop_suppress)
+    // are absent from the upsert RETURNING; fetch their ids so snapshot rows
+    // still carry pokemon_card_image_id. Fail closed like the upsert itself —
+    // the retry path re-ingests the group.
+    if (!groupUpsertFailed) {
+      const missingPids = rows
+        .map((r) => r.tcgplayer_product_id)
+        .filter((pid) => !imageIdByProductId.has(pid));
+      for (let i = 0; i < missingPids.length; i += 200) {
+        const { data: idRows, error: idErr } = await admin
+          .from("pokemon_card_images")
+          .select("id, tcgplayer_product_id")
+          .in("tcgplayer_product_id", missingPids.slice(i, i + 200));
+        if (idErr) {
+          errors.push(`group_${group.groupId}_id_backfill: ${idErr.message}`);
+          groupUpsertFailed = true;
+          break;
+        }
+        for (const row of (idRows ?? []) as Array<{ id: string; tcgplayer_product_id: number }>) {
+          if (typeof row.tcgplayer_product_id === "number" && row.id) {
+            imageIdByProductId.set(row.tcgplayer_product_id, row.id);
+          }
+        }
+      }
     }
 
     // Persist append-only TCGPlayer/tcgcsv price history for charting.

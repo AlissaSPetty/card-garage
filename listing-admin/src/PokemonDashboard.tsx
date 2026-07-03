@@ -66,7 +66,6 @@ const SOLD_COMP_SELECT =
 const MAX_DASHBOARD_PAGES_UNFILTERED = 50;
 
 const SET_VALUE_RANK_MIN_CENTS = 100;
-const SHOW_EBAY_CONNECTION = false;
 const SHOW_REFRESH_CATALOG_BUTTON = false;
 
 type ReleaseSortRow = { name: string; t: number | null };
@@ -231,6 +230,15 @@ function compKey(pokemonId: string, cardType: string): string {
   return `${pokemonId}::${cardType}`;
 }
 
+/** "13 sales" note for a sold comp; orange when thin/low-confidence. */
+function SoldSampleCount({ sampleSize, thin }: { sampleSize: number; thin: boolean }) {
+  return (
+    <span className={`sold-sample-count${thin ? " sold-sample-count--thin" : ""}`}>
+      {sampleSize} sale{sampleSize === 1 ? "" : "s"}
+    </span>
+  );
+}
+
 /** Deterministic gradient for a card art placeholder based on card name. */
 function cardGradient(c: PokemonCardImageRow): string {
   const str = c.name ?? c.id ?? "";
@@ -354,8 +362,6 @@ export default function PokemonDashboard({
   const sessionUserId = session?.user?.id;
   const { isOperator } = useIsOperator(sessionUserId);
   const [error, setError] = useState<string | null>(null);
-  const [ebayConnected, setEbayConnected] = useState(false);
-  const [oauthTabPending, setOauthTabPending] = useState(false);
 
   // Dashboard layout view — persisted to localStorage
   const [view, setView] = useState<"card" | "compact" | "list">(() => {
@@ -961,27 +967,10 @@ export default function PokemonDashboard({
     if (seriesQuery.error) setError((seriesQuery.error as Error).message);
   }, [seriesQuery.error]);
 
-  const loadSafeAccount = useCallback(async () => {
-    const { data } = await supabase.from("lp_ebay_accounts_safe").select("*").maybeSingle();
-    if (data && typeof data === "object") {
-      const row = data as Record<string, unknown>;
-      setEbayConnected(!!row.has_refresh_token);
-      if (row.has_refresh_token) setOauthTabPending(false);
-    } else {
-      setEbayConnected(false);
-    }
-  }, []);
-
   useEffect(() => {
     const id = window.setInterval(() => setCompsTimeTick((n) => n + 1), 30_000);
     return () => window.clearInterval(id);
   }, []);
-
-  useEffect(() => {
-    if (!SHOW_EBAY_CONNECTION) return;
-    if (!session) return;
-    void loadSafeAccount();
-  }, [session, loadSafeAccount]);
 
   useEffect(() => {
     if (gridQuery.error) setError((gridQuery.error as Error).message);
@@ -1109,19 +1098,6 @@ export default function PokemonDashboard({
     setPokemonCardsPage((p) => Math.min(p, pokemonCardsTotalPages));
   }, [pokemonCardsTotalPages, gridHasSettledData]);
 
-  useEffect(() => {
-    if (!oauthTabPending) return;
-    const id = window.setInterval(() => void loadSafeAccount(), 2000);
-    const onFocus = () => void loadSafeAccount();
-    window.addEventListener("focus", onFocus);
-    const maxWait = window.setTimeout(() => setOauthTabPending(false), 10 * 60_000);
-    return () => {
-      window.clearInterval(id);
-      window.clearTimeout(maxWait);
-      window.removeEventListener("focus", onFocus);
-    };
-  }, [oauthTabPending, loadSafeAccount]);
-
   const sortLabel =
     pokemonCardFilters.sort === "price_high" ? "price high → low" :
     pokemonCardFilters.sort === "price_low" ? "price low → high" :
@@ -1180,29 +1156,6 @@ export default function PokemonDashboard({
     }
   }
 
-  async function connectEbay() {
-    setError(null);
-    const { data: { session: s } } = await supabase.auth.getSession();
-    if (!s) { setError("Sign in first"); return; }
-    const { data, error: fnErr, response } = await supabase.functions.invoke<{ url?: string; error?: string }>("ebay-oauth-start", { method: "POST" });
-    if (fnErr) {
-      let msg = fnErr.message;
-      if (response) {
-        const t = await response.text();
-        if (t) {
-          try { const j = JSON.parse(t) as { error?: string; msg?: string }; msg = j.error ?? j.msg ?? t; }
-          catch { msg = t; }
-        }
-      }
-      setError(msg); return;
-    }
-    if (!data?.url) return;
-    const tab = window.open(data.url, "_blank", "noopener,noreferrer");
-    if (!tab) { setError("Popup blocked — allow popups for this site, or try again."); return; }
-    setOauthTabPending(true);
-    void loadSafeAccount();
-  }
-
   if (!supabaseUrl || !supabaseAnonKey) {
     return <p className="error">Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY for this app.</p>;
   }
@@ -1247,25 +1200,6 @@ export default function PokemonDashboard({
           </p>
         </div>
       </header>
-
-      {/* ── eBay connection (hidden by default) ───────────────────────────── */}
-      {SHOW_EBAY_CONNECTION && (
-        <section>
-          <h2>eBay connection</h2>
-          {ebayConnected ? (
-            <p className="ebay-connected">eBay account connected.</p>
-          ) : (
-            <>
-              <button type="button" onClick={() => void connectEbay()}>Connect eBay account</button>
-              {oauthTabPending && (
-                <p className="text-muted text-sm" style={{ marginTop: "0.5rem" }}>
-                  Finish signing in with eBay in the new tab, then close it.
-                </p>
-              )}
-            </>
-          )}
-        </section>
-      )}
 
       <section className="section-spaced">
 
@@ -1573,8 +1507,8 @@ export default function PokemonDashboard({
               <span className="sold-source-badge sold-source-badge--estimate">Asking</span> median asking price — not sold data.
             </p>
             <p className="price-legend-row">
-              <strong>Sample size:</strong> <span className="sold-value">$45<sup className="sold-sample-tag">·n12</sup></span> = 12 sales used in average ·{" "}
-              <span className="sold-value">$12<sup className="sold-sample-tag sold-sample-tag--thin">·n1</sup></span> = thin or low-confidence data (fewer than 3 sales, or inferred/unknown source).
+              <strong>Sample size:</strong> <span className="sold-sample-count">12 sales</span> = how many sales the average is based on ·{" "}
+              <span className="sold-sample-count sold-sample-count--thin">1 sale</span> = thin or low-confidence data (fewer than 3 sales, or inferred/unknown source).
             </p>
             <p className="price-legend-row">
               <strong>Freshness:</strong> <span className="sold-value">normal</span> = within 7 days ·{" "}
@@ -1798,12 +1732,6 @@ export default function PokemonDashboard({
                                 title={soldFlagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
                               >
                                 {soldComp?.average_price_cents != null ? fmtCents(soldComp.average_price_cents) : "—"}
-                                {soldComp && soldComp.sample_size > 0 && (
-                                  <sup
-                                    className={`sold-sample-tag${soldComp.sample_size < 3 || soldMeta?.variant === "estimate" || soldMeta?.variant === "legacy" ? " sold-sample-tag--thin" : ""}`}
-                                    title={`${soldComp.sample_size} sale${soldComp.sample_size === 1 ? "" : "s"}`}
-                                  >·n{soldComp.sample_size}</sup>
-                                )}
                               </span>
                               {deltaPrimary != null && (
                                 <span className={`db-delta-chip ${tcgplayerDeltaToneClass(deltaPrimary)}`}>
@@ -1811,11 +1739,20 @@ export default function PokemonDashboard({
                                 </span>
                               )}
                             </div>
-                            {soldComp?.most_recent_sold_end_at && (
+                            {soldComp && (soldComp.sample_size > 0 || soldComp.most_recent_sold_end_at) && (
                               <div className="db-card-last-sold">
-                                <time dateTime={soldComp.most_recent_sold_end_at}>
-                                  {formatRelativeAgo(soldComp.most_recent_sold_end_at)}
-                                </time>
+                                {soldComp.sample_size > 0 && (
+                                  <SoldSampleCount
+                                    sampleSize={soldComp.sample_size}
+                                    thin={soldComp.sample_size < 3 || soldMeta?.variant === "estimate"}
+                                  />
+                                )}
+                                {soldComp.sample_size > 0 && soldComp.most_recent_sold_end_at && " · "}
+                                {soldComp.most_recent_sold_end_at && (
+                                  <time dateTime={soldComp.most_recent_sold_end_at}>
+                                    {formatRelativeAgo(soldComp.most_recent_sold_end_at)}
+                                  </time>
+                                )}
                               </div>
                             )}
                           </div>
@@ -1940,12 +1877,6 @@ export default function PokemonDashboard({
                             title={soldFlagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
                           >
                             {soldComp?.average_price_cents != null ? fmtCents(soldComp.average_price_cents) : "—"}
-                            {soldComp && soldComp.sample_size > 0 && (
-                              <sup
-                                className={`sold-sample-tag${soldComp.sample_size < 3 || soldMeta?.variant === "estimate" || soldMeta?.variant === "legacy" ? " sold-sample-tag--thin" : ""}`}
-                                title={`${soldComp.sample_size} sale${soldComp.sample_size === 1 ? "" : "s"}`}
-                              >·n{soldComp.sample_size}</sup>
-                            )}
                           </span>
                           {deltaPrimary != null && (
                             <span className={`db-delta-chip db-delta-chip--sm ${tcgplayerDeltaToneClass(deltaPrimary)}`}>
@@ -1954,7 +1885,18 @@ export default function PokemonDashboard({
                           )}
                         </div>
                         <div className="db-compact-source">
-                          {soldMeta ? soldMeta.label : "—"} · {soldComp?.most_recent_sold_end_at ? formatRelativeAgo(soldComp.most_recent_sold_end_at) : "—"}
+                          {soldMeta ? soldMeta.label : "—"}
+                          {soldComp && soldComp.sample_size > 0 && (
+                            <>
+                              {" · "}
+                              <SoldSampleCount
+                                sampleSize={soldComp.sample_size}
+                                thin={soldComp.sample_size < 3 || soldMeta?.variant === "estimate"}
+                              />
+                            </>
+                          )}
+                          {" · "}
+                          {soldComp?.most_recent_sold_end_at ? formatRelativeAgo(soldComp.most_recent_sold_end_at) : "—"}
                         </div>
                       </div>
                     </Link>
@@ -2031,14 +1973,17 @@ export default function PokemonDashboard({
                           title={soldFlagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
                         >
                           {soldComp?.average_price_cents != null ? fmtCents(soldComp.average_price_cents) : "—"}
-                          {soldComp && soldComp.sample_size > 0 && (
-                            <sup
-                              className={`sold-sample-tag${soldComp.sample_size < 3 || soldMeta?.variant === "estimate" || soldMeta?.variant === "legacy" ? " sold-sample-tag--thin" : ""}`}
-                              title={`${soldComp.sample_size} sale${soldComp.sample_size === 1 ? "" : "s"}`}
-                            >·n{soldComp.sample_size}</sup>
-                          )}
                         </div>
                         <div className="db-list-sub">
+                          {soldComp && soldComp.sample_size > 0 && (
+                            <>
+                              <SoldSampleCount
+                                sampleSize={soldComp.sample_size}
+                                thin={soldComp.sample_size < 3 || soldMeta?.variant === "estimate"}
+                              />
+                              {" · "}
+                            </>
+                          )}
                           {soldComp?.most_recent_sold_end_at ? formatRelativeAgo(soldComp.most_recent_sold_end_at) : "—"}
                         </div>
                       </div>

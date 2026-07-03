@@ -79,8 +79,3 @@ An `/admin` page in `listing-admin` shows:
 - **Ingest Run Log** — last 60 rows from `ingest_run_log` (catalog fetch + finalize, 30s refresh)
 - **Sold Comps Worker** — trailing 24h health from `market_sold_fetch_health`
 - **Failed Catalog Groups** — entries in `tcgcsv_ingest_failed_groups`
-
-## After a full database reset
-
-- **eBay OAuth:** rows in `lp_ebay_accounts` are removed — users must reconnect eBay in listing-admin.
-- **Storage:** `TRUNCATE` does not delete objects in the `listing-card-images` bucket.

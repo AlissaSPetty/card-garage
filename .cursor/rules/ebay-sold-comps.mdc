@@ -185,7 +185,7 @@ Runbook hints:
 - BIN comps scheduled orchestrator: `supabase/functions/market-comps-scheduled-ingest/` (new), invoked by `market-comps-weekly-ingest` pg_cron.
 - TCGplayer catalog: `supabase/functions/pokemon-card-images-ingest/` (now with `targetGroupIds` support + per-group failure tracking), `supabase/functions/tcgcsv-catalog-scheduled-ingest/`, `supabase/functions/tcgcsv-catalog-retry-failed/` (new).
 - CLIs: `listing-pipeline/cli/enqueue-due-sold-comps.ts` (new), `listing-pipeline/cli/run-market-sold-comps-ingest.ts` (shim to above), `listing-pipeline/cli/run-market-comps-ingest.ts` (BIN).
-- Tests: `__tests__/listingPipeline/{tcgFinishScope.test.ts, ebayRss.test.ts, pricing.test.ts, bundling.test.ts, tcgcsvProduct.test.ts}`. TODO: add `soldCompsQueue.test.ts` and `soldCompsWorker.test.ts` per plan (Node Jest, local supabase start).
+- Tests: `__tests__/listingPipeline/{tcgFinishScope.test.ts, ebayRss.test.ts, pricing.test.ts, tcgcsvProduct.test.ts}`. TODO: add `soldCompsQueue.test.ts` and `soldCompsWorker.test.ts` per plan (Node Jest, local supabase start).
 
 ## Maintenance policy for this doc
 
