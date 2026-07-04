@@ -570,7 +570,16 @@ section.market-dashboard table {
 
 @media (max-width: 640px) {
   .pokemon-card-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .pokemon-card {
+    padding: 0.6rem;
+  }
+
+  .pokemon-card-media {
+    max-width: 140px;
   }
 }
 
@@ -2287,6 +2296,11 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
 @media (max-width: 820px) {
   .cd-left {
     position: static;
+  }
+
+  .cd-art-wrap {
+    max-width: 220px;
+    margin: 0 auto;
   }
 }
 
