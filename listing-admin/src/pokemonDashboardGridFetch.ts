@@ -123,6 +123,7 @@ export type PokemonCardImageRow = {
   tcgplayer_delta_reverse_holo_cents: number | null;
   card_number_sort_primary: number | null;
   card_number_sort_secondary: number | null;
+  retail_price_cents?: number | null;
 };
 
 export type DashboardGridQueryResult = {

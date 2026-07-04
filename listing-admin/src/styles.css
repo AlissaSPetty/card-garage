@@ -1555,6 +1555,17 @@ html[data-theme="dark"] td.price-down {
   padding: 0.15rem 0.1rem;
 }
 
+.hot-movers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 0.75rem;
+  padding: 0.15rem 0.1rem;
+}
+
+.hot-movers-grid .hot-mover-card {
+  width: auto;
+}
+
 .hot-mover-card {
   position: relative;
   width: 168px;
@@ -1722,6 +1733,12 @@ html[data-theme="dark"] td.price-down {
 .hot-mover-delta {
   font-size: 0.82rem;
   font-weight: 700;
+}
+
+.hot-mover-retail-price {
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: var(--neutral-500);
 }
 
 .hot-mover-sold {
@@ -3007,6 +3024,62 @@ html[data-theme="dark"] .db-hot-title {
   padding: 2px 7px;
 }
 
+/* ── Sealed Hot 25 category tabs ──────────────────────────────────────────── */
+
+.db-hot-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 0.75rem;
+}
+
+.db-hot-tab {
+  font-family: "Nunito", "Inter", sans-serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--neutral-600, #6b7280);
+  background: var(--neutral-100, #f3f4f6);
+  border: 1px solid var(--neutral-200, #e5e7eb);
+  border-radius: 20px;
+  padding: 5px 12px;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.db-hot-tab:hover {
+  background: var(--neutral-200, #e5e7eb);
+}
+
+.db-hot-tab--active {
+  color: #fff;
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+.db-hot-tab--active:hover {
+  background: #dc2626;
+}
+
+html[data-theme="dark"] .db-hot-tab {
+  color: var(--neutral-300, #d1d5db);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+html[data-theme="dark"] .db-hot-tab:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme="dark"] .db-hot-tab--active {
+  color: #fff;
+  background: #ef4444;
+  border-color: #ef4444;
+}
+
+.hot-movers-empty {
+  padding: 1rem 0;
+}
+
 /* ── Gradient art placeholder ─────────────────────────────────────────────── */
 
 .db-grad-art {
@@ -3282,6 +3355,52 @@ html[data-theme="dark"] .db-filter-tabs button:hover:not(.active) {
   flex: 1;
 }
 
+/* ── Catalog mode toggle (Singles / Sealed Products) ──────────────────────── */
+
+.db-catalog-mode-toggle {
+  display: inline-flex;
+  background: var(--neutral-100);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md, 10px);
+  overflow: hidden;
+  height: 40px;
+  margin-bottom: 1rem;
+}
+
+html[data-theme="dark"] .db-catalog-mode-toggle {
+  background: rgba(15, 23, 42, 0.6);
+}
+
+.db-catalog-mode-toggle button {
+  background: transparent;
+  border: none;
+  color: var(--neutral-500);
+  padding: 0 18px;
+  font-size: 0.82rem;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 600;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.db-catalog-mode-toggle button.active {
+  background: rgba(59, 130, 246, 0.18);
+  color: var(--pk-blue-700);
+}
+
+html[data-theme="dark"] .db-catalog-mode-toggle button.active {
+  color: var(--pk-blue-400, #60a5fa);
+}
+
+.db-catalog-mode-toggle button:hover:not(.active) {
+  color: var(--neutral-800);
+}
+
+html[data-theme="dark"] .db-catalog-mode-toggle button:hover:not(.active) {
+  color: var(--neutral-800);
+}
+
 /* ── Controls row ─────────────────────────────────────────────────────────── */
 
 .db-controls-row {
@@ -3545,6 +3664,16 @@ html[data-theme="dark"] .db-card-tcg-row:hover {
 
 .db-card-tcg-chevron {
   font-size: 0.8rem;
+}
+
+/* Retail (manual MSRP) row — sealed products only */
+.db-card-retail-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 0.75rem;
 }
 
 /* Collection stepper row at bottom of tile */

@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import PokemonDashboard from "./PokemonDashboard";
@@ -77,6 +77,7 @@ beforeEach(() => {
         select: vi.fn().mockReturnThis(),
         not: vi.fn().mockReturnThis(),
         neq: vi.fn().mockReturnThis(),
+        or: vi.fn().mockReturnThis(),
         ilike: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
         order: vi.fn().mockReturnThis(),
@@ -281,6 +282,7 @@ describe("PokemonDashboard", () => {
           select: vi.fn().mockReturnThis(),
           not: vi.fn().mockReturnThis(),
           neq: vi.fn().mockReturnThis(),
+          or: vi.fn().mockReturnThis(),
           ilike: vi.fn().mockReturnThis(),
           eq: vi.fn().mockReturnThis(),
           order: vi.fn().mockReturnThis(),
@@ -313,10 +315,13 @@ describe("PokemonDashboard", () => {
       ),
     );
 
+    // Hot Sealed 25 only renders in the "Sealed Products" catalog mode.
+    fireEvent.click(screen.getByRole("tab", { name: "Sealed Products" }));
+
+    expect(screen.getAllByText("Hot Sealed 25").length).toBeGreaterThan(0);
     await waitFor(() => {
-      expect(screen.getByText("Hot Sealed 25")).toBeInTheDocument();
+      expect(screen.getByText("Scarlet & Violet Booster Box")).toBeInTheDocument();
     });
-    expect(screen.getByText("Scarlet & Violet Booster Box")).toBeInTheDocument();
     expect(screen.queryByText(/last sold/)).not.toBeInTheDocument();
   });
 });

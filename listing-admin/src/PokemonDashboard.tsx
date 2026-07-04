@@ -340,6 +340,202 @@ type PokemonIngestResponse = {
   errors?: string[];
 };
 
+
+type SealedHotCategory = "booster_box" | "elite_trainer_box" | "booster_bundle" | "collection_tin" | "single_pack";
+
+const SEALED_HOT_CATEGORIES: { key: SealedHotCategory; title: string; badge: string }[] = [
+  { key: "booster_box", title: "Hot 25 Booster Boxes", badge: "BOOSTER BOX MOVERS" },
+  { key: "elite_trainer_box", title: "Hot 25 Elite Trainer Boxes", badge: "ETB MOVERS" },
+  { key: "booster_bundle", title: "Hot 25 Booster Bundles", badge: "BUNDLE MOVERS" },
+  { key: "collection_tin", title: "Hot 25 Collection Boxes & Tins", badge: "COLLECTION MOVERS" },
+  { key: "single_pack", title: "Hot 25 Single Packs", badge: "SINGLE PACK MOVERS" },
+];
+
+type SealedHotTab = "all" | SealedHotCategory;
+
+const SEALED_HOT_TABS: { key: SealedHotTab; title: string; badge: string }[] = [
+  { key: "all", title: "Hot Sealed 25", badge: "SEALED MOVERS" },
+  ...SEALED_HOT_CATEGORIES,
+];
+
+type HotDeltaMap = Record<string, { deltaCents: number | null; deltaSign: number | null }>;
+
+function useHotSealedCategoryMovers(category: SealedHotCategory, enabled: boolean) {
+  const idsQuery = useQuery({
+    queryKey: ["pokemon-dashboard-hot-sealed-category-ids", category],
+    enabled,
+    staleTime: 1000 * 60 * 5,
+    queryFn: async () => {
+      const { data, error: e } = await supabase
+        .from("dashboard_hot_sealed_movers_by_category")
+        .select("pokemon_card_image_id")
+        .eq("category", category)
+        .order("rank", { ascending: true });
+      if (e) throw e;
+      return (data ?? [])
+        .map((r) => (r as { pokemon_card_image_id?: string }).pokemon_card_image_id)
+        .filter((id): id is string => typeof id === "string");
+    },
+  });
+
+  const ids = idsQuery.data ?? [];
+
+  const cardsQuery = useQuery({
+    queryKey: ["pokemon-dashboard-hot-sealed-category-cards-v2", category, ids.join(",")],
+    enabled: enabled && ids.length > 0,
+    staleTime: 1000 * 60 * 5,
+    queryFn: async () => {
+      const { data, error: e } = await supabase
+        .from("pokemon_card_images")
+        .select("id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, card_set, series, rarity, card_number, updated_at, retail_price_cents")
+        .in("id", ids);
+      if (e) throw e;
+      const rows = (data ?? []) as PokemonCardImageRow[];
+      const rankMap = new Map(ids.map((id, i) => [id, i]));
+      return rows.slice().sort((a, b) => (rankMap.get(a.id) ?? 99) - (rankMap.get(b.id) ?? 99));
+    },
+  });
+
+  const deltasQuery = useQuery({
+    queryKey: ["pokemon-dashboard-hot-sealed-category-deltas", category],
+    enabled: enabled && ids.length > 0,
+    staleTime: 1000 * 60 * 5,
+    queryFn: async () => {
+      const { data, error: e } = await supabase
+        .from("dashboard_hot_sealed_movers_by_category")
+        .select("pokemon_card_image_id, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign")
+        .eq("category", category);
+      if (e) throw e;
+      const map: HotDeltaMap = {};
+      for (const r of (data ?? []) as { pokemon_card_image_id: string; tcgplayer_card_max_abs_price_delta_cents: number | null; tcgplayer_card_price_delta_sign: number | null }[]) {
+        map[r.pokemon_card_image_id] = {
+          deltaCents: r.tcgplayer_card_max_abs_price_delta_cents,
+          deltaSign: r.tcgplayer_card_price_delta_sign,
+        };
+      }
+      return map;
+    },
+  });
+
+  return { ids, cardsQuery, deltasQuery };
+}
+
+type SealedCategoryMoversSectionProps = {
+  title: string;
+  badge: string;
+  ids: string[];
+  cardsQuery: { isLoading: boolean; data: PokemonCardImageRow[] | undefined };
+  deltasQuery: { data: HotDeltaMap | undefined };
+  ingestDateLabel: string;
+  collectionQuantities: Record<string, number> | undefined;
+  prefetchCardDetail: (cardId: string) => void;
+  cancelPrefetchCardDetail: (cardId: string) => void;
+};
+
+function SealedCategoryMoversSection({
+  title,
+  badge,
+  ids,
+  cardsQuery,
+  deltasQuery,
+  ingestDateLabel,
+  collectionQuantities,
+  prefetchCardDetail,
+  cancelPrefetchCardDetail,
+}: SealedCategoryMoversSectionProps) {
+  return (
+    <section className="hot-movers-section db-hot-section" aria-label={`${title} — top sealed price movers`}>
+      <h2 className="hot-movers-heading">
+        <span className="db-hot-title">{title}</span>
+        <span className="db-hot-badge">{badge}</span>
+        <span className="hot-movers-subheading">
+          Largest price change between each product&apos;s two most recent TCGplayer updates
+          {ingestDateLabel}
+        </span>
+      </h2>
+      {ids.length === 0 ? (
+        <p className="hot-movers-empty text-muted">No price movers yet in this category.</p>
+      ) : (
+      <div className="hot-movers-grid">
+        {cardsQuery.isLoading
+            ? Array.from({ length: Math.min(ids.length, 6) }).map((_, i) => (
+                <div key={i} className="hot-mover-card hot-mover-card--skeleton" aria-hidden />
+              ))
+            : (cardsQuery.data ?? []).map((c, idx) => {
+                const hotDelta = deltasQuery.data?.[c.id];
+                const deltaSign = hotDelta?.deltaSign ?? c.tcgplayer_card_price_delta_sign ?? 0;
+                const deltaCents = hotDelta?.deltaCents ?? c.tcgplayer_card_max_abs_price_delta_cents;
+                const prevPriceCents =
+                  c.tcgplayer_price_cents != null && deltaCents != null
+                    ? c.tcgplayer_price_cents - deltaSign * deltaCents
+                    : null;
+                return (
+                  <article
+                    key={c.id}
+                    className={`hot-mover-card${deltaSign > 0 ? " hot-mover-card--up" : deltaSign < 0 ? " hot-mover-card--down" : ""}`}
+                    onMouseEnter={() => prefetchCardDetail(c.id)}
+                    onMouseLeave={() => cancelPrefetchCardDetail(c.id)}
+                  >
+                    <Link to={`/card/${c.id}`} className="hot-mover-card-link">
+                      <div className="hot-mover-header">
+                        <span className="hot-mover-rank" aria-label={`Rank ${idx + 1}`}>#{idx + 1}</span>
+                        <p className="hot-mover-name">{c.name}</p>
+                      </div>
+                      <div className="hot-mover-media">
+                        {c.image_url ? (
+                          <img src={c.image_url} alt={c.name} loading="lazy" />
+                        ) : (
+                          <div
+                            className="hot-mover-media--empty db-grad-art"
+                            style={{ background: cardGradient(c) }}
+                          >
+                            <span className="db-grad-art-ini">{c.name?.charAt(0)}</span>
+                            <div className="db-grad-art-name">{c.name?.toUpperCase()}</div>
+                          </div>
+                        )}
+                      </div>
+                      <p className="hot-mover-set text-muted text-sm">
+                        {c.card_set ?? c.series ?? "—"}
+                      </p>
+                      <p className="hot-mover-meta text-muted text-sm">
+                        {c.card_number ? `#${formatCardNumberDisplay(c.card_number)}` : "—"}
+                        {c.rarity ? ` · ${c.rarity}` : ""}
+                      </p>
+                      <div className="hot-mover-price-row">
+                        <span className="hot-mover-price-label">Price</span>
+                        <span className="hot-mover-price">
+                          {c.tcgplayer_price_cents != null ? fmtCents(c.tcgplayer_price_cents) : "—"}
+                          {prevPriceCents != null && (
+                            <span className="hot-mover-prev-price"> was {fmtCents(prevPriceCents)}</span>
+                          )}
+                        </span>
+                      </div>
+                      <div className="hot-mover-price-row">
+                        <span className="hot-mover-price-label">Change</span>
+                        <span className={`hot-mover-delta ${deltaSign > 0 ? "tcgplayer-delta-up" : deltaSign < 0 ? "tcgplayer-delta-down" : "tcgplayer-delta-flat"}`}>
+                          {deltaSign > 0 ? "▲" : deltaSign < 0 ? "▼" : ""}{" "}
+                          {deltaCents != null ? `$${(deltaCents / 100).toFixed(2)}` : "—"}
+                        </span>
+                      </div>
+                      {c.retail_price_cents != null && (
+                        <div className="hot-mover-price-row">
+                          <span className="hot-mover-price-label">Retail</span>
+                          <span className="hot-mover-retail-price">{fmtCents(c.retail_price_cents)}</span>
+                        </div>
+                      )}
+                    </Link>
+                    {isCardOwned(c.id, collectionQuantities) && (
+                      <span className="owned-indicator" aria-label="In your collection" title="In your collection" />
+                    )}
+                  </article>
+                );
+              })}
+      </div>
+      )}
+    </section>
+  );
+}
+
 export type PokemonDashboardProps = {
   session: Session;
   theme: Theme;
@@ -372,6 +568,18 @@ export default function PokemonDashboard({
     localStorage.setItem("listing-admin-dashboard-view", view);
   }, [view]);
 
+  // Catalog mode — singles vs. sealed products. Persisted to localStorage + URL.
+  const [catalogMode, setCatalogMode] = useState<"singles" | "sealed">(() => {
+    const fromUrl = searchParams.get("catalog");
+    if (fromUrl === "sealed") return "sealed";
+    if (fromUrl === "singles") return "singles";
+    const stored = localStorage.getItem("listing-admin-dashboard-catalog-mode");
+    return stored === "sealed" ? "sealed" : "singles";
+  });
+  useEffect(() => {
+    localStorage.setItem("listing-admin-dashboard-catalog-mode", catalogMode);
+  }, [catalogMode]);
+
   const [pokemonCardsPage, setPokemonCardsPage] = useState(() => {
     const p = Number(searchParams.get("page"));
     return Number.isFinite(p) && p > 0 ? Math.floor(p) : 1;
@@ -399,6 +607,7 @@ export default function PokemonDashboard({
 
   useEffect(() => {
     const p: Record<string, string> = {};
+    if (catalogMode === "sealed") p.catalog = "sealed";
     if (pokemonCardFilters.name) p.name = pokemonCardFilters.name;
     if (pokemonCardFilters.series) p.series = pokemonCardFilters.series;
     if (pokemonCardFilters.card_set) p.set = pokemonCardFilters.card_set;
@@ -406,7 +615,12 @@ export default function PokemonDashboard({
     if (pokemonCardFilters.sort !== "card_number") p.sort = pokemonCardFilters.sort;
     if (pokemonCardsPage > 1) p.page = String(pokemonCardsPage);
     setSearchParams(p, { replace: true });
-  }, [pokemonCardFilters, pokemonCardsPage, setSearchParams]);
+  }, [
+    catalogMode,
+    pokemonCardFilters,
+    pokemonCardsPage,
+    setSearchParams,
+  ]);
 
   const pokemonCardsPageRef = useRef(pokemonCardsPage);
   pokemonCardsPageRef.current = pokemonCardsPage;
@@ -796,7 +1010,7 @@ export default function PokemonDashboard({
     queryFn: async () => {
       const { data, error: e } = await supabase
         .from("pokemon_card_images")
-        .select("id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, card_set, series, rarity, card_number, updated_at")
+        .select("id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, card_set, series, rarity, card_number, updated_at, retail_price_cents")
         .in("id", hotSealedIds);
       if (e) throw e;
       const rows = (data ?? []) as PokemonCardImageRow[];
@@ -825,6 +1039,29 @@ export default function PokemonDashboard({
     },
   });
 
+  const sealedCategoryMovers: Record<SealedHotCategory, ReturnType<typeof useHotSealedCategoryMovers>> = {
+    booster_box: useHotSealedCategoryMovers("booster_box", Boolean(sessionUserId)),
+    elite_trainer_box: useHotSealedCategoryMovers("elite_trainer_box", Boolean(sessionUserId)),
+    booster_bundle: useHotSealedCategoryMovers("booster_bundle", Boolean(sessionUserId)),
+    collection_tin: useHotSealedCategoryMovers("collection_tin", Boolean(sessionUserId)),
+    single_pack: useHotSealedCategoryMovers("single_pack", Boolean(sessionUserId)),
+  };
+
+  // Which Hot 25 tab is active on the sealed dashboard — defaults to the combined "all" view.
+  const [sealedHotTab, setSealedHotTab] = useState<SealedHotTab>("all");
+
+  const sealedHotTabData: Record<
+    SealedHotTab,
+    {
+      ids: string[];
+      cardsQuery: { isLoading: boolean; data: PokemonCardImageRow[] | undefined };
+      deltasQuery: { data: HotDeltaMap | undefined };
+    }
+  > = {
+    all: { ids: hotSealedIds, cardsQuery: hotSealedCardsQuery, deltasQuery: hotSealedDeltasQuery },
+    ...sealedCategoryMovers,
+  };
+
   const hotIngestDatesQuery = useQuery({
     queryKey: ["pokemon-dashboard-hot-ingest-dates"],
     enabled: Boolean(sessionUserId),
@@ -841,7 +1078,9 @@ export default function PokemonDashboard({
   });
 
   const showSetBrowser = Boolean(
-    pokemonCardFilters.series.trim() && !pokemonCardFilters.card_set.trim(),
+    catalogMode === "singles" &&
+      pokemonCardFilters.series.trim() &&
+      !pokemonCardFilters.card_set.trim(),
   );
 
   const gridQuery = useQuery({
@@ -1209,6 +1448,7 @@ export default function PokemonDashboard({
       void queryClient.invalidateQueries({ queryKey: ["pokemon-dashboard-grid"] });
       void queryClient.invalidateQueries({ queryKey: ["pokemon-dashboard-hot-ids"] });
       void queryClient.invalidateQueries({ queryKey: ["pokemon-dashboard-hot-sealed-ids"] });
+      void queryClient.invalidateQueries({ queryKey: ["pokemon-dashboard-hot-sealed-category-ids"] });
       void loadCardSetsForSeries(pokemonCardFiltersRef.current.series);
       void loadPokemonCards();
     } finally {
@@ -1319,8 +1559,30 @@ export default function PokemonDashboard({
           </section>
         )}
 
+        {/* ── Catalog mode toggle: singles vs. sealed products ─────────────── */}
+        <div className="db-catalog-mode-toggle" role="tablist" aria-label="Catalog type">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={catalogMode === "singles"}
+            className={catalogMode === "singles" ? "active" : ""}
+            onClick={() => setCatalogMode("singles")}
+          >
+            Singles
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={catalogMode === "sealed"}
+            className={catalogMode === "sealed" ? "active" : ""}
+            onClick={() => setCatalogMode("sealed")}
+          >
+            Sealed Products
+          </button>
+        </div>
+
         {/* ── Hot 24 ───────────────────────────────────────────────────────── */}
-        {hotIds.length > 0 && (
+        {catalogMode === "singles" && hotIds.length > 0 && (
           <>
             <section className="hot-movers-section db-hot-section" aria-label="Hot 24 — top price movers">
               <h2 className="hot-movers-heading">
@@ -1429,93 +1691,41 @@ export default function PokemonDashboard({
           </>
         )}
 
-        {/* ── Hot Sealed 25 ────────────────────────────────────────────────── */}
-        {hotSealedIds.length > 0 && (
-          <section className="hot-movers-section db-hot-section" aria-label="Hot Sealed 25 — top sealed price movers">
-            <h2 className="hot-movers-heading">
-              <span className="db-hot-title">Hot Sealed 25</span>
-              <span className="db-hot-badge">SEALED MOVERS</span>
-              <span className="hot-movers-subheading">
-                Largest price change between each product&apos;s two most recent TCGplayer updates
-                {hotIngestDatesQuery.data?.latest
-                  ? ` · as of ${formatIngestDate(hotIngestDatesQuery.data.latest)}`
-                  : ""}
-              </span>
-            </h2>
-            <div className="hot-movers-scroll">
-              <div className="hot-movers-track">
-                {hotSealedCardsQuery.isLoading
-                  ? Array.from({ length: Math.min(hotSealedIds.length, 6) }).map((_, i) => (
-                      <div key={i} className="hot-mover-card hot-mover-card--skeleton" aria-hidden />
-                    ))
-                  : (hotSealedCardsQuery.data ?? []).map((c, idx) => {
-                      const hotDelta = hotSealedDeltasQuery.data?.[c.id];
-                      const deltaSign = hotDelta?.deltaSign ?? c.tcgplayer_card_price_delta_sign ?? 0;
-                      const deltaCents = hotDelta?.deltaCents ?? c.tcgplayer_card_max_abs_price_delta_cents;
-                      const prevPriceCents =
-                        c.tcgplayer_price_cents != null && deltaCents != null
-                          ? c.tcgplayer_price_cents - deltaSign * deltaCents
-                          : null;
-                      return (
-                        <article
-                          key={c.id}
-                          className={`hot-mover-card${deltaSign > 0 ? " hot-mover-card--up" : deltaSign < 0 ? " hot-mover-card--down" : ""}`}
-                          onMouseEnter={() => prefetchCardDetail(c.id)}
-                          onMouseLeave={() => cancelPrefetchCardDetail(c.id)}
-                        >
-                          <Link to={`/card/${c.id}`} className="hot-mover-card-link">
-                            <div className="hot-mover-header">
-                              <span className="hot-mover-rank" aria-label={`Rank ${idx + 1}`}>#{idx + 1}</span>
-                              <p className="hot-mover-name">{c.name}</p>
-                            </div>
-                            <div className="hot-mover-media">
-                              {c.image_url ? (
-                                <img src={c.image_url} alt={c.name} loading="lazy" />
-                              ) : (
-                                <div
-                                  className="hot-mover-media--empty db-grad-art"
-                                  style={{ background: cardGradient(c) }}
-                                >
-                                  <span className="db-grad-art-ini">{c.name?.charAt(0)}</span>
-                                  <div className="db-grad-art-name">{c.name?.toUpperCase()}</div>
-                                </div>
-                              )}
-                            </div>
-                            <p className="hot-mover-set text-muted text-sm">
-                              {c.card_set ?? c.series ?? "—"}
-                            </p>
-                            <p className="hot-mover-meta text-muted text-sm">
-                              {c.card_number ? `#${formatCardNumberDisplay(c.card_number)}` : "—"}
-                              {c.rarity ? ` · ${c.rarity}` : ""}
-                            </p>
-                            <div className="hot-mover-price-row">
-                              <span className="hot-mover-price-label">Price</span>
-                              <span className="hot-mover-price">
-                                {c.tcgplayer_price_cents != null ? fmtCents(c.tcgplayer_price_cents) : "—"}
-                                {prevPriceCents != null && (
-                                  <span className="hot-mover-prev-price"> was {fmtCents(prevPriceCents)}</span>
-                                )}
-                              </span>
-                            </div>
-                            <div className="hot-mover-price-row">
-                              <span className="hot-mover-price-label">Change</span>
-                              <span className={`hot-mover-delta ${deltaSign > 0 ? "tcgplayer-delta-up" : deltaSign < 0 ? "tcgplayer-delta-down" : "tcgplayer-delta-flat"}`}>
-                                {deltaSign > 0 ? "▲" : deltaSign < 0 ? "▼" : ""}{" "}
-                                {deltaCents != null ? `$${(deltaCents / 100).toFixed(2)}` : "—"}
-                              </span>
-                            </div>
-                          </Link>
-                          {isCardOwned(c.id, collectionQuantities.data) && (
-                            <span className="owned-indicator" aria-label="In your collection" title="In your collection" />
-                          )}
-                        </article>
-                      );
-                    })}
-              </div>
+        {/* ── Hot 25 sealed movers — tabbed by category, "all" by default ──── */}
+        {catalogMode === "sealed" && (
+          <>
+            <div className="db-hot-tabs" role="tablist" aria-label="Sealed product mover categories">
+              {SEALED_HOT_TABS.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={sealedHotTab === tab.key}
+                  className={`db-hot-tab${sealedHotTab === tab.key ? " db-hot-tab--active" : ""}`}
+                  onClick={() => setSealedHotTab(tab.key)}
+                >
+                  {tab.title}
+                </button>
+              ))}
             </div>
-          </section>
+            <SealedCategoryMoversSection
+              title={SEALED_HOT_TABS.find((t) => t.key === sealedHotTab)?.title ?? "Hot Sealed 25"}
+              badge={SEALED_HOT_TABS.find((t) => t.key === sealedHotTab)?.badge ?? "SEALED MOVERS"}
+              ids={sealedHotTabData[sealedHotTab].ids}
+              cardsQuery={sealedHotTabData[sealedHotTab].cardsQuery}
+              deltasQuery={sealedHotTabData[sealedHotTab].deltasQuery}
+              ingestDateLabel={
+                hotIngestDatesQuery.data?.latest ? ` · as of ${formatIngestDate(hotIngestDatesQuery.data.latest)}` : ""
+              }
+              collectionQuantities={collectionQuantities.data}
+              prefetchCardDetail={prefetchCardDetail}
+              cancelPrefetchCardDetail={cancelPrefetchCardDetail}
+            />
+          </>
         )}
 
+        {catalogMode === "singles" && (
+        <>
         {/* ── Filter bar ───────────────────────────────────────────────────── */}
         <div className="db-filter-bar">
           <div className="db-filter-row">
@@ -2222,6 +2432,8 @@ export default function PokemonDashboard({
               Next
             </button>
           </div>
+        )}
+        </>
         )}
 
       </section>
