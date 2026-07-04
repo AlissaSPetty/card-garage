@@ -369,6 +369,7 @@ export default function CardDetailPage({
   const [addLotPrice, setAddLotPrice] = useState("");
   const [addLotDate, setAddLotDate] = useState(() => new Date().toISOString().slice(0, 10));
   const addLotPriceRef = useRef<HTMLInputElement>(null);
+  const binFreshRef = useRef(false);
 
   useEffect(() => {
     if (!enlargedImageUrl) return;
@@ -468,6 +469,23 @@ export default function CardDetailPage({
     setBinObservations(rows);
   }, [cardId]);
 
+  // Fast path: stored BIN rows are directly readable — render them immediately
+  // while the edge function refreshes in the background.
+  const loadStoredBinRows = useCallback(async () => {
+    if (!cardId) return;
+    const { data, error } = await supabase
+      .from("market_rss_cards")
+      .select("id, card_type, average_price_cents, updated_at, listing_url, price_cents_history, ebay_item_id, rss_title")
+      .eq("pokemon_card_image_id", cardId)
+      .order("card_type", { ascending: true });
+    if (error || binFreshRef.current) return;
+    const rows = (data ?? []) as BinRow[];
+    if (rows.length === 0) return;
+    const newestMs = rows.reduce((acc, r) => Math.max(acc, r.updated_at ? new Date(r.updated_at).getTime() : 0), 0);
+    setBinRows(rows);
+    setFetchedMeta({ fetchedAt: newestMs ? new Date(newestMs).toISOString() : null, cached: true });
+  }, [cardId]);
+
   const fetchBinComps = useCallback(async () => {
     if (!cardId) return;
     setBinLoading(true); setBinError(null); setCachedNotice(null);
@@ -479,6 +497,7 @@ export default function CardDetailPage({
       const payload = data as CardFetchResponse | null;
       if (payload?.error) { setBinError(payload.error); return; }
       if (!payload?.ok) { setBinError("Unexpected response from server"); return; }
+      binFreshRef.current = true;
       setBinRows((payload.rows ?? []) as BinRow[]);
       setFetchedMeta({ fetchedAt: payload.fetchedAt ?? null, cached: Boolean(payload.cached) });
       if (payload.cached) {
@@ -506,8 +525,11 @@ export default function CardDetailPage({
 
   useEffect(() => {
     if (!cardId || !sessionUserId) return;
+    binFreshRef.current = false;
+    void loadStoredBinRows();
+    void fetchBinObservations();
     void fetchBinComps();
-  }, [cardId, sessionUserId, fetchBinComps]);
+  }, [cardId, sessionUserId, loadStoredBinRows, fetchBinObservations, fetchBinComps]);
 
   useEffect(() => {
     if (!cardId) return;
@@ -1234,7 +1256,7 @@ export default function CardDetailPage({
               </p>
             )}
 
-            {!binShowSkeleton && !binError && fetchedMeta && (
+            {!binShowSkeleton && fetchedMeta && (
               <div className="card-detail-section-busy-wrap">
                 {binShowOverlay && (
                   <div className="card-detail-section-busy-overlay" aria-live="polite" role="status">

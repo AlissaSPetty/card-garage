@@ -59,6 +59,12 @@ export type IngestOneCardOptions = {
   recordActiveObservations: boolean;
   /** From `pokemon_card_market_refresh.refresh_tier` for this card. */
   refreshTier: string;
+  /**
+   * Run the per-finish Browse searches in parallel (ignores delayMs). Safe
+   * because each finish writes its own market_rss_cards row. Used by the
+   * on-demand card-detail fetch; the batch crawl stays sequential + delayed.
+   */
+  concurrentFinishes?: boolean;
 };
 
 export type IngestOneCardResult = {
@@ -318,6 +324,7 @@ export async function ingestOneCardMarketComps(
     delayMs,
     recordActiveObservations,
     refreshTier,
+    concurrentFinishes = false,
   } = options;
 
   let searches = 0;
@@ -349,13 +356,13 @@ export async function ingestOneCardMarketComps(
     }
   }
 
-  let cardSearchCount = 0;
+  const searchTargets: { cardType: MarketCardType; query: string }[] = [];
   for (const cardType of activeFinishes) {
     const q = ebayCompSearchQuery(card, cardType as MarketCardType);
-    if (q) cardSearchCount++;
+    if (q) searchTargets.push({ cardType: cardType as MarketCardType, query: q });
   }
 
-  if (cardSearchCount === 0) {
+  if (searchTargets.length === 0) {
     const nowIso = new Date().toISOString();
     const { error: upRefErr } = await admin
       .from("pokemon_card_market_refresh")
@@ -374,36 +381,57 @@ export async function ingestOneCardMarketComps(
     return { searches, listingsProcessed, inserts, updates, errors };
   }
 
-  for (const cardType of activeFinishes) {
-    const q = ebayCompSearchQuery(card, cardType as MarketCardType);
-    if (!q) continue;
-
-    if (delayMs > 0 && searches > 0) await sleep(delayMs);
-    searches++;
-
+  const runFinish = async (
+    cardType: MarketCardType,
+    query: string,
+  ): Promise<IngestBrowseListingsForFinishResult> => {
     let browse: Awaited<ReturnType<typeof searchBrowseBinListings>>;
     try {
-      browse = await searchBrowseBinListings(token, q, browseLimit);
+      browse = await searchBrowseBinListings(token, query, browseLimit);
     } catch (e) {
-      errors.push(`${card.id} ${cardType}: ${(e as Error).message}`);
-      continue;
+      return {
+        listingsProcessed: 0,
+        inserts: 0,
+        updates: 0,
+        errors: [`${card.id} ${cardType}: ${(e as Error).message}`],
+      };
     }
 
     if (browse.error) {
-      errors.push(
-        `${card.id} ${cardType}: browse ${browse.status}: ${browse.error}`,
-      );
-      continue;
+      return {
+        listingsProcessed: 0,
+        inserts: 0,
+        updates: 0,
+        errors: [`${card.id} ${cardType}: browse ${browse.status}: ${browse.error}`],
+      };
     }
 
     const items = browse.items.slice(0, maxListingsPerSearch);
-    const finishResult = await ingestBrowseListingsForFinish(
+    return await ingestBrowseListingsForFinish(
       admin,
       card,
-      cardType as MarketCardType,
+      cardType,
       items,
       { recordActiveObservations },
     );
+  };
+
+  let finishResults: IngestBrowseListingsForFinishResult[];
+  if (concurrentFinishes) {
+    searches = searchTargets.length;
+    finishResults = await Promise.all(
+      searchTargets.map((t) => runFinish(t.cardType, t.query)),
+    );
+  } else {
+    finishResults = [];
+    for (const t of searchTargets) {
+      if (delayMs > 0 && searches > 0) await sleep(delayMs);
+      searches++;
+      finishResults.push(await runFinish(t.cardType, t.query));
+    }
+  }
+
+  for (const finishResult of finishResults) {
     listingsProcessed += finishResult.listingsProcessed;
     inserts += finishResult.inserts;
     updates += finishResult.updates;

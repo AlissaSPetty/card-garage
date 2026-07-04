@@ -197,17 +197,16 @@ Deno.serve(async (req) => {
     browseLimit,
     Math.max(1, Number.isFinite(rawMaxListings) ? rawMaxListings : 5),
   );
-  const delayMs = Math.max(
-    0,
-    Number(Deno.env.get("MARKET_COMPS_SEARCH_DELAY_MS") ?? "1500"),
-  );
-
+  // On-demand path: a user is waiting on this response. Run the 2-3 finish
+  // searches concurrently with no inter-search delay — throttle protection via
+  // spacing only matters for the batch crawl, and this path is cooldown-gated.
   const result = await ingestOneCardMarketComps(admin, token, card, {
     browseLimit,
     maxListingsPerSearch,
-    delayMs,
+    delayMs: 0,
     recordActiveObservations: true,
     refreshTier,
+    concurrentFinishes: true,
   });
 
   try {
