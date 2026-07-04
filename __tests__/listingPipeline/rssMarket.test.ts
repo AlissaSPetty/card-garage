@@ -15,8 +15,11 @@ import {
 import { parseEbaySoldRssItems } from "../../supabase/functions/_shared/listing/ebay_rss_sold";
 import {
   canonicalMarketRssTitle,
+  canonicalSealedRssTitle,
   ebayCompSearchQuery,
   ebayFindingSearchQuery,
+  ebaySealedSearchQuery,
+  isSealedProduct,
 } from "../../supabase/functions/_shared/listing/market_comps";
 
 describe("rss_market", () => {
@@ -173,5 +176,27 @@ describe("market_comps", () => {
     expect(
       ebayCompSearchQuery({ id: "x", name: "", card_set: "S", card_number: "1" }, "Normal"),
     ).toBeNull();
+  });
+
+  describe("sealed products", () => {
+    const sealed = { id: "s1", name: "Base Set Booster Box", card_set: "Base", card_number: null };
+
+    it("isSealedProduct is true when card_number is null or blank", () => {
+      expect(isSealedProduct(sealed)).toBe(true);
+      expect(isSealedProduct({ ...sealed, card_number: "  " })).toBe(true);
+      expect(isSealedProduct(row)).toBe(false);
+    });
+
+    it("ebaySealedSearchQuery searches by product name only", () => {
+      expect(ebaySealedSearchQuery(sealed)).toBe("Base Set Booster Box");
+    });
+
+    it("ebaySealedSearchQuery returns null when name is missing", () => {
+      expect(ebaySealedSearchQuery({ ...sealed, name: "" })).toBeNull();
+    });
+
+    it("canonicalSealedRssTitle matches stored rss_title shape", () => {
+      expect(canonicalSealedRssTitle(sealed)).toBe("Pokemon TCG Base Set Booster Box");
+    });
   });
 });

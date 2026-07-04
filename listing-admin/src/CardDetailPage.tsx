@@ -1019,7 +1019,7 @@ export default function CardDetailPage({
               soldRow?.most_recent_sold_price_cents != null && soldRow?.average_price_cents != null
                 ? soldRow.most_recent_sold_price_cents >= soldRow.average_price_cents
                 : null;
-            if (isSealedProduct(card)) {
+            if (isSealedProduct(card) && eBayAvg == null) {
               return (
                 <div className="cd-hero-row">
                   <div className="cd-hero-sold cd-hero-sold--sealed">
