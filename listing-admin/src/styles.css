@@ -2592,7 +2592,6 @@ html[data-theme="dark"] .cd-owned-badge {
 
 .cd-hero-row {
   display: grid;
-  grid-template-columns: 200px 1fr;
   background: var(--surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -2602,7 +2601,6 @@ html[data-theme="dark"] .cd-owned-badge {
 
 .cd-hero-sold {
   padding: 16px 18px;
-  border-right: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2682,25 +2680,6 @@ html[data-theme="dark"] .cd-hero-delta--down {
   color: var(--neutral-500);
 }
 
-.cd-hero-chart-wrap {
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.cd-hero-chart-label {
-  font-size: 0.58rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--neutral-500);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .cd-hero-trend-badge {
   font-size: 0.6rem;
   padding: 1px 6px;
@@ -2726,21 +2705,6 @@ html[data-theme="dark"] .cd-hero-trend-badge--up {
 html[data-theme="dark"] .cd-hero-trend-badge--down {
   color: #f87171;
   background: rgba(248, 113, 113, 0.1);
-}
-
-.cd-hero-chart {
-  flex: 1;
-  min-height: 90px;
-}
-
-@media (max-width: 520px) {
-  .cd-hero-row {
-    grid-template-columns: 1fr;
-  }
-  .cd-hero-sold {
-    border-right: none;
-    border-bottom: 1px solid var(--border-subtle);
-  }
 }
 
 /* ── Active BIN listings flat list ──────────────────────────────────────────── */

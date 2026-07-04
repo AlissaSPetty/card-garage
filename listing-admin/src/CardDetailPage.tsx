@@ -1025,23 +1025,17 @@ export default function CardDetailPage({
                         {deltaPct >= 0 ? "+" : ""}{deltaPct.toFixed(1)}% vs TCG
                       </span>
                     )}
+                    {trendingUp != null && (
+                      <span className={`cd-hero-trend-badge cd-hero-trend-badge--${trendingUp ? "up" : "down"}`}>
+                        {trendingUp ? "↑ trending up" : "↓ trending down"}
+                      </span>
+                    )}
                     {!soldLoading && soldRow?.most_recent_sold_end_at && (
                       <span className="cd-hero-time">
                         {formatRelativeAgo(soldRow.most_recent_sold_end_at)}
                       </span>
                     )}
                   </div>
-                </div>
-                <div className="cd-hero-chart-wrap">
-                  <div className="cd-hero-chart-label">
-                    Price History · {primaryFinish}
-                    {trendingUp != null && (
-                      <span className={`cd-hero-trend-badge cd-hero-trend-badge--${trendingUp ? "up" : "down"}`}>
-                        {trendingUp ? "↑ trending up" : "↓ trending down"}
-                      </span>
-                    )}
-                  </div>
-                  {cardId && <PriceHistoryChart cardId={cardId} compact />}
                 </div>
               </div>
             );
@@ -1230,6 +1224,8 @@ export default function CardDetailPage({
               </>
             )}
           </div>
+
+          {cardId && <PriceHistoryChart cardId={cardId} />}
 
           {/* ── Active eBay Listings — flat list ────────────────────────── */}
           <div className="cd-section" aria-busy={binLoading || undefined}>

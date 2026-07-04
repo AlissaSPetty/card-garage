@@ -135,10 +135,9 @@ export function buildDailySeries(rows: PriceHistoryRow[]): {
 
 export type PriceHistoryChartProps = {
   cardId: string;
-  compact?: boolean;
 };
 
-export default function PriceHistoryChart({ cardId, compact }: PriceHistoryChartProps) {
+export default function PriceHistoryChart({ cardId }: PriceHistoryChartProps) {
   const [rows, setRows] = useState<PriceHistoryRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -170,32 +169,6 @@ export default function PriceHistoryChart({ cardId, compact }: PriceHistoryChart
     () => buildDailySeries(rows ?? []),
     [rows],
   );
-
-  if (compact) {
-    if (rows === null || points.length < 2) return null;
-    return (
-      <div className="cd-hero-chart">
-        <ResponsiveContainer width="100%" height={110}>
-          <LineChart data={points} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-            <XAxis dataKey="day" hide />
-            <YAxis hide domain={["auto", "auto"]} />
-            {finishes.map((finish) => (
-              <Line
-                key={finish}
-                type="monotone"
-                dataKey={finish}
-                stroke={FINISH_COLORS[finish]}
-                dot={false}
-                strokeWidth={2}
-                connectNulls
-                isAnimationActive={false}
-              />
-            ))}
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-    );
-  }
 
   return (
     <div className="cd-section">
