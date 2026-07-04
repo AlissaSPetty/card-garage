@@ -284,6 +284,41 @@ describe("CardDetailPage — market overview (sold comps)", () => {
   });
 });
 
+describe("CardDetailPage — sealed products", () => {
+  const SEALED_CARD = {
+    ...MOCK_CARD,
+    name: "Base Set Booster Box",
+    card_number: null,
+    rarity: null,
+  };
+
+  it("labels a sealed product instead of showing a card number", async () => {
+    mockFrom.mockImplementation(buildFromMock({ card: SEALED_CARD, soldComps: [] }));
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Base Set Booster Box" })).toBeInTheDocument();
+    });
+    expect(screen.getAllByText("Sealed Product").length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("shows a TCGplayer-price hero with a not-tracked note instead of a blank eBay figure", async () => {
+    mockFrom.mockImplementation(buildFromMock({ card: SEALED_CARD, soldComps: [] }));
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("TCGplayer Market Price")).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Sold comps aren.t tracked for sealed products yet/)).toBeInTheDocument();
+  });
+
+  it("shows 'Not tracked (sealed)' in the market overview sold column", async () => {
+    mockFrom.mockImplementation(buildFromMock({ card: SEALED_CARD, soldComps: [] }));
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText(/Not tracked \(sealed\)/)).toBeInTheDocument();
+    });
+  });
+});
+
 describe("CardDetailPage — BIN section", () => {
   it("shows loading skeleton while BIN fetch is in progress", async () => {
     mockInvoke.mockReturnValue(new Promise(() => {}));
