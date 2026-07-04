@@ -5,7 +5,10 @@
 import { searchBrowseBinListings, type BrowseBinListing } from "./ebay_market.ts";
 import {
   canonicalMarketRssTitle,
+  canonicalSealedRssTitle,
   ebayCompSearchQuery,
+  ebaySealedSearchQuery,
+  isSealedProduct,
   type PokemonCardCompSource,
 } from "./market_comps.ts";
 import {
@@ -104,7 +107,9 @@ export async function ingestBrowseListingsForFinish(
   let updates = 0;
   const errors: string[] = [];
 
-  const title = canonicalMarketRssTitle(card, cardType);
+  const title = isSealedProduct(card)
+    ? canonicalSealedRssTitle(card)
+    : canonicalMarketRssTitle(card, cardType);
   if (!title) return { listingsProcessed, inserts, updates, errors };
 
   const cardName = (card.name ?? "").trim();
@@ -356,9 +361,14 @@ export async function ingestOneCardMarketComps(
     }
   }
 
+  const sealed = isSealedProduct(card);
   const searchTargets: { cardType: MarketCardType; query: string }[] = [];
   for (const cardType of activeFinishes) {
-    const q = ebayCompSearchQuery(card, cardType as MarketCardType);
+    // Sealed products have no finish variants — only a single "Normal" comp.
+    if (sealed && cardType !== "Normal") continue;
+    const q = sealed
+      ? ebaySealedSearchQuery(card)
+      : ebayCompSearchQuery(card, cardType as MarketCardType);
     if (q) searchTargets.push({ cardType: cardType as MarketCardType, query: q });
   }
 

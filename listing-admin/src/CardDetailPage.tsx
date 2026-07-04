@@ -119,6 +119,10 @@ function formatCardNumberDisplay(n: string | null | undefined): string {
   return t;
 }
 
+function isSealedProduct(card: { card_number: string | null } | null | undefined): boolean {
+  return !card?.card_number || !card.card_number.trim();
+}
+
 type TcgFinishPrices = {
   market_cents: number | null;
   low_cents: number | null;
@@ -631,7 +635,11 @@ export default function CardDetailPage({
               <>
                 <span className="cd-header-name">{card?.name ?? "—"}</span>
                 <span className="cd-header-sub">
-                  {[card?.series, card?.card_set, formatCardNumberDisplay(card?.card_number)]
+                  {[
+                    card?.series,
+                    card?.card_set,
+                    isSealedProduct(card) ? "Sealed Product" : formatCardNumberDisplay(card?.card_number),
+                  ]
                     .filter(Boolean).join(" · ")}
                 </span>
               </>
@@ -674,8 +682,10 @@ export default function CardDetailPage({
 
           {/* Card art */}
           <div className="cd-art-wrap">
-            {!cardLoading && card?.card_number && (
-              <span className="cd-art-number">{formatCardNumberDisplay(card.card_number)}</span>
+            {!cardLoading && card && (
+              <span className="cd-art-number">
+                {isSealedProduct(card) ? "Sealed Product" : formatCardNumberDisplay(card.card_number)}
+              </span>
             )}
             {!cardLoading && (() => {
               const type = parseEnergyType(card?.details ?? null);
@@ -982,7 +992,11 @@ export default function CardDetailPage({
                 <div className="cd-tags">
                   {card.series && <span className="cd-tag">{card.series}</span>}
                   {card.card_set && <span className="cd-tag">{card.card_set}</span>}
-                  {card.card_number && <span className="cd-tag">{formatCardNumberDisplay(card.card_number)}</span>}
+                  {isSealedProduct(card) ? (
+                    <span className="cd-tag">Sealed Product</span>
+                  ) : (
+                    card.card_number && <span className="cd-tag">{formatCardNumberDisplay(card.card_number)}</span>
+                  )}
                 </div>
                 {card.rarity && <p className="cd-rarity">{card.rarity}</p>}
               </>
@@ -1005,6 +1019,29 @@ export default function CardDetailPage({
               soldRow?.most_recent_sold_price_cents != null && soldRow?.average_price_cents != null
                 ? soldRow.most_recent_sold_price_cents >= soldRow.average_price_cents
                 : null;
+            if (isSealedProduct(card) && eBayAvg == null) {
+              return (
+                <div className="cd-hero-row">
+                  <div className="cd-hero-sold cd-hero-sold--sealed">
+                    <div className="cd-hero-sold-header">
+                      <span className="cd-hero-sold-title">TCGplayer Market Price</span>
+                    </div>
+                    <div className="cd-hero-price">
+                      {cardLoading ? (
+                        <div className="skeleton-block" style={{ width: 120, height: 40, borderRadius: 6 }} />
+                      ) : (
+                        fmtCents(tcgMktCents)
+                      )}
+                    </div>
+                    <div className="cd-hero-meta">
+                      <span className="cd-hero-time text-muted">
+                        Sold comps aren&apos;t tracked for sealed products yet.
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
             return (
               <div className="cd-hero-row">
                 <div className="cd-hero-sold">
@@ -1132,6 +1169,8 @@ export default function CardDetailPage({
                               </span>
                             ) : soldRow?.last_checked_at ? (
                               <span className="text-muted text-sm">Not individually sold</span>
+                            ) : isSealedProduct(card) ? (
+                              <span className="text-muted text-sm">Not tracked (sealed)</span>
                             ) : (
                               "—"
                             )}
