@@ -60,6 +60,12 @@ beforeEach(() => {
         order: vi.fn().mockResolvedValue({ data: [], error: null }),
       };
     }
+    if (table === "dashboard_hot_sealed_movers") {
+      return {
+        select: vi.fn().mockReturnThis(),
+        order: vi.fn().mockResolvedValue({ data: [], error: null }),
+      };
+    }
     if (table === "market_sold_comps") {
       return {
         select: vi.fn().mockReturnThis(),
@@ -160,6 +166,12 @@ describe("PokemonDashboard", () => {
           order: vi.fn().mockResolvedValue({ data: [], error: null }),
         };
       }
+      if (table === "dashboard_hot_sealed_movers") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          order: vi.fn().mockResolvedValue({ data: [], error: null }),
+        };
+      }
       if (table === "market_sold_comps") {
         return {
           select: vi.fn().mockReturnThis(),
@@ -217,5 +229,94 @@ describe("PokemonDashboard", () => {
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent("3");
     });
+  });
+
+  it("renders the Hot Sealed 25 section with no sold-comp row", async () => {
+    const sealedRow = {
+      id: "sealed-1",
+      tcgplayer_product_id: 2,
+      tcgplayer_price_cents: 9999,
+      tcgplayer_prices_by_finish: {
+        Normal: { market_cents: 9999, low_cents: 8000, high_cents: 11000, direct_cents: 9500 },
+      },
+      name: "Scarlet & Violet Booster Box",
+      image_url: null,
+      series: "Scarlet & Violet Series",
+      card_set: "Scarlet & Violet",
+      rarity: null,
+      card_number: null,
+      updated_at: "2024-01-01T00:00:00Z",
+    };
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "dashboard_hot_sealed_movers") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          order: vi.fn().mockResolvedValue({
+            data: [{ pokemon_card_image_id: "sealed-1" }],
+            error: null,
+          }),
+        };
+      }
+      if (table === "dashboard_hot_movers") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          order: vi.fn().mockResolvedValue({ data: [], error: null }),
+        };
+      }
+      if (table === "pokemon_card_images") {
+        return {
+          select: vi.fn().mockReturnValue({
+            in: vi.fn().mockResolvedValue({ data: [sealedRow], error: null }),
+          }),
+        };
+      }
+      if (table === "market_sold_comps") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          in: vi.fn().mockResolvedValue({ data: [], error: null }),
+        };
+      }
+      if (table === "pokemon_card_images_with_market_activity") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          not: vi.fn().mockReturnThis(),
+          neq: vi.fn().mockReturnThis(),
+          ilike: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          order: vi.fn().mockReturnThis(),
+          range: vi.fn().mockResolvedValue({ data: [], error: null, count: 0 }),
+        };
+      }
+      if (table === "user_collection_cards") {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              order: vi.fn().mockReturnValue({
+                range: vi.fn().mockResolvedValue({ data: [], error: null }),
+              }),
+            }),
+          }),
+        };
+      }
+      return { select: vi.fn().mockResolvedValue({ data: [], error: null }) };
+    });
+
+    const session = { user: { id: "u1", email: "a@b.com" } } as Session;
+    render(
+      harness(
+        <PokemonDashboard
+          session={session}
+          theme="light"
+          setTheme={() => {}}
+          onSignOut={() => {}}
+        />,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Hot Sealed 25")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Scarlet & Violet Booster Box")).toBeInTheDocument();
+    expect(screen.queryByText(/last sold/)).not.toBeInTheDocument();
   });
 });
