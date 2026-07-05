@@ -2721,6 +2721,19 @@ html[data-theme="dark"] .cd-owned-badge {
   padding: 1px 5px;
 }
 
+.cd-hero-ebay-link {
+  margin-left: auto;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: var(--pk-blue-700, #0064d2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cd-hero-ebay-link:hover {
+  text-decoration: underline;
+}
+
 .cd-hero-price {
   font-family: "Nunito", "Inter", sans-serif;
   font-size: 2rem;
@@ -4350,6 +4363,12 @@ html[data-theme="dark"] .cd-lot-input {
 
 html[data-theme="dark"] .cd-lot-cancel:hover {
   background: rgba(255, 255, 255, 0.06);
+}
+
+.cd-lot-error {
+  flex-basis: 100%;
+  font-size: 0.68rem;
+  color: var(--red-600, #dc2626);
 }
 
 /* ── P&L block ──────────────────────────────────────────────────────────────── */

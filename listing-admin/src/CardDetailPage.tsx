@@ -373,6 +373,7 @@ export default function CardDetailPage({
   const [addLotQty, setAddLotQty] = useState("1");
   const [addLotPrice, setAddLotPrice] = useState("");
   const [addLotDate, setAddLotDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [addLotError, setAddLotError] = useState<string | null>(null);
   const addLotPriceRef = useRef<HTMLInputElement>(null);
   const binFreshRef = useRef(false);
 
@@ -756,6 +757,7 @@ export default function CardDetailPage({
                             className="cd-lot-add-btn"
                             onClick={() => {
                               setAddLotFinish(finish);
+                              setAddLotError(null);
                               setTimeout(() => addLotPriceRef.current?.focus(), 50);
                             }}
                           >
@@ -794,6 +796,7 @@ export default function CardDetailPage({
                                 className="cd-lot-add-btn"
                                 onClick={() => {
                                   setAddLotFinish(finish);
+                                  setAddLotError(null);
                                   setTimeout(() => addLotPriceRef.current?.focus(), 50);
                                 }}
                               >
@@ -811,8 +814,12 @@ export default function CardDetailPage({
                           onSubmit={(e) => {
                             e.preventDefault();
                             const qty = parseInt(addLotQty, 10);
-                            const priceDollars = parseFloat(addLotPrice);
-                            if (!qty || qty < 1 || isNaN(priceDollars) || priceDollars < 0) return;
+                            const priceDollars = addLotPrice.trim() === "" ? 0 : parseFloat(addLotPrice);
+                            if (!qty || qty < 1 || isNaN(priceDollars) || priceDollars < 0) {
+                              setAddLotError("Enter a valid quantity and price.");
+                              return;
+                            }
+                            setAddLotError(null);
                             addLot.mutate(
                               {
                                 card_type: finish,
@@ -826,6 +833,10 @@ export default function CardDetailPage({
                                   setAddLotQty("1");
                                   setAddLotPrice("");
                                   setAddLotDate(new Date().toISOString().slice(0, 10));
+                                  setAddLotError(null);
+                                },
+                                onError: (err) => {
+                                  setAddLotError(err instanceof Error ? err.message : "Failed to save. Try again.");
                                 },
                               },
                             );
@@ -865,10 +876,14 @@ export default function CardDetailPage({
                           <button
                             type="button"
                             className="cd-lot-cancel"
-                            onClick={() => setAddLotFinish(null)}
+                            onClick={() => {
+                              setAddLotFinish(null);
+                              setAddLotError(null);
+                            }}
                           >
                             Cancel
                           </button>
+                          {addLotError && <span className="cd-lot-error">{addLotError}</span>}
                         </form>
                       )}
                     </li>
@@ -1020,12 +1035,24 @@ export default function CardDetailPage({
               soldRow?.most_recent_sold_price_cents != null && soldRow?.average_price_cents != null
                 ? soldRow.most_recent_sold_price_cents >= soldRow.average_price_cents
                 : null;
+            const soldSearchUrl = card ? ebaySoldSearchUrl(card) : null;
+            const soldSearchLink = soldSearchUrl && (
+              <a
+                className="cd-hero-ebay-link"
+                href={soldSearchUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                View sold on eBay ↗
+              </a>
+            );
             if (isSealedProduct(card) && eBayAvg == null) {
               return (
                 <div className="cd-hero-row">
                   <div className="cd-hero-sold cd-hero-sold--sealed">
                     <div className="cd-hero-sold-header">
                       <span className="cd-hero-sold-title">TCGplayer Market Price</span>
+                      {soldSearchLink}
                     </div>
                     <div className="cd-hero-price">
                       {cardLoading ? (
@@ -1049,6 +1076,7 @@ export default function CardDetailPage({
                   <div className="cd-hero-sold-header">
                     <span className="cd-hero-sold-title">eBay Sold</span>
                     <span className="cd-hero-ebay-badge">eBay</span>
+                    {soldSearchLink}
                   </div>
                   <div className="cd-hero-price">
                     {soldLoading ? (
