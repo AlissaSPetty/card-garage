@@ -1631,6 +1631,8 @@ html[data-theme="dark"] td.price-down {
   position: relative;
   width: 168px;
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -1685,7 +1687,8 @@ html[data-theme="dark"] td.price-down {
   padding: 0.6rem;
   text-decoration: none;
   color: inherit;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   box-sizing: border-box;
 }
 
@@ -3815,6 +3818,12 @@ html[data-theme="dark"] .db-card-tcg-row:hover {
   color: var(--neutral-500);
 }
 
+.db-card-tcg-val-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .db-card-tcg-val {
   font-weight: 600;
   font-size: 0.78rem;
@@ -3837,6 +3846,8 @@ html[data-theme="dark"] .db-card-tcg-row:hover {
 /* Collection stepper row at bottom of tile */
 .db-card-stepper-row {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 6px;
   padding: 6px 12px 10px;
   border-top: 1px solid var(--border-subtle);

@@ -477,6 +477,7 @@ function SealedCategoryMoversSection({
                       )}
                     </Link>
                     <div className="db-card-stepper-row" onClick={(e) => e.stopPropagation()}>
+                      <span className="db-card-stepper-lbl">Add to collection</span>
                       <CollectionQuantityStepper
                         quantity={collectionQuantities?.[collectionKey(c.id, SEALED_PRODUCT_CARD_TYPE)] ?? 0}
                         finishLabel={c.name}
@@ -2194,8 +2195,10 @@ export default function PokemonDashboard({
                                 aria-expanded={tcgOpen}
                               >
                                 <span className="db-card-tcg-label">TCGplayer</span>
-                                <span className="db-card-tcg-val">{fmtCents(tcgSummaryPrimary)}</span>
-                                <span className="db-card-tcg-chevron" aria-hidden>{tcgOpen ? "▾" : "▸"}</span>
+                                <span className="db-card-tcg-val-group">
+                                  <span className="db-card-tcg-val">{fmtCents(tcgSummaryPrimary)}</span>
+                                  <span className="db-card-tcg-chevron" aria-hidden>{tcgOpen ? "▾" : "▸"}</span>
+                                </span>
                               </button>
                               {tcgOpen && (
                                 <ul className="comp-breakdown-list">
