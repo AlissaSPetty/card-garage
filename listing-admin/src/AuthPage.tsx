@@ -3,7 +3,9 @@ import { supabase } from "./supabaseClient";
 import { type Theme } from "./theme";
 import ThemeToggle from "./ThemeToggle";
 
-type AuthMode = "request-link" | "check-email";
+type AuthMethod = "magic-link" | "password";
+type MagicLinkMode = "request-link" | "check-email";
+type PasswordMode = "sign-in" | "sign-up" | "check-email";
 
 interface Props {
   theme: Theme;
@@ -17,6 +19,10 @@ const ERROR_MAP: Record<string, string> = {
     "Please enter a valid email address.",
   "Signups not allowed for otp":
     "Sign-ups are not available right now. Please contact support.",
+  "Invalid login credentials":
+    "Incorrect email or password.",
+  "User already registered":
+    "An account with this email already exists — try signing in instead.",
 };
 
 function friendlyError(raw: string): string {
@@ -27,12 +33,24 @@ function friendlyError(raw: string): string {
 }
 
 export default function AuthPage({ theme, setTheme }: Props) {
-  const [mode, setMode] = useState<AuthMode>("request-link");
+  const [authMethod, setAuthMethod] = useState<AuthMethod>("magic-link");
+
+  const [magicLinkMode, setMagicLinkMode] = useState<MagicLinkMode>("request-link");
+  const [passwordMode, setPasswordMode] = useState<PasswordMode>("sign-in");
+
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [tosChecked, setTosChecked] = useState(false);
   const [tosError, setTosError] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  function switchAuthMethod(next: AuthMethod) {
+    setAuthMethod(next);
+    setError(null);
+    setTosError(false);
+  }
 
   async function requestLink(ev: React.FormEvent) {
     ev.preventDefault();
@@ -58,8 +76,66 @@ export default function AuthPage({ theme, setTheme }: Props) {
       if (authError) {
         setError(friendlyError(authError.message));
       } else {
-        setMode("check-email");
+        setMagicLinkMode("check-email");
       }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitPassword(ev: React.FormEvent) {
+    ev.preventDefault();
+    setError(null);
+
+    if (!email.trim()) {
+      setError("Please enter your email address.");
+      return;
+    }
+    if (!password) {
+      setError("Please enter your password.");
+      return;
+    }
+
+    if (passwordMode === "sign-up") {
+      if (!tosChecked) {
+        setTosError(true);
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError("Passwords do not match.");
+        return;
+      }
+
+      setBusy(true);
+      try {
+        const { error: authError } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: window.location.origin },
+        });
+
+        if (authError) {
+          setError(friendlyError(authError.message));
+        } else {
+          setPasswordMode("check-email");
+        }
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const { error: authError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (authError) {
+        setError(friendlyError(authError.message));
+      }
+      // On success, App.tsx's onAuthStateChange picks up the new session.
     } finally {
       setBusy(false);
     }
@@ -73,7 +149,28 @@ export default function AuthPage({ theme, setTheme }: Props) {
 
       <h1 className="app-title">Card Garage</h1>
 
-      {mode === "request-link" && (
+      <div className="auth-method-toggle" role="tablist" aria-label="Sign-in method">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={authMethod === "magic-link"}
+          className={authMethod === "magic-link" ? "active" : ""}
+          onClick={() => switchAuthMethod("magic-link")}
+        >
+          Magic Link
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={authMethod === "password"}
+          className={authMethod === "password" ? "active" : ""}
+          onClick={() => switchAuthMethod("password")}
+        >
+          Password
+        </button>
+      </div>
+
+      {authMethod === "magic-link" && magicLinkMode === "request-link" && (
         <section>
           <h2>Sign in</h2>
           <form onSubmit={requestLink} noValidate>
@@ -124,7 +221,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
         </section>
       )}
 
-      {mode === "check-email" && (
+      {authMethod === "magic-link" && magicLinkMode === "check-email" && (
         <section className="auth-check-email">
           <h2>Check your email</h2>
           <p>We sent a sign-in link to <strong>{email}</strong>.</p>
@@ -135,11 +232,142 @@ export default function AuthPage({ theme, setTheme }: Props) {
             type="button"
             className="secondary"
             onClick={() => {
-              setMode("request-link");
+              setMagicLinkMode("request-link");
               setError(null);
             }}
           >
             Send a new link
+          </button>
+        </section>
+      )}
+
+      {authMethod === "password" && passwordMode !== "check-email" && (
+        <section>
+          <h2>{passwordMode === "sign-up" ? "Create account" : "Sign in"}</h2>
+          <form onSubmit={submitPassword} noValidate>
+            <label htmlFor="auth-password-email">Email</label>
+            <input
+              id="auth-password-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              autoComplete="email"
+              autoFocus
+            />
+
+            <label htmlFor="auth-password">Password</label>
+            <input
+              id="auth-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              autoComplete={passwordMode === "sign-up" ? "new-password" : "current-password"}
+            />
+
+            {passwordMode === "sign-up" && (
+              <>
+                <label htmlFor="auth-password-confirm">Confirm password</label>
+                <input
+                  id="auth-password-confirm"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  autoComplete="new-password"
+                />
+
+                <div className="auth-tos-row">
+                  <input
+                    id="auth-password-tos"
+                    type="checkbox"
+                    checked={tosChecked}
+                    onChange={(e) => {
+                      setTosChecked(e.target.checked);
+                      if (e.target.checked) setTosError(false);
+                    }}
+                  />
+                  <label htmlFor="auth-password-tos" className="auth-tos-label">
+                    I agree to the{" "}
+                    <a href="/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">
+                      Terms of Service
+                    </a>{" "}
+                    and{" "}
+                    <a href="/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">
+                      Privacy Policy
+                    </a>
+                  </label>
+                </div>
+                {tosError && (
+                  <p className="error auth-tos-error">
+                    Please accept the Terms of Service and Privacy Policy to continue.
+                  </p>
+                )}
+              </>
+            )}
+
+            <button type="submit" disabled={busy}>
+              {busy
+                ? passwordMode === "sign-up" ? "Creating account…" : "Signing in…"
+                : passwordMode === "sign-up" ? "Create account" : "Sign in"}
+            </button>
+          </form>
+
+          {error && <p className="error">{error}</p>}
+
+          <p className="auth-switch-mode">
+            {passwordMode === "sign-up" ? (
+              <>
+                Already have an account?{" "}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    setPasswordMode("sign-in");
+                    setError(null);
+                    setTosError(false);
+                  }}
+                >
+                  Sign in
+                </button>
+              </>
+            ) : (
+              <>
+                Need an account?{" "}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    setPasswordMode("sign-up");
+                    setError(null);
+                    setTosError(false);
+                  }}
+                >
+                  Create one
+                </button>
+              </>
+            )}
+          </p>
+        </section>
+      )}
+
+      {authMethod === "password" && passwordMode === "check-email" && (
+        <section className="auth-check-email">
+          <h2>Check your email</h2>
+          <p>We sent a confirmation link to <strong>{email}</strong>.</p>
+          <p className="text-muted">
+            Click the link in the email to confirm your account, then sign in with your password.
+          </p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setPasswordMode("sign-in");
+              setError(null);
+            }}
+          >
+            Back to sign in
           </button>
         </section>
       )}

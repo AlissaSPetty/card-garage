@@ -11,6 +11,7 @@ import {
   soldStaleness,
 } from "./soldCompSource";
 import PriceHistoryChart from "./PriceHistoryChart";
+import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import {
   useCollectionQuantities,
 } from "./useCollection";

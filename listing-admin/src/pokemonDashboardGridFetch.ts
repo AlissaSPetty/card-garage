@@ -124,12 +124,49 @@ export type PokemonCardImageRow = {
   card_number_sort_primary: number | null;
   card_number_sort_secondary: number | null;
   retail_price_cents?: number | null;
+  set_release_date?: string | null;
 };
 
 export type DashboardGridQueryResult = {
   rows: PokemonCardImageRow[];
   total: number;
 };
+
+export const SEALED_PRODUCTS_PAGE_SIZE = 25;
+
+export type SealedBrowseSortOption = "hot" | "newest";
+
+const SEALED_PRODUCTS_BROWSE_SELECT =
+  "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, card_set, series, rarity, card_number, updated_at, retail_price_cents, set_release_date, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign";
+
+/**
+ * Paginated sealed-product browse — 25/page, sorted by price delta ("hot")
+ * or set_release_date ("newest"). Reads pokemon_sealed_products_browse, not
+ * the top-25-capped dashboard_hot_sealed_movers(_by_category) tables, so it
+ * can page through the full sealed catalog per category.
+ */
+export function fetchSealedProductsPage(args: {
+  category: string | null;
+  sort: SealedBrowseSortOption;
+  page: number;
+}): Promise<DashboardGridQueryResult> {
+  const { category, sort, page } = args;
+  const from = (page - 1) * SEALED_PRODUCTS_PAGE_SIZE;
+  const to = from + SEALED_PRODUCTS_PAGE_SIZE - 1;
+  let q = supabase
+    .from("pokemon_sealed_products_browse")
+    .select(SEALED_PRODUCTS_BROWSE_SELECT, { count: "exact" });
+  if (category) q = q.eq("category", category);
+  q =
+    sort === "newest"
+      ? q.order("set_release_date", { ascending: false, nullsFirst: false })
+      : q.order("tcgplayer_card_max_abs_price_delta_cents", { ascending: false, nullsFirst: false });
+  q = q.order("name", { ascending: true }).order("id", { ascending: true });
+  return q.range(from, to).then(({ data, error: e, count }) => {
+    if (e) throw e;
+    return { rows: (data ?? []) as PokemonCardImageRow[], total: count ?? 0 };
+  }) as Promise<DashboardGridQueryResult>;
+}
 
 function ilikeContainsPattern(raw: string): string | null {
   const t = raw.trim();

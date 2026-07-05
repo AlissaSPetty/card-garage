@@ -232,7 +232,7 @@ describe("PokemonDashboard", () => {
     });
   });
 
-  it("renders the Hot Sealed 25 section with no sold-comp row", async () => {
+  it("renders the All Sealed Products section with no sold-comp row", async () => {
     const sealedRow = {
       id: "sealed-1",
       tcgplayer_product_id: 2,
@@ -249,26 +249,18 @@ describe("PokemonDashboard", () => {
       updated_at: "2024-01-01T00:00:00Z",
     };
     mockFrom.mockImplementation((table: string) => {
-      if (table === "dashboard_hot_sealed_movers") {
+      if (table === "pokemon_sealed_products_browse") {
         return {
           select: vi.fn().mockReturnThis(),
-          order: vi.fn().mockResolvedValue({
-            data: [{ pokemon_card_image_id: "sealed-1" }],
-            error: null,
-          }),
+          eq: vi.fn().mockReturnThis(),
+          order: vi.fn().mockReturnThis(),
+          range: vi.fn().mockResolvedValue({ data: [sealedRow], error: null, count: 1 }),
         };
       }
       if (table === "dashboard_hot_movers") {
         return {
           select: vi.fn().mockReturnThis(),
           order: vi.fn().mockResolvedValue({ data: [], error: null }),
-        };
-      }
-      if (table === "pokemon_card_images") {
-        return {
-          select: vi.fn().mockReturnValue({
-            in: vi.fn().mockResolvedValue({ data: [sealedRow], error: null }),
-          }),
         };
       }
       if (table === "market_sold_comps") {
@@ -315,13 +307,16 @@ describe("PokemonDashboard", () => {
       ),
     );
 
-    // Hot Sealed 25 only renders in the "Sealed Products" catalog mode.
+    // The sealed movers section only renders in the "Sealed Products" catalog mode.
     fireEvent.click(screen.getByRole("tab", { name: "Sealed Products" }));
 
-    expect(screen.getAllByText("Hot Sealed 25").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("All Sealed Products").length).toBeGreaterThan(0);
     await waitFor(() => {
       expect(screen.getByText("Scarlet & Violet Booster Box")).toBeInTheDocument();
     });
     expect(screen.queryByText(/last sold/)).not.toBeInTheDocument();
+    expect(
+      screen.getByLabelText("Add one Scarlet & Violet Booster Box to collection"),
+    ).toBeInTheDocument();
   });
 });
