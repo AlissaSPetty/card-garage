@@ -80,7 +80,7 @@ function tcgDetailForFinish(
   return null;
 }
 
-function primaryPriceCentsForFinish(
+export function primaryPriceCentsForFinish(
   card: {
     tcgplayer_prices_by_finish?: unknown;
     tcgplayer_price_cents?: number | null;

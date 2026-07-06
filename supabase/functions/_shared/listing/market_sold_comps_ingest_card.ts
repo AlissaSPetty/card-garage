@@ -27,8 +27,10 @@ import {
   cardHasTcgPricingScope,
   marketCompFinishesExcludedByTcg,
   marketCompFinishesFallback,
+  primaryPriceCentsForFinish,
   tcgplayerActiveFinishes,
 } from "./tcg_finish_scope.ts";
+import { browseEstimateAcceptable } from "./browse_estimate_guard.ts";
 import { nextSoldRefreshAtIso } from "./market_refresh.ts";
 import type { MarketCardType } from "./rss_market.ts";
 import { serviceClient } from "./supabase_admin.ts";
@@ -291,6 +293,28 @@ async function tryBrowseSoldFallback(
   const median = sorted.length % 2 === 0
     ? Math.round((sorted[mid - 1] + sorted[mid]) / 2)
     : sorted[mid];
+
+  // An asking-price median is only stored when the sample is meaningful and
+  // the value is plausible vs the finish's TCGplayer price (same bounds as
+  // sold_comp_ratio_ok). Rejections return the clean-empty shape: last-known
+  // -good values stay, last_checked_at bumps, no dead-letter churn.
+  const tcgCents = cardType === "Normal" ||
+      cardType === "Holo" || cardType === "Reverse Holo"
+    ? primaryPriceCentsForFinish(card, cardType)
+    : null;
+  if (!browseEstimateAcceptable(median, items.length, tcgCents)) {
+    return {
+      averageCents: null,
+      sampleSize: 0,
+      source: "browse_estimate",
+      raw: {
+        reason: "browse_estimate_rejected",
+        median_cents: median,
+        sample: items.length,
+        tcg_cents: tcgCents,
+      },
+    };
+  }
 
   return {
     averageCents: median,
