@@ -85,10 +85,25 @@ export function isSealedProduct(row: PokemonCardCompSource): boolean {
   return !(row.card_number ?? "").trim();
 }
 
-/** eBay search query for a sealed product: search by product name only. */
+/**
+ * Drop TCGplayer's bracketed qualifiers ("Base Set Booster Box [Revised
+ * Unlimited Edition]") from a sealed-product name — eBay sellers almost never
+ * title listings with them, so including the brackets returns zero results.
+ * Falls back to the original name if stripping would leave nothing.
+ */
+export function stripBracketQualifiers(name: string): string {
+  const stripped = name.replace(/\s*\[[^\]]*\]/g, "").replace(/\s+/g, " ").trim();
+  return stripped || name;
+}
+
+/**
+ * eBay search query for a sealed product: search by product name only,
+ * bracketed qualifiers removed. Mirrored by the sealed branch of
+ * `ebaySoldSearchQuery()` in listing-admin/src/ebaySoldSearchUrl.ts.
+ */
 export function ebaySealedSearchQuery(row: PokemonCardCompSource): string | null {
   const name = (row.name ?? "").trim();
-  return name || null;
+  return name ? stripBracketQualifiers(name) : null;
 }
 
 /** Stored `rss_title` for a sealed product. */

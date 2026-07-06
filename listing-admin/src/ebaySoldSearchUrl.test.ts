@@ -20,6 +20,16 @@ describe("ebaySoldSearchQuery", () => {
     ).toBe("Surging Sparks Booster Box");
   });
 
+  it("strips bracketed qualifiers from sealed product names", () => {
+    expect(
+      ebaySoldSearchQuery({
+        name: "Base Set Booster Box [Revised Unlimited Edition]",
+        card_set: null,
+        card_number: null,
+      }),
+    ).toBe("Base Set Booster Box");
+  });
+
   it("returns null without a name", () => {
     expect(ebaySoldSearchQuery({ name: "  ", card_set: null, card_number: "12/99" })).toBeNull();
     expect(ebaySoldSearchQuery({ name: null, card_set: null, card_number: null })).toBeNull();
