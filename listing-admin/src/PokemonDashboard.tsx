@@ -14,6 +14,7 @@ import {
   EMPTY_POKEMON_CARD_FILTERS,
   fetchPokemonDashboardGrid,
   fetchSealedProductsPage,
+  fetchSealedProductsSearch,
   fetchSeriesSetBrowser,
   fetchSetValueRankIds,
   SEALED_PRODUCTS_PAGE_SIZE,
@@ -31,6 +32,7 @@ import {
   type DashboardGridQueryResult,
   type CardSortOption,
   type SealedBrowseSortOption,
+  type SealedProductSearchRow,
 } from "./pokemonDashboardGridFetch";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
 import {
@@ -1053,6 +1055,43 @@ export default function PokemonDashboard({
   const sealedBrowseTotalPages = Math.max(1, Math.ceil(sealedBrowseTotal / SEALED_PRODUCTS_PAGE_SIZE));
   const sealedBrowsePageSafe = Math.min(sealedPage, sealedBrowseTotalPages);
 
+  // Sealed product name search — spans every category at once. When active, this
+  // replaces the tabbed/paginated browse view with results grouped by category.
+  const [sealedSearchTerm, setSealedSearchTerm] = useState("");
+  const sealedSearchActive = Boolean(sealedSearchTerm.trim());
+
+  const sealedSearchQuery = useQuery({
+    queryKey: ["pokemon-dashboard-sealed-search", sealedSearchTerm.trim()],
+    enabled: Boolean(sessionUserId) && sealedSearchActive,
+    staleTime: 1000 * 60 * 5,
+    placeholderData: keepPreviousData,
+    queryFn: () => fetchSealedProductsSearch(sealedSearchTerm),
+  });
+
+  const sealedSearchGroups = useMemo(() => {
+    const rows = sealedSearchQuery.data ?? [];
+    const byCategory = new Map<string, SealedProductSearchRow[]>();
+    const uncategorized: SealedProductSearchRow[] = [];
+    for (const row of rows) {
+      if (row.category) {
+        const list = byCategory.get(row.category) ?? [];
+        list.push(row);
+        byCategory.set(row.category, list);
+      } else {
+        uncategorized.push(row);
+      }
+    }
+    const groups: { key: string; title: string; badge: string; rows: SealedProductSearchRow[] }[] = [];
+    for (const tab of SEALED_HOT_CATEGORIES) {
+      const rows = byCategory.get(tab.key);
+      if (rows && rows.length > 0) groups.push({ key: tab.key, title: tab.title, badge: tab.badge, rows });
+    }
+    if (uncategorized.length > 0) {
+      groups.push({ key: "other", title: "Other Sealed Products", badge: "OTHER", rows: uncategorized });
+    }
+    return groups;
+  }, [sealedSearchQuery.data]);
+
   const hotIngestDatesQuery = useQuery({
     queryKey: ["pokemon-dashboard-hot-ingest-dates"],
     enabled: Boolean(sessionUserId),
@@ -1694,101 +1733,148 @@ export default function PokemonDashboard({
         {/* ── Sealed product movers — tabbed by category, "all" by default ──── */}
         {catalogMode === "sealed" && (
           <>
-            <div className="db-hot-tabs" role="tablist" aria-label="Sealed product categories">
-              {SEALED_HOT_TABS.map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={sealedHotTab === tab.key}
-                  className={`db-hot-tab${sealedHotTab === tab.key ? " db-hot-tab--active" : ""}`}
-                  onClick={() => {
-                    setSealedHotTab(tab.key);
-                    setSealedPage(1);
-                  }}
-                >
-                  {tab.title}
-                </button>
-              ))}
-            </div>
-            <div className="db-hot-sort" role="group" aria-label="Sort sealed products">
-              {SEALED_SORT_OPTIONS.map((opt) => (
-                <button
-                  key={opt.key}
-                  type="button"
-                  aria-pressed={sealedSortOption === opt.key}
-                  className={`db-hot-sort-option${sealedSortOption === opt.key ? " db-hot-sort-option--active" : ""}`}
-                  onClick={() => {
-                    setSealedSortOption(opt.key);
-                    setSealedPage(1);
-                  }}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            <SealedCategoryMoversSection
-              title={SEALED_HOT_TABS.find((t) => t.key === sealedHotTab)?.title ?? "All Sealed Products"}
-              badge={SEALED_HOT_TABS.find((t) => t.key === sealedHotTab)?.badge ?? "SEALED MOVERS"}
-              rows={sealedBrowseQuery.data?.rows ?? []}
-              isLoading={sealedBrowseQuery.isLoading}
-              rankOffset={(sealedBrowsePageSafe - 1) * SEALED_PRODUCTS_PAGE_SIZE}
-              ingestDateLabel={
-                hotIngestDatesQuery.data?.latest ? ` · as of ${formatIngestDate(hotIngestDatesQuery.data.latest)}` : ""
-              }
-              collectionQuantities={collectionQuantities.data}
-              onAdjustQuantity={(cardId, delta) =>
-                collectionAdjust.mutate(
-                  { cardId, cardType: SEALED_PRODUCT_CARD_TYPE, delta },
-                  { onError: (e) => setError(e.message) },
-                )
-              }
-              prefetchCardDetail={prefetchCardDetail}
-              cancelPrefetchCardDetail={cancelPrefetchCardDetail}
-            />
-            {sealedBrowseTotal > 0 && (
-              <div className="pagination-bar">
-                <span className="tabular-nums">
-                  {(sealedBrowsePageSafe - 1) * SEALED_PRODUCTS_PAGE_SIZE + 1}–
-                  {Math.min(sealedBrowsePageSafe * SEALED_PRODUCTS_PAGE_SIZE, sealedBrowseTotal)}{" "}
-                  of {sealedBrowseTotal}
-                </span>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={sealedBrowsePageSafe <= 1 || sealedBrowseQuery.isFetching}
-                  onClick={() => setSealedPage((p) => Math.max(1, p - 1))}
-                >
-                  Previous
-                </button>
-                {sealedBrowseTotalPages > 1 ? (
-                  <label className="pagination-page-inline">
-                    <span className="tabular-nums">Page</span>
-                    <select
-                      className="pagination-page-select"
-                      value={sealedBrowsePageSafe}
-                      disabled={sealedBrowseQuery.isFetching}
-                      onChange={(e) => setSealedPage(Number(e.target.value))}
-                      aria-label={`Page, ${sealedBrowseTotalPages} total`}
-                    >
-                      {Array.from({ length: sealedBrowseTotalPages }, (_, i) => i + 1).map((p) => (
-                        <option key={p} value={p}>{p}</option>
-                      ))}
-                    </select>
-                    <span className="tabular-nums">of {sealedBrowseTotalPages}</span>
-                  </label>
-                ) : (
-                  <span className="tabular-nums">Page {sealedBrowsePageSafe} of {sealedBrowseTotalPages}</span>
-                )}
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={sealedBrowsePageSafe >= sealedBrowseTotalPages || sealedBrowseQuery.isFetching}
-                  onClick={() => setSealedPage((p) => Math.min(sealedBrowseTotalPages, p + 1))}
-                >
-                  Next
-                </button>
+            <div className="db-filter-bar">
+              <div className="db-filter-row">
+                <div className="db-filter-field db-filter-field--name">
+                  <div className="db-filter-label">Name</div>
+                  <input
+                    value={sealedSearchTerm}
+                    onChange={(e) => setSealedSearchTerm(e.target.value)}
+                    placeholder="Search sealed products…"
+                    autoComplete="off"
+                  />
+                </div>
               </div>
+            </div>
+
+            {sealedSearchActive ? (
+              <>
+                {sealedSearchQuery.isLoading ? (
+                  <p className="text-muted">Searching…</p>
+                ) : sealedSearchGroups.length === 0 ? (
+                  <p className="hot-movers-empty text-muted">No sealed products match &quot;{sealedSearchTerm.trim()}&quot;.</p>
+                ) : (
+                  sealedSearchGroups.map((group) => (
+                    <SealedCategoryMoversSection
+                      key={group.key}
+                      title={group.title}
+                      badge={group.badge}
+                      rows={group.rows}
+                      isLoading={false}
+                      rankOffset={0}
+                      ingestDateLabel=""
+                      collectionQuantities={collectionQuantities.data}
+                      onAdjustQuantity={(cardId, delta) =>
+                        collectionAdjust.mutate(
+                          { cardId, cardType: SEALED_PRODUCT_CARD_TYPE, delta },
+                          { onError: (e) => setError(e.message) },
+                        )
+                      }
+                      prefetchCardDetail={prefetchCardDetail}
+                      cancelPrefetchCardDetail={cancelPrefetchCardDetail}
+                    />
+                  ))
+                )}
+              </>
+            ) : (
+              <>
+                <div className="db-hot-tabs" role="tablist" aria-label="Sealed product categories">
+                  {SEALED_HOT_TABS.map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={sealedHotTab === tab.key}
+                      className={`db-hot-tab${sealedHotTab === tab.key ? " db-hot-tab--active" : ""}`}
+                      onClick={() => {
+                        setSealedHotTab(tab.key);
+                        setSealedPage(1);
+                      }}
+                    >
+                      {tab.title}
+                    </button>
+                  ))}
+                </div>
+                <div className="db-hot-sort" role="group" aria-label="Sort sealed products">
+                  {SEALED_SORT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      aria-pressed={sealedSortOption === opt.key}
+                      className={`db-hot-sort-option${sealedSortOption === opt.key ? " db-hot-sort-option--active" : ""}`}
+                      onClick={() => {
+                        setSealedSortOption(opt.key);
+                        setSealedPage(1);
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <SealedCategoryMoversSection
+                  title={SEALED_HOT_TABS.find((t) => t.key === sealedHotTab)?.title ?? "All Sealed Products"}
+                  badge={SEALED_HOT_TABS.find((t) => t.key === sealedHotTab)?.badge ?? "SEALED MOVERS"}
+                  rows={sealedBrowseQuery.data?.rows ?? []}
+                  isLoading={sealedBrowseQuery.isLoading}
+                  rankOffset={(sealedBrowsePageSafe - 1) * SEALED_PRODUCTS_PAGE_SIZE}
+                  ingestDateLabel={
+                    hotIngestDatesQuery.data?.latest ? ` · as of ${formatIngestDate(hotIngestDatesQuery.data.latest)}` : ""
+                  }
+                  collectionQuantities={collectionQuantities.data}
+                  onAdjustQuantity={(cardId, delta) =>
+                    collectionAdjust.mutate(
+                      { cardId, cardType: SEALED_PRODUCT_CARD_TYPE, delta },
+                      { onError: (e) => setError(e.message) },
+                    )
+                  }
+                  prefetchCardDetail={prefetchCardDetail}
+                  cancelPrefetchCardDetail={cancelPrefetchCardDetail}
+                />
+                {sealedBrowseTotal > 0 && (
+                  <div className="pagination-bar">
+                    <span className="tabular-nums">
+                      {(sealedBrowsePageSafe - 1) * SEALED_PRODUCTS_PAGE_SIZE + 1}–
+                      {Math.min(sealedBrowsePageSafe * SEALED_PRODUCTS_PAGE_SIZE, sealedBrowseTotal)}{" "}
+                      of {sealedBrowseTotal}
+                    </span>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={sealedBrowsePageSafe <= 1 || sealedBrowseQuery.isFetching}
+                      onClick={() => setSealedPage((p) => Math.max(1, p - 1))}
+                    >
+                      Previous
+                    </button>
+                    {sealedBrowseTotalPages > 1 ? (
+                      <label className="pagination-page-inline">
+                        <span className="tabular-nums">Page</span>
+                        <select
+                          className="pagination-page-select"
+                          value={sealedBrowsePageSafe}
+                          disabled={sealedBrowseQuery.isFetching}
+                          onChange={(e) => setSealedPage(Number(e.target.value))}
+                          aria-label={`Page, ${sealedBrowseTotalPages} total`}
+                        >
+                          {Array.from({ length: sealedBrowseTotalPages }, (_, i) => i + 1).map((p) => (
+                            <option key={p} value={p}>{p}</option>
+                          ))}
+                        </select>
+                        <span className="tabular-nums">of {sealedBrowseTotalPages}</span>
+                      </label>
+                    ) : (
+                      <span className="tabular-nums">Page {sealedBrowsePageSafe} of {sealedBrowseTotalPages}</span>
+                    )}
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={sealedBrowsePageSafe >= sealedBrowseTotalPages || sealedBrowseQuery.isFetching}
+                      onClick={() => setSealedPage((p) => Math.min(sealedBrowseTotalPages, p + 1))}
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </>
         )}

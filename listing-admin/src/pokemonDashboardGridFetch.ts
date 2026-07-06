@@ -139,6 +139,35 @@ export type SealedBrowseSortOption = "hot" | "newest";
 const SEALED_PRODUCTS_BROWSE_SELECT =
   "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, card_set, series, rarity, card_number, updated_at, retail_price_cents, set_release_date, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign";
 
+const SEALED_PRODUCTS_SEARCH_SELECT = `${SEALED_PRODUCTS_BROWSE_SELECT}, category`;
+
+// Search spans every category at once (results are grouped by category client-side),
+// so it's capped generously rather than paginated like the tabbed browse view.
+export const SEALED_PRODUCTS_SEARCH_LIMIT = 200;
+
+export type SealedProductSearchRow = PokemonCardImageRow & { category: string | null };
+
+/**
+ * Name search across the full sealed catalog, all categories at once — unlike
+ * fetchSealedProductsPage(), which is scoped to one tab/category and paginated.
+ * The frontend groups the flat result list by row.category (ETB, booster box, etc.).
+ */
+export function fetchSealedProductsSearch(query: string): Promise<SealedProductSearchRow[]> {
+  const pat = ilikeContainsPattern(query);
+  if (!pat) return Promise.resolve([]);
+  return supabase
+    .from("pokemon_sealed_products_browse")
+    .select(SEALED_PRODUCTS_SEARCH_SELECT)
+    .ilike("name", pat)
+    .order("name", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(SEALED_PRODUCTS_SEARCH_LIMIT)
+    .then(({ data, error: e }) => {
+      if (e) throw e;
+      return (data ?? []) as SealedProductSearchRow[];
+    }) as Promise<SealedProductSearchRow[]>;
+}
+
 /**
  * Paginated sealed-product browse — 25/page, sorted by price delta ("hot")
  * or set_release_date ("newest"). Reads pokemon_sealed_products_browse, not
