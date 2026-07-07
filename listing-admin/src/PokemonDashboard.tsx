@@ -566,6 +566,7 @@ export default function PokemonDashboard({
   const hasUrlFilters = Boolean(
     searchParams.get("series") || searchParams.get("name") || searchParams.get("set"),
   );
+  const [filtersReady, setFiltersReady] = useState(hasUrlFilters);
 
   useEffect(() => {
     const p: Record<string, string> = {};
@@ -941,15 +942,22 @@ export default function PokemonDashboard({
   }, [seriesFilterRows, loadCardSetsForSeries]);
 
   useEffect(() => {
-    if (seriesFilterRows.length === 0) return;
+    if (seriesFilterRows.length === 0) {
+      if (pokemonFilterBootstrapped) setFiltersReady(true);
+      return;
+    }
     if (hasUrlFilters) {
       hasAutoSelectedNewestRef.current = true;
+      setFiltersReady(true);
       const urlSeries = pokemonCardFiltersRef.current.series;
       if (urlSeries) void loadCardSetsForSeries(urlSeries);
       return;
     }
     void loadCardSetsForSeries(seriesFilterRows[0]!.series).then((result) => {
-      if (hasAutoSelectedNewestRef.current) return;
+      if (hasAutoSelectedNewestRef.current) {
+        setFiltersReady(true);
+        return;
+      }
       hasAutoSelectedNewestRef.current = true;
       const newestSeries = seriesFilterRows[0]!.series;
       const newestSet = result?.released ?? result?.names[0] ?? "";
@@ -960,8 +968,9 @@ export default function PokemonDashboard({
         sort: "price_high",
       }));
       setPokemonCardsPage(1);
+      setFiltersReady(true);
     });
-  }, [seriesFilterRows, loadCardSetsForSeries]);
+  }, [seriesFilterRows, loadCardSetsForSeries, pokemonFilterBootstrapped]);
 
   const hotIdsQuery = useQuery({
     queryKey: ["pokemon-dashboard-hot-ids"],
@@ -1115,7 +1124,7 @@ export default function PokemonDashboard({
 
   const gridQuery = useQuery({
     queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters, ownedCardIds),
-    enabled: Boolean(sessionUserId) && !showSetBrowser,
+    enabled: Boolean(sessionUserId) && !showSetBrowser && filtersReady,
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
     queryFn: () =>
