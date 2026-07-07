@@ -8,6 +8,13 @@ import { primaryPriceCentsForFinish, type TcgFinish } from "./tcgFinishScope";
  * POST-08 portfolio valuation — blends TCGplayer market price with the eBay
  * sold average, same finish as the collection row, falling back to TCG-only
  * when no sold comp exists yet (business rule: never mix finishes).
+ *
+ * POST-10 adds per-line unrealized gain/loss against the average cost basis
+ * from user_collection_card_lots (null when a card+finish has no logged
+ * lots). Portfolio-level value-over-time history lives in
+ * usePortfolioHistory.ts, backed by the daily portfolio_value_snapshots
+ * table (written server-side by the portfolio-snapshot Edge Function, which
+ * must stay in sync with combineUnitValueCents() below).
  */
 
 type OwnedCardRow = {
@@ -27,6 +34,15 @@ type SoldCompRow = {
   average_price_cents: number | null;
 };
 
+type LotRow = {
+  pokemon_card_image_id: string;
+  card_type: string;
+  quantity: number;
+  price_cents: number;
+};
+
+const LOTS_PAGE_SIZE = 1000;
+
 export type PortfolioLine = {
   cardId: string;
   cardType: string;
@@ -42,6 +58,12 @@ export type PortfolioLine = {
   unitValueCents: number | null;
   lineTotalCents: number;
   soldMissing: boolean;
+  /** Average cost basis per unit from user_collection_card_lots; null when the card+finish has no logged lots (POST-10 AC #1). */
+  costBasisUnitCents: number | null;
+  /** costBasisUnitCents * quantity; null when costBasisUnitCents is null. */
+  costBasisTotalCents: number | null;
+  /** lineTotalCents - costBasisTotalCents; null when costBasisTotalCents is null. */
+  unrealizedPnlCents: number | null;
 };
 
 /** max(tcg, sold) with fallback to whichever is present; null when both missing. */
@@ -52,6 +74,31 @@ export function combineUnitValueCents(
   if (tcgCents == null) return soldCents;
   if (soldCents == null) return tcgCents;
   return Math.max(tcgCents, soldCents);
+}
+
+/**
+ * Average cost basis per unit (cents), keyed by collectionKey(cardId, cardType).
+ * Lots are supplementary (a stepper decrement doesn't delete lots — see
+ * useCollectionLots.ts), so averaging over logged lots is the simplest basis
+ * that doesn't assume FIFO/LIFO disposal. A card+finish with no logged lots
+ * is absent from the returned map (POST-10 AC #1: value only, P&L "—").
+ */
+export function averageCostBasisUnitCentsByKey(
+  lots: readonly { pokemon_card_image_id: string; card_type: string; quantity: number; price_cents: number }[],
+): Map<string, number> {
+  const totals = new Map<string, { qty: number; costCents: number }>();
+  for (const lot of lots) {
+    const key = collectionKey(lot.pokemon_card_image_id, lot.card_type);
+    const t = totals.get(key) ?? { qty: 0, costCents: 0 };
+    t.qty += lot.quantity;
+    t.costCents += lot.quantity * lot.price_cents;
+    totals.set(key, t);
+  }
+  const out = new Map<string, number>();
+  for (const [key, t] of totals) {
+    if (t.qty > 0) out.set(key, t.costCents / t.qty);
+  }
+  return out;
 }
 
 const OWNED_CARDS_SELECT =
@@ -97,6 +144,29 @@ export function usePortfolioValuation(userId: string | undefined) {
     },
   });
 
+  const lotsQueryKey = ["portfolio-valuation-lots", userId ?? "anonymous"] as const;
+  const lotsQuery = useQuery({
+    queryKey: lotsQueryKey,
+    enabled: Boolean(userId),
+    queryFn: async () => {
+      const rows: LotRow[] = [];
+      // PostgREST caps responses (default 1000 rows); page until a short page.
+      for (let from = 0; ; from += LOTS_PAGE_SIZE) {
+        const { data, error } = await supabase
+          .from("user_collection_card_lots")
+          .select("pokemon_card_image_id, card_type, quantity, price_cents")
+          .eq("user_id", userId as string)
+          .order("id", { ascending: true })
+          .range(from, from + LOTS_PAGE_SIZE - 1);
+        if (error) throw new Error(error.message);
+        const page = (data ?? []) as LotRow[];
+        rows.push(...page);
+        if (page.length < LOTS_PAGE_SIZE) break;
+      }
+      return rows;
+    },
+  });
+
   // Realtime: a sold-comp change for an owned card should update the
   // portfolio total within ~1s without a full page refetch (POST-08 AC #3).
   const ownedIdsRef = useRef<string[]>([]);
@@ -129,6 +199,11 @@ export function usePortfolioValuation(userId: string | undefined) {
     };
   }, [userId, queryClient]);
 
+  const costBasisUnitByKey = useMemo(
+    () => averageCostBasisUnitCentsByKey(lotsQuery.data ?? []),
+    [lotsQuery.data],
+  );
+
   const lines = useMemo<PortfolioLine[]>(() => {
     const qty = quantities.data ?? {};
     const cardById = new Map((cardsQuery.data ?? []).map((c) => [c.id, c]));
@@ -149,6 +224,10 @@ export function usePortfolioValuation(userId: string | undefined) {
       const soldRow = soldByKey.get(key);
       const soldUnitCents = soldRow?.average_price_cents ?? null;
       const unitValueCents = combineUnitValueCents(tcgUnitCents, soldUnitCents);
+      const lineTotalCents = (unitValueCents ?? 0) * quantity;
+      const costBasisUnitCents = costBasisUnitByKey.get(key) ?? null;
+      const costBasisTotalCents =
+        costBasisUnitCents == null ? null : Math.round(costBasisUnitCents * quantity);
       out.push({
         cardId,
         cardType,
@@ -162,29 +241,37 @@ export function usePortfolioValuation(userId: string | undefined) {
         tcgUnitCents,
         soldUnitCents,
         unitValueCents,
-        lineTotalCents: (unitValueCents ?? 0) * quantity,
+        lineTotalCents,
         soldMissing: soldUnitCents == null,
+        costBasisUnitCents: costBasisUnitCents == null ? null : Math.round(costBasisUnitCents),
+        costBasisTotalCents,
+        unrealizedPnlCents: costBasisTotalCents == null ? null : lineTotalCents - costBasisTotalCents,
       });
     }
     out.sort((a, b) => b.lineTotalCents - a.lineTotalCents);
     return out;
-  }, [quantities.data, cardsQuery.data, soldQuery.data]);
+  }, [quantities.data, cardsQuery.data, soldQuery.data, costBasisUnitByKey]);
 
   const totals = useMemo(() => {
     let totalValueCents = 0;
     let singlesValueCents = 0;
     let sealedValueCents = 0;
+    let unrealizedPnlCents: number | null = null;
     for (const line of lines) {
       totalValueCents += line.lineTotalCents;
       if (line.isSealed) sealedValueCents += line.lineTotalCents;
       else singlesValueCents += line.lineTotalCents;
+      if (line.unrealizedPnlCents != null) {
+        unrealizedPnlCents = (unrealizedPnlCents ?? 0) + line.unrealizedPnlCents;
+      }
     }
-    return { totalValueCents, singlesValueCents, sealedValueCents };
+    return { totalValueCents, singlesValueCents, sealedValueCents, unrealizedPnlCents };
   }, [lines]);
 
   return {
     lines,
     totals,
-    isLoading: quantities.isLoading || cardsQuery.isLoading || soldQuery.isLoading,
+    isLoading:
+      quantities.isLoading || cardsQuery.isLoading || soldQuery.isLoading || lotsQuery.isLoading,
   };
 }
