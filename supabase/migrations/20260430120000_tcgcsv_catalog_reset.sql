@@ -25,10 +25,16 @@ restart identity cascade;
 alter table public.pokemon_card_images
   drop column if exists external_id;
 
+-- Column may already exist (nullable) from 20260428170000 on a from-scratch
+-- replay; the preceding truncate guarantees zero rows here either way, so
+-- setting NOT NULL is always safe.
 alter table public.pokemon_card_images
-  add column tcgplayer_product_id bigint not null;
+  add column if not exists tcgplayer_product_id bigint;
 
-create unique index pokemon_card_images_tcgplayer_product_id_uidx
+alter table public.pokemon_card_images
+  alter column tcgplayer_product_id set not null;
+
+create unique index if not exists pokemon_card_images_tcgplayer_product_id_uidx
   on public.pokemon_card_images (tcgplayer_product_id);
 
 comment on table public.pokemon_card_images is

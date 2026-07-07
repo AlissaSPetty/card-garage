@@ -20,6 +20,7 @@ import {
   useAddCollectionLot,
   useDeleteCollectionLot,
 } from "./useCollectionLots";
+import { useUserAlerts, useCreateAlert, useDeleteAlert, type AlertKind } from "./useAlerts";
 
 type PokemonCardImageRow = {
   id: string;
@@ -376,6 +377,11 @@ export default function CardDetailPage({
   const [addLotError, setAddLotError] = useState<string | null>(null);
   const addLotPriceRef = useRef<HTMLInputElement>(null);
   const binFreshRef = useRef(false);
+  const [alertFinish, setAlertFinish] = useState<string | null>(null);
+  const [alertKind, setAlertKind] = useState<AlertKind>("sold_above");
+  const [alertThreshold, setAlertThreshold] = useState("");
+  const [alertError, setAlertError] = useState<string | null>(null);
+  const alertThresholdRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!enlargedImageUrl) return;
@@ -577,6 +583,13 @@ export default function CardDetailPage({
   const collectionLots = useCollectionLots(sessionUserId, cardId ?? "");
   const addLot = useAddCollectionLot(sessionUserId, cardId ?? "");
   const deleteLot = useDeleteCollectionLot(sessionUserId, cardId ?? "");
+  const userAlerts = useUserAlerts(sessionUserId);
+  const createAlert = useCreateAlert(sessionUserId);
+  const deleteAlert = useDeleteAlert(sessionUserId);
+  const cardAlerts = useMemo(
+    () => (userAlerts.data ?? []).filter((a) => a.pokemon_card_image_id === cardId),
+    [userAlerts.data, cardId],
+  );
 
   const collectionFinishes = useMemo((): string[] => {
     if (!cardId) return [];
@@ -933,6 +946,135 @@ export default function CardDetailPage({
                   </div>
                 );
               })()}
+            </div>
+          )}
+
+          {/* Price alerts (POST-04) */}
+          {activeFinishes.length > 0 && (
+            <div className="cd-collection-panel">
+              <div className="cd-collection-heading">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--pk-blue-700)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                Price Alerts
+              </div>
+
+              {cardAlerts.length > 0 && (
+                <ul className="cd-collection-list">
+                  {cardAlerts.map((a) => (
+                    <li key={a.id} className="cd-lot-row">
+                      <span className="cd-collection-finish">
+                        {a.card_type === "Reverse Holo" ? "Rev. Holo" : a.card_type}
+                      </span>
+                      <span>
+                        {a.alert_kind === "hot_mover_enter"
+                          ? "enters Hot 24"
+                          : `${a.alert_kind === "sold_above" ? "sold ≥ " : "sold ≤ "}${fmtCents(a.threshold_cents)}`}
+                      </span>
+                      <button
+                        type="button"
+                        className="cd-lot-delete"
+                        aria-label="Delete alert"
+                        onClick={() => deleteAlert.mutate({ alertId: a.id })}
+                      >
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {alertFinish == null ? (
+                <button
+                  type="button"
+                  className="cd-lot-add-btn"
+                  onClick={() => {
+                    setAlertFinish(activeFinishes[0]);
+                    setAlertError(null);
+                    setTimeout(() => alertThresholdRef.current?.focus(), 50);
+                  }}
+                >
+                  + Add alert
+                </button>
+              ) : (
+                <form
+                  className="cd-lot-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const priceDollars = parseFloat(alertThreshold);
+                    if (!alertFinish || isNaN(priceDollars) || priceDollars <= 0) {
+                      setAlertError("Enter a valid threshold price.");
+                      return;
+                    }
+                    setAlertError(null);
+                    createAlert.mutate(
+                      {
+                        cardId: cardId!,
+                        cardType: alertFinish,
+                        alertKind,
+                        thresholdCents: Math.round(priceDollars * 100),
+                      },
+                      {
+                        onSuccess: () => {
+                          setAlertFinish(null);
+                          setAlertThreshold("");
+                          setAlertError(null);
+                        },
+                        onError: (err) => {
+                          setAlertError(err instanceof Error ? err.message : "Failed to save. Try again.");
+                        },
+                      },
+                    );
+                  }}
+                >
+                  <select
+                    className="cd-lot-input"
+                    value={alertFinish}
+                    onChange={(e) => setAlertFinish(e.target.value)}
+                    aria-label="Finish"
+                  >
+                    {activeFinishes.map((finish) => (
+                      <option key={finish} value={finish}>
+                        {finish === "Reverse Holo" ? "Rev. Holo" : finish}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="cd-lot-input"
+                    value={alertKind}
+                    onChange={(e) => setAlertKind(e.target.value as AlertKind)}
+                    aria-label="Direction"
+                  >
+                    <option value="sold_above">Sold rises to</option>
+                    <option value="sold_below">Sold drops to</option>
+                  </select>
+                  <input
+                    ref={alertThresholdRef}
+                    type="number"
+                    className="cd-lot-input cd-lot-input--price"
+                    value={alertThreshold}
+                    min={0.01}
+                    step="0.01"
+                    onChange={(e) => setAlertThreshold(e.target.value)}
+                    aria-label="Threshold price"
+                    placeholder="Price"
+                  />
+                  <button type="submit" className="cd-lot-save" disabled={createAlert.isPending}>
+                    {createAlert.isPending ? "…" : "Save"}
+                  </button>
+                  <button
+                    type="button"
+                    className="cd-lot-cancel"
+                    onClick={() => {
+                      setAlertFinish(null);
+                      setAlertError(null);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  {alertError && <span className="cd-lot-error">{alertError}</span>}
+                </form>
+              )}
             </div>
           )}
 

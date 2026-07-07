@@ -1680,6 +1680,43 @@ html[data-theme="dark"] td.price-down {
   100% { background-position: -200% 0; }
 }
 
+.hot-mover-alert-toggle {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--neutral-400);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.hot-mover-alert-toggle:hover {
+  color: var(--pk-blue-700);
+}
+
+.hot-mover-alert-toggle--active {
+  color: var(--pk-blue-700);
+}
+
+html[data-theme="dark"] .hot-mover-alert-toggle {
+  background: rgba(0, 0, 0, 0.45);
+  color: var(--neutral-500);
+}
+
+html[data-theme="dark"] .hot-mover-alert-toggle:hover,
+html[data-theme="dark"] .hot-mover-alert-toggle--active {
+  color: var(--pk-blue-400);
+}
+
 .hot-mover-card-link {
   display: flex;
   flex-direction: column;

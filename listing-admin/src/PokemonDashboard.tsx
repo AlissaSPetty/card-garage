@@ -42,6 +42,7 @@ import {
   useCollectionQuantities,
 } from "./useCollection";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
+import { useUserAlerts, useCreateAlert, useDeleteAlert, findHotMoverAlert } from "./useAlerts";
 import {
   soldCompFlagged,
   SOLD_COMP_FLAGGED_TITLE,
@@ -657,6 +658,9 @@ export default function PokemonDashboard({
   const [compBreakdownOpen, setCompBreakdownOpen] = useState<Record<string, boolean>>({});
   const collectionQuantities = useCollectionQuantities(sessionUserId);
   const collectionAdjust = useCollectionAdjust(sessionUserId);
+  const userAlerts = useUserAlerts(sessionUserId);
+  const createAlert = useCreateAlert(sessionUserId);
+  const deleteAlert = useDeleteAlert(sessionUserId);
 
   const ownedCardIds = useMemo(() => {
     const qty = collectionQuantities.data;
@@ -1615,6 +1619,7 @@ export default function PokemonDashboard({
           </span>
         </div>
         <div className="app-header-actions">
+          <Link to="/alerts" className="admin-nav-link">Alerts</Link>
           <Link to="/billing" className="admin-nav-link">Billing</Link>
           {isOperator && (
             <Link to="/admin" className="admin-nav-link">Ingest Health</Link>
@@ -1825,6 +1830,40 @@ export default function PokemonDashboard({
                             </Link>
                             {isCardOwned(c.id, collectionQuantities.data) && (
                               <span className="owned-indicator" aria-label="In your collection" title="In your collection" />
+                            )}
+                            {sessionUserId && (
+                              <button
+                                type="button"
+                                className={`hot-mover-alert-toggle${findHotMoverAlert(userAlerts.data, c.id) ? " hot-mover-alert-toggle--active" : ""}`}
+                                aria-label={
+                                  findHotMoverAlert(userAlerts.data, c.id)
+                                    ? "Stop alerting when this card enters Hot 24"
+                                    : "Alert me when this card enters Hot 24"
+                                }
+                                title={
+                                  findHotMoverAlert(userAlerts.data, c.id)
+                                    ? "Alert on: entering Hot 24"
+                                    : "Alert me when this card enters Hot 24"
+                                }
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  const existing = findHotMoverAlert(userAlerts.data, c.id);
+                                  if (existing) {
+                                    deleteAlert.mutate({ alertId: existing.id });
+                                  } else {
+                                    createAlert.mutate({
+                                      cardId: c.id,
+                                      cardType: "Normal",
+                                      alertKind: "hot_mover_enter",
+                                    });
+                                  }
+                                }}
+                              >
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill={findHotMoverAlert(userAlerts.data, c.id) ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                                </svg>
+                              </button>
                             )}
                           </article>
                         );

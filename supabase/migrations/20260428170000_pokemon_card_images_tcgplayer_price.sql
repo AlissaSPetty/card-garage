@@ -8,6 +8,13 @@ alter table public.pokemon_card_images
 comment on column public.pokemon_card_images.tcgplayer_price_cents is
   'TCGPlayer/tcgcsv market price in USD cents when provided by catalog payload.';
 
+-- tcgplayer_product_id is formally introduced (bigint not null + unique index)
+-- by 20260430120000_tcgcsv_catalog_reset.sql; added here nullable and
+-- idempotently so this view (which already selects it) can be created on a
+-- from-scratch replay without depending on migration file order.
+alter table public.pokemon_card_images
+  add column if not exists tcgplayer_product_id bigint;
+
 drop view if exists public.pokemon_card_images_with_market_activity;
 
 create view public.pokemon_card_images_with_market_activity

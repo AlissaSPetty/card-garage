@@ -98,7 +98,17 @@ $$;
 grant execute on function public.listing_catalog_status() to authenticated;
 grant execute on function public.listing_catalog_status() to anon;
 
-alter publication supabase_realtime drop table if exists public.pokemon_card_images;
+-- Postgres has no IF EXISTS for ALTER PUBLICATION ... DROP TABLE; guard manually.
+do $$
+begin
+  if exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'pokemon_card_images'
+  ) then
+    alter publication supabase_realtime drop table public.pokemon_card_images;
+  end if;
+end;
+$$;
 alter publication supabase_realtime add table public.listing_catalog_meta;
 
 commit;
