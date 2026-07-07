@@ -6,7 +6,8 @@
   "scripts": {
     "refresh-pokemon-cards": "tsx cli/refresh-pokemon-card-images.ts",
     "market-comps-ingest": "tsx cli/run-market-comps-ingest.ts",
-    "market-sold-comps-ingest": "tsx cli/run-market-sold-comps-ingest.ts"
+    "market-sold-comps-ingest": "tsx cli/run-market-sold-comps-ingest.ts",
+    "verify-portfolio-valuation": "tsx cli/verify-portfolio-valuation.ts"
   },
   "engines": {
     "node": ">=20"

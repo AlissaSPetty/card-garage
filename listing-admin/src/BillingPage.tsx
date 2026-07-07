@@ -112,6 +112,9 @@ export default function BillingPage({ session, theme, setTheme, onSignOut }: Pro
           </Link>
         </div>
         <nav className="app-header-right">
+          <Link to="/collection" className="header-nav-link">
+            Collection
+          </Link>
           <Link to="/alerts" className="header-nav-link">
             Alerts
           </Link>

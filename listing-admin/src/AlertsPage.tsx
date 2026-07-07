@@ -52,6 +52,9 @@ export default function AlertsPage({ session, theme, setTheme, onSignOut }: Prop
           </Link>
         </div>
         <nav className="app-header-right">
+          <Link to="/collection" className="header-nav-link">
+            Collection
+          </Link>
           <Link to="/alerts" className="header-nav-link header-nav-link--active">
             Alerts
           </Link>

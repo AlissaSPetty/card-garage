@@ -1619,6 +1619,7 @@ export default function PokemonDashboard({
           </span>
         </div>
         <div className="app-header-actions">
+          <Link to="/collection" className="admin-nav-link">Collection</Link>
           <Link to="/alerts" className="admin-nav-link">Alerts</Link>
           <Link to="/billing" className="admin-nav-link">Billing</Link>
           {isOperator && (
@@ -1663,6 +1664,9 @@ export default function PokemonDashboard({
                 </svg>
                 <span className="db-portfolio-title">My Collection Portfolio</span>
                 <span className="db-live-pill">LIVE</span>
+                <Link to="/collection" className="db-portfolio-view-all" style={{ marginLeft: "auto" }}>
+                  Full valuation →
+                </Link>
               </div>
               <div className="db-portfolio-stats">
                 <div className="db-portfolio-stat">

@@ -13,7 +13,7 @@ All four reuse infrastructure that already exists and ships nothing net-new at t
 | Item | Stories | Combined estimate | Blocking dependency | Status |
 |------|---------|--------------------|----------------------|--------|
 | Price alerts | POST-04, POST-05 | M + S (~3–3.5w) | MVP-02 tier (done); MVP-03 tier gating recommended first | ✅ **Done** (2026-07-11) |
-| Portfolio valuation + gain/loss | POST-08, POST-10 | S + M (~3–5w) | POST-07 (done — collections shipped) | Not started |
+| Portfolio valuation + gain/loss | POST-08, POST-10 | S + M (~3–5w) | POST-07 (done — collections shipped) | 🟡 POST-08 done (2026-07-07); POST-10 not started |
 | Public SEO price pages | POST-03 | L (~3–4w) | MVP-06 trust signals, MVP-04 CTAs | Not started |
 | CSV import/export | POST-12, POST-13 | M + M (~4w) | POST-07 (done) | Not started |
 
@@ -35,9 +35,9 @@ All four reuse infrastructure that already exists and ships nothing net-new at t
 - End-to-end manual/integration test pass — drafted but not yet executed; see `TEMP_POST05_TESTING.md` at repo root for the test plan and an agent-completable integration test skeleton.
 
 **Phase 2 — Portfolio valuation + gain/loss (POST-08 → POST-10).**
-1. POST-08 first: per-collection-row `unit_value_cents` = `max(tcg_market_price_cents, sold_avg_cents)` (fallback to TCG-only when sold missing), computed client-side or via a view — no migration strictly required if done as a join in `useCollection.ts`; a SQL view (`user_collection_valuation`) is cleaner if Realtime updates on `market_sold_comps` need to propagate to the portfolio total without a full refetch.
-2. Portfolio header total = `sum(quantity × unit_value_cents)`, live via existing Realtime subscription pattern.
-3. POST-10 builds on POST-08's valuation function: daily `portfolio_value_snapshots` table (one row/user/day, pg_cron nightly after catalog finalize) to back a value-over-time chart, reusing `PriceHistoryChart.tsx`'s collapsed/forward-filled rendering approach. Per-item gain/loss reads `user_collection_card_lots.price_cents` against current `unit_value_cents`.
+1. ~~POST-08 first: per-collection-row `unit_value_cents` = `max(tcg_market_price_cents, sold_avg_cents)`...~~ ✅ **Done (2026-07-07).** Shipped as a client-side join (no migration/RPC, per the option noted here) — `listing-admin/src/usePortfolioValuation.ts` joins `useCollectionQuantities()` against `pokemon_card_images` (same-finish TCG price via `tcgFinishScope.ts`'s exported `primaryPriceCentsForFinish()`) and `market_sold_comps`, exposing the pure `combineUnitValueCents()` blend + a `market_sold_comps` Realtime subscription (800ms debounce, client-filtered to owned IDs). New `/collection` route (`CollectionPage.tsx`) lists every owned line with unit value, a "Sold N/A" badge when the sold comp is missing (TCG-only fallback, AC #4), and a header total split singles/sealed (AC #1). Cross-linked from the dashboard's existing top-N portfolio banner and the Alerts/Billing header nav. **Deferred:** the `profiles.valuation_mode` enum / user-configurable blend setting (spec Question 1) — shipped default-blend-only, matching the "S" sizing; revisit if a user asks for a TCG-only or sold-only mode toggle.
+2. Portfolio header total = `sum(quantity × unit_value_cents)`, live via existing Realtime subscription pattern. ✅ Done as part of POST-08 above (`CollectionPage.tsx` header stats).
+3. POST-10 builds on POST-08's valuation function: daily `portfolio_value_snapshots` table (one row/user/day, pg_cron nightly after catalog finalize) to back a value-over-time chart, reusing `PriceHistoryChart.tsx`'s collapsed/forward-filled rendering approach. Per-item gain/loss reads `user_collection_card_lots.price_cents` against current `unit_value_cents`. **Not started** — needs the snapshot table/cron job, the tier-gate stub (Free sees POST-08 value only, no history/P&L per spec AC #3), and the chart component.
 
 **Phase 3 — Public SEO price pages (POST-03).**
 1. Extract a presentational `CardPricingPanel` from `CardDetailPage.tsx` (shared between authenticated and public views).

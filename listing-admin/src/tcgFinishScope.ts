@@ -78,7 +78,7 @@ function tcgDetailForFinish(
   return null;
 }
 
-function primaryPriceCentsForFinish(
+export function primaryPriceCentsForFinish(
   card: {
     tcgplayer_prices_by_finish?: Record<string, unknown> | null;
     tcgplayer_price_cents?: number | null;
