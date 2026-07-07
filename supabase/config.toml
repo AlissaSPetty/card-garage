@@ -399,6 +399,12 @@ verify_jwt = false
 [functions.stripe-webhook]
 verify_jwt = false
 
+[functions.alert-dispatcher]
+verify_jwt = false
+
+[functions.portfolio-snapshot]
+verify_jwt = false
+
 [edge_runtime]
 enabled = true
 # Supported request policies: `oneshot`, `per_worker`.
