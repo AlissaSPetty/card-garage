@@ -97,6 +97,17 @@ export const EMPTY_POKEMON_CARD_FILTERS: PokemonCardFilters = {
   owned: "all",
 };
 
+/** True when no filter narrows the grid — the query then excludes hot movers (see below). */
+export function isUnfilteredGridQuery(filters: PokemonCardFilters): boolean {
+  return (
+    !filters.name.trim() &&
+    !filters.series.trim() &&
+    !filters.card_set.trim() &&
+    !filters.card_number.trim() &&
+    filters.owned === "all"
+  );
+}
+
 export type PokemonCardImageRow = {
   id: string;
   tcgplayer_product_id: number;
@@ -299,15 +310,9 @@ export function fetchPokemonDashboardGrid(args: {
   } else if (filters.owned === "not_owned" && ownedCardIds.length > 0) {
     q = q.not("id", "in", `(${ownedCardIds.join(",")})`);
   }
-  const unfiltered =
-    !filters.name.trim() &&
-    !filters.series.trim() &&
-    !filters.card_set.trim() &&
-    !filters.card_number.trim() &&
-    filters.owned === "all";
+  const unfiltered = isUnfilteredGridQuery(filters);
   if (unfiltered && hotIds.length > 0) {
-    const list = hotIds.map((id) => `'${id}'`).join(",");
-    q = q.not("id", "in", `(${list})`);
+    q = q.not("id", "in", `(${hotIds.join(",")})`);
   }
   const seriesAndSet = Boolean(seriesPick && setPick);
   const seriesOnly = Boolean(seriesPick && !setPick);

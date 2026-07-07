@@ -13,6 +13,7 @@ import {
   POKEMON_CARDS_PAGE_SIZE,
   EMPTY_POKEMON_CARD_FILTERS,
   fetchPokemonDashboardGrid,
+  isUnfilteredGridQuery,
   fetchSealedProductsPage,
   fetchSealedProductsSearch,
   fetchSeriesSetBrowser,
@@ -72,6 +73,30 @@ const MAX_DASHBOARD_PAGES_UNFILTERED = 50;
 
 const SET_VALUE_RANK_MIN_CENTS = 100;
 const SHOW_REFRESH_CATALOG_BUTTON = false;
+
+const LAST_FILTERS_STORAGE_KEY = "listing-admin-dashboard-last-filters";
+
+type StoredCardFilters = { series: string; card_set: string; sort: CardSortOption };
+
+function readStoredCardFilters(): StoredCardFilters | null {
+  try {
+    const raw = localStorage.getItem(LAST_FILTERS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const series = parsed.series;
+    const cardSet = parsed.card_set;
+    if (typeof series !== "string" || !series.trim() || typeof cardSet !== "string" || !cardSet.trim()) {
+      return null;
+    }
+    const validSorts: CardSortOption[] = ["card_number", "price_high", "price_low"];
+    const sort = validSorts.includes(parsed.sort as CardSortOption)
+      ? (parsed.sort as CardSortOption)
+      : "price_high";
+    return { series, card_set: cardSet, sort };
+  } catch {
+    return null;
+  }
+}
 
 type ReleaseSortRow = { name: string; t: number | null };
 
@@ -159,6 +184,18 @@ function filterOptionsByReleaseDate(
     return a.name.localeCompare(b.name);
   });
   return rows.map((r) => r.name);
+}
+
+// Mirrors the retailer checks in public.sealed_product_category() (SQL) —
+// products get the DB "retail_stores" category from the same store names,
+// but the category alone doesn't say *which* store. Tile names get
+// truncated in the grid, so callers show this as a badge to disambiguate.
+function retailStoreLabel(name: string | null | undefined): string | null {
+  if (!name) return null;
+  if (/\bcostco\b/i.test(name)) return "Costco";
+  if (/sam'?s club/i.test(name)) return "Sam's Club";
+  if (/\btarget exclusive\b/i.test(name)) return "Target";
+  return null;
 }
 
 function formatCardNumberDisplay(n: string | null | undefined): string {
@@ -346,7 +383,7 @@ type PokemonIngestResponse = {
 };
 
 
-type SealedHotCategory = "booster_box" | "elite_trainer_box" | "booster_bundle" | "collection_tin" | "single_pack";
+type SealedHotCategory = "booster_box" | "elite_trainer_box" | "booster_bundle" | "collection_tin" | "single_pack" | "retail_stores";
 
 const SEALED_HOT_CATEGORIES: { key: SealedHotCategory; title: string; badge: string }[] = [
   { key: "single_pack", title: "Single Packs", badge: "SINGLE PACK MOVERS" },
@@ -354,6 +391,7 @@ const SEALED_HOT_CATEGORIES: { key: SealedHotCategory; title: string; badge: str
   { key: "elite_trainer_box", title: "Elite Trainer Boxes", badge: "ETB MOVERS" },
   { key: "booster_box", title: "Booster Boxes", badge: "BOOSTER BOX MOVERS" },
   { key: "collection_tin", title: "Collection Boxes & Tins", badge: "COLLECTION MOVERS" },
+  { key: "retail_stores", title: "Retail Stores", badge: "RETAIL STORE MOVERS" },
 ];
 
 type SealedHotTab = "all" | SealedHotCategory;
@@ -423,6 +461,7 @@ function SealedCategoryMoversSection({
                   c.tcgplayer_price_cents != null && deltaCents != null
                     ? c.tcgplayer_price_cents - deltaSign * deltaCents
                     : null;
+                const storeLabel = retailStoreLabel(c.name);
                 return (
                   <article
                     key={c.id}
@@ -436,6 +475,9 @@ function SealedCategoryMoversSection({
                         <p className="hot-mover-name">{c.name}</p>
                       </div>
                       <div className="hot-mover-media">
+                        {storeLabel && (
+                          <span className="hot-mover-store-tag" title={`${storeLabel} exclusive`}>{storeLabel}</span>
+                        )}
                         {c.image_url ? (
                           <img src={c.image_url} alt={c.name} loading="lazy" />
                         ) : (
@@ -546,27 +588,45 @@ export default function PokemonDashboard({
     const p = Number(searchParams.get("page"));
     return Number.isFinite(p) && p > 0 ? Math.floor(p) : 1;
   });
+  const hasUrlFilters = Boolean(
+    searchParams.get("series") || searchParams.get("name") || searchParams.get("set"),
+  );
+  const storedFiltersRef = useRef<StoredCardFilters | null | undefined>(undefined);
+  if (storedFiltersRef.current === undefined) {
+    storedFiltersRef.current = hasUrlFilters ? null : readStoredCardFilters();
+  }
+  const storedFiltersApplied = Boolean(storedFiltersRef.current);
   const [pokemonCardFilters, setPokemonCardFilters] = useState<PokemonCardFilters>(() => {
     const sort = searchParams.get("sort");
     const validSorts: CardSortOption[] = ["card_number", "price_high", "price_low"];
+    const stored = storedFiltersRef.current;
     return {
       name: searchParams.get("name") ?? "",
-      series: searchParams.get("series") ?? "",
-      card_set: searchParams.get("set") ?? "",
+      series: searchParams.get("series") ?? stored?.series ?? "",
+      card_set: searchParams.get("set") ?? stored?.card_set ?? "",
       card_number: searchParams.get("number") ?? "",
       sort: validSorts.includes(sort as CardSortOption)
         ? (sort as CardSortOption)
-        : "card_number",
+        : stored?.sort ?? "card_number",
       owned: "all",
     };
   });
   const pokemonCardFiltersRef = useRef(pokemonCardFilters);
   pokemonCardFiltersRef.current = pokemonCardFilters;
   const hasAutoSelectedNewestRef = useRef(false);
-  const hasUrlFilters = Boolean(
-    searchParams.get("series") || searchParams.get("name") || searchParams.get("set"),
-  );
-  const [filtersReady, setFiltersReady] = useState(hasUrlFilters);
+  const [filtersReady, setFiltersReady] = useState(hasUrlFilters || storedFiltersApplied);
+
+  useEffect(() => {
+    if (!pokemonCardFilters.series || !pokemonCardFilters.card_set) return;
+    localStorage.setItem(
+      LAST_FILTERS_STORAGE_KEY,
+      JSON.stringify({
+        series: pokemonCardFilters.series,
+        card_set: pokemonCardFilters.card_set,
+        sort: pokemonCardFilters.sort,
+      }),
+    );
+  }, [pokemonCardFilters.series, pokemonCardFilters.card_set, pokemonCardFilters.sort]);
 
   useEffect(() => {
     const p: Record<string, string> = {};
@@ -867,11 +927,12 @@ export default function PokemonDashboard({
   ownedCardIdsRef.current = ownedCardIds;
 
   const gridQueryKeyFor = useCallback(
-    (page: number, filters: PokemonCardFilters, ownedIds: string[] = []) => [
+    (page: number, filters: PokemonCardFilters, ownedIds: string[] = [], hotCardIds: string[] = []) => [
       "pokemon-dashboard-grid",
       page,
       filters,
       filters.owned !== "all" ? ownedIds : [],
+      isUnfilteredGridQuery(filters) ? hotCardIds.join(",") : "",
     ] as const,
     [],
   );
@@ -953,6 +1014,31 @@ export default function PokemonDashboard({
       if (urlSeries) void loadCardSetsForSeries(urlSeries);
       return;
     }
+    if (storedFiltersApplied) {
+      const stored = storedFiltersRef.current!;
+      const newestSeries = seriesFilterRows[0]!.series;
+      if (stored.series !== newestSeries) {
+        // Populate the set dropdown for the stored series (grid already renders
+        // with it via the initial filter state); the newest lookup below runs
+        // separately and may override if it differs.
+        void loadCardSetsForSeries(stored.series);
+      }
+      void loadCardSetsForSeries(newestSeries).then((result) => {
+        if (hasAutoSelectedNewestRef.current) return;
+        hasAutoSelectedNewestRef.current = true;
+        const newestSet = result?.released ?? result?.names[0] ?? "";
+        if (newestSeries !== stored.series || newestSet !== stored.card_set) {
+          setPokemonCardFilters((prev) => ({
+            ...prev,
+            series: newestSeries,
+            card_set: newestSet,
+            sort: "price_high",
+          }));
+          setPokemonCardsPage(1);
+        }
+      });
+      return;
+    }
     void loadCardSetsForSeries(seriesFilterRows[0]!.series).then((result) => {
       if (hasAutoSelectedNewestRef.current) {
         setFiltersReady(true);
@@ -970,7 +1056,7 @@ export default function PokemonDashboard({
       setPokemonCardsPage(1);
       setFiltersReady(true);
     });
-  }, [seriesFilterRows, loadCardSetsForSeries, pokemonFilterBootstrapped]);
+  }, [seriesFilterRows, loadCardSetsForSeries, pokemonFilterBootstrapped, storedFiltersApplied]);
 
   const hotIdsQuery = useQuery({
     queryKey: ["pokemon-dashboard-hot-ids"],
@@ -1122,9 +1208,15 @@ export default function PokemonDashboard({
       !pokemonCardFilters.card_set.trim(),
   );
 
+  const gridQueryUnfiltered = isUnfilteredGridQuery(pokemonCardFilters);
+
   const gridQuery = useQuery({
-    queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters, ownedCardIds),
-    enabled: Boolean(sessionUserId) && !showSetBrowser && filtersReady,
+    queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters, ownedCardIds, hotIds),
+    enabled:
+      Boolean(sessionUserId) &&
+      !showSetBrowser &&
+      filtersReady &&
+      (!gridQueryUnfiltered || hotIdsQuery.isFetched),
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
     queryFn: () =>
@@ -1258,7 +1350,12 @@ export default function PokemonDashboard({
     const currentHotIds =
       queryClient.getQueryData<string[]>(["pokemon-dashboard-hot-ids"]) ?? [];
     await queryClient.prefetchQuery({
-      queryKey: gridQueryKeyFor(pokemonCardsPageRef.current, pokemonCardFiltersRef.current, ownedCardIdsRef.current),
+      queryKey: gridQueryKeyFor(
+        pokemonCardsPageRef.current,
+        pokemonCardFiltersRef.current,
+        ownedCardIdsRef.current,
+        currentHotIds,
+      ),
       queryFn: () =>
         fetchPokemonDashboardGrid({
           page: pokemonCardsPageRef.current,

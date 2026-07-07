@@ -1745,6 +1745,30 @@ html[data-theme="dark"] td.price-down {
   min-width: 0;
 }
 
+.hot-mover-store-tag {
+  position: absolute;
+  top: 0.35rem;
+  left: 0.35rem;
+  z-index: 2;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: var(--pk-blue-50);
+  color: var(--pk-blue-600);
+  border: 1px solid var(--pk-blue-100);
+  border-radius: 20px;
+  padding: 2px 7px;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+}
+
+html[data-theme="dark"] .hot-mover-store-tag {
+  background: rgba(96, 165, 250, 0.15);
+  color: var(--pk-blue-400, #60a5fa);
+  border-color: rgba(96, 165, 250, 0.3);
+}
+
 .hot-mover-set {
   margin: 0;
   font-size: 0.7rem;
