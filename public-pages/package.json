@@ -1,0 +1,27 @@
+{
+  "name": "public-pages",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "POST-03 public SEO price pages — thin Astro satellite that server-renders crawlable per-card pricing pages, reusing listing-admin's CardPricingPanel.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check"
+  },
+  "dependencies": {
+    "@astrojs/node": "^9.2.1",
+    "@astrojs/react": "^4.2.3",
+    "@supabase/supabase-js": "^2.49.1",
+    "astro": "^5.7.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.4",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "typescript": "~5.9.0"
+  }
+}

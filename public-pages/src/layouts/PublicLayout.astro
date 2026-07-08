@@ -1,0 +1,92 @@
+---
+import "@listing-admin/styles.css";
+import { appUrl, siteUrl } from "../lib/supabaseServer";
+
+type Props = {
+  title: string;
+  description: string;
+  /** Path (starting with /) used for the canonical URL. */
+  canonicalPath: string;
+};
+
+const { title, description, canonicalPath } = Astro.props;
+const canonical = `${siteUrl()}${canonicalPath}`;
+const app = appUrl();
+---
+
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:type" content="website" />
+    <slot name="head" />
+  </head>
+  <body>
+    <header class="pub-header">
+      <a class="pub-brand" href="/">Card Garage</a>
+      <span class="pub-tagline">Pokémon TCG market prices</span>
+      {app && <a class="pub-cta" href={app}>Track your collection →</a>}
+    </header>
+    <main class="pub-main">
+      <slot />
+    </main>
+    <footer class="pub-footer">
+      <p>
+        Prices aggregate TCGplayer market data and eBay sold comparables and are
+        provided for research only. Not affiliated with The Pokémon Company,
+        TCGplayer, or eBay.
+      </p>
+      {app && (
+        <p>
+          <a href={app}>Sign up</a> for live comps, price history, portfolio
+          tracking, and price alerts.
+        </p>
+      )}
+    </footer>
+  </body>
+</html>
+
+<style is:global>
+  .pub-header {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    padding: 0.9rem 1.25rem;
+    border-bottom: 1px solid var(--border, #e2e8f0);
+  }
+  .pub-brand {
+    font-weight: 700;
+    font-size: 1.05rem;
+    text-decoration: none;
+    color: inherit;
+  }
+  .pub-tagline {
+    color: var(--text-muted, #64748b);
+    font-size: 0.85rem;
+  }
+  .pub-cta {
+    margin-left: auto;
+    font-size: 0.85rem;
+  }
+  .pub-main {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 1.25rem;
+  }
+  .pub-footer {
+    max-width: 860px;
+    margin: 2rem auto 0;
+    padding: 1rem 1.25rem 2rem;
+    border-top: 1px solid var(--border, #e2e8f0);
+    color: var(--text-muted, #64748b);
+    font-size: 0.8rem;
+  }
+</style>

@@ -1,0 +1,29 @@
+---
+import PublicLayout from "../layouts/PublicLayout.astro";
+import { appUrl } from "../lib/supabaseServer";
+
+const app = appUrl();
+Astro.response.headers.set("Cache-Control", "public, max-age=300, s-maxage=21600");
+---
+
+<PublicLayout
+  title="Card Garage — Pokémon TCG Market Prices"
+  description="Pokémon card prices unifying TCGplayer market data with real eBay sold comparables, per finish. Free public price pages, updated daily."
+  canonicalPath="/"
+>
+  <h1>Pokémon TCG market prices</h1>
+  <p>
+    Card Garage unifies TCGplayer market prices with real eBay sold
+    comparables across a 250k+ card catalog — per finish (Normal, Holo,
+    Reverse Holo), updated daily.
+  </p>
+  <p>
+    Public card pages are indexed in our <a href="/sitemap.xml">sitemap</a>.
+    {app && (
+      <>
+        For search, price history, portfolio tracking, and price alerts,{" "}
+        <a href={app}>open the app</a>.
+      </>
+    )}
+  </p>
+</PublicLayout>

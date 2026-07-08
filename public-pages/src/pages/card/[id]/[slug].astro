@@ -1,0 +1,176 @@
+---
+import PublicLayout from "../../../layouts/PublicLayout.astro";
+import CardPricingPanel, {
+  fmtCents,
+  isSealedProduct,
+  tcgcsvPricesForFinish,
+  tcgPrimaryCents,
+  type SoldCompDisplayRow,
+} from "@listing-admin/CardPricingPanel";
+import { tcgplayerActiveFinishes } from "@listing-admin/tcgFinishScope";
+import { getServiceClient, siteUrl } from "../../../lib/supabaseServer";
+import { cardPath, cardSlug, isUuid } from "../../../lib/slug";
+
+type PublicCardRow = {
+  id: string;
+  tcgplayer_product_id: number | null;
+  tcgplayer_price_cents: number | null;
+  tcgplayer_prices_by_finish: Record<string, unknown> | null;
+  name: string;
+  image_url: string | null;
+  series: string | null;
+  card_set: string | null;
+  rarity: string | null;
+  card_number: string | null;
+  updated_at: string;
+};
+
+const { id, slug } = Astro.params;
+if (!isUuid(id)) {
+  return new Response("Not found", { status: 404 });
+}
+
+const supabase = getServiceClient();
+const { data: cardRow, error } = await supabase
+  .from("pokemon_card_images")
+  .select(
+    "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, series, card_set, rarity, card_number, updated_at",
+  )
+  .eq("id", id)
+  .maybeSingle();
+if (error) {
+  return new Response("Temporarily unavailable", { status: 503 });
+}
+const card = (cardRow ?? null) as PublicCardRow | null;
+if (!card) {
+  return new Response("Not found", { status: 404 });
+}
+
+// Slug is cosmetic; anything but the canonical form 301s to it.
+const canonicalSlug = cardSlug(card);
+if (slug !== canonicalSlug) {
+  return Astro.redirect(cardPath(card), 301);
+}
+
+const { data: soldRows } = await supabase
+  .from("market_sold_comps")
+  .select(
+    "card_type, average_price_cents, sample_size, updated_at, source, source_confidence, last_checked_at, last_verified_empty_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at",
+  )
+  .eq("pokemon_card_image_id", card.id);
+
+const soldByFinish: Record<string, SoldCompDisplayRow> = {};
+for (const r of (soldRows ?? []) as SoldCompDisplayRow[]) {
+  soldByFinish[r.card_type] = r;
+}
+
+const activeFinishes = tcgplayerActiveFinishes({
+  tcgplayer_prices_by_finish: card.tcgplayer_prices_by_finish,
+  tcgplayer_price_cents: card.tcgplayer_price_cents,
+});
+
+const finishPrices = activeFinishes
+  .map((f) => tcgPrimaryCents(tcgcsvPricesForFinish(card.tcgplayer_prices_by_finish, f)))
+  .filter((c): c is number => c != null);
+if (finishPrices.length === 0 && card.tcgplayer_price_cents != null) {
+  finishPrices.push(card.tcgplayer_price_cents);
+}
+const lowCents = finishPrices.length > 0 ? Math.min(...finishPrices) : null;
+const highCents = finishPrices.length > 0 ? Math.max(...finishPrices) : null;
+
+const sealed = isSealedProduct(card);
+const subtitle = [card.series, card.card_set, sealed ? "Sealed Product" : card.card_number]
+  .filter(Boolean)
+  .join(" · ");
+const primarySold = activeFinishes.length > 0 ? soldByFinish[activeFinishes[0]] : undefined;
+const descParts = [`${card.name} (${subtitle}) Pokémon TCG prices.`];
+if (lowCents != null) descParts.push(`TCGplayer market ${fmtCents(lowCents)}.`);
+if (primarySold?.average_price_cents != null && primarySold.sample_size > 0) {
+  descParts.push(`eBay sold average ${fmtCents(primarySold.average_price_cents)}.`);
+}
+descParts.push("Updated daily.");
+const description = descParts.join(" ");
+const title = `${card.name} — ${subtitle} | Pokémon Card Price`;
+
+const jsonLd: Record<string, unknown> = {
+  "@context": "https://schema.org",
+  "@type": "Product",
+  name: card.name,
+  ...(card.image_url ? { image: card.image_url } : {}),
+  description,
+  ...(card.tcgplayer_product_id != null ? { sku: String(card.tcgplayer_product_id) } : {}),
+  brand: { "@type": "Brand", name: "Pokémon TCG" },
+  url: `${siteUrl()}${cardPath(card)}`,
+  ...(lowCents != null && highCents != null
+    ? {
+        offers: {
+          "@type": "AggregateOffer",
+          priceCurrency: "USD",
+          lowPrice: (lowCents / 100).toFixed(2),
+          highPrice: (highCents / 100).toFixed(2),
+          offerCount: finishPrices.length,
+        },
+      }
+    : {}),
+};
+
+// Cacheable at the CDN for 6h (prices change at most a few times a day),
+// short browser cache, serve stale while revalidating.
+Astro.response.headers.set(
+  "Cache-Control",
+  "public, max-age=300, s-maxage=21600, stale-while-revalidate=86400",
+);
+---
+
+<PublicLayout title={title} description={description} canonicalPath={cardPath(card)}>
+  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} slot="head" />
+
+  <article class="pub-card">
+    <div class="pub-card-head">
+      {card.image_url && (
+        <img class="pub-card-art" src={card.image_url} alt={card.name} loading="eager" />
+      )}
+      <div>
+        <h1 class="pub-card-name">{card.name}</h1>
+        <p class="pub-card-sub">{subtitle}</p>
+        {card.rarity && <p class="pub-card-rarity">{card.rarity}</p>}
+      </div>
+    </div>
+
+    <CardPricingPanel
+      card={card}
+      cardLoading={false}
+      soldLoading={false}
+      soldByFinish={soldByFinish}
+      activeFinishes={activeFinishes}
+    />
+  </article>
+</PublicLayout>
+
+<style>
+  .pub-card-head {
+    display: flex;
+    gap: 1.25rem;
+    align-items: flex-start;
+    margin-bottom: 1.25rem;
+  }
+  .pub-card-art {
+    width: 140px;
+    max-width: 30vw;
+    height: auto;
+    border-radius: 8px;
+  }
+  .pub-card-name {
+    margin: 0 0 0.25rem;
+    font-size: 1.5rem;
+  }
+  .pub-card-sub {
+    margin: 0;
+    color: var(--text-muted, #64748b);
+  }
+  .pub-card-rarity {
+    margin: 0.25rem 0 0;
+    color: var(--text-muted, #64748b);
+    font-size: 0.85rem;
+  }
+</style>

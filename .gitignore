@@ -6,3 +6,4 @@ dist
 .DS_Store
 supabase/edge-secrets.env
 *.tsbuildinfo
+.astro
