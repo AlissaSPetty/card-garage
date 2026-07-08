@@ -90,6 +90,7 @@ async function tryObservedSoldFallback(
   admin: ServiceAdmin,
   card: PokemonCardCompSource,
   cardType: MarketCardType,
+  sealed: boolean,
 ): Promise<SoldCompsFetchResult | null> {
   const { data, error } = await admin
     .from("market_observed_sold_summary")
@@ -108,6 +109,36 @@ async function tryObservedSoldFallback(
   const recentMs = new Date(data.most_recent_observed_at).getTime();
   if (!Number.isFinite(recentMs) || recentMs < Date.now() - 30 * 24 * 60 * 60 * 1000) {
     return null;
+  }
+
+  // Plausibility gate (2026-07-08 audit, observed leg): the same
+  // self-consistency-gated ratio band as the PPT path — the guard logic is
+  // source-agnostic. All 7 observed rows in that audit's outliers panel were
+  // Reverse Holo medians sitting far below their finish's TCG market price;
+  // 5 of those baselines were self-inconsistent thin vintage markets (single
+  // TCG listing, market outside its own low..high — eBay may well be the
+  // truer number, so those are accepted and stay visible in the outliers
+  // panel), but the two with trustworthy baselines (Gengar (16) at 0.18x,
+  // Rattata 071/109 at 0.05x) were genuinely implausible — wrong-card /
+  // damaged-copy contamination of the disappearance inference. Sealed
+  // products are exempt (mirrors the PPT path's sealed exemption): observed
+  // is their ONLY sold source, and their baseline is card-level only.
+  // Returning null falls through to PPT/Browse, which carry their own guards.
+  if (!sealed) {
+    const baseline = tcgFinishBaselineForFinish(
+      card,
+      cardType as "Normal" | "Holo" | "Reverse Holo",
+    );
+    if (!pptSoldAcceptable(data.average_price_cents, data.sample_size, baseline)) {
+      console.log("[observed_sold_fallback] rejected", JSON.stringify({
+        card: card.id,
+        cardType,
+        average_cents: data.average_price_cents,
+        sample: data.sample_size,
+        baseline,
+      }));
+      return null;
+    }
   }
 
   return {
@@ -437,7 +468,7 @@ export async function processSoldFinish(
   // eBay Finding API was decommissioned 2025-02-05 — skip it entirely and go
   // straight to the fallback chain: observed sales → PPT → Browse BIN estimate.
   const fallback =
-    (await tryObservedSoldFallback(admin, card, cardType)) ??
+    (await tryObservedSoldFallback(admin, card, cardType, sealed)) ??
     (await tryPptSoldFallback(admin, card, cardType, sealed, pptBucket)) ??
     (await tryBrowseSoldFallback(admin, appId, card, cardType, sealed));
   if (!fallback) {

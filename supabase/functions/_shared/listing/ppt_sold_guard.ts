@@ -1,6 +1,10 @@
 /**
  * Plausibility guard for PokemonPriceTracker sold values
- * (`source='pokemonpricetracker'`).
+ * (`source='pokemonpricetracker'`) — and, since the observed-outlier cleanup
+ * that followed the same audit, also for observed sold medians
+ * (`source='observed'`): the logic is source-agnostic (value + sample +
+ * self-consistency-gated ratio band), so the observed leg of the worker's
+ * fallback chain calls the same function rather than duplicating it.
  *
  * PPT was the last sold source with no write gate and dominated
  * admin_sold_comp_outliers in the 2026-07-08 audit (6 of 8 rows). The classic

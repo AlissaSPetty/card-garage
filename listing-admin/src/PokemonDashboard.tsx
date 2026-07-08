@@ -44,7 +44,7 @@ import {
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import { useUserAlerts, useCreateAlert, useDeleteAlert, findHotMoverAlert } from "./useAlerts";
 import {
-  soldCompFlagged,
+  soldCompFlaggedForFinish,
   SOLD_COMP_FLAGGED_TITLE,
   soldSourceMeta,
   soldStaleness,
@@ -1818,7 +1818,7 @@ export default function PokemonDashboard({
                                 const isEstimate = meta?.variant === "observed" || meta?.variant === "estimate";
                                 const isPpt = soldComp.source === "pokemonpricetracker";
                                 const staleness = soldStaleness(soldComp.updated_at);
-                                const flagged = soldCompFlagged(soldComp.average_price_cents, c.tcgplayer_price_cents);
+                                const flagged = soldCompFlaggedForFinish(soldComp.average_price_cents, soldComp.card_type, c);
                                 return (
                                   <div className="hot-mover-price-row">
                                     <span className="hot-mover-price-label">{isPpt ? "PPT* last sold" : `eBay last sold${isEstimate ? " (est)" : ""}`}</span>
@@ -2323,7 +2323,7 @@ export default function PokemonDashboard({
                   const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
                   const soldMeta = soldComp ? soldSourceMeta(soldComp.source, soldComp.source_confidence) : null;
                   const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
-                  const soldFlagged = soldCompFlagged(soldComp?.average_price_cents, c.tcgplayer_price_cents);
+                  const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
                   const ownedTotal = cardOwnedTotal(c.id, finishes, collectionQuantities.data);
                   const tcgKey = `${c.id}::${primaryFinish ?? "Normal"}::tcgplayer`;
                   const tcgOpen = !!compBreakdownOpen[tcgKey];
@@ -2501,7 +2501,7 @@ export default function PokemonDashboard({
                   const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
                   const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                   const soldMeta = soldComp ? soldSourceMeta(soldComp.source, soldComp.source_confidence) : null;
-                  const soldFlagged = soldCompFlagged(soldComp?.average_price_cents, c.tcgplayer_price_cents);
+                  const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
                   const ownedTotal = cardOwnedTotal(c.id, finishes, collectionQuantities.data);
                   return (
                     <Link
@@ -2595,7 +2595,7 @@ export default function PokemonDashboard({
                   const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
                   const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                   const soldMeta = soldComp ? soldSourceMeta(soldComp.source, soldComp.source_confidence) : null;
-                  const soldFlagged = soldCompFlagged(soldComp?.average_price_cents, c.tcgplayer_price_cents);
+                  const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
                   const ownedTotal = cardOwnedTotal(c.id, finishes, collectionQuantities.data);
                   return (
                     <Link

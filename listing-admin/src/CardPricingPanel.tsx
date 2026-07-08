@@ -9,7 +9,7 @@
  */
 import type { TcgFinish } from "./tcgFinishScope";
 import {
-  soldCompFlagged,
+  soldCompFlaggedForFinish,
   SOLD_COMP_FLAGGED_TITLE,
   soldSourceMeta,
   soldStaleness,
@@ -277,9 +277,9 @@ export default function CardPricingPanel({
                     (finish === "Normal" ? card!.tcgplayer_price_cents : null);
                   const sourceMeta = soldRow ? soldSourceMeta(soldRow.source, soldRow.source_confidence) : null;
                   const staleness = soldRow ? soldStaleness(soldRow.updated_at) : null;
-                  // Same card-level baseline as admin_sold_comp_outliers /
-                  // sold_comp_ratio_ok() so this always agrees with the admin panel.
-                  const flagged = soldCompFlagged(soldRow?.average_price_cents, card!.tcgplayer_price_cents);
+                  // Same per-finish baseline as admin_sold_comp_outliers /
+                  // sold_comp_ratio_ok() so this agrees with the admin panel.
+                  const flagged = soldCompFlaggedForFinish(soldRow?.average_price_cents, finish, card);
                   return (
                     <tr
                       key={finish}

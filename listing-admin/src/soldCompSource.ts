@@ -68,11 +68,11 @@ export function soldSourceMeta(
 }
 
 /**
- * Plausibility bounds for a sold comp vs the card-level TCGplayer market
- * price. MUST stay in sync with SQL `public.sold_comp_ratio_ok()` (migration
- * `20260702130000`) — the same definition drives `admin_sold_comp_outliers`
- * and the data-health digest. Computed client-side because sold values arrive
- * over Realtime table events, which bypass any server-side view.
+ * Plausibility bounds for a sold comp vs its TCGplayer baseline. MUST stay in
+ * sync with SQL `public.sold_comp_ratio_ok()` (migration `20260702130000`) —
+ * the same definition drives `admin_sold_comp_outliers` and the data-health
+ * digest. Computed client-side because sold values arrive over Realtime table
+ * events, which bypass any server-side view.
  */
 export const SOLD_COMP_RATIO_MIN = 0.25;
 export const SOLD_COMP_RATIO_MAX = 4.0;
@@ -93,6 +93,55 @@ export function soldCompFlagged(
   if (avgCents == null || tcgCents == null || tcgCents <= 0) return false;
   const ratio = avgCents / tcgCents;
   return ratio < SOLD_COMP_RATIO_MIN || ratio > SOLD_COMP_RATIO_MAX;
+}
+
+/** market_sold_comps.card_type → tcgplayer_prices_by_finish JSON key. */
+const FINISH_JSON_KEYS: Record<string, string[]> = {
+  Normal: ["Normal", "normal"],
+  Holo: ["Holofoil", "Holo", "holofoil"],
+  "Reverse Holo": ["Reverse Holofoil", "Reverse Holo", "reverse holofoil"],
+};
+
+/**
+ * Per-finish variant of `soldCompFlagged` — the comp is judged against its
+ * OWN finish's TCG market price when the by-finish JSON has one, matching
+ * `admin_sold_comp_outliers` since migration `20260718000000` (a $370 RH comp
+ * on a $534-RH / $25-Normal card must not flag at 14.8x). Falls back to the
+ * card-level price when the finish has no usable market value. The view's
+ * closest-available-finish fallback (vintage cards whose comps display under
+ * 'Normal' while TCGplayer only keys Unlimited/1st Edition Holofoil) is NOT
+ * mirrored here — accepted drift for a dim/tooltip on those few cards.
+ */
+export function soldCompFlaggedForFinish(
+  avgCents: number | null | undefined,
+  cardType: string | null | undefined,
+  card:
+    | {
+      tcgplayer_prices_by_finish?: unknown;
+      tcgplayer_price_cents?: number | null;
+    }
+    | null
+    | undefined,
+): boolean {
+  if (avgCents == null || !card) return false;
+  const raw =
+    card.tcgplayer_prices_by_finish &&
+      typeof card.tcgplayer_prices_by_finish === "object" &&
+      !Array.isArray(card.tcgplayer_prices_by_finish)
+      ? (card.tcgplayer_prices_by_finish as Record<string, unknown>)
+      : null;
+  let finishCents: number | null = null;
+  for (const key of FINISH_JSON_KEYS[cardType ?? ""] ?? []) {
+    const detail = raw?.[key];
+    if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+      const m = (detail as Record<string, unknown>)["market_cents"];
+      if (typeof m === "number" && Number.isFinite(m) && m > 0) {
+        finishCents = m;
+        break;
+      }
+    }
+  }
+  return soldCompFlagged(avgCents, finishCents ?? card.tcgplayer_price_cents);
 }
 
 export type SoldStaleness = "fresh" | "aging" | "stale";
