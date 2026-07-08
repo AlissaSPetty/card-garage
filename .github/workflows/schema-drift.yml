@@ -5,16 +5,41 @@
 # diverged from supabase/migrations/. This job fails the workflow whenever the
 # linked database differs from the committed migration history.
 #
-# If the diff is INTENTIONAL, the fix is to capture it as a migration:
-#     supabase db diff --linked --schema public,private -f <name>
-# then commit the generated file. Never skip or mute this check.
+# If the diff is INTENTIONAL, the fix is to capture it as a migration and
+# commit the generated file. Never skip or mute this check.
+#
+# HOW IT COMPARES (changed 2026-07-08): `supabase db diff` was replaced with
+# upstream migra because the CLI's built-in differ has an open false-positive
+# bug (https://github.com/supabase/cli/issues/4027, since v2.34.3): it
+# endlessly emits DROP VIEW/CREATE VIEW for byte-identical views (verified
+# identical here via pg_get_viewdef md5, reloptions, and ACLs on
+# admin_sold_comp_outliers, admin_sold_source_summary,
+# pokemon_card_images_with_market_activity, pokemon_sealed_products_browse),
+# which made this workflow fail on every push with zero real drift. Upstream
+# migra — the engine the CLI's differ was derived from — reports those same
+# databases as identical. The check now:
+#   1. builds a local database from supabase/migrations/ (supabase db start)
+#   2. runs migra per schema (public, private) against prod via the session
+#      pooler (GitHub runners are IPv4-only; the direct db host is IPv6-only)
+#   3. fails if migra emits any statement — that DDL exists in prod but not in
+#      the committed migrations
+# Privileges are not compared (migra default): the legacy API-role grant
+# posture is codified in migration 20260717000000; before flipping on
+# --with-privileges, verify function-level execute revokes converge.
+#
+# Reproduce locally:
+#   supabase db start && supabase migration up
+#   pip install migra psycopg2-binary
+#   migra --unsafe --schema public \
+#     postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+#     postgresql://postgres.<ref>:<db-password>@aws-0-us-west-2.pooler.supabase.com:5432/postgres
 #
 # This is a CI check, not scheduling — the pg_cron-only invariant (#3) bans
 # GitHub Actions *cron*, not build/test/verification workflows.
 #
 # Required repository secrets (Settings → Secrets and variables → Actions):
-#   SUPABASE_ACCESS_TOKEN — personal access token (https://supabase.com/dashboard/account/tokens)
-#   SUPABASE_DB_PASSWORD  — the project's database password
+#   SUPABASE_DB_PASSWORD — the project's database password
+# (SUPABASE_ACCESS_TOKEN is no longer needed: nothing links to the project.)
 name: schema-drift
 
 on:
@@ -23,8 +48,10 @@ on:
   pull_request:
 
 env:
-  # Not a secret — the project ref is public in the API URL.
+  # Not secrets — the project ref is public in the API URL, and the pooler
+  # host is derivable from the project's region.
   SUPABASE_PROJECT_REF: hfkjjzgueqljzosatjhd
+  SUPABASE_POOLER_HOST: aws-0-us-west-2.pooler.supabase.com
 
 jobs:
   schema-drift:
@@ -34,32 +61,43 @@ jobs:
 
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          # Pinned for reproducible `db start` behavior; bump deliberately.
+          # (The CLI's own `db diff` is NOT used — see header.)
+          version: 2.109.1
 
-      - name: Link project
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Build local database from committed migrations
+        run: supabase db start
 
-      - name: Diff linked database against committed migrations
+      - name: Install migra
+        run: pip install --quiet migra psycopg2-binary
+
+      - name: Diff prod against committed migrations (migra)
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
-          set -euo pipefail
-          # -f writes a migration file only when the schemas differ, which is
-          # a cleaner signal than parsing stdout.
-          supabase db diff --linked --schema public,private -f ci_drift_check
-          drift=$(find supabase/migrations -name '*_ci_drift_check.sql' -size +0c -print -quit)
-          if [ -n "$drift" ]; then
-            echo "::error::Schema drift detected — the linked database contains DDL missing from supabase/migrations/."
-            echo "── Missing DDL ────────────────────────────────────────────────"
-            cat "$drift"
-            echo "───────────────────────────────────────────────────────────────"
-            echo "If this change is intentional, capture it as a migration:"
-            echo "    supabase db diff --linked --schema public,private -f <name>"
-            echo "and commit the generated file. Do not skip this check."
-            exit 1
-          fi
-          echo "No schema drift — database matches committed migrations."
+          set -uo pipefail
+          encoded_pw=$(python3 -c 'import urllib.parse, os; print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"], safe=""))')
+          local_url="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+          prod_url="postgresql://postgres.${SUPABASE_PROJECT_REF}:${encoded_pw}@${SUPABASE_POOLER_HOST}:5432/postgres"
+          failed=0
+          for schema in public private; do
+            # migra exits 0 with no output when identical, 2 when it generated
+            # statements; anything else is an operational error.
+            out=$(migra --unsafe --schema "$schema" "$local_url" "$prod_url"); code=$?
+            if [ "$code" -eq 0 ] && [ -z "$out" ]; then
+              echo "Schema '$schema': no drift."
+            elif [ "$code" -eq 2 ] || [ -n "$out" ]; then
+              echo "::error::Schema drift detected in schema '$schema' — prod contains DDL missing from supabase/migrations/."
+              echo "── Missing DDL (schema: $schema) ──────────────────────────────"
+              echo "$out"
+              echo "───────────────────────────────────────────────────────────────"
+              echo "If this change is intentional, capture it as a migration and"
+              echo "commit the generated file. Do not skip this check."
+              failed=1
+            else
+              echo "::error::migra failed for schema '$schema' (exit $code)."
+              echo "$out"
+              failed=1
+            fi
+          done
+          exit "$failed"
