@@ -28,9 +28,11 @@ import {
   marketCompFinishesExcludedByTcg,
   marketCompFinishesFallback,
   primaryPriceCentsForFinish,
+  tcgFinishBaselineForFinish,
   tcgplayerActiveFinishes,
 } from "./tcg_finish_scope.ts";
 import { browseEstimateAcceptable } from "./browse_estimate_guard.ts";
+import { pptSoldAcceptable } from "./ppt_sold_guard.ts";
 import { nextSoldRefreshAtIso } from "./market_refresh.ts";
 import type { MarketCardType } from "./rss_market.ts";
 import { serviceClient } from "./supabase_admin.ts";
@@ -176,6 +178,29 @@ async function tryPptSoldFallback(
 
   const result = await fetchPptSoldByTcgplayerId(apiKey, productId);
   if (result.kind === "data") {
+    // Plausibility gate (2026-07-08 audit): reject values out of the
+    // sold_comp_ratio_ok band vs the finish's TCG price — but only when that
+    // baseline is self-consistent (market inside its own low..high); when
+    // TCG's own numbers disagree, PPT is as likely to be the correct one.
+    // Returning null (not clean-empty) falls through to the Browse-estimate
+    // fallback, which carries its own guard — last-known-good values are
+    // still kept if nothing downstream produces an acceptable result.
+    const baseline = sealed
+      ? null
+      : tcgFinishBaselineForFinish(
+        card,
+        primaryFinish as "Normal" | "Holo" | "Reverse Holo",
+      );
+    if (!pptSoldAcceptable(result.averageCents, result.sampleSize, baseline)) {
+      console.log("[ppt_sold_fallback] rejected", JSON.stringify({
+        card: card.id,
+        cardType,
+        average_cents: result.averageCents,
+        sample: result.sampleSize,
+        baseline,
+      }));
+      return null;
+    }
     return {
       averageCents: result.averageCents,
       sampleSize: result.sampleSize,

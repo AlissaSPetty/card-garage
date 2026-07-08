@@ -109,6 +109,48 @@ export function primaryPriceCentsForFinish(
   return d ? tcgPrimaryCentsFromDetail(d) : null;
 }
 
+/**
+ * Full per-finish TCGplayer price detail (market/low/high) for plausibility
+ * guards — unlike `primaryPriceCentsForFinish()`, which collapses to a single
+ * number. Normal falls back to the legacy card-level cents (no low/high) when
+ * the subtype JSON has no Normal key, mirroring `primaryPriceCentsForFinish`.
+ * Returns null when the finish has no price signal at all.
+ */
+export function tcgFinishBaselineForFinish(
+  card: {
+    tcgplayer_prices_by_finish?: unknown;
+    tcgplayer_price_cents?: number | null;
+  },
+  finish: "Normal" | "Holo" | "Reverse Holo",
+): { marketCents: number | null; lowCents: number | null; highCents: number | null } | null {
+  const raw =
+    card.tcgplayer_prices_by_finish &&
+      typeof card.tcgplayer_prices_by_finish === "object" &&
+      !Array.isArray(card.tcgplayer_prices_by_finish)
+      ? (card.tcgplayer_prices_by_finish as Record<string, unknown>)
+      : null;
+  const d = tcgDetailForFinish(raw, finish);
+  if (d) {
+    return {
+      marketCents: d.market_cents,
+      lowCents: d.low_cents,
+      highCents: d.high_cents,
+    };
+  }
+  if (
+    finish === "Normal" &&
+    card.tcgplayer_price_cents != null &&
+    Number.isFinite(Number(card.tcgplayer_price_cents))
+  ) {
+    return {
+      marketCents: Math.round(Number(card.tcgplayer_price_cents)),
+      lowCents: null,
+      highCents: null,
+    };
+  }
+  return null;
+}
+
 function dropNormalWhenSamePriceAsHolo(
   finishes: MarketCardType[],
   card: {
