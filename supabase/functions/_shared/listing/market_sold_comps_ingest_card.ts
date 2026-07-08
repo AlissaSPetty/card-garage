@@ -32,7 +32,7 @@ import {
   tcgplayerActiveFinishes,
 } from "./tcg_finish_scope.ts";
 import { browseEstimateAcceptable } from "./browse_estimate_guard.ts";
-import { pptSoldAcceptable } from "./ppt_sold_guard.ts";
+import { pptSoldAcceptable, type TcgFinishBaseline } from "./ppt_sold_guard.ts";
 import { nextSoldRefreshAtIso } from "./market_refresh.ts";
 import type { MarketCardType } from "./rss_market.ts";
 import { serviceClient } from "./supabase_admin.ts";
@@ -76,6 +76,38 @@ export type ProcessSoldFinishResult = {
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Persist a write-guard refusal to sold_comp_guard_rejections so operators
+ * can spot-check whether a correct price was rejected (AdminPage panel;
+ * pruned to 30 days). Best-effort — a logging failure must never fail the
+ * queue item, so errors are only console-logged.
+ */
+async function logGuardRejection(
+  admin: ServiceAdmin,
+  entry: {
+    cardId: string;
+    cardType: MarketCardType;
+    source: string;
+    rejectedAverageCents: number | null;
+    sampleSize: number | null;
+    baseline: TcgFinishBaseline | null;
+  },
+): Promise<void> {
+  const { error } = await admin.from("sold_comp_guard_rejections").insert({
+    pokemon_card_image_id: entry.cardId,
+    card_type: entry.cardType,
+    source: entry.source,
+    rejected_average_cents: entry.rejectedAverageCents,
+    sample_size: entry.sampleSize,
+    baseline_market_cents: entry.baseline?.marketCents ?? null,
+    baseline_low_cents: entry.baseline?.lowCents ?? null,
+    baseline_high_cents: entry.baseline?.highCents ?? null,
+  });
+  if (error) {
+    console.error("sold_comp_guard_rejections insert:", error.message);
+  }
+}
 
 /** Consecutive verified-clean empty results before a card parks dormant. */
 const DORMANT_EMPTY_STREAK = 3;
@@ -137,6 +169,14 @@ async function tryObservedSoldFallback(
         sample: data.sample_size,
         baseline,
       }));
+      await logGuardRejection(admin, {
+        cardId: card.id,
+        cardType,
+        source: "observed",
+        rejectedAverageCents: data.average_price_cents,
+        sampleSize: data.sample_size,
+        baseline,
+      });
       return null;
     }
   }
@@ -230,6 +270,14 @@ async function tryPptSoldFallback(
         sample: result.sampleSize,
         baseline,
       }));
+      await logGuardRejection(admin, {
+        cardId: card.id,
+        cardType,
+        source: "pokemonpricetracker",
+        rejectedAverageCents: result.averageCents,
+        sampleSize: result.sampleSize,
+        baseline,
+      });
       return null;
     }
     return {
@@ -359,6 +407,20 @@ async function tryBrowseSoldFallback(
     ? primaryPriceCentsForFinish(card, cardType)
     : null;
   if (!browseEstimateAcceptable(median, items.length, tcgCents)) {
+    // Sample-size refusals (< 5 listings) are expected churn, not a guard
+    // judgment call — only ratio-band refusals are worth an operator's eyes.
+    if (items.length >= 5) {
+      await logGuardRejection(admin, {
+        cardId: card.id,
+        cardType,
+        source: "browse_estimate",
+        rejectedAverageCents: median,
+        sampleSize: items.length,
+        baseline: tcgCents != null
+          ? { marketCents: tcgCents, lowCents: null, highCents: null }
+          : null,
+      });
+    }
     return {
       averageCents: null,
       sampleSize: 0,

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { applyThemeToDocument, type Theme } from "./theme";
 import { supabase } from "./supabaseClient";
 
@@ -121,6 +121,22 @@ type SoldCompOutlierRow = {
   tcgplayer_price_cents: number;
   price_ratio: number;
   updated_at: string;
+  baseline_finish: string | null;
+  /** 'confirmed_correct' | 'bad_data' while the reviewed value still matches; null = needs review. */
+  review_verdict: string | null;
+};
+
+type GuardRejectionRow = {
+  id: string;
+  pokemon_card_image_id: string;
+  card_type: string;
+  source: string;
+  rejected_average_cents: number | null;
+  sample_size: number | null;
+  baseline_market_cents: number | null;
+  baseline_low_cents: number | null;
+  baseline_high_cents: number | null;
+  rejected_at: string;
 };
 
 function relativeTime(iso: string): string {
@@ -345,10 +361,43 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("admin_sold_comp_outliers")
-        .select("pokemon_card_image_id, card_name, card_type, source, sample_size, average_price_cents, tcgplayer_price_cents, price_ratio, updated_at")
+        .select("pokemon_card_image_id, card_name, card_type, source, sample_size, average_price_cents, tcgplayer_price_cents, price_ratio, updated_at, baseline_finish, review_verdict")
         .limit(50);
       if (error) throw error;
       return (data ?? []) as SoldCompOutlierRow[];
+    },
+    refetchInterval: 120_000,
+  });
+
+  const queryClient = useQueryClient();
+  // Manual verdicts on outlier rows: 'confirmed_correct' records the verdict
+  // (pinned to the current value — it expires if the comp changes) and stops
+  // the row counting toward the digest's outlier_count; 'bad_data' also
+  // deletes the comp + its same-source snapshots server-side.
+  const reviewMutation = useMutation({
+    mutationFn: async (input: { cardId: string; cardType: string; verdict: "confirmed_correct" | "bad_data" }) => {
+      const { error } = await supabase.rpc("review_sold_comp", {
+        p_card_id: input.cardId,
+        p_card_type: input.cardType,
+        p_verdict: input.verdict,
+      });
+      if (error) throw error;
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["admin-sold-comp-outliers"] });
+    },
+  });
+
+  const { data: guardRejections } = useQuery({
+    queryKey: ["admin-guard-rejections"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("sold_comp_guard_rejections")
+        .select("id, pokemon_card_image_id, card_type, source, rejected_average_cents, sample_size, baseline_market_cents, baseline_low_cents, baseline_high_cents, rejected_at")
+        .order("rejected_at", { ascending: false })
+        .limit(20);
+      if (error) throw error;
+      return (data ?? []) as GuardRejectionRow[];
     },
     refetchInterval: 120_000,
   });
@@ -841,7 +890,7 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
           )}
         </h2>
         <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
-          Sold comps whose price is outside 25%–400% of the card's TCGplayer market price — likely parse errors, wrong-card matches, or lots/slabs that slipped through.
+          Sold comps whose price is outside 25%–400% of their finish's TCGplayer baseline — likely parse errors, wrong-card matches, or lots/slabs that slipped through. "Looks right" acknowledges a row (it stops counting toward the digest until its value changes); "Bad data" deletes the comp and its snapshots.
         </p>
         {!soldCompOutliers ? (
           <p className="text-muted text-sm">Loading…</p>
@@ -860,11 +909,15 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
                   <th>TCGplayer</th>
                   <th title="sold comp / TCGplayer">Ratio</th>
                   <th>Last updated</th>
+                  <th>Review</th>
                 </tr>
               </thead>
               <tbody>
                 {soldCompOutliers.map((row) => (
-                  <tr key={`${row.pokemon_card_image_id}::${row.card_type}`} className="admin-row--warn">
+                  <tr
+                    key={`${row.pokemon_card_image_id}::${row.card_type}`}
+                    className={row.review_verdict === "confirmed_correct" ? undefined : "admin-row--warn"}
+                  >
                     <td className="text-xs" title={row.pokemon_card_image_id}>
                       <Link to={`/card/${row.pokemon_card_image_id}`} className="admin-nav-link">
                         {row.card_name.length > 30 ? row.card_name.slice(0, 30) + "…" : row.card_name}
@@ -874,12 +927,121 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
                     <td className="text-xs">{sourceLabel(row.source)}</td>
                     <td>{row.sample_size ?? "—"}</td>
                     <td>${(row.average_price_cents / 100).toFixed(2)}</td>
-                    <td>${(row.tcgplayer_price_cents / 100).toFixed(2)}</td>
+                    <td title={row.baseline_finish ? `Baseline: ${row.baseline_finish}` : undefined}>
+                      ${(row.tcgplayer_price_cents / 100).toFixed(2)}
+                    </td>
                     <td className={row.price_ratio < 0.25 || row.price_ratio > 4 ? "admin-fail-count" : ""}>
                       {row.price_ratio}×
                     </td>
                     <td className="admin-time-cell text-xs" title={row.updated_at}>
                       {relativeTime(row.updated_at)}
+                    </td>
+                    <td className="text-xs" style={{ whiteSpace: "nowrap" }}>
+                      {row.review_verdict === "confirmed_correct" ? (
+                        <span className="admin-status" title="Acknowledged — re-enters the queue if the value changes">
+                          ✓ verified
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={reviewMutation.isPending}
+                            title="Acknowledge: the price is real; stop alarming on this row until its value changes"
+                            onClick={() =>
+                              reviewMutation.mutate({
+                                cardId: row.pokemon_card_image_id,
+                                cardType: row.card_type,
+                                verdict: "confirmed_correct",
+                              })}
+                          >
+                            Looks right
+                          </button>{" "}
+                          <button
+                            type="button"
+                            disabled={reviewMutation.isPending}
+                            title="Delete this comp and its snapshots — the pipeline will re-fetch through the guards"
+                            onClick={() => {
+                              if (window.confirm(`Delete the ${row.card_type} sold comp for ${row.card_name}? Its snapshot history for this source is deleted too.`)) {
+                                reviewMutation.mutate({
+                                  cardId: row.pokemon_card_image_id,
+                                  cardType: row.card_type,
+                                  verdict: "bad_data",
+                                });
+                              }
+                            }}
+                          >
+                            Bad data
+                          </button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* Sold Write-Guard Rejections                                          */}
+      {/* ------------------------------------------------------------------ */}
+      <section>
+        <h2>
+          Sold Write-Guard Rejections (last 20)
+          {guardRejections && guardRejections.length > 0 && (
+            <span className="admin-status" style={{ marginLeft: "0.6em" }}>
+              {guardRejections.length}
+            </span>
+          )}
+        </h2>
+        <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
+          Values the observed/PPT/browse write guards refused to store (outside 25%–400% of a self-consistent TCG baseline). Spot-check that nothing correct is being rejected — a refused value is invisible to users. Log only; pruned to 30 days.
+        </p>
+        {!guardRejections ? (
+          <p className="text-muted text-sm">Loading…</p>
+        ) : guardRejections.length === 0 ? (
+          <p className="success text-sm">No guard rejections logged.</p>
+        ) : (
+          <div className="admin-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Card</th>
+                  <th>Finish</th>
+                  <th>Source</th>
+                  <th title="Sample size">n</th>
+                  <th>Rejected value</th>
+                  <th title="TCG market (low–high)">Baseline</th>
+                  <th>When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {guardRejections.map((row) => (
+                  <tr key={row.id}>
+                    <td className="text-xs" title={row.pokemon_card_image_id}>
+                      <Link to={`/card/${row.pokemon_card_image_id}`} className="admin-nav-link">
+                        {row.pokemon_card_image_id.slice(0, 8)}…
+                      </Link>
+                    </td>
+                    <td>{row.card_type}</td>
+                    <td className="text-xs">{sourceLabel(row.source)}</td>
+                    <td>{row.sample_size ?? "—"}</td>
+                    <td>
+                      {row.rejected_average_cents != null
+                        ? `$${(row.rejected_average_cents / 100).toFixed(2)}`
+                        : "—"}
+                    </td>
+                    <td className="text-xs">
+                      {row.baseline_market_cents != null
+                        ? `$${(row.baseline_market_cents / 100).toFixed(2)}`
+                        : "—"}
+                      {row.baseline_low_cents != null && row.baseline_high_cents != null
+                        ? ` ($${(row.baseline_low_cents / 100).toFixed(0)}–$${(row.baseline_high_cents / 100).toFixed(0)})`
+                        : ""}
+                    </td>
+                    <td className="admin-time-cell text-xs" title={row.rejected_at}>
+                      {relativeTime(row.rejected_at)}
                     </td>
                   </tr>
                 ))}
