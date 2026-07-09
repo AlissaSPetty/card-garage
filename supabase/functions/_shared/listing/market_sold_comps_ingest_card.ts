@@ -289,6 +289,7 @@ async function tryPptSoldFallback(
       mostRecentSoldCents: result.mostRecentSoldCents,
       mostRecentSoldEndAt: result.mostRecentSoldEndAt,
       raw: { source: "pokemonpricetracker" },
+      priceHistory: result.priceHistory,
     };
   }
   if (result.kind === "empty") {
@@ -650,6 +651,50 @@ export async function processSoldFinish(
         });
       if (snapErr) {
         errors.push(`market_sold_comp_snapshots: ${snapErr.message}`);
+      }
+    }
+
+    // Historical backfill from PPT's priceHistory (only ever populated on the
+    // PPT leg — naturally a no-op for observed/browse-estimate results).
+    // Idempotent via a MAX(ingested_at) high-water mark per card+finish, since
+    // the queue worker is single-writer (no concurrent-insert race to guard
+    // against with a DB constraint). No ratio guard against today's TCG
+    // baseline — a baseline from months ago isn't comparable (see plan doc).
+    if (recordSnapshots && sold.priceHistory && sold.priceHistory.length > 0) {
+      const { data: maxRow } = await admin
+        .from("market_sold_comp_snapshots")
+        .select("ingested_at")
+        .eq("pokemon_card_image_id", card.id)
+        .eq("card_type", String(cardType))
+        .eq("source", "pokemonpricetracker_history")
+        .order("ingested_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const sinceIso = maxRow?.ingested_at ?? null;
+      const newDays = sold.priceHistory.filter(
+        (d) => sinceIso == null || d.dateIso > sinceIso,
+      );
+      if (newDays.length > 0) {
+        const { error: histErr } = await admin
+          .from("market_sold_comp_snapshots")
+          .insert(newDays.map((d) => ({
+            pokemon_card_image_id: card.id,
+            card_type: String(cardType),
+            market_sold_comp_id: soldRow?.id ?? prevCompId ?? null,
+            search_query: q,
+            average_price_cents: d.averageCents,
+            sample_size: d.sampleSize,
+            min_price_cents: null,
+            max_price_cents: null,
+            most_recent_sold_price_cents: null,
+            most_recent_sold_end_at: null,
+            source: "pokemonpricetracker_history",
+            source_confidence: null,
+            ingested_at: d.dateIso,
+          })));
+        if (histErr) {
+          errors.push(`market_sold_comp_snapshots (history): ${histErr.message}`);
+        }
       }
     }
   }

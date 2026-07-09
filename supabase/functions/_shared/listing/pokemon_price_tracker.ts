@@ -19,9 +19,16 @@ export type PptSoldResult =
     maxCents: number | null;
     mostRecentSoldCents: number | null;
     mostRecentSoldEndAt: string | null;
+    priceHistory: PptPriceHistoryDay[];
   }
   | { kind: "empty" }
   | { kind: "unavailable"; reason: string };
+
+export type PptPriceHistoryDay = {
+  dateIso: string;
+  averageCents: number;
+  sampleSize: number;
+};
 
 const PPT_BASE = "https://www.pokemonpricetracker.com/api/v2";
 
@@ -112,6 +119,37 @@ function mostRecentFromPriceHistory(
 }
 
 /**
+ * All valid daily ungraded sold buckets from ebay.priceHistory.ungraded,
+ * date-ascending. Skips individual malformed days rather than discarding the
+ * whole call. Capped defensively against a pathological payload.
+ */
+function allDaysFromPriceHistory(
+  ebay: Record<string, unknown>,
+): PptPriceHistoryDay[] {
+  const history = asRecord(ebay.priceHistory);
+  const ungradedDays = history ? asRecord(history.ungraded) : null;
+  if (!ungradedDays) return [];
+  const dates = Object.keys(ungradedDays)
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort();
+  const out: PptPriceHistoryDay[] = [];
+  for (const d of dates) {
+    const day = asRecord(ungradedDays[d]);
+    if (!day) continue;
+    const cents = pickNumber(day, AVG_KEYS);
+    if (cents == null) continue;
+    const count = pickCount(day, COUNT_KEYS);
+    out.push({
+      dateIso: `${d}T00:00:00.000Z`,
+      averageCents: cents,
+      sampleSize: count && count > 0 ? count : 1,
+    });
+    if (out.length >= 400) break;
+  }
+  return out;
+}
+
+/**
  * Extract the ungraded/raw eBay sold aggregate from a card payload.
  * Pure + exported for Jest. Returns "unavailable" rather than guessing.
  */
@@ -148,6 +186,7 @@ export function extractPptUngradedSold(cardPayload: unknown): PptSoldResult {
         maxCents: pickNumber(block, MAX_KEYS),
         mostRecentSoldCents: recent.cents ?? pickNumber(block, RECENT_PRICE_KEYS),
         mostRecentSoldEndAt: recent.dateIso ?? pickDateIso(block, RECENT_DATE_KEYS),
+        priceHistory: allDaysFromPriceHistory(ebay),
       };
     }
     // Ungraded value directly as a number (e.g. { ungraded: 12.5 }).
@@ -161,6 +200,8 @@ export function extractPptUngradedSold(cardPayload: unknown): PptSoldResult {
         maxCents: null,
         mostRecentSoldCents: null,
         mostRecentSoldEndAt: null,
+        // No grade block for this shape, so no priceHistory is available.
+        priceHistory: [],
       };
     }
   }

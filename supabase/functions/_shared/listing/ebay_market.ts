@@ -22,6 +22,8 @@ export type SoldCompsFetchResult = {
   gradedItems?: GradedSoldItem[];
   /** For source=observed: weighted avg confidence of underlying events (1.0 = all qty-delta). */
   sourceConfidence?: number | null;
+  /** For source=pokemonpricetracker: daily sold-price history to backfill as dated snapshot rows. */
+  priceHistory?: { dateIso: string; averageCents: number; sampleSize: number }[];
 };
 
 /** Active BIN listing from Browse `item_summary` search. */

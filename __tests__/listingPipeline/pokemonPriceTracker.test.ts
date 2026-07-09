@@ -54,6 +54,9 @@ describe("extractPptUngradedSold", () => {
       maxCents: 499999,
       mostRecentSoldCents: 210000,
       mostRecentSoldEndAt: "2026-06-08T00:00:00.000Z",
+      priceHistory: [
+        { dateIso: "2026-06-08T00:00:00.000Z", averageCents: 210000, sampleSize: 2 },
+      ],
     });
   });
 
@@ -75,6 +78,7 @@ describe("extractPptUngradedSold", () => {
       maxCents: null,
       mostRecentSoldCents: 4500,
       mostRecentSoldEndAt: "2026-06-09T12:00:00.000Z",
+      priceHistory: [],
     });
   });
 
@@ -84,6 +88,7 @@ describe("extractPptUngradedSold", () => {
     if (result.kind === "data") {
       expect(result.averageCents).toBe(1250);
       expect(result.sampleSize).toBe(1);
+      expect(result.priceHistory).toEqual([]);
     }
   });
 
@@ -108,5 +113,58 @@ describe("extractPptUngradedSold", () => {
       kind: "unavailable",
       reason: "ppt_ungraded_block_no_avg:ungraded",
     });
+  });
+
+  it("extracts a multi-day priceHistory in date-ascending order", () => {
+    const result = extractPptUngradedSold({
+      ebay: {
+        ungraded: { averagePrice: 20, count: 5 },
+        priceHistory: {
+          ungraded: {
+            "2026-06-10": { average: 22, count: 2 },
+            "2026-06-08": { average: 18, count: 1 },
+            "2026-06-09": { average: 20, count: 3 },
+          },
+        },
+      },
+    });
+    expect(result.kind).toBe("data");
+    if (result.kind === "data") {
+      expect(result.priceHistory).toEqual([
+        { dateIso: "2026-06-08T00:00:00.000Z", averageCents: 1800, sampleSize: 1 },
+        { dateIso: "2026-06-09T00:00:00.000Z", averageCents: 2000, sampleSize: 3 },
+        { dateIso: "2026-06-10T00:00:00.000Z", averageCents: 2200, sampleSize: 2 },
+      ]);
+    }
+  });
+
+  it("skips a malformed priceHistory day without discarding the others", () => {
+    const result = extractPptUngradedSold({
+      ebay: {
+        ungraded: { averagePrice: 20, count: 5 },
+        priceHistory: {
+          ungraded: {
+            "2026-06-08": { average: 18, count: 1 },
+            "2026-06-09": { mystery: 999 }, // no recognized avg key — skipped
+            "2026-06-10": { average: 22, count: 2 },
+          },
+        },
+      },
+    });
+    expect(result.kind).toBe("data");
+    if (result.kind === "data") {
+      expect(result.priceHistory).toEqual([
+        { dateIso: "2026-06-08T00:00:00.000Z", averageCents: 1800, sampleSize: 1 },
+        { dateIso: "2026-06-10T00:00:00.000Z", averageCents: 2200, sampleSize: 2 },
+      ]);
+    }
+  });
+
+  it("returns an empty priceHistory when no priceHistory section exists", () => {
+    const result = extractPptUngradedSold({ ebay: { ungraded: { averagePrice: 20, count: 5 } } });
+    expect(result.kind).toBe("data");
+    if (result.kind === "data") {
+      expect(result.priceHistory).toEqual([]);
+    }
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type Key } from "react";
 import {
   CartesianGrid,
   Legend,
@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { supabase } from "./supabaseClient";
 import type { TcgFinish } from "./tcgFinishScope";
+import { isFirstPartySoldSource, soldSourceMeta } from "./soldCompSource";
 
 /**
  * Row from the unified price-history contract view `card_price_history`
@@ -22,6 +23,7 @@ export type PriceHistoryRow = {
   series: "tcgplayer" | "ebay_sold" | "graded_sold";
   price_cents: number | null;
   observed_at: string;
+  source: string | null;
 };
 
 const KNOWN_FINISHES: readonly TcgFinish[] = ["Normal", "Holo", "Reverse Holo"];
@@ -37,8 +39,13 @@ function soldKey(finish: TcgFinish): string {
   return `${finish} (sold)`;
 }
 
+/** Companion data key holding the source of a real (non-forward-filled) sold point. */
+function soldSourceKey(finish: TcgFinish): string {
+  return `${soldKey(finish)}__source`;
+}
+
 type ChartPoint = {
-  /** YYYY-MM-DD (local); other keys are per-line dollar values. */
+  /** YYYY-MM-DD (local); other keys are per-line dollar values or `${soldKey}__source` markers. */
   [key: string]: number | string | undefined;
   day: string;
 };
@@ -76,6 +83,8 @@ export function buildDailySeries(rows: PriceHistoryRow[]): {
 } {
   // last value per (line key, day); rows arrive ordered by observed_at asc
   const byKey = new Map<string, Map<string, number>>();
+  // source of the real (non-forward-filled) sold row landed on a given day, per finish
+  const sourceByDayKey = new Map<TcgFinish, Map<string, string | null>>();
   const finishSet = new Set<TcgFinish>();
   const soldSet = new Set<TcgFinish>();
   for (const r of rows) {
@@ -96,7 +105,16 @@ export function buildDailySeries(rows: PriceHistoryRow[]): {
       days = new Map();
       byKey.set(key, days);
     }
-    days.set(localDayKey(r.observed_at), r.price_cents / 100);
+    const dayKey = localDayKey(r.observed_at);
+    days.set(dayKey, r.price_cents / 100);
+    if (r.series === "ebay_sold") {
+      let sourceDays = sourceByDayKey.get(finish);
+      if (!sourceDays) {
+        sourceDays = new Map();
+        sourceByDayKey.set(finish, sourceDays);
+      }
+      sourceDays.set(dayKey, r.source);
+    }
   }
   if (byKey.size === 0) return { points: [], finishes: [], soldFinishes: [] };
 
@@ -120,6 +138,12 @@ export function buildDailySeries(rows: PriceHistoryRow[]): {
       if (v != null) lastValue.set(key, v);
       const filled = lastValue.get(key);
       if (filled != null) point[key] = filled;
+    }
+    for (const finish of soldSet) {
+      const realSource = sourceByDayKey.get(finish)?.get(dayKey);
+      if (realSource !== undefined) {
+        point[soldSourceKey(finish)] = realSource ?? "";
+      }
     }
     points.push(point);
     if (dayKey >= todayKey) break;
@@ -148,7 +172,7 @@ export default function PriceHistoryChart({ cardId }: PriceHistoryChartProps) {
     void (async () => {
       const { data, error: e } = await supabase
         .from("card_price_history")
-        .select("card_type, series, price_cents, observed_at")
+        .select("card_type, series, price_cents, observed_at, source")
         .eq("card_id", cardId)
         .in("series", ["tcgplayer", "ebay_sold"])
         .order("observed_at", { ascending: true })
@@ -178,6 +202,11 @@ export default function PriceHistoryChart({ cardId }: PriceHistoryChartProps) {
           TCGplayer market price{soldFinishes.length > 0 ? " + eBay sold (dashed)" : ""} · per finish
         </span>
       </div>
+      {soldFinishes.length > 0 ? (
+        <span className="text-muted text-sm" style={{ padding: "0 1rem", display: "block" }}>
+          Solid dots = our own confirmed sales (observed) · hollow dots = a third-party estimate (PokemonPriceTracker)
+        </span>
+      ) : null}
       {error ? (
         <p className="error" style={{ padding: "0.75rem 1rem" }}>{error}</p>
       ) : rows === null ? (
@@ -207,9 +236,13 @@ export default function PriceHistoryChart({ cardId }: PriceHistoryChartProps) {
                 domain={["auto", "auto"]}
               />
               <Tooltip
-                formatter={(value) =>
-                  typeof value === "number" ? fmtDollars(value) : String(value ?? "")
-                }
+                formatter={(value, name, item) => {
+                  const formatted = typeof value === "number" ? fmtDollars(value) : String(value ?? "");
+                  const payload = (item as { payload?: ChartPoint })?.payload;
+                  const src = payload?.[`${String(name)}__source`];
+                  const meta = typeof src === "string" && src ? soldSourceMeta(src) : null;
+                  return meta ? `${formatted} · ${meta.label}` : formatted;
+                }}
                 labelFormatter={(label) =>
                   fmtDayLabel(typeof label === "string" ? label : "")
                 }
@@ -234,7 +267,30 @@ export default function PriceHistoryChart({ cardId }: PriceHistoryChartProps) {
                   dataKey={soldKey(finish)}
                   stroke={FINISH_COLORS[finish]}
                   strokeDasharray="5 4"
-                  dot={false}
+                  dot={(dotProps: {
+                    cx?: number;
+                    cy?: number;
+                    payload?: ChartPoint;
+                    key?: Key | null;
+                  }) => {
+                    const src = dotProps.payload?.[soldSourceKey(finish)];
+                    const dotKey = dotProps.key ?? undefined;
+                    if (!src || dotProps.cx == null || dotProps.cy == null) {
+                      return <g key={dotKey} />;
+                    }
+                    const filled = isFirstPartySoldSource(String(src));
+                    return (
+                      <circle
+                        key={dotKey}
+                        cx={dotProps.cx}
+                        cy={dotProps.cy}
+                        r={3}
+                        fill={filled ? FINISH_COLORS[finish] : "var(--surface)"}
+                        stroke={FINISH_COLORS[finish]}
+                        strokeWidth={1.5}
+                      />
+                    );
+                  }}
                   strokeWidth={1.5}
                   connectNulls
                   isAnimationActive={false}

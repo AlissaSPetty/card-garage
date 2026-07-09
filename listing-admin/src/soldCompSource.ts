@@ -37,6 +37,12 @@ const SOLD_SOURCE_META: Record<string, SoldSourceMeta> = {
     title: "Ungraded eBay sold average via PokemonPriceTracker",
     variant: "tracker",
   },
+  pokemonpricetracker_history: {
+    label: "Tracker (history)",
+    title:
+      "PokemonPriceTracker's backfilled historical sold aggregate — borrowed data, not independently confirmed",
+    variant: "tracker",
+  },
   marketplace_insights: {
     label: "eBay sold",
     title: "eBay sold history (Marketplace Insights API)",
@@ -65,6 +71,16 @@ export function soldSourceMeta(
     return SOLD_SOURCE_META[key] ?? null;
   }
   return SOLD_SOURCE_META[source] ?? SOLD_SOURCE_META["legacy"] ?? null;
+}
+
+/**
+ * True only for data we independently derived ourselves (our own BIN crawl
+ * history), as opposed to a vendor's aggregation (PPT) — durable regardless
+ * of any third-party dependency. Used to distinguish first-party vs borrowed
+ * sold-history points in the UI (e.g. PriceHistoryChart dot styling).
+ */
+export function isFirstPartySoldSource(source: string | null | undefined): boolean {
+  return source === "observed";
 }
 
 /**

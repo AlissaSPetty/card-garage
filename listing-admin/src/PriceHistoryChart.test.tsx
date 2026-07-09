@@ -5,12 +5,12 @@ import { buildDailySeries, type PriceHistoryRow } from "./PriceHistoryChart";
 // change-only, canonical finish vocabulary, multiple finishes per ingest,
 // multi-day gaps where prices were stable.
 const rows: PriceHistoryRow[] = [
-  { card_type: "Holo", series: "tcgplayer", price_cents: 34, observed_at: "2026-04-29T18:24:08.625Z" },
-  { card_type: "Reverse Holo", series: "tcgplayer", price_cents: 18, observed_at: "2026-04-29T18:24:08.625Z" },
-  { card_type: "Normal", series: "tcgplayer", price_cents: 15, observed_at: "2026-04-29T18:24:08.625Z" },
-  { card_type: "Holo", series: "tcgplayer", price_cents: 31, observed_at: "2026-05-09T20:49:29.897Z" },
-  { card_type: "Normal", series: "tcgplayer", price_cents: 17, observed_at: "2026-05-09T20:49:29.897Z" },
-  { card_type: "Reverse Holo", series: "tcgplayer", price_cents: 21, observed_at: "2026-05-09T20:49:29.897Z" },
+  { card_type: "Holo", series: "tcgplayer", price_cents: 34, observed_at: "2026-04-29T18:24:08.625Z", source: null },
+  { card_type: "Reverse Holo", series: "tcgplayer", price_cents: 18, observed_at: "2026-04-29T18:24:08.625Z", source: null },
+  { card_type: "Normal", series: "tcgplayer", price_cents: 15, observed_at: "2026-04-29T18:24:08.625Z", source: null },
+  { card_type: "Holo", series: "tcgplayer", price_cents: 31, observed_at: "2026-05-09T20:49:29.897Z", source: null },
+  { card_type: "Normal", series: "tcgplayer", price_cents: 17, observed_at: "2026-05-09T20:49:29.897Z", source: null },
+  { card_type: "Reverse Holo", series: "tcgplayer", price_cents: 21, observed_at: "2026-05-09T20:49:29.897Z", source: null },
 ];
 
 function dayKeyLocal(iso: string): string {
@@ -70,8 +70,8 @@ describe("buildDailySeries", () => {
     // day regardless of the machine's timezone (UTC literals straddle
     // midnight in some offsets).
     const sameDay: PriceHistoryRow[] = [
-      { card_type: "Normal", series: "tcgplayer", price_cents: 100, observed_at: new Date(2026, 5, 9, 9, 0).toISOString() },
-      { card_type: "Normal", series: "tcgplayer", price_cents: 120, observed_at: new Date(2026, 5, 9, 13, 0).toISOString() },
+      { card_type: "Normal", series: "tcgplayer", price_cents: 100, observed_at: new Date(2026, 5, 9, 9, 0).toISOString(), source: null },
+      { card_type: "Normal", series: "tcgplayer", price_cents: 120, observed_at: new Date(2026, 5, 9, 13, 0).toISOString(), source: null },
     ];
     const { points } = buildDailySeries(sameDay);
     expect(points[0].Normal).toBe(1.2);
@@ -80,8 +80,8 @@ describe("buildDailySeries", () => {
   it("renders ebay_sold rows as separate dashed-series keys per finish", () => {
     const mixed: PriceHistoryRow[] = [
       ...rows,
-      { card_type: "Normal", series: "ebay_sold", price_cents: 20, observed_at: "2026-05-01T12:00:00.000Z" },
-      { card_type: "Normal", series: "ebay_sold", price_cents: 25, observed_at: "2026-05-10T12:00:00.000Z" },
+      { card_type: "Normal", series: "ebay_sold", price_cents: 20, observed_at: "2026-05-01T12:00:00.000Z", source: "observed" },
+      { card_type: "Normal", series: "ebay_sold", price_cents: 25, observed_at: "2026-05-10T12:00:00.000Z", source: "pokemonpricetracker_history" },
     ];
     const { points, finishes, soldFinishes } = buildDailySeries(mixed);
     expect(finishes).toEqual(["Normal", "Holo", "Reverse Holo"]);
@@ -96,13 +96,34 @@ describe("buildDailySeries", () => {
 
   it("skips graded_sold rows, null prices, and unknown finishes", () => {
     const junk: PriceHistoryRow[] = [
-      { card_type: "Normal", series: "tcgplayer", price_cents: null, observed_at: "2026-06-09T01:00:00Z" },
-      { card_type: "1st Edition Holofoil", series: "tcgplayer", price_cents: 500, observed_at: "2026-06-09T01:00:00Z" },
-      { card_type: "Normal", series: "graded_sold", price_cents: 900, observed_at: "2026-06-09T01:00:00Z" },
+      { card_type: "Normal", series: "tcgplayer", price_cents: null, observed_at: "2026-06-09T01:00:00Z", source: null },
+      { card_type: "1st Edition Holofoil", series: "tcgplayer", price_cents: 500, observed_at: "2026-06-09T01:00:00Z", source: null },
+      { card_type: "Normal", series: "graded_sold", price_cents: 900, observed_at: "2026-06-09T01:00:00Z", source: null },
     ];
     const { points, finishes, soldFinishes } = buildDailySeries(junk);
     expect(points).toEqual([]);
     expect(finishes).toEqual([]);
     expect(soldFinishes).toEqual([]);
+  });
+
+  it("sets the __source companion field only on real (non-forward-filled) sold days", () => {
+    const mixed: PriceHistoryRow[] = [
+      ...rows,
+      { card_type: "Normal", series: "ebay_sold", price_cents: 20, observed_at: "2026-05-01T12:00:00.000Z", source: "observed" },
+      { card_type: "Normal", series: "ebay_sold", price_cents: 25, observed_at: "2026-05-10T12:00:00.000Z", source: "pokemonpricetracker_history" },
+    ];
+    const { points } = buildDailySeries(mixed);
+    const soldStart = points.find((p) => p.day === dayKeyLocal("2026-05-01T12:00:00.000Z"))!;
+    expect(soldStart["Normal (sold)__source"]).toBe("observed");
+    // the very next day is forward-filled — no real row landed, so no companion field
+    const [y, m, d] = soldStart.day.split("-").map(Number);
+    const nextDay = new Date(y, m - 1, d + 1);
+    const nextDayKey = dayKeyLocal(nextDay.toISOString());
+    const forwardFilled = points.find((p) => p.day === nextDayKey)!;
+    expect(forwardFilled["Normal (sold)"]).toBe(0.2);
+    expect(forwardFilled["Normal (sold)__source"]).toBeUndefined();
+    // the second real row's day gets its own source
+    const secondReal = points.find((p) => p.day === dayKeyLocal("2026-05-10T12:00:00.000Z"))!;
+    expect(secondReal["Normal (sold)__source"]).toBe("pokemonpricetracker_history");
   });
 });
