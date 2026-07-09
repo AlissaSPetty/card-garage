@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { applyThemeToDocument, type Theme } from "./theme";
 import { supabase } from "./supabaseClient";
 
@@ -219,20 +220,29 @@ function budgetClass(used: number, cap: number): string {
 
 const TODAY = new Date().toISOString().slice(0, 10);
 
+const INGEST_LOG_PAGE_SIZE = 10;
+
 export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
-  const { data: ingestRows, dataUpdatedAt: ingestUpdated } = useQuery({
-    queryKey: ["admin-ingest-run-log"],
+  const [ingestPage, setIngestPage] = useState(1);
+  const { data: ingestLog, dataUpdatedAt: ingestUpdated, isFetching: ingestFetching } = useQuery({
+    queryKey: ["admin-ingest-run-log", ingestPage],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const from = (ingestPage - 1) * INGEST_LOG_PAGE_SIZE;
+      const { data, error, count } = await supabase
         .from("ingest_run_log")
-        .select("id, ran_at, function_name, triggered_by, ok, done, duration_ms, items_processed, items_skipped, items_failed, rows_written, error_summary, meta")
+        .select("id, ran_at, function_name, triggered_by, ok, done, duration_ms, items_processed, items_skipped, items_failed, rows_written, error_summary, meta", { count: "exact" })
         .order("ran_at", { ascending: false })
-        .limit(60);
+        .range(from, from + INGEST_LOG_PAGE_SIZE - 1);
       if (error) throw error;
-      return (data ?? []) as IngestRunRow[];
+      return { rows: (data ?? []) as IngestRunRow[], total: count ?? 0 };
     },
+    placeholderData: keepPreviousData,
     refetchInterval: 30_000,
   });
+  const ingestRows = ingestLog?.rows;
+  const ingestTotal = ingestLog?.total ?? 0;
+  const ingestTotalPages = Math.max(1, Math.ceil(ingestTotal / INGEST_LOG_PAGE_SIZE));
+  const ingestPageSafe = Math.min(ingestPage, ingestTotalPages);
 
   const { data: soldHealth } = useQuery({
     queryKey: ["admin-sold-health"],
@@ -402,7 +412,7 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
     refetchInterval: 120_000,
   });
 
-  const { data: cronErrors } = useQuery({
+  const { data: cronErrorsRaw } = useQuery({
     queryKey: ["admin-cron-errors"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -416,6 +426,12 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
     },
     refetchInterval: 60_000,
   });
+  // Mirrors the digest's severity split (migration 20260718000000): a
+  // response of exactly "request timed out" means the request was delivered
+  // and pg_net just stopped waiting — WARN, not a real failure. Only
+  // non-timeout rows (bad status code, or truly no response) are real issues.
+  const cronErrors = cronErrorsRaw?.filter((row) => row.response !== "request timed out");
+  const cronTimeouts = cronErrorsRaw?.filter((row) => row.response === "request timed out");
 
   const totalSoldComps = soldSourceStats?.reduce((s, r) => s + r.total, 0) ?? 0;
   const totalFresh = soldSourceStats?.reduce((s, r) => s + r.fresh_7d, 0) ?? 0;
@@ -458,6 +474,112 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
           </button>
         </div>
       </header>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* Sold Comp Outliers                                                   */}
+      {/* ------------------------------------------------------------------ */}
+      <section>
+        <h2>
+          Sold Comp Outliers
+          {soldCompOutliers && soldCompOutliers.length > 0 && (
+            <span className="admin-status admin-status--warn" style={{ marginLeft: "0.6em" }}>
+              {soldCompOutliers.length}{soldCompOutliers.length === 50 ? "+" : ""}
+            </span>
+          )}
+        </h2>
+        <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
+          Sold comps whose price is outside 25%–400% of their finish's TCGplayer baseline — likely parse errors, wrong-card matches, or lots/slabs that slipped through. "Looks right" acknowledges a row (it stops counting toward the digest until its value changes); "Bad data" deletes the comp and its snapshots.
+        </p>
+        {!soldCompOutliers ? (
+          <p className="text-muted text-sm">Loading…</p>
+        ) : soldCompOutliers.length === 0 ? (
+          <p className="success text-sm">No outliers — all sold comps are within the plausibility range.</p>
+        ) : (
+          <div className="admin-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Card</th>
+                  <th>Finish</th>
+                  <th>Source</th>
+                  <th title="Sample size">n</th>
+                  <th>Sold comp</th>
+                  <th>TCGplayer</th>
+                  <th title="sold comp / TCGplayer">Ratio</th>
+                  <th>Last updated</th>
+                  <th>Review</th>
+                </tr>
+              </thead>
+              <tbody>
+                {soldCompOutliers.map((row) => (
+                  <tr
+                    key={`${row.pokemon_card_image_id}::${row.card_type}`}
+                    className={row.review_verdict === "confirmed_correct" ? undefined : "admin-row--warn"}
+                  >
+                    <td className="text-xs" title={row.pokemon_card_image_id}>
+                      <Link to={`/card/${row.pokemon_card_image_id}`} className="admin-nav-link">
+                        {row.card_name.length > 30 ? row.card_name.slice(0, 30) + "…" : row.card_name}
+                      </Link>
+                    </td>
+                    <td>{row.card_type}</td>
+                    <td className="text-xs">{sourceLabel(row.source)}</td>
+                    <td>{row.sample_size ?? "—"}</td>
+                    <td>${(row.average_price_cents / 100).toFixed(2)}</td>
+                    <td title={row.baseline_finish ? `Baseline: ${row.baseline_finish}` : undefined}>
+                      ${(row.tcgplayer_price_cents / 100).toFixed(2)}
+                    </td>
+                    <td className={row.price_ratio < 0.25 || row.price_ratio > 4 ? "admin-fail-count" : ""}>
+                      {row.price_ratio}×
+                    </td>
+                    <td className="admin-time-cell text-xs" title={row.updated_at}>
+                      {relativeTime(row.updated_at)}
+                    </td>
+                    <td className="text-xs" style={{ whiteSpace: "nowrap" }}>
+                      {row.review_verdict === "confirmed_correct" ? (
+                        <span className="admin-status" title="Acknowledged — re-enters the queue if the value changes">
+                          ✓ verified
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={reviewMutation.isPending}
+                            title="Acknowledge: the price is real; stop alarming on this row until its value changes"
+                            onClick={() =>
+                              reviewMutation.mutate({
+                                cardId: row.pokemon_card_image_id,
+                                cardType: row.card_type,
+                                verdict: "confirmed_correct",
+                              })}
+                          >
+                            Looks right
+                          </button>{" "}
+                          <button
+                            type="button"
+                            disabled={reviewMutation.isPending}
+                            title="Delete this comp and its snapshots — the pipeline will re-fetch through the guards"
+                            onClick={() => {
+                              if (window.confirm(`Delete the ${row.card_type} sold comp for ${row.card_name}? Its snapshot history for this source is deleted too.`)) {
+                                reviewMutation.mutate({
+                                  cardId: row.pokemon_card_image_id,
+                                  cardType: row.card_type,
+                                  verdict: "bad_data",
+                                });
+                              }
+                            }}
+                          >
+                            Bad data
+                          </button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section>
         <h2>
@@ -531,6 +653,45 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {ingestTotal > INGEST_LOG_PAGE_SIZE && (
+          <div className="pagination-bar">
+            <span className="tabular-nums">
+              {(ingestPageSafe - 1) * INGEST_LOG_PAGE_SIZE + 1}–
+              {Math.min(ingestPageSafe * INGEST_LOG_PAGE_SIZE, ingestTotal)} of {ingestTotal}
+            </span>
+            <button
+              type="button"
+              className="secondary"
+              disabled={ingestPageSafe <= 1 || ingestFetching}
+              onClick={() => setIngestPage((p) => Math.max(1, p - 1))}
+            >
+              Previous
+            </button>
+            <label className="pagination-page-inline">
+              <span className="tabular-nums">Page</span>
+              <select
+                className="pagination-page-select"
+                value={ingestPageSafe}
+                disabled={ingestFetching}
+                onChange={(e) => setIngestPage(Number(e.target.value))}
+                aria-label={`Page, ${ingestTotalPages} total`}
+              >
+                {Array.from({ length: ingestTotalPages }, (_, i) => i + 1).map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
+              <span className="tabular-nums">of {ingestTotalPages}</span>
+            </label>
+            <button
+              type="button"
+              className="secondary"
+              disabled={ingestPageSafe >= ingestTotalPages || ingestFetching}
+              onClick={() => setIngestPage((p) => Math.min(ingestTotalPages, p + 1))}
+            >
+              Next
+            </button>
           </div>
         )}
       </section>
@@ -878,112 +1039,6 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
       </section>
 
       {/* ------------------------------------------------------------------ */}
-      {/* Sold Comp Outliers                                                   */}
-      {/* ------------------------------------------------------------------ */}
-      <section>
-        <h2>
-          Sold Comp Outliers
-          {soldCompOutliers && soldCompOutliers.length > 0 && (
-            <span className="admin-status admin-status--warn" style={{ marginLeft: "0.6em" }}>
-              {soldCompOutliers.length}{soldCompOutliers.length === 50 ? "+" : ""}
-            </span>
-          )}
-        </h2>
-        <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
-          Sold comps whose price is outside 25%–400% of their finish's TCGplayer baseline — likely parse errors, wrong-card matches, or lots/slabs that slipped through. "Looks right" acknowledges a row (it stops counting toward the digest until its value changes); "Bad data" deletes the comp and its snapshots.
-        </p>
-        {!soldCompOutliers ? (
-          <p className="text-muted text-sm">Loading…</p>
-        ) : soldCompOutliers.length === 0 ? (
-          <p className="success text-sm">No outliers — all sold comps are within the plausibility range.</p>
-        ) : (
-          <div className="admin-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Card</th>
-                  <th>Finish</th>
-                  <th>Source</th>
-                  <th title="Sample size">n</th>
-                  <th>Sold comp</th>
-                  <th>TCGplayer</th>
-                  <th title="sold comp / TCGplayer">Ratio</th>
-                  <th>Last updated</th>
-                  <th>Review</th>
-                </tr>
-              </thead>
-              <tbody>
-                {soldCompOutliers.map((row) => (
-                  <tr
-                    key={`${row.pokemon_card_image_id}::${row.card_type}`}
-                    className={row.review_verdict === "confirmed_correct" ? undefined : "admin-row--warn"}
-                  >
-                    <td className="text-xs" title={row.pokemon_card_image_id}>
-                      <Link to={`/card/${row.pokemon_card_image_id}`} className="admin-nav-link">
-                        {row.card_name.length > 30 ? row.card_name.slice(0, 30) + "…" : row.card_name}
-                      </Link>
-                    </td>
-                    <td>{row.card_type}</td>
-                    <td className="text-xs">{sourceLabel(row.source)}</td>
-                    <td>{row.sample_size ?? "—"}</td>
-                    <td>${(row.average_price_cents / 100).toFixed(2)}</td>
-                    <td title={row.baseline_finish ? `Baseline: ${row.baseline_finish}` : undefined}>
-                      ${(row.tcgplayer_price_cents / 100).toFixed(2)}
-                    </td>
-                    <td className={row.price_ratio < 0.25 || row.price_ratio > 4 ? "admin-fail-count" : ""}>
-                      {row.price_ratio}×
-                    </td>
-                    <td className="admin-time-cell text-xs" title={row.updated_at}>
-                      {relativeTime(row.updated_at)}
-                    </td>
-                    <td className="text-xs" style={{ whiteSpace: "nowrap" }}>
-                      {row.review_verdict === "confirmed_correct" ? (
-                        <span className="admin-status" title="Acknowledged — re-enters the queue if the value changes">
-                          ✓ verified
-                        </span>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            disabled={reviewMutation.isPending}
-                            title="Acknowledge: the price is real; stop alarming on this row until its value changes"
-                            onClick={() =>
-                              reviewMutation.mutate({
-                                cardId: row.pokemon_card_image_id,
-                                cardType: row.card_type,
-                                verdict: "confirmed_correct",
-                              })}
-                          >
-                            Looks right
-                          </button>{" "}
-                          <button
-                            type="button"
-                            disabled={reviewMutation.isPending}
-                            title="Delete this comp and its snapshots — the pipeline will re-fetch through the guards"
-                            onClick={() => {
-                              if (window.confirm(`Delete the ${row.card_type} sold comp for ${row.card_name}? Its snapshot history for this source is deleted too.`)) {
-                                reviewMutation.mutate({
-                                  cardId: row.pokemon_card_image_id,
-                                  cardType: row.card_type,
-                                  verdict: "bad_data",
-                                });
-                              }
-                            }}
-                          >
-                            Bad data
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* ------------------------------------------------------------------ */}
       {/* Sold Write-Guard Rejections                                          */}
       {/* ------------------------------------------------------------------ */}
       <section>
@@ -1098,6 +1153,18 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
               </tbody>
             </table>
           </div>
+        )}
+        {cronTimeouts && cronTimeouts.length > 0 && (
+          <p className="text-muted text-sm" style={{ marginTop: "0.5rem" }}>
+            {cronTimeouts.length} cron request{cronTimeouts.length === 1 ? "" : "s"} timed out
+            (delivered, pg_net just stopped waiting — not a failure):{" "}
+            {cronTimeouts.map((row, i) => (
+              <span key={row.id} title={row.detected_at}>
+                {i > 0 && ", "}
+                {row.job_name} ({relativeTime(row.detected_at)})
+              </span>
+            ))}
+          </p>
         )}
       </section>
 
