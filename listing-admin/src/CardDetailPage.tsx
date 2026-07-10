@@ -21,6 +21,12 @@ import {
   useDeleteCollectionLot,
 } from "./useCollectionLots";
 import { useUserAlerts, useCreateAlert, useDeleteAlert, type AlertKind } from "./useAlerts";
+import {
+  GRADED_SUMMARY_SELECT,
+  gradedDisplayPriceCents,
+  sortGradedSummaries,
+  type GradedSummaryRow,
+} from "./gradedSummaries";
 
 type PokemonCardImageRow = {
   id: string;
@@ -61,13 +67,6 @@ type MarketSoldCompRow = {
 const SOLD_COMP_SELECT =
   "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, source_confidence, last_checked_at, last_verified_empty_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at";
 
-type GradedCompRow = {
-  card_type: string;
-  grading_company: string;
-  grade: string;
-  price_cents: number;
-  sold_at: string | null;
-};
 
 type BinRow = {
   id: string;
@@ -276,8 +275,7 @@ export default function CardDetailPage({
   const [cardLoading, setCardLoading] = useState(true);
   const [soldByFinish, setSoldByFinish] = useState<Record<string, MarketSoldCompRow>>({});
   const [soldLoading, setSoldLoading] = useState(true);
-  const [gradedComps, setGradedComps] = useState<GradedCompRow[]>([]);
-  const [gradedPage, setGradedPage] = useState(0);
+  const [gradedSummaries, setGradedSummaries] = useState<GradedSummaryRow[]>([]);
   const [binRows, setBinRows] = useState<BinRow[]>([]);
   const [binObservations, setBinObservations] = useState<BinObservationRow[]>([]);
   const [binLoading, setBinLoading] = useState(true);
@@ -342,16 +340,13 @@ export default function CardDetailPage({
     setSoldLoading(false);
   }, [cardId]);
 
-  const loadGradedComps = useCallback(async () => {
+  const loadGradedSummaries = useCallback(async () => {
     if (!cardId) return;
-    setGradedPage(0);
     const { data } = await supabase
-      .from("graded_card_sold_comps")
-      .select("card_type, grading_company, grade, price_cents, sold_at")
-      .eq("pokemon_card_image_id", cardId)
-      .order("sold_at", { ascending: false, nullsFirst: false })
-      .limit(500);
-    setGradedComps((data ?? []) as GradedCompRow[]);
+      .from("graded_card_sold_summaries")
+      .select(GRADED_SUMMARY_SELECT)
+      .eq("pokemon_card_image_id", cardId);
+    setGradedSummaries(sortGradedSummaries((data ?? []) as GradedSummaryRow[]));
   }, [cardId]);
 
   const loadVelocity = useCallback(async () => {
@@ -444,8 +439,8 @@ export default function CardDetailPage({
   }, [cardId, fetchBinObservations]);
 
   useEffect(() => {
-    void loadCard(); void loadSoldComps(); void loadGradedComps(); void loadVelocity();
-  }, [loadCard, loadSoldComps, loadGradedComps, loadVelocity]);
+    void loadCard(); void loadSoldComps(); void loadGradedSummaries(); void loadVelocity();
+  }, [loadCard, loadSoldComps, loadGradedSummaries, loadVelocity]);
 
   useEffect(() => {
     if (!card?.card_set) return;
@@ -1197,64 +1192,77 @@ export default function CardDetailPage({
             )}
           </div>
 
-          {/* ── Graded Sales ─────────────────────────────────────────────── */}
-          {gradedComps.length > 0 && (() => {
-            const PAGE_SIZE = 10;
-            const totalPages = Math.ceil(gradedComps.length / PAGE_SIZE);
-            const pageRows = gradedComps.slice(gradedPage * PAGE_SIZE, (gradedPage + 1) * PAGE_SIZE);
+          {/* ── Graded Prices (per-grade PPT aggregates) ─────────────────── */}
+          {gradedSummaries.length > 0 && (() => {
+            const newestUpdate = gradedSummaries.reduce<string | null>(
+              (acc, r) => (acc == null || r.updated_at > acc ? r.updated_at : acc),
+              null,
+            );
             return (
               <div className="cd-section">
                 <div className="cd-section-head">
-                  <h3>Graded Sales</h3>
-                  <span className="text-muted text-sm">{gradedComps.length} results</span>
+                  <h3>Graded Prices (eBay sold)</h3>
+                  <span className="text-muted text-sm">
+                    {newestUpdate ? `as of ${formatRelativeAgo(newestUpdate)}` : ""}
+                  </span>
                 </div>
                 <table className="market-pricing-table cd-market-table graded-comps-table">
                   <thead>
                     <tr>
                       <th scope="col">Grader</th>
                       <th scope="col">Grade</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Price</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Date</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Market</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Median</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Avg</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Range</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Sales</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Trend</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {pageRows.map((r, i) => (
-                      <tr key={gradedPage * PAGE_SIZE + i}>
+                    {gradedSummaries.map((r) => (
+                      <tr key={`${r.grading_company}-${r.grade}`}>
                         <td>
                           <span className={`cd-grader-badge cd-grader-badge--${r.grading_company.toLowerCase()}`}>
                             {r.grading_company}
                           </span>
                         </td>
                         <td className="tabular-nums">{r.grade}</td>
-                        <td className="tabular-nums" style={{ textAlign: "right" }}>{fmtCents(r.price_cents)}</td>
-                        <td className="text-muted text-sm" style={{ textAlign: "right" }}>
-                          {fmtShortDate(r.sold_at)}
+                        <td className="tabular-nums" style={{ textAlign: "right" }}>
+                          {fmtCents(gradedDisplayPriceCents(r))}
+                          {r.smart_price_cents != null && r.smart_price_confidence === "low" && (
+                            <span
+                              className="text-muted"
+                              title="Low-confidence market estimate (thin recent sales)"
+                              style={{ cursor: "help" }}
+                            >
+                              {" "}◦
+                            </span>
+                          )}
+                        </td>
+                        <td className="tabular-nums text-muted" style={{ textAlign: "right" }}>
+                          {fmtCents(r.median_price_cents)}
+                        </td>
+                        <td className="tabular-nums text-muted" style={{ textAlign: "right" }}>
+                          {fmtCents(r.average_price_cents)}
+                        </td>
+                        <td className="tabular-nums text-muted text-sm" style={{ textAlign: "right" }}>
+                          {r.min_price_cents != null && r.max_price_cents != null
+                            ? `${fmtCents(r.min_price_cents)}–${fmtCents(r.max_price_cents)}`
+                            : "—"}
+                        </td>
+                        <td className="tabular-nums" style={{ textAlign: "right" }}>{r.sale_count}</td>
+                        <td style={{ textAlign: "right" }}>
+                          {r.market_trend === "up" ? "↑" : r.market_trend === "down" ? "↓" : "—"}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                {totalPages > 1 && (
-                  <div className="graded-comps-pagination" style={{ padding: "0.5rem 1rem 0.75rem" }}>
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => setGradedPage((p) => Math.max(0, p - 1))}
-                      disabled={gradedPage === 0}
-                    >
-                      ← Prev
-                    </button>
-                    <span className="graded-comps-page-label">{gradedPage + 1} / {totalPages}</span>
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => setGradedPage((p) => Math.min(totalPages - 1, p + 1))}
-                      disabled={gradedPage === totalPages - 1}
-                    >
-                      Next →
-                    </button>
-                  </div>
-                )}
+                <p className="text-muted text-sm" style={{ padding: "0 1rem 0.75rem", margin: 0 }}>
+                  Per-grade eBay sold aggregates via PokemonPriceTracker. Market is a
+                  filtered recent-sales estimate; ◦ marks low confidence.
+                </p>
               </div>
             );
           })()}
