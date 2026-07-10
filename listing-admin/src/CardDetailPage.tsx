@@ -1108,7 +1108,7 @@ export default function CardDetailPage({
 
           </CardPricingPanel>
 
-          {cardId && <PriceHistoryChart cardId={cardId} />}
+          {cardId && <PriceHistoryChart cardId={cardId} hasGradedData={gradedSummaries.length > 0} />}
 
           {/* ── Active eBay Listings — flat list ────────────────────────── */}
           <div className="cd-section" aria-busy={binLoading || undefined}>
