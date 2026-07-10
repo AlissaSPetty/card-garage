@@ -111,6 +111,16 @@ Phase 2 split:
 - `attempts` count included in `raw` on success.
 - Finding host derived from App ID containing `-SBX-` (sandbox); independent of `EBAY_USE_SANDBOX`.
 
+### Graded PPT leg (2026-07-09, graded-cards plan Phase 1 — migration `20260724000000`)
+
+The PPT paid tier returns per-grade eBay sold data on the same 2-credit call the fallback chain's PPT leg already makes (`ebay.salesByGrade[gradeKey]` aggregates + `ebay.priceHistory[gradeKey]` daily buckets; grade keys `psa10`/`cgc8_5`, underscore = half grade). Zero incremental credit cost.
+
+- `pokemon_price_tracker.ts`: `parseGradeKey()` + `extractPptGradedSold()` parse graded blocks **independently of the ungraded extractor** (live probe: `priceHistory` can lack `ungraded` while carrying graded keys). `fetchPptSoldByTcgplayerId()` now returns `{ sold, graded }`.
+- `market_sold_comps_ingest_card.ts`: `persistPptGradedData()` is called inside `tryPptSoldFallback()` immediately after the fetch and **BEFORE** the ungraded guard/empty/miss branching — write-even-when-ungraded-empty is the point: graded-only cards and guard-rejected ungraded values must still keep their graded data. Writes current aggregates to `graded_card_sold_summaries` (upsert on the real `(card, company, grade)` constraint; `price_changed_at` maintained by DB trigger) and daily buckets to `graded_card_sold_comps` (`source='pokemonpricetracker_history'`, `sample_size` col, `card_type` = primary finish placeholder) as **plain inserts behind the per-grade `graded_history_high_water()` high-water mark** — never upsert: PostgREST `on_conflict` cannot target the partial dedup index `uq_graded_card_sold_comps_daily` (where `ebay_item_id is null`); single-writer makes high-water race-free.
+- **No ratio guard on graded values** — `pptSoldAcceptable()` does not apply (PSA 10 is legitimately 10–30x the raw TCG baseline); `dollarsToCents` bounds inside the extractor are the only gate.
+- Best-effort: graded write failures are console-logged only — they never fail or dead-letter the ungraded queue item.
+- Ops: digest metrics `graded_history_rows_24h`/`graded_summary_rows_total`/`graded_cards_covered` + `graded_ingest_stalled` WARN sentinel (migration `20260724010000`). Backfill: hot movers within hours, ≥$3 sweep tranche ~30 days, `market_sold_force_enqueue()` per card for immediate coverage.
+
 ### `_shared/listing/tcg_finish_scope.ts`
 - `tcgplayerActiveFinishes`, `marketCompFinishesExcludedByTcg`, `cardHasTcgPricingScope`, `marketCompFinishesFallback` — same logic as the new SQL `tcgplayer_active_finishes()` and `listing-admin/src/tcgFinishScope.ts`. All three must stay in sync. Tested in `__tests__/listingPipeline/tcgFinishScope.test.ts`.
 

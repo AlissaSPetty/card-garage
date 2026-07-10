@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
 import { userCollectionQueryKey } from "./useCollection";
+import { userGradedCollectionQueryKey } from "./useGradedCollection";
 
 export type CollectionLot = {
   id: string;
@@ -8,6 +9,9 @@ export type CollectionLot = {
   quantity: number;
   price_cents: number;
   acquired_at: string;
+  /** Set (with grade) on graded-purchase lots — graded-cards Phase 4. */
+  grading_company: string | null;
+  grade: string | null;
 };
 
 function lotsKey(userId: string, cardId: string) {
@@ -20,7 +24,7 @@ export function useCollectionLots(userId: string, cardId: string) {
     queryFn: async (): Promise<CollectionLot[]> => {
       const { data, error } = await supabase
         .from("user_collection_card_lots")
-        .select("id, card_type, quantity, price_cents, acquired_at")
+        .select("id, card_type, quantity, price_cents, acquired_at, grading_company, grade")
         .eq("pokemon_card_image_id", cardId)
         .order("acquired_at", { ascending: false })
         .order("created_at", { ascending: false });
@@ -39,22 +43,38 @@ export function useAddCollectionLot(userId: string, cardId: string) {
       quantity: number;
       price_cents: number;
       acquired_at: string;
+      /** Both set → a graded-purchase lot; the owned count adjusts the graded holding. */
+      grading_company?: string;
+      grade?: string;
     }) => {
+      const { grading_company, grade, ...base } = lot;
       const { error } = await supabase.from("user_collection_card_lots").insert({
         user_id: userId,
         pokemon_card_image_id: cardId,
-        ...lot,
+        ...base,
+        grading_company: grading_company ?? null,
+        grade: grade ?? null,
       });
       if (error) throw error;
-      await supabase.rpc("collection_adjust_quantity", {
-        p_card_id: cardId,
-        p_card_type: lot.card_type,
-        p_delta: lot.quantity,
-      });
+      if (grading_company != null && grade != null) {
+        await supabase.rpc("graded_collection_adjust_quantity", {
+          p_card_id: cardId,
+          p_company: grading_company,
+          p_grade: grade,
+          p_delta: lot.quantity,
+        });
+      } else {
+        await supabase.rpc("collection_adjust_quantity", {
+          p_card_id: cardId,
+          p_card_type: lot.card_type,
+          p_delta: lot.quantity,
+        });
+      }
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId) });
       void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
+      void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId) });
     },
   });
 }
@@ -62,22 +82,38 @@ export function useAddCollectionLot(userId: string, cardId: string) {
 export function useDeleteCollectionLot(userId: string, cardId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (lot: { id: string; quantity: number; card_type: string }) => {
+    mutationFn: async (lot: {
+      id: string;
+      quantity: number;
+      card_type: string;
+      grading_company?: string | null;
+      grade?: string | null;
+    }) => {
       const { error } = await supabase
         .from("user_collection_card_lots")
         .delete()
         .eq("id", lot.id)
         .eq("user_id", userId);
       if (error) throw error;
-      await supabase.rpc("collection_adjust_quantity", {
-        p_card_id: cardId,
-        p_card_type: lot.card_type,
-        p_delta: -lot.quantity,
-      });
+      if (lot.grading_company != null && lot.grade != null) {
+        await supabase.rpc("graded_collection_adjust_quantity", {
+          p_card_id: cardId,
+          p_company: lot.grading_company,
+          p_grade: lot.grade,
+          p_delta: -lot.quantity,
+        });
+      } else {
+        await supabase.rpc("collection_adjust_quantity", {
+          p_card_id: cardId,
+          p_card_type: lot.card_type,
+          p_delta: -lot.quantity,
+        });
+      }
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId) });
       void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
+      void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId) });
     },
   });
 }

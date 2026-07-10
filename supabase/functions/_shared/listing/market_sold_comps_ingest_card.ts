@@ -12,7 +12,11 @@ import {
   searchBrowseBinListings,
   type SoldCompsFetchResult,
 } from "./ebay_market.ts";
-import { fetchPptSoldByTcgplayerId, pptApiKey } from "./pokemon_price_tracker.ts";
+import {
+  fetchPptSoldByTcgplayerId,
+  pptApiKey,
+  type PptGradedResult,
+} from "./pokemon_price_tracker.ts";
 import {
   canonicalMarketRssTitle,
   canonicalSealedRssTitle,
@@ -195,6 +199,104 @@ async function tryObservedSoldFallback(
 }
 
 /**
+ * Persist PPT graded data (Phase 1 of the graded-cards plan, 2026-07-09):
+ * per-grade current aggregates → graded_card_sold_summaries (upsert), daily
+ * history buckets → graded_card_sold_comps as
+ * source='pokemonpricetracker_history' rows (plain insert behind the
+ * graded_history_high_water() per-grade high-water mark — PostgREST
+ * on_conflict cannot target the partial dedup index, and the single-writer
+ * worker makes the high-water approach race-free; mirrors the ungraded
+ * pokemonpricetracker_history pattern in processSoldFinish()).
+ *
+ * NO ratio guard: graded prices are legitimately 10–30x the raw TCG baseline,
+ * so pptSoldAcceptable() does not apply — dollarsToCents bounds inside the
+ * extractor are the only value gate.
+ *
+ * Best-effort by design: every failure is console-logged only. Graded data is
+ * supplemental — a graded write failure must never fail or dead-letter the
+ * ungraded queue item.
+ */
+async function persistPptGradedData(
+  admin: ServiceAdmin,
+  card: PokemonCardCompSource,
+  primaryFinish: MarketCardType,
+  graded: PptGradedResult,
+): Promise<void> {
+  if (graded.kind !== "data" || graded.grades.length === 0) return;
+
+  // Current per-grade aggregates. updated_at/price_changed_at are owned by
+  // the table's BEFORE UPDATE trigger — never sent from here.
+  const { error: sumErr } = await admin
+    .from("graded_card_sold_summaries")
+    .upsert(
+      graded.grades.map((g) => ({
+        pokemon_card_image_id: card.id,
+        grading_company: g.company,
+        grade: g.grade,
+        sale_count: g.count,
+        average_price_cents: g.averageCents,
+        median_price_cents: g.medianCents,
+        min_price_cents: g.minCents,
+        max_price_cents: g.maxCents,
+        smart_price_cents: g.smartPriceCents,
+        smart_price_confidence: g.smartConfidence,
+        market_trend: g.marketTrend,
+        window_days: 90,
+      })),
+      { onConflict: "pokemon_card_image_id,grading_company,grade" },
+    );
+  if (sumErr) {
+    console.error("graded_card_sold_summaries upsert:", sumErr.message);
+  }
+
+  // Daily history buckets, strictly newer than the per-grade high-water mark.
+  const withHistory = graded.grades.filter((g) => g.history.length > 0);
+  if (withHistory.length === 0) return;
+
+  const { data: highWater, error: hwErr } = await admin
+    .rpc("graded_history_high_water", { p_card_id: card.id });
+  if (hwErr) {
+    console.error("graded_history_high_water:", hwErr.message);
+    return; // without the mark an insert could duplicate — skip this pass
+  }
+  const maxByGrade = new Map<string, string>();
+  for (const row of (highWater ?? []) as Array<
+    { grading_company: string; grade: string; max_sold_at: string | null }
+  >) {
+    if (row.max_sold_at) {
+      maxByGrade.set(`${row.grading_company}::${row.grade}`, row.max_sold_at);
+    }
+  }
+
+  const rows: Record<string, unknown>[] = [];
+  for (const g of withHistory) {
+    const since = maxByGrade.get(`${g.company}::${g.grade}`) ?? null;
+    for (const day of g.history) {
+      if (since != null && day.dateIso <= since) continue;
+      rows.push({
+        pokemon_card_image_id: card.id,
+        card_type: String(primaryFinish),
+        grading_company: g.company,
+        grade: g.grade,
+        price_cents: day.averageCents,
+        sample_size: day.sampleSize,
+        sold_at: day.dateIso,
+        source: "pokemonpricetracker_history",
+        ebay_item_id: null,
+      });
+    }
+  }
+  if (rows.length === 0) return;
+
+  const { error: histErr } = await admin
+    .from("graded_card_sold_comps")
+    .insert(rows);
+  if (histErr) {
+    console.error("graded_card_sold_comps history insert:", histErr.message);
+  }
+}
+
+/**
  * PokemonPriceTracker fallback for when the Finding proxy fails.
  *
  * PPT data is card-level (ungraded eBay sold aggregate), not finish-level, so
@@ -247,7 +349,15 @@ async function tryPptSoldFallback(
   }
   if (budgetOk === false) return null;
 
-  const result = await fetchPptSoldByTcgplayerId(apiKey, productId);
+  const { sold: result, graded } = await fetchPptSoldByTcgplayerId(apiKey, productId);
+
+  // Graded persistence happens BEFORE any guard/empty/miss branching below —
+  // an ungraded guard rejection (returns null → Browse fallback) or a
+  // graded-only card (ungraded "empty") must still keep its graded data.
+  if (graded && graded.kind === "data") {
+    await persistPptGradedData(admin, card, primaryFinish, graded);
+  }
+
   if (result.kind === "data") {
     // Plausibility gate (2026-07-08 audit): reject values out of the
     // sold_comp_ratio_ok band vs the finish's TCG price — but only when that
@@ -545,6 +655,12 @@ export async function processSoldFinish(
   // same card does not re-insert the same graded sale on every run. Items with a
   // null ebay_item_id (rare; older/odd payloads) bypass the dedup index and are
   // still inserted, matching the legacy behavior for those rows.
+  // LATENT RISK (documented 2026-07-09, not fixed — zero rows, dead source):
+  // uq_graded_card_sold_comps_item is a PARTIAL unique index and PostgREST
+  // on_conflict cannot express its WHERE predicate, so this upsert would fail
+  // constraint inference if a per-sale graded source ever revives. The PPT
+  // graded path deliberately avoids the same trap via high-water + plain
+  // insert (see persistPptGradedData()).
   if (sold.gradedItems && sold.gradedItems.length > 0) {
     const { error: gradedErr } = await admin.from("graded_card_sold_comps").upsert(
       sold.gradedItems.map((g) => ({

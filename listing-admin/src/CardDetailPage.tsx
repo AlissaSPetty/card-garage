@@ -21,6 +21,20 @@ import {
   useDeleteCollectionLot,
 } from "./useCollectionLots";
 import { useUserAlerts, useCreateAlert, useDeleteAlert, type AlertKind } from "./useAlerts";
+import {
+  GRADED_SUMMARY_SELECT,
+  gradedDisplayPriceCents,
+  gradeSortValue,
+  sortGradedSummaries,
+  type GradedSummaryRow,
+} from "./gradedSummaries";
+import {
+  gradedKey,
+  parseGradedKey,
+  useGradedCollectionAdjust,
+  useGradedCollectionQuantities,
+} from "./useGradedCollection";
+import CollectionQuantityStepper from "./CollectionQuantityStepper";
 
 type PokemonCardImageRow = {
   id: string;
@@ -61,13 +75,6 @@ type MarketSoldCompRow = {
 const SOLD_COMP_SELECT =
   "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, source_confidence, last_checked_at, last_verified_empty_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at";
 
-type GradedCompRow = {
-  card_type: string;
-  grading_company: string;
-  grade: string;
-  price_cents: number;
-  sold_at: string | null;
-};
 
 type BinRow = {
   id: string;
@@ -79,6 +86,13 @@ type BinRow = {
   ebay_item_id: string | null;
   rss_title: string | null;
 };
+
+/** Users own what they own — not limited to grades with price data. */
+const GRADING_COMPANIES = ["PSA", "CGC", "BGS", "SGC"] as const;
+const GRADE_OPTIONS = [
+  "10", "9.5", "9", "8.5", "8", "7.5", "7", "6.5", "6",
+  "5.5", "5", "4.5", "4", "3.5", "3", "2.5", "2", "1.5", "1",
+] as const;
 
 function fmtShortDate(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -276,8 +290,7 @@ export default function CardDetailPage({
   const [cardLoading, setCardLoading] = useState(true);
   const [soldByFinish, setSoldByFinish] = useState<Record<string, MarketSoldCompRow>>({});
   const [soldLoading, setSoldLoading] = useState(true);
-  const [gradedComps, setGradedComps] = useState<GradedCompRow[]>([]);
-  const [gradedPage, setGradedPage] = useState(0);
+  const [gradedSummaries, setGradedSummaries] = useState<GradedSummaryRow[]>([]);
   const [binRows, setBinRows] = useState<BinRow[]>([]);
   const [binObservations, setBinObservations] = useState<BinObservationRow[]>([]);
   const [binLoading, setBinLoading] = useState(true);
@@ -296,6 +309,8 @@ export default function CardDetailPage({
   const [addLotError, setAddLotError] = useState<string | null>(null);
   const addLotPriceRef = useRef<HTMLInputElement>(null);
   const binFreshRef = useRef(false);
+  const [gradedAddCompany, setGradedAddCompany] = useState("PSA");
+  const [gradedAddGrade, setGradedAddGrade] = useState("10");
   const [alertFinish, setAlertFinish] = useState<string | null>(null);
   const [alertKind, setAlertKind] = useState<AlertKind>("sold_above");
   const [alertThreshold, setAlertThreshold] = useState("");
@@ -342,16 +357,13 @@ export default function CardDetailPage({
     setSoldLoading(false);
   }, [cardId]);
 
-  const loadGradedComps = useCallback(async () => {
+  const loadGradedSummaries = useCallback(async () => {
     if (!cardId) return;
-    setGradedPage(0);
     const { data } = await supabase
-      .from("graded_card_sold_comps")
-      .select("card_type, grading_company, grade, price_cents, sold_at")
-      .eq("pokemon_card_image_id", cardId)
-      .order("sold_at", { ascending: false, nullsFirst: false })
-      .limit(500);
-    setGradedComps((data ?? []) as GradedCompRow[]);
+      .from("graded_card_sold_summaries")
+      .select(GRADED_SUMMARY_SELECT)
+      .eq("pokemon_card_image_id", cardId);
+    setGradedSummaries(sortGradedSummaries((data ?? []) as GradedSummaryRow[]));
   }, [cardId]);
 
   const loadVelocity = useCallback(async () => {
@@ -444,8 +456,8 @@ export default function CardDetailPage({
   }, [cardId, fetchBinObservations]);
 
   useEffect(() => {
-    void loadCard(); void loadSoldComps(); void loadGradedComps(); void loadVelocity();
-  }, [loadCard, loadSoldComps, loadGradedComps, loadVelocity]);
+    void loadCard(); void loadSoldComps(); void loadGradedSummaries(); void loadVelocity();
+  }, [loadCard, loadSoldComps, loadGradedSummaries, loadVelocity]);
 
   useEffect(() => {
     if (!card?.card_set) return;
@@ -499,6 +511,8 @@ export default function CardDetailPage({
   }, [card]);
 
   const collectionQuantities = useCollectionQuantities(sessionUserId);
+  const gradedQuantities = useGradedCollectionQuantities(sessionUserId);
+  const gradedAdjust = useGradedCollectionAdjust(sessionUserId);
   const collectionLots = useCollectionLots(sessionUserId, cardId ?? "");
   const addLot = useAddCollectionLot(sessionUserId, cardId ?? "");
   const deleteLot = useDeleteCollectionLot(sessionUserId, cardId ?? "");
@@ -512,9 +526,29 @@ export default function CardDetailPage({
 
   const collectionFinishes = useMemo((): string[] => {
     if (!cardId) return [];
-    const lotFinishes = [...new Set((collectionLots.data ?? []).map((l) => l.card_type))];
+    // Graded lots carry a placeholder card_type — they belong to the graded
+    // rows below, never to a finish row.
+    const lotFinishes = [
+      ...new Set(
+        (collectionLots.data ?? []).filter((l) => l.grading_company == null).map((l) => l.card_type),
+      ),
+    ];
     return [...activeFinishes, ...lotFinishes.filter((f) => !(activeFinishes as string[]).includes(f))];
   }, [cardId, activeFinishes, collectionLots.data]);
+
+  /** Owned graded holdings for this card, `{company, grade, quantity}`, grade-sorted. */
+  const ownedGraded = useMemo(() => {
+    if (!cardId) return [];
+    const out: { company: string; grade: string; quantity: number }[] = [];
+    for (const [key, quantity] of Object.entries(gradedQuantities.data ?? {})) {
+      const parsed = parseGradedKey(key);
+      if (parsed?.cardId === cardId && quantity > 0) {
+        out.push({ company: parsed.company, grade: parsed.grade, quantity });
+      }
+    }
+    out.sort((a, b) => gradeSortValue(a.company, a.grade) - gradeSortValue(b.company, b.grade));
+    return out;
+  }, [cardId, gradedQuantities.data]);
 
   const ownedCardIds = useMemo(
     () => new Set(Object.keys(collectionQuantities.data ?? {}).map((k) => k.split("::")[0])),
@@ -670,7 +704,9 @@ export default function CardDetailPage({
               </div>
               <ul className="cd-collection-list">
                 {collectionFinishes.map((finish) => {
-                  const finishLots = (collectionLots.data ?? []).filter((l) => l.card_type === finish);
+                  const finishLots = (collectionLots.data ?? []).filter(
+                    (l) => l.card_type === finish && l.grading_company == null,
+                  );
                   const totalSpentCents = finishLots.reduce((s, l) => s + l.price_cents * l.quantity, 0);
                   const totalLotQty = finishLots.reduce((s, l) => s + l.quantity, 0);
                   const avgPaidCents = totalLotQty > 0 ? Math.round(totalSpentCents / totalLotQty) : null;
@@ -823,9 +859,97 @@ export default function CardDetailPage({
                 })}
               </ul>
 
-              {/* P&L block — 3-column grid, shown when ≥1 lot exists */}
+              {/* Graded copies (graded-cards Phase 4) — company+grade holdings,
+                  separate keyspace from the finish rows (user_graded_cards). */}
+              <div className="cd-graded-collection">
+                <div className="cd-lot-finish-header">
+                  <span className="cd-collection-finish">Graded copies</span>
+                </div>
+                {ownedGraded.length > 0 && (
+                  <ul className="cd-lot-list">
+                    {ownedGraded.map(({ company, grade, quantity }) => {
+                      const holdingLots = (collectionLots.data ?? []).filter(
+                        (l) => l.grading_company === company && l.grade === grade,
+                      );
+                      return (
+                        <li key={`${company}-${grade}`} className="cd-lot-row cd-graded-holding-row">
+                          <span className={`cd-grader-badge cd-grader-badge--${company.toLowerCase()}`}>
+                            {company}
+                          </span>
+                          <span className="tabular-nums">{grade}</span>
+                          <CollectionQuantityStepper
+                            quantity={quantity}
+                            finishLabel={`${company} ${grade}`}
+                            disabled={gradedAdjust.isPending}
+                            onAdjust={(delta) =>
+                              cardId && gradedAdjust.mutate({ cardId, company, grade, delta })}
+                          />
+                          {holdingLots.map((lot) => (
+                            <span key={lot.id} className="cd-lot-price-wrap">
+                              <span className="cd-lot-qty">{lot.quantity}×</span>
+                              <span className="cd-lot-price">{fmtCents(lot.price_cents)}</span>
+                              <button
+                                type="button"
+                                className="cd-lot-delete"
+                                aria-label="Delete lot"
+                                onClick={() =>
+                                  deleteLot.mutate({
+                                    id: lot.id,
+                                    quantity: lot.quantity,
+                                    card_type: lot.card_type,
+                                    grading_company: lot.grading_company,
+                                    grade: lot.grade,
+                                  })}
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <form
+                  className="cd-lot-form cd-graded-add-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!cardId) return;
+                    gradedAdjust.mutate({
+                      cardId,
+                      company: gradedAddCompany,
+                      grade: gradedAddGrade,
+                      delta: 1,
+                    });
+                  }}
+                >
+                  <select
+                    className="cd-lot-input"
+                    value={gradedAddCompany}
+                    onChange={(e) => setGradedAddCompany(e.target.value)}
+                    aria-label="Grading company"
+                  >
+                    {GRADING_COMPANIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <select
+                    className="cd-lot-input"
+                    value={gradedAddGrade}
+                    onChange={(e) => setGradedAddGrade(e.target.value)}
+                    aria-label="Grade"
+                  >
+                    {GRADE_OPTIONS.map((g) => <option key={g} value={g}>{g}</option>)}
+                  </select>
+                  <button type="submit" className="cd-lot-add-btn" disabled={gradedAdjust.isPending}>
+                    + Add graded copy
+                  </button>
+                </form>
+              </div>
+
+              {/* P&L block — 3-column grid, shown when ≥1 lot exists.
+                  Raw lots only: graded cost basis pairs with graded values on
+                  /collection, not with the finish-level TCG prices here. */}
               {(() => {
-                const lots = collectionLots.data ?? [];
+                const lots = (collectionLots.data ?? []).filter((l) => l.grading_company == null);
                 if (lots.length === 0) return null;
                 const costBasisCents = lots.reduce((s, l) => s + l.price_cents * l.quantity, 0);
                 const mktValueCents = collectionFinishes.reduce((s, finish) => {
@@ -883,12 +1007,20 @@ export default function CardDetailPage({
                   {cardAlerts.map((a) => (
                     <li key={a.id} className="cd-lot-row">
                       <span className="cd-collection-finish">
-                        {a.card_type === "Reverse Holo" ? "Rev. Holo" : a.card_type}
+                        {a.grading_company != null
+                          ? `${a.grading_company} ${a.grade}`
+                          : a.card_type === "Reverse Holo"
+                          ? "Rev. Holo"
+                          : a.card_type}
                       </span>
                       <span>
                         {a.alert_kind === "hot_mover_enter"
                           ? "enters Hot 24"
-                          : `${a.alert_kind === "sold_above" ? "sold ≥ " : "sold ≤ "}${fmtCents(a.threshold_cents)}`}
+                          : `${
+                            a.alert_kind === "sold_above" || a.alert_kind === "graded_sold_above"
+                              ? "sold ≥ "
+                              : "sold ≤ "
+                          }${fmtCents(a.threshold_cents)}`}
                       </span>
                       <button
                         type="button"
@@ -926,12 +1058,23 @@ export default function CardDetailPage({
                       return;
                     }
                     setAlertError(null);
+                    // Graded scope options encode as "graded::PSA::10" — those
+                    // submit the graded alert kind with a 'Normal' card_type
+                    // placeholder (graded alerts are card-level, like
+                    // hot_mover_enter; see migration 20260725000000).
+                    const gradedParts = alertFinish.startsWith("graded::")
+                      ? alertFinish.split("::")
+                      : null;
                     createAlert.mutate(
                       {
                         cardId: cardId!,
-                        cardType: alertFinish,
-                        alertKind,
+                        cardType: gradedParts ? "Normal" : alertFinish,
+                        alertKind: gradedParts
+                          ? (alertKind === "sold_above" ? "graded_sold_above" : "graded_sold_below")
+                          : alertKind,
                         thresholdCents: Math.round(priceDollars * 100),
+                        gradingCompany: gradedParts?.[1],
+                        grade: gradedParts?.[2],
                       },
                       {
                         onSuccess: () => {
@@ -950,11 +1093,21 @@ export default function CardDetailPage({
                     className="cd-lot-input"
                     value={alertFinish}
                     onChange={(e) => setAlertFinish(e.target.value)}
-                    aria-label="Finish"
+                    aria-label="Finish or grade"
                   >
                     {activeFinishes.map((finish) => (
                       <option key={finish} value={finish}>
                         {finish === "Reverse Holo" ? "Rev. Holo" : finish}
+                      </option>
+                    ))}
+                    {/* Grades with price data (graded-cards Phase 3) —
+                        alertable only when a summary exists to evaluate. */}
+                    {gradedSummaries.map((g) => (
+                      <option
+                        key={`graded::${g.grading_company}::${g.grade}`}
+                        value={`graded::${g.grading_company}::${g.grade}`}
+                      >
+                        {g.grading_company} {g.grade}
                       </option>
                     ))}
                   </select>
@@ -1113,7 +1266,7 @@ export default function CardDetailPage({
 
           </CardPricingPanel>
 
-          {cardId && <PriceHistoryChart cardId={cardId} />}
+          {cardId && <PriceHistoryChart cardId={cardId} hasGradedData={gradedSummaries.length > 0} />}
 
           {/* ── Active eBay Listings — flat list ────────────────────────── */}
           <div className="cd-section" aria-busy={binLoading || undefined}>
@@ -1197,64 +1350,77 @@ export default function CardDetailPage({
             )}
           </div>
 
-          {/* ── Graded Sales ─────────────────────────────────────────────── */}
-          {gradedComps.length > 0 && (() => {
-            const PAGE_SIZE = 10;
-            const totalPages = Math.ceil(gradedComps.length / PAGE_SIZE);
-            const pageRows = gradedComps.slice(gradedPage * PAGE_SIZE, (gradedPage + 1) * PAGE_SIZE);
+          {/* ── Graded Prices (per-grade PPT aggregates) ─────────────────── */}
+          {gradedSummaries.length > 0 && (() => {
+            const newestUpdate = gradedSummaries.reduce<string | null>(
+              (acc, r) => (acc == null || r.updated_at > acc ? r.updated_at : acc),
+              null,
+            );
             return (
               <div className="cd-section">
                 <div className="cd-section-head">
-                  <h3>Graded Sales</h3>
-                  <span className="text-muted text-sm">{gradedComps.length} results</span>
+                  <h3>Graded Prices (eBay sold)</h3>
+                  <span className="text-muted text-sm">
+                    {newestUpdate ? `as of ${formatRelativeAgo(newestUpdate)}` : ""}
+                  </span>
                 </div>
                 <table className="market-pricing-table cd-market-table graded-comps-table">
                   <thead>
                     <tr>
                       <th scope="col">Grader</th>
                       <th scope="col">Grade</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Price</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Date</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Market</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Median</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Avg</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Range</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Sales</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Trend</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {pageRows.map((r, i) => (
-                      <tr key={gradedPage * PAGE_SIZE + i}>
+                    {gradedSummaries.map((r) => (
+                      <tr key={`${r.grading_company}-${r.grade}`}>
                         <td>
                           <span className={`cd-grader-badge cd-grader-badge--${r.grading_company.toLowerCase()}`}>
                             {r.grading_company}
                           </span>
                         </td>
                         <td className="tabular-nums">{r.grade}</td>
-                        <td className="tabular-nums" style={{ textAlign: "right" }}>{fmtCents(r.price_cents)}</td>
-                        <td className="text-muted text-sm" style={{ textAlign: "right" }}>
-                          {fmtShortDate(r.sold_at)}
+                        <td className="tabular-nums" style={{ textAlign: "right" }}>
+                          {fmtCents(gradedDisplayPriceCents(r))}
+                          {r.smart_price_cents != null && r.smart_price_confidence === "low" && (
+                            <span
+                              className="text-muted"
+                              title="Low-confidence market estimate (thin recent sales)"
+                              style={{ cursor: "help" }}
+                            >
+                              {" "}◦
+                            </span>
+                          )}
+                        </td>
+                        <td className="tabular-nums text-muted" style={{ textAlign: "right" }}>
+                          {fmtCents(r.median_price_cents)}
+                        </td>
+                        <td className="tabular-nums text-muted" style={{ textAlign: "right" }}>
+                          {fmtCents(r.average_price_cents)}
+                        </td>
+                        <td className="tabular-nums text-muted text-sm" style={{ textAlign: "right" }}>
+                          {r.min_price_cents != null && r.max_price_cents != null
+                            ? `${fmtCents(r.min_price_cents)}–${fmtCents(r.max_price_cents)}`
+                            : "—"}
+                        </td>
+                        <td className="tabular-nums" style={{ textAlign: "right" }}>{r.sale_count}</td>
+                        <td style={{ textAlign: "right" }}>
+                          {r.market_trend === "up" ? "↑" : r.market_trend === "down" ? "↓" : "—"}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                {totalPages > 1 && (
-                  <div className="graded-comps-pagination" style={{ padding: "0.5rem 1rem 0.75rem" }}>
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => setGradedPage((p) => Math.max(0, p - 1))}
-                      disabled={gradedPage === 0}
-                    >
-                      ← Prev
-                    </button>
-                    <span className="graded-comps-page-label">{gradedPage + 1} / {totalPages}</span>
-                    <button
-                      type="button"
-                      className="secondary"
-                      onClick={() => setGradedPage((p) => Math.min(totalPages - 1, p + 1))}
-                      disabled={gradedPage === totalPages - 1}
-                    >
-                      Next →
-                    </button>
-                  </div>
-                )}
+                <p className="text-muted text-sm" style={{ padding: "0 1rem 0.75rem", margin: 0 }}>
+                  Per-grade eBay sold aggregates via PokemonPriceTracker. Market is a
+                  filtered recent-sales estimate; ◦ marks low confidence.
+                </p>
               </div>
             );
           })()}

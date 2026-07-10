@@ -94,16 +94,58 @@ describe("buildDailySeries", () => {
     expect(last.Normal).toBe(0.17);
   });
 
-  it("skips graded_sold rows, null prices, and unknown finishes", () => {
+  it("skips grade-less graded_sold rows, null prices, and unknown finishes", () => {
     const junk: PriceHistoryRow[] = [
       { card_type: "Normal", series: "tcgplayer", price_cents: null, observed_at: "2026-06-09T01:00:00Z", source: null },
       { card_type: "1st Edition Holofoil", series: "tcgplayer", price_cents: 500, observed_at: "2026-06-09T01:00:00Z", source: null },
+      // graded_sold with no grade label carries no line identity — skipped
       { card_type: "Normal", series: "graded_sold", price_cents: 900, observed_at: "2026-06-09T01:00:00Z", source: null },
     ];
-    const { points, finishes, soldFinishes } = buildDailySeries(junk);
+    const { points, finishes, soldFinishes, grades } = buildDailySeries(junk);
     expect(points).toEqual([]);
     expect(finishes).toEqual([]);
     expect(soldFinishes).toEqual([]);
+    expect(grades).toEqual([]);
+  });
+
+  it("keys graded rows by grade label, not finish", () => {
+    const graded: PriceHistoryRow[] = [
+      ...rows,
+      // card_type on graded rows is the primary-finish placeholder ('Holo'
+      // here) — the line must key off grade regardless.
+      { card_type: "Holo", series: "graded_sold", price_cents: 62150, observed_at: "2026-05-02T00:00:00.000Z", source: "pokemonpricetracker_history", grade: "PSA 10", sample_size: 2 },
+      { card_type: "Holo", series: "graded_sold", price_cents: 65000, observed_at: "2026-05-08T00:00:00.000Z", source: "pokemonpricetracker_history", grade: "PSA 10", sample_size: 1 },
+    ];
+    const { points, grades, finishes } = buildDailySeries(graded);
+    expect(grades).toEqual(["PSA 10"]);
+    expect(finishes).toEqual(["Normal", "Holo", "Reverse Holo"]); // unchanged
+    const start = points.find((p) => p.day === dayKeyLocal("2026-05-02T00:00:00.000Z"))!;
+    expect(start["PSA 10"]).toBe(621.5);
+    // graded lines forward-fill like every other series
+    const last = points[points.length - 1];
+    expect(last["PSA 10"]).toBe(650);
+    // no finish-keyed contamination from the graded rows
+    expect(start["Holo (sold)"]).toBeUndefined();
+  });
+
+  it("ranks grades by summed sample_size descending (top-N default selection)", () => {
+    const graded: PriceHistoryRow[] = [
+      { card_type: "Normal", series: "graded_sold", price_cents: 100, observed_at: "2026-05-02T00:00:00.000Z", source: null, grade: "PSA 9", sample_size: 10 },
+      { card_type: "Normal", series: "graded_sold", price_cents: 200, observed_at: "2026-05-02T00:00:00.000Z", source: null, grade: "PSA 10", sample_size: 3 },
+      { card_type: "Normal", series: "graded_sold", price_cents: 200, observed_at: "2026-05-03T00:00:00.000Z", source: null, grade: "PSA 10", sample_size: 4 },
+      { card_type: "Normal", series: "graded_sold", price_cents: 50, observed_at: "2026-05-02T00:00:00.000Z", source: null, grade: "CGC 8.5", sample_size: 1 },
+    ];
+    const { grades } = buildDailySeries(graded);
+    expect(grades).toEqual(["PSA 9", "PSA 10", "CGC 8.5"]);
+  });
+
+  it("defaults missing sample_size to 1 when ranking grades", () => {
+    const graded: PriceHistoryRow[] = [
+      { card_type: "Normal", series: "graded_sold", price_cents: 100, observed_at: "2026-05-02T00:00:00.000Z", source: null, grade: "BGS 9" },
+      { card_type: "Normal", series: "graded_sold", price_cents: 100, observed_at: "2026-05-02T00:00:00.000Z", source: null, grade: "PSA 8", sample_size: 2 },
+    ];
+    const { grades } = buildDailySeries(graded);
+    expect(grades).toEqual(["PSA 8", "BGS 9"]);
   });
 
   it("sets the __source companion field only on real (non-forward-filled) sold days", () => {

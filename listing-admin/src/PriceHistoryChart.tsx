@@ -17,6 +17,10 @@ import { isFirstPartySoldSource, soldSourceMeta } from "./soldCompSource";
  * Row from the unified price-history contract view `card_price_history`
  * (DATA_STRUCTURE_PLAN item 5) — the ONLY history surface the frontend
  * reads. card_type arrives normalized to the canonical finish vocabulary.
+ * grade ('PSA 10') is set only on graded_sold rows (contract reopened by the
+ * graded-cards plan, migration 20260724000000). Graded series are keyed by
+ * grade, NEVER by card_type — a graded row's card_type is just the primary
+ * finish at write time.
  */
 export type PriceHistoryRow = {
   card_type: string;
@@ -24,6 +28,8 @@ export type PriceHistoryRow = {
   price_cents: number | null;
   observed_at: string;
   source: string | null;
+  grade?: string | null;
+  sample_size?: number | null;
 };
 
 const KNOWN_FINISHES: readonly TcgFinish[] = ["Normal", "Holo", "Reverse Holo"];
@@ -33,6 +39,23 @@ const FINISH_COLORS: Record<TcgFinish, string> = {
   Holo: "#d97706",
   "Reverse Holo": "#059669",
 };
+
+/** Reserved palette for graded lines — distinct from every FINISH_COLORS hue. */
+const GRADE_COLORS = [
+  "#7c3aed", // violet
+  "#db2777", // pink
+  "#0891b2", // cyan
+  "#65a30d", // lime
+  "#9333ea", // purple
+  "#e11d48", // rose
+];
+
+export function gradeColor(index: number): string {
+  return GRADE_COLORS[index % GRADE_COLORS.length];
+}
+
+/** Grades visible by default when the graded toggle is first enabled. */
+export const DEFAULT_VISIBLE_GRADES = 3;
 
 /** Chart data key for a sold-series line. */
 function soldKey(finish: TcgFinish): string {
@@ -80,6 +103,8 @@ export function buildDailySeries(rows: PriceHistoryRow[]): {
   points: ChartPoint[];
   finishes: TcgFinish[];
   soldFinishes: TcgFinish[];
+  /** Graded line keys ('PSA 10'), sorted by summed sample_size descending. */
+  grades: string[];
 } {
   // last value per (line key, day); rows arrive ordered by observed_at asc
   const byKey = new Map<string, Map<string, number>>();
@@ -87,18 +112,26 @@ export function buildDailySeries(rows: PriceHistoryRow[]): {
   const sourceByDayKey = new Map<TcgFinish, Map<string, string | null>>();
   const finishSet = new Set<TcgFinish>();
   const soldSet = new Set<TcgFinish>();
+  // summed sample_size per grade label — ranks default-visible graded lines
+  const gradeSamples = new Map<string, number>();
   for (const r of rows) {
-    const finish = KNOWN_FINISHES.find((f) => f === r.card_type);
-    if (!finish || r.price_cents == null) continue;
+    if (r.price_cents == null) continue;
     let key: string;
-    if (r.series === "tcgplayer") {
-      key = finish;
-      finishSet.add(finish);
-    } else if (r.series === "ebay_sold") {
-      key = soldKey(finish);
-      soldSet.add(finish);
+    if (r.series === "graded_sold") {
+      // Keyed by grade label, never by finish (see PriceHistoryRow docblock).
+      if (!r.grade) continue;
+      key = r.grade;
+      gradeSamples.set(key, (gradeSamples.get(key) ?? 0) + (r.sample_size ?? 1));
     } else {
-      continue; // graded_sold is a future scatter toggle, not a line
+      const finish = KNOWN_FINISHES.find((f) => f === r.card_type);
+      if (!finish) continue;
+      if (r.series === "tcgplayer") {
+        key = finish;
+        finishSet.add(finish);
+      } else {
+        key = soldKey(finish);
+        soldSet.add(finish);
+      }
     }
     let days = byKey.get(key);
     if (!days) {
@@ -108,6 +141,7 @@ export function buildDailySeries(rows: PriceHistoryRow[]): {
     const dayKey = localDayKey(r.observed_at);
     days.set(dayKey, r.price_cents / 100);
     if (r.series === "ebay_sold") {
+      const finish = KNOWN_FINISHES.find((f) => f === r.card_type)!;
       let sourceDays = sourceByDayKey.get(finish);
       if (!sourceDays) {
         sourceDays = new Map();
@@ -116,7 +150,9 @@ export function buildDailySeries(rows: PriceHistoryRow[]): {
       sourceDays.set(dayKey, r.source);
     }
   }
-  if (byKey.size === 0) return { points: [], finishes: [], soldFinishes: [] };
+  if (byKey.size === 0) {
+    return { points: [], finishes: [], soldFinishes: [], grades: [] };
+  }
 
   let firstDay = "9999-99-99";
   for (const days of byKey.values()) {
@@ -154,21 +190,38 @@ export function buildDailySeries(rows: PriceHistoryRow[]): {
     points,
     finishes: KNOWN_FINISHES.filter((f) => finishSet.has(f)),
     soldFinishes: KNOWN_FINISHES.filter((f) => soldSet.has(f)),
+    grades: [...gradeSamples.keys()].sort((a, b) => {
+      const diff = (gradeSamples.get(b) ?? 0) - (gradeSamples.get(a) ?? 0);
+      return diff !== 0 ? diff : a.localeCompare(b);
+    }),
   };
 }
 
 export type PriceHistoryChartProps = {
   cardId: string;
+  /**
+   * Whether the card has graded summaries (CardDetailPage already fetched
+   * them) — gates the "Show graded" toggle without an extra existence probe.
+   */
+  hasGradedData?: boolean;
 };
 
-export default function PriceHistoryChart({ cardId }: PriceHistoryChartProps) {
+export default function PriceHistoryChart({ cardId, hasGradedData = false }: PriceHistoryChartProps) {
   const [rows, setRows] = useState<PriceHistoryRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showGraded, setShowGraded] = useState(false);
+  // null until the lazy graded query resolves (fires on first toggle-on)
+  const [gradedRows, setGradedRows] = useState<PriceHistoryRow[] | null>(null);
+  // null = default selection (top DEFAULT_VISIBLE_GRADES by sample size)
+  const [selectedGrades, setSelectedGrades] = useState<Set<string> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setRows(null);
     setError(null);
+    setShowGraded(false);
+    setGradedRows(null);
+    setSelectedGrades(null);
     void (async () => {
       const { data, error: e } = await supabase
         .from("card_price_history")
@@ -189,22 +242,108 @@ export default function PriceHistoryChart({ cardId }: PriceHistoryChartProps) {
     };
   }, [cardId]);
 
-  const { points, finishes, soldFinishes } = useMemo(
-    () => buildDailySeries(rows ?? []),
-    [rows],
+  // Lazy second query — contract-compliant ("display work adds series toggles
+  // over this view"): fires once, the first time the graded toggle is enabled.
+  useEffect(() => {
+    if (!showGraded || gradedRows !== null) return;
+    let cancelled = false;
+    void (async () => {
+      const { data, error: e } = await supabase
+        .from("card_price_history")
+        .select("card_type, series, price_cents, observed_at, source, grade, sample_size")
+        .eq("card_id", cardId)
+        .eq("series", "graded_sold")
+        .order("observed_at", { ascending: true })
+        .limit(4000);
+      if (cancelled) return;
+      if (e) {
+        setError(e.message);
+        return;
+      }
+      setGradedRows((data ?? []) as PriceHistoryRow[]);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showGraded, gradedRows, cardId]);
+
+  const mergedRows = useMemo(
+    () => (showGraded && gradedRows ? [...(rows ?? []), ...gradedRows] : rows ?? []),
+    [rows, gradedRows, showGraded],
   );
+
+  const { points, finishes, soldFinishes, grades } = useMemo(
+    () => buildDailySeries(mergedRows),
+    [mergedRows],
+  );
+
+  const visibleGrades = useMemo(() => {
+    if (!showGraded) return [];
+    if (selectedGrades == null) return grades.slice(0, DEFAULT_VISIBLE_GRADES);
+    return grades.filter((g) => selectedGrades.has(g));
+  }, [showGraded, grades, selectedGrades]);
+
+  const toggleGrade = (grade: string) => {
+    setSelectedGrades((prev) => {
+      const next = new Set(prev ?? grades.slice(0, DEFAULT_VISIBLE_GRADES));
+      if (next.has(grade)) next.delete(grade);
+      else next.add(grade);
+      return next;
+    });
+  };
 
   return (
     <div className="cd-section">
       <div className="cd-section-head">
         <h3>Price History</h3>
-        <span className="text-muted text-sm">
+        <span className="text-muted text-sm" style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem" }}>
           TCGplayer market price{soldFinishes.length > 0 ? " + eBay sold (dashed)" : ""} · per finish
+          {hasGradedData && (
+            <button
+              type="button"
+              className="secondary"
+              aria-pressed={showGraded}
+              onClick={() => setShowGraded((v) => !v)}
+              style={{ fontSize: "0.8em", padding: "0.15rem 0.5rem" }}
+            >
+              {showGraded ? "Hide graded" : "Show graded"}
+            </button>
+          )}
         </span>
       </div>
       {soldFinishes.length > 0 ? (
         <span className="text-muted text-sm" style={{ padding: "0 1rem", display: "block" }}>
           Solid dots = our own confirmed sales (observed) · hollow dots = a third-party estimate (PokemonPriceTracker)
+        </span>
+      ) : null}
+      {showGraded && gradedRows !== null && grades.length === 0 ? (
+        <span className="text-muted text-sm" style={{ padding: "0 1rem", display: "block" }}>
+          No graded price history yet for this card.
+        </span>
+      ) : null}
+      {showGraded && grades.length > 0 ? (
+        <span className="text-sm" style={{ padding: "0.25rem 1rem", display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
+          {grades.map((grade) => {
+            const active = visibleGrades.includes(grade);
+            return (
+              <button
+                key={grade}
+                type="button"
+                className="secondary graded-chart-chip"
+                aria-pressed={active}
+                onClick={() => toggleGrade(grade)}
+                style={{
+                  fontSize: "0.78em",
+                  padding: "0.1rem 0.5rem",
+                  borderRadius: "999px",
+                  opacity: active ? 1 : 0.55,
+                  borderColor: active ? gradeColor(grades.indexOf(grade)) : undefined,
+                }}
+              >
+                {grade}
+              </button>
+            );
+          })}
         </span>
       ) : null}
       {error ? (
@@ -256,6 +395,18 @@ export default function PriceHistoryChart({ cardId }: PriceHistoryChartProps) {
                   stroke={FINISH_COLORS[finish]}
                   dot={false}
                   strokeWidth={2}
+                  connectNulls
+                  isAnimationActive={false}
+                />
+              ))}
+              {visibleGrades.map((grade) => (
+                <Line
+                  key={grade}
+                  type="stepAfter"
+                  dataKey={grade}
+                  stroke={gradeColor(grades.indexOf(grade))}
+                  dot={false}
+                  strokeWidth={1.5}
                   connectNulls
                   isAnimationActive={false}
                 />

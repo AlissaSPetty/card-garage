@@ -1,13 +1,24 @@
 /**
- * PokemonPriceTracker sold-price source (free tier).
+ * PokemonPriceTracker sold-price source (paid tier since 2026-07-09).
  *
  * GET /api/v2/cards?tcgPlayerId=<id>&includeEbay=true — 2 credits per call
  * (1 base + 1 eBay). Joins on pokemon_card_images.tcgplayer_product_id.
- * Free tier: 100 credits/day, 60 calls/min; budget-gated by consume_ppt_call().
+ * Budget-gated by consume_ppt_call().
  *
- * Reliability rule: the extractor only accepts an unambiguous ungraded/raw
- * eBay sold price. Unknown response shapes are REFUSED (kind: "unavailable")
- * and the raw payload is logged for inspection — never guessed values.
+ * Reliability rule: the ungraded extractor only accepts an unambiguous
+ * ungraded/raw eBay sold price. Unknown response shapes are REFUSED
+ * (kind: "unavailable") and the raw payload is logged for inspection — never
+ * guessed values.
+ *
+ * Graded extraction (2026-07-09, paid tier): the same 2-credit response also
+ * embeds per-grade sold aggregates (ebay.salesByGrade.psa10 etc., incl.
+ * smartMarketPrice) and per-grade daily history buckets
+ * (ebay.priceHistory.psa10) — zero incremental credit cost.
+ * extractPptGradedSold() parses them fully independently of the ungraded
+ * path: the live probe (2026-07-09) showed priceHistory can carry graded keys
+ * while lacking `ungraded` entirely, and vice versa, so neither extractor may
+ * depend on the other. Graded data is supplemental — a graded parse failure
+ * never degrades an ungraded result.
  */
 
 export type PptSoldResult =
@@ -28,6 +39,39 @@ export type PptPriceHistoryDay = {
   dateIso: string;
   averageCents: number;
   sampleSize: number;
+};
+
+/** One grade's sold aggregate from ebay.salesByGrade + its daily history. */
+export type PptGradedGrade = {
+  /** "PSA" | "CGC" | "BGS" | "SGC" (uppercased from the grade key). */
+  company: string;
+  /** "10", "8.5" — string; half grades come from underscore keys (cgc8_5). */
+  grade: string;
+  /** Sales in the response window (salesByGrade count; >= 1 required). */
+  count: number;
+  averageCents: number;
+  medianCents: number | null;
+  minCents: number | null;
+  maxCents: number | null;
+  /** smartMarketPrice.price — PPT's filtered/weighted market estimate. */
+  smartPriceCents: number | null;
+  /** smartMarketPrice.confidence pass-through ("high" | "low" | ...). */
+  smartConfidence: string | null;
+  /** marketTrend pass-through ("up" | "down" | ...). */
+  marketTrend: string | null;
+  /** priceHistory[gradeKey] daily buckets, date-ascending, 400-day cap. */
+  history: PptPriceHistoryDay[];
+};
+
+export type PptGradedResult =
+  | { kind: "data"; grades: PptGradedGrade[] }
+  | { kind: "empty" };
+
+/** Combined result of one PPT card fetch: ungraded sold + graded sold. */
+export type PptFetchResult = {
+  sold: PptSoldResult;
+  /** Null only when no card/ebay section was found (envelope-level failure). */
+  graded: PptGradedResult | null;
 };
 
 const PPT_BASE = "https://www.pokemonpricetracker.com/api/v2";
@@ -119,22 +163,25 @@ function mostRecentFromPriceHistory(
 }
 
 /**
- * All valid daily ungraded sold buckets from ebay.priceHistory.ungraded,
- * date-ascending. Skips individual malformed days rather than discarding the
- * whole call. Capped defensively against a pathological payload.
+ * All valid daily sold buckets from ebay.priceHistory[key], date-ascending.
+ * key is "ungraded" for the raw series or a grade key (psa10, cgc8_5) for the
+ * graded series — the bucket shape is identical. Skips individual malformed
+ * days rather than discarding the whole call. Capped defensively against a
+ * pathological payload.
  */
-function allDaysFromPriceHistory(
+function daysFromPriceHistoryKey(
   ebay: Record<string, unknown>,
+  key: string,
 ): PptPriceHistoryDay[] {
   const history = asRecord(ebay.priceHistory);
-  const ungradedDays = history ? asRecord(history.ungraded) : null;
-  if (!ungradedDays) return [];
-  const dates = Object.keys(ungradedDays)
+  const keyDays = history ? asRecord(history[key]) : null;
+  if (!keyDays) return [];
+  const dates = Object.keys(keyDays)
     .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
     .sort();
   const out: PptPriceHistoryDay[] = [];
   for (const d of dates) {
-    const day = asRecord(ungradedDays[d]);
+    const day = asRecord(keyDays[d]);
     if (!day) continue;
     const cents = pickNumber(day, AVG_KEYS);
     if (cents == null) continue;
@@ -186,7 +233,7 @@ export function extractPptUngradedSold(cardPayload: unknown): PptSoldResult {
         maxCents: pickNumber(block, MAX_KEYS),
         mostRecentSoldCents: recent.cents ?? pickNumber(block, RECENT_PRICE_KEYS),
         mostRecentSoldEndAt: recent.dateIso ?? pickDateIso(block, RECENT_DATE_KEYS),
-        priceHistory: allDaysFromPriceHistory(ebay),
+        priceHistory: daysFromPriceHistoryKey(ebay, "ungraded"),
       };
     }
     // Ungraded value directly as a number (e.g. { ungraded: 12.5 }).
@@ -214,6 +261,93 @@ export function extractPptUngradedSold(cardPayload: unknown): PptSoldResult {
   return { kind: "unavailable", reason: "ppt_unrecognized_ebay_shape" };
 }
 
+/**
+ * Parse a salesByGrade/priceHistory grade key into company + grade.
+ * psa10 → {company:"PSA", grade:"10"}; cgc8_5 → {company:"CGC", grade:"8.5"};
+ * bgs9 → {company:"BGS", grade:"9"}. Returns null for "ungraded"/"raw"/junk.
+ * Pure + exported for Jest. The company/grade vocabulary matches
+ * detectGradedInfo() in graded_detect.ts (uppercase company, string grade).
+ */
+export function parseGradeKey(
+  key: string,
+): { company: string; grade: string } | null {
+  const m = /^(psa|cgc|bgs|sgc)(\d{1,2})(?:_(\d))?$/i.exec(key.trim());
+  if (!m) return null;
+  const grade = m[3] ? `${m[2]}.${m[3]}` : m[2];
+  const numeric = Number.parseFloat(grade);
+  if (!Number.isFinite(numeric) || numeric <= 0 || numeric > 10) return null;
+  return { company: m[1].toUpperCase(), grade };
+}
+
+/**
+ * Extract per-grade eBay sold aggregates + daily history from a card payload.
+ * Pure + exported for Jest. Fully independent of extractPptUngradedSold —
+ * neither may regress the other (see module docblock). Malformed grade blocks
+ * are skipped individually; graded-looking keys that all fail to parse log
+ * [ppt_graded_unrecognized_shape] and return "empty" — graded is supplemental
+ * and must never turn a good ungraded result into an error.
+ */
+export function extractPptGradedSold(cardPayload: unknown): PptGradedResult {
+  const card = asRecord(cardPayload);
+  if (!card) return { kind: "empty" };
+
+  const ebay = asRecord(card.ebay) ?? asRecord(card.ebayData) ?? asRecord(card.ebaySales);
+  if (!ebay) return { kind: "empty" };
+
+  // Same host resolution as the ungraded extractor (confirmed live:
+  // salesByGrade; defensive fallbacks for older/other shapes).
+  const gradeHost = asRecord(ebay.salesByGrade) ??
+    asRecord(ebay.prices) ??
+    asRecord(ebay.grades) ??
+    ebay;
+
+  const grades: PptGradedGrade[] = [];
+  let sawGradedKey = false;
+  for (const key of Object.keys(gradeHost)) {
+    const parsed = parseGradeKey(key);
+    if (!parsed) continue;
+    sawGradedKey = true;
+    const block = asRecord(gradeHost[key]);
+    if (!block) continue;
+    const avgCents = pickNumber(block, AVG_KEYS);
+    const count = pickCount(block, COUNT_KEYS);
+    // count >= 1 and a parseable average are required — a grade block PPT
+    // tracks but has zero sales for carries no price signal.
+    if (avgCents == null || count == null || count < 1) continue;
+    const smart = asRecord(block.smartMarketPrice);
+    const smartPriceCents = smart ? dollarsToCents(smart.price) : null;
+    const smartConfidence = smart && typeof smart.confidence === "string"
+      ? smart.confidence
+      : null;
+    grades.push({
+      company: parsed.company,
+      grade: parsed.grade,
+      count,
+      averageCents: avgCents,
+      medianCents: pickNumber(block, ["medianPrice", "median"]),
+      minCents: pickNumber(block, MIN_KEYS),
+      maxCents: pickNumber(block, MAX_KEYS),
+      smartPriceCents,
+      smartConfidence,
+      marketTrend: typeof block.marketTrend === "string" ? block.marketTrend : null,
+      history: daysFromPriceHistoryKey(ebay, key),
+    });
+  }
+
+  if (grades.length === 0) {
+    if (sawGradedKey) {
+      // Grade-looking keys exist but nothing parsed — log the shape so the
+      // extractor can be extended against reality (mirrors
+      // [ppt_unrecognized_shape] on the ungraded path).
+      console.log("[ppt_graded_unrecognized_shape]", JSON.stringify({
+        sample: JSON.stringify(gradeHost).slice(0, 800),
+      }));
+    }
+    return { kind: "empty" };
+  }
+  return { kind: "data", grades };
+}
+
 /** Locate the card object inside the API envelope ({ data: [...] } etc.). */
 export function firstCardFromPptResponse(body: unknown): unknown {
   const root = asRecord(body);
@@ -227,13 +361,14 @@ export function firstCardFromPptResponse(body: unknown): unknown {
 }
 
 /**
- * Fetch the ungraded eBay sold aggregate for a TCGplayer product ID.
+ * Fetch the eBay sold data (ungraded aggregate + graded per-grade aggregates)
+ * for a TCGplayer product ID in one 2-credit call.
  * Caller is responsible for budget gating (consume_ppt_call) BEFORE calling.
  */
 export async function fetchPptSoldByTcgplayerId(
   apiKey: string,
   tcgplayerProductId: number | string,
-): Promise<PptSoldResult> {
+): Promise<PptFetchResult> {
   // days=90 balances recency against sample size for the sold aggregates.
   const url = `${PPT_BASE}/cards?tcgPlayerId=${encodeURIComponent(String(tcgplayerProductId))}&includeEbay=true&days=90`;
 
@@ -243,25 +378,37 @@ export async function fetchPptSoldByTcgplayerId(
       headers: { Authorization: `Bearer ${apiKey}` },
     });
   } catch (e) {
-    return { kind: "unavailable", reason: `ppt_fetch_error:${(e as Error).message.slice(0, 80)}` };
+    return {
+      sold: { kind: "unavailable", reason: `ppt_fetch_error:${(e as Error).message.slice(0, 80)}` },
+      graded: null,
+    };
   }
 
   const text = await res.text();
   if (!res.ok) {
     // 429 / limit responses are unavailable (retry later), not empties.
-    return { kind: "unavailable", reason: `ppt_http_${res.status}:${text.slice(0, 80)}` };
+    return {
+      sold: { kind: "unavailable", reason: `ppt_http_${res.status}:${text.slice(0, 80)}` },
+      graded: null,
+    };
   }
 
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    return { kind: "unavailable", reason: `ppt_non_json:${text.slice(0, 80)}` };
+    return {
+      sold: { kind: "unavailable", reason: `ppt_non_json:${text.slice(0, 80)}` },
+      graded: null,
+    };
   }
 
   const card = firstCardFromPptResponse(body);
   if (card == null) {
-    return { kind: "unavailable", reason: "ppt_no_card_in_response" };
+    return {
+      sold: { kind: "unavailable", reason: "ppt_no_card_in_response" },
+      graded: null,
+    };
   }
 
   const result = extractPptUngradedSold(card);
@@ -273,5 +420,7 @@ export async function fetchPptSoldByTcgplayerId(
       sample: JSON.stringify(card).slice(0, 800),
     }));
   }
-  return result;
+  // Graded extraction is independent: even an ungraded-unavailable card (odd
+  // ebay shape) may still carry parseable graded blocks.
+  return { sold: result, graded: extractPptGradedSold(card) };
 }
