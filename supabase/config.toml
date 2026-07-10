@@ -357,15 +357,6 @@ allow_dynamic_registration = false
 # Hosted Edge Functions verify JWT at the gateway by default. That check can return 401 "Invalid JWT"
 # for projects on asymmetric JWT signing keys. These handlers still enforce auth in code (Bearer +
 # getUser(), cron secret, or public OAuth redirect as appropriate).
-[functions.ebay-oauth-start]
-verify_jwt = false
-
-[functions.ebay-oauth-callback]
-verify_jwt = false
-
-[functions.listing-batch-bundles]
-verify_jwt = false
-
 [functions.market-comps-ingest]
 verify_jwt = false
 
