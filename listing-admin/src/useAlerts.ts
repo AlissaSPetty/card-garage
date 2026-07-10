@@ -14,7 +14,12 @@ export function userAlertsQueryKey(userId: string) {
   return [USER_ALERTS_QUERY_PREFIX, userId] as const;
 }
 
-export type AlertKind = "sold_above" | "sold_below" | "hot_mover_enter";
+export type AlertKind =
+  | "sold_above"
+  | "sold_below"
+  | "hot_mover_enter"
+  | "graded_sold_above"
+  | "graded_sold_below";
 
 export type AlertSubscription = {
   id: string;
@@ -22,12 +27,15 @@ export type AlertSubscription = {
   card_type: string;
   alert_kind: AlertKind;
   threshold_cents: number | null;
+  /** Set only on graded_sold_above/graded_sold_below rows. */
+  grading_company: string | null;
+  grade: string | null;
   last_triggered_at: string | null;
   created_at: string;
 };
 
 const ALERT_SELECT =
-  "id, pokemon_card_image_id, card_type, alert_kind, threshold_cents, last_triggered_at, created_at";
+  "id, pokemon_card_image_id, card_type, alert_kind, threshold_cents, grading_company, grade, last_triggered_at, created_at";
 
 export async function fetchUserAlerts(userId: string): Promise<AlertSubscription[]> {
   const { data, error } = await supabase
@@ -51,14 +59,17 @@ export type CreateAlertVars = {
   cardId: string;
   cardType: string;
   alertKind: AlertKind;
-  /** Required for sold_above/sold_below; must be omitted for hot_mover_enter. */
+  /** Required for sold/graded threshold kinds; omit for hot_mover_enter. */
   thresholdCents?: number;
+  /** Required (with grade) for graded kinds; omit otherwise. */
+  gradingCompany?: string;
+  grade?: string;
 };
 
 export function useCreateAlert(userId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation<AlertSubscription, Error, CreateAlertVars>({
-    mutationFn: async ({ cardId, cardType, alertKind, thresholdCents }) => {
+    mutationFn: async ({ cardId, cardType, alertKind, thresholdCents, gradingCompany, grade }) => {
       if (!userId) throw new Error("Not signed in");
       const { data, error } = await supabase
         .from("alert_subscriptions")
@@ -68,6 +79,8 @@ export function useCreateAlert(userId: string | undefined) {
           card_type: cardType,
           alert_kind: alertKind,
           threshold_cents: thresholdCents ?? null,
+          grading_company: gradingCompany ?? null,
+          grade: grade ?? null,
         })
         .select(ALERT_SELECT)
         .single();

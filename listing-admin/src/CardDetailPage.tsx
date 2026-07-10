@@ -878,12 +878,20 @@ export default function CardDetailPage({
                   {cardAlerts.map((a) => (
                     <li key={a.id} className="cd-lot-row">
                       <span className="cd-collection-finish">
-                        {a.card_type === "Reverse Holo" ? "Rev. Holo" : a.card_type}
+                        {a.grading_company != null
+                          ? `${a.grading_company} ${a.grade}`
+                          : a.card_type === "Reverse Holo"
+                          ? "Rev. Holo"
+                          : a.card_type}
                       </span>
                       <span>
                         {a.alert_kind === "hot_mover_enter"
                           ? "enters Hot 24"
-                          : `${a.alert_kind === "sold_above" ? "sold ≥ " : "sold ≤ "}${fmtCents(a.threshold_cents)}`}
+                          : `${
+                            a.alert_kind === "sold_above" || a.alert_kind === "graded_sold_above"
+                              ? "sold ≥ "
+                              : "sold ≤ "
+                          }${fmtCents(a.threshold_cents)}`}
                       </span>
                       <button
                         type="button"
@@ -921,12 +929,23 @@ export default function CardDetailPage({
                       return;
                     }
                     setAlertError(null);
+                    // Graded scope options encode as "graded::PSA::10" — those
+                    // submit the graded alert kind with a 'Normal' card_type
+                    // placeholder (graded alerts are card-level, like
+                    // hot_mover_enter; see migration 20260725000000).
+                    const gradedParts = alertFinish.startsWith("graded::")
+                      ? alertFinish.split("::")
+                      : null;
                     createAlert.mutate(
                       {
                         cardId: cardId!,
-                        cardType: alertFinish,
-                        alertKind,
+                        cardType: gradedParts ? "Normal" : alertFinish,
+                        alertKind: gradedParts
+                          ? (alertKind === "sold_above" ? "graded_sold_above" : "graded_sold_below")
+                          : alertKind,
                         thresholdCents: Math.round(priceDollars * 100),
+                        gradingCompany: gradedParts?.[1],
+                        grade: gradedParts?.[2],
                       },
                       {
                         onSuccess: () => {
@@ -945,11 +964,21 @@ export default function CardDetailPage({
                     className="cd-lot-input"
                     value={alertFinish}
                     onChange={(e) => setAlertFinish(e.target.value)}
-                    aria-label="Finish"
+                    aria-label="Finish or grade"
                   >
                     {activeFinishes.map((finish) => (
                       <option key={finish} value={finish}>
                         {finish === "Reverse Holo" ? "Rev. Holo" : finish}
+                      </option>
+                    ))}
+                    {/* Grades with price data (graded-cards Phase 3) —
+                        alertable only when a summary exists to evaluate. */}
+                    {gradedSummaries.map((g) => (
+                      <option
+                        key={`graded::${g.grading_company}::${g.grade}`}
+                        value={`graded::${g.grading_company}::${g.grade}`}
+                      >
+                        {g.grading_company} {g.grade}
                       </option>
                     ))}
                   </select>

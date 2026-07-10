@@ -89,13 +89,21 @@ export default function AlertsPage({ session, theme, setTheme, onSignOut }: Prop
                 </Link>
                 {a.alert_kind !== "hot_mover_enter" && (
                   <span className="cd-collection-finish">
-                    {a.card_type === "Reverse Holo" ? "Rev. Holo" : a.card_type}
+                    {a.grading_company != null
+                      ? `${a.grading_company} ${a.grade}`
+                      : a.card_type === "Reverse Holo"
+                      ? "Rev. Holo"
+                      : a.card_type}
                   </span>
                 )}
                 <span>
                   {a.alert_kind === "hot_mover_enter"
                     ? "enters Hot 24"
-                    : `${a.alert_kind === "sold_above" ? "sold ≥ " : "sold ≤ "}${fmtCents(a.threshold_cents)}`}
+                    : `${
+                      a.alert_kind === "sold_above" || a.alert_kind === "graded_sold_above"
+                        ? "sold ≥ "
+                        : "sold ≤ "
+                    }${fmtCents(a.threshold_cents)}`}
                 </span>
                 {a.last_triggered_at && (
                   <span className="text-muted text-sm">

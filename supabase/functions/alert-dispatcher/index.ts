@@ -1,15 +1,18 @@
 /**
- * alert-dispatcher — POST-04 sold-threshold + POST-05 hot-mover-entry alerts.
+ * alert-dispatcher — POST-04 sold-threshold + POST-05 hot-mover-entry +
+ * graded (graded-cards plan Phase 3) alerts.
  *
  * Invoked every 10 min by the alert-dispatcher pg_cron schedule. Pulls due
  * alerts from public.due_sold_threshold_alerts() (alerts whose current
  * market_sold_comps value satisfies the threshold, debounced 24h, and gated
- * on a snapshot having landed since the alert last fired) and
+ * on a snapshot having landed since the alert last fired),
  * public.due_hot_mover_alerts() (alerts on a card that has newly entered
  * dashboard_hot_movers since the alert last fired, per
- * dashboard_hot_mover_entries), "sends" the notification, then marks each
- * alert triggered via mark_alerts_triggered() (generic — keys by alert id,
- * not alert_kind).
+ * dashboard_hot_mover_entries), and public.due_graded_sold_alerts() (alerts
+ * whose grade's current summary display price satisfies the threshold, gated
+ * on price_changed_at), "sends" the notification, then marks each alert
+ * triggered via mark_alerts_triggered() (generic — keys by alert id, not
+ * alert_kind).
  *
  * Email delivery is stubbed pending a provider decision (Resend/Postmark) —
  * see CLAUDE.md. The stub only logs alert/card identifiers, never user
@@ -62,6 +65,19 @@ type DueHotMoverAlert = {
   entered_at: string;
 };
 
+type DueGradedAlert = {
+  alert_id: string;
+  user_id: string;
+  pokemon_card_image_id: string;
+  grading_company: string;
+  grade: string;
+  alert_kind: "graded_sold_above" | "graded_sold_below";
+  threshold_cents: number;
+  card_name: string;
+  current_price_cents: number;
+  sale_count: number;
+};
+
 Deno.serve(async (req) => {
   const maintenance = maintenanceGate(req, cors);
   if (maintenance) return maintenance;
@@ -71,9 +87,10 @@ Deno.serve(async (req) => {
 
   const admin = serviceClient();
 
-  const [soldResult, hotMoverResult] = await Promise.all([
+  const [soldResult, hotMoverResult, gradedResult] = await Promise.all([
     admin.rpc("due_sold_threshold_alerts"),
     admin.rpc("due_hot_mover_alerts"),
+    admin.rpc("due_graded_sold_alerts"),
   ]);
   if (soldResult.error) {
     return json({ ok: false, error: soldResult.error.message }, 500);
@@ -81,10 +98,17 @@ Deno.serve(async (req) => {
   if (hotMoverResult.error) {
     return json({ ok: false, error: hotMoverResult.error.message }, 500);
   }
+  if (gradedResult.error) {
+    return json({ ok: false, error: gradedResult.error.message }, 500);
+  }
 
   const dueSoldAlerts = (soldResult.data ?? []) as DueSoldAlert[];
   const dueHotMoverAlerts = (hotMoverResult.data ?? []) as DueHotMoverAlert[];
-  if (dueSoldAlerts.length === 0 && dueHotMoverAlerts.length === 0) {
+  const dueGradedAlerts = (gradedResult.data ?? []) as DueGradedAlert[];
+  if (
+    dueSoldAlerts.length === 0 && dueHotMoverAlerts.length === 0 &&
+    dueGradedAlerts.length === 0
+  ) {
     return json({ ok: true, dispatched: 0 });
   }
 
@@ -104,10 +128,19 @@ Deno.serve(async (req) => {
         `card=${alert.pokemon_card_image_id} hot_mover_enter entered_at=${alert.entered_at}`,
     );
   }
+  for (const alert of dueGradedAlerts) {
+    console.log(
+      `[alert-dispatcher] stub-send alert=${alert.alert_id} user=${alert.user_id} ` +
+        `card=${alert.pokemon_card_image_id} grade=${alert.grading_company} ${alert.grade} ` +
+        `${alert.alert_kind} threshold=${alert.threshold_cents} ` +
+        `current=${alert.current_price_cents} sales=${alert.sale_count}`,
+    );
+  }
 
   const allAlertIds = [
     ...dueSoldAlerts.map((a) => a.alert_id),
     ...dueHotMoverAlerts.map((a) => a.alert_id),
+    ...dueGradedAlerts.map((a) => a.alert_id),
   ];
   const { error: markError } = await admin.rpc("mark_alerts_triggered", {
     p_alert_ids: allAlertIds,
@@ -121,5 +154,6 @@ Deno.serve(async (req) => {
     dispatched: allAlertIds.length,
     sold: dueSoldAlerts.length,
     hot_mover: dueHotMoverAlerts.length,
+    graded: dueGradedAlerts.length,
   });
 });
