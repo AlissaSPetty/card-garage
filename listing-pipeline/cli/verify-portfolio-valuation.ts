@@ -28,6 +28,16 @@ function combineUnitValueCents(tcgCents: number | null, soldCents: number | null
   return Math.max(tcgCents, soldCents);
 }
 
+/** Local copy of usePortfolioValuation.ts's gradedUnitValueCents() (cents only). */
+function gradedUnitValueCents(
+  summaryDisplayCents: number | null,
+  rawTcgCents: number | null,
+  rawSoldCents: number | null,
+): number | null {
+  if (summaryDisplayCents != null) return summaryDisplayCents;
+  return combineUnitValueCents(rawTcgCents, rawSoldCents);
+}
+
 let failures = 0;
 function check(label: string, condition: boolean): void {
   if (condition) {
@@ -181,6 +191,44 @@ async function main() {
     check("Holo unit value == 4200 (sold wins)", afterSold === 4200);
     check("line total for qty 2 == 8400", (afterSold ?? 0) * 2 === 8400);
 
+    console.log("Case 3 (graded-cards Phase 4): a PSA 10 holding valued at its summary smart price.");
+    const { error: gradedSumErr } = await admin.from("graded_card_sold_summaries").insert({
+      pokemon_card_image_id: singleCardId,
+      grading_company: "PSA",
+      grade: "10",
+      sale_count: 12,
+      average_price_cents: 47000,
+      median_price_cents: 46800,
+      smart_price_cents: 64000,
+      smart_price_confidence: "high",
+    });
+    if (gradedSumErr) throw gradedSumErr;
+
+    const { data: gradedQty, error: gradedAdjErr } = await owner.rpc(
+      "graded_collection_adjust_quantity",
+      { p_card_id: singleCardId, p_company: "PSA", p_grade: "10", p_delta: 1 },
+    );
+    if (gradedAdjErr) throw gradedAdjErr;
+    check("graded_collection_adjust_quantity returns 1 on first increment", gradedQty === 1);
+
+    const { data: gradedSummaries, error: gradedReadErr } = await owner
+      .from("graded_card_sold_summaries")
+      .select("grading_company, grade, smart_price_cents, median_price_cents, average_price_cents")
+      .eq("pokemon_card_image_id", singleCardId);
+    if (gradedReadErr) throw gradedReadErr;
+    const psa10 = (gradedSummaries ?? []).find((g) => g.grading_company === "PSA" && g.grade === "10");
+    const gradedDisplay = psa10
+      ? psa10.smart_price_cents ?? psa10.median_price_cents ?? psa10.average_price_cents
+      : null;
+    check(
+      "PSA 10 holding values at the summary smart price (64000), not the raw blend (4200)",
+      gradedUnitValueCents(gradedDisplay, holoTcgCents, soldCents) === 64000,
+    );
+    check(
+      "a grade with no summary falls back to the raw blend (4200)",
+      gradedUnitValueCents(null, holoTcgCents, soldCents) === 4200,
+    );
+
     const { data: otherUserRows, error: rlsErr } = await createClient(url, anonKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     })
@@ -192,10 +240,12 @@ async function main() {
     console.log("Cleaning up…");
     if (userId) {
       await admin.from("user_collection_cards").delete().eq("user_id", userId);
+      await admin.from("user_graded_cards").delete().eq("user_id", userId);
       await admin.from("user_collections").delete().eq("user_id", userId);
     }
     if (singleCardId) {
       await admin.from("market_sold_comps").delete().eq("pokemon_card_image_id", singleCardId);
+      await admin.from("graded_card_sold_summaries").delete().eq("pokemon_card_image_id", singleCardId);
       await admin.from("pokemon_card_images").delete().eq("id", singleCardId);
     }
     if (sealedProductId) await admin.from("pokemon_card_images").delete().eq("id", sealedProductId);

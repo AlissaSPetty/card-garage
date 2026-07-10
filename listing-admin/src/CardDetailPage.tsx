@@ -24,9 +24,17 @@ import { useUserAlerts, useCreateAlert, useDeleteAlert, type AlertKind } from ".
 import {
   GRADED_SUMMARY_SELECT,
   gradedDisplayPriceCents,
+  gradeSortValue,
   sortGradedSummaries,
   type GradedSummaryRow,
 } from "./gradedSummaries";
+import {
+  gradedKey,
+  parseGradedKey,
+  useGradedCollectionAdjust,
+  useGradedCollectionQuantities,
+} from "./useGradedCollection";
+import CollectionQuantityStepper from "./CollectionQuantityStepper";
 
 type PokemonCardImageRow = {
   id: string;
@@ -78,6 +86,13 @@ type BinRow = {
   ebay_item_id: string | null;
   rss_title: string | null;
 };
+
+/** Users own what they own — not limited to grades with price data. */
+const GRADING_COMPANIES = ["PSA", "CGC", "BGS", "SGC"] as const;
+const GRADE_OPTIONS = [
+  "10", "9.5", "9", "8.5", "8", "7.5", "7", "6.5", "6",
+  "5.5", "5", "4.5", "4", "3.5", "3", "2.5", "2", "1.5", "1",
+] as const;
 
 function fmtShortDate(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -294,6 +309,8 @@ export default function CardDetailPage({
   const [addLotError, setAddLotError] = useState<string | null>(null);
   const addLotPriceRef = useRef<HTMLInputElement>(null);
   const binFreshRef = useRef(false);
+  const [gradedAddCompany, setGradedAddCompany] = useState("PSA");
+  const [gradedAddGrade, setGradedAddGrade] = useState("10");
   const [alertFinish, setAlertFinish] = useState<string | null>(null);
   const [alertKind, setAlertKind] = useState<AlertKind>("sold_above");
   const [alertThreshold, setAlertThreshold] = useState("");
@@ -494,6 +511,8 @@ export default function CardDetailPage({
   }, [card]);
 
   const collectionQuantities = useCollectionQuantities(sessionUserId);
+  const gradedQuantities = useGradedCollectionQuantities(sessionUserId);
+  const gradedAdjust = useGradedCollectionAdjust(sessionUserId);
   const collectionLots = useCollectionLots(sessionUserId, cardId ?? "");
   const addLot = useAddCollectionLot(sessionUserId, cardId ?? "");
   const deleteLot = useDeleteCollectionLot(sessionUserId, cardId ?? "");
@@ -507,9 +526,29 @@ export default function CardDetailPage({
 
   const collectionFinishes = useMemo((): string[] => {
     if (!cardId) return [];
-    const lotFinishes = [...new Set((collectionLots.data ?? []).map((l) => l.card_type))];
+    // Graded lots carry a placeholder card_type — they belong to the graded
+    // rows below, never to a finish row.
+    const lotFinishes = [
+      ...new Set(
+        (collectionLots.data ?? []).filter((l) => l.grading_company == null).map((l) => l.card_type),
+      ),
+    ];
     return [...activeFinishes, ...lotFinishes.filter((f) => !(activeFinishes as string[]).includes(f))];
   }, [cardId, activeFinishes, collectionLots.data]);
+
+  /** Owned graded holdings for this card, `{company, grade, quantity}`, grade-sorted. */
+  const ownedGraded = useMemo(() => {
+    if (!cardId) return [];
+    const out: { company: string; grade: string; quantity: number }[] = [];
+    for (const [key, quantity] of Object.entries(gradedQuantities.data ?? {})) {
+      const parsed = parseGradedKey(key);
+      if (parsed?.cardId === cardId && quantity > 0) {
+        out.push({ company: parsed.company, grade: parsed.grade, quantity });
+      }
+    }
+    out.sort((a, b) => gradeSortValue(a.company, a.grade) - gradeSortValue(b.company, b.grade));
+    return out;
+  }, [cardId, gradedQuantities.data]);
 
   const ownedCardIds = useMemo(
     () => new Set(Object.keys(collectionQuantities.data ?? {}).map((k) => k.split("::")[0])),
@@ -665,7 +704,9 @@ export default function CardDetailPage({
               </div>
               <ul className="cd-collection-list">
                 {collectionFinishes.map((finish) => {
-                  const finishLots = (collectionLots.data ?? []).filter((l) => l.card_type === finish);
+                  const finishLots = (collectionLots.data ?? []).filter(
+                    (l) => l.card_type === finish && l.grading_company == null,
+                  );
                   const totalSpentCents = finishLots.reduce((s, l) => s + l.price_cents * l.quantity, 0);
                   const totalLotQty = finishLots.reduce((s, l) => s + l.quantity, 0);
                   const avgPaidCents = totalLotQty > 0 ? Math.round(totalSpentCents / totalLotQty) : null;
@@ -818,9 +859,97 @@ export default function CardDetailPage({
                 })}
               </ul>
 
-              {/* P&L block — 3-column grid, shown when ≥1 lot exists */}
+              {/* Graded copies (graded-cards Phase 4) — company+grade holdings,
+                  separate keyspace from the finish rows (user_graded_cards). */}
+              <div className="cd-graded-collection">
+                <div className="cd-lot-finish-header">
+                  <span className="cd-collection-finish">Graded copies</span>
+                </div>
+                {ownedGraded.length > 0 && (
+                  <ul className="cd-lot-list">
+                    {ownedGraded.map(({ company, grade, quantity }) => {
+                      const holdingLots = (collectionLots.data ?? []).filter(
+                        (l) => l.grading_company === company && l.grade === grade,
+                      );
+                      return (
+                        <li key={`${company}-${grade}`} className="cd-lot-row cd-graded-holding-row">
+                          <span className={`cd-grader-badge cd-grader-badge--${company.toLowerCase()}`}>
+                            {company}
+                          </span>
+                          <span className="tabular-nums">{grade}</span>
+                          <CollectionQuantityStepper
+                            quantity={quantity}
+                            finishLabel={`${company} ${grade}`}
+                            disabled={gradedAdjust.isPending}
+                            onAdjust={(delta) =>
+                              cardId && gradedAdjust.mutate({ cardId, company, grade, delta })}
+                          />
+                          {holdingLots.map((lot) => (
+                            <span key={lot.id} className="cd-lot-price-wrap">
+                              <span className="cd-lot-qty">{lot.quantity}×</span>
+                              <span className="cd-lot-price">{fmtCents(lot.price_cents)}</span>
+                              <button
+                                type="button"
+                                className="cd-lot-delete"
+                                aria-label="Delete lot"
+                                onClick={() =>
+                                  deleteLot.mutate({
+                                    id: lot.id,
+                                    quantity: lot.quantity,
+                                    card_type: lot.card_type,
+                                    grading_company: lot.grading_company,
+                                    grade: lot.grade,
+                                  })}
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <form
+                  className="cd-lot-form cd-graded-add-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!cardId) return;
+                    gradedAdjust.mutate({
+                      cardId,
+                      company: gradedAddCompany,
+                      grade: gradedAddGrade,
+                      delta: 1,
+                    });
+                  }}
+                >
+                  <select
+                    className="cd-lot-input"
+                    value={gradedAddCompany}
+                    onChange={(e) => setGradedAddCompany(e.target.value)}
+                    aria-label="Grading company"
+                  >
+                    {GRADING_COMPANIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <select
+                    className="cd-lot-input"
+                    value={gradedAddGrade}
+                    onChange={(e) => setGradedAddGrade(e.target.value)}
+                    aria-label="Grade"
+                  >
+                    {GRADE_OPTIONS.map((g) => <option key={g} value={g}>{g}</option>)}
+                  </select>
+                  <button type="submit" className="cd-lot-add-btn" disabled={gradedAdjust.isPending}>
+                    + Add graded copy
+                  </button>
+                </form>
+              </div>
+
+              {/* P&L block — 3-column grid, shown when ≥1 lot exists.
+                  Raw lots only: graded cost basis pairs with graded values on
+                  /collection, not with the finish-level TCG prices here. */}
               {(() => {
-                const lots = collectionLots.data ?? [];
+                const lots = (collectionLots.data ?? []).filter((l) => l.grading_company == null);
                 if (lots.length === 0) return null;
                 const costBasisCents = lots.reduce((s, l) => s + l.price_cents * l.quantity, 0);
                 const mktValueCents = collectionFinishes.reduce((s, finish) => {

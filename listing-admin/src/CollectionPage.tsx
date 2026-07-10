@@ -108,6 +108,12 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
                 <div className="db-portfolio-stat-val">{fmtCents(totals.sealedValueCents)}</div>
                 <div className="db-portfolio-stat-lbl">Sealed Products</div>
               </div>
+              {totals.gradedValueCents > 0 && (
+                <div className="db-portfolio-stat">
+                  <div className="db-portfolio-stat-val">{fmtCents(totals.gradedValueCents)}</div>
+                  <div className="db-portfolio-stat-lbl">Graded Cards</div>
+                </div>
+              )}
               <div className="db-portfolio-stat">
                 <div
                   className="db-portfolio-stat-val"
@@ -136,14 +142,26 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
               {lines.map((line) => (
                 <li key={`${line.cardId}::${line.cardType}`} className="cd-lot-row">
                   <Link to={`/card/${line.cardId}`}>{line.name}</Link>
-                  {!line.isSealed && (
+                  {line.gradingCompany != null ? (
+                    <span className={`cd-grader-badge cd-grader-badge--${line.gradingCompany.toLowerCase()}`}>
+                      {line.cardType}
+                    </span>
+                  ) : !line.isSealed && (
                     <span className="cd-collection-finish">
                       {line.cardType === "Reverse Holo" ? "Rev. Holo" : line.cardType}
                     </span>
                   )}
                   <span className="text-muted text-sm">×{line.quantity}</span>
                   <span>{fmtCents(line.unitValueCents)} / ea</span>
-                  {line.soldMissing && line.tcgUnitCents != null && (
+                  {line.valueBasis === "raw_estimate" && (
+                    <span
+                      className="text-muted text-sm"
+                      title="No graded sold data for this grade yet — valued at the raw-card estimate as a floor"
+                    >
+                      raw est.
+                    </span>
+                  )}
+                  {line.gradingCompany == null && line.soldMissing && line.tcgUnitCents != null && (
                     <span className="text-muted text-sm" title="No eBay sold data yet — showing TCGplayer market price">
                       Sold N/A
                     </span>

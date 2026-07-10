@@ -2,6 +2,12 @@ import { useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
+import {
+  gradedKey,
+  parseGradedKey,
+  useGradedCollectionQuantities,
+} from "./useGradedCollection";
+import { gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummaries";
 import { primaryPriceCentsForFinish, type TcgFinish } from "./tcgFinishScope";
 
 /**
@@ -39,6 +45,8 @@ type LotRow = {
   card_type: string;
   quantity: number;
   price_cents: number;
+  grading_company: string | null;
+  grade: string | null;
 };
 
 const LOTS_PAGE_SIZE = 1000;
@@ -64,6 +72,11 @@ export type PortfolioLine = {
   costBasisTotalCents: number | null;
   /** lineTotalCents - costBasisTotalCents; null when costBasisTotalCents is null. */
   unrealizedPnlCents: number | null;
+  /** Set on graded lines (graded-cards Phase 4): the holding's grade identity. */
+  gradingCompany?: string;
+  grade?: string;
+  /** For graded lines: 'graded' when priced off a summary, 'raw_estimate' when falling back. */
+  valueBasis?: "graded" | "raw_estimate";
 };
 
 /** max(tcg, sold) with fallback to whichever is present; null when both missing. */
@@ -77,6 +90,25 @@ export function combineUnitValueCents(
 }
 
 /**
+ * Unit value for a graded holding (graded-cards Phase 4): the grade's summary
+ * display price when one exists, else the raw blend as a floor estimate — a
+ * graded copy is worth at least its raw counterpart, and a no-data grade must
+ * not value at $0. Duplicated in the portfolio-snapshot Edge Function with a
+ * sync comment (same contract as combineUnitValueCents).
+ */
+export function gradedUnitValueCents(
+  summaryDisplayCents: number | null,
+  rawTcgCents: number | null,
+  rawSoldCents: number | null,
+): { cents: number | null; basis: "graded" | "raw_estimate" } {
+  if (summaryDisplayCents != null) return { cents: summaryDisplayCents, basis: "graded" };
+  return {
+    cents: combineUnitValueCents(rawTcgCents, rawSoldCents),
+    basis: "raw_estimate",
+  };
+}
+
+/**
  * Average cost basis per unit (cents), keyed by collectionKey(cardId, cardType).
  * Lots are supplementary (a stepper decrement doesn't delete lots — see
  * useCollectionLots.ts), so averaging over logged lots is the simplest basis
@@ -84,11 +116,22 @@ export function combineUnitValueCents(
  * is absent from the returned map (POST-10 AC #1: value only, P&L "—").
  */
 export function averageCostBasisUnitCentsByKey(
-  lots: readonly { pokemon_card_image_id: string; card_type: string; quantity: number; price_cents: number }[],
+  lots: readonly {
+    pokemon_card_image_id: string;
+    card_type: string;
+    quantity: number;
+    price_cents: number;
+    grading_company?: string | null;
+    grade?: string | null;
+  }[],
 ): Map<string, number> {
   const totals = new Map<string, { qty: number; costCents: number }>();
   for (const lot of lots) {
-    const key = collectionKey(lot.pokemon_card_image_id, lot.card_type);
+    // Graded lots (grading_company set — Phase 4) key to the graded holding,
+    // never to the raw card_type line.
+    const key = lot.grading_company != null && lot.grade != null
+      ? gradedKey(lot.pokemon_card_image_id, lot.grading_company, lot.grade)
+      : collectionKey(lot.pokemon_card_image_id, lot.card_type);
     const t = totals.get(key) ?? { qty: 0, costCents: 0 };
     t.qty += lot.quantity;
     t.costCents += lot.quantity * lot.price_cents;
@@ -107,14 +150,20 @@ const OWNED_CARDS_SELECT =
 export function usePortfolioValuation(userId: string | undefined) {
   const queryClient = useQueryClient();
   const quantities = useCollectionQuantities(userId);
+  const gradedQuantities = useGradedCollectionQuantities(userId);
 
   const ownedCardIds = useMemo(() => {
-    const qty = quantities.data;
-    if (!qty) return [];
     const seen = new Set<string>();
-    for (const key of Object.keys(qty)) seen.add(key.split("::")[0]!);
+    for (const key of Object.keys(quantities.data ?? {})) seen.add(key.split("::")[0]!);
+    for (const key of Object.keys(gradedQuantities.data ?? {})) seen.add(key.split("::")[0]!);
     return Array.from(seen);
-  }, [quantities.data]);
+  }, [quantities.data, gradedQuantities.data]);
+
+  const gradedOwnedCardIds = useMemo(() => {
+    const seen = new Set<string>();
+    for (const key of Object.keys(gradedQuantities.data ?? {})) seen.add(key.split("::")[0]!);
+    return Array.from(seen);
+  }, [gradedQuantities.data]);
 
   const cardsQueryKey = ["portfolio-valuation-cards", userId ?? "anonymous", ownedCardIds.join(",")] as const;
   const cardsQuery = useQuery({
@@ -154,7 +203,7 @@ export function usePortfolioValuation(userId: string | undefined) {
       for (let from = 0; ; from += LOTS_PAGE_SIZE) {
         const { data, error } = await supabase
           .from("user_collection_card_lots")
-          .select("pokemon_card_image_id, card_type, quantity, price_cents")
+          .select("pokemon_card_image_id, card_type, quantity, price_cents, grading_company, grade")
           .eq("user_id", userId as string)
           .order("id", { ascending: true })
           .range(from, from + LOTS_PAGE_SIZE - 1);
@@ -164,6 +213,27 @@ export function usePortfolioValuation(userId: string | undefined) {
         if (page.length < LOTS_PAGE_SIZE) break;
       }
       return rows;
+    },
+  });
+
+  // Graded summaries for owned graded holdings (graded-cards Phase 4).
+  const gradedSummariesQueryKey = [
+    "portfolio-valuation-graded",
+    userId ?? "anonymous",
+    gradedOwnedCardIds.join(","),
+  ] as const;
+  const gradedSummariesQuery = useQuery({
+    queryKey: gradedSummariesQueryKey,
+    enabled: Boolean(userId) && gradedOwnedCardIds.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("graded_card_sold_summaries")
+        .select(
+          "pokemon_card_image_id, grading_company, grade, sale_count, average_price_cents, median_price_cents, min_price_cents, max_price_cents, smart_price_cents, smart_price_confidence, market_trend, updated_at",
+        )
+        .in("pokemon_card_image_id", gradedOwnedCardIds);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as (GradedSummaryRow & { pokemon_card_image_id: string })[];
     },
   });
 
@@ -248,30 +318,88 @@ export function usePortfolioValuation(userId: string | undefined) {
         unrealizedPnlCents: costBasisTotalCents == null ? null : lineTotalCents - costBasisTotalCents,
       });
     }
+    // Graded holdings (graded-cards Phase 4): valued off the grade's summary
+    // display price, falling back to the raw blend as a floor estimate.
+    const summaryByKey = new Map(
+      (gradedSummariesQuery.data ?? []).map((r) => [
+        gradedKey(r.pokemon_card_image_id, r.grading_company, r.grade),
+        r,
+      ]),
+    );
+    const maxSoldByCard = new Map<string, number>();
+    for (const r of soldQuery.data ?? []) {
+      if (r.pokemon_card_image_id == null || r.average_price_cents == null) continue;
+      const prev = maxSoldByCard.get(r.pokemon_card_image_id);
+      if (prev == null || r.average_price_cents > prev) {
+        maxSoldByCard.set(r.pokemon_card_image_id, r.average_price_cents);
+      }
+    }
+    for (const [key, quantity] of Object.entries(gradedQuantities.data ?? {})) {
+      if (quantity <= 0) continue;
+      const parsed = parseGradedKey(key);
+      if (!parsed) continue;
+      const card = cardById.get(parsed.cardId);
+      if (!card) continue;
+      const summary = summaryByKey.get(key) ?? null;
+      const { cents: unitValueCents, basis } = gradedUnitValueCents(
+        summary ? gradedDisplayPriceCents(summary) : null,
+        card.tcgplayer_price_cents,
+        maxSoldByCard.get(parsed.cardId) ?? null,
+      );
+      const lineTotalCents = (unitValueCents ?? 0) * quantity;
+      const costBasisUnitCents = costBasisUnitByKey.get(key) ?? null;
+      const costBasisTotalCents =
+        costBasisUnitCents == null ? null : Math.round(costBasisUnitCents * quantity);
+      out.push({
+        cardId: parsed.cardId,
+        cardType: `${parsed.company} ${parsed.grade}`,
+        quantity,
+        name: card.name,
+        imageUrl: card.image_url,
+        cardNumber: card.card_number,
+        cardSet: card.card_set,
+        series: card.series,
+        isSealed: false,
+        tcgUnitCents: card.tcgplayer_price_cents,
+        soldUnitCents: summary ? gradedDisplayPriceCents(summary) : null,
+        unitValueCents,
+        lineTotalCents,
+        soldMissing: summary == null,
+        costBasisUnitCents: costBasisUnitCents == null ? null : Math.round(costBasisUnitCents),
+        costBasisTotalCents,
+        unrealizedPnlCents: costBasisTotalCents == null ? null : lineTotalCents - costBasisTotalCents,
+        gradingCompany: parsed.company,
+        grade: parsed.grade,
+        valueBasis: basis,
+      });
+    }
     out.sort((a, b) => b.lineTotalCents - a.lineTotalCents);
     return out;
-  }, [quantities.data, cardsQuery.data, soldQuery.data, costBasisUnitByKey]);
+  }, [quantities.data, gradedQuantities.data, cardsQuery.data, soldQuery.data, gradedSummariesQuery.data, costBasisUnitByKey]);
 
   const totals = useMemo(() => {
     let totalValueCents = 0;
     let singlesValueCents = 0;
     let sealedValueCents = 0;
+    let gradedValueCents = 0;
     let unrealizedPnlCents: number | null = null;
     for (const line of lines) {
       totalValueCents += line.lineTotalCents;
-      if (line.isSealed) sealedValueCents += line.lineTotalCents;
+      if (line.gradingCompany != null) gradedValueCents += line.lineTotalCents;
+      else if (line.isSealed) sealedValueCents += line.lineTotalCents;
       else singlesValueCents += line.lineTotalCents;
       if (line.unrealizedPnlCents != null) {
         unrealizedPnlCents = (unrealizedPnlCents ?? 0) + line.unrealizedPnlCents;
       }
     }
-    return { totalValueCents, singlesValueCents, sealedValueCents, unrealizedPnlCents };
+    return { totalValueCents, singlesValueCents, sealedValueCents, gradedValueCents, unrealizedPnlCents };
   }, [lines]);
 
   return {
     lines,
     totals,
     isLoading:
-      quantities.isLoading || cardsQuery.isLoading || soldQuery.isLoading || lotsQuery.isLoading,
+      quantities.isLoading || gradedQuantities.isLoading || cardsQuery.isLoading ||
+      soldQuery.isLoading || lotsQuery.isLoading || gradedSummariesQuery.isLoading,
   };
 }
