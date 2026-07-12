@@ -16,7 +16,6 @@ import {
   isUnfilteredGridQuery,
   fetchSealedProductsPage,
   fetchSealedProductsSearch,
-  fetchSeriesSetBrowser,
   fetchSetValueRankIds,
   SEALED_PRODUCTS_PAGE_SIZE,
   SUN_AND_MOON_DISPLAY,
@@ -29,7 +28,6 @@ import {
   PARENT_PROMO_SERIES,
   type PokemonCardImageRow,
   type PokemonCardFilters,
-  type SetBrowserRow,
   type DashboardGridQueryResult,
   type CardSortOption,
   type SealedBrowseSortOption,
@@ -864,6 +862,7 @@ export default function PokemonDashboard({
           name: value,
         }));
       } else if (key === "card_set") {
+        hasAutoSelectedNewestRef.current = true;
         setPokemonCardFilters((prev) => ({ ...prev, [key]: value, sort: "card_number" }));
       } else {
         setPokemonCardFilters((prev) => ({ ...prev, [key]: value }));
@@ -880,6 +879,7 @@ export default function PokemonDashboard({
 
   const updatePokemonSeriesFilter = useCallback(
     (value: string) => {
+      hasAutoSelectedNewestRef.current = true;
       setPokemonCardFilters((prev) => ({ ...prev, series: value, card_set: "", sort: "card_number" }));
       setPokemonCardsPage(1);
       void loadCardSetsForSeries(value);
@@ -1206,19 +1206,12 @@ export default function PokemonDashboard({
     },
   });
 
-  const showSetBrowser = Boolean(
-    catalogMode === "singles" &&
-      pokemonCardFilters.series.trim() &&
-      !pokemonCardFilters.card_set.trim(),
-  );
-
   const gridQueryUnfiltered = isUnfilteredGridQuery(pokemonCardFilters);
 
   const gridQuery = useQuery({
     queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters, ownedCardIds, hotIds),
     enabled:
       Boolean(sessionUserId) &&
-      !showSetBrowser &&
       filtersReady &&
       (!gridQueryUnfiltered || hotIdsQuery.isFetched),
     staleTime: 1000 * 60 * 5,
@@ -1258,13 +1251,6 @@ export default function PokemonDashboard({
     return m;
   }, [setValueRankQuery.data]);
   const setValueRankTotal = setValueRankQuery.data?.length ?? 0;
-
-  const setsBrowserQuery = useQuery({
-    queryKey: ["series-set-browser", pokemonCardFilters.series],
-    enabled: Boolean(sessionUserId) && showSetBrowser,
-    staleTime: 1000 * 60 * 30,
-    queryFn: () => fetchSeriesSetBrowser(pokemonCardFilters.series),
-  });
 
   const soldCompsQuery = useQuery({
     queryKey: [
@@ -2164,7 +2150,7 @@ export default function PokemonDashboard({
               <strong>Source badges:</strong>{" "}
               <span className="sold-source-badge sold-source-badge--sold">eBay sold</span> real eBay sold history ·{" "}
               <span className="sold-source-badge sold-source-badge--observed">Observed</span> sales our listing tracking detected ·{" "}
-              <span className="sold-source-badge sold-source-badge--tracker">Tracker</span> via PokemonPriceTracker ·{" "}
+              <span className="sold-source-badge sold-source-badge--estimate">Est.</span> third-party sold average via PokemonPriceTracker ·{" "}
               <span className="sold-source-badge sold-source-badge--estimate">Asking</span> median asking price — not sold data.
             </p>
             <p className="price-legend-row">
@@ -2179,57 +2165,8 @@ export default function PokemonDashboard({
           </div>
         </details>
 
-        {/* ── Set browser ──────────────────────────────────────────────────── */}
-        {showSetBrowser && (
-          setsBrowserQuery.isPending ? (
-            <div className="catalog-loading-state">
-              <div className="app-loading-spinner" aria-hidden />
-              <p className="text-muted text-sm">Loading sets…</p>
-            </div>
-          ) : (setsBrowserQuery.data?.length ?? 0) === 0 ? (
-            <p className="empty-state">No sets found for this series.</p>
-          ) : (
-            <div className="set-browser-grid">
-              {(setsBrowserQuery.data ?? []).map((set: SetBrowserRow) => (
-                <button
-                  key={set.card_set}
-                  type="button"
-                  className="set-browser-tile"
-                  onClick={() => updatePokemonCardFilter("card_set", set.card_set)}
-                >
-                  <div className="set-browser-tile-media">
-                    {set.pack_image_url ? (
-                      <img src={set.pack_image_url} alt={set.card_set} loading="lazy" />
-                    ) : (
-                      <div className="set-browser-tile-media--empty">
-                        {pokemonCardFilters.series === SUN_AND_MOON_DISPLAY
-                          ? stripSmPrefix(set.card_set)
-                          : pokemonCardFilters.series === XY_DISPLAY
-                            ? stripXyPrefix(set.card_set)
-                            : set.card_set}
-                      </div>
-                    )}
-                  </div>
-                  <p className="set-browser-tile-name">
-                    {pokemonCardFilters.series === SUN_AND_MOON_DISPLAY
-                      ? stripSmPrefix(set.card_set)
-                      : pokemonCardFilters.series === XY_DISPLAY
-                        ? stripXyPrefix(set.card_set)
-                        : set.card_set}
-                  </p>
-                  {set.set_release_date && (
-                    <p className="set-browser-tile-date">
-                      {new Date(set.set_release_date).toLocaleDateString(undefined, { year: "numeric", month: "short" })}
-                    </p>
-                  )}
-                </button>
-              ))}
-            </div>
-          )
-        )}
-
         {/* ── Loading state ────────────────────────────────────────────────── */}
-        {!showSetBrowser && (filterOptionsLoading || catalogAwaitingFirstPaint) && (
+        {(filterOptionsLoading || catalogAwaitingFirstPaint) && (
           <div className="catalog-loading-state">
             {filterOptionsLoading && !catalogAwaitingFirstPaint && (
               <p className="text-muted text-sm">Loading filter options…</p>
@@ -2244,7 +2181,7 @@ export default function PokemonDashboard({
         )}
 
         {/* ── Controls row: count + view toggle ────────────────────────────── */}
-        {!showSetBrowser && !catalogAwaitingFirstPaint && visibleGridData !== undefined && (
+        {!catalogAwaitingFirstPaint && visibleGridData !== undefined && (
           <div className="db-controls-row">
             <span className="db-controls-count">
               <strong>{pokemonCardsTotal}</strong> cards
@@ -2294,7 +2231,7 @@ export default function PokemonDashboard({
         )}
 
         {/* ── Card grid ────────────────────────────────────────────────────── */}
-        {!showSetBrowser && !catalogAwaitingFirstPaint && visibleGridData !== undefined && (
+        {!catalogAwaitingFirstPaint && visibleGridData !== undefined && (
           <>
             {/* ── CARD VIEW ── */}
             {view === "card" && (
@@ -2684,7 +2621,7 @@ export default function PokemonDashboard({
         )}
 
         {/* ── Empty state ──────────────────────────────────────────────────── */}
-        {!showSetBrowser && !catalogAwaitingFirstPaint && pokemonCardsTotal === 0 && visibleGridData !== undefined && (
+        {!catalogAwaitingFirstPaint && pokemonCardsTotal === 0 && visibleGridData !== undefined && (
           <p className="empty-state">
             {pokemonFiltersActive
               ? "No cards match the current filters."
@@ -2695,7 +2632,7 @@ export default function PokemonDashboard({
         )}
 
         {/* ── Pagination ───────────────────────────────────────────────────── */}
-        {!showSetBrowser && !catalogAwaitingFirstPaint && pokemonCardsTotal > 0 && visibleGridData !== undefined && (
+        {!catalogAwaitingFirstPaint && pokemonCardsTotal > 0 && visibleGridData !== undefined && (
           <div className="pagination-bar">
             <span className="tabular-nums">
               {(pokemonCardsPageSafe - 1) * POKEMON_CARDS_PAGE_SIZE + 1}–
