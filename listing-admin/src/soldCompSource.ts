@@ -13,7 +13,7 @@ export type SoldSourceMeta = {
   /** Tooltip explaining where the number comes from. */
   title: string;
   /** Badge styling variant. */
-  variant: "sold" | "observed" | "tracker" | "estimate";
+  variant: "sold" | "observed" | "estimate";
 };
 
 const SOLD_SOURCE_META: Record<string, SoldSourceMeta> = {
@@ -33,15 +33,16 @@ const SOLD_SOURCE_META: Record<string, SoldSourceMeta> = {
     variant: "estimate",
   },
   pokemonpricetracker: {
-    label: "Tracker",
-    title: "Ungraded eBay sold average via PokemonPriceTracker",
-    variant: "tracker",
+    label: "Est.",
+    title:
+      "Ungraded eBay sold average from PokemonPriceTracker — a third-party aggregator, not eBay data we pulled ourselves",
+    variant: "estimate",
   },
   pokemonpricetracker_history: {
-    label: "Tracker (history)",
+    label: "Est. (history)",
     title:
-      "PokemonPriceTracker's backfilled historical sold aggregate — borrowed data, not independently confirmed",
-    variant: "tracker",
+      "PokemonPriceTracker's backfilled historical sold aggregate — third-party data, not independently confirmed",
+    variant: "estimate",
   },
   marketplace_insights: {
     label: "eBay sold",
@@ -71,6 +72,133 @@ export function soldSourceMeta(
     return SOLD_SOURCE_META[key] ?? null;
   }
   return SOLD_SOURCE_META[source] ?? SOLD_SOURCE_META["legacy"] ?? null;
+}
+
+/**
+ * Full tooltip text for a sold-source badge: what the source means, its
+ * numeric confidence score when one exists (only `source='observed'` carries
+ * a real 0–1 score — every other source has no per-row confidence, so the
+ * badge label itself is the trust signal there), and the sample size backing
+ * the number. Gives a user everything needed to judge trustworthiness without
+ * leaving the page.
+ */
+export function soldSourceTooltip(
+  source: string | null | undefined,
+  confidence: number | null | undefined,
+  sampleSize: number | null | undefined,
+): string {
+  const meta = soldSourceMeta(source, confidence);
+  if (!meta) return "";
+  const parts = [meta.title];
+  if (source === "observed" && confidence != null) {
+    parts.push(`Confidence score: ${Math.round(confidence * 100)}%.`);
+  }
+  if (sampleSize != null && sampleSize > 0) {
+    parts.push(`Based on ${sampleSize} sale${sampleSize === 1 ? "" : "s"}.`);
+  }
+  return parts.join(" ");
+}
+
+// ---------------------------------------------------------------------------
+// Composite trust tier — ONE answer to "how much should I trust this number",
+// folding source quality, per-row confidence, sample size, freshness, and the
+// plausibility flag into three tiers. The source badge answers "where from";
+// this answers "how reliable". Rendered by SoldTrustMeter.tsx.
+// ---------------------------------------------------------------------------
+
+export type SoldTrustTier = "high" | "medium" | "low";
+
+export type SoldTrustAssessment = {
+  tier: SoldTrustTier;
+  /** Display label for the tier. */
+  label: "High" | "Medium" | "Low";
+  /**
+   * Human-readable notes explaining the tier: the source's nature first,
+   * then any degradations (thin sample, stale value, plausibility flag).
+   */
+  reasons: string[];
+  /** Mirrors the input — flagged values render as ⚠ instead of bars. */
+  flagged: boolean;
+};
+
+/** Below this many sales a comp is "thin" — same cutoff as the grid's thin-sample chip. */
+export const THIN_SAMPLE_MIN = 3;
+
+const TIER_LABEL: Record<SoldTrustTier, SoldTrustAssessment["label"]> = {
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+};
+
+function degrade(tier: SoldTrustTier): SoldTrustTier {
+  return tier === "high" ? "medium" : "low";
+}
+
+/** Base tier + explanation from the source alone (confidence splits observed). */
+function soldTrustBase(
+  source: string | null | undefined,
+  confidence: number | null | undefined,
+): { tier: SoldTrustTier; reason: string } {
+  switch (source) {
+    case "finding_api":
+    case "marketplace_insights":
+      return { tier: "high", reason: "real eBay sold history" };
+    case "observed":
+      if (confidence != null && confidence >= 0.9) {
+        return { tier: "high", reason: "sales confirmed via eBay quantity tracking" };
+      }
+      if (confidence == null || confidence >= 0.7) {
+        return { tier: "medium", reason: "sales inferred from listing disappearances" };
+      }
+      return { tier: "low", reason: "low-confidence sale inference" };
+    case "pokemonpricetracker":
+    case "pokemonpricetracker_history":
+      return { tier: "medium", reason: "third-party sold aggregate (PokemonPriceTracker)" };
+    case "browse_estimate":
+      return { tier: "low", reason: "asking prices, not sold data" };
+    default:
+      return { tier: "low", reason: "source unknown" };
+  }
+}
+
+/**
+ * Composite trust tier for a sold comp. Pure — callers supply the plausibility
+ * flag (already computed per-finish via `soldCompFlaggedForFinish`).
+ *
+ * Rules: base tier from the source (observed splits on its real 0–1 confidence
+ * score — thresholds informed by the observed_confidence_calibration views:
+ * ≥0.9 confirmed, 0.7–0.9 usable inference, <0.7 unreliable); degrade one tier
+ * for a thin sample (< THIN_SAMPLE_MIN) and one for a stale value (> 21 days);
+ * a plausibility-flagged value is ALWAYS low — flagged can never look confident.
+ */
+export function soldTrustAssessment(input: {
+  source: string | null | undefined;
+  confidence: number | null | undefined;
+  sampleSize: number | null | undefined;
+  updatedAt: string | null | undefined;
+  flagged: boolean;
+}): SoldTrustAssessment {
+  const base = soldTrustBase(input.source, input.confidence);
+  let tier = base.tier;
+  const reasons = [base.reason];
+  if (input.sampleSize != null && input.sampleSize > 0 && input.sampleSize < THIN_SAMPLE_MIN) {
+    tier = degrade(tier);
+    reasons.push(`only ${input.sampleSize} sale${input.sampleSize === 1 ? "" : "s"}`);
+  }
+  if (soldStaleness(input.updatedAt) === "stale") {
+    tier = degrade(tier);
+    reasons.push("value over 21 days old");
+  }
+  if (input.flagged) {
+    tier = "low";
+    reasons.push("outside plausible range vs TCGplayer");
+  }
+  return { tier, label: TIER_LABEL[tier], reasons, flagged: input.flagged };
+}
+
+/** Tooltip text for the trust meter: "High confidence — real eBay sold history". */
+export function soldTrustTooltip(assessment: SoldTrustAssessment): string {
+  return `${assessment.label} confidence — ${assessment.reasons.join(" · ")}`;
 }
 
 /**
@@ -118,6 +246,41 @@ const FINISH_JSON_KEYS: Record<string, string[]> = {
   "Reverse Holo": ["Reverse Holofoil", "Reverse Holo", "reverse holofoil"],
 };
 
+/** Card fields needed to resolve a sold comp's TCG plausibility baseline. */
+export type SoldCompBaselineCard = {
+  tcgplayer_prices_by_finish?: unknown;
+  tcgplayer_price_cents?: number | null;
+};
+
+/**
+ * The TCG baseline a sold comp is judged against: the comp's OWN finish's
+ * market price when the by-finish JSON has one, falling back to the card-level
+ * price. Shared by `soldCompFlaggedForFinish` and the trust receipt (which
+ * shows the number the plausibility check compared against).
+ */
+export function soldCompFinishBaselineCents(
+  cardType: string | null | undefined,
+  card: SoldCompBaselineCard | null | undefined,
+): number | null {
+  if (!card) return null;
+  const raw =
+    card.tcgplayer_prices_by_finish &&
+      typeof card.tcgplayer_prices_by_finish === "object" &&
+      !Array.isArray(card.tcgplayer_prices_by_finish)
+      ? (card.tcgplayer_prices_by_finish as Record<string, unknown>)
+      : null;
+  for (const key of FINISH_JSON_KEYS[cardType ?? ""] ?? []) {
+    const detail = raw?.[key];
+    if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+      const m = (detail as Record<string, unknown>)["market_cents"];
+      if (typeof m === "number" && Number.isFinite(m) && m > 0) {
+        return m;
+      }
+    }
+  }
+  return card.tcgplayer_price_cents ?? null;
+}
+
 /**
  * Per-finish variant of `soldCompFlagged` — the comp is judged against its
  * OWN finish's TCG market price when the by-finish JSON has one, matching
@@ -131,33 +294,63 @@ const FINISH_JSON_KEYS: Record<string, string[]> = {
 export function soldCompFlaggedForFinish(
   avgCents: number | null | undefined,
   cardType: string | null | undefined,
-  card:
-    | {
-      tcgplayer_prices_by_finish?: unknown;
-      tcgplayer_price_cents?: number | null;
-    }
-    | null
-    | undefined,
+  card: SoldCompBaselineCard | null | undefined,
 ): boolean {
   if (avgCents == null || !card) return false;
-  const raw =
-    card.tcgplayer_prices_by_finish &&
-      typeof card.tcgplayer_prices_by_finish === "object" &&
-      !Array.isArray(card.tcgplayer_prices_by_finish)
-      ? (card.tcgplayer_prices_by_finish as Record<string, unknown>)
-      : null;
-  let finishCents: number | null = null;
-  for (const key of FINISH_JSON_KEYS[cardType ?? ""] ?? []) {
-    const detail = raw?.[key];
-    if (detail && typeof detail === "object" && !Array.isArray(detail)) {
-      const m = (detail as Record<string, unknown>)["market_cents"];
-      if (typeof m === "number" && Number.isFinite(m) && m > 0) {
-        finishCents = m;
-        break;
-      }
-    }
-  }
-  return soldCompFlagged(avgCents, finishCents ?? card.tcgplayer_price_cents);
+  return soldCompFlagged(avgCents, soldCompFinishBaselineCents(cardType, card));
+}
+
+/** Minimal `market_sold_comps` row shape shared by the grid and detail page. */
+export type SoldTrustRow = {
+  source: string | null;
+  source_confidence: number | null;
+  sample_size: number;
+  updated_at: string;
+  average_price_cents: number | null;
+};
+
+/** Everything the trust receipt popover itemizes about one sold value. */
+export type SoldTrustReceipt = {
+  valueCents: number | null;
+  /** TCG baseline the plausibility check judged against (null = nothing to judge). */
+  baselineCents: number | null;
+  source: string | null;
+  confidence: number | null;
+  sampleSize: number | null;
+  updatedAt: string | null;
+};
+
+/**
+ * One-stop trust bundle for a sold comp row: resolves the finish baseline,
+ * runs the plausibility check, and returns the composite assessment plus the
+ * receipt data SoldTrustMeter's popover itemizes. Call sites pass the same
+ * (cardType, card) they already hand to `soldCompFlaggedForFinish`.
+ */
+export function soldTrustFor(
+  row: SoldTrustRow,
+  cardType: string | null | undefined,
+  card: SoldCompBaselineCard | null | undefined,
+): { assessment: SoldTrustAssessment; receipt: SoldTrustReceipt } {
+  const baselineCents = soldCompFinishBaselineCents(cardType, card);
+  const flagged = soldCompFlagged(row.average_price_cents, baselineCents);
+  const assessment = soldTrustAssessment({
+    source: row.source,
+    confidence: row.source_confidence,
+    sampleSize: row.sample_size,
+    updatedAt: row.updated_at,
+    flagged,
+  });
+  return {
+    assessment,
+    receipt: {
+      valueCents: row.average_price_cents,
+      baselineCents,
+      source: row.source,
+      confidence: row.source_confidence,
+      sampleSize: row.sample_size,
+      updatedAt: row.updated_at,
+    },
+  };
 }
 
 export type SoldStaleness = "fresh" | "aging" | "stale";

@@ -301,15 +301,6 @@ describe("CardDetailPage — sealed products", () => {
     expect(screen.getAllByText("Sealed Product").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("shows a TCGplayer-price hero with a not-tracked note instead of a blank eBay figure", async () => {
-    mockFrom.mockImplementation(buildFromMock({ card: SEALED_CARD, soldComps: [] }));
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText("TCGplayer Market Price")).toBeInTheDocument();
-    });
-    expect(screen.getByText(/Sold comps aren.t tracked for sealed products yet/)).toBeInTheDocument();
-  });
-
   it("shows 'Not tracked (sealed)' in the market overview sold column", async () => {
     mockFrom.mockImplementation(buildFromMock({ card: SEALED_CARD, soldComps: [] }));
     renderPage();
@@ -335,10 +326,7 @@ describe("CardDetailPage — sealed products", () => {
     await waitFor(() => {
       expect(screen.getAllByText("eBay Sold").length).toBeGreaterThanOrEqual(1);
     });
-    expect(screen.queryByText("TCGplayer Market Price")).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/Sold comps aren.t tracked for sealed products yet/),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Not tracked \(sealed\)/)).not.toBeInTheDocument();
   });
 });
 

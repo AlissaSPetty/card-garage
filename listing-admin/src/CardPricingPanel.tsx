@@ -12,9 +12,13 @@ import {
   soldCompFlaggedForFinish,
   SOLD_COMP_FLAGGED_TITLE,
   soldSourceMeta,
+  soldSourceTooltip,
   soldStaleness,
+  soldTrustFor,
 } from "./soldCompSource";
+import SoldTrustMeter from "./SoldTrustMeter";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
+import { fmtCents, formatRelativeAgo } from "./priceFormat";
 
 export type PricingCardInfo = {
   name: string;
@@ -40,30 +44,8 @@ export type SoldCompDisplayRow = {
   most_recent_sold_end_at: string | null;
 };
 
-export function fmtCents(cents: number | null): string {
-  if (cents == null) return "—";
-  return `$${(cents / 100).toFixed(2)}`;
-}
-
-export function formatRelativeAgo(iso: string | null | undefined): string {
-  if (iso == null || iso === "") return "—";
-  const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return "—";
-  const sec = Math.round((Date.now() - then) / 1000);
-  if (sec < 10) return "just now";
-  if (sec < 60) return `${sec}s ago`;
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}m ago`;
-  const h = Math.floor(min / 60);
-  if (h < 24) return `${h}h ago`;
-  const d = Math.floor(h / 24);
-  if (d < 14) return `${d}d ago`;
-  return new Date(iso).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: d > 300 ? "numeric" : undefined,
-  });
-}
+// Moved to priceFormat.ts; re-exported here so existing importers keep working.
+export { fmtCents, formatRelativeAgo } from "./priceFormat";
 
 export function isSealedProduct(
   card: { card_number: string | null } | null | undefined,
@@ -133,7 +115,7 @@ export type CardPricingPanelProps = {
   activeFinishes: TcgFinish[];
   /** Finishes whose sold comp just changed (Realtime highlight); omit on public pages. */
   soldJustUpdated?: ReadonlySet<string>;
-  /** Rendered between the hero price row and the Market Overview section. */
+  /** Rendered below the Market Overview section. */
   children?: React.ReactNode;
 };
 
@@ -146,102 +128,24 @@ export default function CardPricingPanel({
   soldJustUpdated = EMPTY_SET,
   children,
 }: CardPricingPanelProps) {
+  const soldSearchUrl = card ? ebaySoldSearchUrl(card) : null;
+
   return (
     <>
-      {/* ── Hero price row ───────────────────────────────────────────── */}
-      {activeFinishes.length > 0 && (() => {
-        const primaryFinish = activeFinishes[0];
-        const soldRow = soldByFinish[primaryFinish];
-        const tcgRaw = card?.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
-        const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, primaryFinish);
-        const tcgMktCents = tcgPrimaryCents(tcgDetail) ?? card?.tcgplayer_price_cents ?? null;
-        const eBayAvg = soldRow?.average_price_cents ?? null;
-        const deltaPct =
-          eBayAvg != null && tcgMktCents != null && tcgMktCents > 0
-            ? ((eBayAvg - tcgMktCents) / tcgMktCents) * 100
-            : null;
-        const trendingUp =
-          soldRow?.most_recent_sold_price_cents != null && soldRow?.average_price_cents != null
-            ? soldRow.most_recent_sold_price_cents >= soldRow.average_price_cents
-            : null;
-        const soldSearchUrl = card ? ebaySoldSearchUrl(card) : null;
-        const soldSearchLink = soldSearchUrl && (
-          <a
-            className="cd-hero-ebay-link"
-            href={soldSearchUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            View sold on eBay ↗
-          </a>
-        );
-        if (isSealedProduct(card) && eBayAvg == null) {
-          return (
-            <div className="cd-hero-row">
-              <div className="cd-hero-sold cd-hero-sold--sealed">
-                <div className="cd-hero-sold-header">
-                  <span className="cd-hero-sold-title">TCGplayer Market Price</span>
-                  {soldSearchLink}
-                </div>
-                <div className="cd-hero-price">
-                  {cardLoading ? (
-                    <div className="skeleton-block" style={{ width: 120, height: 40, borderRadius: 6 }} />
-                  ) : (
-                    fmtCents(tcgMktCents)
-                  )}
-                </div>
-                <div className="cd-hero-meta">
-                  <span className="cd-hero-time text-muted">
-                    Sold comps aren&apos;t tracked for sealed products yet.
-                  </span>
-                </div>
-              </div>
-            </div>
-          );
-        }
-        return (
-          <div className="cd-hero-row">
-            <div className="cd-hero-sold">
-              <div className="cd-hero-sold-header">
-                <span className="cd-hero-sold-title">eBay Sold</span>
-                <span className="cd-hero-ebay-badge">eBay</span>
-                {soldSearchLink}
-              </div>
-              <div className="cd-hero-price">
-                {soldLoading ? (
-                  <div className="skeleton-block" style={{ width: 120, height: 40, borderRadius: 6 }} />
-                ) : (
-                  fmtCents(eBayAvg)
-                )}
-              </div>
-              <div className="cd-hero-meta">
-                {!soldLoading && deltaPct != null && (
-                  <span className={`cd-hero-delta cd-hero-delta--${deltaPct >= 0 ? "up" : "down"}`}>
-                    {deltaPct >= 0 ? "+" : ""}{deltaPct.toFixed(1)}% vs TCG
-                  </span>
-                )}
-                {trendingUp != null && (
-                  <span className={`cd-hero-trend-badge cd-hero-trend-badge--${trendingUp ? "up" : "down"}`}>
-                    {trendingUp ? "↑ trending up" : "↓ trending down"}
-                  </span>
-                )}
-                {!soldLoading && soldRow?.most_recent_sold_end_at && (
-                  <span className="cd-hero-time">
-                    {formatRelativeAgo(soldRow.most_recent_sold_end_at)}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {children}
-
       {/* ── Market Overview ──────────────────────────────────────────── */}
       <div className="cd-section">
         <div className="cd-section-head">
           <h3>Market Overview</h3>
+          {soldSearchUrl && (
+            <a
+              className="cd-sold-ebay-link"
+              href={soldSearchUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              View sold on eBay ↗
+            </a>
+          )}
         </div>
 
         {cardLoading ? (
@@ -256,6 +160,7 @@ export default function CardPricingPanel({
           </p>
         ) : (
           <>
+            <div className="cd-market-table-wrap">
             <table className="market-pricing-table cd-market-table">
               <thead>
                 <tr>
@@ -280,6 +185,7 @@ export default function CardPricingPanel({
                   // Same per-finish baseline as admin_sold_comp_outliers /
                   // sold_comp_ratio_ok() so this agrees with the admin panel.
                   const flagged = soldCompFlaggedForFinish(soldRow?.average_price_cents, finish, card);
+                  const trust = soldRow ? soldTrustFor(soldRow, finish, card) : null;
                   return (
                     <tr
                       key={finish}
@@ -292,7 +198,7 @@ export default function CardPricingPanel({
                         ) : soldRow && soldRow.sample_size > 0 ? (
                           <span>
                             <span
-                              className={`sold-value sold-value--${staleness ?? "fresh"}${flagged ? " sold-value--flagged" : ""}`}
+                              className={`sold-value cd-market-price-value sold-value--${staleness ?? "fresh"}${flagged ? " sold-value--flagged" : ""}`}
                               title={flagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
                             >
                               {fmtCents(soldRow.average_price_cents)}
@@ -300,11 +206,16 @@ export default function CardPricingPanel({
                             {sourceMeta && (
                               <span
                                 className={`sold-source-badge sold-source-badge--${sourceMeta.variant}`}
-                                title={sourceMeta.title}
+                                title={
+                                  flagged
+                                    ? SOLD_COMP_FLAGGED_TITLE
+                                    : soldSourceTooltip(soldRow.source, soldRow.source_confidence, soldRow.sample_size)
+                                }
                               >
                                 {sourceMeta.label}
                               </span>
                             )}
+                            {trust && <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />}
                           </span>
                         ) : soldRow?.last_checked_at ? (
                           <span className="text-muted text-sm">Not individually sold</span>
@@ -314,15 +225,16 @@ export default function CardPricingPanel({
                           "—"
                         )}
                       </td>
-                      <td className="tabular-nums" style={{ textAlign: "right" }}>{fmtCents(tcgSummary)}</td>
-                      <td className="tabular-nums" style={{ textAlign: "right" }}>{fmtCents(tcgDetail?.low_cents ?? null)}</td>
-                      <td className="tabular-nums" style={{ textAlign: "right" }}>{fmtCents(tcgDetail?.high_cents ?? null)}</td>
-                      <td className="tabular-nums" style={{ textAlign: "right" }}>{fmtCents(tcgDetail?.direct_cents ?? null)}</td>
+                      <td className="tabular-nums cd-market-price-value" style={{ textAlign: "right" }}>{fmtCents(tcgSummary)}</td>
+                      <td className="tabular-nums cd-market-price-value" style={{ textAlign: "right" }}>{fmtCents(tcgDetail?.low_cents ?? null)}</td>
+                      <td className="tabular-nums cd-market-price-value" style={{ textAlign: "right" }}>{fmtCents(tcgDetail?.high_cents ?? null)}</td>
+                      <td className="tabular-nums cd-market-price-value" style={{ textAlign: "right" }}>{fmtCents(tcgDetail?.direct_cents ?? null)}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+            </div>
 
             {/* Sold as-of footnote */}
             {(() => {
@@ -402,6 +314,8 @@ export default function CardPricingPanel({
           </>
         )}
       </div>
+
+      {children}
     </>
   );
 }

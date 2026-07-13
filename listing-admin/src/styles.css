@@ -1918,12 +1918,6 @@ html[data-theme="dark"] .skeleton-block {
   border-color: #c7d2fe;
 }
 
-.sold-source-badge--tracker {
-  background: #fef3c7;
-  color: #92400e;
-  border-color: #fde68a;
-}
-
 .sold-source-badge--estimate {
   background: #f1f5f9;
   color: #475569;
@@ -1940,12 +1934,6 @@ html[data-theme="dark"] .sold-source-badge--observed {
   background: rgba(55, 48, 163, 0.35);
   color: #a5b4fc;
   border-color: rgba(165, 180, 252, 0.35);
-}
-
-html[data-theme="dark"] .sold-source-badge--tracker {
-  background: rgba(146, 64, 14, 0.35);
-  color: #fcd34d;
-  border-color: rgba(252, 211, 77, 0.35);
 }
 
 html[data-theme="dark"] .sold-source-badge--estimate {
@@ -1972,6 +1960,134 @@ html[data-theme="dark"] .sold-source-badge--estimate {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
   cursor: help;
+}
+
+/* Composite trust meter (SoldTrustMeter.tsx) — signal-strength bars next to
+   the source badge: 3 = high, 2 = medium, 1 = low; ⚠ when plausibility-flagged. */
+.sold-trust-meter {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  margin-left: 0.35em;
+  vertical-align: middle;
+  cursor: help;
+  line-height: 1;
+}
+
+.sold-trust-bar {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--neutral-200);
+}
+
+.sold-trust-bar:nth-child(1) { height: 4px; }
+.sold-trust-bar:nth-child(2) { height: 7px; }
+.sold-trust-bar:nth-child(3) { height: 10px; }
+
+.sold-trust-meter--high .sold-trust-bar--on { background: #16a34a; }
+.sold-trust-meter--medium .sold-trust-bar--on { background: #f59e0b; }
+.sold-trust-meter--low .sold-trust-bar--on { background: #dc2626; }
+
+.sold-trust-meter--flagged {
+  font-size: 0.72rem;
+  color: #dc2626;
+}
+
+html[data-theme="dark"] .sold-trust-bar { background: var(--neutral-700, #3f3f46); }
+html[data-theme="dark"] .sold-trust-meter--high .sold-trust-bar--on { background: #4ade80; }
+html[data-theme="dark"] .sold-trust-meter--medium .sold-trust-bar--on { background: #fbbf24; }
+html[data-theme="dark"] .sold-trust-meter--low .sold-trust-bar--on { background: #f87171; }
+html[data-theme="dark"] .sold-trust-meter--flagged { color: #f87171; }
+
+/* Click-to-open trust receipt (SoldTrustMeter with a receipt prop): the meter
+   becomes a button; the popover portals to <body> at a fixed position. */
+.sold-trust-meter-btn {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.35em;
+  padding: 2px 3px;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  vertical-align: middle;
+  line-height: 1;
+}
+
+.sold-trust-meter-btn:hover,
+.sold-trust-meter-btn[aria-expanded="true"] {
+  background: var(--neutral-100);
+}
+
+.sold-trust-meter-btn .sold-trust-meter {
+  margin-left: 0;
+}
+
+.sold-trust-receipt {
+  position: fixed;
+  z-index: 10000;
+  width: 300px;
+  max-width: calc(100vw - 16px);
+  padding: 0.65rem 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--neutral-900);
+  text-align: left;
+  white-space: normal;
+  cursor: default;
+}
+
+.sold-trust-receipt-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  margin-bottom: 0.45rem;
+  font-size: 0.82rem;
+}
+
+.sold-trust-receipt-head .sold-trust-meter {
+  margin-left: 0;
+}
+
+.sold-trust-receipt-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sold-trust-receipt-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--neutral-600);
+}
+
+.sold-trust-receipt-lines em {
+  font-style: normal;
+  color: var(--pk-orange-500);
+}
+
+.sold-trust-receipt-warn {
+  color: var(--pk-red-700);
+}
+
+.sold-trust-receipt-footer-link {
+  display: block;
+  margin-top: 0.55rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+html[data-theme="dark"] .sold-trust-receipt-warn {
+  color: #f87171;
 }
 
 .sold-sample-count {
@@ -2649,49 +2765,9 @@ html[data-theme="dark"] .cd-owned-badge {
   line-height: 1.6;
 }
 
-/* ── Hero price + chart row ─────────────────────────────────────────────────── */
+/* ── Market Overview price emphasis ─────────────────────────────────────────── */
 
-.cd-hero-row {
-  display: grid;
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
-}
-
-.cd-hero-sold {
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.cd-hero-sold-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.cd-hero-sold-title {
-  font-size: 0.6rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: var(--neutral-500);
-}
-
-.cd-hero-ebay-badge {
-  font-size: 0.58rem;
-  font-weight: 700;
-  background: #0064d2;
-  color: #fff;
-  border-radius: 3px;
-  padding: 1px 5px;
-}
-
-.cd-hero-ebay-link {
-  margin-left: auto;
+.cd-sold-ebay-link {
   font-size: 0.62rem;
   font-weight: 700;
   color: var(--pk-blue-700, #0064d2);
@@ -2699,86 +2775,39 @@ html[data-theme="dark"] .cd-owned-badge {
   white-space: nowrap;
 }
 
-.cd-hero-ebay-link:hover {
+.cd-sold-ebay-link:hover {
   text-decoration: underline;
 }
 
-.cd-hero-price {
+/* Dollar amounts in the Market Overview table. Originally matched the removed
+   hero price 1:1 (2rem/900), but that read as too heavy/loud next to the
+   rest of the page (e.g. the 1.7rem/900 sales-velocity stat numbers) — sized
+   down for cohesion (2026-07-12). */
+.cd-market-price-value {
   font-family: "Nunito", "Inter", sans-serif;
-  font-size: 2rem;
-  font-weight: 900;
+  font-size: 1.5rem;
+  font-weight: 800;
   color: var(--pk-blue-900);
   line-height: 1.05;
+  white-space: nowrap;
 }
 
-html[data-theme="dark"] .cd-hero-price {
+html[data-theme="dark"] .cd-market-price-value {
   color: var(--neutral-900);
 }
 
-.cd-hero-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+/* .market-pricing-table is table-layout: fixed with equal column widths,
+   which works at the normal small font size but overlaps adjacent cells
+   once .cd-market-price-value's 2rem numbers don't fit an even share of the
+   width. Scope back to natural per-column sizing here only, and let the
+   table scroll horizontally rather than clip/overlap if it still doesn't
+   fit (narrow/mobile viewports). */
+.cd-market-table-wrap {
+  overflow-x: auto;
 }
 
-.cd-hero-delta {
-  font-size: 0.73rem;
-  font-weight: 700;
-  border-radius: 4px;
-  padding: 2px 7px;
-}
-
-.cd-hero-delta--up {
-  color: #15803d;
-  background: rgba(21, 128, 61, 0.1);
-}
-
-.cd-hero-delta--down {
-  color: #b91c1c;
-  background: rgba(185, 28, 28, 0.1);
-}
-
-html[data-theme="dark"] .cd-hero-delta--up {
-  color: #4ade80;
-  background: rgba(74, 222, 128, 0.12);
-}
-
-html[data-theme="dark"] .cd-hero-delta--down {
-  color: #f87171;
-  background: rgba(248, 113, 113, 0.12);
-}
-
-.cd-hero-time {
-  font-size: 0.7rem;
-  color: var(--neutral-500);
-}
-
-.cd-hero-trend-badge {
-  font-size: 0.6rem;
-  padding: 1px 6px;
-  border-radius: 3px;
-  font-weight: 600;
-}
-
-.cd-hero-trend-badge--up {
-  color: #15803d;
-  background: rgba(21, 128, 61, 0.1);
-}
-
-.cd-hero-trend-badge--down {
-  color: #b91c1c;
-  background: rgba(185, 28, 28, 0.1);
-}
-
-html[data-theme="dark"] .cd-hero-trend-badge--up {
-  color: #4ade80;
-  background: rgba(74, 222, 128, 0.1);
-}
-
-html[data-theme="dark"] .cd-hero-trend-badge--down {
-  color: #f87171;
-  background: rgba(248, 113, 113, 0.1);
+.cd-market-table-wrap .market-pricing-table {
+  table-layout: auto;
 }
 
 /* ── Active BIN listings flat list ──────────────────────────────────────────── */

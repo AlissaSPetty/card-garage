@@ -13,6 +13,7 @@ see `HIGH-LEVERAGE-IMPLEMENTATION-PLAN.md` Phase 3.
 | `/sitemap.xml` | Hot movers (priority 0.9) + top 5,000 priced cards (0.6). Grow into a sitemap index before adding the long tail. |
 | `/robots.txt` | Allow all + sitemap pointer. |
 | `/` | Minimal landing page with app CTA. |
+| `/how-we-calculate-prices` | Static explainer of the sold-price source chain (observed sales → third-party aggregate → asking-price estimate) and the TCGplayer plausibility check. Linked from the "How we calculate prices →" footer of `SoldTrustMeter`'s receipt popover in both apps (`SoldTrustMeter.tsx`'s `PRICE_METHODOLOGY_URL`). `Cache-Control: s-maxage=86400`. |
 
 **Deliberately absent for anonymous visitors:** BIN/active-listing data, Hot 24,
 search — matches Free-tier read rules (POST-03 spec). Don't add reads to

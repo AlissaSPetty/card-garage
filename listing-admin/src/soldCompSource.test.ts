@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  soldCompFinishBaselineCents,
   soldCompFlagged,
   soldCompFlaggedForFinish,
+  soldSourceTooltip,
+  soldTrustAssessment,
+  soldTrustFor,
+  soldTrustTooltip,
   SOLD_COMP_RATIO_MAX,
   SOLD_COMP_RATIO_MIN,
+  THIN_SAMPLE_MIN,
 } from "./soldCompSource";
 
 // Mirrors SQL public.sold_comp_ratio_ok() (migration 20260702130000).
@@ -70,5 +76,172 @@ describe("soldCompFlaggedForFinish", () => {
     expect(soldCompFlaggedForFinish(1000, "Normal", null)).toBe(false);
     expect(soldCompFlaggedForFinish(1000, "Normal", {})).toBe(false);
     expect(soldCompFlaggedForFinish(1000, null, card)).toBe(false); // no finish → card-level 2500, 0.4x ok
+  });
+});
+
+describe("soldSourceTooltip", () => {
+  it("includes a numeric confidence score only for observed comps", () => {
+    expect(soldSourceTooltip("observed", 0.92, 14)).toBe(
+      "Sales confirmed via eBay quantity deltas Confidence score: 92%. Based on 14 sales.",
+    );
+    expect(soldSourceTooltip("observed", 0.6, 5)).toBe(
+      "Sales inferred from listing disappearances — probabilistic, not confirmed Confidence score: 60%. Based on 5 sales.",
+    );
+  });
+
+  it("omits the confidence line for sources with no per-row score", () => {
+    expect(soldSourceTooltip("pokemonpricetracker", null, 152)).toBe(
+      "Ungraded eBay sold average from PokemonPriceTracker — a third-party aggregator, not eBay data we pulled ourselves Based on 152 sales.",
+    );
+  });
+
+  it("omits the sample line when sample size is missing or zero", () => {
+    expect(soldSourceTooltip("browse_estimate", null, null)).toBe(
+      "Median ASKING price of active eBay listings — not sold data",
+    );
+    expect(soldSourceTooltip("browse_estimate", null, 0)).toBe(
+      "Median ASKING price of active eBay listings — not sold data",
+    );
+  });
+
+  it("singularizes a sample size of exactly 1", () => {
+    expect(soldSourceTooltip("pokemonpricetracker", null, 1)).toBe(
+      "Ungraded eBay sold average from PokemonPriceTracker — a third-party aggregator, not eBay data we pulled ourselves Based on 1 sale.",
+    );
+  });
+
+  it("falls back to the legacy description for a null source", () => {
+    expect(soldSourceTooltip(null, null, 10)).toBe(
+      "Source unknown — data written before source tracking was added (Jun 2026) Based on 10 sales.",
+    );
+  });
+});
+
+describe("soldTrustAssessment", () => {
+  const FRESH = new Date().toISOString();
+  const STALE = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const base = { sampleSize: 10, updatedAt: FRESH, flagged: false };
+
+  it("gives real eBay sold history the high tier", () => {
+    for (const source of ["finding_api", "marketplace_insights"]) {
+      const a = soldTrustAssessment({ ...base, source, confidence: null });
+      expect(a.tier).toBe("high");
+      expect(a.reasons).toEqual(["real eBay sold history"]);
+    }
+  });
+
+  it("splits observed on its confidence score", () => {
+    expect(soldTrustAssessment({ ...base, source: "observed", confidence: 0.95 }).tier).toBe("high");
+    expect(soldTrustAssessment({ ...base, source: "observed", confidence: 0.9 }).tier).toBe("high");
+    expect(soldTrustAssessment({ ...base, source: "observed", confidence: 0.75 }).tier).toBe("medium");
+    expect(soldTrustAssessment({ ...base, source: "observed", confidence: 0.6 }).tier).toBe("low");
+    // Pre-tracking observed rows have no score — treated as an inference.
+    expect(soldTrustAssessment({ ...base, source: "observed", confidence: null }).tier).toBe("medium");
+  });
+
+  it("caps third-party and asking-price sources", () => {
+    expect(soldTrustAssessment({ ...base, source: "pokemonpricetracker", confidence: null }).tier).toBe("medium");
+    expect(soldTrustAssessment({ ...base, source: "pokemonpricetracker_history", confidence: null }).tier).toBe("medium");
+    expect(soldTrustAssessment({ ...base, source: "browse_estimate", confidence: null }).tier).toBe("low");
+    expect(soldTrustAssessment({ ...base, source: null, confidence: null }).tier).toBe("low");
+    expect(soldTrustAssessment({ ...base, source: "legacy", confidence: null }).tier).toBe("low");
+  });
+
+  it("degrades one tier for a thin sample", () => {
+    const a = soldTrustAssessment({ ...base, source: "finding_api", confidence: null, sampleSize: THIN_SAMPLE_MIN - 1 });
+    expect(a.tier).toBe("medium");
+    expect(a.reasons).toContain("only 2 sales");
+    const single = soldTrustAssessment({ ...base, source: "finding_api", confidence: null, sampleSize: 1 });
+    expect(single.reasons).toContain("only 1 sale");
+    // Unknown/zero sample is not judged as thin — nothing to count.
+    expect(soldTrustAssessment({ ...base, source: "finding_api", confidence: null, sampleSize: null }).tier).toBe("high");
+    expect(soldTrustAssessment({ ...base, source: "finding_api", confidence: null, sampleSize: 0 }).tier).toBe("high");
+  });
+
+  it("degrades one tier for a stale value and stacks with thin sample", () => {
+    const stale = soldTrustAssessment({ ...base, source: "finding_api", confidence: null, updatedAt: STALE });
+    expect(stale.tier).toBe("medium");
+    expect(stale.reasons).toContain("value over 21 days old");
+    const both = soldTrustAssessment({ source: "finding_api", confidence: null, sampleSize: 1, updatedAt: STALE, flagged: false });
+    expect(both.tier).toBe("low");
+    // Already-low tiers can't go lower.
+    expect(soldTrustAssessment({ source: "browse_estimate", confidence: null, sampleSize: 1, updatedAt: STALE, flagged: false }).tier).toBe("low");
+  });
+
+  it("always floors a plausibility-flagged value to low", () => {
+    const a = soldTrustAssessment({ ...base, source: "finding_api", confidence: null, flagged: true });
+    expect(a.tier).toBe("low");
+    expect(a.flagged).toBe(true);
+    expect(a.reasons).toContain("outside plausible range vs TCGplayer");
+  });
+
+  it("builds a labeled tooltip from the reasons", () => {
+    const a = soldTrustAssessment({ ...base, source: "pokemonpricetracker", confidence: null, sampleSize: 2 });
+    expect(soldTrustTooltip(a)).toBe(
+      "Low confidence — third-party sold aggregate (PokemonPriceTracker) · only 2 sales",
+    );
+  });
+});
+
+describe("soldCompFinishBaselineCents", () => {
+  const card = {
+    tcgplayer_prices_by_finish: {
+      Normal: { market_cents: 2500 },
+      "Reverse Holofoil": { market_cents: 53400 },
+    },
+    tcgplayer_price_cents: 2500,
+  };
+
+  it("resolves the comp's own finish price, card-level fallback", () => {
+    expect(soldCompFinishBaselineCents("Reverse Holo", card)).toBe(53400);
+    expect(soldCompFinishBaselineCents("Normal", card)).toBe(2500);
+    expect(soldCompFinishBaselineCents("Holo", card)).toBe(2500); // no Holofoil key → card-level
+    expect(soldCompFinishBaselineCents("Normal", null)).toBe(null);
+    expect(soldCompFinishBaselineCents("Normal", {})).toBe(null);
+  });
+});
+
+describe("soldTrustFor", () => {
+  const FRESH = new Date().toISOString();
+  const card = {
+    tcgplayer_prices_by_finish: { Holofoil: { market_cents: 10000 } },
+    tcgplayer_price_cents: 2500,
+  };
+  const row = {
+    source: "observed",
+    source_confidence: 0.95,
+    sample_size: 8,
+    updated_at: FRESH,
+    average_price_cents: 9000,
+  };
+
+  it("bundles the assessment with the finish-baseline receipt", () => {
+    const { assessment, receipt } = soldTrustFor(row, "Holo", card);
+    expect(assessment.tier).toBe("high");
+    expect(assessment.flagged).toBe(false);
+    expect(receipt).toEqual({
+      valueCents: 9000,
+      baselineCents: 10000,
+      source: "observed",
+      confidence: 0.95,
+      sampleSize: 8,
+      updatedAt: FRESH,
+    });
+  });
+
+  it("flags against the same baseline soldCompFlaggedForFinish uses", () => {
+    const wild = { ...row, average_price_cents: 100000 }; // 10x the Holo baseline
+    const { assessment, receipt } = soldTrustFor(wild, "Holo", card);
+    expect(assessment.flagged).toBe(true);
+    expect(assessment.tier).toBe("low");
+    expect(receipt.baselineCents).toBe(10000);
+    expect(soldCompFlaggedForFinish(100000, "Holo", card)).toBe(true);
+  });
+
+  it("never flags without a baseline to judge against", () => {
+    const { assessment, receipt } = soldTrustFor(row, "Holo", null);
+    expect(receipt.baselineCents).toBe(null);
+    expect(assessment.flagged).toBe(false);
+    expect(assessment.tier).toBe("high");
   });
 });

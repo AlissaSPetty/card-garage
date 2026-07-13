@@ -45,8 +45,12 @@ import {
   soldCompFlaggedForFinish,
   SOLD_COMP_FLAGGED_TITLE,
   soldSourceMeta,
+  soldSourceTooltip,
   soldStaleness,
+  soldTrustFor,
+  THIN_SAMPLE_MIN,
 } from "./soldCompSource";
+import SoldTrustMeter from "./SoldTrustMeter";
 import { useIsOperator } from "./useIsOperator";
 
 type MarketSoldCompRow = {
@@ -1805,6 +1809,7 @@ export default function PokemonDashboard({
                                 const isPpt = soldComp.source === "pokemonpricetracker";
                                 const staleness = soldStaleness(soldComp.updated_at);
                                 const flagged = soldCompFlaggedForFinish(soldComp.average_price_cents, soldComp.card_type, c);
+                                const trust = soldTrustFor(soldComp, soldComp.card_type, c);
                                 return (
                                   <div className="hot-mover-price-row">
                                     <span className="hot-mover-price-label">{isPpt ? "PPT* last sold" : `eBay last sold${isEstimate ? " (est)" : ""}`}</span>
@@ -1813,6 +1818,7 @@ export default function PokemonDashboard({
                                       title={flagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
                                     >
                                       {fmtCents(soldComp.average_price_cents)}
+                                      <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />
                                     </span>
                                   </div>
                                 );
@@ -2154,6 +2160,13 @@ export default function PokemonDashboard({
               <span className="sold-source-badge sold-source-badge--estimate">Asking</span> median asking price — not sold data.
             </p>
             <p className="price-legend-row">
+              <strong>Trust meter:</strong>{" "}
+              <SoldTrustMeter assessment={{ tier: "high", label: "High", reasons: ["real or confirmed sold data, healthy sample, fresh"], flagged: false }} /> confirmed sold data, healthy sample, fresh ·{" "}
+              <SoldTrustMeter assessment={{ tier: "medium", label: "Medium", reasons: ["inferred or third-party data"], flagged: false }} /> inferred or third-party data ·{" "}
+              <SoldTrustMeter assessment={{ tier: "low", label: "Low", reasons: ["asking prices, thin sample, or stale value"], flagged: false }} /> asking prices, thin sample, or stale ·{" "}
+              <SoldTrustMeter assessment={{ tier: "low", label: "Low", reasons: ["outside plausible range vs TCGplayer"], flagged: true }} /> implausible vs TCGplayer — under review.
+            </p>
+            <p className="price-legend-row">
               <strong>Sample size:</strong> <span className="sold-sample-count">12 sales</span> = how many sales the average is based on ·{" "}
               <span className="sold-sample-count sold-sample-count--thin">1 sale</span> = thin or low-confidence data (fewer than 3 sales, or inferred/unknown source).
             </p>
@@ -2261,6 +2274,7 @@ export default function PokemonDashboard({
                   const soldMeta = soldComp ? soldSourceMeta(soldComp.source, soldComp.source_confidence) : null;
                   const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                   const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
+                  const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
                   const ownedTotal = cardOwnedTotal(c.id, finishes, collectionQuantities.data);
                   const tcgKey = `${c.id}::${primaryFinish ?? "Normal"}::tcgplayer`;
                   const tcgOpen = !!compBreakdownOpen[tcgKey];
@@ -2319,10 +2333,18 @@ export default function PokemonDashboard({
                             <div className="db-card-prices-head">
                               <span className="db-card-prices-label">eBay Sold</span>
                               {soldMeta && (
-                                <span className={`sold-source-badge sold-source-badge--${soldMeta.variant}`} title={soldMeta.title}>
+                                <span
+                                  className={`sold-source-badge sold-source-badge--${soldMeta.variant}`}
+                                  title={
+                                    soldFlagged
+                                      ? SOLD_COMP_FLAGGED_TITLE
+                                      : soldSourceTooltip(soldComp?.source, soldComp?.source_confidence, soldComp?.sample_size)
+                                  }
+                                >
                                   {soldMeta.label}
                                 </span>
                               )}
+                              {soldTrust && <SoldTrustMeter assessment={soldTrust.assessment} receipt={soldTrust.receipt} />}
                             </div>
                             <div className="db-card-price-main-row">
                               <span
@@ -2342,7 +2364,7 @@ export default function PokemonDashboard({
                                 {soldComp.sample_size > 0 && (
                                   <SoldSampleCount
                                     sampleSize={soldComp.sample_size}
-                                    thin={soldComp.sample_size < 3 || soldMeta?.variant === "estimate"}
+                                    thin={soldComp.sample_size < THIN_SAMPLE_MIN || soldMeta?.variant === "estimate"}
                                   />
                                 )}
                                 {soldComp.sample_size > 0 && soldComp.most_recent_sold_end_at && " · "}
@@ -2439,6 +2461,7 @@ export default function PokemonDashboard({
                   const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                   const soldMeta = soldComp ? soldSourceMeta(soldComp.source, soldComp.source_confidence) : null;
                   const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
+                  const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
                   const ownedTotal = cardOwnedTotal(c.id, finishes, collectionQuantities.data);
                   return (
                     <Link
@@ -2478,6 +2501,7 @@ export default function PokemonDashboard({
                           >
                             {soldComp?.average_price_cents != null ? fmtCents(soldComp.average_price_cents) : "—"}
                           </span>
+                          {soldTrust && <SoldTrustMeter assessment={soldTrust.assessment} receipt={soldTrust.receipt} />}
                           {deltaPrimary != null && (
                             <span className={`db-delta-chip db-delta-chip--sm ${tcgplayerDeltaToneClass(deltaPrimary)}`}>
                               {fmtTcgplayerDelta(deltaPrimary)}
@@ -2491,7 +2515,7 @@ export default function PokemonDashboard({
                               {" · "}
                               <SoldSampleCount
                                 sampleSize={soldComp.sample_size}
-                                thin={soldComp.sample_size < 3 || soldMeta?.variant === "estimate"}
+                                thin={soldComp.sample_size < THIN_SAMPLE_MIN || soldMeta?.variant === "estimate"}
                               />
                             </>
                           )}
@@ -2533,6 +2557,7 @@ export default function PokemonDashboard({
                   const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                   const soldMeta = soldComp ? soldSourceMeta(soldComp.source, soldComp.source_confidence) : null;
                   const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
+                  const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
                   const ownedTotal = cardOwnedTotal(c.id, finishes, collectionQuantities.data);
                   return (
                     <Link
@@ -2558,10 +2583,18 @@ export default function PokemonDashboard({
                         <div className="db-list-name-row">
                           <span className="db-list-name">{c.name}</span>
                           {soldMeta && (
-                            <span className={`sold-source-badge sold-source-badge--${soldMeta.variant}`} title={soldMeta.title}>
+                            <span
+                              className={`sold-source-badge sold-source-badge--${soldMeta.variant}`}
+                              title={
+                                soldFlagged
+                                  ? SOLD_COMP_FLAGGED_TITLE
+                                  : soldSourceTooltip(soldComp?.source, soldComp?.source_confidence, soldComp?.sample_size)
+                              }
+                            >
                               {soldMeta.label}
                             </span>
                           )}
+                          {soldTrust && <SoldTrustMeter assessment={soldTrust.assessment} receipt={soldTrust.receipt} />}
                         </div>
                         <div className="db-list-sub">
                           {c.card_set} · {formatCardNumberDisplay(c.card_number)} · {c.rarity}
@@ -2579,7 +2612,7 @@ export default function PokemonDashboard({
                             <>
                               <SoldSampleCount
                                 sampleSize={soldComp.sample_size}
-                                thin={soldComp.sample_size < 3 || soldMeta?.variant === "estimate"}
+                                thin={soldComp.sample_size < THIN_SAMPLE_MIN || soldMeta?.variant === "estimate"}
                               />
                               {" · "}
                             </>

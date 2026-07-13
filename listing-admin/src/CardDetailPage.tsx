@@ -290,6 +290,7 @@ export default function CardDetailPage({
   const [soldByFinish, setSoldByFinish] = useState<Record<string, MarketSoldCompRow>>({});
   const [soldLoading, setSoldLoading] = useState(true);
   const [gradedSummaries, setGradedSummaries] = useState<GradedSummaryRow[]>([]);
+  const [showAllGraded, setShowAllGraded] = useState(false);
   const [binRows, setBinRows] = useState<BinRow[]>([]);
   const [binObservations, setBinObservations] = useState<BinObservationRow[]>([]);
   const [binLoading, setBinLoading] = useState(true);
@@ -1232,7 +1233,7 @@ export default function CardDetailPage({
             ) : null}
           </div>
 
-          {/* ── Pricing (hero + market overview) — shared with public pages ── */}
+          {/* ── Pricing (Market Overview) — shared with public pages ── */}
           <CardPricingPanel
             card={card}
             cardLoading={cardLoading}
@@ -1263,9 +1264,96 @@ export default function CardDetailPage({
             </div>
           )}
 
+          {cardId && <PriceHistoryChart cardId={cardId} hasGradedData={gradedSummaries.length > 0} />}
+
           </CardPricingPanel>
 
-          {cardId && <PriceHistoryChart cardId={cardId} hasGradedData={gradedSummaries.length > 0} />}
+          {/* ── Graded Prices (per-grade PPT aggregates) ─────────────────── */}
+          {gradedSummaries.length > 0 && (() => {
+            const newestUpdate = gradedSummaries.reduce<string | null>(
+              (acc, r) => (acc == null || r.updated_at > acc ? r.updated_at : acc),
+              null,
+            );
+            const GRADED_PREVIEW_COUNT = 5;
+            const visibleGraded = showAllGraded
+              ? gradedSummaries
+              : gradedSummaries.slice(0, GRADED_PREVIEW_COUNT);
+            const hiddenGradedCount = gradedSummaries.length - visibleGraded.length;
+            return (
+              <div className="cd-section">
+                <div className="cd-section-head">
+                  <h3>Graded Prices (eBay sold)</h3>
+                  <span className="text-muted text-sm">
+                    {newestUpdate ? `as of ${formatRelativeAgo(newestUpdate)}` : ""}
+                  </span>
+                </div>
+                <table className="market-pricing-table cd-market-table graded-comps-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Grader</th>
+                      <th scope="col">Grade</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Market</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Median</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Avg</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Range</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Sales</th>
+                      <th scope="col" style={{ textAlign: "right" }}>Trend</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleGraded.map((r) => (
+                      <tr key={`${r.grading_company}-${r.grade}`}>
+                        <td>
+                          <span className={`cd-grader-badge cd-grader-badge--${r.grading_company.toLowerCase()}`}>
+                            {r.grading_company}
+                          </span>
+                        </td>
+                        <td className="tabular-nums">{r.grade}</td>
+                        <td className="tabular-nums" style={{ textAlign: "right" }}>
+                          {fmtCents(gradedDisplayPriceCents(r))}
+                          {r.smart_price_cents != null && r.smart_price_confidence === "low" && (
+                            <span
+                              className="text-muted"
+                              title="Low-confidence market estimate (thin recent sales)"
+                              style={{ cursor: "help" }}
+                            >
+                              {" "}◦
+                            </span>
+                          )}
+                        </td>
+                        <td className="tabular-nums text-muted" style={{ textAlign: "right" }}>
+                          {fmtCents(r.median_price_cents)}
+                        </td>
+                        <td className="tabular-nums text-muted" style={{ textAlign: "right" }}>
+                          {fmtCents(r.average_price_cents)}
+                        </td>
+                        <td className="tabular-nums text-muted text-sm" style={{ textAlign: "right" }}>
+                          {r.min_price_cents != null && r.max_price_cents != null
+                            ? `${fmtCents(r.min_price_cents)}–${fmtCents(r.max_price_cents)}`
+                            : "—"}
+                        </td>
+                        <td className="tabular-nums" style={{ textAlign: "right" }}>{r.sale_count}</td>
+                        <td style={{ textAlign: "right" }}>
+                          {r.market_trend === "up" ? "↑" : r.market_trend === "down" ? "↓" : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {gradedSummaries.length > GRADED_PREVIEW_COUNT && (
+                  <p style={{ padding: "0 1rem 0.5rem", margin: 0 }}>
+                    <button type="button" className="secondary" onClick={() => setShowAllGraded((v) => !v)}>
+                      {showAllGraded ? "Show less" : `View more (${hiddenGradedCount} more)`}
+                    </button>
+                  </p>
+                )}
+                <p className="text-muted text-sm" style={{ padding: "0 1rem 0.75rem", margin: 0 }}>
+                  Per-grade eBay sold aggregates via PokemonPriceTracker. Market is a
+                  filtered recent-sales estimate; ◦ marks low confidence.
+                </p>
+              </div>
+            );
+          })()}
 
           {/* ── Active eBay Listings — flat list ────────────────────────── */}
           <div className="cd-section" aria-busy={binLoading || undefined}>
@@ -1348,81 +1436,6 @@ export default function CardDetailPage({
               </div>
             )}
           </div>
-
-          {/* ── Graded Prices (per-grade PPT aggregates) ─────────────────── */}
-          {gradedSummaries.length > 0 && (() => {
-            const newestUpdate = gradedSummaries.reduce<string | null>(
-              (acc, r) => (acc == null || r.updated_at > acc ? r.updated_at : acc),
-              null,
-            );
-            return (
-              <div className="cd-section">
-                <div className="cd-section-head">
-                  <h3>Graded Prices (eBay sold)</h3>
-                  <span className="text-muted text-sm">
-                    {newestUpdate ? `as of ${formatRelativeAgo(newestUpdate)}` : ""}
-                  </span>
-                </div>
-                <table className="market-pricing-table cd-market-table graded-comps-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Grader</th>
-                      <th scope="col">Grade</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Market</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Median</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Avg</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Range</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Sales</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Trend</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {gradedSummaries.map((r) => (
-                      <tr key={`${r.grading_company}-${r.grade}`}>
-                        <td>
-                          <span className={`cd-grader-badge cd-grader-badge--${r.grading_company.toLowerCase()}`}>
-                            {r.grading_company}
-                          </span>
-                        </td>
-                        <td className="tabular-nums">{r.grade}</td>
-                        <td className="tabular-nums" style={{ textAlign: "right" }}>
-                          {fmtCents(gradedDisplayPriceCents(r))}
-                          {r.smart_price_cents != null && r.smart_price_confidence === "low" && (
-                            <span
-                              className="text-muted"
-                              title="Low-confidence market estimate (thin recent sales)"
-                              style={{ cursor: "help" }}
-                            >
-                              {" "}◦
-                            </span>
-                          )}
-                        </td>
-                        <td className="tabular-nums text-muted" style={{ textAlign: "right" }}>
-                          {fmtCents(r.median_price_cents)}
-                        </td>
-                        <td className="tabular-nums text-muted" style={{ textAlign: "right" }}>
-                          {fmtCents(r.average_price_cents)}
-                        </td>
-                        <td className="tabular-nums text-muted text-sm" style={{ textAlign: "right" }}>
-                          {r.min_price_cents != null && r.max_price_cents != null
-                            ? `${fmtCents(r.min_price_cents)}–${fmtCents(r.max_price_cents)}`
-                            : "—"}
-                        </td>
-                        <td className="tabular-nums" style={{ textAlign: "right" }}>{r.sale_count}</td>
-                        <td style={{ textAlign: "right" }}>
-                          {r.market_trend === "up" ? "↑" : r.market_trend === "down" ? "↓" : "—"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <p className="text-muted text-sm" style={{ padding: "0 1rem 0.75rem", margin: 0 }}>
-                  Per-grade eBay sold aggregates via PokemonPriceTracker. Market is a
-                  filtered recent-sales estimate; ◦ marks low confidence.
-                </p>
-              </div>
-            );
-          })()}
 
           <div style={{ height: "2rem" }} />
         </div>
