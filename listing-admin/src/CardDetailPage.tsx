@@ -368,13 +368,17 @@ export default function CardDetailPage({
 
   const loadVelocity = useCallback(async () => {
     if (!cardId) return;
+    const now = Date.now();
+    const MS = { d7: 7 * 86400_000, d30: 30 * 86400_000, d90: 90 * 86400_000 };
+    // market_observed_sales is permanent-by-policy (never pruned) — scope the
+    // read to the 90-day window this component actually uses instead of
+    // fetching a hot mover's entire accumulated sale history on every page load.
     const { data } = await supabase
       .from("market_observed_sales")
       .select("quantity, observed_at")
-      .eq("pokemon_card_image_id", cardId);
+      .eq("pokemon_card_image_id", cardId)
+      .gte("observed_at", new Date(now - MS.d90).toISOString());
     if (!data || data.length === 0) { setVelocity({ d7: 0, d30: 0, d90: 0 }); return; }
-    const now = Date.now();
-    const MS = { d7: 7 * 86400_000, d30: 30 * 86400_000, d90: 90 * 86400_000 };
     let d7 = 0, d30 = 0, d90 = 0;
     for (const r of data as { quantity: number; observed_at: string }[]) {
       const age = now - new Date(r.observed_at).getTime();

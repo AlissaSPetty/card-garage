@@ -98,7 +98,7 @@ function queryBuilder(response: QueryResponse | Promise<QueryResponse>) {
       onRejected?: (reason: unknown) => unknown,
     ) => promise.then(onFulfilled, onRejected),
   };
-  for (const method of ["select", "eq", "neq", "not", "in", "ilike", "order", "limit", "range"]) {
+  for (const method of ["select", "eq", "neq", "not", "in", "ilike", "gte", "order", "limit", "range"]) {
     builder[method] = () => builder;
   }
   return builder;
