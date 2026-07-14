@@ -2502,46 +2502,8 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
   border-radius: 10px;
 }
 
-.cd-art-placeholder {
-  aspect-ratio: 63 / 88;
-  background: linear-gradient(150deg, var(--pk-blue-600) 0%, var(--pk-blue-900) 100%);
-  border-radius: 10px;
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: var(--shadow-md);
-}
-
-html[data-theme="dark"] .cd-art-placeholder {
-  background: linear-gradient(150deg, #3b82f6 0%, #1e3a8a 100%);
-}
-
-.cd-art-initial {
-  font-family: "Nunito", "Inter", sans-serif;
-  font-size: 5rem;
-  font-weight: 900;
-  color: rgba(255, 255, 255, 0.08);
-  user-select: none;
-  line-height: 1;
-}
-
-.cd-art-fallback-name {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding: 24px 10px 8px;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.8));
-  font-size: 8px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.95);
-  text-align: center;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  line-height: 1.4;
-}
+/* cd-art-placeholder / cd-art-initial / cd-art-fallback-name replaced by
+   the shared CardImage component's db-grad-art(--detail) classes above. */
 
 /* Finish tabs */
 .cd-finish-tabs {
@@ -3249,6 +3211,28 @@ html[data-theme="dark"] .db-hot-sort-option--active {
   line-height: 1.3;
 }
 
+/* Card detail page — large hero art fallback */
+.db-grad-art--detail {
+  aspect-ratio: 63 / 88;
+  border-radius: 10px;
+  box-shadow: var(--shadow-md);
+}
+
+.db-grad-art--detail .db-grad-art-name {
+  font-size: 8px;
+  padding: 24px 10px 8px;
+}
+
+.db-grad-art-ini--detail {
+  font-size: 5rem;
+}
+
+/* Portfolio "highest value" mini-card fallback (fixed box, no parent aspect-ratio) */
+.db-grad-art--mini {
+  width: 84px;
+  height: 117px;
+}
+
 /* ── Portfolio banner ─────────────────────────────────────────────────────── */
 
 .db-portfolio {
@@ -3377,19 +3361,6 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   background: var(--neutral-200);
   object-fit: cover;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
-}
-
-.db-portfolio-mini-ini {
-  width: 84px;
-  height: 117px;
-  border-radius: 6px;
-  background: var(--neutral-200);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.5rem;
-  color: var(--neutral-400);
 }
 
 .db-portfolio-mini-name {

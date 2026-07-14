@@ -40,6 +40,7 @@ import {
   useCollectionQuantities,
 } from "./useCollection";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
+import CardImage from "./CardImage";
 import { useUserAlerts, useCreateAlert, useDeleteAlert, findHotMoverAlert } from "./useAlerts";
 import {
   soldCompFlaggedForFinish,
@@ -284,26 +285,6 @@ function SoldSampleCount({ sampleSize, thin }: { sampleSize: number; thin: boole
   );
 }
 
-/** Deterministic gradient for a card art placeholder based on card name. */
-function cardGradient(c: PokemonCardImageRow): string {
-  const str = c.name ?? c.id ?? "";
-  let h = 0;
-  for (let i = 0; i < str.length; i++) h = (Math.imul(31, h) + str.charCodeAt(i)) | 0;
-  const palettes = [
-    "linear-gradient(150deg,#ff7043 0%,#c62828 100%)",
-    "linear-gradient(150deg,#42a5f5 0%,#1565c0 100%)",
-    "linear-gradient(150deg,#ce93d8 0%,#6a1b9a 100%)",
-    "linear-gradient(150deg,#fff59d 0%,#f57f17 100%)",
-    "linear-gradient(150deg,#9575cd 0%,#bf360c 100%)",
-    "linear-gradient(150deg,#90a4ae 0%,#37474f 100%)",
-    "linear-gradient(150deg,#66bb6a 0%,#1b5e20 100%)",
-    "linear-gradient(150deg,#ff8a65 0%,#bf360c 100%)",
-    "linear-gradient(150deg,#7e57c2 0%,#12003e 100%)",
-    "linear-gradient(150deg,#b0bec5 0%,#263238 100%)",
-  ];
-  return palettes[Math.abs(h) % palettes.length];
-}
-
 type TcgFinishPrices = {
   market_cents: number | null;
   low_cents: number | null;
@@ -481,17 +462,12 @@ function SealedCategoryMoversSection({
                         {storeLabel && (
                           <span className="hot-mover-store-tag" title={`${storeLabel} exclusive`}>{storeLabel}</span>
                         )}
-                        {c.image_url ? (
-                          <img src={c.image_url} alt={c.name} loading="lazy" />
-                        ) : (
-                          <div
-                            className="hot-mover-media--empty db-grad-art"
-                            style={{ background: cardGradient(c) }}
-                          >
-                            <span className="db-grad-art-ini">{c.name?.charAt(0)}</span>
-                            <div className="db-grad-art-name">{c.name?.toUpperCase()}</div>
-                          </div>
-                        )}
+                        <CardImage
+                          imageUrl={c.image_url}
+                          name={c.name}
+                          seed={c.id}
+                          wrapperClassName="hot-mover-media--empty"
+                        />
                       </div>
                       <p className="hot-mover-set text-muted text-sm">
                         {c.card_set ?? c.series ?? "—"}
@@ -1683,11 +1659,14 @@ export default function PokemonDashboard({
                     className="db-portfolio-mini-card"
                     title={item.name || undefined}
                   >
-                    {item.imageUrl ? (
-                      <img src={item.imageUrl} alt={item.name} loading="lazy" />
-                    ) : (
-                      <span className="db-portfolio-mini-ini">·</span>
-                    )}
+                    <CardImage
+                      imageUrl={item.imageUrl}
+                      name={item.name}
+                      seed={item.id}
+                      wrapperClassName="db-grad-art--mini"
+                      iniClassName="db-grad-art-ini--sm"
+                      showName={false}
+                    />
                     <span className="db-portfolio-mini-name">{item.name}</span>
                     <span className="db-portfolio-mini-price">{fmtCents(item.priceCents)}</span>
                   </Link>
@@ -1766,17 +1745,12 @@ export default function PokemonDashboard({
                                 <p className="hot-mover-name">{c.name}</p>
                               </div>
                               <div className="hot-mover-media">
-                                {c.image_url ? (
-                                  <img src={c.image_url} alt={c.name} loading="lazy" />
-                                ) : (
-                                  <div
-                                    className="hot-mover-media--empty db-grad-art"
-                                    style={{ background: cardGradient(c) }}
-                                  >
-                                    <span className="db-grad-art-ini">{c.name?.charAt(0)}</span>
-                                    <div className="db-grad-art-name">{c.name?.toUpperCase()}</div>
-                                  </div>
-                                )}
+                                <CardImage
+                                  imageUrl={c.image_url}
+                                  name={c.name}
+                                  seed={c.id}
+                                  wrapperClassName="hot-mover-media--empty"
+                                />
                               </div>
                               <p className="hot-mover-set text-muted text-sm">
                                 {c.card_set ?? c.series ?? "—"}
@@ -2301,14 +2275,12 @@ export default function PokemonDashboard({
                               </span>
                             </span>
                           )}
-                          {c.image_url ? (
-                            <img src={c.image_url} alt={c.name} loading="lazy" className="db-card-art-img" />
-                          ) : (
-                            <div className="db-grad-art" style={{ background: cardGradient(c) }}>
-                              <span className="db-grad-art-ini">{c.name?.charAt(0) ?? "?"}</span>
-                              <div className="db-grad-art-name">{c.name?.toUpperCase()}</div>
-                            </div>
-                          )}
+                          <CardImage
+                            imageUrl={c.image_url}
+                            name={c.name}
+                            seed={c.id}
+                            imgClassName="db-card-art-img"
+                          />
                         </div>
 
                         {/* Body */}
@@ -2473,13 +2445,13 @@ export default function PokemonDashboard({
                       aria-label={`Open details for ${c.name}`}
                     >
                       <div className="db-compact-art">
-                        {c.image_url ? (
-                          <img src={c.image_url} alt={c.name} loading="lazy" />
-                        ) : (
-                          <div className="db-grad-art" style={{ background: cardGradient(c) }}>
-                            <span className="db-grad-art-ini db-grad-art-ini--sm">{c.name?.charAt(0) ?? "?"}</span>
-                          </div>
-                        )}
+                        <CardImage
+                          imageUrl={c.image_url}
+                          name={c.name}
+                          seed={c.id}
+                          iniClassName="db-grad-art-ini--sm"
+                          showName={false}
+                        />
                         {isCardOwned(c.id, collectionQuantities.data) && (
                           <span className="owned-indicator owned-indicator--sm" aria-label="In your collection" />
                         )}
@@ -2570,13 +2542,13 @@ export default function PokemonDashboard({
                     >
                       <div className="db-list-col--art">
                         <div className="db-list-art">
-                          {c.image_url ? (
-                            <img src={c.image_url} alt={c.name} loading="lazy" />
-                          ) : (
-                            <div className="db-grad-art" style={{ background: cardGradient(c) }}>
-                              <span className="db-grad-art-ini db-grad-art-ini--xs">{c.name?.charAt(0) ?? "?"}</span>
-                            </div>
-                          )}
+                          <CardImage
+                            imageUrl={c.image_url}
+                            name={c.name}
+                            seed={c.id}
+                            iniClassName="db-grad-art-ini--xs"
+                            showName={false}
+                          />
                         </div>
                       </div>
                       <div className="db-list-col--info">

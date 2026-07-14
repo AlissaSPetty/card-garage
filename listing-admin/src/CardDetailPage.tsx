@@ -34,6 +34,7 @@ import {
   useGradedCollectionQuantities,
 } from "./useGradedCollection";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
+import CardImage from "./CardImage";
 
 type PokemonCardImageRow = {
   id: string;
@@ -676,13 +677,16 @@ export default function CardDetailPage({
                 onClick={() => setEnlargedImageUrl(card.image_url)}
                 aria-label={`View large image: ${card.name}`}
               >
-                <img src={card.image_url} alt={card.name} decoding="async" />
+                <CardImage imageUrl={card.image_url} name={card.name} seed={card.id} wrapperClassName="db-grad-art--detail" iniClassName="db-grad-art-ini--detail" />
               </button>
             ) : (
-              <div className="cd-art-placeholder" aria-hidden>
-                <span className="cd-art-initial">{card?.name?.charAt(0) ?? "?"}</span>
-                {card && <div className="cd-art-fallback-name">{card.name.toUpperCase()}</div>}
-              </div>
+              <CardImage
+                imageUrl={null}
+                name={card?.name}
+                seed={card?.id}
+                wrapperClassName="db-grad-art--detail"
+                iniClassName="db-grad-art-ini--detail"
+              />
             )}
           </div>
 
