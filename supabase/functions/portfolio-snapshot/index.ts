@@ -18,6 +18,18 @@
  * floor estimate; their value lands in graded_value_cents and is included
  * in total_value_cents.
  *
+ * **Pagination (remediation Phase 9, 2026-07-14):** every read here —
+ * including every `.in(cardIds)` batch lookup — now pages with `.range()` at
+ * PAGE_SIZE, ordered by `id` for a stable cursor. PostgREST caps any single
+ * response at its `max_rows` setting (1,000); this table IS the permanent
+ * portfolio-value history, so a silent truncation here corrupts data that
+ * can never be recomputed after the fact. A query that errors mid-page logs
+ * to `errors` and stops paging *that* query rather than 500-ing the whole
+ * run (skip-and-log) — one bad page shouldn't sacrifice every other user's
+ * snapshot; pg_cron won't retry until tomorrow. The response reports
+ * `{ ok, users, rowsRead, written, errors }`; only a 500 when NOTHING could
+ * be written despite errors (see the end of the handler).
+ *
  * Auth: x-cron-secret only, same pattern as alert-dispatcher.
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -76,6 +88,40 @@ function chunk<T>(items: T[], size: number): T[][] {
   return out;
 }
 
+const PAGE_SIZE = 1000;
+
+type PagedFetcher<T> = (
+  from: number,
+  to: number,
+) => Promise<{ data: T[] | null; error: { message: string } | null }>;
+
+/**
+ * Pages a query with `.range()` until a short page, ordered by `id` for a
+ * stable cursor (same pattern as listing-admin/src/useCollection.ts's
+ * fetchUserCollection). On a page error, logs to `errors` and stops paging
+ * this query — whatever rows were already collected are kept (skip-and-log,
+ * not abort-the-run).
+ */
+async function fetchAllPaged<T>(
+  label: string,
+  errors: string[],
+  runPage: PagedFetcher<T>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const to = from + PAGE_SIZE - 1;
+    const { data, error } = await runPage(from, to);
+    if (error) {
+      errors.push(`${label} range(${from},${to}): ${error.message}`);
+      break;
+    }
+    const batch = data ?? [];
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+  }
+  return rows;
+}
+
 type OwnedRow = {
   user_id: string;
   pokemon_card_image_id: string;
@@ -121,61 +167,101 @@ Deno.serve(async (req) => {
   if (!authOk(req)) return json({ error: "Unauthorized" }, 401);
 
   const admin = serviceClient();
+  const errors: string[] = [];
 
-  const { data: ownedData, error: ownedError } = await admin
-    .from("user_collection_cards")
-    .select("user_id, pokemon_card_image_id, card_type, quantity")
-    .gt("quantity", 0);
-  if (ownedError) return json({ ok: false, error: ownedError.message }, 500);
-  const owned = (ownedData ?? []) as OwnedRow[];
+  const owned = await fetchAllPaged<OwnedRow>(
+    "user_collection_cards",
+    errors,
+    (from, to) =>
+      admin
+        .from("user_collection_cards")
+        .select("user_id, pokemon_card_image_id, card_type, quantity")
+        .gt("quantity", 0)
+        .order("id", { ascending: true })
+        .range(from, to),
+  );
 
-  const { data: gradedOwnedData, error: gradedOwnedError } = await admin
-    .from("user_graded_cards")
-    .select("user_id, pokemon_card_image_id, grading_company, grade, quantity")
-    .gt("quantity", 0);
-  if (gradedOwnedError) return json({ ok: false, error: gradedOwnedError.message }, 500);
-  const gradedOwned = (gradedOwnedData ?? []) as OwnedGradedRow[];
+  const gradedOwned = await fetchAllPaged<OwnedGradedRow>(
+    "user_graded_cards",
+    errors,
+    (from, to) =>
+      admin
+        .from("user_graded_cards")
+        .select("user_id, pokemon_card_image_id, grading_company, grade, quantity")
+        .gt("quantity", 0)
+        .order("id", { ascending: true })
+        .range(from, to),
+  );
 
-  if (owned.length === 0 && gradedOwned.length === 0) return json({ ok: true, users: 0 });
+  if (owned.length === 0 && gradedOwned.length === 0) {
+    if (errors.length > 0) {
+      return json({ ok: false, users: 0, rowsRead: 0, written: 0, errors }, 500);
+    }
+    return json({ ok: true, users: 0, rowsRead: 0, written: 0, errors: [] });
+  }
 
   const cardIds = Array.from(
     new Set([...owned, ...gradedOwned].map((r) => r.pokemon_card_image_id)),
   );
 
   const cardById = new Map<string, CardRow>();
+  let cardRowsRead = 0;
   for (const batch of chunk(cardIds, 300)) {
-    const { data, error } = await admin
-      .from("pokemon_card_images")
-      .select("id, card_number, tcgplayer_price_cents, tcgplayer_prices_by_finish")
-      .in("id", batch);
-    if (error) return json({ ok: false, error: error.message }, 500);
-    for (const c of (data ?? []) as CardRow[]) cardById.set(c.id, c);
+    const rows = await fetchAllPaged<CardRow>(
+      "pokemon_card_images",
+      errors,
+      (from, to) =>
+        admin
+          .from("pokemon_card_images")
+          .select("id, card_number, tcgplayer_price_cents, tcgplayer_prices_by_finish")
+          .in("id", batch)
+          .order("id", { ascending: true })
+          .range(from, to),
+    );
+    cardRowsRead += rows.length;
+    for (const c of rows) cardById.set(c.id, c);
   }
 
   const soldByKey = new Map<string, number | null>();
+  let soldRowsRead = 0;
   for (const batch of chunk(cardIds, 300)) {
-    const { data, error } = await admin
-      .from("market_sold_comps")
-      .select("pokemon_card_image_id, card_type, average_price_cents")
-      .in("pokemon_card_image_id", batch);
-    if (error) return json({ ok: false, error: error.message }, 500);
-    for (const s of (data ?? []) as SoldRow[]) {
+    const rows = await fetchAllPaged<SoldRow>(
+      "market_sold_comps",
+      errors,
+      (from, to) =>
+        admin
+          .from("market_sold_comps")
+          .select("pokemon_card_image_id, card_type, average_price_cents")
+          .in("pokemon_card_image_id", batch)
+          .order("id", { ascending: true })
+          .range(from, to),
+    );
+    soldRowsRead += rows.length;
+    for (const s of rows) {
       soldByKey.set(`${s.pokemon_card_image_id}::${s.card_type}`, s.average_price_cents);
     }
   }
 
   const gradedSummaryByKey = new Map<string, GradedSummaryRow>();
+  let gradedSummaryRowsRead = 0;
   if (gradedOwned.length > 0) {
     const gradedCardIds = Array.from(new Set(gradedOwned.map((r) => r.pokemon_card_image_id)));
     for (const batch of chunk(gradedCardIds, 300)) {
-      const { data, error } = await admin
-        .from("graded_card_sold_summaries")
-        .select(
-          "pokemon_card_image_id, grading_company, grade, smart_price_cents, median_price_cents, average_price_cents",
-        )
-        .in("pokemon_card_image_id", batch);
-      if (error) return json({ ok: false, error: error.message }, 500);
-      for (const g of (data ?? []) as GradedSummaryRow[]) {
+      const rows = await fetchAllPaged<GradedSummaryRow>(
+        "graded_card_sold_summaries",
+        errors,
+        (from, to) =>
+          admin
+            .from("graded_card_sold_summaries")
+            .select(
+              "pokemon_card_image_id, grading_company, grade, smart_price_cents, median_price_cents, average_price_cents",
+            )
+            .in("pokemon_card_image_id", batch)
+            .order("id", { ascending: true })
+            .range(from, to),
+      );
+      gradedSummaryRowsRead += rows.length;
+      for (const g of rows) {
         gradedSummaryByKey.set(
           `${g.pokemon_card_image_id}::${g.grading_company}::${g.grade}`,
           g,
@@ -263,12 +349,27 @@ Deno.serve(async (req) => {
     graded_value_cents: Math.round(t.gradedValueCents),
   }));
 
+  let written = 0;
   for (const batch of chunk(rows, 500)) {
     const { error } = await admin
       .from("portfolio_value_snapshots")
       .upsert(batch, { onConflict: "user_id,snapshot_date" });
-    if (error) return json({ ok: false, error: error.message }, 500);
+    if (error) {
+      errors.push(`portfolio_value_snapshots upsert (batch of ${batch.length}): ${error.message}`);
+      continue;
+    }
+    written += batch.length;
   }
 
-  return json({ ok: true, users: rows.length });
+  const rowsRead =
+    owned.length + gradedOwned.length + cardRowsRead + soldRowsRead + gradedSummaryRowsRead;
+
+  // Only 500 when literally nothing was written despite having work to do —
+  // an upstream read/write error should skip-and-log, not sacrifice every
+  // other user's snapshot for the day. pg_cron won't retry until tomorrow.
+  if (written === 0 && errors.length > 0) {
+    return json({ ok: false, users: 0, rowsRead, written: 0, errors }, 500);
+  }
+
+  return json({ ok: true, users: written, rowsRead, written, errors });
 });

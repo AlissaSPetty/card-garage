@@ -464,7 +464,7 @@ window returns 429, (2) the cron path (weekly scheduled ingest) is unaffected, (
 
 ---
 
-## Phase 9 — `portfolio-snapshot` silent truncation (time-sensitive)
+## Phase 9 — `portfolio-snapshot` silent truncation (time-sensitive) — ✅ COMPLETE (2026-07-14)
 
 **Problem.** `supabase/functions/portfolio-snapshot/index.ts:125-137` reads **all users'**
 `user_collection_cards` and `user_graded_cards` with single unpaginated selects. PostgREST
@@ -475,20 +475,57 @@ the graded-summaries lookup (line ~170) batches card IDs at 300 but a batch can 
 >1,000 rows (many grades per card); and any single query error 500s the whole run
 (pg_cron won't retry until tomorrow).
 
-**Fix:**
-- Paginate every read with `.range()` loops at 1,000 (same pattern the frontend
-  `useCollection.ts` uses), including all `.in(...)` batch reads.
-- Make per-batch errors skip-and-log (collect an `errors` array in the response) instead
-  of aborting the run; only 500 if nothing could be written.
-- Return `{ users, rowsRead, errors }` and add a digest metric + zero-write sentinel
-  (`portfolio_snapshot_stalled` — snapshots table has rows but none written today),
-  following the existing sentinel pattern from migration `20260706210148`.
-Migration (digest check) + CLAUDE.md (`portfolio-snapshot`, digest row) in the same
-commit. Consider extending `__tests__/integration/portfolioValuation.integration.test.ts`
-with a >1,000-row seed to prove pagination.
+**Fix.** ✅ Done.
+- New `fetchAllPaged<T>()` helper (`portfolio-snapshot/index.ts`) pages any query with
+  `.range()` at `PAGE_SIZE = 1000`, ordered by `id` for a stable cursor (same pattern as
+  `listing-admin/src/useCollection.ts`'s `fetchUserCollection`). On a page error it logs
+  to an `errors: string[]` array and stops paging *that* query (skip-and-log) rather than
+  throwing — whatever rows were already collected for that query are kept.
+- Every read now goes through it: the two primary `user_collection_cards` /
+  `user_graded_cards` reads, AND every `.in(cardIds)` enrichment batch (`pokemon_card_images`
+  price lookup, `market_sold_comps`, `graded_card_sold_summaries`) — the graded-summaries
+  batch was the one the problem statement specifically flagged as able to return >1,000
+  rows from a single 300-id chunk (many grades per card).
+- The final `portfolio_value_snapshots` upsert loop also skip-and-logs per batch instead
+  of returning 500 on the first failed batch; `written` tracks how many snapshot rows
+  actually landed.
+- Response body is now `{ ok, users, rowsRead, written, errors }` (`rowsRead` sums every
+  paginated read across the run; `users` = `written`, the count of snapshot rows that
+  landed). The handler only returns 500 when `written === 0 && errors.length > 0` —
+  nothing could be written despite having work to do — so one bad page or one user's
+  broken enrichment data no longer sacrifices every other user's snapshot for the day.
+- New migration `20260803000000_portfolio_snapshot_stalled_sentinel.sql` (full restate of
+  `run_data_health_digest()` off the prior `20260731000000` version, same pattern as every
+  prior digest addition) adds the `portfolio_snapshot_stalled` WARN — `portfolio_value_snapshots`
+  is non-empty but no row was written today — plus `portfolio_snapshot_rows_total` /
+  `portfolio_snapshot_rows_today` trend metrics. Same zero-write-sentinel class as
+  `sealed_bin_stalled`/`graded_ingest_stalled` (non-empty guard avoids pre-launch false
+  alarms).
+- **Not done:** extending `portfolioValuation.integration.test.ts` with a >1,000-row seed.
+  That test exercises the frontend hook's RLS-scoped reads (`usePortfolioValuation.ts`),
+  not this Edge Function's internal pagination logic, which lives inline in a Deno file
+  with no existing Jest/Vitest coverage convention for Edge Function bodies in this repo
+  (same as every other edge function touched in this remediation pass — see Phases 4/7/8).
+  Proving the pagination fix requires a live Supabase instance this sandbox doesn't have;
+  flagged as a manual verification step below instead.
 
-**Verify:** run the function manually against local Supabase seeded with >1,000 collection
-rows across 2+ users; totals must match a SQL cross-check.
+CLAUDE.md updated in the same pass: `portfolio-snapshot` repo-tree line, `portfolio_value_snapshots`
+row (full pagination-fix writeup), `data_health_digest` row (new sentinel), and the
+"Portfolio history / gain-loss" Where-to-Start row.
+
+**Verify:** ✅ root `npm test` — 133/133 green (Deno edge function + SQL migration, outside
+Jest's coverage). `cd listing-admin && npx tsc -b` — clean. `npm test -- --run` — 137/137
+green (unaffected — no frontend file touched). `npm run build` — succeeds (same
+pre-existing >500kB chunk warning only, not new). `deno check` on the edited edge function
+hit the same pre-existing sandbox dependency-resolution gap noted in Phases 4/7/8
+(`openai@^4.52.5` npm type resolution, unrelated to this change) — reviewed the diff by
+hand instead. The new migration was diffed against its `20260731000000` base to confirm
+the change is a clean, minimal, purely-additive restate (verified via `diff`, no
+unintended edits to existing checks/metrics). ⚠️ **Not run against local Supabase with a
+>1,000-row seed this pass** — no Docker in this sandbox (same limitation as Phases 3, 4,
+6, 7, 8). Recommend the operator run the function manually against local Supabase seeded
+with >1,000 collection rows across 2+ users and cross-check totals via SQL before relying
+on this in production, per the plan's original verify step.
 
 ---
 
