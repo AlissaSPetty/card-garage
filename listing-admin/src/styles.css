@@ -3603,6 +3603,27 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   user-select: none;
 }
 
+/* Set filter collapses to this when a series has exactly one set — nothing to choose. */
+.db-filter-readonly {
+  width: 100%;
+  max-width: 420px;
+  padding: 0.5rem 0.65rem;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--neutral-100);
+  color: var(--neutral-700);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-theme="dark"] .db-filter-readonly {
+  background: rgba(15, 23, 42, 0.5);
+  color: var(--neutral-500);
+}
+
 .db-filter-tabs {
   display: flex;
   background: var(--neutral-100);

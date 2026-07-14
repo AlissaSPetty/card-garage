@@ -901,6 +901,15 @@ export default function PokemonDashboard({
     [loadCardSetsForSeries],
   );
 
+  // A series with exactly one set has nothing to choose — auto-apply it so
+  // the (now read-only) Set field and the grid agree without a manual click.
+  useEffect(() => {
+    if (cardSetOptionsLoading || cardSetOptions.length !== 1) return;
+    const only = cardSetOptions[0];
+    if (pokemonCardFilters.card_set === only) return;
+    updatePokemonCardFilter("card_set", only);
+  }, [cardSetOptions, cardSetOptionsLoading, pokemonCardFilters.card_set, updatePokemonCardFilter]);
+
   const toggleCompBreakdown = useCallback((key: string) => {
     setCompBreakdownOpen((prev) => ({ ...prev, [key]: !prev[key] }));
   }, []);
@@ -2076,25 +2085,35 @@ export default function PokemonDashboard({
             </div>
             <div className="db-filter-field">
               <div className="db-filter-label">Set</div>
-              <select
-                value={pokemonCardFilters.card_set}
-                disabled={!pokemonFilterBootstrapped || !pokemonCardFilters.series.trim() || cardSetOptionsLoading}
-                onChange={(e) => updatePokemonCardFilter("card_set", e.target.value)}
-                aria-busy={cardSetOptionsLoading}
-              >
-                <option value="">
-                  {!pokemonCardFilters.series.trim() ? "Choose a series first" : cardSetOptionsLoading ? "Loading sets…" : "All sets in series"}
-                </option>
-                {cardSetOptions.map((s) => (
-                  <option key={s} value={s}>
-                    {pokemonCardFilters.series === SUN_AND_MOON_DISPLAY
-                      ? stripSmPrefix(s)
-                      : pokemonCardFilters.series === XY_DISPLAY
-                        ? stripXyPrefix(s)
-                        : s}
+              {pokemonFilterBootstrapped && pokemonCardFilters.series.trim() && !cardSetOptionsLoading && cardSetOptions.length === 1 ? (
+                <div className="db-filter-readonly" aria-label="Set" title={cardSetOptions[0]}>
+                  {pokemonCardFilters.series === SUN_AND_MOON_DISPLAY
+                    ? stripSmPrefix(cardSetOptions[0])
+                    : pokemonCardFilters.series === XY_DISPLAY
+                      ? stripXyPrefix(cardSetOptions[0])
+                      : cardSetOptions[0]}
+                </div>
+              ) : (
+                <select
+                  value={pokemonCardFilters.card_set}
+                  disabled={!pokemonFilterBootstrapped || !pokemonCardFilters.series.trim() || cardSetOptionsLoading}
+                  onChange={(e) => updatePokemonCardFilter("card_set", e.target.value)}
+                  aria-busy={cardSetOptionsLoading}
+                >
+                  <option value="">
+                    {!pokemonCardFilters.series.trim() ? "Choose a series first" : cardSetOptionsLoading ? "Loading sets…" : "All sets in series"}
                   </option>
-                ))}
-              </select>
+                  {cardSetOptions.map((s) => (
+                    <option key={s} value={s}>
+                      {pokemonCardFilters.series === SUN_AND_MOON_DISPLAY
+                        ? stripSmPrefix(s)
+                        : pokemonCardFilters.series === XY_DISPLAY
+                          ? stripXyPrefix(s)
+                          : s}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
             <div className="db-filter-field">
               <div className="db-filter-label">Card #</div>
