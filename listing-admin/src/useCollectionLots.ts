@@ -50,35 +50,30 @@ export type NewCollectionLot = {
  * and any caller that needs to write lots for many different card ids in one
  * pass (the dashboard's price-paid popover, the CSV importer) without
  * mounting a `useCollectionLots(userId, cardId)` hook per row.
+ *
+ * Delegates to the collection_add_lot() RPC (migration 20260801000000) so the
+ * lot insert and the raw/graded quantity bump happen in ONE transaction —
+ * previously these were two separate calls with the second's result never
+ * checked, so a failed quantity-adjust silently left an orphaned lot. The RPC
+ * derives the owner from auth.uid() server-side, so the `_userId` param is no
+ * longer read here — kept in the signature so every call site (CSV import,
+ * price-paid popover, SetCompletionPage) needs no change.
  */
 export async function addCollectionLot(
-  userId: string,
+  _userId: string,
   cardId: string,
   lot: NewCollectionLot,
 ): Promise<void> {
-  const { grading_company, grade, ...base } = lot;
-  const { error } = await supabase.from("user_collection_card_lots").insert({
-    user_id: userId,
-    pokemon_card_image_id: cardId,
-    ...base,
-    grading_company: grading_company ?? null,
-    grade: grade ?? null,
+  const { error } = await supabase.rpc("collection_add_lot", {
+    p_card_id: cardId,
+    p_card_type: lot.card_type,
+    p_quantity: lot.quantity,
+    p_price_cents: lot.price_cents,
+    p_acquired_at: lot.acquired_at,
+    p_grading_company: lot.grading_company ?? null,
+    p_grade: lot.grade ?? null,
   });
   if (error) throw error;
-  if (grading_company != null && grade != null) {
-    await supabase.rpc("graded_collection_adjust_quantity", {
-      p_card_id: cardId,
-      p_company: grading_company,
-      p_grade: grade,
-      p_delta: lot.quantity,
-    });
-  } else {
-    await supabase.rpc("collection_adjust_quantity", {
-      p_card_id: cardId,
-      p_card_type: lot.card_type,
-      p_delta: lot.quantity,
-    });
-  }
 }
 
 export function useAddCollectionLot(userId: string, cardId: string) {
@@ -93,36 +88,19 @@ export function useAddCollectionLot(userId: string, cardId: string) {
   });
 }
 
+/**
+ * Delegates to the collection_delete_lot() RPC (migration 20260801000000),
+ * which reads the lot's card_type/quantity/grading_company/grade itself and
+ * deletes the lot + decrements the matching raw/graded holding in ONE
+ * transaction — the caller no longer needs to (and cannot accidentally)
+ * pass stale lot fields for the decrement.
+ */
 export function useDeleteCollectionLot(userId: string, cardId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (lot: {
-      id: string;
-      quantity: number;
-      card_type: string;
-      grading_company?: string | null;
-      grade?: string | null;
-    }) => {
-      const { error } = await supabase
-        .from("user_collection_card_lots")
-        .delete()
-        .eq("id", lot.id)
-        .eq("user_id", userId);
+    mutationFn: async (lot: { id: string }) => {
+      const { error } = await supabase.rpc("collection_delete_lot", { p_lot_id: lot.id });
       if (error) throw error;
-      if (lot.grading_company != null && lot.grade != null) {
-        await supabase.rpc("graded_collection_adjust_quantity", {
-          p_card_id: cardId,
-          p_company: lot.grading_company,
-          p_grade: lot.grade,
-          p_delta: -lot.quantity,
-        });
-      } else {
-        await supabase.rpc("collection_adjust_quantity", {
-          p_card_id: cardId,
-          p_card_type: lot.card_type,
-          p_delta: -lot.quantity,
-        });
-      }
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId) });

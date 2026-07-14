@@ -812,7 +812,7 @@ export default function CardDetailPage({
                                 type="button"
                                 className="cd-lot-delete"
                                 aria-label="Delete lot"
-                                onClick={() => deleteLot.mutate({ id: lot.id, quantity: lot.quantity, card_type: lot.card_type })}
+                                onClick={() => deleteLot.mutate({ id: lot.id })}
                               >
                                 ×
                               </button>
@@ -964,14 +964,7 @@ export default function CardDetailPage({
                                 type="button"
                                 className="cd-lot-delete"
                                 aria-label="Delete lot"
-                                onClick={() =>
-                                  deleteLot.mutate({
-                                    id: lot.id,
-                                    quantity: lot.quantity,
-                                    card_type: lot.card_type,
-                                    grading_company: lot.grading_company,
-                                    grade: lot.grade,
-                                  })}
+                                onClick={() => deleteLot.mutate({ id: lot.id })}
                               >
                                 ×
                               </button>
@@ -1146,6 +1139,9 @@ export default function CardDetailPage({
                 </svg>
                 Price Alerts
               </div>
+              <p className="text-muted text-sm">
+                Email notifications are coming soon — alerts are tracked but you won't be emailed yet.
+              </p>
 
               {cardAlerts.length > 0 && (
                 <ul className="cd-collection-list">

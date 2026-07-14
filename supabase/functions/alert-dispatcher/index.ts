@@ -10,13 +10,20 @@
  * dashboard_hot_movers since the alert last fired, per
  * dashboard_hot_mover_entries), and public.due_graded_sold_alerts() (alerts
  * whose grade's current summary display price satisfies the threshold, gated
- * on price_changed_at), "sends" the notification, then marks each alert
- * triggered via mark_alerts_triggered() (generic — keys by alert id, not
- * alert_kind).
+ * on price_changed_at), and logs each ("stub-send").
  *
  * Email delivery is stubbed pending a provider decision (Resend/Postmark) —
- * see CLAUDE.md. The stub only logs alert/card identifiers, never user
- * emails, matching the no-PII-in-logs rule from the POST-04 spec.
+ * see CLAUDE.md/TEMP.md Phase 7. The stub only logs alert/card identifiers,
+ * never user emails, matching the no-PII-in-logs rule from the POST-04 spec.
+ *
+ * **Deliberately does NOT call mark_alerts_triggered() while stubbed**
+ * (2026-07-14 remediation Phase 7, Option B): stamping last_triggered_at for
+ * an alert nobody was actually emailed for would consume its 24h debounce (or,
+ * for the once-only hot_mover_enter kind, retire it permanently) with the user
+ * never notified. Every currently-due alert therefore stays due and gets
+ * logged again on each 10-min tick until real sending ships — at which point
+ * mark_alerts_triggered should move to firing per-alert, only after that
+ * alert's send succeeds (never in the current bulk-for-all-due-alerts shape).
  *
  * Auth: x-cron-secret only, same pattern as the other cron-invoked functions.
  */
@@ -109,7 +116,7 @@ Deno.serve(async (req) => {
     dueSoldAlerts.length === 0 && dueHotMoverAlerts.length === 0 &&
     dueGradedAlerts.length === 0
   ) {
-    return json({ ok: true, dispatched: 0 });
+    return json({ ok: true, stub: true, logged: 0 });
   }
 
   // Stub send: no email provider wired up yet. Logs identifiers only — never
@@ -142,16 +149,13 @@ Deno.serve(async (req) => {
     ...dueHotMoverAlerts.map((a) => a.alert_id),
     ...dueGradedAlerts.map((a) => a.alert_id),
   ];
-  const { error: markError } = await admin.rpc("mark_alerts_triggered", {
-    p_alert_ids: allAlertIds,
-  });
-  if (markError) {
-    return json({ ok: false, dispatched: 0, error: markError.message }, 500);
-  }
 
+  // Deliberately no mark_alerts_triggered() call while stubbed — see the file
+  // doc comment above for why.
   return json({
     ok: true,
-    dispatched: allAlertIds.length,
+    stub: true,
+    logged: allAlertIds.length,
     sold: dueSoldAlerts.length,
     hot_mover: dueHotMoverAlerts.length,
     graded: dueGradedAlerts.length,

@@ -285,7 +285,7 @@ session before relying on it in production.
 
 ---
 
-## Phase 6 — Atomic lot writes (first high-severity item)
+## Phase 6 — Atomic lot writes (first high-severity item) — ✅ COMPLETE (2026-07-14)
 
 **Problem.** `listing-admin/src/useCollectionLots.ts`:
 - `addCollectionLot()` lines 68-81: inserts the lot row, then calls
@@ -297,29 +297,65 @@ session before relying on it in production.
 This path is load-bearing: CSV import, price-paid popover, SetCompletionPage, and
 CardDetailPage all funnel through it.
 
-**Fix.** New migration adding two SECURITY INVOKER RPCs that do lot-write + quantity
-adjust in ONE transaction, modeled directly on `collection_adjust_quantity()` in
-`supabase/migrations/20260611090000_user_collections.sql` (get-or-create default
-collection, atomic upsert, delete-at-zero):
-- `collection_add_lot(p_card_id uuid, p_card_type market_rss_card_type, p_quantity int,
-  p_price_cents int, p_acquired_at date, p_grading_company text default null,
-  p_grade text default null)` — inserts `user_collection_card_lots` row + bumps the raw
-  or graded holding (both-or-neither check on company/grade, matching the table's CHECK
-  from migration 20260726000000).
-- `collection_delete_lot(p_lot_id uuid)` — deletes the caller's lot + decrements the
-  matching holding.
-Then update `useCollectionLots.ts` to call them (and **check errors**); callers keep the
-same `addCollectionLot()` signature. Add a DB integration test
-(`__tests__/integration/`, same opt-in convention as `alertSubscriptions`). Update the
-CLAUDE.md rows for `user_collection_card_lots` / `useCollectionLots.ts` in the same
-commit.
+**Fix.** ✅ Done. New migration `supabase/migrations/20260801000000_atomic_lot_writes.sql`
+adds two SECURITY INVOKER RPCs modeled directly on `collection_adjust_quantity()`
+(`20260611090000_user_collections.sql`):
+- `collection_add_lot(p_card_id, p_card_type, p_quantity, p_price_cents, p_acquired_at,
+  p_grading_company default null, p_grade default null)` — validates quantity > 0,
+  price_cents ≥ 0, and the both-or-neither company/grade pair (mirrors the table's
+  `user_collection_card_lots_grade_pair_check`), inserts the lot row (owner from
+  `auth.uid()`, not a caller-supplied param), then `perform`s straight into the existing
+  `graded_collection_adjust_quantity()` or `collection_adjust_quantity()` function
+  (plain in-schema function calls, not a second RPC round-trip) to bump the matching
+  holding. Returns the new lot id.
+- `collection_delete_lot(p_lot_id)` — deletes the caller's lot (`where id = p_lot_id and
+  user_id = auth.uid()`, `raise exception` if nothing matched — not owned or doesn't
+  exist), reading back its own `card_type`/`quantity`/`grading_company`/`grade` via the
+  `delete ... returning ... into`, then decrements the matching raw-or-graded holding.
+  The caller now only ever needs to pass the lot id.
+Atomicity comes for free: a single RPC call is already one top-level Postgres
+transaction, so an exception raised by the `perform`'d adjust call (or the delete's
+"not found" branch) rolls back the whole thing, including the lot insert/delete — no
+explicit savepoints needed.
 
-**Verify:** Vitest + integration test green; manual: add a lot with price on the card
-detail page → lot appears AND quantity bumps; delete it → both revert.
+`useCollectionLots.ts` updated: `addCollectionLot()` now just calls `collection_add_lot`
+and checks `{ error }` (callers' call sites unchanged — same `addCollectionLot(userId,
+cardId, lot)` signature, `userId` renamed `_userId` since the RPC derives the owner
+server-side and the param is now otherwise unused). `useDeleteCollectionLot`'s
+`mutationFn` simplified to `(lot: { id: string })` calling `collection_delete_lot` — its
+old signature (`{ id, quantity, card_type, grading_company?, grade? }`) is no longer
+needed since the RPC reads those fields itself; **this narrows the two call sites in
+`CardDetailPage.tsx`** (raw-lot delete button and graded-lot delete button) to
+`deleteLot.mutate({ id: lot.id })`.
+
+New DB integration test `__tests__/integration/atomicLotWrites.integration.test.ts`
+(same opt-in convention as `gradedCollection.integration.test.ts`): covers the raw-add
+path (lot inserted + raw holding bumped), the graded-add path (graded holding bumped
+instead of raw), the both-or-neither validation rejection, non-positive-quantity
+rejection, delete-and-decrement for both raw and graded (including delete-at-zero),
+cross-user delete rejection (with the lot proven untouched afterward), and a
+nonexistent-lot-id error.
+
+CLAUDE.md updated in the same pass: `user_collection_card_lots` row, `useCollectionLots.ts`
+row, and a new "Where to Start" row for "Collection cost-basis lots (atomic writes)".
+
+**Verify:** ✅ root `npm test` — 133/133 green (unaffected — SQL/edge-adjacent frontend
+change, no coupling to the Jest suite). `cd listing-admin && npx tsc -b` — clean.
+`npm test -- --run` — 137/137 green (no existing Vitest coverage touched
+`useCollectionLots.ts` directly, so the count is unchanged from Phase 5). `npm run build`
+— succeeds (same pre-existing >500kB chunk warning only, not new). New integration test
+file compiles cleanly under `ts-jest` and is correctly discovered (`npm run
+test:integration -- atomicLotWrites` → 8 tests, all skipped since
+`RUN_DB_INTEGRATION_TESTS` wasn't set). ⚠️ **The integration test was not actually run
+against a live database this pass** — same sandbox limitation as Phases 3-4: no Docker
+daemon available, so `supabase start` can't run locally here. Recommend the operator run
+`supabase start && RUN_DB_INTEGRATION_TESTS=1 SUPABASE_SERVICE_ROLE_KEY=<local key> npm
+run test:integration` before relying on this in production, and manually smoke-test
+add-lot/delete-lot on the card detail page in a running app.
 
 ---
 
-## Phase 7 — Alerts: make the stub honest (needs one product decision)
+## Phase 7 — Alerts: make the stub honest (needs one product decision) — ✅ COMPLETE (2026-07-14, Option B)
 
 **Problem.** `supabase/functions/alert-dispatcher/index.ts` evaluates alerts correctly,
 then only `console.log`s (lines 115-138) — and still calls `mark_alerts_triggered`
@@ -327,17 +363,46 @@ then only `console.log`s (lines 115-138) — and still calls `mark_alerts_trigge
 every alert that "fires" during the stub era is consumed by the debounce and won't re-fire
 when email ships.
 
-**Ask the operator to choose (STOP and ask if not already decided):**
-- **Option A (preferred):** wire an email provider (Resend is the least-friction fit —
-  one edge secret e.g. `RESEND_API_KEY`, ~50 lines in alert-dispatcher; fetch recipient
-  email from `profiles` service-role-side; keep the no-PII-in-logs rule). Update the env
-  var section + alert rows in CLAUDE.md.
-- **Option B (holding pattern):** keep the stub but (a) skip `mark_alerts_triggered` in
-  stub mode so alerts aren't consumed unsent, and (b) add a "notifications coming soon"
-  note to the alert forms (`CardDetailPage.tsx` alert panel, `AlertsPage.tsx`).
+**Operator decision (asked, answered):** Option B now — Option A (Resend email) deferred
+as its own separate follow-up whenever a Resend account/API key is ready.
 
-**Verify (A):** create a threshold alert on a card with a satisfying sold value, run the
-dispatcher manually (POST with `x-cron-secret`), receive the email.
+**Fix (Option B).** ✅ Done.
+- `supabase/functions/alert-dispatcher/index.ts` no longer calls `mark_alerts_triggered()`
+  at all. The file's doc comment now explains why: stamping `last_triggered_at` for an
+  alert nobody was actually emailed for would consume its 24h debounce (or, for the
+  once-only `hot_mover_enter` kind, retire it permanently) with the user never notified.
+  Leaving it unstamped means every currently-due alert stays due and gets logged again on
+  each 10-min tick until Option A ships — at which point `mark_alerts_triggered` should
+  move to firing per-alert, only after that alert's send actually succeeds (never in the
+  current bulk-for-all-due-alerts shape). The response body was also relabeled
+  (`dispatched` → `stub: true, logged: N`) so it can't be misread as "N emails sent."
+  The `due_sold_threshold_alerts()` / `due_hot_mover_alerts()` / `due_graded_sold_alerts()`
+  / `mark_alerts_triggered()` SQL functions themselves are untouched — no migration needed,
+  and the existing DB integration tests that call `mark_alerts_triggered()` directly
+  (`alertSubscriptions.integration.test.ts`, `gradedAlerts.integration.test.ts`) still
+  exercise real SQL-level debounce behavior unaffected by this change.
+- Added a "notifications coming soon" note (`text-muted text-sm`, matching the existing
+  convention) to both alert-creation surfaces: the Price Alerts panel in
+  `CardDetailPage.tsx`, and the intro copy on `AlertsPage.tsx` (which previously promised
+  "Get an email when…" — reworded to "Track when…" plus the explicit coming-soon note, so
+  the page no longer overclaims).
+
+CLAUDE.md updated in the same pass: `alert_subscriptions` row, `alert-dispatcher` repo-tree
+line, and the `alert-dispatcher` pg_cron schedule row.
+
+**Deferred (own follow-up, not part of this plan):** Option A — wire Resend
+(`RESEND_API_KEY` edge secret, fetch recipient email from `profiles` service-role-side,
+build+send the actual email, move `mark_alerts_triggered` to per-alert-after-successful-send).
+
+**Verify:** ✅ root `npm test` — 133/133 green (Deno edge function, outside Jest's
+coverage — same as Phase 4's edge changes). `cd listing-admin && npx tsc -b` — clean.
+`npm test -- --run` — 137/137 green (unchanged — no Vitest coverage of the two touched
+`.tsx` files' new copy). `npm run build` — succeeds (same pre-existing >500kB chunk
+warning only, not new). `deno check` not run on the edge function (same pre-existing
+sandbox dependency-resolution gap noted in Phase 4) — reviewed the diff by hand instead;
+it's a small, mechanical change (delete an RPC call, add a doc comment, relabel two
+response fields). Not deployed/manually smoke-tested against a live cron tick this pass —
+no Docker/local Supabase available in this sandbox (same limitation as Phases 3, 4, 6).
 
 ---
 

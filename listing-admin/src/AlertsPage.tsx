@@ -71,9 +71,11 @@ export default function AlertsPage({ session, theme, setTheme, onSignOut }: Prop
       <main className="billing-page">
         <h1 className="billing-page-title">Price Alerts</h1>
         <p className="text-muted">
-          Get an email when a card&apos;s eBay sold average crosses your threshold, or when a
-          card enters the Hot 24. Add alerts from any card&apos;s detail page or the Hot 24
-          widget.
+          Track when a card&apos;s eBay sold average crosses your threshold, or when a card
+          enters the Hot 24. Add alerts from any card&apos;s detail page or the Hot 24 widget.
+        </p>
+        <p className="text-muted text-sm">
+          Email notifications are coming soon — alerts are tracked but you won&apos;t be emailed yet.
         </p>
 
         {alerts.isLoading ? (
