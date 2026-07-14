@@ -75,7 +75,10 @@ export function useCollectionQuantities(userId: string | undefined) {
 export type CollectionAdjustVars = {
   cardId: string;
   cardType: string;
-  delta: 1 | -1;
+  /** Usually 1 | -1 from the stepper buttons; arbitrary values are supported
+   *  for bulk adds (price-paid popover "Skip", CSV import) where more than
+   *  one unit is added in a single call. */
+  delta: number;
 };
 
 type AdjustContext = { previous: CollectionQuantities | undefined };

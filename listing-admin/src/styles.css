@@ -1493,6 +1493,7 @@ html[data-theme="dark"] td.price-down {
 .collection-stepper {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.2rem;
 }
 
@@ -1535,6 +1536,20 @@ html[data-theme="dark"] td.price-down {
 .collection-stepper-count--owned {
   color: var(--neutral-950);
   font-weight: 700;
+}
+
+.collection-stepper-price-btn {
+  color: var(--pk-green-700);
+  border-color: var(--pk-green-700);
+  font-size: 0.75rem;
+}
+
+.collection-stepper-price-btn:hover:not(:disabled) {
+  background: var(--pk-green-100);
+}
+
+.collection-stepper-price-btn[aria-expanded="true"] {
+  background: var(--pk-green-100);
 }
 
 .collection-stepper-cell {
@@ -2021,6 +2036,23 @@ html[data-theme="dark"] .sold-trust-meter--flagged { color: #f87171; }
 
 .sold-trust-meter-btn .sold-trust-meter {
   margin-left: 0;
+}
+
+.db-price-popover {
+  position: fixed;
+  z-index: 10000;
+  padding: 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  cursor: default;
+}
+
+.db-price-popover-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
 }
 
 .sold-trust-receipt {

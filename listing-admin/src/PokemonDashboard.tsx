@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { applyThemeToDocument, type Theme } from "./theme";
 import { tcgplayerActiveFinishes, type TcgFinish } from "./tcgFinishScope";
 import {
@@ -38,7 +38,9 @@ import {
   collectionKey,
   useCollectionAdjust,
   useCollectionQuantities,
+  userCollectionQueryKey,
 } from "./useCollection";
+import { addCollectionLot } from "./useCollectionLots";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
 import { useUserAlerts, useCreateAlert, useDeleteAlert, findHotMoverAlert } from "./useAlerts";
@@ -404,6 +406,7 @@ type SealedCategoryMoversSectionProps = {
   ingestDateLabel: string;
   collectionQuantities: Record<string, number> | undefined;
   onAdjustQuantity: (cardId: string, delta: 1 | -1) => void;
+  onAddWithPrice?: (cardId: string, opts: { quantity: number; priceCents: number | null; acquiredAt: string }) => void;
   prefetchCardDetail: (cardId: string) => void;
   cancelPrefetchCardDetail: (cardId: string) => void;
 };
@@ -417,6 +420,7 @@ function SealedCategoryMoversSection({
   ingestDateLabel,
   collectionQuantities,
   onAdjustQuantity,
+  onAddWithPrice,
   prefetchCardDetail,
   cancelPrefetchCardDetail,
 }: SealedCategoryMoversSectionProps) {
@@ -505,6 +509,7 @@ function SealedCategoryMoversSection({
                         quantity={collectionQuantities?.[collectionKey(c.id, SEALED_PRODUCT_CARD_TYPE)] ?? 0}
                         finishLabel={c.name}
                         onAdjust={(delta) => onAdjustQuantity(c.id, delta)}
+                        onAddWithPrice={onAddWithPrice ? (opts) => onAddWithPrice(c.id, opts) : undefined}
                       />
                     </div>
                     {isCardOwned(c.id, collectionQuantities) && (
@@ -636,6 +641,33 @@ export default function PokemonDashboard({
   const [compBreakdownOpen, setCompBreakdownOpen] = useState<Record<string, boolean>>({});
   const collectionQuantities = useCollectionQuantities(sessionUserId);
   const collectionAdjust = useCollectionAdjust(sessionUserId);
+  const addLotMutation = useMutation({
+    mutationFn: (vars: { cardId: string; cardType: string; quantity: number; priceCents: number; acquiredAt: string }) =>
+      addCollectionLot(sessionUserId as string, vars.cardId, {
+        card_type: vars.cardType,
+        quantity: vars.quantity,
+        price_cents: vars.priceCents,
+        acquired_at: vars.acquiredAt,
+      }),
+    onSuccess: () => {
+      if (sessionUserId) void queryClient.invalidateQueries({ queryKey: userCollectionQueryKey(sessionUserId) });
+    },
+    onError: (e: Error) => setError(e.message),
+  });
+  /** First-add popover on CollectionQuantityStepper: price entered → a cost-basis lot; skipped → plain quantity bump. */
+  const handleAddWithPrice = useCallback(
+    (cardId: string, cardType: string, opts: { quantity: number; priceCents: number | null; acquiredAt: string }) => {
+      if (opts.priceCents == null) {
+        collectionAdjust.mutate(
+          { cardId, cardType, delta: opts.quantity },
+          { onError: (e) => setError(e.message) },
+        );
+        return;
+      }
+      addLotMutation.mutate({ cardId, cardType, quantity: opts.quantity, priceCents: opts.priceCents, acquiredAt: opts.acquiredAt });
+    },
+    [collectionAdjust, addLotMutation],
+  );
   const userAlerts = useUserAlerts(sessionUserId);
   const createAlert = useCreateAlert(sessionUserId);
   const deleteAlert = useDeleteAlert(sessionUserId);
@@ -1885,6 +1917,7 @@ export default function PokemonDashboard({
                           { onError: (e) => setError(e.message) },
                         )
                       }
+                      onAddWithPrice={(cardId, opts) => handleAddWithPrice(cardId, SEALED_PRODUCT_CARD_TYPE, opts)}
                       prefetchCardDetail={prefetchCardDetail}
                       cancelPrefetchCardDetail={cancelPrefetchCardDetail}
                     />
@@ -1942,6 +1975,7 @@ export default function PokemonDashboard({
                       { onError: (e) => setError(e.message) },
                     )
                   }
+                  onAddWithPrice={(cardId, opts) => handleAddWithPrice(cardId, SEALED_PRODUCT_CARD_TYPE, opts)}
                   prefetchCardDetail={prefetchCardDetail}
                   cancelPrefetchCardDetail={cancelPrefetchCardDetail}
                 />
@@ -2404,6 +2438,7 @@ export default function PokemonDashboard({
                                     { onError: (e) => setError(e.message) },
                                   )
                                 }
+                                onAddWithPrice={(opts) => handleAddWithPrice(c.id, finish, opts)}
                               />
                             </div>
                           ))}
