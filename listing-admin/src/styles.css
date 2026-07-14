@@ -4519,6 +4519,33 @@ html[data-theme="dark"] .cd-lot-cancel:hover {
   background: rgba(255, 255, 255, 0.06);
 }
 
+.cd-alert-mode-toggle {
+  display: flex;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.cd-alert-mode-btn {
+  background: none;
+  border: none;
+  padding: 3px 7px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-family: inherit;
+  color: var(--neutral-600);
+  cursor: pointer;
+}
+
+.cd-alert-mode-btn + .cd-alert-mode-btn {
+  border-left: 1px solid var(--border-subtle);
+}
+
+.cd-alert-mode-btn--active {
+  background: var(--pk-blue-700);
+  color: #fff;
+}
+
 .cd-lot-error {
   flex-basis: 100%;
   font-size: 0.68rem;

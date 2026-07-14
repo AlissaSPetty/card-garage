@@ -338,8 +338,23 @@ export default function CardDetailPage({
   const [alertFinish, setAlertFinish] = useState<string | null>(null);
   const [alertKind, setAlertKind] = useState<AlertKind>("sold_above");
   const [alertThreshold, setAlertThreshold] = useState("");
+  /** "percent" is a client-only convenience — it's snapshotted to a plain
+   *  threshold_cents (against today's TCG price) at submit time, same as
+   *  typing a dollar amount directly. No schema/evaluator changes needed. */
+  const [alertMode, setAlertMode] = useState<"dollar" | "percent">("dollar");
   const [alertError, setAlertError] = useState<string | null>(null);
   const alertThresholdRef = useRef<HTMLInputElement>(null);
+
+  /** Current TCG price for a plain finish scope (null for graded scopes / no price). */
+  const currentTcgCentsForAlertFinish = useCallback(
+    (finish: string): number | null => {
+      if (finish.startsWith("graded::")) return null;
+      const tcgRaw = card?.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
+      const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish as TcgFinish);
+      return tcgPrimaryCents(tcgDetail) ?? card?.tcgplayer_price_cents ?? null;
+    },
+    [card],
+  );
 
   useEffect(() => {
     if (!enlargedImageUrl) return;
@@ -1170,7 +1185,11 @@ export default function CardDetailPage({
                   type="button"
                   className="cd-lot-add-btn"
                   onClick={() => {
-                    setAlertFinish(activeFinishes[0]);
+                    const finish = activeFinishes[0];
+                    setAlertFinish(finish);
+                    setAlertMode("dollar");
+                    const cents = finish ? currentTcgCentsForAlertFinish(finish) : null;
+                    setAlertThreshold(cents != null ? (cents / 100).toFixed(2) : "");
                     setAlertError(null);
                     setTimeout(() => alertThresholdRef.current?.focus(), 50);
                   }}
@@ -1182,12 +1201,10 @@ export default function CardDetailPage({
                   className="cd-lot-form"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    const priceDollars = parseFloat(alertThreshold);
-                    if (!alertFinish || isNaN(priceDollars) || priceDollars <= 0) {
-                      setAlertError("Enter a valid threshold price.");
+                    if (!alertFinish) {
+                      setAlertError("Select a finish.");
                       return;
                     }
-                    setAlertError(null);
                     // Graded scope options encode as "graded::PSA::10" — those
                     // submit the graded alert kind with a 'Normal' card_type
                     // placeholder (graded alerts are card-level, like
@@ -1195,6 +1212,33 @@ export default function CardDetailPage({
                     const gradedParts = alertFinish.startsWith("graded::")
                       ? alertFinish.split("::")
                       : null;
+                    let thresholdCents: number;
+                    if (alertMode === "percent") {
+                      const pct = parseFloat(alertThreshold);
+                      const baseCents = currentTcgCentsForAlertFinish(alertFinish);
+                      if (baseCents == null) {
+                        setAlertError("No current TCG price available to compute a percent threshold.");
+                        return;
+                      }
+                      if (isNaN(pct) || pct <= 0) {
+                        setAlertError("Enter a valid percent.");
+                        return;
+                      }
+                      const sign = alertKind === "sold_below" ? -1 : 1;
+                      thresholdCents = Math.round(baseCents * (1 + (sign * pct) / 100));
+                      if (thresholdCents <= 0) {
+                        setAlertError("That percent drop would go to $0 or below — enter a smaller percent.");
+                        return;
+                      }
+                    } else {
+                      const priceDollars = parseFloat(alertThreshold);
+                      if (isNaN(priceDollars) || priceDollars <= 0) {
+                        setAlertError("Enter a valid threshold price.");
+                        return;
+                      }
+                      thresholdCents = Math.round(priceDollars * 100);
+                    }
+                    setAlertError(null);
                     createAlert.mutate(
                       {
                         cardId: cardId!,
@@ -1202,7 +1246,7 @@ export default function CardDetailPage({
                         alertKind: gradedParts
                           ? (alertKind === "sold_above" ? "graded_sold_above" : "graded_sold_below")
                           : alertKind,
-                        thresholdCents: Math.round(priceDollars * 100),
+                        thresholdCents,
                         gradingCompany: gradedParts?.[1],
                         grade: gradedParts?.[2],
                       },
@@ -1210,6 +1254,7 @@ export default function CardDetailPage({
                         onSuccess: () => {
                           setAlertFinish(null);
                           setAlertThreshold("");
+                          setAlertMode("dollar");
                           setAlertError(null);
                         },
                         onError: (err) => {
@@ -1222,7 +1267,14 @@ export default function CardDetailPage({
                   <select
                     className="cd-lot-input"
                     value={alertFinish}
-                    onChange={(e) => setAlertFinish(e.target.value)}
+                    onChange={(e) => {
+                      const finish = e.target.value;
+                      setAlertFinish(finish);
+                      if (alertMode === "dollar") {
+                        const cents = currentTcgCentsForAlertFinish(finish);
+                        setAlertThreshold(cents != null ? (cents / 100).toFixed(2) : "");
+                      }
+                    }}
                     aria-label="Finish or grade"
                   >
                     {activeFinishes.map((finish) => (
@@ -1250,16 +1302,41 @@ export default function CardDetailPage({
                     <option value="sold_above">Sold rises to</option>
                     <option value="sold_below">Sold drops to</option>
                   </select>
+                  {!alertFinish.startsWith("graded::") && (
+                    <div className="cd-alert-mode-toggle" role="group" aria-label="Threshold unit">
+                      <button
+                        type="button"
+                        className={`cd-alert-mode-btn${alertMode === "dollar" ? " cd-alert-mode-btn--active" : ""}`}
+                        onClick={() => {
+                          setAlertMode("dollar");
+                          const cents = currentTcgCentsForAlertFinish(alertFinish);
+                          setAlertThreshold(cents != null ? (cents / 100).toFixed(2) : "");
+                        }}
+                      >
+                        $
+                      </button>
+                      <button
+                        type="button"
+                        className={`cd-alert-mode-btn${alertMode === "percent" ? " cd-alert-mode-btn--active" : ""}`}
+                        onClick={() => {
+                          setAlertMode("percent");
+                          setAlertThreshold("");
+                        }}
+                      >
+                        %
+                      </button>
+                    </div>
+                  )}
                   <input
                     ref={alertThresholdRef}
                     type="number"
                     className="cd-lot-input cd-lot-input--price"
                     value={alertThreshold}
-                    min={0.01}
-                    step="0.01"
+                    min={alertMode === "percent" ? 0.1 : 0.01}
+                    step={alertMode === "percent" ? "0.1" : "0.01"}
                     onChange={(e) => setAlertThreshold(e.target.value)}
-                    aria-label="Threshold price"
-                    placeholder="Price"
+                    aria-label={alertMode === "percent" ? "Threshold percent" : "Threshold price"}
+                    placeholder={alertMode === "percent" ? "%" : "Price"}
                   />
                   <button type="submit" className="cd-lot-save" disabled={createAlert.isPending}>
                     {createAlert.isPending ? "…" : "Save"}
@@ -1269,6 +1346,7 @@ export default function CardDetailPage({
                     className="cd-lot-cancel"
                     onClick={() => {
                       setAlertFinish(null);
+                      setAlertMode("dollar");
                       setAlertError(null);
                     }}
                   >
