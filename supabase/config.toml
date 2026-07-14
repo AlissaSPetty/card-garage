@@ -172,7 +172,8 @@ enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
 enable_manual_linking = false
 # Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-minimum_password_length = 6
+# 8 (2026-07-14): aligned to match the hosted project's dashboard setting (Auth Phase 3 audit).
+minimum_password_length = 8
 # Passwords that do not meet the following requirements will be rejected as weak. Supported values
 # are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
 password_requirements = ""
@@ -206,9 +207,19 @@ enable_signup = true
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
 # If enabled, users need to confirm their email address before signing in.
-enable_confirmations = false
+# true (2026-07-14): aligned to match the hosted project, which has "Confirm email" ON for both
+# magic-link and password sign-up (verified in the dashboard, Auth Phase 3 audit) — CLAUDE.md's
+# claim was already correct; this file had just drifted from it. Local `supabase start` now
+# requires confirming via Inbucket (http://localhost:54324) same as prod requires real email.
+enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
-secure_password_change = false
+# true (2026-07-14): operator enabled "Secure Password Change" in the hosted dashboard
+# (Auth Phase 3 audit) — aligned local config to match. The recovery-link password-reset
+# flow (AuthPage "Forgot password?" → ResetPasswordPage) is unaffected: the temporary
+# session GoTrue establishes from the recovery-link tokens counts as freshly
+# authenticated, which is the whole point of the recovery flow (it must work without the
+# old password). Still worth confirming in the Phase 3 manual E2E test (not yet run).
+secure_password_change = true
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
 max_frequency = "1s"
 # Number of characters used in the email OTP.

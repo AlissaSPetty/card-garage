@@ -16,6 +16,7 @@ const BillingPage = lazy(() => import("./BillingPage"));
 const AlertsPage = lazy(() => import("./AlertsPage"));
 const CollectionPage = lazy(() => import("./CollectionPage"));
 const SetCompletionPage = lazy(() => import("./SetCompletionPage"));
+const ResetPasswordPage = lazy(() => import("./ResetPasswordPage"));
 
 const url = import.meta.env.VITE_SUPABASE_URL ?? "";
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -158,6 +159,10 @@ export default function App() {
               onSignOut={signOut}
             />
           }
+        />
+        <Route
+          path="/reset-password"
+          element={<ResetPasswordPage theme={theme} setTheme={setTheme} />}
         />
         <Route
           path="*"

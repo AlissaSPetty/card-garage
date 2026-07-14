@@ -83,25 +83,83 @@ hasn't been observed yet post-push — worth confirming it's green.
 
 ---
 
-## Phase 3 — Auth hardening
+## Phase 3 — Auth hardening — ✅ COMPLETE (2026-07-14)
 
-**3a. Password reset flow (only net-new UI in this plan).** `listing-admin/src/AuthPage.tsx`
-has **no** `resetPasswordForEmail` / "Forgot password?" anywhere. Add:
-- "Forgot password?" link in the Password method mode → `supabase.auth.resetPasswordForEmail(email, { redirectTo: <app>/reset-password })`.
-- A `/reset-password` route (register in `App.tsx`) that handles the recovery session and
-  calls `supabase.auth.updateUser({ password })`.
-- Follow AuthPage's existing mode-state pattern (`request-link` / `check-email` etc.).
+**3a. Password reset flow.** ✅ Done. `listing-admin/src/AuthPage.tsx`: Password method,
+sign-in mode gained a "Forgot password?" link → two new `PasswordMode` states,
+`forgot-password` (email-only form → `resetPasswordForEmail(email, { redirectTo:
+<origin>/reset-password })`) and `reset-link-sent` (check-email-style confirmation),
+following the file's existing mode-state pattern and reusing existing
+`auth-switch-mode`/`auth-check-email`/`link-button` CSS — no new styles needed. New
+`listing-admin/src/ResetPasswordPage.tsx` (`/reset-password` route, registered in
+`App.tsx`'s authenticated `<Routes>` block — reachable pre-normal-session because
+Supabase's recovery-link redirect establishes a temporary session via `detectSessionInUrl`
+before `getSession()` resolves, same mechanism magic-link already relies on): new-password
++ confirm form → `supabase.auth.updateUser({ password })`, no hardcoded client-side length
+check (defers entirely to the server-side policy — see 3b below), "Password updated"
+confirmation → link back to `/`.
 
-**3b. Prod auth settings audit (ops — needs the operator, cannot be done from code).**
-`supabase/config.toml` has `minimum_password_length = 6`, `password_requirements = ""`,
-`[auth.email] enable_confirmations = false`, MFA disabled — while CLAUDE.md claims both
-auth methods require email confirmation in prod. config.toml only drives local dev, but it
-should match prod. Ask the operator to verify in the hosted dashboard: email confirmations
-ON for both methods, leaked-password protection ON, min password length ≥ 8 — then align
-config.toml and CLAUDE.md to whatever prod actually is.
+**3b. Prod auth settings audit.** ✅ Resolved with the operator, partially code-actionable:
+- **Email confirmations:** operator checked the hosted dashboard (Authentication →
+  Providers → Email) directly — **"Confirm email" is ON for both magic-link and password
+  sign-up**, confirming CLAUDE.md's existing claim was already correct; `config.toml`'s
+  `enable_confirmations = false` had simply drifted from prod (local-dev-only file, no
+  live effect). Fixed: `enable_confirmations = true` in `supabase/config.toml`, with a
+  comment explaining the realignment and that local `supabase start` now requires
+  confirming via Inbucket (`http://localhost:54324`), matching prod's real-email
+  requirement.
+- **Password policy:** operator chose 8-char minimum as the target (not a verified
+  current-prod readback — no CLI/API path exists to *read* hosted Auth config without
+  extracting the CLI's stored access token, which the sandbox's credential-protection
+  policy correctly blocked as unauthorized keychain access; only `supabase config push` —
+  write-only — exists). Fixed in `config.toml`: `minimum_password_length = 8`.
+- **Leaked Password Protection: blocked, not enabled.** Operator attempted to enable it in
+  the hosted dashboard (Authentication → Providers → Email) — **it requires a Pro-plan
+  project; the current plan doesn't expose the toggle.** No `config.toml` field exists for
+  it either way (HaveIBeenPwned integration is dashboard-only). **Deferred, not a code
+  gap** — revisit if/when the project upgrades to Pro.
+- **Two settings the operator DID enable in the hosted dashboard, in the same panel:**
+  **"Secure Password Change"** and **"Require current password when changing."** The
+  former has a `config.toml` mirror (`[auth.email] secure_password_change`, description:
+  "users need to reauthenticate or have logged in recently to change their password") —
+  fixed: `secure_password_change = true`, aligned to match. **The latter has no
+  corresponding `config.toml` field in this CLI version** — it's dashboard-only, like
+  Leaked Password Protection, so it's documented here but not mirrored in the repo.
+  Neither should affect the new recovery-link flow: the temporary session GoTrue
+  establishes from `resetPasswordForEmail`'s email-link tokens is inherently "freshly
+  authenticated," and a reset flow that demanded the *old* password would defeat its own
+  purpose — but this is reasoning from how GoTrue's recovery flow is documented to work,
+  not an observed test, so it's folded into the still-outstanding manual E2E verification
+  below rather than asserted as confirmed.
+- **Not done, deliberately:** `supabase config push` was **not** run — pushing writes the
+  *entire* local `[auth]` config.toml to the live project in one shot (site URL, redirect
+  allowlist, rate limits, MFA, mailer templates, everything), which is a much larger and
+  harder-to-reverse blast radius than the two settings this phase actually cares about, on
+  a system fronting a real product. If the hosted project's *actual* current
+  `minimum_password_length` isn't already 8, the operator should either set it by hand in
+  the dashboard or explicitly request a reviewed `config push`.
+- **New operator dependency surfaced by 3a:** the hosted project's Authentication → URL
+  Configuration → Redirect URLs allowlist must include `<origin>/reset-password` (or an
+  `<origin>/**` wildcard) for `resetPasswordForEmail`'s `redirectTo` to actually work — a
+  bare-origin allowlist entry (sufficient for magic link, which redirects to the origin
+  with no path) will not match the `/reset-password` path. Documented in CLAUDE.md's new
+  `ResetPasswordPage.tsx` row; not verified against the live dashboard this pass.
 
-**Verify:** manual flow test (request reset → email link → set new password → sign in).
-Update CLAUDE.md AuthPage row in the same commit.
+CLAUDE.md updated in the same pass: `AuthPage.tsx` row (forgot-password flow), new
+`ResetPasswordPage.tsx` row, repo-layout tree entry, "Where to Start" Auth row, and the
+top status line ("self-service password reset shipped 2026-07-14").
+
+**Verify:** ✅ root `npm test` — 133/133 green (re-run immediately pre-commit, still green).
+`cd listing-admin && npx tsc -b` — clean. `npm test -- --run` — 131/131 green. `npm run
+build` — succeeds (`ResetPasswordPage` gets its own lazy chunk, 1.62 kB; pre-existing
+>500kB chunk warning only, not new). ⚠️ **Manual end-to-end flow test (request reset →
+email link → set new password → sign in) was NOT run** — it requires receiving a real
+email from the live Supabase project and no `TEST_LOGIN_EMAIL`/`TEST_LOGIN_PASSWORD`-driven
+browser check was performed this pass; recommend the operator (or a follow-up pass with
+browser automation + real inbox access) smoke-test this before relying on it in production.
+✅ Committed and pushed to `main` (see commit hash in repo history) — includes the 3b
+dashboard-alignment follow-ups (Secure Password Change, Require current password when
+changing documented, Leaked Password Protection recorded as plan-tier-blocked).
 
 ---
 

@@ -5,7 +5,7 @@ import ThemeToggle from "./ThemeToggle";
 
 type AuthMethod = "magic-link" | "password";
 type MagicLinkMode = "request-link" | "check-email";
-type PasswordMode = "sign-in" | "sign-up" | "check-email";
+type PasswordMode = "sign-in" | "sign-up" | "check-email" | "forgot-password" | "reset-link-sent";
 
 interface Props {
   theme: Theme;
@@ -77,6 +77,31 @@ export default function AuthPage({ theme, setTheme }: Props) {
         setError(friendlyError(authError.message));
       } else {
         setMagicLinkMode("check-email");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function requestPasswordReset(ev: React.FormEvent) {
+    ev.preventDefault();
+    setError(null);
+
+    if (!email.trim()) {
+      setError("Please enter your email address.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const { error: authError } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+
+      if (authError) {
+        setError(friendlyError(authError.message));
+      } else {
+        setPasswordMode("reset-link-sent");
       }
     } finally {
       setBusy(false);
@@ -241,7 +266,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
         </section>
       )}
 
-      {authMethod === "password" && passwordMode !== "check-email" && (
+      {authMethod === "password" && (passwordMode === "sign-in" || passwordMode === "sign-up") && (
         <section>
           <h2>{passwordMode === "sign-up" ? "Create account" : "Sign in"}</h2>
           <form onSubmit={submitPassword} noValidate>
@@ -265,6 +290,21 @@ export default function AuthPage({ theme, setTheme }: Props) {
               required
               autoComplete={passwordMode === "sign-up" ? "new-password" : "current-password"}
             />
+
+            {passwordMode === "sign-in" && (
+              <p className="auth-switch-mode">
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    setPasswordMode("forgot-password");
+                    setError(null);
+                  }}
+                >
+                  Forgot password?
+                </button>
+              </p>
+            )}
 
             {passwordMode === "sign-up" && (
               <>
@@ -349,6 +389,65 @@ export default function AuthPage({ theme, setTheme }: Props) {
               </>
             )}
           </p>
+        </section>
+      )}
+
+      {authMethod === "password" && passwordMode === "forgot-password" && (
+        <section>
+          <h2>Reset your password</h2>
+          <form onSubmit={requestPasswordReset} noValidate>
+            <label htmlFor="auth-forgot-email">Email</label>
+            <input
+              id="auth-forgot-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              autoComplete="email"
+              autoFocus
+            />
+
+            <button type="submit" disabled={busy}>
+              {busy ? "Sending…" : "Send reset link"}
+            </button>
+          </form>
+
+          {error && <p className="error">{error}</p>}
+
+          <p className="auth-switch-mode">
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                setPasswordMode("sign-in");
+                setError(null);
+              }}
+            >
+              Back to sign in
+            </button>
+          </p>
+        </section>
+      )}
+
+      {authMethod === "password" && passwordMode === "reset-link-sent" && (
+        <section className="auth-check-email">
+          <h2>Check your email</h2>
+          <p>
+            We sent a password reset link to <strong>{email}</strong>.
+          </p>
+          <p className="text-muted">
+            Click the link in the email to set a new password. The link expires after 1 hour.
+          </p>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setPasswordMode("sign-in");
+              setError(null);
+            }}
+          >
+            Back to sign in
+          </button>
         </section>
       )}
 
