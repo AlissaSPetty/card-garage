@@ -86,17 +86,34 @@ Deno.serve(async (req) => {
 
   const admin = serviceClient();
 
-  // Idempotency: record the event ID; bail if already processed
-  const { count } = await admin
+  // Idempotency: record the event ID; bail if already processed.
+  //
+  // 2026-07-14 hardening (remediation Phase 10a): this used to check
+  // `count === 0` on the insert result, but on a duplicate primary key
+  // PostgREST returns an ERROR (23505) with `count: null` — `null === 0` is
+  // false, so the duplicate branch never fired and every replayed/duplicate
+  // Stripe event was fully reprocessed. Any other insert error was also
+  // silently discarded (the old code never read `.error` at all), so the
+  // table provided no guarantee whatsoever. Now: a 23505 acks as a known
+  // duplicate; any other insert error is a real failure and returns 500 so
+  // Stripe retries delivery instead of the event being silently dropped.
+  const { error: eventLogErr } = await admin
     .from("stripe_webhook_events")
-    .insert({ id: event.id }, { count: "exact" })
-    .select()
-    .then((r) => ({ count: r.count }));
-
-  if (count === 0) {
-    // Conflict — duplicate event; safe to ack
-    return json({ received: true, duplicate: true });
+    .insert({ id: event.id });
+  if (eventLogErr) {
+    if (eventLogErr.code === "23505") {
+      return json({ received: true, duplicate: true });
+    }
+    return json({ error: eventLogErr.message }, 500);
   }
+
+  // Every subscription-state write is applied through apply_stripe_subscription_event()
+  // / mark_stripe_subscription_past_due() (migration 20260804000000, remediation
+  // Phase 10b) — both apply the write only when this event's `created` timestamp is
+  // strictly newer than the row's last_stripe_event_created watermark, so a redelivered
+  // or out-of-order event (Stripe does not guarantee delivery order) can never overwrite
+  // fresher state with staler state.
+  const eventCreatedIso = new Date(event.created * 1000).toISOString();
 
   switch (event.type) {
     case "checkout.session.completed": {
@@ -120,19 +137,17 @@ Deno.serve(async (req) => {
         ? new Date(sub.current_period_end * 1000).toISOString()
         : null;
 
-      await admin
-        .from("billing_subscriptions")
-        .upsert(
-          {
-            stripe_customer_id: customerId,
-            stripe_subscription_id: subscriptionId,
-            ...(tier !== null ? { tier } : {}),
-            status,
-            current_period_end: periodEnd,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: "stripe_customer_id" },
-        );
+      const { error: applyErr } = await admin.rpc("apply_stripe_subscription_event", {
+        p_customer_id: customerId,
+        p_subscription_id: subscriptionId,
+        p_tier: tier,
+        p_status: status,
+        p_current_period_end: periodEnd,
+        p_event_created: eventCreatedIso,
+      });
+      if (applyErr) {
+        console.error(`stripe-webhook: apply_stripe_subscription_event failed: ${applyErr.message}`);
+      }
       break;
     }
 
@@ -150,32 +165,34 @@ Deno.serve(async (req) => {
         ? new Date(sub.current_period_end * 1000).toISOString()
         : null;
 
-      await admin
-        .from("billing_subscriptions")
-        .update({
-          stripe_subscription_id: sub.id,
-          ...(tier !== null ? { tier } : {}),
-          status,
-          current_period_end: periodEnd,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("stripe_customer_id", sub.customer as string);
+      const { error: applyErr } = await admin.rpc("apply_stripe_subscription_event", {
+        p_customer_id: sub.customer as string,
+        p_subscription_id: sub.id,
+        p_tier: tier,
+        p_status: status,
+        p_current_period_end: periodEnd,
+        p_event_created: eventCreatedIso,
+      });
+      if (applyErr) {
+        console.error(`stripe-webhook: apply_stripe_subscription_event failed: ${applyErr.message}`);
+      }
       break;
     }
 
     case "customer.subscription.deleted": {
       const sub = event.data.object as Stripe.Subscription;
 
-      await admin
-        .from("billing_subscriptions")
-        .update({
-          tier: "free",
-          status: "canceled",
-          stripe_subscription_id: null,
-          current_period_end: null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("stripe_customer_id", sub.customer as string);
+      const { error: applyErr } = await admin.rpc("apply_stripe_subscription_event", {
+        p_customer_id: sub.customer as string,
+        p_subscription_id: null,
+        p_tier: "free",
+        p_status: "canceled",
+        p_current_period_end: null,
+        p_event_created: eventCreatedIso,
+      });
+      if (applyErr) {
+        console.error(`stripe-webhook: apply_stripe_subscription_event (deleted) failed: ${applyErr.message}`);
+      }
       break;
     }
 
@@ -183,13 +200,13 @@ Deno.serve(async (req) => {
       const invoice = event.data.object as Stripe.Invoice;
       if (!invoice.customer) break;
 
-      await admin
-        .from("billing_subscriptions")
-        .update({
-          status: "past_due",
-          updated_at: new Date().toISOString(),
-        })
-        .eq("stripe_customer_id", invoice.customer as string);
+      const { error: pastDueErr } = await admin.rpc("mark_stripe_subscription_past_due", {
+        p_customer_id: invoice.customer as string,
+        p_event_created: eventCreatedIso,
+      });
+      if (pastDueErr) {
+        console.error(`stripe-webhook: mark_stripe_subscription_past_due failed: ${pastDueErr.message}`);
+      }
       break;
     }
 

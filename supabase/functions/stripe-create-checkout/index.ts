@@ -17,6 +17,34 @@ function json(body: unknown, status = 200) {
   });
 }
 
+// Remediation Phase 10c (2026-07-14): price_id was previously accepted
+// as-is from the caller — any authenticated user could pass ANY Price ID in
+// the Stripe account (test/legacy/promo included), and the webhook's
+// tierForPriceId() would then map an unrecognized-but-accepted price however
+// its (now-fixed) fallback behaves. Only the four tier prices this app
+// actually configures are ever legitimate checkout targets.
+function allowedPriceIds(): Set<string> {
+  const ids = [
+    Deno.env.get("STRIPE_SELLER_PRO_MONTHLY_PRICE_ID"),
+    Deno.env.get("STRIPE_COLLECTOR_PRO_MONTHLY_PRICE_ID"),
+    Deno.env.get("STRIPE_COLLECTOR_SELLER_MONTHLY_PRICE_ID"),
+    Deno.env.get("STRIPE_SHOP_MONTHLY_PRICE_ID"),
+  ].filter((v): v is string => Boolean(v && v.trim()));
+  return new Set(ids);
+}
+
+// success_url/cancel_url were also caller-controlled — an open-redirect
+// vector through Stripe Checkout. Requires the ORIGIN to match PUBLIC_APP_URL
+// exactly (not a startsWith() prefix check: "https://app.example.com".
+// startsWith would also accept "https://app.example.com.evil.com").
+function isAllowedRedirect(url: string, appUrl: string): boolean {
+  try {
+    return new URL(url).origin === new URL(appUrl).origin;
+  } catch {
+    return false;
+  }
+}
+
 Deno.serve(async (req) => {
   const maintenance = maintenanceGate(req, cors);
   if (maintenance) return maintenance;
@@ -51,9 +79,19 @@ Deno.serve(async (req) => {
   }
 
   const priceId = body.price_id ?? defaultPriceId;
+  if (body.price_id && !allowedPriceIds().has(body.price_id)) {
+    return json({ error: "Unrecognized price_id" }, 400);
+  }
+
   const appUrl = Deno.env.get("PUBLIC_APP_URL") ?? "http://localhost:3000";
   const successUrl = body.success_url ?? `${appUrl}/billing?upgraded=1`;
   const cancelUrl = body.cancel_url ?? `${appUrl}/billing`;
+  if (body.success_url && !isAllowedRedirect(body.success_url, appUrl)) {
+    return json({ error: "success_url must match the app origin" }, 400);
+  }
+  if (body.cancel_url && !isAllowedRedirect(body.cancel_url, appUrl)) {
+    return json({ error: "cancel_url must match the app origin" }, 400);
+  }
 
   const trialDays = parseInt(Deno.env.get("STRIPE_TRIAL_DAYS") ?? "14", 10);
 
@@ -72,11 +110,17 @@ Deno.serve(async (req) => {
   // Get or create the Stripe Customer for this user
   const { data: billing } = await admin
     .from("billing_subscriptions")
-    .select("stripe_customer_id")
+    .select("stripe_customer_id, had_paid_subscription")
     .eq("user_id", user.id)
     .single();
 
   let customerId = billing?.stripe_customer_id ?? null;
+  // Remediation Phase 10d (2026-07-14): had_paid_subscription is a monotonic
+  // flag set true by apply_stripe_subscription_event() the first time a
+  // subscription id is ever associated with this customer, and never reset
+  // — including on cancellation. Without this check, cancel-and-resubscribe
+  // granted an infinite string of STRIPE_TRIAL_DAYS-length free trials.
+  const hadPaidSubscription = billing?.had_paid_subscription ?? false;
 
   if (!customerId) {
     const customer = await stripe.customers.create({
@@ -98,7 +142,7 @@ Deno.serve(async (req) => {
     cancel_url: cancelUrl,
   };
 
-  if (trialDays > 0) {
+  if (trialDays > 0 && !hadPaidSubscription) {
     sessionParams.subscription_data = { trial_period_days: trialDays };
   }
 
