@@ -19,17 +19,27 @@ function json(body: unknown, status = 200) {
   });
 }
 
-async function authOk(req: Request): Promise<boolean> {
+type CallerAuth = { ok: boolean; isCron: boolean; userId: string | null };
+
+/**
+ * Resolves both whether the caller is authorized AND how — cron-secret vs. a
+ * real user's JWT. Production-readiness remediation Phase 8 (2026-07-14):
+ * `force` (cooldown bypass) is now only honored for isCron callers, and a
+ * JWT caller's userId feeds the per-user rate limit below — previously this
+ * returned a bare boolean and any authenticated user could pass `force: true`
+ * with no throttle at all.
+ */
+async function resolveCaller(req: Request): Promise<CallerAuth> {
   const cron =
     Deno.env.get("LISTING_CRON_SECRET") ??
       Deno.env.get("MARKET_COMPS_CRON_SECRET");
   const secretHeader = req.headers.get("x-cron-secret");
-  if (cron && secretHeader === cron) return true;
+  if (cron && secretHeader === cron) return { ok: true, isCron: true, userId: null };
 
   const auth = req.headers.get("Authorization");
-  if (!auth?.startsWith("Bearer ")) return false;
+  if (!auth?.startsWith("Bearer ")) return { ok: false, isCron: false, userId: null };
   const bearer = auth.slice(7);
-  if (cron && bearer === cron) return true;
+  if (cron && bearer === cron) return { ok: true, isCron: true, userId: null };
 
   const url = Deno.env.get("SUPABASE_URL")!;
   const anon = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -37,7 +47,17 @@ async function authOk(req: Request): Promise<boolean> {
     global: { headers: { Authorization: auth } },
   });
   const { data: { user }, error } = await supabaseUser.auth.getUser();
-  return !error && !!user;
+  if (error || !user) return { ok: false, isCron: false, userId: null };
+  return { ok: true, isCron: false, userId: user.id };
+}
+
+function cardFetchRateLimit(): { windowMinutes: number; limit: number } {
+  const rawWindow = Number(Deno.env.get("MARKET_COMPS_CARD_FETCH_WINDOW_MINUTES") ?? "10");
+  const windowMinutes =
+    Number.isFinite(rawWindow) && rawWindow > 0 ? Math.min(60, rawWindow) : 10;
+  const rawLimit = Number(Deno.env.get("MARKET_COMPS_CARD_FETCH_RATE_LIMIT") ?? "30");
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(500, rawLimit) : 30;
+  return { windowMinutes, limit };
 }
 
 function ebayAppCredentials(): { appId: string; certId: string } | null {
@@ -78,7 +98,8 @@ Deno.serve(async (req) => {
     return json({ error: "Method not allowed" }, 405);
   }
 
-  if (!(await authOk(req))) {
+  const caller = await resolveCaller(req);
+  if (!caller.ok) {
     return json({ error: "Unauthorized" }, 401);
   }
 
@@ -94,7 +115,9 @@ Deno.serve(async (req) => {
     typeof body.pokemon_card_image_id === "string"
       ? body.pokemon_card_image_id.trim()
       : "";
-  const force = Boolean(body.force);
+  // force (cooldown bypass) is cron-only — a JWT caller can never skip the
+  // cooldown, closing the abuse vector this phase fixes.
+  const force = caller.isCron && Boolean(body.force);
   if (!id) {
     return json({ error: "Missing pokemon_card_image_id" }, 400);
   }
@@ -143,6 +166,32 @@ Deno.serve(async (req) => {
       });
     } catch (e) {
       return json({ error: (e as Error).message }, 500);
+    }
+  }
+
+  // Per-user throttle on the live eBay fetch path (Phase 8, 2026-07-14): the
+  // cooldown above only blocks re-fetching the SAME already-cached card —
+  // it doesn't stop a user from rapidly viewing many different (never
+  // cached) cards to run unbounded live Browse fetches. Cron callers are
+  // exempt (they drive the batch crawl on its own schedule/spacing).
+  if (!caller.isCron && caller.userId) {
+    const rate = cardFetchRateLimit();
+    const { data: allowed, error: throttleErr } = await admin.rpc(
+      "consume_card_fetch_call",
+      {
+        p_user_id: caller.userId,
+        p_window_minutes: rate.windowMinutes,
+        p_limit: rate.limit,
+      },
+    );
+    if (throttleErr) {
+      return json({ error: throttleErr.message }, 500);
+    }
+    if (!allowed) {
+      return json(
+        { error: "Too many requests — please slow down and try again shortly." },
+        429,
+      );
     }
   }
 

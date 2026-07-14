@@ -406,7 +406,7 @@ no Docker/local Supabase available in this sandbox (same limitation as Phases 3,
 
 ---
 
-## Phase 8 — Close the eBay abuse vector
+## Phase 8 — Close the eBay abuse vector — ✅ COMPLETE (2026-07-14)
 
 **Problem.** `supabase/functions/market-comps-card-fetch/index.ts` — any authenticated
 user can send `force: true` (body, line ~98) and bypass the cooldown check (line ~122)
@@ -414,18 +414,53 @@ entirely. The user-JWT auth path (`authOk`, line ~22) has NO per-user rate limit
 budget gate. A free account with a script can hammer the eBay Browse API through the
 app's credentials — eBay app standing is the product's most irreplaceable dependency.
 
-**Fix:**
-- Honor `force` only when the caller authenticated via the cron secret (thread an
-  `isCron` flag out of `authOk`).
-- Add a per-user throttle for JWT callers — e.g. small table `user_fetch_throttle
-  (user_id, window_start, count)` with a `consume_card_fetch(p_user)` RPC, modeled on the
-  existing token-bucket pattern (`browse_getitem_budget` / `consume_browse_getitem_call()`),
-  something like 30 fetches per 10 min. Return 429 with a friendly message when exceeded.
-- CardDetailPage already tolerates fetch errors (stale-while-revalidate renders stored
-  rows) — confirm the 429 path degrades gracefully.
-Migration + CLAUDE.md (§3 data flow + table list) in the same commit.
+**Fix.** ✅ Done.
+- `authOk()` replaced with `resolveCaller()`, returning `{ ok, isCron, userId }` instead
+  of a bare boolean — distinguishes cron-secret auth from a real user's JWT (and, for the
+  JWT path, carries the user's id forward). `force` is now computed as
+  `caller.isCron && Boolean(body.force)` — a JWT caller's `force: true` is silently
+  ignored, closing the cooldown-bypass vector entirely.
+- New migration `supabase/migrations/20260802000000_card_fetch_rate_limit.sql` adds
+  `card_fetch_throttle (user_id, window_start, call_count)` (service-role only, no
+  authenticated grant) and `consume_card_fetch_call(p_user_id, p_window_minutes default
+  10, p_limit default 30)` — a fixed-window per-user counter modeled on the
+  `browse_getitem_budget` token-bucket pattern, simplified to a fixed window since the
+  threat is per-user burst spam rather than a shared daily cap (a window-boundary can
+  allow a short double-rate burst — accepted tradeoff, same class already present in the
+  daily-bucket pattern). `prune_card_fetch_throttle(2)` runs daily via pg_cron
+  (`card-fetch-throttle-prune`, 02:05 UTC).
+- The edge function calls this RPC for every non-cron request that reaches the live
+  eBay-fetch path (i.e. every cache-miss — the cooldown-cache-hit branch returns before
+  this check, so cached responses never count against the budget), returning HTTP 429
+  with a friendly message when exceeded. Cron callers (the batch crawl / scheduled
+  ingest) are exempt. Defaults tunable via `MARKET_COMPS_CARD_FETCH_WINDOW_MINUTES`
+  (default 10, clamp [1,60]) and `MARKET_COMPS_CARD_FETCH_RATE_LIMIT` (default 30, clamp
+  [1,500]).
+- Confirmed the 429 path degrades gracefully without a frontend change:
+  `CardDetailPage.tsx` always sends `force: false` (never `true`) and its
+  stale-while-revalidate design already renders `loadStoredBinRows()`'s stored rows
+  independently of the background refresh; a 429 from `fetchBinComps()` only sets a
+  small inline `binError` notice (`CardDetailPage.tsx:1594-1596`) and never hides
+  already-rendered listings.
 
-**Verify:** as a normal user, spam the endpoint → 429 after the cap; cron path unaffected.
+CLAUDE.md updated in the same pass: new `market-comps-card-fetch` per-user rate-limit
+paragraph under §3 data flow, new `card_fetch_throttle` table row, new
+`card-fetch-throttle-prune` pg_cron schedule row, and the two new env vars.
+
+**Verify:** ✅ root `npm test` — 133/133 green (Deno edge function + SQL migration, outside
+Jest's coverage — same as Phases 4/7's edge changes). `cd listing-admin && npx tsc -b` —
+clean. `npm test -- --run` — 137/137 green (unaffected — no frontend behavior changed;
+`CardDetailPage.tsx` already sent `force: false` and already handled fetch errors without
+hiding rows, verified by code reading rather than a new test). `npm run build` — succeeds
+(same pre-existing >500kB chunk warning only, not new). `deno check` on the edited edge
+function hit the same pre-existing sandbox dependency-resolution gap noted in Phases 4/7
+(`openai@^4.52.5` npm type resolution failure inside a transitive `@supabase/functions-js`
+type, unrelated to this change) — reviewed the diff by hand instead. ⚠️ **Not deployed /
+manually spam-tested against a live cron tick or real signed-in session this pass** — no
+Docker/local Supabase available in this sandbox (same limitation as Phases 3, 4, 6, 7).
+Recommend the operator deploy and confirm: (1) a normal user's 31st fetch within the
+window returns 429, (2) the cron path (weekly scheduled ingest) is unaffected, (3) the
+`force` bypass truly no longer works for a JWT-authenticated request.
 
 ---
 
