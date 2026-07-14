@@ -1397,18 +1397,10 @@ export default function CardDetailPage({
             </div>
           )}
 
-          {/* Artist / TCG ID meta */}
-          {!cardLoading && card && (card.artist || card.tcgplayer_product_id) && (
+          {/* Artist meta */}
+          {!cardLoading && card && card.artist && (
             <p className="cd-card-meta">
-              {card.artist && (
-                <><span className="cd-meta-label">Artist</span>{" "}{card.artist}</>
-              )}
-              {card.artist && card.tcgplayer_product_id && (
-                <span className="cd-meta-sep"> · </span>
-              )}
-              {card.tcgplayer_product_id && (
-                <><span className="cd-meta-label">TCG ID</span>{" "}{card.tcgplayer_product_id}</>
-              )}
+              <span className="cd-meta-label">Artist</span>{" "}{card.artist}
             </p>
           )}
           {!cardLoading && lastIngestAt && (
