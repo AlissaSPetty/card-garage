@@ -157,9 +157,10 @@ email link → set new password → sign in) was NOT run** — it requires recei
 email from the live Supabase project and no `TEST_LOGIN_EMAIL`/`TEST_LOGIN_PASSWORD`-driven
 browser check was performed this pass; recommend the operator (or a follow-up pass with
 browser automation + real inbox access) smoke-test this before relying on it in production.
-✅ Committed and pushed to `main` (see commit hash in repo history) — includes the 3b
-dashboard-alignment follow-ups (Secure Password Change, Require current password when
-changing documented, Leaked Password Protection recorded as plan-tier-blocked).
+✅ Committed (`ab5e9f3`, "Add self-service password reset and align local auth config to
+prod") and pushed to `main` — includes the 3b dashboard-alignment follow-ups (Secure
+Password Change, Require current password when changing documented, Leaked Password
+Protection recorded as plan-tier-blocked).
 
 ---
 
