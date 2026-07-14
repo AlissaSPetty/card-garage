@@ -164,37 +164,68 @@ Protection recorded as plan-tier-blocked).
 
 ---
 
-## Phase 4 — Backend medium fixes
+## Phase 4 — Backend medium fixes — ✅ COMPLETE (2026-07-14)
 
-**4a. Queue worker: fail closed on lock error.**
-`supabase/functions/market-sold-comps-queue-worker/index.ts:126-129` — on
-`claim_sold_comps_worker_lock` RPC **error**, the worker currently proceeds WITHOUT the
-lock ("Proceed without lock on RPC error to avoid silently stalling the queue"), weakening
-invariant #1 (single writer). Change to: log + return `{ ok: true, skipped: true, reason:
-"lock_rpc_error" }`. Cost is one skipped 10-min tick; the cron retries.
+**4a. Queue worker: fail closed on lock error.** ✅ Done.
+`supabase/functions/market-sold-comps-queue-worker/index.ts` — on
+`claim_sold_comps_worker_lock` RPC error, the worker used to proceed WITHOUT the lock
+("Proceed without lock on RPC error to avoid silently stalling the queue"), weakening
+invariant #1 (single writer). Now logs and returns `{ ok: true, skipped: true, reason:
+"lock_rpc_error" }` before ever entering the `try`/`finally` that would call
+`processQueue`/release — no lock was claimed, so nothing to release. Cost is one skipped
+10-min tick; the cron retries. CLAUDE.md's `market_sold_worker_lock` row updated.
 
-**4b. `tierForPriceId` hardening.** `supabase/functions/stripe-webhook/index.ts:19-27` —
-the map is built with `Deno.env.get(...) ?? ""` keys and falls back to `"seller_pro"` for
-unknown price IDs. Two bugs: (1) an unknown/legacy price silently grants seller_pro;
-(2) if a tier env var is unset AND a subscription has no line items (`priceId === ""`),
-the empty-string key maps to whichever unset tier was defined last. Fix: build the map
-only from env vars that are actually set; on unknown price ID, `console.error` loudly and
-do NOT upgrade — keep the row's existing tier (pass tier only when known) or fall back to
-`"free"`.
+**4b. `tierForPriceId` hardening.** ✅ Done.
+`supabase/functions/stripe-webhook/index.ts` — the map was built with
+`Deno.env.get(...) ?? ""` keys and fell back to `"seller_pro"` for unknown price IDs.
+Fixed: `tierForPriceId()` now returns `string | null`, builds its map only from env vars
+that are actually set (empty/unset ones no longer participate — closes the empty-string
+collision), and returns `null` for an empty or unrecognized price ID. Both call sites
+(`checkout.session.completed`, `customer.subscription.updated`) `console.error` on `null`
+and **omit `tier` from the write** rather than writing a guessed value — verified this is
+safe given the schema: `billing_subscriptions.tier` defaults to `'free'` at the table level
+(`20260624120000`), and Supabase's upsert only issues `SET tier = excluded.tier` in the
+`ON CONFLICT` branch for columns actually present in the payload, so an omitted `tier`
+leaves an existing row's tier completely untouched on both the insert-not-yet-existing path
+(gets the `'free'` default) and the update path (unchanged). CLAUDE.md's
+`billing_subscriptions` row updated.
 
-**4c. Snapshot retention decision (doc, not code).** `tcgplayer_price_snapshots` grows
-~3MB/day unbounded (largest table; the 20260723010000 uuid→bigint shrink was one-time).
-Per the retention policy in CLAUDE.md, write the short decision doc (Pro-tier disk upgrade
-vs. capping history age) and add a digest trigger threshold. Do not add a prune without
-that doc — permanent-by-policy rules apply to the *other* history tables; this one is
-merely undecided.
+**4c. Snapshot retention decision (doc, not code).** ✅ Done, decision still open by design.
+New `SNAPSHOT_RETENTION_DECISION.md` at repo root — full writeup of the problem (unbounded
+~3MB/day growth, the 20260723010000 uuid→bigint shrink being one-time only, why this table
+isn't permanent-by-policy like the moat tables) and the two non-exclusive paths (Pro-tier
+disk upgrade vs. capping history age, plus a hybrid degrade-to-coarser-resolution option),
+explicitly leaving the actual choice to the operator/a future pass — capping age has product
+implications (`PriceHistoryChart.tsx` + public SEO pages read this history) that shouldn't
+be decided from disk pressure alone. New migration `20260731000000_snapshot_retention_threshold.sql`
+adds a digest tripwire (not a prune): `run_data_health_digest()` now WARNs
+(`snapshot_retention_threshold`) when `tcgplayer_price_snapshots`'s on-disk size (already
+tracked in `metrics.table_size_bytes`) exceeds 400 MB — a deliberately conservative
+early-warning number since this pass had no live-DB access to read the table's actual
+current size (same CLI/keychain limitation as Phase 3b); **operator should retune
+`v_snapshot_size_warn_bytes`** once actual disk headroom is confirmed. CLAUDE.md's
+`tcgplayer_price_snapshots` and `data_health_digest` rows updated.
 
-**4d. Ops check (operator question, no code).** Confirm what fronts `public-pages` in prod
-— its rate limiter (`public-pages/src/middleware.ts`) is per-instance in-memory,
-best-effort by design; a CDN/WAF must exist in front for it to be acceptable.
+**4d. Ops check (operator question, no code).** ✅ Answered — **not applicable yet.** The
+operator confirmed the application has not been deployed to any production environment;
+everything currently runs locally. There is no live public-pages deployment to front with a
+CDN/WAF today, so this isn't a gap to close right now — it's a **pre-launch checklist item**:
+before `public-pages` is actually deployed publicly, confirm a real CDN/WAF (Vercel/Cloudflare/
+Netlify edge or equivalent) sits in front of it, since `public-pages/src/middleware.ts`'s
+rate limiter is explicitly per-instance in-memory and best-effort by design. No code or doc
+change made for this sub-item beyond this note — revisit at actual deploy time.
 
-**Verify:** Jest/deno checks green; deploy the worker change and watch one cron tick in
-`market_sold_fetch_log`.
+**Verify:** ✅ root `npm test` — 133/133 green (unaffected — these are Deno edge functions,
+outside Jest's coverage; no existing test imported either changed file). `cd listing-admin
+&& npx tsc -b` — clean. `npm test -- --run` — 131/131 green (also unaffected — pure frontend
+suite, no coupling to the edge functions touched here). `deno check` on the two changed edge
+functions was attempted but blocked by an unrelated pre-existing sandbox dependency-resolution
+gap (`openai@^4.52.5` npm type resolution failure inside a transitive `@supabase/functions-js`
+type, not caused by this change) — reviewed both diffs by hand instead; TypeScript is
+straightforward (typed union return, spread-conditional object literals). 4a has no
+observable-locally verification path (would need a live queue worker + a forced lock RPC
+error) — deferred to a live deploy per the original verify step ("deploy the worker change
+and watch one cron tick in `market_sold_fetch_log`").
 
 ---
 

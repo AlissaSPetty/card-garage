@@ -121,8 +121,12 @@ Deno.serve(async (req) => {
   const { data: lockData, error: lockError } = await admin
     .rpc("claim_sold_comps_worker_lock", { p_holder: holder, p_ttl_seconds: 240 });
   if (lockError) {
+    // Fail closed: proceeding without the lock on an RPC error risks two
+    // concurrent invocations both writing market_sold_comps, weakening the
+    // single-writer invariant (CLAUDE.md #1). Skipping costs one 10-minute
+    // cron tick; the next tick retries.
     console.error("claim lock rpc error:", lockError.message);
-    // Proceed without lock on RPC error to avoid silently stalling the queue.
+    return json({ ok: true, skipped: true, reason: "lock_rpc_error" });
   } else if (lockData === false) {
     return json({ ok: true, skipped: true, reason: "lock_held" });
   }

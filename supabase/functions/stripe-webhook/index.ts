@@ -15,15 +15,25 @@ function json(body: unknown, status = 200) {
   });
 }
 
-// Maps a Stripe price ID to the billing tier enum value.
-function tierForPriceId(priceId: string): string {
-  const map: Record<string, string> = {
-    [Deno.env.get("STRIPE_SELLER_PRO_MONTHLY_PRICE_ID") ?? ""]: "seller_pro",
-    [Deno.env.get("STRIPE_COLLECTOR_PRO_MONTHLY_PRICE_ID") ?? ""]: "collector_pro",
-    [Deno.env.get("STRIPE_COLLECTOR_SELLER_MONTHLY_PRICE_ID") ?? ""]: "collector_seller",
-    [Deno.env.get("STRIPE_SHOP_MONTHLY_PRICE_ID") ?? ""]: "shop",
-  };
-  return map[priceId] ?? "seller_pro";
+// Maps a Stripe price ID to the billing tier enum value. Returns null when
+// the price ID is empty or doesn't match any configured tier — callers must
+// NOT default to a paid tier on null (2026-07-14 hardening: this used to
+// build its map with `?? ""` keys, which (a) let an unset tier env var's
+// empty-string key collide with a missing line-item priceId, and (b)
+// defaulted every unrecognized price to "seller_pro", the top paid tier).
+function tierForPriceId(priceId: string): string | null {
+  if (!priceId) return null;
+  const map: Record<string, string> = {};
+  const configured: Array<[string | undefined, string]> = [
+    [Deno.env.get("STRIPE_SELLER_PRO_MONTHLY_PRICE_ID"), "seller_pro"],
+    [Deno.env.get("STRIPE_COLLECTOR_PRO_MONTHLY_PRICE_ID"), "collector_pro"],
+    [Deno.env.get("STRIPE_COLLECTOR_SELLER_MONTHLY_PRICE_ID"), "collector_seller"],
+    [Deno.env.get("STRIPE_SHOP_MONTHLY_PRICE_ID"), "shop"],
+  ];
+  for (const [envPriceId, tier] of configured) {
+    if (envPriceId) map[envPriceId] = tier;
+  }
+  return map[priceId] ?? null;
 }
 
 // Maps a Stripe subscription status to the local enum value.
@@ -100,6 +110,11 @@ Deno.serve(async (req) => {
       const sub = await stripe.subscriptions.retrieve(subscriptionId);
       const priceId = sub.items.data[0]?.price.id ?? "";
       const tier = tierForPriceId(priceId);
+      if (tier === null) {
+        console.error(
+          `stripe-webhook: checkout.session.completed with unrecognized price ID "${priceId || "(empty)"}" — leaving tier unchanged (row default is free on first insert)`,
+        );
+      }
       const status = localStatus(sub.status);
       const periodEnd = sub.current_period_end
         ? new Date(sub.current_period_end * 1000).toISOString()
@@ -111,7 +126,7 @@ Deno.serve(async (req) => {
           {
             stripe_customer_id: customerId,
             stripe_subscription_id: subscriptionId,
-            tier,
+            ...(tier !== null ? { tier } : {}),
             status,
             current_period_end: periodEnd,
             updated_at: new Date().toISOString(),
@@ -125,6 +140,11 @@ Deno.serve(async (req) => {
       const sub = event.data.object as Stripe.Subscription;
       const priceId = sub.items.data[0]?.price.id ?? "";
       const tier = tierForPriceId(priceId);
+      if (tier === null) {
+        console.error(
+          `stripe-webhook: customer.subscription.updated with unrecognized price ID "${priceId || "(empty)"}" — leaving tier unchanged`,
+        );
+      }
       const status = localStatus(sub.status);
       const periodEnd = sub.current_period_end
         ? new Date(sub.current_period_end * 1000).toISOString()
@@ -134,7 +154,7 @@ Deno.serve(async (req) => {
         .from("billing_subscriptions")
         .update({
           stripe_subscription_id: sub.id,
-          tier,
+          ...(tier !== null ? { tier } : {}),
           status,
           current_period_end: periodEnd,
           updated_at: new Date().toISOString(),
