@@ -397,6 +397,7 @@ export default function PriceHistoryChart({ cardId, hasGradedData = false }: Pri
                   strokeWidth={2}
                   connectNulls
                   isAnimationActive={false}
+                  legendType="line"
                 />
               ))}
               {visibleGrades.map((grade) => (
@@ -445,6 +446,7 @@ export default function PriceHistoryChart({ cardId, hasGradedData = false }: Pri
                   strokeWidth={1.5}
                   connectNulls
                   isAnimationActive={false}
+                  legendType="circle"
                 />
               ))}
             </LineChart>
