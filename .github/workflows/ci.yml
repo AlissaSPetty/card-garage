@@ -1,0 +1,54 @@
+# Build/test CI (TEMP.md Phase 2a — production-readiness remediation, 2026-07-14).
+#
+# Previously .github/workflows/ only contained schema-drift.yml — no workflow
+# actually ran the test suites or the build, despite CLAUDE.md's tech-stack
+# table claiming "CI — GitHub Actions (build/test only, not scheduling)". This
+# makes that claim true. Both suites run in well under a minute, so this is
+# cheap insurance against regressions landing on main.
+#
+# This is a CI check, not scheduling — the pg_cron-only invariant (#3) bans
+# GitHub Actions *cron*, not build/test/verification workflows. No cron
+# trigger is defined here; do not add one.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  root:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+
+  listing-admin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: listing-admin/package-lock.json
+
+      - run: npm ci
+        working-directory: listing-admin
+
+      - run: npx tsc -b
+        working-directory: listing-admin
+
+      - run: npm test -- --run
+        working-directory: listing-admin
+
+      - run: npm run build
+        working-directory: listing-admin

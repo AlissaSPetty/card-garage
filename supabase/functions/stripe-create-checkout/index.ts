@@ -57,6 +57,11 @@ Deno.serve(async (req) => {
 
   const trialDays = parseInt(Deno.env.get("STRIPE_TRIAL_DAYS") ?? "14", 10);
 
+  // Pinned API version: Stripe moved `subscription.current_period_end` off the
+  // subscription object onto line items starting with 2025-xx-xx versions. Handlers
+  // elsewhere (stripe-webhook) read that field via an `as`-cast Stripe.Subscription,
+  // so bumping this version would null period tracking silently — keep this pin in
+  // sync with stripe-webhook/index.ts and verify the field before changing either.
   const stripe = new Stripe(stripeKey, {
     apiVersion: "2024-06-20",
     httpClient: Stripe.createFetchHttpClient(),

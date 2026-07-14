@@ -1,0 +1,340 @@
+# TEMP — Production-Readiness Remediation Plan
+
+> **For the implementing agent.** This file is a handoff from a full production-readiness
+> audit (2026-07-14). It is self-contained: every item carries the file/line evidence found
+> during the audit. Work the phases **in order** (lowest severity → highest, per the
+> operator's instruction). Delete this file when all phases are done or absorbed into
+> issues.
+>
+> **Ground rules (non-negotiable):**
+> - Read `CLAUDE.md` first. Its invariants apply to every change here — especially
+>   invariant #7: **update CLAUDE.md in the same commit** as any behavior/schema change.
+> - One phase = one commit/PR. Run the verification step for each phase before moving on.
+>   **Deviation (Phases 1-2, 2026-07-14):** operator chose "edit only, no commits" —
+>   changes were made and verified in the working tree but not committed, so they currently
+>   sit alongside the pre-existing large uncommitted diff this file already calls out below.
+>   Whoever works Phase 3+ should commit Phases 1-2's changes (or fold them into the Phase 5
+>   commit) before continuing, per the operator's preference at the time.
+> - Baseline at audit time: root Jest 133 tests green, listing-admin Vitest 131 tests
+>   green, `tsc -b` clean. Keep it that way after every phase.
+> - Test commands: `npm test` (root), `cd listing-admin && npx tsc -b && npm test -- --run`.
+>   DB integration tests (optional, needs local Supabase):
+>   `RUN_DB_INTEGRATION_TESTS=1 SUPABASE_SERVICE_ROLE_KEY=<local key> npm run test:integration`.
+> - There is a **large uncommitted working-tree diff** (CSV import, SetCompletionPage,
+>   CardImage, price-paid popover, etc.). Phase 5 fixes and then commits it. Do not
+>   commit it before Phase 5's fixes are in.
+
+---
+
+## Phase 1 — Repo hygiene (trivial) — ✅ COMPLETE (2026-07-14)
+
+**1a. Remove stray personal file.** ~~`chicago-hotels-aug-2026.md` (repo root, untracked)~~
+**N/A — did not exist at build time.** Checked the repo root; the file was already absent
+(never present, or removed before this pass). No action taken.
+
+**1b. Purge stale `.env` history copies.** ✅ Done. `.history/` contained 10 (not ~6)
+timestamped `.env_*` copies, newest `.env_20260609230712`. All deleted. **Operator: rotate
+if these were ever exposed** — every copy carried `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
+`SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_PASSWORD`, `EBAY_APP_ID`, `EBAY_CERT_ID`,
+`LISTING_CRON_SECRET`; two of the newest copies also carried `EBAY_FINDING_PROXY_SECRET`
+(retired proxy, per CLAUDE.md §2 — rotation optional since the proxy is being decommissioned
+anyway, but the value is still live if unrotated).
+
+**1c. CSV modal close guard.** ✅ Done. `listing-admin/src/CollectionCsvImportModal.tsx` —
+overlay `onClick` is now `importing ? undefined : onClose`, and the Close button has
+`disabled={importing}`.
+
+**1d. Stripe API-version tripwire comment.** ✅ Done. Added the tripwire comment above the
+`apiVersion: "2024-06-20"` pin in both `stripe-webhook/index.ts` and
+`stripe-create-checkout/index.ts`, cross-referencing each other.
+
+**Verify:** ✅ root `npm test` — 133/133 green. `cd listing-admin && npx tsc -b` — clean.
+`npm test -- --run` — 131/131 green. `npm run build` — succeeds (pre-existing >500kB chunk
+warning only, not new). No functional change to existing behavior; 1c is the only new UI
+behavior.
+
+---
+
+## Phase 2 — CI (small, high leverage — makes all later phases safer) — ✅ COMPLETE (2026-07-14)
+
+**2a.** ✅ Done. Added `.github/workflows/ci.yml` (push + pull_request only, no cron trigger
+— invariant #3 respected), two jobs:
+- `root`: `npm ci && npm test`
+- `listing-admin`: `npm ci && npx tsc -b && npm test -- --run && npm run build`
+Both job command sets were run locally first to confirm they pass before committing to the
+workflow (see Phase 1 verify numbers above; build also re-verified independently).
+
+**2b.** ✅ Fixed in the working tree, ⚠️ **not committed with the rest of Phase 1-2** —
+correction found during the commit step: the entire "Price-paid popover" paragraph this
+line lives in does not exist in HEAD at all — it's part of the pre-existing uncommitted
+`CollectionQuantityStepper.tsx` feature diff (predates this remediation pass), not prior
+committed doc content. My one-line fix (was "Update quantity with price" full-width
+bordered button, now correctly describes the square **`$` icon button**,
+`.collection-stepper-price-btn`, `aria-label="Log price paid for <finish>"`,
+`CollectionQuantityStepper.tsx:233`) can't be cleanly separated from that paragraph without
+either committing undocumented-as-committed code or reverting the whole paragraph. Left
+uncommitted; will land whenever `CollectionQuantityStepper.tsx`'s pending diff is committed
+(Phase 5 or its own pass) — TEMP.md's original instinct to fold 2b into that commit was
+correct, just not for the reason originally stated.
+
+**Verify:** ⚠️ Partial — command sets verified locally (see above) and the commit itself
+is in the remote history now (see below). The `ci` workflow's first real GitHub Actions run
+hasn't been observed yet post-push — worth confirming it's green.
+
+---
+
+## Phase 3 — Auth hardening
+
+**3a. Password reset flow (only net-new UI in this plan).** `listing-admin/src/AuthPage.tsx`
+has **no** `resetPasswordForEmail` / "Forgot password?" anywhere. Add:
+- "Forgot password?" link in the Password method mode → `supabase.auth.resetPasswordForEmail(email, { redirectTo: <app>/reset-password })`.
+- A `/reset-password` route (register in `App.tsx`) that handles the recovery session and
+  calls `supabase.auth.updateUser({ password })`.
+- Follow AuthPage's existing mode-state pattern (`request-link` / `check-email` etc.).
+
+**3b. Prod auth settings audit (ops — needs the operator, cannot be done from code).**
+`supabase/config.toml` has `minimum_password_length = 6`, `password_requirements = ""`,
+`[auth.email] enable_confirmations = false`, MFA disabled — while CLAUDE.md claims both
+auth methods require email confirmation in prod. config.toml only drives local dev, but it
+should match prod. Ask the operator to verify in the hosted dashboard: email confirmations
+ON for both methods, leaked-password protection ON, min password length ≥ 8 — then align
+config.toml and CLAUDE.md to whatever prod actually is.
+
+**Verify:** manual flow test (request reset → email link → set new password → sign in).
+Update CLAUDE.md AuthPage row in the same commit.
+
+---
+
+## Phase 4 — Backend medium fixes
+
+**4a. Queue worker: fail closed on lock error.**
+`supabase/functions/market-sold-comps-queue-worker/index.ts:126-129` — on
+`claim_sold_comps_worker_lock` RPC **error**, the worker currently proceeds WITHOUT the
+lock ("Proceed without lock on RPC error to avoid silently stalling the queue"), weakening
+invariant #1 (single writer). Change to: log + return `{ ok: true, skipped: true, reason:
+"lock_rpc_error" }`. Cost is one skipped 10-min tick; the cron retries.
+
+**4b. `tierForPriceId` hardening.** `supabase/functions/stripe-webhook/index.ts:19-27` —
+the map is built with `Deno.env.get(...) ?? ""` keys and falls back to `"seller_pro"` for
+unknown price IDs. Two bugs: (1) an unknown/legacy price silently grants seller_pro;
+(2) if a tier env var is unset AND a subscription has no line items (`priceId === ""`),
+the empty-string key maps to whichever unset tier was defined last. Fix: build the map
+only from env vars that are actually set; on unknown price ID, `console.error` loudly and
+do NOT upgrade — keep the row's existing tier (pass tier only when known) or fall back to
+`"free"`.
+
+**4c. Snapshot retention decision (doc, not code).** `tcgplayer_price_snapshots` grows
+~3MB/day unbounded (largest table; the 20260723010000 uuid→bigint shrink was one-time).
+Per the retention policy in CLAUDE.md, write the short decision doc (Pro-tier disk upgrade
+vs. capping history age) and add a digest trigger threshold. Do not add a prune without
+that doc — permanent-by-policy rules apply to the *other* history tables; this one is
+merely undecided.
+
+**4d. Ops check (operator question, no code).** Confirm what fronts `public-pages` in prod
+— its rate limiter (`public-pages/src/middleware.ts`) is per-instance in-memory,
+best-effort by design; a CDN/WAF must exist in front for it to be acceptable.
+
+**Verify:** Jest/deno checks green; deploy the worker change and watch one cron tick in
+`market_sold_fetch_log`.
+
+---
+
+## Phase 5 — CSV import & the uncommitted diff (fix, then commit the working tree)
+
+All in the **uncommitted** files. Fix these, then commit the entire working-tree diff
+(including the CLAUDE.md reconciliation from 2b).
+
+**5a. Silent price corruption.** `listing-admin/src/csvImport/parseCollectionCsv.ts:25-31`
+— `parsePriceCents` strips only a leading `$`; `parseFloat("1,234.56")` === `1`, so
+`$1,234.56` imports as **$1.00 with no error**. Strip commas/currency symbols (e.g.
+`raw.replace(/[$,\s]/g, "")`) and reject if the remainder isn't a clean decimal
+(`/^\d+(\.\d{1,2})?$/`). Also `parseQuantity` (line 18): `parseInt("3.7")` silently
+truncates to 3 — reject non-integer quantities instead. Add Vitest cases in
+`parseCollectionCsv.test.ts`: `"$1,234.56"` → 123456, `"3.7"` qty → error, `"0"` price.
+
+**5b. ilike sanitization.** `listing-admin/src/csvImport/matchCsvRowToCard.ts:42,58` —
+raw CSV text is interpolated into `.ilike("name", \`%${row.name}%\`)`. An escape helper
+already exists: `ilikeContainsPattern()` in `pokemonDashboardGridFetch.ts:216`. Export it
+and use it in both matchers (handles `%`/`_`; also guards PostgREST filter-parse breakage
+on `,`).
+
+**5c. Sealed matcher false negatives.** `matchCsvRowToCard.ts:54-63` —
+`matchSealedCsvRow` fetches 50 rows by name then filters to sealed **client-side**; a name
+like "Pikachu Collection Box" can fill all 50 slots with singles → false "not_found".
+Filter server-side instead: `.or("card_number.is.null,card_number.eq.")` before the limit
+(mirror how `fetchSetValueRankIds` expresses the inverse). Update
+`matchCsvRowToCard.test.ts`.
+
+**5d. Double-import guard.** `CollectionCsvImportModal.tsx:153-169` — after a successful
+import, the rows stay and the Import button re-enables; a second click re-adds every
+quantity. Also the "N row(s) failed — try again" message invites re-importing rows that
+*succeeded*. Fix: `importCollectionRows` already returns per-row `errors` with indices —
+mark succeeded rows (e.g. `imported: true`), exclude them from `resolvableRows`, and after
+success render the button as "Import N failed rows" (or disabled "Done" when none failed).
+
+**Verify:** Vitest green (new cases included); manual smoke: import a small CSV twice —
+second click must not double quantities.
+
+---
+
+## Phase 6 — Atomic lot writes (first high-severity item)
+
+**Problem.** `listing-admin/src/useCollectionLots.ts`:
+- `addCollectionLot()` lines 68-81: inserts the lot row, then calls
+  `collection_adjust_quantity` / `graded_collection_adjust_quantity` **without checking
+  the RPC result** (supabase-js returns `{ error }`, never throws). A failed RPC leaves a
+  lot with no matching owned quantity; caller reports success.
+- `useDeleteCollectionLot` lines 112-125: same unchecked RPCs after the delete.
+- Both are two-step, non-atomic writes.
+This path is load-bearing: CSV import, price-paid popover, SetCompletionPage, and
+CardDetailPage all funnel through it.
+
+**Fix.** New migration adding two SECURITY INVOKER RPCs that do lot-write + quantity
+adjust in ONE transaction, modeled directly on `collection_adjust_quantity()` in
+`supabase/migrations/20260611090000_user_collections.sql` (get-or-create default
+collection, atomic upsert, delete-at-zero):
+- `collection_add_lot(p_card_id uuid, p_card_type market_rss_card_type, p_quantity int,
+  p_price_cents int, p_acquired_at date, p_grading_company text default null,
+  p_grade text default null)` — inserts `user_collection_card_lots` row + bumps the raw
+  or graded holding (both-or-neither check on company/grade, matching the table's CHECK
+  from migration 20260726000000).
+- `collection_delete_lot(p_lot_id uuid)` — deletes the caller's lot + decrements the
+  matching holding.
+Then update `useCollectionLots.ts` to call them (and **check errors**); callers keep the
+same `addCollectionLot()` signature. Add a DB integration test
+(`__tests__/integration/`, same opt-in convention as `alertSubscriptions`). Update the
+CLAUDE.md rows for `user_collection_card_lots` / `useCollectionLots.ts` in the same
+commit.
+
+**Verify:** Vitest + integration test green; manual: add a lot with price on the card
+detail page → lot appears AND quantity bumps; delete it → both revert.
+
+---
+
+## Phase 7 — Alerts: make the stub honest (needs one product decision)
+
+**Problem.** `supabase/functions/alert-dispatcher/index.ts` evaluates alerts correctly,
+then only `console.log`s (lines 115-138) — and still calls `mark_alerts_triggered`
+(line 145). Users create alerts in the UI with no hint they'll never be notified, and
+every alert that "fires" during the stub era is consumed by the debounce and won't re-fire
+when email ships.
+
+**Ask the operator to choose (STOP and ask if not already decided):**
+- **Option A (preferred):** wire an email provider (Resend is the least-friction fit —
+  one edge secret e.g. `RESEND_API_KEY`, ~50 lines in alert-dispatcher; fetch recipient
+  email from `profiles` service-role-side; keep the no-PII-in-logs rule). Update the env
+  var section + alert rows in CLAUDE.md.
+- **Option B (holding pattern):** keep the stub but (a) skip `mark_alerts_triggered` in
+  stub mode so alerts aren't consumed unsent, and (b) add a "notifications coming soon"
+  note to the alert forms (`CardDetailPage.tsx` alert panel, `AlertsPage.tsx`).
+
+**Verify (A):** create a threshold alert on a card with a satisfying sold value, run the
+dispatcher manually (POST with `x-cron-secret`), receive the email.
+
+---
+
+## Phase 8 — Close the eBay abuse vector
+
+**Problem.** `supabase/functions/market-comps-card-fetch/index.ts` — any authenticated
+user can send `force: true` (body, line ~98) and bypass the cooldown check (line ~122)
+entirely. The user-JWT auth path (`authOk`, line ~22) has NO per-user rate limit and NO
+budget gate. A free account with a script can hammer the eBay Browse API through the
+app's credentials — eBay app standing is the product's most irreplaceable dependency.
+
+**Fix:**
+- Honor `force` only when the caller authenticated via the cron secret (thread an
+  `isCron` flag out of `authOk`).
+- Add a per-user throttle for JWT callers — e.g. small table `user_fetch_throttle
+  (user_id, window_start, count)` with a `consume_card_fetch(p_user)` RPC, modeled on the
+  existing token-bucket pattern (`browse_getitem_budget` / `consume_browse_getitem_call()`),
+  something like 30 fetches per 10 min. Return 429 with a friendly message when exceeded.
+- CardDetailPage already tolerates fetch errors (stale-while-revalidate renders stored
+  rows) — confirm the 429 path degrades gracefully.
+Migration + CLAUDE.md (§3 data flow + table list) in the same commit.
+
+**Verify:** as a normal user, spam the endpoint → 429 after the cap; cron path unaffected.
+
+---
+
+## Phase 9 — `portfolio-snapshot` silent truncation (time-sensitive)
+
+**Problem.** `supabase/functions/portfolio-snapshot/index.ts:125-137` reads **all users'**
+`user_collection_cards` and `user_graded_cards` with single unpaginated selects. PostgREST
+caps responses at 1,000 rows (`max_rows`). Past 1,000 total collection rows across all
+users (one power user can do this alone), every user's daily snapshot silently
+undercounts — and this table IS the permanent history, so the corruption sticks. Also:
+the graded-summaries lookup (line ~170) batches card IDs at 300 but a batch can return
+>1,000 rows (many grades per card); and any single query error 500s the whole run
+(pg_cron won't retry until tomorrow).
+
+**Fix:**
+- Paginate every read with `.range()` loops at 1,000 (same pattern the frontend
+  `useCollection.ts` uses), including all `.in(...)` batch reads.
+- Make per-batch errors skip-and-log (collect an `errors` array in the response) instead
+  of aborting the run; only 500 if nothing could be written.
+- Return `{ users, rowsRead, errors }` and add a digest metric + zero-write sentinel
+  (`portfolio_snapshot_stalled` — snapshots table has rows but none written today),
+  following the existing sentinel pattern from migration `20260706210148`.
+Migration (digest check) + CLAUDE.md (`portfolio-snapshot`, digest row) in the same
+commit. Consider extending `__tests__/integration/portfolioValuation.integration.test.ts`
+with a >1,000-row seed to prove pagination.
+
+**Verify:** run the function manually against local Supabase seeded with >1,000 collection
+rows across 2+ users; totals must match a SQL cross-check.
+
+---
+
+## Phase 10 — Stripe correctness (highest severity)
+
+**10a. Webhook idempotency is dead code.**
+`supabase/functions/stripe-webhook/index.ts:75-84` — the duplicate guard inserts the event
+ID and checks `count === 0`, but on a duplicate PK PostgREST returns an **error**
+(code `23505`) with `count: null`, so the branch never fires: duplicates reprocess, and
+any other insert error is silently swallowed too. Fix:
+```ts
+const { error: evErr } = await admin.from("stripe_webhook_events").insert({ id: event.id });
+if (evErr?.code === "23505") return json({ received: true, duplicate: true });
+if (evErr) return json({ error: evErr.message }, 500); // Stripe retries
+```
+
+**10b. Out-of-order subscription updates.** Stripe does not guarantee event ordering; an
+older `customer.subscription.updated` arriving late can overwrite newer state (e.g.
+resurrect `canceled` → `active`). Add a `last_stripe_event_created timestamptz` (or
+bigint) column to `billing_subscriptions` (migration); in the `updated`/`deleted`/
+`payment_failed` handlers, apply the update only where the incoming `event.created` is
+newer (`.lt("last_stripe_event_created", ...)` guard or a small SQL function), and write
+the new watermark with the update.
+
+**10c. Checkout input validation.**
+`supabase/functions/stripe-create-checkout/index.ts:46-56` — `price_id`, `success_url`,
+`cancel_url` are all caller-controlled:
+- Allowlist `price_id` against the four `STRIPE_*_PRICE_ID` env vars (reject 400
+  otherwise). Note the interaction with 4b: today an arbitrary price maps to seller_pro
+  in the webhook.
+- Drop caller `success_url`/`cancel_url` entirely, or require they start with
+  `PUBLIC_APP_URL` (open-redirect vector via Stripe otherwise).
+
+**10d. Trial farming.** Line 96-98 grants `trial_period_days` unconditionally — cancel +
+re-subscribe = infinite 14-day trials. Grant the trial only if the user has never had a
+non-free subscription (e.g. `billing_subscriptions.stripe_subscription_id` has never been
+set — add a `had_paid_subscription` flag set by the webhook, or check Stripe's
+`customer.subscriptions` list for any prior sub).
+
+**10e.** Update CLAUDE.md billing rows + Ops runbook in the same commit. Extract the
+handler branches into pure functions if that's what it takes to unit-test 10a/10b
+(Jest, no Deno deps — same pattern as `finding_sold_parse.ts`).
+
+**Verify:** Stripe CLI (`stripe listen`/`stripe trigger`) against local: replay the same
+event twice (second must ack as duplicate), fire `subscription.updated` events out of
+order (older must be ignored), attempt checkout with a bogus price_id (400).
+
+---
+
+## Explicitly deferred (do NOT do in this plan)
+
+- Decomposing `PokemonDashboard.tsx` (2,762 lines) / `CardDetailPage.tsx` (1,699) —
+  real debt, but too risky to bundle with correctness work. Own effort, use the
+  `CardPricingPanel` extraction as the model.
+- Batching the CSV matcher's one-query-per-row lookups — perf polish only.
+- MVP-03 tier gating, email-provider build-out beyond Phase 7, card scanner — roadmap,
+  not remediation.

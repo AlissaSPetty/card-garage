@@ -52,6 +52,11 @@ Deno.serve(async (req) => {
   const webhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
   if (!stripeKey || !webhookSecret) return json({ error: "Stripe not configured" }, 500);
 
+  // Pinned API version: Stripe moved `subscription.current_period_end` off the
+  // subscription object onto line items starting with 2025-xx-xx versions. This
+  // handler reads that field via an `as`-cast Stripe.Subscription, so bumping this
+  // version would null period tracking silently (no type error) — verify that field
+  // still exists on the raw event payload before ever changing this string.
   const stripe = new Stripe(stripeKey, {
     apiVersion: "2024-06-20",
     httpClient: Stripe.createFetchHttpClient(),
