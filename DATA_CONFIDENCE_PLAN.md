@@ -1,5 +1,14 @@
 # Data Confidence Plan — Phase 2
 
+> **Status (2026-07-13): all six items shipped — this is now a decision
+> record, not a work plan.** Cited by migrations `20260628140000`,
+> `20260702121000`, `20260702180000`; kept for that paper trail. The only
+> live content is: **item 5's second-read note** (pending observed-confidence
+> recalibration, triggers when calibration bands hold at n ≥ 30) and the
+> **Reconciliation note at the bottom** (Phase 3 candidates — source mix,
+> ratio-band tuning, PPT calibration watch). Everything else is history;
+> `CLAUDE.md` carries the living description of what was built.
+
 Follow-on to `FIXES.md` (Fixes 1–5, shipped 2026-06-28). That round delivered
 **observability** — you can now *see* freshness, sources, dead letters, budgets,
 and anomalies in the admin panel. This round targets the **accuracy and
@@ -131,7 +140,17 @@ rows; existing duplicates are collapsed.
 
 ---
 
-## 4. Grid-level confidence surfacing (~1.5–2 hr)
+## 4. Grid-level confidence surfacing (~1.5–2 hr) ✅ DONE (2026-07-12, exceeded scope)
+
+**Status: shipped, well beyond the sketch below.** The modest "sample-size
+superscript" became the composite trust system: `soldTrustAssessment()` /
+`SoldTrustMeter.tsx` (2026-07-12) renders a 3-bar high/medium/low meter next to
+every sold value on the Hot 24 tiles, all three grid views, and the detail
+page's Market Overview, with a click-to-open receipt popover itemizing source,
+confidence, sample size, staleness, and the TCG plausibility baseline. Grid
+tooltips use the full `soldSourceTooltip()`; thin-sample chips share
+`THIN_SAMPLE_MIN`. See the `soldCompSource.ts` / `SoldTrustMeter.tsx` rows in
+`CLAUDE.md`.
 
 **Effort: medium.** Frontend only — grid query + render in `PokemonDashboard`.
 
@@ -203,9 +222,42 @@ and/or the 0.60 cutoff when the bands hold at n ≥ 30 pairs, citing these
 views in the migration comment. The per-band line renders in AdminPage's
 Observed Sales Coverage panel.
 
+**Second read (2026-07-13, n=57 total — bands at 24/19/14, nearing the n ≥ 30
+trigger):** the picture degraded as n grew, and not in the way the first read
+predicted:
+
+| band | n | median | 80th pct | vs first read |
+|------|---|--------|----------|---------------|
+| 0.80–0.90 | 24 | ±15% | ±57% | was ±6% (n=11) |
+| 0.70–0.79 | 19 | ±50% | ±84% | was ±21% (n=7) |
+| 0.60–0.69 | 14 | ±105% | ±288% | was ±382% (n=5) |
+
+The first read framed the decision as "0.60–0.69 is garbage, 0.70+ is fine."
+The second read says **0.70–0.79 is also poor** (median error half the price),
+so the cutoff question is no longer just about the bottom band. Fresh coverage
+cost at each cutoff (30-day events, ≥ 3 per card+finish, measured 2026-07-13):
+0.60 → 241 servable card+finishes, 0.70 → 183 (−24%), 0.80 → 44 (−82%).
+Raising the summary cutoff to 0.80 is therefore off the table — it would
+gut observed coverage precisely when the source-mix problem (see
+reconciliation note below) needs observed to grow. The live options when
+bands hold at n ≥ 30:
+1. Cutoff → 0.70 (kills the worst band, −24% coverage), AND
+2. demote 0.70–0.79 from "medium" to "low" in `soldTrustAssessment()`'s
+   tier thresholds (display-side honesty, zero coverage cost) — its current
+   ≥ 0.7 = medium threshold was set citing the first read's ±21%, which no
+   longer holds.
+
 ---
 
-## 6. Daily integrity digest / push alerting (~2–3 hr+)
+## 6. Daily integrity digest / push alerting (~2–3 hr+) ✅ DONE (2026-07-02, since extended)
+
+**Status: shipped.** Migration `20260702121000_data_health_digest.sql` —
+`run_data_health_digest()` (pg_cron daily 13:00 UTC) writes `data_health_digest`
+and pushes to the `data_health_webhook_url` Vault secret when issues exist
+(the "delivery decision" landed as webhook). Since extended far past this
+item's scope: zero-write sentinels, cron HTTP failure/timeout checks,
+table-size trends, review-aware outlier counts, graded-ingest metrics — see the
+`data_health_digest` row in `CLAUDE.md` for the full check inventory.
 
 **Effort: highest.** Summary table + pg_cron job + delivery mechanism (the
 wildcard).
@@ -235,12 +287,40 @@ weeks later.
 | 1 | Robust observed averaging (median + spread) | ~30 min | SQL view | ✅ done 2026-06-28 |
 | 2 | Cross-source sanity bounds | ~1 hr | SQL view + panel | ✅ done 2026-06-28 |
 | 3 | Graded comp dedup | ~1.5 hr | Parser + migration + worker | ✅ done 2026-06-28 |
-| 4 | Grid-level confidence surfacing | ~1.5–2 hr | Frontend | UX consistency |
-| 5 | Disappearance calibration | ~2–3 hr | Analysis view | Highest strategic value |
-| 6 | Daily integrity digest / alerting | ~2–3 hr+ | pg_cron + delivery | Delivery path TBD |
+| 4 | Grid-level confidence surfacing | ~1.5–2 hr | Frontend | ✅ done 2026-07-12 (SoldTrustMeter) |
+| 5 | Disappearance calibration | ~2–3 hr | Analysis view | ✅ done 2026-07-02; recalibration decision pending n ≥ 30 |
+| 6 | Daily integrity digest / alerting | ~2–3 hr+ | pg_cron + delivery | ✅ done 2026-07-02 (webhook push) |
 
-**Recommended sequence:** ~~3 (stop corruption)~~ ✅ done → ~~1~~ ✅ done →
-~~2~~ ✅ done → 4 → 5 → 6 by effort, or 5 (validate moat) → 4 → 6 by impact.
+**Recommended sequence:** all six items shipped as of 2026-07-12.
+
+---
+
+## Reconciliation note (2026-07-13) — what this plan did NOT cover
+
+All six items are done, but a same-day audit of live calibration/digest data
+found the plan's framing has a blind spot: every item targets the accuracy of
+*individual* sources, and none addresses the **source mix**. As of 2026-07-13,
+of ~2,960 sold comps: **56% are `browse_estimate`** (asking-price medians — the
+weakest signal, added post-plan as a Finding-API-decommission fallback), 34%
+PPT, and only **10% observed** — the moat source this plan was built to
+validate. The trust meter (item 4) correctly labels the weak majority, but
+labeling isn't fixing the mix.
+
+Candidate Phase 3 items, by leverage:
+
+1. **Shift mix toward observed** — already in motion (qty-poll floor $5 → $3 in
+   `20260727000000`, `browse_getitem_budget` only ~20% utilized pre-widen);
+   measure via the digest's `sold_source_counts` trend.
+2. **Act on the item-5 second read** when bands hold at n ≥ 30 (see options in
+   item 5 above — cutoff 0.70 + trust-meter demotion of 0.70–0.79).
+3. **Tune the [0.25, 4.0] ratio band** — item 2 said "tune later"; it never
+   happened, and the 2026-07-13 outlier review found a whole class (sub-$1
+   bulk cards) parked at 4.02–4.97x. Structural fix shipped (`20260727000000`
+   price floors), but `sold_comp_guard_rejections` now exists as labeled
+   ground truth for a data-driven band revision.
+4. **Watch PPT calibration** (`ppt_sold_calibration_summary`, shipped
+   `20260722000000` under the PPT backfill plan): first read 2026-07-13 is
+   n=6, median ±131% — too thin to act on, ugly enough to re-check monthly.
 
 ## Cross-cutting reminders
 
