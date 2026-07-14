@@ -43,6 +43,7 @@ import {
 import { addCollectionLot } from "./useCollectionLots";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
+import CollectionCsvImportModal from "./CollectionCsvImportModal";
 import { useUserAlerts, useCreateAlert, useDeleteAlert, findHotMoverAlert } from "./useAlerts";
 import {
   soldCompFlaggedForFinish,
@@ -638,6 +639,7 @@ export default function PokemonDashboard({
   const [pokemonIngestStatus, setPokemonIngestStatus] = useState("");
   const [cardSetOptions, setCardSetOptions] = useState<string[]>([]);
   const [cardSetOptionsLoading, setCardSetOptionsLoading] = useState(false);
+  const [showCsvImport, setShowCsvImport] = useState(false);
   const [compBreakdownOpen, setCompBreakdownOpen] = useState<Record<string, boolean>>({});
   const collectionQuantities = useCollectionQuantities(sessionUserId);
   const collectionAdjust = useCollectionAdjust(sessionUserId);
@@ -1617,6 +1619,11 @@ export default function PokemonDashboard({
           </span>
         </div>
         <div className="app-header-actions">
+          {sessionUserId && (
+            <button type="button" className="secondary db-csv-import-btn" onClick={() => setShowCsvImport(true)}>
+              Import CSV
+            </button>
+          )}
           <Link to="/collection" className="admin-nav-link">Collection</Link>
           <Link to="/alerts" className="admin-nav-link">Alerts</Link>
           <Link to="/billing" className="admin-nav-link">Billing</Link>
@@ -1715,26 +1722,35 @@ export default function PokemonDashboard({
         )}
 
         {/* ── Catalog mode toggle: singles vs. sealed products ─────────────── */}
-        <div className="db-catalog-mode-toggle" role="tablist" aria-label="Catalog type">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={catalogMode === "singles"}
-            className={catalogMode === "singles" ? "active" : ""}
-            onClick={() => setCatalogMode("singles")}
-          >
-            Singles
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={catalogMode === "sealed"}
-            className={catalogMode === "sealed" ? "active" : ""}
-            onClick={() => setCatalogMode("sealed")}
-          >
-            Sealed Products
-          </button>
+        <div className="db-catalog-mode-row">
+          <div className="db-catalog-mode-toggle" role="tablist" aria-label="Catalog type">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={catalogMode === "singles"}
+              className={catalogMode === "singles" ? "active" : ""}
+              onClick={() => setCatalogMode("singles")}
+            >
+              Singles
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={catalogMode === "sealed"}
+              className={catalogMode === "sealed" ? "active" : ""}
+              onClick={() => setCatalogMode("sealed")}
+            >
+              Sealed Products
+            </button>
+          </div>
         </div>
+        {showCsvImport && sessionUserId && (
+          <CollectionCsvImportModal
+            userId={sessionUserId}
+            defaultMode={catalogMode}
+            onClose={() => setShowCsvImport(false)}
+          />
+        )}
 
         {/* ── Hot 24 ───────────────────────────────────────────────────────── */}
         {catalogMode === "singles" && hotIds.length > 0 && (

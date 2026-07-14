@@ -1273,6 +1273,104 @@ html[data-theme="dark"] td.price-down {
   }
 }
 
+/* ── CSV import modal ─────────────────────────────────────────────────── */
+
+.db-csv-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem 1rem;
+  background: rgba(15, 23, 42, 0.82);
+}
+
+.db-csv-modal {
+  width: min(96vw, 900px);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: 1.25rem 1.5rem 1.5rem;
+  cursor: default;
+}
+
+.db-csv-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.db-csv-modal-head h3 {
+  margin: 0;
+}
+
+.db-csv-table-wrap {
+  overflow-x: auto;
+  margin: 0.75rem 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.db-csv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+
+.db-csv-table th,
+.db-csv-table td {
+  padding: 5px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.db-csv-table th {
+  background: var(--neutral-100);
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--neutral-500);
+}
+
+html[data-theme="dark"] .db-csv-table th {
+  background: rgba(51, 65, 85, 0.4);
+}
+
+.db-csv-status {
+  font-weight: 600;
+}
+
+.db-csv-status--ok {
+  color: var(--success-600, #16a34a);
+}
+
+.db-csv-status--error {
+  color: var(--danger-600, #dc2626);
+}
+
+.db-csv-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}
+
+.db-csv-template-link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-size: inherit;
+  font-family: inherit;
+  color: var(--pk-blue-700);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .card-detail-section {
   margin-bottom: 2rem;
   max-width: 56rem;
@@ -3554,6 +3652,14 @@ html[data-theme="dark"] .db-filter-tabs button:hover:not(.active) {
 }
 
 /* ── Catalog mode toggle (Singles / Sealed Products) ──────────────────────── */
+
+.db-catalog-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 
 .db-catalog-mode-toggle {
   display: inline-flex;
