@@ -329,8 +329,12 @@ export default function CardDetailPage({
   const [addLotError, setAddLotError] = useState<string | null>(null);
   const addLotPriceRef = useRef<HTMLInputElement>(null);
   const binFreshRef = useRef(false);
+  const [showAddGradedForm, setShowAddGradedForm] = useState(false);
   const [gradedAddCompany, setGradedAddCompany] = useState("PSA");
   const [gradedAddGrade, setGradedAddGrade] = useState("10");
+  const [gradedAddPrice, setGradedAddPrice] = useState("");
+  const [gradedAddDate, setGradedAddDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [gradedAddError, setGradedAddError] = useState<string | null>(null);
   const [alertFinish, setAlertFinish] = useState<string | null>(null);
   const [alertKind, setAlertKind] = useState<AlertKind>("sold_above");
   const [alertThreshold, setAlertThreshold] = useState("");
@@ -908,6 +912,15 @@ export default function CardDetailPage({
               <div className="cd-graded-collection">
                 <div className="cd-lot-finish-header">
                   <span className="cd-collection-finish">Graded copies</span>
+                  {!showAddGradedForm && (
+                    <button
+                      type="button"
+                      className="cd-lot-add-btn"
+                      onClick={() => setShowAddGradedForm(true)}
+                    >
+                      + Add
+                    </button>
+                  )}
                 </div>
                 {ownedGraded.length > 0 && (
                   <ul className="cd-lot-list">
@@ -954,39 +967,112 @@ export default function CardDetailPage({
                     })}
                   </ul>
                 )}
-                <form
-                  className="cd-lot-form cd-graded-add-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!cardId) return;
-                    gradedAdjust.mutate({
-                      cardId,
-                      company: gradedAddCompany,
-                      grade: gradedAddGrade,
-                      delta: 1,
-                    });
-                  }}
-                >
-                  <select
-                    className="cd-lot-input"
-                    value={gradedAddCompany}
-                    onChange={(e) => setGradedAddCompany(e.target.value)}
-                    aria-label="Grading company"
+                {showAddGradedForm && (
+                  <form
+                    className="cd-lot-form cd-graded-add-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!cardId) return;
+                      const resetAndClose = () => {
+                        setShowAddGradedForm(false);
+                        setGradedAddCompany("PSA");
+                        setGradedAddGrade("10");
+                        setGradedAddPrice("");
+                        setGradedAddDate(new Date().toISOString().slice(0, 10));
+                        setGradedAddError(null);
+                      };
+                      const onError = (err: unknown) =>
+                        setGradedAddError(err instanceof Error ? err.message : "Failed to save. Try again.");
+                      const trimmedPrice = gradedAddPrice.trim();
+                      if (trimmedPrice === "") {
+                        // No price logged — quantity-only, same as before.
+                        setGradedAddError(null);
+                        gradedAdjust.mutate(
+                          { cardId, company: gradedAddCompany, grade: gradedAddGrade, delta: 1 },
+                          { onSuccess: resetAndClose, onError },
+                        );
+                        return;
+                      }
+                      const priceDollars = parseFloat(trimmedPrice);
+                      if (isNaN(priceDollars) || priceDollars < 0) {
+                        setGradedAddError("Enter a valid price.");
+                        return;
+                      }
+                      setGradedAddError(null);
+                      // A priced add is a lot (cost-basis row) — addLot's
+                      // grading_company/grade path bumps the graded holding
+                      // via graded_collection_adjust_quantity, same RPC
+                      // gradedAdjust would have called.
+                      addLot.mutate(
+                        {
+                          card_type: "Normal",
+                          quantity: 1,
+                          price_cents: Math.round(priceDollars * 100),
+                          acquired_at: gradedAddDate,
+                          grading_company: gradedAddCompany,
+                          grade: gradedAddGrade,
+                        },
+                        { onSuccess: resetAndClose, onError },
+                      );
+                    }}
                   >
-                    {GRADING_COMPANIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                  <select
-                    className="cd-lot-input"
-                    value={gradedAddGrade}
-                    onChange={(e) => setGradedAddGrade(e.target.value)}
-                    aria-label="Grade"
-                  >
-                    {GRADE_OPTIONS.map((g) => <option key={g} value={g}>{g}</option>)}
-                  </select>
-                  <button type="submit" className="cd-lot-add-btn" disabled={gradedAdjust.isPending}>
-                    + Add graded copy
-                  </button>
-                </form>
+                    <select
+                      className="cd-lot-input"
+                      value={gradedAddCompany}
+                      onChange={(e) => setGradedAddCompany(e.target.value)}
+                      aria-label="Grading company"
+                    >
+                      {GRADING_COMPANIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                    <select
+                      className="cd-lot-input"
+                      value={gradedAddGrade}
+                      onChange={(e) => setGradedAddGrade(e.target.value)}
+                      aria-label="Grade"
+                    >
+                      {GRADE_OPTIONS.map((g) => <option key={g} value={g}>{g}</option>)}
+                    </select>
+                    <input
+                      type="number"
+                      className="cd-lot-input cd-lot-input--price"
+                      value={gradedAddPrice}
+                      min={0}
+                      step="0.01"
+                      onChange={(e) => setGradedAddPrice(e.target.value)}
+                      aria-label="Price paid (optional)"
+                      placeholder="Price (opt.)"
+                    />
+                    <input
+                      type="date"
+                      className="cd-lot-input cd-lot-input--date"
+                      value={gradedAddDate}
+                      onChange={(e) => setGradedAddDate(e.target.value)}
+                      aria-label="Date acquired"
+                    />
+                    <button
+                      type="submit"
+                      className="cd-lot-add-btn"
+                      disabled={gradedAdjust.isPending || addLot.isPending}
+                    >
+                      Add to collection
+                    </button>
+                    <button
+                      type="button"
+                      className="cd-lot-cancel"
+                      onClick={() => {
+                        setShowAddGradedForm(false);
+                        setGradedAddCompany("PSA");
+                        setGradedAddGrade("10");
+                        setGradedAddPrice("");
+                        setGradedAddDate(new Date().toISOString().slice(0, 10));
+                        setGradedAddError(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    {gradedAddError && <span className="cd-lot-error">{gradedAddError}</span>}
+                  </form>
+                )}
               </div>
 
               {/* P&L block — 3-column grid, shown when ≥1 lot exists.
