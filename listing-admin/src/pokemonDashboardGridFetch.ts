@@ -217,6 +217,31 @@ function ilikeContainsPattern(raw: string): string | null {
 }
 
 /**
+ * Whether `series` should also filter a `card_set` query — false for the
+ * virtual Sun & Moon / XY groupings and subsumed promo sets, where card_set
+ * alone identifies the set (its real `series` DB value differs/doesn't apply).
+ * Shared by fetchSetValueRankIds and fetchCardsForSet so the two "cards in
+ * this set" queries can never disagree on set identity.
+ */
+function setIdentityUsesSeriesFilter(series: string, card_set: string): boolean {
+  const seriesTrim = series.trim();
+  return (
+    Boolean(seriesTrim) &&
+    seriesTrim !== SUN_AND_MOON_DISPLAY &&
+    seriesTrim !== XY_DISPLAY &&
+    !SUBSUMED_PROMO_CARD_SETS.has(card_set)
+  );
+}
+
+/** Builds the path to the set-completion page for a card's series + card_set. */
+export function buildSetCompletionPath(series: string | null | undefined, card_set: string): string {
+  const params = new URLSearchParams();
+  if (series && series.trim()) params.set("series", series.trim());
+  params.set("set", card_set);
+  return `/set?${params.toString()}`;
+}
+
+/**
  * Ordered card IDs for a set, ranked by TCGplayer price (high → low) with the
  * same tie-breaks the grid uses for its price_high sort. Powers the set value
  * rank badge so the rank stays stable regardless of the active sort.
@@ -232,16 +257,7 @@ export function fetchSetValueRankIds(args: {
     .not("card_number", "is", null)
     .neq("card_number", "")
     .eq("card_set", card_set);
-  // Virtual groupings and subsumed promos — card_set alone identifies the set.
-  const seriesTrim = series.trim();
-  if (
-    seriesTrim &&
-    seriesTrim !== SUN_AND_MOON_DISPLAY &&
-    seriesTrim !== XY_DISPLAY &&
-    !SUBSUMED_PROMO_CARD_SETS.has(card_set)
-  ) {
-    q = q.eq("series", seriesTrim);
-  }
+  if (setIdentityUsesSeriesFilter(series, card_set)) q = q.eq("series", series.trim());
   return q
     .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
     .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
@@ -251,6 +267,51 @@ export function fetchSetValueRankIds(args: {
       if (e) throw e;
       return ((data ?? []) as { id: string }[]).map((r) => r.id);
     }) as Promise<string[]>;
+}
+
+export type SetCompletionCardRow = {
+  id: string;
+  name: string;
+  image_url: string | null;
+  card_number: string | null;
+  rarity: string | null;
+  tcgplayer_price_cents: number | null;
+  tcgplayer_prices_by_finish: Record<string, unknown> | null;
+};
+
+const SET_COMPLETION_CARD_SELECT =
+  "id, name, image_url, card_number, rarity, tcgplayer_price_cents, tcgplayer_prices_by_finish";
+
+/**
+ * Every single card in a set (full rows, card-number order) — backs the
+ * standalone set-completion page (SetCompletionPage.tsx). Distinct from
+ * fetchSetValueRankIds, which returns only ids in price-rank order.
+ */
+export function fetchCardsForSet(args: {
+  series: string;
+  card_set: string;
+}): Promise<SetCompletionCardRow[]> {
+  const { series, card_set } = args;
+  // Queries the view, not the base table — pokemon_card_images has no
+  // card_number_sort_primary/_secondary columns (view-only, materialized by
+  // refresh_tcgplayer_price_deltas()); ordering by them against the base
+  // table 400s. Same table fetchSetValueRankIds already uses.
+  let q = supabase
+    .from("pokemon_card_images_with_market_activity")
+    .select(SET_COMPLETION_CARD_SELECT)
+    .not("card_number", "is", null)
+    .neq("card_number", "")
+    .eq("card_set", card_set);
+  if (setIdentityUsesSeriesFilter(series, card_set)) q = q.eq("series", series.trim());
+  return q
+    .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
+    .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
+    .order("name", { ascending: true })
+    .limit(2000)
+    .then(({ data, error: e }) => {
+      if (e) throw e;
+      return (data ?? []) as SetCompletionCardRow[];
+    }) as Promise<SetCompletionCardRow[]>;
 }
 
 export function fetchPokemonDashboardGrid(args: {

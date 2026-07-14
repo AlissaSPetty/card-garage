@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
+import { useQuery } from "@tanstack/react-query";
 import { applyThemeToDocument, type Theme } from "./theme";
 import { tcgplayerActiveFinishes, type TcgFinish } from "./tcgFinishScope";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
+import { buildSetCompletionPath, fetchSetValueRankIds } from "./pokemonDashboardGridFetch";
 import PriceHistoryChart from "./PriceHistoryChart";
 import CardPricingPanel, {
   fmtCents,
@@ -108,6 +110,23 @@ function formatCardNumberDisplay(n: string | null | undefined): string {
   const m = t.match(/^(\d{1,4})\s*\/\s*(\d{1,4})$/);
   if (m) return `${m[1]}/${m[2]}`;
   return t;
+}
+
+/** Mirrors PokemonDashboard.tsx's set-value-rank badge gate — sub-$1 bulk
+ *  cards don't get a meaningful price rank. */
+const SET_VALUE_RANK_MIN_CENTS = 100;
+
+function ordinal(n: number): string {
+  const rem100 = n % 100;
+  if (rem100 >= 11 && rem100 <= 13) return `${n}th`;
+  const suffix = { 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th";
+  return `${n}${suffix}`;
+}
+
+/** "ME04: Chaos Rising" -> "Chaos Rising" — the set position line reads the
+ *  set code as noise; the tags row below still shows the full raw name. */
+function stripSetCodePrefix(name: string): string {
+  return name.replace(/^[A-Za-z0-9]{2,6}:\s+/, "");
 }
 
 function priceHistoryNums(h: unknown): number[] {
@@ -528,6 +547,23 @@ export default function CardDetailPage({
     () => (userAlerts.data ?? []).filter((a) => a.pokemon_card_image_id === cardId),
     [userAlerts.data, cardId],
   );
+
+  // Same ranked-by-price id list that backs PokemonDashboard's grid "By price
+  // #N of M" badge — reused here so the detail page shows the identical rank.
+  const setValueRankQuery = useQuery({
+    queryKey: ["card-detail-set-value-rank", card?.series ?? "", card?.card_set ?? ""],
+    queryFn: () =>
+      fetchSetValueRankIds({ series: card!.series ?? "", card_set: (card!.card_set ?? "").trim() }),
+    enabled: !cardLoading && !!card && !isSealedProduct(card) && !!card.card_set?.trim(),
+    staleTime: 1000 * 60 * 5,
+  });
+  const setValuePosition = useMemo(() => {
+    if (!card || !setValueRankQuery.data) return null;
+    if ((card.tcgplayer_price_cents ?? 0) < SET_VALUE_RANK_MIN_CENTS) return null;
+    const idx = setValueRankQuery.data.indexOf(card.id);
+    if (idx === -1) return null;
+    return { rank: idx + 1, total: setValueRankQuery.data.length };
+  }, [card, setValueRankQuery.data]);
 
   const collectionFinishes = useMemo((): string[] => {
     if (!cardId) return [];
@@ -1188,6 +1224,12 @@ export default function CardDetailPage({
                   ))}
                 </div>
               )}
+              <Link
+                to={buildSetCompletionPath(card.series, card.card_set)}
+                className="cd-set-completion-link"
+              >
+                View full set checklist →
+              </Link>
             </div>
           )}
 
@@ -1227,9 +1269,27 @@ export default function CardDetailPage({
             ) : card ? (
               <>
                 <h2 className="cd-card-name">{card.name}</h2>
+                {!isSealedProduct(card) && setValuePosition && card.card_set && (
+                  <p
+                    className={`cd-set-position${setValuePosition.rank === 1 ? " cd-set-position--top" : ""}`}
+                    title={`${ordinal(setValuePosition.rank)}-highest TCGplayer price in this set`}
+                  >
+                    {setValuePosition.rank === 1
+                      ? `This card is currently the most valuable card in the ${stripSetCodePrefix(card.card_set)} set.`
+                      : `${setValuePosition.rank}/${setValuePosition.total} most valuable card in ${stripSetCodePrefix(card.card_set)} set`}
+                  </p>
+                )}
                 <div className="cd-tags">
                   {card.series && <span className="cd-tag">{card.series}</span>}
-                  {card.card_set && <span className="cd-tag">{card.card_set}</span>}
+                  {card.card_set && (
+                    <Link
+                      to={buildSetCompletionPath(card.series, card.card_set)}
+                      className="cd-tag"
+                      title="View set completion"
+                    >
+                      {card.card_set}
+                    </Link>
+                  )}
                   {isSealedProduct(card) ? (
                     <span className="cd-tag">Sealed Product</span>
                   ) : (

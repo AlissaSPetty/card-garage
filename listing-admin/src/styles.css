@@ -2637,6 +2637,22 @@ html[data-theme="dark"] .cd-collection-panel {
   margin: 0 0 6px;
 }
 
+.cd-set-position {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--neutral-600);
+  margin: 0 0 6px;
+}
+
+.cd-set-position--top {
+  color: #b8860b;
+  font-weight: 700;
+}
+
+html[data-theme="dark"] .cd-set-position--top {
+  color: #facc15;
+}
+
 .cd-tags {
   display: flex;
   flex-wrap: wrap;
@@ -3053,6 +3069,29 @@ html[data-theme="dark"] .cd-set-completion-chip-count {
   font-size: 0.58rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+.cd-set-completion-link {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--pk-blue-600);
+  text-decoration: none;
+}
+
+.cd-set-completion-link:hover {
+  text-decoration: underline;
+}
+
+a.cd-tag {
+  text-decoration: none;
+  cursor: pointer;
+}
+
+a.cd-tag:hover {
+  border-color: var(--pk-blue-400, var(--pk-blue-600));
+  color: var(--pk-blue-600);
 }
 /* ==========================================================================
    Dashboard redesign — db-* classes
