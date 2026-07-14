@@ -25,7 +25,9 @@ function sealedChain(rows: unknown[], error: { message: string } | null = null) 
   return {
     select: vi.fn().mockReturnValue({
       ilike: vi.fn().mockReturnValue({
-        limit: vi.fn().mockResolvedValue({ data: rows, error }),
+        or: vi.fn().mockReturnValue({
+          limit: vi.fn().mockResolvedValue({ data: rows, error }),
+        }),
       }),
     }),
   };
@@ -83,6 +85,21 @@ describe("matchSinglesCsvRow", () => {
       matchSinglesCsvRow({ name: "Charizard", set: "Base Set", cardNumber: "4" }),
     ).rejects.toBeTruthy();
   });
+
+  it("sanitizes %, _, and \\ out of the ilike search pattern", async () => {
+    const ilikeMock = vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue({ data: [], error: null }) });
+    mockFrom.mockReturnValue({
+      select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ ilike: ilikeMock }) }),
+    });
+    await matchSinglesCsvRow({ name: "Char_izard%100\\", set: "Base Set", cardNumber: "4" });
+    expect(ilikeMock).toHaveBeenCalledWith("name", "%Charizard100%");
+  });
+
+  it("returns not_found without querying when the name sanitizes to blank", async () => {
+    const result = await matchSinglesCsvRow({ name: "%%%", set: "Base Set", cardNumber: "4" });
+    expect(result).toEqual({ status: "not_found" });
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
 });
 
 describe("matchSealedCsvRow", () => {
@@ -104,5 +121,14 @@ describe("matchSealedCsvRow", () => {
     mockFrom.mockReturnValue(sealedChain([{ id: "c1", name: "Foo", card_set: "Set", card_number: "1" }]));
     const result = await matchSealedCsvRow({ name: "Foo" });
     expect(result).toEqual({ status: "not_found" });
+  });
+
+  it("applies a server-side card_number is-null-or-blank filter, not just the client-side one", async () => {
+    const orMock = vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue({ data: [], error: null }) });
+    mockFrom.mockReturnValue({
+      select: vi.fn().mockReturnValue({ ilike: vi.fn().mockReturnValue({ or: orMock }) }),
+    });
+    await matchSealedCsvRow({ name: "Booster Box" });
+    expect(orMock).toHaveBeenCalledWith("card_number.is.null,card_number.eq.");
   });
 });

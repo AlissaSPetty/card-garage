@@ -62,6 +62,27 @@ describe("parseSinglesCsvRows", () => {
     expect(rows[0].error).toBeNull();
   });
 
+  it("strips thousands separators instead of silently truncating the price", () => {
+    const csv = "name,set,card_number,finish,price_paid\nA,S,1,Normal,\"$1,234.56\"\n";
+    const rows = parseSinglesCsvRows(csv);
+    expect(rows[0].priceCents).toBe(123456);
+    expect(rows[0].error).toBeNull();
+  });
+
+  it("accepts a zero price_paid", () => {
+    const csv = "name,set,card_number,finish,price_paid\nA,S,1,Normal,0\n";
+    const rows = parseSinglesCsvRows(csv);
+    expect(rows[0].priceCents).toBe(0);
+    expect(rows[0].error).toBeNull();
+  });
+
+  it("rejects a fractional quantity instead of truncating it", () => {
+    const csv = "name,set,card_number,finish,quantity\nA,S,1,Normal,3.7\n";
+    const rows = parseSinglesCsvRows(csv);
+    expect(rows[0].quantity).toBeNull();
+    expect(rows[0].error).toBe("Invalid quantity.");
+  });
+
   it("tolerates spaced/mixed-case headers", () => {
     const csv = "Name,Set,Card Number,Finish\nCharmander,Base Set,46,Normal\n";
     const rows = parseSinglesCsvRows(csv);

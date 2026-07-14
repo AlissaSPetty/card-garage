@@ -208,7 +208,7 @@ export function fetchSealedProductsPage(args: {
   }) as Promise<DashboardGridQueryResult>;
 }
 
-function ilikeContainsPattern(raw: string): string | null {
+export function ilikeContainsPattern(raw: string): string | null {
   const t = raw.trim();
   if (!t) return null;
   const safe = t.replace(/[%_\\]/g, "");

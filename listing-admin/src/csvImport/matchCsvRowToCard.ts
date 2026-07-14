@@ -1,5 +1,6 @@
 import { supabase } from "../supabaseClient";
 import { isSealedProduct } from "../CardPricingPanel";
+import { ilikeContainsPattern } from "../pokemonDashboardGridFetch";
 
 export type CardMatchCandidate = {
   id: string;
@@ -35,11 +36,13 @@ export async function matchSinglesCsvRow(row: {
   set: string;
   cardNumber: string;
 }): Promise<CsvRowMatch> {
+  const pattern = ilikeContainsPattern(row.name);
+  if (!pattern) return { status: "not_found" };
   const { data, error } = await supabase
     .from("pokemon_card_images")
     .select("id, name, card_set, card_number")
     .eq("card_set", row.set)
-    .ilike("name", `%${row.name}%`)
+    .ilike("name", pattern)
     .limit(MATCH_QUERY_LIMIT);
   if (error) throw error;
   const wantNumber = normalizeCardNumberToken(row.cardNumber);
@@ -50,12 +53,19 @@ export async function matchSinglesCsvRow(row: {
   return resolveCandidates(filtered);
 }
 
-/** Best-effort match: name substring, scoped to sealed products (no card_number). */
+/** Best-effort match: name substring, scoped server-side to sealed products (no
+ *  card_number) so a common name can't fill the query limit with unrelated singles
+ *  and report a false "not found" (isSealedProduct's whitespace-only case is not
+ *  expressible in the .or() filter — an acceptable gap, mirrors fetchSetValueRankIds'
+ *  inverse null/empty-string filter). */
 export async function matchSealedCsvRow(row: { name: string }): Promise<CsvRowMatch> {
+  const pattern = ilikeContainsPattern(row.name);
+  if (!pattern) return { status: "not_found" };
   const { data, error } = await supabase
     .from("pokemon_card_images")
     .select("id, name, card_set, card_number")
-    .ilike("name", `%${row.name}%`)
+    .ilike("name", pattern)
+    .or("card_number.is.null,card_number.eq.")
     .limit(MATCH_QUERY_LIMIT);
   if (error) throw error;
   const filtered = ((data ?? []) as CardMatchCandidate[]).filter((r) => isSealedProduct(r));

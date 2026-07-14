@@ -15,19 +15,23 @@ function normalizeFinish(raw: string | undefined): TcgFinish | null {
   return FINISH_ALIASES[raw.trim().toLowerCase()] ?? null;
 }
 
+/** Whole numbers only — a fractional quantity ("3.7") is rejected rather than truncated. */
 function parseQuantity(raw: string | undefined): number | null {
   if (raw == null || raw.trim() === "") return 1;
-  const n = parseInt(raw.trim(), 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
+  const t = raw.trim();
+  if (!/^\d+$/.test(t)) return null;
+  const n = parseInt(t, 10);
+  return n > 0 ? n : null;
 }
 
-/** Returns null (no price logged) for blank, a positive cents value, or "invalid". */
+/** Returns null (no price logged) for blank, a positive cents value, or "invalid".
+ *  Strips currency symbols/thousands separators before validating — a bare `parseFloat`
+ *  on "1,234.56" silently truncates to 1, so the cleaned string must be a strict decimal. */
 function parsePriceCents(raw: string | undefined): number | null | "invalid" {
   if (raw == null || raw.trim() === "") return null;
-  const cleaned = raw.trim().replace(/^\$/, "");
-  const n = parseFloat(cleaned);
-  if (!Number.isFinite(n) || n < 0) return "invalid";
-  return Math.round(n * 100);
+  const cleaned = raw.trim().replace(/[$,\s]/g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return "invalid";
+  return Math.round(parseFloat(cleaned) * 100);
 }
 
 function parseAcquiredAt(raw: string | undefined): string {

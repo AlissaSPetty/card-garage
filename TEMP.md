@@ -229,41 +229,59 @@ and watch one cron tick in `market_sold_fetch_log`").
 
 ---
 
-## Phase 5 — CSV import & the uncommitted diff (fix, then commit the working tree)
+## Phase 5 — CSV import & the uncommitted diff (fix, then commit the working tree) — ✅ COMPLETE (2026-07-14)
 
-All in the **uncommitted** files. Fix these, then commit the entire working-tree diff
-(including the CLAUDE.md reconciliation from 2b).
+**Note on the "uncommitted diff" premise:** by the time this phase was picked up, the
+working tree was already clean — `git log` showed the CSV import work
+(`CollectionCsvImportModal.tsx`, `csvImport/`) had already been committed (`88983a8`,
+predating this remediation plan's Phase 1-4 commits). The bugs described below still
+existed in the committed code exactly as documented; this phase fixed them in place as a
+normal new commit rather than as part of an initial-commit-of-the-working-tree.
 
-**5a. Silent price corruption.** `listing-admin/src/csvImport/parseCollectionCsv.ts:25-31`
-— `parsePriceCents` strips only a leading `$`; `parseFloat("1,234.56")` === `1`, so
-`$1,234.56` imports as **$1.00 with no error**. Strip commas/currency symbols (e.g.
-`raw.replace(/[$,\s]/g, "")`) and reject if the remainder isn't a clean decimal
-(`/^\d+(\.\d{1,2})?$/`). Also `parseQuantity` (line 18): `parseInt("3.7")` silently
-truncates to 3 — reject non-integer quantities instead. Add Vitest cases in
-`parseCollectionCsv.test.ts`: `"$1,234.56"` → 123456, `"3.7"` qty → error, `"0"` price.
+**5a. Silent price corruption.** ✅ Fixed. `listing-admin/src/csvImport/parseCollectionCsv.ts`
+— `parsePriceCents` now strips `$`/commas/whitespace and requires the remainder to match
+`/^\d+(\.\d{1,2})?$/` before parsing (rejects anything else as `"invalid"` instead of
+silently truncating, e.g. `parseFloat("1,234.56") === 1`). `parseQuantity` now requires
+`/^\d+$/` (rejects fractional quantities like `"3.7"` instead of `parseInt`-truncating to
+3). Added Vitest cases in `parseCollectionCsv.test.ts`: `"$1,234.56"` → 123456, `"0"` price
+→ 0 (valid), `"3.7"` qty → `Invalid quantity.` error.
 
-**5b. ilike sanitization.** `listing-admin/src/csvImport/matchCsvRowToCard.ts:42,58` —
-raw CSV text is interpolated into `.ilike("name", \`%${row.name}%\`)`. An escape helper
-already exists: `ilikeContainsPattern()` in `pokemonDashboardGridFetch.ts:216`. Export it
-and use it in both matchers (handles `%`/`_`; also guards PostgREST filter-parse breakage
-on `,`).
+**5b. ilike sanitization.** ✅ Fixed. Exported `ilikeContainsPattern()` from
+`pokemonDashboardGridFetch.ts` and used it in both `matchSinglesCsvRow`/`matchSealedCsvRow`
+(`matchCsvRowToCard.ts`) in place of raw string interpolation into `.ilike()`; a
+name that sanitizes to blank (e.g. `"%%%"`) now short-circuits to `not_found` without
+querying. New Vitest cases assert the sanitized pattern reaches `.ilike()` and the
+blank-after-sanitization short circuit.
 
-**5c. Sealed matcher false negatives.** `matchCsvRowToCard.ts:54-63` —
-`matchSealedCsvRow` fetches 50 rows by name then filters to sealed **client-side**; a name
-like "Pikachu Collection Box" can fill all 50 slots with singles → false "not_found".
-Filter server-side instead: `.or("card_number.is.null,card_number.eq.")` before the limit
-(mirror how `fetchSetValueRankIds` expresses the inverse). Update
-`matchCsvRowToCard.test.ts`.
+**5c. Sealed matcher false negatives.** ✅ Fixed. `matchSealedCsvRow` now adds
+`.or("card_number.is.null,card_number.eq.")` server-side before `.limit()` (mirroring
+`fetchSetValueRankIds`'s inverse null/empty filter), so a common name can no longer fill
+the 50-row query limit with unrelated singles before the client-side `isSealedProduct()`
+filter runs. New Vitest case asserts the `.or()` call. (Whitespace-only `card_number` —
+`isSealedProduct()`'s third case — isn't expressible in a plain `.or()` filter; the
+client-side filter still catches it, an accepted minor gap noted in a code comment.)
 
-**5d. Double-import guard.** `CollectionCsvImportModal.tsx:153-169` — after a successful
-import, the rows stay and the Import button re-enables; a second click re-adds every
-quantity. Also the "N row(s) failed — try again" message invites re-importing rows that
-*succeeded*. Fix: `importCollectionRows` already returns per-row `errors` with indices —
-mark succeeded rows (e.g. `imported: true`), exclude them from `resolvableRows`, and after
-success render the button as "Import N failed rows" (or disabled "Done" when none failed).
+**5d. Double-import guard.** ✅ Fixed. `PreviewRow` gained `imported`/`importError` fields.
+`handleImport()` now snapshots its target rows, and on completion marks each succeeded row
+`imported: true` (permanently excluded from `resolvableRows`, so a second click can never
+re-add the same quantity) while failed rows get a per-row `importError` message and remain
+eligible for a retry. The Import button reads "Import N cards" while rows remain to import,
+or a disabled "Done" once none do; the post-import summary text was reworded to invite
+retrying only the rows that actually failed.
 
-**Verify:** Vitest green (new cases included); manual smoke: import a small CSV twice —
-second click must not double quantities.
+CLAUDE.md updated in the same pass: `CollectionCsvImportModal.tsx` row (double-import guard,
+server-side sealed filter) and `pokemonDashboardGridFetch.ts` row (`ilikeContainsPattern()`
+export).
+
+**Verify:** ✅ root `npm test` — 133/133 green (unaffected, frontend-only change).
+`cd listing-admin && npx tsc -b` — clean. `npm test -- --run` — **137/137 green** (131
+baseline + 6 new cases: 3 in `parseCollectionCsv.test.ts`, 3 in
+`matchCsvRowToCard.test.ts`). `npm run build` — succeeds (same pre-existing >500kB chunk
+warning only, not new). Manual double-click smoke test not run in a browser this pass
+(no running dev server / no live Supabase data in this sandbox to match rows against) —
+the guard's correctness was verified by code review + the new unit tests covering the
+row-marking logic; recommend a manual double-import smoke test against a real signed-in
+session before relying on it in production.
 
 ---
 

@@ -54,6 +54,8 @@ type PreviewRow = {
   match: CsvRowMatch | null;
   manualCardId: string | null;
   included: boolean;
+  imported: boolean;
+  importError: string | null;
 };
 
 function toPreviewRow(r: ParsedSinglesCsvRow | ParsedSealedCsvRow, isSingles: boolean): PreviewRow {
@@ -71,6 +73,8 @@ function toPreviewRow(r: ParsedSinglesCsvRow | ParsedSealedCsvRow, isSingles: bo
     match: null,
     manualCardId: null,
     included: r.error == null,
+    imported: false,
+    importError: null,
   };
 }
 
@@ -144,14 +148,19 @@ export default function CollectionCsvImportModal({
     setMatching(false);
   }
 
-  const resolvableRows = rows.filter((r) => r.included && !r.parseError && resolvedCardId(r) != null);
+  const resolvableRows = rows.filter(
+    (r) => r.included && !r.imported && !r.parseError && resolvedCardId(r) != null,
+  );
   const matchedCount = rows.filter((r) => r.match?.status === "matched").length;
   const ambiguousCount = rows.filter((r) => r.match?.status === "ambiguous").length;
   const notFoundCount = rows.filter((r) => r.match?.status === "not_found").length;
   const invalidCount = rows.filter((r) => r.parseError).length;
 
   async function handleImport() {
-    const toImport: ResolvedImportRow[] = resolvableRows.map((r) => ({
+    // Capture the rows targeted by this import pass — resolvableRows is a live
+    // derivation of `rows`, but toImport/outcome.errors index into this snapshot.
+    const targets = resolvableRows;
+    const toImport: ResolvedImportRow[] = targets.map((r) => ({
       cardId: resolvedCardId(r)!,
       cardType: isSingles ? (r.finish as string) : SEALED_CARD_TYPE,
       quantity: r.quantity!,
@@ -164,6 +173,19 @@ export default function CollectionCsvImportModal({
       onProgress: (done, total) => setImportProgress({ done, total }),
     });
     setImporting(false);
+    const errorsByRowIndex = new Map(
+      outcome.errors.map((e) => [targets[e.index].rowIndex, e.message]),
+    );
+    // Mark succeeded rows as imported (excluded from future resolvableRows/import
+    // passes) so a second click on "Import" can never re-add the same quantity —
+    // only rows that actually failed remain eligible for a retry.
+    setRows((prev) =>
+      prev.map((r) => {
+        if (!targets.some((t) => t.rowIndex === r.rowIndex)) return r;
+        const err = errorsByRowIndex.get(r.rowIndex);
+        return err != null ? { ...r, importError: err } : { ...r, imported: true };
+      }),
+    );
     setResult({ added: outcome.added, errorCount: outcome.errors.length });
     void queryClient.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
   }
@@ -251,7 +273,7 @@ export default function CollectionCsvImportModal({
                 </thead>
                 <tbody>
                   {rows.map((row) => {
-                    const canInclude = !row.parseError && resolvedCardId(row) != null;
+                    const canInclude = !row.parseError && !row.imported && resolvedCardId(row) != null;
                     return (
                       <tr key={row.rowIndex}>
                         <td>{row.rowIndex}</td>
@@ -262,7 +284,11 @@ export default function CollectionCsvImportModal({
                         <td>{row.quantity ?? "—"}</td>
                         <td>{row.priceCents === "invalid" ? "invalid" : row.priceCents != null ? `$${(row.priceCents / 100).toFixed(2)}` : "—"}</td>
                         <td>
-                          {row.parseError ? (
+                          {row.imported ? (
+                            <span className="db-csv-status db-csv-status--ok">Imported</span>
+                          ) : row.importError ? (
+                            <span className="db-csv-status db-csv-status--error">{row.importError}</span>
+                          ) : row.parseError ? (
                             <span className="db-csv-status db-csv-status--error">{row.parseError}</span>
                           ) : row.match?.status === "matched" ? (
                             <span className="db-csv-status db-csv-status--ok">Matched</span>
@@ -318,7 +344,9 @@ export default function CollectionCsvImportModal({
               >
                 {importing
                   ? `Importing… ${importProgress ? `${importProgress.done}/${importProgress.total}` : ""}`
-                  : `Import ${resolvableRows.length} card${resolvableRows.length === 1 ? "" : "s"}`}
+                  : resolvableRows.length > 0
+                    ? `Import ${resolvableRows.length} card${resolvableRows.length === 1 ? "" : "s"}`
+                    : "Done"}
               </button>
             </div>
           </>
@@ -327,7 +355,9 @@ export default function CollectionCsvImportModal({
         {result && (
           <p className={result.errorCount > 0 ? "cd-lot-error" : "text-muted text-sm"}>
             Added {result.added} card{result.added === 1 ? "" : "s"} to your collection.
-            {result.errorCount > 0 ? ` ${result.errorCount} row(s) failed — try again for those.` : ""}
+            {result.errorCount > 0
+              ? ` ${result.errorCount} row(s) failed — click Import again to retry just those.`
+              : ""}
           </p>
         )}
       </div>
