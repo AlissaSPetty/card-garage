@@ -127,11 +127,44 @@ Deno.serve(async (req) => {
       email: user.email,
       metadata: { supabase_user_id: user.id },
     });
-    customerId = customer.id;
 
-    await admin
+    // Race guard (2026-07-15, audit finding #5): two concurrent checkout
+    // calls both see a null stripe_customer_id and both create a Stripe
+    // customer. The old blind upsert let the LOSER's id overwrite the
+    // winner's — if the winner's checkout then completed, the webhook's
+    // guarded UPDATE (matched on stripe_customer_id) hit zero rows: payment
+    // taken, tier never granted. Claim the slot only while it is still
+    // null; the loser discards its own customer and uses the stored one.
+    const { data: claimed, error: claimErr } = await admin
       .from("billing_subscriptions")
-      .upsert({ user_id: user.id, stripe_customer_id: customerId });
+      .update({ stripe_customer_id: customer.id })
+      .eq("user_id", user.id)
+      .is("stripe_customer_id", null)
+      .select("stripe_customer_id");
+    if (claimErr) return json({ error: claimErr.message }, 500);
+
+    if (claimed && claimed.length > 0) {
+      customerId = customer.id;
+    } else {
+      // Lost the race, or no billing row existed at all. Re-read; if a
+      // concurrent call won, use its customer id (ours stays orphaned in
+      // Stripe — harmless, never charged). A missing row shouldn't happen
+      // (handle_new_user provisions it at sign-up) but falls back to the
+      // original upsert so checkout still works.
+      const { data: after } = await admin
+        .from("billing_subscriptions")
+        .select("stripe_customer_id")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      customerId = (after?.stripe_customer_id as string | null) ?? null;
+      if (!customerId) {
+        customerId = customer.id;
+        const { error: upsertErr } = await admin
+          .from("billing_subscriptions")
+          .upsert({ user_id: user.id, stripe_customer_id: customerId });
+        if (upsertErr) return json({ error: upsertErr.message }, 500);
+      }
+    }
   }
 
   const sessionParams: Stripe.Checkout.SessionCreateParams = {

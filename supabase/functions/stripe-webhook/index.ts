@@ -113,12 +113,62 @@ Deno.serve(async (req) => {
   // strictly newer than the row's last_stripe_event_created watermark, so a redelivered
   // or out-of-order event (Stripe does not guarantee delivery order) can never overwrite
   // fresher state with staler state.
+  //
+  // Failure handling (2026-07-15, audit finding #5): processing failures used
+  // to be console.error'd and then ACKED — Stripe never retried, and because
+  // the idempotency row was already inserted, even a manual "resend webhook"
+  // was swallowed as a duplicate. A paying customer could stay on `free`
+  // until someone read the runbook. Now: any RPC error, a 'no_row' outcome
+  // (see migration 20260806000000), or a thrown exception (e.g. the
+  // subscriptions.retrieve call) DELETES this event's idempotency row and
+  // returns 500, so Stripe's retry redelivers and reprocesses it. A 'stale'
+  // outcome (out-of-order guard correctly rejected an older event) acks
+  // normally.
   const eventCreatedIso = new Date(event.created * 1000).toISOString();
 
+  const failure = await (async (): Promise<string | null> => {
+    try {
+      return await processEvent(stripe, admin, event, eventCreatedIso);
+    } catch (e) {
+      return `unhandled exception: ${(e as Error).message}`;
+    }
+  })();
+
+  if (failure) {
+    console.error(`stripe-webhook: ${event.type} ${event.id} failed: ${failure}`);
+    const { error: cleanupErr } = await admin
+      .from("stripe_webhook_events")
+      .delete()
+      .eq("id", event.id);
+    if (cleanupErr) {
+      // Row stays; the retry will ack as duplicate — no worse than the old
+      // behavior, and the 500 below still surfaces the failure in Stripe's
+      // delivery log for a manual resend after the row is cleared.
+      console.error(
+        `stripe-webhook: failed to clear idempotency row for ${event.id}: ${cleanupErr.message}`,
+      );
+    }
+    return json({ error: failure }, 500);
+  }
+
+  return json({ received: true });
+});
+
+/**
+ * Processes one verified, not-yet-seen event. Returns null on success or a
+ * failure description; the caller converts a failure into idempotency-row
+ * cleanup + a 500 so Stripe redelivers.
+ */
+async function processEvent(
+  stripe: Stripe,
+  admin: ReturnType<typeof serviceClient>,
+  event: Stripe.Event,
+  eventCreatedIso: string,
+): Promise<string | null> {
   switch (event.type) {
     case "checkout.session.completed": {
       const session = event.data.object as Stripe.Checkout.Session;
-      if (session.mode !== "subscription") break;
+      if (session.mode !== "subscription") return null;
 
       const customerId = session.customer as string;
       const subscriptionId = session.subscription as string;
@@ -137,18 +187,24 @@ Deno.serve(async (req) => {
         ? new Date(sub.current_period_end * 1000).toISOString()
         : null;
 
-      const { error: applyErr } = await admin.rpc("apply_stripe_subscription_event", {
-        p_customer_id: customerId,
-        p_subscription_id: subscriptionId,
-        p_tier: tier,
-        p_status: status,
-        p_current_period_end: periodEnd,
-        p_event_created: eventCreatedIso,
-      });
+      const { data: outcome, error: applyErr } = await admin.rpc(
+        "apply_stripe_subscription_event",
+        {
+          p_customer_id: customerId,
+          p_subscription_id: subscriptionId,
+          p_tier: tier,
+          p_status: status,
+          p_current_period_end: periodEnd,
+          p_event_created: eventCreatedIso,
+        },
+      );
       if (applyErr) {
-        console.error(`stripe-webhook: apply_stripe_subscription_event failed: ${applyErr.message}`);
+        return `apply_stripe_subscription_event: ${applyErr.message}`;
       }
-      break;
+      if (outcome === "no_row") {
+        return `no billing_subscriptions row for stripe customer ${customerId}`;
+      }
+      return null;
     }
 
     case "customer.subscription.updated": {
@@ -165,55 +221,71 @@ Deno.serve(async (req) => {
         ? new Date(sub.current_period_end * 1000).toISOString()
         : null;
 
-      const { error: applyErr } = await admin.rpc("apply_stripe_subscription_event", {
-        p_customer_id: sub.customer as string,
-        p_subscription_id: sub.id,
-        p_tier: tier,
-        p_status: status,
-        p_current_period_end: periodEnd,
-        p_event_created: eventCreatedIso,
-      });
+      const { data: outcome, error: applyErr } = await admin.rpc(
+        "apply_stripe_subscription_event",
+        {
+          p_customer_id: sub.customer as string,
+          p_subscription_id: sub.id,
+          p_tier: tier,
+          p_status: status,
+          p_current_period_end: periodEnd,
+          p_event_created: eventCreatedIso,
+        },
+      );
       if (applyErr) {
-        console.error(`stripe-webhook: apply_stripe_subscription_event failed: ${applyErr.message}`);
+        return `apply_stripe_subscription_event: ${applyErr.message}`;
       }
-      break;
+      if (outcome === "no_row") {
+        return `no billing_subscriptions row for stripe customer ${sub.customer as string}`;
+      }
+      return null;
     }
 
     case "customer.subscription.deleted": {
       const sub = event.data.object as Stripe.Subscription;
 
-      const { error: applyErr } = await admin.rpc("apply_stripe_subscription_event", {
-        p_customer_id: sub.customer as string,
-        p_subscription_id: null,
-        p_tier: "free",
-        p_status: "canceled",
-        p_current_period_end: null,
-        p_event_created: eventCreatedIso,
-      });
+      const { data: outcome, error: applyErr } = await admin.rpc(
+        "apply_stripe_subscription_event",
+        {
+          p_customer_id: sub.customer as string,
+          p_subscription_id: null,
+          p_tier: "free",
+          p_status: "canceled",
+          p_current_period_end: null,
+          p_event_created: eventCreatedIso,
+        },
+      );
       if (applyErr) {
-        console.error(`stripe-webhook: apply_stripe_subscription_event (deleted) failed: ${applyErr.message}`);
+        return `apply_stripe_subscription_event (deleted): ${applyErr.message}`;
       }
-      break;
+      if (outcome === "no_row") {
+        return `no billing_subscriptions row for stripe customer ${sub.customer as string}`;
+      }
+      return null;
     }
 
     case "invoice.payment_failed": {
       const invoice = event.data.object as Stripe.Invoice;
-      if (!invoice.customer) break;
+      if (!invoice.customer) return null;
 
-      const { error: pastDueErr } = await admin.rpc("mark_stripe_subscription_past_due", {
-        p_customer_id: invoice.customer as string,
-        p_event_created: eventCreatedIso,
-      });
+      const { data: outcome, error: pastDueErr } = await admin.rpc(
+        "mark_stripe_subscription_past_due",
+        {
+          p_customer_id: invoice.customer as string,
+          p_event_created: eventCreatedIso,
+        },
+      );
       if (pastDueErr) {
-        console.error(`stripe-webhook: mark_stripe_subscription_past_due failed: ${pastDueErr.message}`);
+        return `mark_stripe_subscription_past_due: ${pastDueErr.message}`;
       }
-      break;
+      if (outcome === "no_row") {
+        return `no billing_subscriptions row for stripe customer ${invoice.customer as string}`;
+      }
+      return null;
     }
 
     default:
       // Unhandled event type — ack silently
-      break;
+      return null;
   }
-
-  return json({ received: true });
-});
+}
