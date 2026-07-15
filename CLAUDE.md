@@ -38,7 +38,7 @@ tcgcard-research-price-app/
 │       ├── tcgcsv-catalog-scheduled-ingest/ ← catalog orchestrator (pg_cron nightly)
 │       ├── tcgcsv-catalog-retry-failed/     ← retry failed catalog groups
 │       ├── stripe-create-checkout/          ← create Stripe Checkout Session (user JWT auth); price_id/success_url/cancel_url allowlisted, trial withheld from repeat subscribers (remediation Phase 10c/10d)
-│       ├── stripe-create-portal/            ← create Stripe Customer Portal session (user JWT auth)
+│       ├── stripe-create-portal/            ← create Stripe Customer Portal session (user JWT auth); return_url origin-allowlisted against PUBLIC_APP_URL (2026-07-15 audit — same open-redirect fix as checkout's Phase 10c)
 │       ├── stripe-webhook/                  ← sync Stripe subscription state → billing_subscriptions (Stripe sig auth); idempotency + out-of-order-event guard hardened (remediation Phase 10a/10b)
 │       ├── alert-dispatcher/                ← POST-04 sold-threshold + POST-05 hot-mover-entry alert evaluator (pg_cron every 10 min); email delivery stubbed (logs only, no provider wired up); does NOT call mark_alerts_triggered() while stubbed (Phase 7 Option B, 2026-07-14) — see its file doc comment
 │       └── portfolio-snapshot/               ← POST-10 daily portfolio value snapshot writer (pg_cron daily 21:05 UTC); sole writer of portfolio_value_snapshots (incl. graded_value_cents since Phase 4); every read paginated with .range() + per-batch skip-and-log error handling (remediation Phase 9, 2026-07-14 — see the `portfolio_value_snapshots` row below)

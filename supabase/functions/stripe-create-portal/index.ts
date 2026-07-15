@@ -17,6 +17,21 @@ function json(body: unknown, status = 200) {
   });
 }
 
+// return_url was caller-controlled with no origin check — the same
+// open-redirect vector remediation Phase 10c closed in stripe-create-checkout
+// (2026-07-15 audit finding #2): a crafted portal session bounces the victim
+// from a genuine billing.stripe.com page to an attacker URL. Same rule as
+// checkout's isAllowedRedirect: exact ORIGIN match against PUBLIC_APP_URL,
+// never a startsWith() prefix check ("https://app.example.com".startsWith
+// would also accept "https://app.example.com.evil.com").
+function isAllowedRedirect(url: string, appUrl: string): boolean {
+  try {
+    return new URL(url).origin === new URL(appUrl).origin;
+  } catch {
+    return false;
+  }
+}
+
 Deno.serve(async (req) => {
   const maintenance = maintenanceGate(req, cors);
   if (maintenance) return maintenance;
@@ -62,6 +77,9 @@ Deno.serve(async (req) => {
   }
 
   const returnUrl = body.return_url ?? `${appUrl}/billing`;
+  if (body.return_url && !isAllowedRedirect(body.return_url, appUrl)) {
+    return json({ error: "return_url must match the app origin" }, 400);
+  }
 
   const stripe = new Stripe(stripeKey, {
     apiVersion: "2024-06-20",
