@@ -1,0 +1,18 @@
+---
+import PublicLayout from "../layouts/PublicLayout.astro";
+// Single source of truth: the repo-root legal/ documents. Rendered at build
+// time — republish (redeploy) after editing the markdown. Bracketed
+// placeholders ([COMPANY NAME] etc.) are intentionally still present pending
+// entity formation + attorney review; see legal/PRE_LAUNCH_TODO.md.
+import { Content as Terms } from "../../../legal/TERMS_OF_SERVICE.md";
+
+Astro.response.headers.set("Cache-Control", "public, max-age=3600, s-maxage=86400");
+---
+
+<PublicLayout
+  title="Terms of Service — Card Garage"
+  description="Terms of Service for Card Garage, the Pokémon TCG market-intelligence platform."
+  canonicalPath="/terms"
+>
+  <Terms />
+</PublicLayout>

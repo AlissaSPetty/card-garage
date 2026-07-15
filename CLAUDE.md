@@ -65,6 +65,7 @@ tcgcard-research-price-app/
 │   └── src/
 │       ├── pages/card/[id]/[slug].astro ← server-rendered card price page (canonical slug 301, JSON-LD, CDN cache headers)
 │       ├── pages/sitemap.xml.ts       ← hot movers + top-5k priced cards
+│       ├── pages/terms.astro + privacy.astro ← legal docs rendered at build time from repo-root legal/*.md (single source of truth; audit #4, 2026-07-15) — linked from AuthPage's ToS checkbox
 │       ├── lib/supabaseServer.ts      ← service-role server-only reads: card identity + TCG prices + sold comps ONLY
 │       └── middleware.ts              ← best-effort per-IP rate limit on /card/
 ├── listing-pipeline/                  ← Node tsx CLI scripts
@@ -388,7 +389,7 @@ Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`, `data_healt
 **listing-admin** (`listing-admin/.env`, from `.env.example`):
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_ANON_KEY`
-- `VITE_PUBLIC_SITE_URL` — optional; public origin of the `public-pages` satellite. Used only by `SoldTrustMeter.tsx`'s `PRICE_METHODOLOGY_URL` to build an absolute link to the `/how-we-calculate-prices` explainer page (which lives in public-pages, outside listing-admin's auth gate). Unset in dev — the link falls back to a same-origin relative path, which 404s inside the SPA until this is set to a real deployed public-pages origin.
+- `VITE_PUBLIC_SITE_URL` — optional; public origin of the `public-pages` satellite. Used by `SoldTrustMeter.tsx`'s `PRICE_METHODOLOGY_URL` (absolute link to `/how-we-calculate-prices`) and by `AuthPage.tsx`'s ToS-checkbox links (`/terms`, `/privacy` — audit #4, 2026-07-15). Unset in dev — the methodology link falls back to a same-origin relative path (404s inside the SPA), and the legal links fall back to the raw markdown copies in `listing-admin/public/legal/`.
 - `TEST_LOGIN_EMAIL` / `TEST_LOGIN_PASSWORD` — credentials for a real signed-up Supabase test account, for agents that need to log in to the running app to verify a UI change end-to-end (e.g. via a browser-automation script). **Deliberately not `VITE_`-prefixed** — Vite inlines `VITE_*` vars into the public JS bundle for any code that references them, which would ship the password to production if it were ever read from frontend source; only Node-side scripts (not `import.meta.env`) should read these. Never wire these into `AuthPage.tsx` or any other app source file.
 
 **public-pages** (`public-pages/.env`, from `.env.example`):

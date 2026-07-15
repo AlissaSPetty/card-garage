@@ -11,14 +11,14 @@ Things that must be completed before the platform goes live and accepts paying u
 - [ ] Fill in `[CONTACT EMAIL]` in both documents
 - [ ] Fill in `[MAILING ADDRESS]` in both documents
 - [ ] Fill in `[STATE]` (governing law) in `TERMS_OF_SERVICE.md`
-- [ ] Choose a transactional email provider (e.g. Resend, Postmark) and fill in `[EMAIL PROVIDER]` and `[LOCATION]` in `PRIVACY_POLICY.md`
+- [x] Choose a transactional email provider — **Resend, decided 2026-07-15** (alert-dispatcher integration shipped; still to do: create the Resend account, verify the sending domain, set `RESEND_API_KEY`/`ALERT_EMAIL_FROM` edge secrets, and fill in `[EMAIL PROVIDER]`/`[LOCATION]` in `PRIVACY_POLICY.md`)
 - [ ] Have a qualified attorney review both documents — specifically:
   - The aggregate data / anonymization language and GDPR legitimate interests claim
   - The governing law clause and its interaction with EU consumer protection law
   - Standard Contractual Clauses (SCCs) for US data transfers — obtain actual SCC documentation
   - CCPA "do not sell" position relative to Stripe and Supabase data flows
-- [ ] Publish ToS and Privacy Policy at public URLs (e.g. `/terms`, `/privacy`)
-- [ ] Wire those URLs into the sign-up form checkbox (MVP-01)
+- [x] Publish ToS and Privacy Policy at public URLs — **done 2026-07-15**: `public-pages` `/terms` + `/privacy` render `legal/*.md` at build time (live on the next public-pages deploy; placeholders intentionally still present pending the items above)
+- [x] Wire those URLs into the sign-up form checkbox (MVP-01) — **done 2026-07-15**: `AuthPage.tsx` links to `<VITE_PUBLIC_SITE_URL>/terms|/privacy`, falling back to the raw markdown copies when that env var is unset (dev)
 
 ---
 

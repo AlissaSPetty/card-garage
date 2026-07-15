@@ -12,6 +12,15 @@ interface Props {
   setTheme: (t: Theme) => void;
 }
 
+// Legal doc links (2026-07-15, audit #4): the rendered pages live on the
+// public-pages satellite (/terms, /privacy) — absolute when
+// VITE_PUBLIC_SITE_URL is set, same pattern as SoldTrustMeter's
+// PRICE_METHODOLOGY_URL. Unset (dev), fall back to the raw markdown copies
+// served from listing-admin/public/legal/.
+const PUBLIC_SITE = (import.meta.env.VITE_PUBLIC_SITE_URL ?? "").replace(/\/+$/, "");
+const TERMS_URL = PUBLIC_SITE ? `${PUBLIC_SITE}/terms` : "/legal/TERMS_OF_SERVICE.md";
+const PRIVACY_URL = PUBLIC_SITE ? `${PUBLIC_SITE}/privacy` : "/legal/PRIVACY_POLICY.md";
+
 const ERROR_MAP: Record<string, string> = {
   "For security purposes, you can only request this after":
     "You requested a link recently — please wait a minute before trying again.",
@@ -222,11 +231,11 @@ export default function AuthPage({ theme, setTheme }: Props) {
               />
               <label htmlFor="auth-tos" className="auth-tos-label">
                 I agree to the{" "}
-                <a href="/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">
+                <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
                   Terms of Service
                 </a>{" "}
                 and{" "}
-                <a href="/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">
+                <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
                   Privacy Policy
                 </a>
               </label>
@@ -330,11 +339,11 @@ export default function AuthPage({ theme, setTheme }: Props) {
                   />
                   <label htmlFor="auth-password-tos" className="auth-tos-label">
                     I agree to the{" "}
-                    <a href="/legal/TERMS_OF_SERVICE.md" target="_blank" rel="noopener noreferrer">
+                    <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
                       Terms of Service
                     </a>{" "}
                     and{" "}
-                    <a href="/legal/PRIVACY_POLICY.md" target="_blank" rel="noopener noreferrer">
+                    <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
                       Privacy Policy
                     </a>
                   </label>
