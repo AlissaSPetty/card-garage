@@ -97,7 +97,7 @@ tcgcard-research-price-app/
 | CLI runtime | Node + `tsx` (listing-pipeline) |
 | Testing | Jest 29 + ts-jest (root, pure-function unit tests), Vitest 4 (listing-admin), Jest DB-integration project (`jest.integration.config.js`, `__tests__/integration/`, opt-in via `RUN_DB_INTEGRATION_TESTS=1` against local Supabase — not run by plain `npm test` or CI) |
 | Scheduling | pg_cron only — no GitHub Actions cron |
-| CI | GitHub Actions (`.github/workflows/`) — build/test only, not scheduling |
+| CI | GitHub Actions (`.github/workflows/`) — build/test + Edge Function deploy on main (`ci.yml` `deploy-functions` job, added 2026-07-15 after prod ran pre-remediation function code for four days; needs the `SUPABASE_ACCESS_TOKEN` repo secret; migrations stay a manual `supabase db push`), not scheduling |
 
 ---
 

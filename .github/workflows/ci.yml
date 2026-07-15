@@ -9,6 +9,24 @@
 # This is a CI check, not scheduling — the pg_cron-only invariant (#3) bans
 # GitHub Actions *cron*, not build/test/verification workflows. No cron
 # trigger is defined here; do not add one.
+#
+# deploy-functions (added 2026-07-15): deploys all Edge Functions to prod on
+# every push to main, after both test jobs pass. Added because prod ran
+# pre-remediation function code for four days (2026-07-11 → 07-15) — the
+# Phase 4-10 hardening was merged to main but nothing ever deployed it, and
+# schema-drift CI only watches the database, not function code. The CLI
+# skips functions whose bundle is unchanged ("No change found"), so this is
+# a near-no-op on pushes that don't touch supabase/functions/ or config.toml
+# (per-function verify_jwt settings come from supabase/config.toml at deploy
+# time). This is deploy-on-merge, not scheduling — no cron trigger.
+#
+# Required repository secret (Settings → Secrets and variables → Actions):
+#   SUPABASE_ACCESS_TOKEN — a personal access token from
+#   https://supabase.com/dashboard/account/tokens (schema-drift.yml no longer
+#   uses one, so this must be (re)created for this job).
+# Note: migrations are NOT pushed here — `supabase db push` stays a manual,
+# operator-reviewed step; a migration merged to main before its function code
+# is harmless, the reverse is not always.
 name: ci
 
 on:
@@ -52,3 +70,24 @@ jobs:
 
       - run: npm run build
         working-directory: listing-admin
+
+  deploy-functions:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [root, listing-admin]
+    runs-on: ubuntu-latest
+    env:
+      # Not a secret — the project ref is public in the API URL (same
+      # convention as schema-drift.yml).
+      SUPABASE_PROJECT_REF: hfkjjzgueqljzosatjhd
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: supabase/setup-cli@v1
+        with:
+          # Pinned to match schema-drift.yml; bump both deliberately.
+          version: 2.109.1
+
+      - name: Deploy edge functions
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF"
