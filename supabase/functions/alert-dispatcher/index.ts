@@ -10,26 +10,36 @@
  * dashboard_hot_movers since the alert last fired, per
  * dashboard_hot_mover_entries), and public.due_graded_sold_alerts() (alerts
  * whose grade's current summary display price satisfies the threshold, gated
- * on price_changed_at), and logs each ("stub-send").
+ * on price_changed_at).
  *
- * Email delivery is stubbed pending a provider decision (Resend/Postmark) —
- * see CLAUDE.md/TEMP.md Phase 7. The stub only logs alert/card identifiers,
- * never user emails, matching the no-PII-in-logs rule from the POST-04 spec.
+ * **Email delivery via Resend (2026-07-15, audit finding #3 / remediation
+ * Phase 7 Option A):** when BOTH `RESEND_API_KEY` and `ALERT_EMAIL_FROM` are
+ * set, due alerts are grouped per user (composeAlertEmail() in
+ * _shared/listing/alert_email.ts — pure, Jest-tested), each user gets ONE
+ * email per tick, and mark_alerts_triggered() is called **per user, only
+ * after that user's send returned 2xx** — never in the old
+ * bulk-for-all-due-alerts shape (see the Phase 7 Option B rationale: marking
+ * an alert nobody was emailed for consumes its debounce unsent). A failed
+ * send logs (user id only, never the address — POST-04 business rule 5) and
+ * leaves that user's alerts unmarked, so the next 10-min tick retries them.
  *
- * **Deliberately does NOT call mark_alerts_triggered() while stubbed**
- * (2026-07-14 remediation Phase 7, Option B): stamping last_triggered_at for
- * an alert nobody was actually emailed for would consume its 24h debounce (or,
- * for the once-only hot_mover_enter kind, retire it permanently) with the user
- * never notified. Every currently-due alert therefore stays due and gets
- * logged again on each 10-min tick until real sending ships — at which point
- * mark_alerts_triggered should move to firing per-alert, only after that
- * alert's send succeeds (never in the current bulk-for-all-due-alerts shape).
+ * Without the two env vars the dispatcher stays in the previous stub mode:
+ * log identifiers only, mark nothing — the same inert-until-configured
+ * pattern as POKEMONPRICETRACKER_API_KEY.
  *
  * Auth: x-cron-secret only, same pattern as the other cron-invoked functions.
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { serviceClient } from "../_shared/listing/supabase_admin.ts";
 import { maintenanceGate } from "../_shared/maintenance.ts";
+import {
+  bundleAlertIds,
+  composeAlertEmail,
+  type DueGradedAlert,
+  type DueHotMoverAlert,
+  type DueSoldAlert,
+  groupAlertsByUser,
+} from "../_shared/listing/alert_email.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -52,38 +62,29 @@ function authOk(req: Request): boolean {
   return (auth?.startsWith("Bearer ") && auth.slice(7) === cron) || false;
 }
 
-type DueSoldAlert = {
-  alert_id: string;
-  user_id: string;
-  pokemon_card_image_id: string;
-  card_type: string;
-  alert_kind: "sold_above" | "sold_below";
-  threshold_cents: number;
-  card_name: string;
-  average_price_cents: number;
-  sample_size: number;
-};
+// Resend free tier allows ~2 requests/second — space sequential sends so a
+// burst of due alerts across many users never trips the API limit.
+const SEND_SPACING_MS = 600;
 
-type DueHotMoverAlert = {
-  alert_id: string;
-  user_id: string;
-  pokemon_card_image_id: string;
-  card_name: string;
-  entered_at: string;
-};
-
-type DueGradedAlert = {
-  alert_id: string;
-  user_id: string;
-  pokemon_card_image_id: string;
-  grading_company: string;
-  grade: string;
-  alert_kind: "graded_sold_above" | "graded_sold_below";
-  threshold_cents: number;
-  card_name: string;
-  current_price_cents: number;
-  sale_count: number;
-};
+async function sendViaResend(
+  apiKey: string,
+  from: string,
+  to: string,
+  subject: string,
+  text: string,
+  html: string,
+): Promise<{ ok: boolean; status: number; detail: string }> {
+  const resp = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ from, to: [to], subject, text, html }),
+  });
+  const detail = resp.ok ? "" : (await resp.text()).slice(0, 300);
+  return { ok: resp.ok, status: resp.status, detail };
+}
 
 Deno.serve(async (req) => {
   const maintenance = maintenanceGate(req, cors);
@@ -112,52 +113,145 @@ Deno.serve(async (req) => {
   const dueSoldAlerts = (soldResult.data ?? []) as DueSoldAlert[];
   const dueHotMoverAlerts = (hotMoverResult.data ?? []) as DueHotMoverAlert[];
   const dueGradedAlerts = (gradedResult.data ?? []) as DueGradedAlert[];
-  if (
-    dueSoldAlerts.length === 0 && dueHotMoverAlerts.length === 0 &&
-    dueGradedAlerts.length === 0
-  ) {
-    return json({ ok: true, stub: true, logged: 0 });
+  const dueTotal = dueSoldAlerts.length + dueHotMoverAlerts.length +
+    dueGradedAlerts.length;
+  if (dueTotal === 0) {
+    return json({ ok: true, mode: "none", due: 0 });
   }
 
-  // Stub send: no email provider wired up yet. Logs identifiers only — never
-  // the recipient's email address (POST-04 business rule 5).
-  for (const alert of dueSoldAlerts) {
-    console.log(
-      `[alert-dispatcher] stub-send alert=${alert.alert_id} user=${alert.user_id} ` +
-        `card=${alert.pokemon_card_image_id} finish=${alert.card_type} ` +
-        `${alert.alert_kind} threshold=${alert.threshold_cents} ` +
-        `current=${alert.average_price_cents} sample=${alert.sample_size}`,
-    );
-  }
-  for (const alert of dueHotMoverAlerts) {
-    console.log(
-      `[alert-dispatcher] stub-send alert=${alert.alert_id} user=${alert.user_id} ` +
-        `card=${alert.pokemon_card_image_id} hot_mover_enter entered_at=${alert.entered_at}`,
-    );
-  }
-  for (const alert of dueGradedAlerts) {
-    console.log(
-      `[alert-dispatcher] stub-send alert=${alert.alert_id} user=${alert.user_id} ` +
-        `card=${alert.pokemon_card_image_id} grade=${alert.grading_company} ${alert.grade} ` +
-        `${alert.alert_kind} threshold=${alert.threshold_cents} ` +
-        `current=${alert.current_price_cents} sales=${alert.sale_count}`,
-    );
+  const resendKey = Deno.env.get("RESEND_API_KEY")?.trim();
+  const fromAddress = Deno.env.get("ALERT_EMAIL_FROM")?.trim();
+
+  if (!resendKey || !fromAddress) {
+    // Stub mode — no provider configured. Log identifiers only (never the
+    // recipient's email address) and deliberately do NOT mark alerts
+    // triggered: stamping last_triggered_at for an alert nobody was emailed
+    // for would consume its 24h debounce unsent.
+    for (const alert of dueSoldAlerts) {
+      console.log(
+        `[alert-dispatcher] stub-send alert=${alert.alert_id} user=${alert.user_id} ` +
+          `card=${alert.pokemon_card_image_id} finish=${alert.card_type} ` +
+          `${alert.alert_kind} threshold=${alert.threshold_cents} ` +
+          `current=${alert.average_price_cents} sample=${alert.sample_size}`,
+      );
+    }
+    for (const alert of dueHotMoverAlerts) {
+      console.log(
+        `[alert-dispatcher] stub-send alert=${alert.alert_id} user=${alert.user_id} ` +
+          `card=${alert.pokemon_card_image_id} hot_mover_enter entered_at=${alert.entered_at}`,
+      );
+    }
+    for (const alert of dueGradedAlerts) {
+      console.log(
+        `[alert-dispatcher] stub-send alert=${alert.alert_id} user=${alert.user_id} ` +
+          `card=${alert.pokemon_card_image_id} grade=${alert.grading_company} ${alert.grade} ` +
+          `${alert.alert_kind} threshold=${alert.threshold_cents} ` +
+          `current=${alert.current_price_cents} sales=${alert.sale_count}`,
+      );
+    }
+    return json({ ok: true, mode: "stub", due: dueTotal, logged: dueTotal });
   }
 
-  const allAlertIds = [
-    ...dueSoldAlerts.map((a) => a.alert_id),
-    ...dueHotMoverAlerts.map((a) => a.alert_id),
-    ...dueGradedAlerts.map((a) => a.alert_id),
-  ];
+  // Delivery mode — one email per user per tick.
+  const byUser = groupAlertsByUser(
+    dueSoldAlerts,
+    dueHotMoverAlerts,
+    dueGradedAlerts,
+  );
 
-  // Deliberately no mark_alerts_triggered() call while stubbed — see the file
-  // doc comment above for why.
+  const userIds = [...byUser.keys()];
+  const { data: profileRows, error: profileErr } = await admin
+    .from("profiles")
+    .select("id, email")
+    .in("id", userIds);
+  if (profileErr) {
+    return json({ ok: false, error: profileErr.message }, 500);
+  }
+  const emailByUser = new Map<string, string>(
+    (profileRows ?? [])
+      .filter((r): r is { id: string; email: string } =>
+        typeof r.email === "string" && r.email.length > 0
+      )
+      .map((r) => [r.id, r.email]),
+  );
+
+  const appUrl = Deno.env.get("PUBLIC_APP_URL") ?? "";
+
+  let sent = 0;
+  let failed = 0;
+  let marked = 0;
+  let skippedNoEmail = 0;
+  let first = true;
+
+  for (const [userId, bundle] of byUser) {
+    const to = emailByUser.get(userId);
+    if (!to) {
+      // profiles.email is set by handle_new_user for every sign-up path, so
+      // this indicates a data problem worth a loud log; the alerts stay
+      // unmarked (equivalent to stub mode for this user).
+      console.error(`[alert-dispatcher] no profile email for user=${userId}`);
+      skippedNoEmail += 1;
+      continue;
+    }
+
+    if (!first) await new Promise((r) => setTimeout(r, SEND_SPACING_MS));
+    first = false;
+
+    const { subject, text, html } = composeAlertEmail(bundle, appUrl);
+    let sendOk = false;
+    try {
+      const result = await sendViaResend(
+        resendKey,
+        fromAddress,
+        to,
+        subject,
+        text,
+        html,
+      );
+      sendOk = result.ok;
+      if (!result.ok) {
+        console.error(
+          `[alert-dispatcher] resend send failed user=${userId} status=${result.status} ${result.detail}`,
+        );
+      }
+    } catch (e) {
+      console.error(
+        `[alert-dispatcher] resend send threw user=${userId}: ${
+          (e as Error).message
+        }`,
+      );
+    }
+
+    if (!sendOk) {
+      failed += 1;
+      continue; // unmarked — retried next tick
+    }
+    sent += 1;
+
+    // Mark ONLY this user's alerts, only after their send succeeded.
+    const ids = bundleAlertIds(bundle);
+    const { error: markErr } = await admin.rpc("mark_alerts_triggered", {
+      p_alert_ids: ids,
+    });
+    if (markErr) {
+      // Email went out but the debounce stamp failed — the user may get a
+      // duplicate next tick. Log it; duplicates are preferable to silence.
+      console.error(
+        `[alert-dispatcher] mark_alerts_triggered failed user=${userId}: ${markErr.message}`,
+      );
+    } else {
+      marked += ids.length;
+    }
+  }
+
   return json({
     ok: true,
-    stub: true,
-    logged: allAlertIds.length,
-    sold: dueSoldAlerts.length,
-    hot_mover: dueHotMoverAlerts.length,
-    graded: dueGradedAlerts.length,
+    mode: "resend",
+    due: dueTotal,
+    users: byUser.size,
+    sent,
+    failed,
+    skipped_no_email: skippedNoEmail,
+    marked,
   });
 });
