@@ -6,6 +6,9 @@ import type { Theme } from "./theme";
 import ThemeToggle from "./ThemeToggle";
 import { supabase } from "./supabaseClient";
 import { useUserAlerts, useDeleteAlert } from "./useAlerts";
+import { useSubscriptionTier } from "./useSubscriptionTier";
+import { useIsOperator } from "./useIsOperator";
+import { tierAllowsAlerts } from "./tierConfig";
 
 type Props = {
   session: Session;
@@ -23,6 +26,12 @@ export default function AlertsPage({ session, theme, setTheme, onSignOut }: Prop
   const userId = session.user.id;
   const alerts = useUserAlerts(userId);
   const deleteAlert = useDeleteAlert(userId);
+  // MVP-03: creating alerts is paid-only. Existing alerts stay listed and
+  // deletable regardless of tier (grandfathered — the cap trigger only
+  // blocks new inserts).
+  const { tier, tierReady } = useSubscriptionTier(userId);
+  const { isOperator } = useIsOperator(userId);
+  const alertsAllowed = tierAllowsAlerts(tier) || isOperator;
 
   const cardIds = useMemo(
     () => [...new Set((alerts.data ?? []).map((a) => a.pokemon_card_image_id))],
@@ -75,8 +84,14 @@ export default function AlertsPage({ session, theme, setTheme, onSignOut }: Prop
           enters the Hot 24. Add alerts from any card&apos;s detail page or the Hot 24 widget.
         </p>
         <p className="text-muted text-sm">
-          Email notifications are coming soon — alerts are tracked but you won&apos;t be emailed yet.
+          Triggered alerts are emailed to your account address.
         </p>
+        {tierReady && !alertsAllowed && (
+          <p className="text-muted text-sm">
+            Creating new alerts is a paid feature — existing alerts keep working.{" "}
+            <Link to="/billing" className="header-nav-link">Upgrade →</Link>
+          </p>
+        )}
 
         {alerts.isLoading ? (
           <p className="text-muted">Loading…</p>

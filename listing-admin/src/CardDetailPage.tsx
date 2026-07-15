@@ -7,6 +7,9 @@ import { tcgplayerActiveFinishes, type TcgFinish } from "./tcgFinishScope";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
 import { buildSetCompletionPath, fetchSetValueRankIds } from "./pokemonDashboardGridFetch";
 import PriceHistoryChart from "./PriceHistoryChart";
+import { useSubscriptionTier } from "./useSubscriptionTier";
+import { useIsOperator } from "./useIsOperator";
+import { tierAllowsAlerts, tierAllowsBinComps, tierAllowsPriceHistory } from "./tierConfig";
 import CardPricingPanel, {
   fmtCents,
   formatRelativeAgo,
@@ -315,6 +318,11 @@ export default function CardDetailPage({
   const [binObservations, setBinObservations] = useState<BinObservationRow[]>([]);
   const [binLoading, setBinLoading] = useState(true);
   const [binError, setBinError] = useState<string | null>(null);
+  // Card identity load failure — its own state (2026-07-15): it used to ride
+  // in binError, but fetchBinComps clears binError at start, and the MVP-03
+  // tierReady gate now delays that start past loadCard's error landing —
+  // which silently wiped the message.
+  const [cardLoadError, setCardLoadError] = useState<string | null>(null);
   const [cachedNotice, setCachedNotice] = useState<string | null>(null);
   const [fetchedMeta, setFetchedMeta] = useState<{ fetchedAt: string | null; cached: boolean } | null>(null);
   const [soldJustUpdated, setSoldJustUpdated] = useState<Set<string>>(new Set());
@@ -376,7 +384,8 @@ export default function CardDetailPage({
         .maybeSingle(),
       supabase.from("listing_catalog_meta").select("updated_at").maybeSingle(),
     ]);
-    if (e1) { setBinError(e1.message); setCard(null); setCardLoading(false); return; }
+    if (e1) { setCardLoadError(e1.message); setCard(null); setCardLoading(false); return; }
+    setCardLoadError(null);
     setCard((row ?? null) as PokemonCardImageRow | null);
     setLastIngestAt((catalogMeta as { updated_at: string } | null)?.updated_at ?? null);
     setCardLoading(false);
@@ -509,13 +518,29 @@ export default function CardDetailPage({
 
   const sessionUserId = session.user.id;
 
+  // MVP-03 tier gating — the server enforces this (BIN RLS in migration
+  // 20260807000000 + market-comps-card-fetch 403 + the alert-cap trigger);
+  // these hooks only decide what the UI renders. Operator bypass per MVP-03
+  // business rule 5.
+  const { tier, tierReady } = useSubscriptionTier(sessionUserId);
+  const { isOperator } = useIsOperator(sessionUserId);
+  const binAllowed = tierAllowsBinComps(tier) || isOperator;
+  const alertsAllowed = tierAllowsAlerts(tier) || isOperator;
+  const historyAllowed = tierAllowsPriceHistory(tier) || isOperator;
+
   useEffect(() => {
-    if (!cardId || !sessionUserId) return;
+    if (!cardId || !sessionUserId || !tierReady) return;
+    if (!binAllowed) {
+      // Free tier: never fetch (MVP-03 AC-1) — the section renders the
+      // locked panel instead of the skeleton.
+      setBinLoading(false);
+      return;
+    }
     binFreshRef.current = false;
     void loadStoredBinRows();
     void fetchBinObservations();
     void fetchBinComps();
-  }, [cardId, sessionUserId, loadStoredBinRows, fetchBinObservations, fetchBinComps]);
+  }, [cardId, sessionUserId, tierReady, binAllowed, loadStoredBinRows, fetchBinObservations, fetchBinComps]);
 
   useEffect(() => {
     if (!cardId) return;
@@ -701,6 +726,12 @@ export default function CardDetailPage({
           </div>
         </div>
       </header>
+
+      {cardLoadError && (
+        <p className="error" role="alert" style={{ padding: "0.75rem 1rem", margin: 0 }}>
+          {cardLoadError}
+        </p>
+      )}
 
       {/* ── 2-column body ──────────────────────────────────────────────────── */}
       <div className="cd-body">
@@ -1140,7 +1171,7 @@ export default function CardDetailPage({
                 Price Alerts
               </div>
               <p className="text-muted text-sm">
-                Email notifications are coming soon — alerts are tracked but you won't be emailed yet.
+                Triggered alerts are emailed to your account address.
               </p>
 
               {cardAlerts.length > 0 && (
@@ -1176,7 +1207,12 @@ export default function CardDetailPage({
                 </ul>
               )}
 
-              {alertFinish == null ? (
+              {tierReady && !alertsAllowed ? (
+                <p className="text-muted text-sm" style={{ margin: 0 }}>
+                  Price alerts are a paid feature.{" "}
+                  <Link to="/billing" className="header-nav-link">Upgrade →</Link>
+                </p>
+              ) : alertFinish == null ? (
                 <button
                   type="button"
                   className="cd-lot-add-btn"
@@ -1484,7 +1520,15 @@ export default function CardDetailPage({
             </div>
           )}
 
-          {cardId && <PriceHistoryChart cardId={cardId} hasGradedData={gradedSummaries.length > 0} />}
+          {cardId && historyAllowed && (
+            <PriceHistoryChart cardId={cardId} hasGradedData={gradedSummaries.length > 0} />
+          )}
+          {cardId && tierReady && !historyAllowed && (
+            <p className="text-muted text-sm" style={{ padding: "0.5rem 1rem", margin: 0 }}>
+              Price history charts are a paid feature.{" "}
+              <Link to="/billing" className="header-nav-link">Upgrade →</Link>
+            </p>
+          )}
 
           </CardPricingPanel>
 
@@ -1585,13 +1629,24 @@ export default function CardDetailPage({
               })()}
             </div>
 
-            {binShowSkeleton && (
+            {tierReady && !binAllowed && (
+              <div style={{ padding: "1rem", textAlign: "center" }}>
+                <p className="text-muted" style={{ marginBottom: "0.5rem" }}>
+                  Live eBay “Buy It Now” listings are a Seller Pro feature.
+                </p>
+                <Link to="/billing" className="header-nav-link">
+                  Upgrade →
+                </Link>
+              </div>
+            )}
+
+            {binAllowed && binShowSkeleton && (
               <p className="text-muted text-sm" aria-live="polite" style={{ padding: "0.75rem 1rem", margin: 0 }}>
                 Fetching Buy It Now listings from eBay…
               </p>
             )}
 
-            {!binShowSkeleton && binError && (
+            {binAllowed && !binShowSkeleton && binError && (
               <p className="error" style={{ padding: "0.75rem 1rem", margin: 0 }}>
                 {binError}{" "}
                 <button type="button" className="secondary" onClick={() => void fetchBinComps()}>
@@ -1600,7 +1655,7 @@ export default function CardDetailPage({
               </p>
             )}
 
-            {!binShowSkeleton && fetchedMeta && (
+            {binAllowed && !binShowSkeleton && fetchedMeta && (
               <div className="card-detail-section-busy-wrap">
                 {binShowOverlay && (
                   <div className="card-detail-section-busy-overlay" aria-live="polite" role="status">

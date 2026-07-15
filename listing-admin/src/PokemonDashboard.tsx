@@ -56,6 +56,8 @@ import {
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
 import { useIsOperator } from "./useIsOperator";
+import { useSubscriptionTier } from "./useSubscriptionTier";
+import { tierAllowsAlerts } from "./tierConfig";
 
 type MarketSoldCompRow = {
   id: string;
@@ -673,6 +675,11 @@ export default function PokemonDashboard({
   const userAlerts = useUserAlerts(sessionUserId);
   const createAlert = useCreateAlert(sessionUserId);
   const deleteAlert = useDeleteAlert(sessionUserId);
+  // MVP-03: alert creation is paid-only (server-enforced by the alert-cap
+  // trigger); hide the Hot 24 bell for free users rather than surfacing the
+  // trigger's error. Operators bypass (business rule 5).
+  const { tier: subscriptionTier } = useSubscriptionTier(sessionUserId);
+  const hotMoverBellAllowed = tierAllowsAlerts(subscriptionTier) || isOperator;
 
   const ownedCardIds = useMemo(() => {
     const qty = collectionQuantities.data;
@@ -1858,7 +1865,7 @@ export default function PokemonDashboard({
                             {isCardOwned(c.id, collectionQuantities.data) && (
                               <span className="owned-indicator" aria-label="In your collection" title="In your collection" />
                             )}
-                            {sessionUserId && (
+                            {sessionUserId && hotMoverBellAllowed && (
                               <button
                                 type="button"
                                 className={`hot-mover-alert-toggle${findHotMoverAlert(userAlerts.data, c.id) ? " hot-mover-alert-toggle--active" : ""}`}

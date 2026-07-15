@@ -110,6 +110,10 @@ function buildFromMock({
   soldComps = MOCK_SOLD_COMPS as unknown[],
   soldError = null as { message: string } | null,
   observations = [] as unknown[],
+  // MVP-03: BIN/alerts/history are tier-gated. Default the mock to a paid
+  // tier so the pre-gating tests keep exercising the unlocked paths; the
+  // free-tier tests override this.
+  tier = "seller_pro" as string,
 } = {}) {
   return (table: string) => {
     if (table === "pokemon_card_images_with_market_activity") {
@@ -123,6 +127,12 @@ function buildFromMock({
     }
     if (table === "listing_catalog_meta") {
       return queryBuilder({ data: { updated_at: "2024-01-01T00:00:00Z" }, error: null });
+    }
+    if (table === "billing_subscriptions") {
+      return queryBuilder({ data: { tier }, error: null });
+    }
+    if (table === "profiles") {
+      return queryBuilder({ data: { is_operator: false }, error: null });
     }
     return queryBuilder({ data: [], error: null });
   };
@@ -338,6 +348,21 @@ describe("CardDetailPage — BIN section", () => {
     await waitFor(() => {
       expect(screen.getByText(/Fetching Buy It Now/)).toBeInTheDocument();
     });
+  });
+
+  it("free tier: locks the BIN section with an upgrade CTA and never invokes the fetch (MVP-03 AC-1)", async () => {
+    mockFrom.mockImplementation(buildFromMock({ tier: "free" }));
+    renderPage();
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Live eBay “Buy It Now” listings are a Seller Pro feature/),
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Fetching Buy It Now/)).not.toBeInTheDocument();
+    expect(mockInvoke).not.toHaveBeenCalled();
+    // Alerts + price history are locked too.
+    expect(screen.getByText(/Price alerts are a paid feature/)).toBeInTheDocument();
+    expect(screen.queryByText("+ Add alert")).not.toBeInTheDocument();
   });
 
   it("hides loading message after BIN fetch resolves", async () => {
