@@ -137,7 +137,6 @@ export async function ingestBrowseListingsForFinish(
     market_rss_card_id: string;
     card_type: string;
     ebay_item_id: string;
-    listing_url: string;
     observed_at: string;
     price_cents: number;
     shipping: Record<string, unknown>;
@@ -192,7 +191,6 @@ export async function ingestBrowseListingsForFinish(
           market_rss_card_id: row.id,
           card_type: String(cardType),
           ebay_item_id: listing.itemId,
-          listing_url: listing.itemWebUrl,
           observed_at: nowIso,
           price_cents: price,
           shipping: shippingEntryToJson(ship),
@@ -232,7 +230,6 @@ export async function ingestBrowseListingsForFinish(
             market_rss_card_id: row.id,
             card_type: String(cardType),
             ebay_item_id: listing.itemId,
-            listing_url: listing.itemWebUrl,
             observed_at: nowIso,
             price_cents: price,
             shipping: shippingEntryToJson(ship),
@@ -293,7 +290,6 @@ export async function ingestBrowseListingsForFinish(
           market_rss_card_id: row.id,
           card_type: String(cardType),
           ebay_item_id: listing.itemId,
-          listing_url: listing.itemWebUrl,
           observed_at: nowIso,
           price_cents: price,
           shipping: shippingEntryToJson(ship),

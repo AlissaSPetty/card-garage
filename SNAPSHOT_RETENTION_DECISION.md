@@ -87,3 +87,40 @@ usage/plan headroom (this pass could not — see the CLI limitation noted in
 No prune was added in this pass. Per the retention policy in CLAUDE.md,
 adding one without this doc being resolved would be exactly the kind of
 silent, undiscussed retention change that policy exists to prevent.
+
+---
+
+## Addendum — 2026-07-16 live measurements (disk-space triage session)
+
+The live numbers this doc asked for, measured directly against the hosted DB:
+
+- **Database total: 488 MB before the triage, 402 MB after** — against the
+  free tier's ~500 MB ceiling. The 86 MB reclaimed came from (a) `REINDEX
+  INDEX CONCURRENTLY` on this table's two big composite indexes plus the four
+  `market_rss_active_observations` indexes (all were at 62–67% leaf density,
+  33–50% fragmentation per `pgstatindex`; the `pgstattuple` extension was
+  enabled for the measurement), and (b) dropping
+  `market_rss_active_observations.listing_url` + `VACUUM FULL` (migration
+  `20260808000000` — that column was 45 MB of derivable URL cruft, no data
+  loss). **Neither touched a single snapshot row — the retention question
+  below is still open.**
+- **This table: 206 MB → 180 MB after reindex** (82 MB heap / 98 MB indexes).
+  749k rows spanning 2026-04-29 → today (78 days). Zero dead tuples — the
+  no-op-suppression fix is holding; this is real data, not bloat.
+- **Growth rate: ~12.7k rows/day post-dedup** (measured across 2026-07-07 →
+  07-13, stable 11.7k–13.8k), i.e. ~40% of the 32k-card catalog changes price
+  on any given day. At ~275 bytes/row all-in that's **~2.6–3.5 MB/day** —
+  consistent with the doc's original ~3 MB/day estimate.
+- **Projection:** uncapped, this table alone crosses the 400 MB digest
+  tripwire around **late September 2026**, and the *database* re-hits the
+  free-tier ceiling well before that (~1 month at current growth from
+  402 MB). A 90-day daily-resolution cap stabilizes the table around ~315 MB
+  — still too big for free tier. Even the doc's hybrid (90 d daily + weekly
+  thereafter) only slows, not caps, the total below the free ceiling.
+- **Implication:** on the free tier there is no retention policy that both
+  preserves multi-month daily history and fits the disk budget. If the
+  historical product is non-negotiable (the operator's stated position,
+  2026-07-16), the realistic resolution is the **Pro tier upgrade** (8 GB —
+  years of headroom at 3 MB/day), with thinning kept in reserve. Still
+  unmeasured: how often chart date ranges beyond a few months actually get
+  used (no instrumentation yet).

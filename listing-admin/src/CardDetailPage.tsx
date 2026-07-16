@@ -140,7 +140,6 @@ function priceHistoryNums(h: unknown): number[] {
 type BinObservationRow = {
   card_type: string;
   price_cents: number;
-  listing_url: string | null;
   ebay_item_id: string | null;
   observed_at: string;
   rss_title: string | null;
@@ -169,14 +168,23 @@ function normalizeListingUrl(raw: string): string {
   return t;
 }
 
+/** Browse API item ids are composite ("v1|198456289321|0") — the middle
+ *  segment is the legacy numeric id eBay item URLs are keyed on. Observations
+ *  no longer store a listing_url (it was 60% of that table's heap and fully
+ *  derivable from the item id), so links are reconstructed here. */
+function ebayItemUrlFromItemId(id: string): string {
+  const m = id.match(/^v\d+\|(\d+)\|\d+$/i);
+  return `https://www.ebay.com/itm/${encodeURIComponent(m ? m[1] : id)}`;
+}
+
 function ebayListingHref(row: {
-  listing_url: string | null;
+  listing_url?: string | null;
   ebay_item_id: string | null;
 }): string | null {
   const u = row.listing_url?.trim();
   if (u) return normalizeListingUrl(u);
   const id = row.ebay_item_id?.trim();
-  if (id) return `https://www.ebay.com/itm/${encodeURIComponent(id)}`;
+  if (id) return ebayItemUrlFromItemId(id);
   return null;
 }
 
@@ -450,14 +458,14 @@ export default function CardDetailPage({
     if (!cardId) return;
     const { data, error } = await supabase
       .from("market_rss_active_observations")
-      .select("card_type, price_cents, listing_url, ebay_item_id, observed_at, market_rss_cards ( rss_title )")
+      .select("card_type, price_cents, ebay_item_id, observed_at, market_rss_cards ( rss_title )")
       .eq("pokemon_card_image_id", cardId)
       .order("observed_at", { ascending: false })
       .limit(250);
     if (error) { setBinObservations([]); return; }
-    type RawObs = { card_type: string; price_cents: number; listing_url: string | null; ebay_item_id: string | null; observed_at: string; market_rss_cards: { rss_title: string | null } | null; };
+    type RawObs = { card_type: string; price_cents: number; ebay_item_id: string | null; observed_at: string; market_rss_cards: { rss_title: string | null } | null; };
     const rows = ((data ?? []) as unknown as RawObs[]).map((r) => ({
-      card_type: r.card_type, price_cents: r.price_cents, listing_url: r.listing_url,
+      card_type: r.card_type, price_cents: r.price_cents,
       ebay_item_id: r.ebay_item_id, observed_at: r.observed_at,
       rss_title: r.market_rss_cards?.rss_title ?? null,
     }));
