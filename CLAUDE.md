@@ -61,7 +61,7 @@ tcgcard-research-price-app/
 │       ├── supabaseClient.ts          ← Supabase JS client init
 │       ├── queryClient.ts             ← TanStack Query client + IDB persister
 │       └── theme.ts                   ← light/dark theme helpers
-├── public-pages/                      ← POST-03 public SEO price pages — thin Astro satellite (see its README.md)
+├── public-pages/                      ← POST-03 public SEO price pages — thin Astro satellite (see its README.md); hosted on Vercel (`@astrojs/vercel` adapter) — deploys on push to main, see docs/DEPLOYMENT.md (2026-07-15)
 │   └── src/
 │       ├── pages/card/[id]/[slug].astro ← server-rendered card price page (canonical slug 301, JSON-LD, CDN cache headers)
 │       ├── pages/sitemap.xml.ts       ← hot movers + top-5k priced cards
@@ -99,6 +99,7 @@ tcgcard-research-price-app/
 | Testing | Jest 29 + ts-jest (root, pure-function unit tests), Vitest 4 (listing-admin), Jest DB-integration project (`jest.integration.config.js`, `__tests__/integration/`, opt-in via `RUN_DB_INTEGRATION_TESTS=1` against local Supabase — not run by plain `npm test` or CI) |
 | Scheduling | pg_cron only — no GitHub Actions cron |
 | CI | GitHub Actions (`.github/workflows/`) — build/test + Edge Function deploy on main (`ci.yml` `deploy-functions` job, added 2026-07-15 after prod ran pre-remediation function code for four days; needs the `SUPABASE_ACCESS_TOKEN` repo secret; migrations stay a manual `supabase db push`), not scheduling |
+| Hosting / deploys | Vercel GitHub integration, two projects off this monorepo: `listing-admin` (Vite SPA + `vercel.json` rewrite) and `public-pages` (Astro SSR, `@astrojs/vercel@^8`); deploys on push to main, PR previews automatic — full setup + env-var matrix in `docs/DEPLOYMENT.md` (2026-07-15) |
 
 ---
 

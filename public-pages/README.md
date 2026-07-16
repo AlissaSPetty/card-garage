@@ -36,9 +36,10 @@ pages must read server-side; the key never reaches the browser),
 
 ## Architecture notes
 
-- `output: "server"` with the `@astrojs/node` standalone adapter — no hosting
-  target is decided yet, and the node server runs anywhere; caching is done at
-  the CDN via each route's `Cache-Control` header rather than build-time
+- `output: "server"` with the `@astrojs/vercel` adapter (swapped from
+  `@astrojs/node` 2026-07-15 when Vercel was chosen as the hosting target —
+  see `docs/DEPLOYMENT.md`; adapter pinned `^8` for Astro 5). Caching is done
+  at the CDN via each route's `Cache-Control` header rather than build-time
   prerendering (250k cards can't be prerendered).
 - React components render server-side only (no `client:` directives) — pages
   ship zero framework JS.

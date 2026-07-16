@@ -7,3 +7,4 @@ dist
 supabase/edge-secrets.env
 *.tsbuildinfo
 .astro
+.vercel

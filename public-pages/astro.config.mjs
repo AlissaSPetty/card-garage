@@ -1,15 +1,16 @@
 import { defineConfig } from "astro/config";
 import react from "@astrojs/react";
-import node from "@astrojs/node";
+import vercel from "@astrojs/vercel";
 import { fileURLToPath } from "node:url";
 
 // Server-rendered (not prerendered): pages read live catalog/sold-comp data
 // per request and rely on CDN caching via the Cache-Control headers each
-// route sets. The node standalone adapter keeps hosting options open — the
-// frontend has no production deployment target yet.
+// route sets. Hosting decided 2026-07-15: Vercel (git-integration deploys on
+// push to main — see docs/DEPLOYMENT.md). @astrojs/vercel is pinned to ^8,
+// the Astro 5 line; bump it together with astro itself.
 export default defineConfig({
   output: "server",
-  adapter: node({ mode: "standalone" }),
+  adapter: vercel(),
   integrations: [react()],
   vite: {
     resolve: {
