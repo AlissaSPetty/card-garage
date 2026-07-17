@@ -165,6 +165,22 @@ export type SealedGridFilters = {
   sort: SealedSortOption;
 };
 
+// Sort → primary order column. `name` gets a secondary name tiebreak skipped;
+// every sort ends with a unique `id` tiebreak (see fetchSealedDashboardGrid).
+// Index note: the sealed indexes (20260708000000) are (set_release_date DESC
+// NULLS LAST, name, id), so release_new walks the index while release_old
+// (ASC NULLS LAST) matches neither scan direction and sorts in memory —
+// acceptable at sealed-catalog size; add an ASC index only if "Release ↑"
+// sees real use.
+const SEALED_SORT_ORDER: Record<SealedSortOption, { column: string; ascending: boolean }> = {
+  name_asc: { column: "name", ascending: true },
+  name_desc: { column: "name", ascending: false },
+  price_low: { column: "tcgplayer_price_cents", ascending: true },
+  price_high: { column: "tcgplayer_price_cents", ascending: false },
+  release_new: { column: "set_release_date", ascending: false },
+  release_old: { column: "set_release_date", ascending: true },
+};
+
 const SEALED_GRID_SELECT = `${SEALED_PRODUCTS_BROWSE_SELECT}, category`;
 
 /**
@@ -188,21 +204,13 @@ export function fetchSealedDashboardGrid(args: {
   const namePat = ilikeContainsPattern(filters.name);
   if (namePat) q = q.ilike("name", namePat);
   if (filters.category && filters.category !== "all") q = q.eq("category", filters.category);
-  const sort = filters.sort;
-  let ordered = q;
-  if (sort === "name_desc") {
-    ordered = q.order("name", { ascending: false });
-  } else if (sort === "price_low") {
-    ordered = q.order("tcgplayer_price_cents", { ascending: true, nullsFirst: false }).order("name", { ascending: true });
-  } else if (sort === "price_high") {
-    ordered = q.order("tcgplayer_price_cents", { ascending: false, nullsFirst: false }).order("name", { ascending: true });
-  } else if (sort === "release_new") {
-    ordered = q.order("set_release_date", { ascending: false, nullsFirst: false }).order("name", { ascending: true });
-  } else if (sort === "release_old") {
-    ordered = q.order("set_release_date", { ascending: true, nullsFirst: false }).order("name", { ascending: true });
-  } else {
-    ordered = q.order("name", { ascending: true });
-  }
+  const ord = SEALED_SORT_ORDER[filters.sort] ?? SEALED_SORT_ORDER.name_asc;
+  let ordered = q.order(ord.column, { ascending: ord.ascending, nullsFirst: false });
+  if (ord.column !== "name") ordered = ordered.order("name", { ascending: true });
+  // Trailing unique tiebreak: rows with identical sort keys (same release date
+  // + name) otherwise have no stable order across paginated range() fetches.
+  // The sealed indexes already end in `id`, so this is free for indexed sorts.
+  ordered = ordered.order("id", { ascending: true });
   return ordered.range(from, to).then(({ data, error: e, count }) => {
     if (e) throw e;
     return { rows: (data ?? []) as unknown as PokemonCardImageRow[], total: count ?? 0 };
