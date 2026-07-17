@@ -35,7 +35,7 @@ import {
   tcgFinishBaselineForFinish,
   tcgplayerActiveFinishes,
 } from "./tcg_finish_scope.ts";
-import { browseEstimateAcceptable } from "./browse_estimate_guard.ts";
+import { browseAskingEstimateCents, browseEstimateAcceptable } from "./browse_estimate_guard.ts";
 import { pptSoldAcceptable, type TcgFinishBaseline } from "./ppt_sold_guard.ts";
 import { nextSoldRefreshAtIso } from "./market_refresh.ts";
 import type { MarketCardType } from "./rss_market.ts";
@@ -435,8 +435,9 @@ function ebayBrowseCertId(): string | null {
 }
 
 /**
- * Browse API fallback (4th in chain): active BIN listings median as a sold price
- * proxy. Also writes those listings to market_rss_cards + market_rss_active_observations
+ * Browse API fallback (4th in chain): active BIN listings lower quartile (P25)
+ * as a sold price proxy — see browseAskingEstimateCents for why not the median.
+ * Also writes those listings to market_rss_cards + market_rss_active_observations
  * so the card detail BIN section stays current without a separate crawl.
  *
  * Not applied to sealed products — the BIN query for sealed uses a different
@@ -504,12 +505,12 @@ async function tryBrowseSoldFallback(
   }
 
   const sorted = items.map((i) => i.priceCents).sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 === 0
-    ? Math.round((sorted[mid - 1] + sorted[mid]) / 2)
-    : sorted[mid];
+  // Lower quartile of asking prices, not the median — asking prices carry a
+  // hope premium and the cheap end is what actually transacts (see
+  // browseAskingEstimateCents). Guaranteed non-null: items is non-empty here.
+  const estimate = browseAskingEstimateCents(sorted)!;
 
-  // An asking-price median is only stored when the sample is meaningful and
+  // An asking-price estimate is only stored when the sample is meaningful and
   // the value is plausible vs the finish's TCGplayer price (same bounds as
   // sold_comp_ratio_ok). Rejections return the clean-empty shape: last-known
   // -good values stay, last_checked_at bumps, no dead-letter churn.
@@ -517,7 +518,7 @@ async function tryBrowseSoldFallback(
       cardType === "Holo" || cardType === "Reverse Holo"
     ? primaryPriceCentsForFinish(card, cardType)
     : null;
-  if (!browseEstimateAcceptable(median, items.length, tcgCents)) {
+  if (!browseEstimateAcceptable(estimate, items.length, tcgCents)) {
     // Sample-size refusals (< 5 listings) are expected churn, not a guard
     // judgment call — only ratio-band refusals are worth an operator's eyes.
     if (items.length >= 5) {
@@ -525,7 +526,7 @@ async function tryBrowseSoldFallback(
         cardId: card.id,
         cardType,
         source: "browse_estimate",
-        rejectedAverageCents: median,
+        rejectedAverageCents: estimate,
         sampleSize: items.length,
         baseline: tcgCents != null
           ? { marketCents: tcgCents, lowCents: null, highCents: null }
@@ -538,7 +539,7 @@ async function tryBrowseSoldFallback(
       source: "browse_estimate",
       raw: {
         reason: "browse_estimate_rejected",
-        median_cents: median,
+        p25_cents: estimate,
         sample: items.length,
         tcg_cents: tcgCents,
       },
@@ -546,7 +547,7 @@ async function tryBrowseSoldFallback(
   }
 
   return {
-    averageCents: median,
+    averageCents: estimate,
     sampleSize: items.length,
     source: "browse_estimate",
     minCents: sorted[0],
