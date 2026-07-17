@@ -82,8 +82,11 @@ jobs:
           failed=0
           for schema in public private; do
             # migra exits 0 with no output when identical, 2 when it generated
-            # statements; anything else is an operational error.
-            out=$(migra --unsafe --schema "$schema" "$local_url" "$prod_url"); code=$?
+            # statements; anything else is an operational error. The `|| code=$?`
+            # form keeps the job's default `bash -e` from aborting the script on
+            # migra's nonzero exit before the drift DDL below gets printed (that
+            # silent-failure mode is exactly what happened 2026-07-17).
+            out=$(migra --unsafe --schema "$schema" "$local_url" "$prod_url") && code=0 || code=$?
             if [ "$code" -eq 0 ] && [ -z "$out" ]; then
               echo "Schema '$schema': no drift."
             elif [ "$code" -eq 2 ] || [ -n "$out" ]; then
