@@ -15,9 +15,12 @@ import {
 } from "./useCollection";
 import { addCollectionLot } from "./useCollectionLots";
 import { tcgplayerActiveFinishes } from "./tcgFinishScope";
+import { useSignInRedirect } from "./authRedirect";
+import { useSignInPrompt } from "./SignInPrompt";
 
 type Props = {
-  session: Session;
+  /** null = logged-out visitor (public browsing, 2026-07-16). */
+  session: Session | null;
   theme: Theme;
   setTheme: (t: Theme) => void;
   onSignOut: () => void;
@@ -66,7 +69,12 @@ function fmtCents(cents: number | null): string {
 }
 
 export default function SetCompletionPage({ session, theme, setTheme, onSignOut }: Props) {
-  const userId = session.user.id;
+  const userId = session?.user?.id;
+  const redirectToSignIn = useSignInRedirect();
+  // Logged-out stepper clicks open an anchored "Sign in →" popover in place
+  // (same pattern as PokemonDashboard) instead of redirecting.
+  const collectionSignInPrompt = useSignInPrompt("Sign in to track your collection.");
+  const stepperRequireAuth = userId ? undefined : collectionSignInPrompt.open;
   const [searchParams] = useSearchParams();
   const series = searchParams.get("series") ?? "";
   const cardSet = (searchParams.get("set") ?? "").trim();
@@ -85,14 +93,14 @@ export default function SetCompletionPage({ session, theme, setTheme, onSignOut 
   const collectionAdjust = useCollectionAdjust(userId);
   const addLotMutation = useMutation({
     mutationFn: (vars: { cardId: string; cardType: string; quantity: number; priceCents: number; acquiredAt: string }) =>
-      addCollectionLot(userId, vars.cardId, {
+      addCollectionLot(userId ?? "", vars.cardId, {
         card_type: vars.cardType,
         quantity: vars.quantity,
         price_cents: vars.priceCents,
         acquired_at: vars.acquiredAt,
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
+      if (userId) void queryClient.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
     },
     onError: (e: Error) => setError(e.message),
   });
@@ -158,9 +166,15 @@ export default function SetCompletionPage({ session, theme, setTheme, onSignOut 
           <Link to="/billing" className="header-nav-link">
             Billing
           </Link>
-          <button className="sign-out-button" onClick={onSignOut}>
-            Sign out
-          </button>
+          {session ? (
+            <button className="sign-out-button" onClick={onSignOut}>
+              Sign out
+            </button>
+          ) : (
+            <button className="sign-out-button" onClick={redirectToSignIn}>
+              Sign in
+            </button>
+          )}
           <ThemeToggle theme={theme} setTheme={setTheme} />
         </nav>
       </header>
@@ -291,6 +305,7 @@ export default function SetCompletionPage({ session, theme, setTheme, onSignOut 
                                     )
                                   }
                                   onAddWithPrice={(opts) => handleAddWithPrice(card.id, finish, opts)}
+                                  onRequireAuth={stepperRequireAuth}
                                 />
                               </div>
                             ))}
@@ -308,6 +323,7 @@ export default function SetCompletionPage({ session, theme, setTheme, onSignOut 
           </>
         )}
       </main>
+      {collectionSignInPrompt.element}
     </div>
   );
 }

@@ -200,19 +200,22 @@ export default function BillingPage({ session, theme, setTheme, onSignOut }: Pro
             <div className="billing-plan-features">
               {tier === "free" ? (
                 <ul>
+                  <li>Full catalog — 250k+ cards</li>
                   <li>Hot 24 price movers</li>
-                  <li>Limited catalog browsing</li>
-                  <li className="billing-feature--locked">Finish-aware sold comps</li>
-                  <li className="billing-feature--locked">Full catalog access</li>
+                  <li>Finish-aware sold comps (Normal / Holo / Reverse Holo)</li>
+                  <li>eBay active listings per card</li>
+                  <li className="billing-feature--locked">Graded card prices (PSA / CGC / BGS / SGC)</li>
                   <li className="billing-feature--locked">Price alerts</li>
+                  <li className="billing-feature--locked">Price history charts</li>
                 </ul>
               ) : (
                 <ul>
-                  <li>Hot 24 price movers</li>
                   <li>Full catalog — 250k+ cards</li>
-                  <li>Finish-aware sold comps (Normal / Holo / Reverse Holo)</li>
-                  <li>TCGplayer price history charts</li>
-                  <li>eBay active listing comps per card</li>
+                  <li>Finish-aware sold comps + eBay active listings</li>
+                  <li>Graded card prices (PSA / CGC / BGS / SGC)</li>
+                  <li>Price alerts</li>
+                  <li>Price history charts</li>
+                  <li>Portfolio history &amp; unrealized P&amp;L</li>
                 </ul>
               )}
             </div>

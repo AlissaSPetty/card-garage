@@ -135,6 +135,36 @@ describe("PokemonDashboard", () => {
     });
   });
 
+  it("renders the catalog for a logged-out visitor with a Sign in button (public browsing)", async () => {
+    render(
+      harness(
+        <PokemonDashboard
+          session={null}
+          theme="light"
+          setTheme={() => {}}
+          onSignOut={() => {}}
+        />,
+      ),
+    );
+
+    // No crash, catalog chrome renders, and data queries resolve.
+    await waitFor(() => {
+      expect(screen.queryByText(/Loading catalog…/)).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByText(/Signed in as/)).not.toBeInTheDocument();
+    // Import CSV stays visible; clicking it while logged out opens the
+    // anchored sign-in prompt (no modal, no navigation).
+    fireEvent.click(screen.getByRole("button", { name: "Import CSV" }));
+    const prompt = await screen.findByRole("dialog", { name: "Sign in required" });
+    expect(prompt).toHaveTextContent("Sign in to import a collection CSV.");
+    expect(screen.getByRole("link", { name: "Sign in →" })).toHaveAttribute(
+      "href",
+      "/auth",
+    );
+    expect(screen.queryByText(/Import collection from CSV/)).not.toBeInTheDocument();
+  });
+
   it("renders a collection stepper on grid tiles", async () => {
     const cardRow = {
       id: "card-1",

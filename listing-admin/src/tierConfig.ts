@@ -1,13 +1,13 @@
 /**
  * tierConfig.ts — MVP-03 single source of truth for tier → capability mapping
- * on the frontend. Server enforcement lives in migration 20260807000000
- * (current_user_tier() + BIN RLS + alert-cap trigger) and the
- * market-comps-card-fetch free-caller 403 — these helpers exist so the UI
- * never renders a surface the server would return empty/403 for.
+ * on the frontend. Server enforcement lives in migrations 20260807000000
+ * (current_user_tier() + alert-cap trigger) and 20260811000000 (graded-price
+ * RLS; the same migration made BIN comps free) — these helpers exist so the
+ * UI never renders a surface the server would return empty/403 for.
  *
  * Fail-closed (MVP-03 business rule 3): anything unrecognized is "free".
  * Operator bypass (business rule 5) is the CALLER's job — combine with
- * useIsOperator, e.g. `tierAllowsBinComps(tier) || isOperator`.
+ * useIsOperator, e.g. `tierAllowsGradedPrices(tier) || isOperator`.
  */
 
 export type SubscriptionTier =
@@ -34,8 +34,13 @@ export function isPaidTier(tier: SubscriptionTier): boolean {
   return tier !== "free";
 }
 
-/** eBay BIN / active-listing comps (card detail page). */
-export function tierAllowsBinComps(tier: SubscriptionTier): boolean {
+/**
+ * Graded price data (per-grade sold aggregates table + graded chart lines).
+ * Replaced tierAllowsBinComps() on 2026-07-17 (migration 20260811000000):
+ * BIN / active-listing comps are now free product data — the "View on eBay"
+ * links are the affiliate surface, so every visitor sees them.
+ */
+export function tierAllowsGradedPrices(tier: SubscriptionTier): boolean {
   return isPaidTier(tier);
 }
 

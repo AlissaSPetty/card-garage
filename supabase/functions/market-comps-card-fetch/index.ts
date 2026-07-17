@@ -126,29 +126,11 @@ Deno.serve(async (req) => {
   const cooldownMs = cdMin * 60 * 1000;
   const admin = serviceClient();
 
-  // MVP-03 tier gate (2026-07-15): BIN comps are paid-only. The RLS policy on
-  // market_rss_cards (migration 20260807000000) already blanks direct reads
-  // for free users, but this function reads via the service role and would
-  // otherwise hand BIN rows (and live eBay fetches) to any signed-in caller.
-  // Cron callers are exempt; operators bypass (MVP-03 business rule 5).
-  if (!caller.isCron && caller.userId) {
-    const [billingRes, profileRes] = await Promise.all([
-      admin.from("billing_subscriptions").select("tier")
-        .eq("user_id", caller.userId).maybeSingle(),
-      admin.from("profiles").select("is_operator")
-        .eq("id", caller.userId).maybeSingle(),
-    ]);
-    if (billingRes.error) return json({ error: billingRes.error.message }, 500);
-    if (profileRes.error) return json({ error: profileRes.error.message }, 500);
-    const tier = (billingRes.data?.tier as string | undefined) ?? "free";
-    const isOperator = profileRes.data?.is_operator === true;
-    if (tier === "free" && !isOperator) {
-      return json(
-        { error: "Live eBay listings are a paid feature — upgrade to unlock BIN comps." },
-        403,
-      );
-    }
-  }
+  // BIN comps are free product data since migration 20260811000000 (the
+  // MVP-03 free-caller 403 lived here from 20260807000000 to 2026-07-17).
+  // Any signed-in caller may trigger a live fetch — the per-card cooldown
+  // and the per-user rate limit below are the remaining abuse guards; anon
+  // callers still 401 in resolveCaller() (the rate limit needs a user id).
 
   const { data: latest, error: latestErr } = await admin
     .from("market_rss_cards")

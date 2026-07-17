@@ -41,11 +41,12 @@
   --radius-md: 10px;
   --radius-lg: 14px;
 
-  font-family:
-    "Inter",
-    system-ui,
-    -apple-system,
-    sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: "Nunito", "Inter", sans-serif;
+  --font-mono: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mechanical: "Nunito", "Inter", sans-serif;
+
+  font-family: var(--font-body);
   line-height: 1.5;
   color: var(--neutral-950);
   background-color: var(--bg-page);
@@ -125,7 +126,7 @@ body {
 }
 
 .app-loading-title {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-weight: 800;
   font-size: 1.35rem;
   margin: 0;
@@ -168,6 +169,11 @@ body {
   font-size: 0.85rem;
   padding: 0.4rem 0.8rem;
   white-space: nowrap;
+}
+
+.auth-back-link {
+  margin: -0.25rem 0 0.75rem;
+  font-size: 0.875rem;
 }
 
 .auth-tos-row {
@@ -239,7 +245,7 @@ html[data-theme="dark"] .auth-method-toggle {
 }
 
 html[data-theme="dark"] .auth-method-toggle button.active {
-  color: var(--pk-blue-400, #60a5fa);
+  color: var(--cg-purple);
 }
 
 .auth-method-toggle button:hover:not(.active) {
@@ -283,13 +289,55 @@ html[data-theme="dark"] .auth-method-toggle button.active {
 }
 
 .app-title {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-weight: 800;
   font-size: 1.5rem;
   letter-spacing: -0.02em;
   margin: 0;
   color: var(--pk-blue-900);
   line-height: 1.2;
+}
+
+.app-hero-tagline {
+  margin: 0.3rem 0 1rem;
+  font-size: 0.95rem;
+  color: var(--pk-blue-800);
+}
+
+html[data-theme="dark"] .app-hero-tagline {
+  font-family: var(--font-body);
+  color: var(--cg-teal);
+}
+
+/* Dashboard header brand block: "Card Garage" must read as the largest
+   element, bigger than both the hero tagline and the subheading below it. */
+.app-header-brand .app-title {
+  font-size: 2.1rem;
+}
+
+/* Header-scoped variants (compact, sit directly under the app title). */
+.app-header-hero-tagline {
+  margin: 0.15rem 0 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--pk-blue-800);
+}
+
+html[data-theme="dark"] .app-header-hero-tagline {
+  font-family: var(--font-display);
+  color: var(--cg-teal);
+}
+
+.app-header-positioning-tagline {
+  margin: 0;
+  font-size: 0.68rem;
+  color: var(--neutral-600);
+}
+
+html[data-theme="dark"] .app-header-positioning-tagline {
+  font-family: var(--font-body);
+  color: var(--cg-text-muted);
 }
 
 .app-header-meta {
@@ -299,7 +347,7 @@ html[data-theme="dark"] .auth-method-toggle button.active {
 }
 
 h2 {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-weight: 700;
   font-size: 1.1rem;
   color: var(--pk-blue-900);
@@ -308,7 +356,7 @@ h2 {
 }
 
 h3 {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-weight: 700;
   font-size: 1rem;
   color: var(--pk-blue-900);
@@ -363,13 +411,14 @@ select:focus {
 }
 
 button {
-  padding: 0.5rem 1rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--pk-blue-800);
-  background: linear-gradient(180deg, var(--pk-blue-600) 0%, var(--pk-blue-800) 100%);
-  color: #fff;
+  padding: var(--btn-padding, 0.5rem 1rem);
+  border-radius: var(--btn-radius, var(--radius-sm));
+  border: var(--btn-border, 1px solid var(--pk-blue-800));
+  background: var(--btn-bg, linear-gradient(180deg, var(--pk-blue-600) 0%, var(--pk-blue-800) 100%));
+  color: var(--btn-text, #fff);
   cursor: pointer;
-  font-weight: 600;
+  font-family: var(--btn-font, inherit);
+  font-weight: var(--btn-font-weight, 600);
   font-size: 0.9rem;
   box-shadow: var(--shadow-sm);
   transition:
@@ -386,14 +435,14 @@ button:active:not(:disabled) {
 }
 
 button.secondary {
-  background: var(--surface);
-  color: var(--pk-blue-800);
-  border-color: var(--pk-blue-600);
+  background: var(--btn-secondary-bg, var(--surface));
+  color: var(--btn-secondary-text, var(--pk-blue-800));
+  border: var(--btn-secondary-border, 1px solid var(--pk-blue-600));
   box-shadow: none;
 }
 
 button.secondary:hover:not(:disabled) {
-  background: var(--pk-blue-50);
+  background: var(--btn-secondary-bg-hover, var(--pk-blue-50));
 }
 
 button:disabled {
@@ -790,7 +839,7 @@ html[data-theme="dark"] .owned-indicator {
 }
 
 .pokemon-card-title {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 1.02rem;
   font-weight: 700;
   margin: 0;
@@ -1063,52 +1112,154 @@ html[data-theme="dark"] .tcgplayer-delta-flat {
 html[data-theme="dark"] {
   color-scheme: dark;
 
-  --neutral-950: #f1f5f9;
-  --neutral-900: #e2e8f0;
-  --neutral-800: #cbd5e1;
-  --neutral-700: #cbd5e1;
-  --neutral-600: #94a3b8;
-  --neutral-500: #64748b;
-  --neutral-400: #94a3b8;
-  --neutral-200: #334155;
-  --neutral-100: #1e293b;
-  --neutral-50: #0f172a;
+  /* Card Garage brand refresh (dark mode only) — see DESIGN_HANDOFF.md /
+     the brand guidelines handoff. Neutral gray UI base + teal/purple accent
+     pair, TCG-agnostic (teal is specifically today's Pokémon accent). */
+  --cg-bg: #38383e;
+  --cg-surface: #48484f;
+  --cg-surface-hi: #54545b;
+  --cg-border: #5e5e66;
+  --cg-text: #f8f8f6;
+  --cg-text-muted: #bdbdc2;
+  --cg-teal: #2dd4bf;
+  --cg-purple: #a855e8;
+  --cg-danger: #fb7185;
+  /* Swappable per-TCG accent — defaults to teal (Pokémon); a future TCG
+     overrides just this one token/label, nothing else. */
+  --cg-tcg-accent: var(--cg-teal);
 
-  --surface: #1e293b;
-  --bg-page: #0f172a;
-  --border-subtle: rgba(148, 163, 184, 0.22);
+  --neutral-950: var(--cg-text);
+  --neutral-900: #ededee;
+  --neutral-800: #d3d3d8;
+  --neutral-700: var(--cg-text-muted);
+  --neutral-600: #9a9aa1;
+  --neutral-500: #8a8a90;
+  --neutral-400: #7a7a80;
+  --neutral-200: var(--cg-border);
+  --neutral-100: var(--cg-surface);
+  --neutral-50: var(--cg-bg);
 
-  --pk-blue-900: #e2e8f0;
-  --pk-blue-800: #2563eb;
-  --pk-blue-700: #3b82f6;
-  --pk-blue-600: #60a5fa;
-  --pk-blue-100: rgba(96, 165, 250, 0.25);
-  --pk-blue-50: rgba(37, 99, 235, 0.18);
+  --surface: var(--cg-surface);
+  --bg-page: var(--cg-bg);
+  --border-subtle: var(--cg-border);
 
-  --pk-yellow-500: #facc15;
-  --pk-yellow-400: #fde047;
-  --pk-yellow-100: rgba(250, 204, 21, 0.14);
+  --pk-blue-900: var(--cg-text);
+  --pk-blue-800: #9333d6;
+  --pk-blue-700: #a855e8;
+  --pk-blue-600: #bf7ded;
+  --pk-blue-100: rgba(168, 85, 232, 0.22);
+  --pk-blue-50: rgba(168, 85, 232, 0.14);
 
-  --pk-green-700: #4ade80;
-  --pk-green-100: rgba(22, 163, 74, 0.22);
+  --pk-yellow-500: var(--cg-tcg-accent);
+  --pk-yellow-400: #5eead4;
+  --pk-yellow-100: rgba(45, 212, 191, 0.14);
 
-  --pk-red-700: #f87171;
-  --pk-red-100: rgba(239, 68, 68, 0.18);
+  --pk-orange-500: #fbbf24;
+  --pk-orange-100: rgba(251, 191, 36, 0.18);
+
+  --pk-green-700: var(--cg-teal);
+  --pk-green-100: rgba(45, 212, 191, 0.2);
+
+  --pk-red-700: var(--cg-danger);
+  --pk-red-100: rgba(251, 113, 133, 0.18);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.4);
   --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.32);
 
-  color: var(--neutral-950);
-  background-color: var(--bg-page);
-  background-image:
-    radial-gradient(ellipse 90% 55% at 100% -15%, rgba(250, 204, 21, 0.07), transparent 45%),
-    radial-gradient(ellipse 70% 40% at 0% 100%, rgba(37, 99, 235, 0.08), transparent 50%);
+  /* Typography (brand refresh): Space Grotesk for display/headings, Space
+     Mono for prices/data/table content, Big Shoulders Display sparingly for
+     catalog numbers + the "Garage Certified" stamp only — never body copy. */
+  --font-body: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Nunito", "Inter", sans-serif;
+  --font-mono: "Space Mono", "Inter", system-ui, monospace;
+  --font-mechanical: "Big Shoulders Display", "Inter", sans-serif;
+
+  /* Primary/secondary button skin (brand guidelines §03) — flat purple,
+     3px radius, Space Grotesk 700, no gradient/border. Only affects the
+     bare `button`/`button.secondary` rules; buttons that reset their own
+     appearance with a more specific class (toggle rows, icon buttons,
+     etc.) are unaffected, same as in light mode. */
+  --btn-padding: 11px 22px;
+  --btn-radius: 3px;
+  --btn-border: none;
+  --btn-bg: var(--cg-purple);
+  --btn-text: var(--cg-text);
+  --btn-font: var(--font-display);
+  --btn-font-weight: 700;
+  --btn-secondary-bg: transparent;
+  --btn-secondary-text: var(--cg-text);
+  --btn-secondary-border: 1.5px solid var(--cg-border);
+  --btn-secondary-bg-hover: rgba(255, 255, 255, 0.05);
+
+  color: var(--cg-text);
+  background-color: var(--cg-bg);
+  background-image: none;
   background-attachment: fixed;
+  font-family: var(--font-body);
 }
 
 html[data-theme="dark"] .app-header {
-  box-shadow: inset 0 -1px 0 rgba(250, 204, 21, 0.12);
+  box-shadow: inset 0 -1px 0 rgba(45, 212, 191, 0.12);
+}
+
+/* Brand refresh: retire the remaining hardcoded blue "active" tints that
+   weren't already covered by the --pk-blue-* variable remap above. */
+html[data-theme="dark"] .auth-method-toggle button.active,
+html[data-theme="dark"] .db-filter-tabs button.active,
+html[data-theme="dark"] .db-catalog-mode-toggle button.active {
+  background: rgba(168, 85, 232, 0.22);
+}
+
+html[data-theme="dark"] .db-view-toggle button.active {
+  background: rgba(168, 85, 232, 0.18);
+  border-color: rgba(168, 85, 232, 0.35);
+}
+
+html[data-theme="dark"] .db-live-pill {
+  background: rgba(45, 212, 191, 0.14);
+  border-color: rgba(45, 212, 191, 0.3);
+}
+
+html[data-theme="dark"] .db-filter-bar {
+  background: linear-gradient(135deg, rgba(168, 85, 232, 0.1) 0%, rgba(168, 85, 232, 0.02) 100%);
+  border-color: rgba(168, 85, 232, 0.2);
+}
+
+html[data-theme="dark"] .db-owned-badge-sm {
+  background: rgba(168, 85, 232, 0.14);
+  border-color: rgba(168, 85, 232, 0.28);
+}
+
+html[data-theme="dark"] .db-compact-tile:hover {
+  border-color: rgba(168, 85, 232, 0.45);
+}
+
+html[data-theme="dark"] .db-list-row:hover {
+  background: rgba(168, 85, 232, 0.06);
+}
+
+
+/* Brand refresh typography: Space Mono for price/table/data content, Big
+   Shoulders Display sprinkled only on set/catalog-number lines. */
+html[data-theme="dark"] table,
+html[data-theme="dark"] .cd-market-price-value,
+html[data-theme="dark"] .hot-mover-price,
+html[data-theme="dark"] .hot-mover-prev-price,
+html[data-theme="dark"] .sold-source-badge,
+html[data-theme="dark"] .sold-trust-receipt-value,
+html[data-theme="dark"] td.price-top,
+html[data-theme="dark"] td.price-up,
+html[data-theme="dark"] td.price-down {
+  font-family: var(--font-mono);
+}
+
+html[data-theme="dark"] .hot-mover-set,
+html[data-theme="dark"] .hot-mover-meta,
+html[data-theme="dark"] .cd-art-number {
+  font-family: var(--font-mechanical);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 html[data-theme="dark"] .pokemon-dashboard-filters {
@@ -1914,9 +2065,9 @@ html[data-theme="dark"] .hot-mover-alert-toggle--active {
 }
 
 html[data-theme="dark"] .hot-mover-store-tag {
-  background: rgba(96, 165, 250, 0.15);
-  color: var(--pk-blue-400, #60a5fa);
-  border-color: rgba(96, 165, 250, 0.3);
+  background: rgba(168, 85, 232, 0.16);
+  color: var(--cg-purple);
+  border-color: rgba(168, 85, 232, 0.32);
 }
 
 .hot-mover-set {
@@ -2038,21 +2189,42 @@ html[data-theme="dark"] .skeleton-block {
 }
 
 html[data-theme="dark"] .sold-source-badge--sold {
-  background: rgba(22, 101, 52, 0.35);
-  color: #86efac;
-  border-color: rgba(134, 239, 172, 0.35);
+  font-family: var(--font-mono);
+  background: rgba(45, 212, 191, 0.16);
+  color: var(--cg-teal);
+  border-color: rgba(45, 212, 191, 0.4);
 }
 
 html[data-theme="dark"] .sold-source-badge--observed {
-  background: rgba(55, 48, 163, 0.35);
-  color: #a5b4fc;
-  border-color: rgba(165, 180, 252, 0.35);
+  font-family: var(--font-mono);
+  background: rgba(94, 94, 102, 0.35);
+  color: var(--cg-text-muted);
+  border-color: var(--cg-border);
 }
 
 html[data-theme="dark"] .sold-source-badge--estimate {
-  background: rgba(71, 85, 105, 0.35);
-  color: #cbd5e1;
-  border-color: rgba(203, 213, 225, 0.3);
+  font-family: var(--font-mono);
+  background: rgba(168, 85, 232, 0.18);
+  color: #d9a6f5;
+  border-color: rgba(168, 85, 232, 0.4);
+}
+
+/* "Garage Certified" stamp (brand guidelines §03) — a rotated, bordered
+   mechanical-accent mark. Reserved for a future verified/certified-condition
+   indicator; deliberately not wired into any component yet — use sparingly,
+   never as a default element on every card. */
+.garage-certified-stamp {
+  display: inline-block;
+  border: 1.5px solid var(--cg-teal, #2dd4bf);
+  border-radius: 3px;
+  padding: 6px 12px;
+  transform: rotate(-4deg);
+  font-family: var(--font-mechanical, "Big Shoulders Display", sans-serif);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cg-teal, #2dd4bf);
 }
 
 /* Value freshness: fresh = default, aging = slightly muted, stale = muted + dashed underline cue */
@@ -2106,11 +2278,11 @@ html[data-theme="dark"] .sold-source-badge--estimate {
   color: #dc2626;
 }
 
-html[data-theme="dark"] .sold-trust-bar { background: var(--neutral-700, #3f3f46); }
-html[data-theme="dark"] .sold-trust-meter--high .sold-trust-bar--on { background: #4ade80; }
-html[data-theme="dark"] .sold-trust-meter--medium .sold-trust-bar--on { background: #fbbf24; }
-html[data-theme="dark"] .sold-trust-meter--low .sold-trust-bar--on { background: #f87171; }
-html[data-theme="dark"] .sold-trust-meter--flagged { color: #f87171; }
+html[data-theme="dark"] .sold-trust-bar { background: #65656d; border-radius: 1px; }
+html[data-theme="dark"] .sold-trust-meter--high .sold-trust-bar--on { background: var(--cg-teal); }
+html[data-theme="dark"] .sold-trust-meter--medium .sold-trust-bar--on { background: var(--cg-purple); }
+html[data-theme="dark"] .sold-trust-meter--low .sold-trust-bar--on { background: var(--cg-danger); }
+html[data-theme="dark"] .sold-trust-meter--flagged { color: var(--cg-danger); }
 
 /* Click-to-open trust receipt (SoldTrustMeter with a receipt prop): the meter
    becomes a button; the popover portals to <body> at a fixed position. */
@@ -2145,6 +2317,20 @@ html[data-theme="dark"] .sold-trust-meter--flagged { color: #f87171; }
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
   cursor: default;
+}
+
+.signin-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.6rem 0.75rem;
+}
+
+.signin-prompt-message {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--neutral-700);
 }
 
 .db-price-popover-actions {
@@ -2514,7 +2700,7 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
 
 .cd-header-name {
   display: block;
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 1rem;
   font-weight: 800;
   color: var(--pk-blue-900);
@@ -2660,8 +2846,8 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
 }
 
 html[data-theme="dark"] .cd-collection-panel {
-  background: rgba(59, 130, 246, 0.07);
-  border-color: rgba(59, 130, 246, 0.2);
+  background: rgba(168, 85, 232, 0.08);
+  border-color: rgba(168, 85, 232, 0.24);
 }
 
 .cd-collection-heading {
@@ -2726,7 +2912,7 @@ html[data-theme="dark"] .cd-collection-panel {
 
 /* Name block */
 .cd-card-name {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 1.7rem;
   font-weight: 900;
   color: var(--pk-blue-900);
@@ -2748,7 +2934,7 @@ html[data-theme="dark"] .cd-collection-panel {
 }
 
 html[data-theme="dark"] .cd-set-position--top {
-  color: #facc15;
+  color: var(--cg-teal);
 }
 
 .cd-tags {
@@ -2799,7 +2985,7 @@ html[data-theme="dark"] .cd-tag {
 }
 
 .cd-section-head h3 {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 0.88rem;
   font-weight: 800;
   color: var(--pk-blue-900);
@@ -2849,8 +3035,8 @@ html[data-theme="dark"] .cd-grader {
 /* ── Owned badge dark mode ─────────────────────────────────────────────────── */
 
 html[data-theme="dark"] .cd-owned-badge {
-  background: rgba(59, 130, 246, 0.12);
-  border-color: rgba(59, 130, 246, 0.28);
+  background: rgba(168, 85, 232, 0.16);
+  border-color: rgba(168, 85, 232, 0.32);
   color: var(--pk-blue-600);
 }
 
@@ -2892,7 +3078,7 @@ html[data-theme="dark"] .cd-owned-badge {
    rest of the page (e.g. the 1.7rem/900 sales-velocity stat numbers) — sized
    down for cohesion (2026-07-12). */
 .cd-market-price-value {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 1.5rem;
   font-weight: 800;
   color: var(--pk-blue-900);
@@ -3038,7 +3224,7 @@ html[data-theme="dark"] .cd-grader-badge--bccg { color: #34d399; }
 }
 
 .cd-stat-value {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 1.7rem;
   font-weight: 900;
   color: var(--neutral-950);
@@ -3097,7 +3283,7 @@ html[data-theme="dark"] .cd-set-completion {
   font-size: 0.8rem;
   font-weight: 800;
   color: var(--neutral-700);
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
 }
 
 html[data-theme="dark"] .cd-set-completion-fraction {
@@ -3154,7 +3340,7 @@ html[data-theme="dark"] .cd-set-completion-chip {
 .cd-set-completion-chip-count {
   font-weight: 800;
   color: var(--neutral-950);
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
 }
 
 html[data-theme="dark"] .cd-set-completion-chip-count {
@@ -3206,7 +3392,7 @@ a.cd-tag:hover {
 }
 
 .db-hot-title {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 1rem;
   font-weight: 800;
   color: var(--neutral-900);
@@ -3237,7 +3423,7 @@ html[data-theme="dark"] .db-hot-title {
 }
 
 .db-hot-tab {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--neutral-600, #6b7280);
@@ -3289,7 +3475,7 @@ html[data-theme="dark"] .db-hot-tab--active {
 }
 
 .db-hot-sort-option {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--neutral-600, #6b7280);
@@ -3353,7 +3539,7 @@ html[data-theme="dark"] .db-hot-sort-option--active {
 }
 
 .db-grad-art-ini {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 3.5rem;
   font-weight: 900;
   color: rgba(255, 255, 255, 0.08);
@@ -3429,7 +3615,7 @@ html[data-theme="dark"] .db-hot-sort-option--active {
 }
 
 .db-portfolio-title {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 0.95rem;
   font-weight: 800;
   color: var(--neutral-900);
@@ -3452,7 +3638,7 @@ html[data-theme="dark"] .db-portfolio-title {
 }
 
 html[data-theme="dark"] .db-live-pill {
-  color: var(--pk-blue-400, #60a5fa);
+  color: var(--cg-purple);
 }
 
 .db-portfolio-stats {
@@ -3471,7 +3657,7 @@ html[data-theme="dark"] .db-live-pill {
 }
 
 .db-portfolio-stat-val {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 1.8rem;
   font-weight: 900;
   color: var(--neutral-900);
@@ -3657,7 +3843,7 @@ html[data-theme="dark"] .db-filter-tabs {
 }
 
 html[data-theme="dark"] .db-filter-tabs button.active {
-  color: var(--pk-blue-400, #60a5fa);
+  color: var(--cg-purple);
 }
 
 .db-filter-tabs button:hover:not(.active) {
@@ -3715,7 +3901,7 @@ html[data-theme="dark"] .db-catalog-mode-toggle {
 }
 
 html[data-theme="dark"] .db-catalog-mode-toggle button.active {
-  color: var(--pk-blue-400, #60a5fa);
+  color: var(--cg-purple);
 }
 
 .db-catalog-mode-toggle button:hover:not(.active) {
@@ -3784,7 +3970,7 @@ html[data-theme="dark"] .db-controls-count strong {
 }
 
 html[data-theme="dark"] .db-view-toggle button.active {
-  color: var(--pk-blue-400, #60a5fa);
+  color: var(--cg-purple);
 }
 
 .db-view-toggle button:hover:not(.active) {
@@ -3926,7 +4112,7 @@ html[data-theme="dark"] .db-card-name {
 }
 
 .db-card-price {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 1.55rem;
   font-weight: 900;
   color: var(--neutral-900);
@@ -4155,7 +4341,7 @@ html[data-theme="dark"] .db-compact-name {
 }
 
 .db-compact-price {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 0.9rem;
   font-weight: 800;
   color: var(--neutral-900);
@@ -4276,7 +4462,7 @@ html[data-theme="dark"] .db-list-name {
 }
 
 .db-list-price {
-  font-family: "Nunito", "Inter", sans-serif;
+  font-family: var(--font-display);
   font-size: 0.9rem;
   font-weight: 800;
   color: var(--neutral-900);

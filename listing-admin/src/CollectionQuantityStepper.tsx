@@ -25,6 +25,14 @@ export type CollectionQuantityStepperProps = {
   finishLabel: string;
   disabled?: boolean;
   onAddWithPrice?: (opts: { quantity: number; priceCents: number | null; acquiredAt: string }) => void;
+  /**
+   * Logged-out interception (public browsing, 2026-07-16): when set, every
+   * button (−/+/$) calls this instead of adjusting or opening the popover —
+   * callers pass useSignInPrompt().open, which anchors a "Sign in →" popover
+   * to the clicked button (the event is forwarded for the anchor rect).
+   * Component stays presentational; it has no session knowledge of its own.
+   */
+  onRequireAuth?: (e: React.MouseEvent) => void;
 };
 
 const POPOVER_WIDTH = 230;
@@ -141,6 +149,7 @@ export default function CollectionQuantityStepper({
   finishLabel,
   disabled = false,
   onAddWithPrice,
+  onRequireAuth,
 }: CollectionQuantityStepperProps) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<React.CSSProperties | null>(null);
@@ -173,6 +182,10 @@ export default function CollectionQuantityStepper({
   const openPricePopover = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (onRequireAuth) {
+      onRequireAuth(e);
+      return;
+    }
     if (open) {
       setOpen(false);
       return;
@@ -200,6 +213,10 @@ export default function CollectionQuantityStepper({
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          if (onRequireAuth) {
+            onRequireAuth(e);
+            return;
+          }
           onAdjust(-1);
         }}
       >
@@ -221,6 +238,10 @@ export default function CollectionQuantityStepper({
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          if (onRequireAuth) {
+            onRequireAuth(e);
+            return;
+          }
           onAdjust(1);
         }}
       >

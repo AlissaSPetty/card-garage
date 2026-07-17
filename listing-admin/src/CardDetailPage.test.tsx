@@ -110,7 +110,8 @@ function buildFromMock({
   soldComps = MOCK_SOLD_COMPS as unknown[],
   soldError = null as { message: string } | null,
   observations = [] as unknown[],
-  // MVP-03: BIN/alerts/history are tier-gated. Default the mock to a paid
+  gradedSummaries = [] as unknown[],
+  // Alerts/history/graded prices are tier-gated. Default the mock to a paid
   // tier so the pre-gating tests keep exercising the unlocked paths; the
   // free-tier tests override this.
   tier = "seller_pro" as string,
@@ -124,6 +125,9 @@ function buildFromMock({
     }
     if (table === "market_rss_active_observations") {
       return queryBuilder({ data: observations, error: null });
+    }
+    if (table === "graded_card_sold_summaries") {
+      return queryBuilder({ data: gradedSummaries, error: null });
     }
     if (table === "listing_catalog_meta") {
       return queryBuilder({ data: { updated_at: "2024-01-01T00:00:00Z" }, error: null });
@@ -140,7 +144,7 @@ function buildFromMock({
 
 const session = { user: { id: "u1", email: "tester@example.com" } } as Session;
 
-function renderPage() {
+function renderPage(sessionOverride: Session | null = session) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -152,7 +156,7 @@ function renderPage() {
             path="/cards/:cardId"
             element={
               <CardDetailPage
-                session={session}
+                session={sessionOverride}
                 theme="light"
                 setTheme={() => {}}
                 onSignOut={() => {}}
@@ -350,19 +354,52 @@ describe("CardDetailPage — BIN section", () => {
     });
   });
 
-  it("free tier: locks the BIN section with an upgrade CTA and never invokes the fetch (MVP-03 AC-1)", async () => {
+  it("free tier: BIN section fetches and renders (free since 20260811000000); alerts + history stay locked", async () => {
     mockFrom.mockImplementation(buildFromMock({ tier: "free" }));
     renderPage();
+    // The live fetch runs for any signed-in tier.
     await waitFor(() => {
-      expect(
-        screen.getByText(/Live eBay “Buy It Now” listings are a Seller Pro feature/),
-      ).toBeInTheDocument();
+      expect(mockInvoke).toHaveBeenCalledWith(
+        "market-comps-card-fetch",
+        expect.objectContaining({ body: { pokemon_card_image_id: CARD_ID, force: false } }),
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getByText(/0 listings/)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/are a Seller Pro feature/)).not.toBeInTheDocument();
+    // Alerts + price history are locked.
+    expect(screen.getByText(/Price alerts are a paid feature/)).toBeInTheDocument();
+    expect(screen.queryByText("+ Add alert")).not.toBeInTheDocument();
+  });
+
+  it("logged out: renders prices and the BIN section without invoking the live fetch (public browsing)", async () => {
+    renderPage(null);
+    // Public data still renders.
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Charizard" })).toBeInTheDocument();
+    });
+    expect(screen.getAllByText("$2.50").length).toBeGreaterThanOrEqual(1);
+    // BIN section renders stored data only — no stored rows in this mock, so
+    // the sign-in hint appears and the edge function is never invoked.
+    await waitFor(() => {
+      expect(screen.getByText(/No stored listings yet/)).toBeInTheDocument();
     });
     expect(screen.queryByText(/Fetching Buy It Now/)).not.toBeInTheDocument();
     expect(mockInvoke).not.toHaveBeenCalled();
-    // Alerts + price history are locked too.
-    expect(screen.getByText(/Price alerts are a paid feature/)).toBeInTheDocument();
-    expect(screen.queryByText("+ Add alert")).not.toBeInTheDocument();
+    const signInLinks = screen.getAllByRole("link", { name: "Sign in →" });
+    expect(signInLinks.length).toBeGreaterThanOrEqual(1);
+    expect(signInLinks[0]).toHaveAttribute(
+      "href",
+      `/auth?next=${encodeURIComponent(`/card/${CARD_ID}`)}`,
+    );
+    // My Collection panel is replaced by a sign-in CTA.
+    expect(screen.getByText(/Track your collection/)).toBeInTheDocument();
+    // Alerts panel prompts sign-in instead of upgrade.
+    expect(screen.getByText(/Sign in to set price alerts/)).toBeInTheDocument();
+    expect(screen.queryByText(/Price alerts are a paid feature/)).not.toBeInTheDocument();
+    // Header shows Sign in, not an email.
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
   it("hides loading message after BIN fetch resolves", async () => {
@@ -409,6 +446,63 @@ describe("CardDetailPage — BIN section", () => {
     await waitFor(() => {
       expect(screen.getByText(/0 listings/)).toBeInTheDocument();
     });
+  });
+});
+
+describe("CardDetailPage — graded prices (paid, migration 20260811000000)", () => {
+  const MOCK_GRADED_SUMMARIES = [
+    {
+      grading_company: "PSA",
+      grade: "10",
+      sale_count: 12,
+      average_price_cents: 50000,
+      median_price_cents: 49000,
+      min_price_cents: 40000,
+      max_price_cents: 60000,
+      smart_price_cents: 51000,
+      smart_price_confidence: "high",
+      market_trend: "up",
+      updated_at: "2024-01-01T00:00:00Z",
+    },
+  ];
+
+  it("paid tier: renders the graded prices table, no locked panel", async () => {
+    mockFrom.mockImplementation(buildFromMock({ gradedSummaries: MOCK_GRADED_SUMMARIES }));
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Graded Prices (eBay sold)" })).toBeInTheDocument();
+    });
+    expect(screen.getByText("PSA")).toBeInTheDocument();
+    expect(screen.getByText("$510.00")).toBeInTheDocument();
+    expect(screen.queryByText(/Per-grade eBay sold prices .* are a paid feature/)).not.toBeInTheDocument();
+  });
+
+  it("free tier: locks the graded section with an upgrade CTA and never queries summaries", async () => {
+    mockFrom.mockImplementation(
+      buildFromMock({ tier: "free", gradedSummaries: MOCK_GRADED_SUMMARIES }),
+    );
+    renderPage();
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Per-grade eBay sold prices \(PSA \/ CGC \/ BGS \/ SGC\) are a paid feature/),
+      ).toBeInTheDocument();
+    });
+    // (getAllBy: the history-chart gate renders its own Upgrade → link too.)
+    expect(screen.getAllByRole("link", { name: "Upgrade →" }).length).toBeGreaterThanOrEqual(1);
+    // The summaries query is skipped entirely (RLS would blank it anyway).
+    expect(mockFrom).not.toHaveBeenCalledWith("graded_card_sold_summaries");
+    expect(screen.queryByRole("cell", { name: "PSA" })).not.toBeInTheDocument();
+  });
+
+  it("logged out: locks the graded section with a sign-in CTA", async () => {
+    mockFrom.mockImplementation(buildFromMock({ gradedSummaries: MOCK_GRADED_SUMMARIES }));
+    renderPage(null);
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Per-grade eBay sold prices \(PSA \/ CGC \/ BGS \/ SGC\) are a paid feature/),
+      ).toBeInTheDocument();
+    });
+    expect(mockFrom).not.toHaveBeenCalledWith("graded_card_sold_summaries");
   });
 });
 

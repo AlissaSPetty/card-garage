@@ -1,7 +1,14 @@
-import { lazy, Suspense, useEffect, useState } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import {
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+  useSearchParams,
+} from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { applyThemeToDocument, type Theme } from "./theme";
+import { sanitizeNextPath, signInPath } from "./authRedirect";
 import { fetchListingCatalogStatus, LISTING_CATALOG_STATUS_QUERY_KEY } from "./listingCatalogStatus";
 import { queryClient } from "./queryClient";
 import { supabase } from "./supabaseClient";
@@ -20,6 +27,47 @@ const ResetPasswordPage = lazy(() => import("./ResetPasswordPage"));
 
 const url = import.meta.env.VITE_SUPABASE_URL ?? "";
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
+
+/** Redirects logged-out visitors to /auth, preserving the target as ?next=. */
+function RequireSession({
+  session,
+  children,
+}: {
+  session: Session | null;
+  children: ReactNode;
+}) {
+  const location = useLocation();
+  if (!session) {
+    return (
+      <Navigate
+        to={signInPath(location.pathname + location.search)}
+        replace
+      />
+    );
+  }
+  return <>{children}</>;
+}
+
+/**
+ * /auth route element: shows AuthPage while logged out; the moment a session
+ * lands (password sign-in via onAuthStateChange, or a magic-link /
+ * confirmation email via detectSessionInUrl) it Navigates back to ?next=.
+ */
+function AuthRoute({
+  session,
+  theme,
+  setTheme,
+}: {
+  session: Session | null;
+  theme: Theme;
+  setTheme: (t: Theme) => void;
+}) {
+  const [searchParams] = useSearchParams();
+  if (session) {
+    return <Navigate to={sanitizeNextPath(searchParams.get("next"))} replace />;
+  }
+  return <AuthPage theme={theme} setTheme={setTheme} />;
+}
 
 export default function App() {
   const [theme, setTheme] = useState<Theme>(() => {
@@ -45,12 +93,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!session?.user?.id) return;
+    // listing_catalog_status() is anon-readable (explicit grant in
+    // 20260507234500 + anon catalog-meta RLS since 20260810000000), so the
+    // prefetch runs for logged-out visitors too.
     void queryClient.prefetchQuery({
       queryKey: LISTING_CATALOG_STATUS_QUERY_KEY,
       queryFn: fetchListingCatalogStatus,
     });
-  }, [session?.user?.id]);
+  }, []);
 
   // Server-side enforcement lives in migration 20260702120000 (operator
   // policies + view predicates); this only decides what the UI renders.
@@ -83,13 +133,18 @@ export default function App() {
     );
   }
 
-  if (!session) {
-    return <AuthPage theme={theme} setTheme={setTheme} />;
-  }
-
+  // Public routing shell (2026-07-16): no whole-app login gate. Browse routes
+  // render for everyone; /collection /alerts /billing require a session via
+  // RequireSession; /auth hosts AuthPage and returns to ?next= on sign-in.
   return (
     <Suspense fallback={<p className="text-muted text-sm">Loading page…</p>}>
       <Routes>
+        <Route
+          path="/auth"
+          element={
+            <AuthRoute session={session} theme={theme} setTheme={setTheme} />
+          }
+        />
         <Route
           path="/card/:cardId"
           element={
@@ -104,7 +159,9 @@ export default function App() {
         <Route
           path="/admin"
           element={
-            !isOperatorReady ? null : isOperator ? (
+            !session ? (
+              <Navigate to={signInPath("/admin")} replace />
+            ) : !isOperatorReady ? null : isOperator ? (
               <AdminPage
                 session={session}
                 theme={theme}
@@ -119,34 +176,40 @@ export default function App() {
         <Route
           path="/billing"
           element={
-            <BillingPage
-              session={session}
-              theme={theme}
-              setTheme={setTheme}
-              onSignOut={signOut}
-            />
+            <RequireSession session={session}>
+              <BillingPage
+                session={session!}
+                theme={theme}
+                setTheme={setTheme}
+                onSignOut={signOut}
+              />
+            </RequireSession>
           }
         />
         <Route
           path="/alerts"
           element={
-            <AlertsPage
-              session={session}
-              theme={theme}
-              setTheme={setTheme}
-              onSignOut={signOut}
-            />
+            <RequireSession session={session}>
+              <AlertsPage
+                session={session!}
+                theme={theme}
+                setTheme={setTheme}
+                onSignOut={signOut}
+              />
+            </RequireSession>
           }
         />
         <Route
           path="/collection"
           element={
-            <CollectionPage
-              session={session}
-              theme={theme}
-              setTheme={setTheme}
-              onSignOut={signOut}
-            />
+            <RequireSession session={session}>
+              <CollectionPage
+                session={session!}
+                theme={theme}
+                setTheme={setTheme}
+                onSignOut={signOut}
+              />
+            </RequireSession>
           }
         />
         <Route
@@ -160,6 +223,8 @@ export default function App() {
             />
           }
         />
+        {/* Public: the recovery-link redirect establishes a session via
+            detectSessionInUrl — never wrap this in RequireSession. */}
         <Route
           path="/reset-password"
           element={<ResetPasswordPage theme={theme} setTheme={setTheme} />}

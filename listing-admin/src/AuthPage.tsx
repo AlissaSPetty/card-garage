@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "./supabaseClient";
+import { sanitizeNextPath } from "./authRedirect";
 import { type Theme } from "./theme";
 import ThemeToggle from "./ThemeToggle";
 
@@ -42,6 +44,18 @@ function friendlyError(raw: string): string {
 }
 
 export default function AuthPage({ theme, setTheme }: Props) {
+  // Mounted at /auth (public routing shell, 2026-07-16). ?next= is where the
+  // visitor was when they hit a sign-in wall; App.tsx's AuthRoute Navigates
+  // there once a session lands. Email flows must round-trip it through
+  // emailRedirectTo so the emailed link comes back to /auth?next=… (requires
+  // the <origin>/** entry in Supabase Auth's redirect-URL allowlist).
+  const [searchParams] = useSearchParams();
+  const nextPath = sanitizeNextPath(searchParams.get("next"));
+  const emailRedirectTo =
+    nextPath === "/"
+      ? `${window.location.origin}/auth`
+      : `${window.location.origin}/auth?next=${encodeURIComponent(nextPath)}`;
+
   const [authMethod, setAuthMethod] = useState<AuthMethod>("magic-link");
 
   const [magicLinkMode, setMagicLinkMode] = useState<MagicLinkMode>("request-link");
@@ -79,7 +93,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
     try {
       const { error: authError } = await supabase.auth.signInWithOtp({
         email,
-        options: { emailRedirectTo: window.location.origin },
+        options: { emailRedirectTo },
       });
 
       if (authError) {
@@ -145,7 +159,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
         const { error: authError } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: window.location.origin },
+          options: { emailRedirectTo },
         });
 
         if (authError) {
@@ -182,6 +196,11 @@ export default function AuthPage({ theme, setTheme }: Props) {
       </div>
 
       <h1 className="app-title">Card Garage</h1>
+      <p className="app-hero-tagline">Skip the estimate. See the trade.</p>
+
+      <p className="auth-back-link">
+        <Link to="/">← Back to browsing</Link>
+      </p>
 
       <div className="auth-method-toggle" role="tablist" aria-label="Sign-in method">
         <button

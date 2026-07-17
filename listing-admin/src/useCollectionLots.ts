@@ -14,11 +14,11 @@ export type CollectionLot = {
   grade: string | null;
 };
 
-function lotsKey(userId: string, cardId: string) {
-  return ["collection-lots", userId, cardId] as const;
+function lotsKey(userId: string | undefined, cardId: string) {
+  return ["collection-lots", userId ?? "anonymous", cardId] as const;
 }
 
-export function useCollectionLots(userId: string, cardId: string) {
+export function useCollectionLots(userId: string | undefined, cardId: string) {
   return useQuery({
     queryKey: lotsKey(userId, cardId),
     queryFn: async (): Promise<CollectionLot[]> => {
@@ -64,6 +64,8 @@ export async function addCollectionLot(
   cardId: string,
   lot: NewCollectionLot,
 ): Promise<void> {
+  // Same logged-out guard as useCollectionAdjust's mutationFn.
+  if (!_userId) throw new Error("Sign in to track your collection.");
   const { error } = await supabase.rpc("collection_add_lot", {
     p_card_id: cardId,
     p_card_type: lot.card_type,
@@ -76,11 +78,13 @@ export async function addCollectionLot(
   if (error) throw error;
 }
 
-export function useAddCollectionLot(userId: string, cardId: string) {
+export function useAddCollectionLot(userId: string | undefined, cardId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (lot: NewCollectionLot) => addCollectionLot(userId, cardId, lot),
+    // addCollectionLot throws "Sign in…" on a falsy userId (logged-out guard).
+    mutationFn: (lot: NewCollectionLot) => addCollectionLot(userId ?? "", cardId, lot),
     onSuccess: () => {
+      if (!userId) return;
       void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId) });
       void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
       void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId) });
@@ -95,7 +99,7 @@ export function useAddCollectionLot(userId: string, cardId: string) {
  * transaction — the caller no longer needs to (and cannot accidentally)
  * pass stale lot fields for the decrement.
  */
-export function useDeleteCollectionLot(userId: string, cardId: string) {
+export function useDeleteCollectionLot(userId: string | undefined, cardId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (lot: { id: string }) => {
@@ -103,6 +107,7 @@ export function useDeleteCollectionLot(userId: string, cardId: string) {
       if (error) throw error;
     },
     onSuccess: () => {
+      if (!userId) return;
       void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId) });
       void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
       void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId) });

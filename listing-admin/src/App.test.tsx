@@ -1,0 +1,169 @@
+/**
+ * Routing-shell tests for public browsing (2026-07-16): logged-out visitors
+ * reach browse routes, personal routes bounce to /auth?next=, and /auth
+ * returns to next once a session exists. App.tsx's real page components are
+ * stubbed — these tests exercise only the Routes/RequireSession/AuthRoute
+ * wiring.
+ */
+import type { Session } from "@supabase/supabase-js";
+import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import App from "./App";
+
+let mockSession: Session | null = null;
+
+vi.mock("./supabaseClient", () => ({
+  supabase: {
+    auth: {
+      getSession: vi.fn(() =>
+        Promise.resolve({ data: { session: mockSession } }),
+      ),
+      onAuthStateChange: vi.fn(() => ({
+        data: { subscription: { unsubscribe: vi.fn() } },
+      })),
+      signOut: vi.fn(),
+    },
+  },
+  supabaseUrl: "http://localhost",
+  supabaseAnonKey: "anon",
+}));
+
+vi.mock("./queryClient", () => ({
+  queryClient: { prefetchQuery: vi.fn() },
+}));
+
+vi.mock("./useIsOperator", () => ({
+  useIsOperator: () => ({ isOperator: false, isOperatorReady: true }),
+}));
+
+// Stub every page so the shell renders without Supabase/query plumbing.
+vi.mock("./PokemonDashboard", () => ({
+  default: () => <div>dashboard-page</div>,
+}));
+vi.mock("./AuthPage", () => ({
+  default: () => <div>auth-page</div>,
+}));
+vi.mock("./CardDetailPage", () => ({
+  default: () => <div>card-detail-page</div>,
+}));
+vi.mock("./AdminPage", () => ({ default: () => <div>admin-page</div> }));
+vi.mock("./BillingPage", () => ({ default: () => <div>billing-page</div> }));
+vi.mock("./AlertsPage", () => ({ default: () => <div>alerts-page</div> }));
+vi.mock("./CollectionPage", () => ({
+  default: () => <div>collection-page</div>,
+}));
+vi.mock("./SetCompletionPage", () => ({
+  default: () => <div>set-completion-page</div>,
+}));
+vi.mock("./ResetPasswordPage", () => ({
+  default: () => <div>reset-password-page</div>,
+}));
+
+import { useLocation } from "react-router-dom";
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname + location.search}</div>;
+}
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+      <LocationProbe />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  mockSession = null;
+  vi.stubEnv("VITE_SUPABASE_URL", "http://localhost");
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "anon");
+});
+
+describe("App routing — logged out (public browsing)", () => {
+  it("renders the dashboard at / without a session", async () => {
+    renderAt("/");
+    await waitFor(() => {
+      expect(screen.getByText("dashboard-page")).toBeInTheDocument();
+    });
+  });
+
+  it("renders a card detail page without a session", async () => {
+    renderAt("/card/abc123");
+    await waitFor(() => {
+      expect(screen.getByText("card-detail-page")).toBeInTheDocument();
+    });
+  });
+
+  it("redirects /collection to /auth?next=%2Fcollection", async () => {
+    renderAt("/collection");
+    await waitFor(() => {
+      expect(screen.getByText("auth-page")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/auth?next=%2Fcollection",
+    );
+  });
+
+  it("redirects /alerts and /billing likewise", async () => {
+    renderAt("/alerts");
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/auth?next=%2Falerts",
+      );
+    });
+  });
+
+  it("redirects /admin to /auth?next=%2Fadmin", async () => {
+    renderAt("/admin");
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent(
+        "/auth?next=%2Fadmin",
+      );
+    });
+  });
+
+  it("shows AuthPage at /auth", async () => {
+    renderAt("/auth");
+    await waitFor(() => {
+      expect(screen.getByText("auth-page")).toBeInTheDocument();
+    });
+  });
+});
+
+describe("App routing — signed in", () => {
+  beforeEach(() => {
+    mockSession = { user: { id: "u1", email: "a@b.com" } } as Session;
+  });
+
+  it("/auth?next=/collection navigates straight to the collection page", async () => {
+    renderAt("/auth?next=%2Fcollection");
+    await waitFor(() => {
+      expect(screen.getByText("collection-page")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("location")).toHaveTextContent("/collection");
+  });
+
+  it("/auth with a hostile next lands on / (open-redirect guard)", async () => {
+    renderAt(`/auth?next=${encodeURIComponent("//evil.com")}`);
+    await waitFor(() => {
+      expect(screen.getByText("dashboard-page")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("location")).toHaveTextContent("/");
+  });
+
+  it("/collection renders directly with a session", async () => {
+    renderAt("/collection");
+    await waitFor(() => {
+      expect(screen.getByText("collection-page")).toBeInTheDocument();
+    });
+  });
+
+  it("signed-in non-operator at /admin bounces to /", async () => {
+    renderAt("/admin");
+    await waitFor(() => {
+      expect(screen.getByText("dashboard-page")).toBeInTheDocument();
+    });
+  });
+});

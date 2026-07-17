@@ -56,6 +56,8 @@ import {
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
 import { useIsOperator } from "./useIsOperator";
+import { useSignInRedirect } from "./authRedirect";
+import { useSignInPrompt } from "./SignInPrompt";
 import { useSubscriptionTier } from "./useSubscriptionTier";
 import { tierAllowsAlerts } from "./tierConfig";
 
@@ -410,6 +412,8 @@ type SealedCategoryMoversSectionProps = {
   collectionQuantities: Record<string, number> | undefined;
   onAdjustQuantity: (cardId: string, delta: 1 | -1) => void;
   onAddWithPrice?: (cardId: string, opts: { quantity: number; priceCents: number | null; acquiredAt: string }) => void;
+  /** Set for logged-out visitors — steppers open a sign-in prompt popover instead of adjusting. */
+  onRequireAuth?: (e: React.MouseEvent) => void;
   prefetchCardDetail: (cardId: string) => void;
   cancelPrefetchCardDetail: (cardId: string) => void;
 };
@@ -424,6 +428,7 @@ function SealedCategoryMoversSection({
   collectionQuantities,
   onAdjustQuantity,
   onAddWithPrice,
+  onRequireAuth,
   prefetchCardDetail,
   cancelPrefetchCardDetail,
 }: SealedCategoryMoversSectionProps) {
@@ -513,6 +518,7 @@ function SealedCategoryMoversSection({
                         finishLabel={c.name}
                         onAdjust={(delta) => onAdjustQuantity(c.id, delta)}
                         onAddWithPrice={onAddWithPrice ? (opts) => onAddWithPrice(c.id, opts) : undefined}
+                        onRequireAuth={onRequireAuth}
                       />
                     </div>
                     {isCardOwned(c.id, collectionQuantities) && (
@@ -528,7 +534,8 @@ function SealedCategoryMoversSection({
 }
 
 export type PokemonDashboardProps = {
-  session: Session;
+  /** null = logged-out visitor (public browsing, 2026-07-16). */
+  session: Session | null;
   theme: Theme;
   setTheme: React.Dispatch<React.SetStateAction<Theme>>;
   onSignOut: () => void | Promise<void>;
@@ -548,6 +555,13 @@ export default function PokemonDashboard({
 
   const sessionUserId = session?.user?.id;
   const { isOperator } = useIsOperator(sessionUserId);
+  const redirectToSignIn = useSignInRedirect();
+  // Logged-out clicks open an anchored "Sign in →" popover at the control
+  // (not a jarring redirect — the link carries ?next= back here). Defined
+  // only while logged out, so signed-in behavior stays one-click adjust.
+  const collectionSignInPrompt = useSignInPrompt("Sign in to track your collection.");
+  const csvSignInPrompt = useSignInPrompt("Sign in to import a collection CSV.");
+  const stepperRequireAuth = sessionUserId ? undefined : collectionSignInPrompt.open;
   const [error, setError] = useState<string | null>(null);
 
   // Dashboard layout view — persisted to localStorage
@@ -798,7 +812,6 @@ export default function PokemonDashboard({
 
   const loadCardSetsForSeries = useCallback(
     async (series: string): Promise<{ names: string[]; released: string | null } | null> => {
-      if (!session) return null;
       const t = series.trim();
       if (!t) {
         setCardSetOptions([]);
@@ -871,7 +884,7 @@ export default function PokemonDashboard({
       setCardSetOptionsLoading(false);
       return { names, released };
     },
-    [session],
+    [],
   );
 
   const updatePokemonCardFilter = useCallback(
@@ -971,9 +984,11 @@ export default function PokemonDashboard({
     [],
   );
 
+  // Catalog/product queries below run for logged-out visitors too — anon RLS
+  // read access shipped in migration 20260810000000 (public browsing). Only
+  // per-user queries keep a sessionUserId gate.
   const catalogStatusQuery = useQuery({
     queryKey: LISTING_CATALOG_STATUS_QUERY_KEY,
-    enabled: Boolean(sessionUserId),
     refetchOnWindowFocus: false,
     queryFn: fetchListingCatalogStatus,
   });
@@ -983,7 +998,6 @@ export default function PokemonDashboard({
 
   const seriesQuery = useQuery({
     queryKey: ["pokemon-dashboard-series-options"],
-    enabled: Boolean(sessionUserId),
     staleTime: 1000 * 60 * 30,
     queryFn: async () => {
       const { data, error: e } = await supabase.rpc("list_distinct_pokemon_series");
@@ -1096,14 +1110,13 @@ export default function PokemonDashboard({
     queryKey: ["pokemon-dashboard-hot-ids"],
     queryFn: async () => (await fetchHotMoverCardIds()) ?? [],
     staleTime: 1000 * 60 * 5,
-    enabled: Boolean(sessionUserId),
   });
 
   const hotIds = hotIdsQuery.data ?? [];
 
   const hotCardsQuery = useQuery({
     queryKey: ["pokemon-dashboard-hot-cards-v2", hotIds.join(",")],
-    enabled: Boolean(sessionUserId) && hotIds.length > 0,
+    enabled: hotIds.length > 0,
     staleTime: 1000 * 60 * 5,
     queryFn: async () => {
       const { data, error: e } = await supabase
@@ -1119,7 +1132,7 @@ export default function PokemonDashboard({
 
   const hotDeltasQuery = useQuery({
     queryKey: ["pokemon-dashboard-hot-deltas"],
-    enabled: Boolean(sessionUserId) && hotIds.length > 0,
+    enabled: hotIds.length > 0,
     staleTime: 1000 * 60 * 5,
     queryFn: async () => {
       const { data, error: e } = await supabase
@@ -1139,7 +1152,7 @@ export default function PokemonDashboard({
 
   const hotSoldCompsQuery = useQuery({
     queryKey: ["pokemon-dashboard-hot-sold-comps", hotIds.join(",")],
-    enabled: Boolean(sessionUserId) && hotIds.length > 0,
+    enabled: hotIds.length > 0,
     staleTime: 1000 * 60 * 5,
     queryFn: async () => {
       const { data, error: e } = await supabase
@@ -1169,7 +1182,6 @@ export default function PokemonDashboard({
 
   const sealedBrowseQuery = useQuery({
     queryKey: ["pokemon-dashboard-sealed-browse", sealedHotTab, sealedSortOption, sealedPage],
-    enabled: Boolean(sessionUserId),
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
     queryFn: () =>
@@ -1191,7 +1203,7 @@ export default function PokemonDashboard({
 
   const sealedSearchQuery = useQuery({
     queryKey: ["pokemon-dashboard-sealed-search", sealedSearchTerm.trim()],
-    enabled: Boolean(sessionUserId) && sealedSearchActive,
+    enabled: sealedSearchActive,
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
     queryFn: () => fetchSealedProductsSearch(sealedSearchTerm),
@@ -1223,7 +1235,6 @@ export default function PokemonDashboard({
 
   const hotIngestDatesQuery = useQuery({
     queryKey: ["pokemon-dashboard-hot-ingest-dates"],
-    enabled: Boolean(sessionUserId),
     staleTime: 1000 * 60 * 30,
     queryFn: async () => {
       const { data, error: e } = await supabase.rpc("list_recent_tcgplayer_ingest_dates" as never);
@@ -1240,10 +1251,7 @@ export default function PokemonDashboard({
 
   const gridQuery = useQuery({
     queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters, ownedCardIds, hotIds),
-    enabled:
-      Boolean(sessionUserId) &&
-      filtersReady &&
-      (!gridQueryUnfiltered || hotIdsQuery.isFetched),
+    enabled: filtersReady && (!gridQueryUnfiltered || hotIdsQuery.isFetched),
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
     queryFn: () =>
@@ -1264,7 +1272,7 @@ export default function PokemonDashboard({
       pokemonCardFilters.series.trim(),
       pokemonCardFilters.card_set.trim(),
     ],
-    enabled: Boolean(sessionUserId && pokemonCardFilters.card_set.trim()),
+    enabled: Boolean(pokemonCardFilters.card_set.trim()),
     staleTime: 1000 * 60 * 5,
     queryFn: () =>
       fetchSetValueRankIds({
@@ -1288,7 +1296,7 @@ export default function PokemonDashboard({
       catalogGeneration ?? "ungated",
       (visibleGridData?.rows ?? []).map((r) => r.id).join(","),
     ],
-    enabled: Boolean(sessionUserId && (visibleGridData?.rows?.length ?? 0) > 0),
+    enabled: (visibleGridData?.rows?.length ?? 0) > 0,
     staleTime: 60_000,
     queryFn: async () => {
       const ids = (visibleGridData?.rows ?? []).map((r) => r.id);
@@ -1622,24 +1630,30 @@ export default function PokemonDashboard({
 
       {/* ── Header ─────────────────────────────────────────────────────────── */}
       <header className="app-header">
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <h1 className="app-title">Card Garage</h1>
-          <span
-            style={{
-              fontSize: "0.57rem", fontWeight: 800,
-              background: "var(--pk-yellow-400)", color: "var(--neutral-50)",
-              padding: "2px 6px", borderRadius: 3, letterSpacing: "0.1em",
-            }}
-          >
-            BETA
-          </span>
+        <div className="app-header-brand" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <h1 className="app-title">Card Garage</h1>
+            <span
+              style={{
+                fontSize: "0.57rem", fontWeight: 800,
+                background: "var(--pk-yellow-400)", color: "var(--neutral-50)",
+                padding: "2px 6px", borderRadius: 3, letterSpacing: "0.1em",
+              }}
+            >
+              BETA
+            </span>
+          </div>
+          <p className="app-header-hero-tagline">Skip the estimate. See the trade.</p>
+          <p className="app-header-positioning-tagline">Tuned for accuracy, not hype.</p>
         </div>
         <div className="app-header-actions">
-          {sessionUserId && (
-            <button type="button" className="secondary db-csv-import-btn" onClick={() => setShowCsvImport(true)}>
-              Import CSV
-            </button>
-          )}
+          <button
+            type="button"
+            className="secondary db-csv-import-btn"
+            onClick={sessionUserId ? () => setShowCsvImport(true) : csvSignInPrompt.open}
+          >
+            Import CSV
+          </button>
           <Link to="/collection" className="admin-nav-link">Collection</Link>
           <Link to="/alerts" className="admin-nav-link">Alerts</Link>
           <Link to="/billing" className="admin-nav-link">Billing</Link>
@@ -1654,12 +1668,18 @@ export default function PokemonDashboard({
           >
             {theme === "light" ? "Dark mode" : "Light mode"}
           </button>
-          <p className="app-header-meta">
-            Signed in as {session.user.email}{" "}
-            <button type="button" className="secondary" onClick={() => void onSignOut()}>
-              Sign out
+          {session ? (
+            <p className="app-header-meta">
+              Signed in as {session.user.email}{" "}
+              <button type="button" className="secondary" onClick={() => void onSignOut()}>
+                Sign out
+              </button>
+            </p>
+          ) : (
+            <button type="button" className="secondary" onClick={redirectToSignIn}>
+              Sign in
             </button>
-          </p>
+          )}
         </div>
       </header>
 
@@ -1767,6 +1787,8 @@ export default function PokemonDashboard({
             onClose={() => setShowCsvImport(false)}
           />
         )}
+        {collectionSignInPrompt.element}
+        {csvSignInPrompt.element}
 
         {/* ── Hot 24 ───────────────────────────────────────────────────────── */}
         {catalogMode === "singles" && hotIds.length > 0 && (
@@ -1950,6 +1972,7 @@ export default function PokemonDashboard({
                         )
                       }
                       onAddWithPrice={(cardId, opts) => handleAddWithPrice(cardId, SEALED_PRODUCT_CARD_TYPE, opts)}
+                      onRequireAuth={stepperRequireAuth}
                       prefetchCardDetail={prefetchCardDetail}
                       cancelPrefetchCardDetail={cancelPrefetchCardDetail}
                     />
@@ -2008,6 +2031,7 @@ export default function PokemonDashboard({
                     )
                   }
                   onAddWithPrice={(cardId, opts) => handleAddWithPrice(cardId, SEALED_PRODUCT_CARD_TYPE, opts)}
+                  onRequireAuth={stepperRequireAuth}
                   prefetchCardDetail={prefetchCardDetail}
                   cancelPrefetchCardDetail={cancelPrefetchCardDetail}
                 />
@@ -2481,6 +2505,7 @@ export default function PokemonDashboard({
                                   )
                                 }
                                 onAddWithPrice={(opts) => handleAddWithPrice(c.id, finish, opts)}
+                                onRequireAuth={stepperRequireAuth}
                               />
                             </div>
                           ))}

@@ -9,7 +9,8 @@ import { buildSetCompletionPath, fetchSetValueRankIds } from "./pokemonDashboard
 import PriceHistoryChart from "./PriceHistoryChart";
 import { useSubscriptionTier } from "./useSubscriptionTier";
 import { useIsOperator } from "./useIsOperator";
-import { tierAllowsAlerts, tierAllowsBinComps, tierAllowsPriceHistory } from "./tierConfig";
+import { signInPath, useSignInRedirect } from "./authRedirect";
+import { tierAllowsAlerts, tierAllowsGradedPrices, tierAllowsPriceHistory } from "./tierConfig";
 import CardPricingPanel, {
   fmtCents,
   formatRelativeAgo,
@@ -298,7 +299,8 @@ const RARITY_TIERS: Array<{ label: string; set: ReadonlySet<string> }> = [
 ];
 
 export type CardDetailPageProps = {
-  session: Session;
+  /** null = logged-out visitor (public browsing, 2026-07-16). */
+  session: Session | null;
   theme: Theme;
   setTheme: React.Dispatch<React.SetStateAction<Theme>>;
   onSignOut: () => void;
@@ -516,39 +518,55 @@ export default function CardDetailPage({
   }, [cardId, fetchBinObservations]);
 
   useEffect(() => {
-    void loadCard(); void loadSoldComps(); void loadGradedSummaries(); void loadVelocity();
-  }, [loadCard, loadSoldComps, loadGradedSummaries, loadVelocity]);
+    void loadCard(); void loadSoldComps(); void loadVelocity();
+  }, [loadCard, loadSoldComps, loadVelocity]);
 
   useEffect(() => {
     if (!card?.card_set) return;
     void loadSetCompletion(card.card_set, card.series ?? null);
   }, [card?.card_set, card?.series, loadSetCompletion]);
 
-  const sessionUserId = session.user.id;
+  const sessionUserId = session?.user?.id;
+  const redirectToSignIn = useSignInRedirect();
+  // (No stepper interception needed here — every stepper on this page lives
+  // inside the signed-in-only My Collection panel.)
+  // Where the locked-panel "Sign in →" links land back after auth.
+  const signInHref = signInPath(cardId ? `/card/${cardId}` : "/");
 
-  // MVP-03 tier gating — the server enforces this (BIN RLS in migration
-  // 20260807000000 + market-comps-card-fetch 403 + the alert-cap trigger);
-  // these hooks only decide what the UI renders. Operator bypass per MVP-03
-  // business rule 5.
+  // Tier gating — the server enforces this (graded RLS in migration
+  // 20260811000000 + the alert-cap trigger); these hooks only decide what
+  // the UI renders. Operator bypass per MVP-03 business rule 5. BIN comps
+  // are NOT gated since 20260811000000 — free product data, the "View on
+  // eBay" links are the affiliate surface.
   const { tier, tierReady } = useSubscriptionTier(sessionUserId);
   const { isOperator } = useIsOperator(sessionUserId);
-  const binAllowed = tierAllowsBinComps(tier) || isOperator;
+  const gradedAllowed = tierAllowsGradedPrices(tier) || isOperator;
   const alertsAllowed = tierAllowsAlerts(tier) || isOperator;
   const historyAllowed = tierAllowsPriceHistory(tier) || isOperator;
 
   useEffect(() => {
-    if (!cardId || !sessionUserId || !tierReady) return;
-    if (!binAllowed) {
-      // Free tier: never fetch (MVP-03 AC-1) — the section renders the
-      // locked panel instead of the skeleton.
-      setBinLoading(false);
-      return;
-    }
+    // Free tier / logged out: never fetch — RLS would return zero rows
+    // anyway; the section renders the locked panel instead.
+    if (!tierReady) return;
+    if (!gradedAllowed) { setGradedSummaries([]); return; }
+    void loadGradedSummaries();
+  }, [tierReady, gradedAllowed, loadGradedSummaries]);
+
+  useEffect(() => {
+    if (!cardId) return;
     binFreshRef.current = false;
-    void loadStoredBinRows();
     void fetchBinObservations();
-    void fetchBinComps();
-  }, [cardId, sessionUserId, tierReady, binAllowed, loadStoredBinRows, fetchBinObservations, fetchBinComps]);
+    if (sessionUserId) {
+      // Signed in (any tier): render stored rows immediately, refresh live
+      // in the background (stale-while-revalidate).
+      void loadStoredBinRows();
+      void fetchBinComps();
+    } else {
+      // Logged out: stored rows only — the live-refresh edge function 401s
+      // anon callers (its per-user rate limit needs a user id).
+      void loadStoredBinRows().finally(() => setBinLoading(false));
+    }
+  }, [cardId, sessionUserId, loadStoredBinRows, fetchBinObservations, fetchBinComps]);
 
   useEffect(() => {
     if (!cardId) return;
@@ -725,12 +743,18 @@ export default function CardDetailPage({
             >
               {theme === "light" ? "Dark mode" : "Light mode"}
             </button>
-            <p className="app-header-meta" style={{ margin: 0 }}>
-              {session.user.email}{" "}
-              <button type="button" className="secondary" onClick={() => void onSignOut()}>
-                Sign out
+            {session ? (
+              <p className="app-header-meta" style={{ margin: 0 }}>
+                {session.user.email}{" "}
+                <button type="button" className="secondary" onClick={() => void onSignOut()}>
+                  Sign out
+                </button>
+              </p>
+            ) : (
+              <button type="button" className="secondary" onClick={redirectToSignIn}>
+                Sign in
               </button>
-            </p>
+            )}
           </div>
         </div>
       </header>
@@ -795,8 +819,25 @@ export default function CardDetailPage({
             </div>
           )}
 
-          {/* Collection panel */}
-          {collectionFinishes.length > 0 && (
+          {/* Collection panel — logged out: sign-in CTA in the same shape as
+              the paid locked panels; the full panel (lots, graded copies)
+              renders only with a session. */}
+          {collectionFinishes.length > 0 && !sessionUserId && (
+            <div className="cd-collection-panel">
+              <div className="cd-collection-heading">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--pk-blue-700)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+                My Collection
+              </div>
+              <p className="text-muted text-sm" style={{ margin: 0 }}>
+                Track your collection — how many you own, what you paid, and
+                your gain/loss.{" "}
+                <Link to={signInHref} className="header-nav-link">Sign in →</Link>
+              </p>
+            </div>
+          )}
+          {collectionFinishes.length > 0 && sessionUserId != null && (
             <div className="cd-collection-panel">
               <div className="cd-collection-heading">
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--pk-blue-700)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1217,8 +1258,17 @@ export default function CardDetailPage({
 
               {tierReady && !alertsAllowed ? (
                 <p className="text-muted text-sm" style={{ margin: 0 }}>
-                  Price alerts are a paid feature.{" "}
-                  <Link to="/billing" className="header-nav-link">Upgrade →</Link>
+                  {sessionUserId ? (
+                    <>
+                      Price alerts are a paid feature.{" "}
+                      <Link to="/billing" className="header-nav-link">Upgrade →</Link>
+                    </>
+                  ) : (
+                    <>
+                      Sign in to set price alerts.{" "}
+                      <Link to={signInHref} className="header-nav-link">Sign in →</Link>
+                    </>
+                  )}
                 </p>
               ) : alertFinish == null ? (
                 <button
@@ -1534,14 +1584,39 @@ export default function CardDetailPage({
           {cardId && tierReady && !historyAllowed && (
             <p className="text-muted text-sm" style={{ padding: "0.5rem 1rem", margin: 0 }}>
               Price history charts are a paid feature.{" "}
-              <Link to="/billing" className="header-nav-link">Upgrade →</Link>
+              {sessionUserId ? (
+                <Link to="/billing" className="header-nav-link">Upgrade →</Link>
+              ) : (
+                <Link to={signInHref} className="header-nav-link">Sign in →</Link>
+              )}
             </p>
           )}
 
           </CardPricingPanel>
 
           {/* ── Graded Prices (per-grade PPT aggregates) ─────────────────── */}
-          {gradedSummaries.length > 0 && (() => {
+          {tierReady && !gradedAllowed && (
+            <div className="cd-section">
+              <div className="cd-section-head">
+                <h3>Graded Prices (eBay sold)</h3>
+              </div>
+              <div style={{ padding: "1rem", textAlign: "center" }}>
+                <p className="text-muted" style={{ marginBottom: "0.5rem" }}>
+                  Per-grade eBay sold prices (PSA / CGC / BGS / SGC) are a paid feature.
+                </p>
+                {sessionUserId ? (
+                  <Link to="/billing" className="header-nav-link">
+                    Upgrade →
+                  </Link>
+                ) : (
+                  <Link to={signInHref} className="header-nav-link">
+                    Sign in →
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+          {gradedAllowed && gradedSummaries.length > 0 && (() => {
             const newestUpdate = gradedSummaries.reduce<string | null>(
               (acc, r) => (acc == null || r.updated_at > acc ? r.updated_at : acc),
               null,
@@ -1637,24 +1712,13 @@ export default function CardDetailPage({
               })()}
             </div>
 
-            {tierReady && !binAllowed && (
-              <div style={{ padding: "1rem", textAlign: "center" }}>
-                <p className="text-muted" style={{ marginBottom: "0.5rem" }}>
-                  Live eBay “Buy It Now” listings are a Seller Pro feature.
-                </p>
-                <Link to="/billing" className="header-nav-link">
-                  Upgrade →
-                </Link>
-              </div>
-            )}
-
-            {binAllowed && binShowSkeleton && (
+            {binShowSkeleton && (
               <p className="text-muted text-sm" aria-live="polite" style={{ padding: "0.75rem 1rem", margin: 0 }}>
                 Fetching Buy It Now listings from eBay…
               </p>
             )}
 
-            {binAllowed && !binShowSkeleton && binError && (
+            {!binShowSkeleton && binError && (
               <p className="error" style={{ padding: "0.75rem 1rem", margin: 0 }}>
                 {binError}{" "}
                 <button type="button" className="secondary" onClick={() => void fetchBinComps()}>
@@ -1663,7 +1727,17 @@ export default function CardDetailPage({
               </p>
             )}
 
-            {binAllowed && !binShowSkeleton && fetchedMeta && (
+            {!sessionUserId && !binShowSkeleton && !fetchedMeta && !binError && (
+              <p className="text-muted text-sm" style={{ padding: "0.75rem 1rem", margin: 0 }}>
+                No stored listings yet.{" "}
+                <Link to={signInHref} className="header-nav-link">
+                  Sign in →
+                </Link>{" "}
+                to fetch live listings from eBay.
+              </p>
+            )}
+
+            {!binShowSkeleton && fetchedMeta && (
               <div className="card-detail-section-busy-wrap">
                 {binShowOverlay && (
                   <div className="card-detail-section-busy-overlay" aria-live="polite" role="status">

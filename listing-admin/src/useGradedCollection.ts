@@ -95,6 +95,8 @@ export function useGradedCollectionAdjust(userId: string | undefined) {
   return useMutation<number, Error, GradedCollectionAdjustVars, AdjustContext>({
     mutationKey,
     mutationFn: async ({ cardId, company, grade, delta }) => {
+      // Same logged-out guard as useCollectionAdjust's mutationFn.
+      if (!userId) throw new Error("Sign in to track your collection.");
       const { data, error } = await supabase.rpc("graded_collection_adjust_quantity", {
         p_card_id: cardId,
         p_company: company,

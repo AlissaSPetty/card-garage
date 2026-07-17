@@ -42,8 +42,8 @@ PRs get Vercel preview URLs automatically; the CI functions job runs only on
 3. **Origin-dependent config elsewhere** (the step people forget):
    - Supabase Dashboard → Authentication → URL Configuration:
      Site URL `https://app.yourdomain.com`, and add
-     `https://app.yourdomain.com/**` to the redirect allowlist (magic links
-     and `/reset-password` both need it).
+     `https://app.yourdomain.com/**` to the redirect allowlist (magic links,
+     `/reset-password`, and `/auth?next=…` return-path links all need it).
    - Edge secrets: `supabase secrets set PUBLIC_APP_URL=https://app.yourdomain.com`
      (Stripe checkout/portal redirects + links in alert emails).
    - Stripe webhook endpoint is unaffected (it targets the Supabase functions

@@ -90,6 +90,10 @@ export function useCollectionAdjust(userId: string | undefined) {
   return useMutation<number, Error, CollectionAdjustVars, AdjustContext>({
     mutationKey,
     mutationFn: async ({ cardId, cardType, delta }) => {
+      // Belt-and-braces: the RPC's execute grant already excludes anon; this
+      // keeps a raw PostgREST error from surfacing if a logged-out click ever
+      // slips past the UI's onRequireAuth interception.
+      if (!userId) throw new Error("Sign in to track your collection.");
       const { data, error } = await supabase.rpc("collection_adjust_quantity", {
         p_card_id: cardId,
         p_card_type: cardType,

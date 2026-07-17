@@ -38,6 +38,7 @@ const app = appUrl();
       <slot />
     </main>
     <footer class="pub-footer">
+      <p class="pub-positioning-tagline">Tuned for accuracy, not hype.</p>
       <p>
         Prices aggregate TCGplayer market data and eBay sold comparables and are
         provided for research only. Not affiliated with The Pokémon Company,
@@ -88,5 +89,14 @@ const app = appUrl();
     border-top: 1px solid var(--border, #e2e8f0);
     color: var(--text-muted, #64748b);
     font-size: 0.8rem;
+  }
+  .pub-positioning-tagline {
+    font-weight: 600;
+    color: inherit;
+    margin-bottom: 0.75rem;
+  }
+  .pub-hero-tagline {
+    font-weight: 600;
+    color: var(--pk-blue-700, #2563eb);
   }
 </style>

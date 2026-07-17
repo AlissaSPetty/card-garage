@@ -51,6 +51,14 @@ describeIfEnabled("price alerts (integration)", () => {
     if (userErr) throw userErr;
     testUserId = userData.user!.id;
 
+    // Alert creation is paid-only since MVP-03 (alert cap trigger, migration
+    // 20260807000000: free tier cap 0) — put the test user on a paid tier.
+    const { error: tierErr } = await admin
+      .from("billing_subscriptions")
+      .update({ tier: "seller_pro" })
+      .eq("user_id", testUserId);
+    if (tierErr) throw tierErr;
+
     const { data: cardRow, error: cardErr } = await admin
       .from("pokemon_card_images")
       .insert({

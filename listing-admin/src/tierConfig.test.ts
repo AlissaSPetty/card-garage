@@ -3,7 +3,7 @@ import {
   isPaidTier,
   normalizeTier,
   tierAllowsAlerts,
-  tierAllowsBinComps,
+  tierAllowsGradedPrices,
   tierAllowsPriceHistory,
 } from "./tierConfig";
 
@@ -27,9 +27,9 @@ describe("normalizeTier", () => {
 });
 
 describe("capability gates", () => {
-  it("free is locked out of BIN, alerts, and price history", () => {
+  it("free is locked out of graded prices, alerts, and price history", () => {
     expect(isPaidTier("free")).toBe(false);
-    expect(tierAllowsBinComps("free")).toBe(false);
+    expect(tierAllowsGradedPrices("free")).toBe(false);
     expect(tierAllowsAlerts("free")).toBe(false);
     expect(tierAllowsPriceHistory("free")).toBe(false);
   });
@@ -37,7 +37,7 @@ describe("capability gates", () => {
   it("every paid tier unlocks all three", () => {
     for (const tier of ["collector_pro", "seller_pro", "collector_seller", "shop"] as const) {
       expect(isPaidTier(tier)).toBe(true);
-      expect(tierAllowsBinComps(tier)).toBe(true);
+      expect(tierAllowsGradedPrices(tier)).toBe(true);
       expect(tierAllowsAlerts(tier)).toBe(true);
       expect(tierAllowsPriceHistory(tier)).toBe(true);
     }

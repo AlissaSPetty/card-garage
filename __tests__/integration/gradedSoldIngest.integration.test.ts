@@ -56,6 +56,15 @@ describeIfEnabled("graded PPT ingest storage (integration)", () => {
     if (userErr) throw userErr;
     testUserId = userData.user!.id;
 
+    // Graded price data is paid-only since migration 20260811000000 — put the
+    // test user on a paid tier so the authenticated-read tests below exercise
+    // the unlocked path (the RLS test toggles back to free explicitly).
+    const { error: tierErr } = await admin
+      .from("billing_subscriptions")
+      .update({ tier: "seller_pro" })
+      .eq("user_id", testUserId);
+    if (tierErr) throw tierErr;
+
     const { data: cardRow, error: cardErr } = await admin
       .from("pokemon_card_images")
       .insert({
@@ -177,8 +186,9 @@ describeIfEnabled("graded PPT ingest storage (integration)", () => {
 
   describe("card_price_history graded branch", () => {
     it("exposes grade label and real sample_size", async () => {
-      // Authenticated read via a signed-in user (view is security_invoker and
-      // graded_card_sold_comps grants authenticated SELECT).
+      // Authenticated read via a signed-in PAID user (view is security_invoker
+      // and graded_card_sold_comps SELECT requires a paid tier or operator
+      // since 20260811000000; the test user is seller_pro from beforeAll).
       const userClient = createClient(SUPABASE_URL, ANON_KEY, {
         auth: { autoRefreshToken: false, persistSession: false },
       });
@@ -276,7 +286,7 @@ describeIfEnabled("graded PPT ingest storage (integration)", () => {
       expect(error).toBeNull();
     });
 
-    it("RLS: authenticated users can select but not insert", async () => {
+    it("RLS: paid users can select, free users get zero rows, nobody inserts (20260811000000)", async () => {
       const userClient = createClient(SUPABASE_URL, ANON_KEY, {
         auth: { autoRefreshToken: false, persistSession: false },
       });
@@ -286,12 +296,32 @@ describeIfEnabled("graded PPT ingest storage (integration)", () => {
         password: "test-password-not-used",
       });
 
-      const { data: rows, error: selErr } = await userClient
-        .from("graded_card_sold_summaries")
-        .select("grading_company, grade")
-        .eq("pokemon_card_image_id", testCardId);
-      expect(selErr).toBeNull();
-      expect(rows!.length).toBeGreaterThanOrEqual(2);
+      const select = () =>
+        userClient
+          .from("graded_card_sold_summaries")
+          .select("grading_company, grade")
+          .eq("pokemon_card_image_id", testCardId);
+
+      // Paid tier (seller_pro from beforeAll): rows visible.
+      const { data: paidRows, error: paidErr } = await select();
+      expect(paidErr).toBeNull();
+      expect(paidRows!.length).toBeGreaterThanOrEqual(2);
+
+      // Free tier: zero rows, no error — current_user_tier() reads
+      // billing_subscriptions live, so no re-auth is needed.
+      const { error: downErr } = await admin
+        .from("billing_subscriptions")
+        .update({ tier: "free" })
+        .eq("user_id", testUserId);
+      expect(downErr).toBeNull();
+      const { data: freeRows, error: freeErr } = await select();
+      expect(freeErr).toBeNull();
+      expect(freeRows!.length).toBe(0);
+      const { error: restoreErr } = await admin
+        .from("billing_subscriptions")
+        .update({ tier: "seller_pro" })
+        .eq("user_id", testUserId);
+      expect(restoreErr).toBeNull();
 
       const { error: insErr } = await userClient.from("graded_card_sold_summaries").insert({
         pokemon_card_image_id: testCardId,
