@@ -2158,7 +2158,7 @@ export default function PokemonDashboard({
           <>
             {/* ── CARD VIEW ── */}
             {view === "card" && (
-              <div className="db-card-grid">
+              <div className={`db-card-grid${isSealedMode ? "" : " db-card-grid--singles"}`}>
                 {gridRowsFiltered.map((c) => {
                   const finishes: TcgFinish[] = isSealedMode
                     ? ["Normal"]

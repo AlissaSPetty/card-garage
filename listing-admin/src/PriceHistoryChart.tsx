@@ -42,11 +42,11 @@ const FINISH_COLORS: Record<TcgFinish, string> = {
 
 /** Reserved palette for graded lines — distinct from every FINISH_COLORS hue. */
 const GRADE_COLORS = [
-  "#7c3aed", // violet
+  "#92400e", // brown
   "#db2777", // pink
   "#0891b2", // cyan
   "#65a30d", // lime
-  "#9333ea", // purple
+  "#475569", // slate
   "#e11d48", // rose
 ];
 

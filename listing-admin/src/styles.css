@@ -245,7 +245,7 @@ html[data-theme="dark"] .auth-method-toggle {
 }
 
 html[data-theme="dark"] .auth-method-toggle button.active {
-  color: var(--cg-purple);
+  color: var(--cg-accent-gray);
 }
 
 .auth-method-toggle button:hover:not(.active) {
@@ -1113,8 +1113,8 @@ html[data-theme="dark"] {
   color-scheme: dark;
 
   /* Card Garage brand refresh (dark mode only) — see DESIGN_HANDOFF.md /
-     the brand guidelines handoff. Neutral gray UI base + teal/purple accent
-     pair, TCG-agnostic (teal is specifically today's Pokémon accent). */
+     the brand guidelines handoff. Neutral gray UI base + teal/light-gray
+     accent pair, TCG-agnostic (teal is specifically today's Pokémon accent). */
   --cg-bg: #38383e;
   --cg-surface: #48484f;
   --cg-surface-hi: #54545b;
@@ -1122,7 +1122,7 @@ html[data-theme="dark"] {
   --cg-text: #f8f8f6;
   --cg-text-muted: #bdbdc2;
   --cg-teal: #2dd4bf;
-  --cg-purple: #a855e8;
+  --cg-accent-gray: #b8b8b8;
   --cg-danger: #fb7185;
   /* Swappable per-TCG accent — defaults to teal (Pokémon); a future TCG
      overrides just this one token/label, nothing else. */
@@ -1144,11 +1144,11 @@ html[data-theme="dark"] {
   --border-subtle: var(--cg-border);
 
   --pk-blue-900: var(--cg-text);
-  --pk-blue-800: #9333d6;
-  --pk-blue-700: #a855e8;
-  --pk-blue-600: #bf7ded;
-  --pk-blue-100: rgba(168, 85, 232, 0.22);
-  --pk-blue-50: rgba(168, 85, 232, 0.14);
+  --pk-blue-800: #8f8f8f;
+  --pk-blue-700: #b8b8b8;
+  --pk-blue-600: #cfcfcf;
+  --pk-blue-100: rgba(184, 184, 184, 0.22);
+  --pk-blue-50: rgba(184, 184, 184, 0.14);
 
   --pk-yellow-500: var(--cg-tcg-accent);
   --pk-yellow-400: #5eead4;
@@ -1175,16 +1175,17 @@ html[data-theme="dark"] {
   --font-mono: "Space Mono", "Inter", system-ui, monospace;
   --font-mechanical: "Big Shoulders Display", "Inter", sans-serif;
 
-  /* Primary/secondary button skin (brand guidelines §03) — flat purple,
+  /* Primary/secondary button skin (brand guidelines §03) — flat light gray,
      3px radius, Space Grotesk 700, no gradient/border. Only affects the
      bare `button`/`button.secondary` rules; buttons that reset their own
      appearance with a more specific class (toggle rows, icon buttons,
-     etc.) are unaffected, same as in light mode. */
+     etc.) are unaffected, same as in light mode. --btn-text is dark here
+     (not --cg-text) since the primary button background is now light. */
   --btn-padding: 11px 22px;
   --btn-radius: 3px;
   --btn-border: none;
-  --btn-bg: var(--cg-purple);
-  --btn-text: var(--cg-text);
+  --btn-bg: var(--cg-accent-gray);
+  --btn-text: var(--cg-bg);
   --btn-font: var(--font-display);
   --btn-font-weight: 700;
   --btn-secondary-bg: transparent;
@@ -1208,12 +1209,12 @@ html[data-theme="dark"] .app-header {
 html[data-theme="dark"] .auth-method-toggle button.active,
 html[data-theme="dark"] .db-filter-tabs button.active,
 html[data-theme="dark"] .db-catalog-mode-toggle button.active {
-  background: rgba(168, 85, 232, 0.22);
+  background: rgba(184, 184, 184, 0.22);
 }
 
 html[data-theme="dark"] .db-view-toggle button.active {
-  background: rgba(168, 85, 232, 0.18);
-  border-color: rgba(168, 85, 232, 0.35);
+  background: rgba(184, 184, 184, 0.18);
+  border-color: rgba(184, 184, 184, 0.35);
 }
 
 html[data-theme="dark"] .db-live-pill {
@@ -1222,21 +1223,21 @@ html[data-theme="dark"] .db-live-pill {
 }
 
 html[data-theme="dark"] .db-filter-bar {
-  background: linear-gradient(135deg, rgba(168, 85, 232, 0.1) 0%, rgba(168, 85, 232, 0.02) 100%);
-  border-color: rgba(168, 85, 232, 0.2);
+  background: linear-gradient(135deg, rgba(184, 184, 184, 0.1) 0%, rgba(184, 184, 184, 0.02) 100%);
+  border-color: rgba(184, 184, 184, 0.2);
 }
 
 html[data-theme="dark"] .db-owned-badge-sm {
-  background: rgba(168, 85, 232, 0.14);
-  border-color: rgba(168, 85, 232, 0.28);
+  background: rgba(184, 184, 184, 0.14);
+  border-color: rgba(184, 184, 184, 0.28);
 }
 
 html[data-theme="dark"] .db-compact-tile:hover {
-  border-color: rgba(168, 85, 232, 0.45);
+  border-color: rgba(184, 184, 184, 0.45);
 }
 
 html[data-theme="dark"] .db-list-row:hover {
-  background: rgba(168, 85, 232, 0.06);
+  background: rgba(184, 184, 184, 0.06);
 }
 
 
@@ -2065,9 +2066,9 @@ html[data-theme="dark"] .hot-mover-alert-toggle--active {
 }
 
 html[data-theme="dark"] .hot-mover-store-tag {
-  background: rgba(168, 85, 232, 0.16);
-  color: var(--cg-purple);
-  border-color: rgba(168, 85, 232, 0.32);
+  background: rgba(184, 184, 184, 0.16);
+  color: var(--cg-accent-gray);
+  border-color: rgba(184, 184, 184, 0.32);
 }
 
 .hot-mover-set {
@@ -2177,9 +2178,9 @@ html[data-theme="dark"] .skeleton-block {
 }
 
 .sold-source-badge--observed {
-  background: #e0e7ff;
-  color: #3730a3;
-  border-color: #c7d2fe;
+  background: #e4e4e7;
+  color: #52525b;
+  border-color: #d4d4d8;
 }
 
 .sold-source-badge--estimate {
@@ -2204,9 +2205,9 @@ html[data-theme="dark"] .sold-source-badge--observed {
 
 html[data-theme="dark"] .sold-source-badge--estimate {
   font-family: var(--font-mono);
-  background: rgba(168, 85, 232, 0.18);
-  color: #d9a6f5;
-  border-color: rgba(168, 85, 232, 0.4);
+  background: rgba(184, 184, 184, 0.18);
+  color: #c9c9ce;
+  border-color: rgba(184, 184, 184, 0.4);
 }
 
 /* "Garage Certified" stamp (brand guidelines §03) — a rotated, bordered
@@ -2280,7 +2281,7 @@ html[data-theme="dark"] .sold-source-badge--estimate {
 
 html[data-theme="dark"] .sold-trust-bar { background: #65656d; border-radius: 1px; }
 html[data-theme="dark"] .sold-trust-meter--high .sold-trust-bar--on { background: var(--cg-teal); }
-html[data-theme="dark"] .sold-trust-meter--medium .sold-trust-bar--on { background: var(--cg-purple); }
+html[data-theme="dark"] .sold-trust-meter--medium .sold-trust-bar--on { background: var(--cg-accent-gray); }
 html[data-theme="dark"] .sold-trust-meter--low .sold-trust-bar--on { background: var(--cg-danger); }
 html[data-theme="dark"] .sold-trust-meter--flagged { color: var(--cg-danger); }
 
@@ -2846,8 +2847,8 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
 }
 
 html[data-theme="dark"] .cd-collection-panel {
-  background: rgba(168, 85, 232, 0.08);
-  border-color: rgba(168, 85, 232, 0.24);
+  background: rgba(184, 184, 184, 0.08);
+  border-color: rgba(184, 184, 184, 0.24);
 }
 
 .cd-collection-heading {
@@ -3035,8 +3036,8 @@ html[data-theme="dark"] .cd-grader {
 /* ── Owned badge dark mode ─────────────────────────────────────────────────── */
 
 html[data-theme="dark"] .cd-owned-badge {
-  background: rgba(168, 85, 232, 0.16);
-  border-color: rgba(168, 85, 232, 0.32);
+  background: rgba(184, 184, 184, 0.16);
+  border-color: rgba(184, 184, 184, 0.32);
   color: var(--pk-blue-600);
 }
 
@@ -3187,13 +3188,13 @@ html[data-theme="dark"] .cd-bin-row-price {
 
 .cd-grader-badge--psa  { color: #1d4ed8; }
 .cd-grader-badge--cgc  { color: #b45309; }
-.cd-grader-badge--bgs  { color: #6d28d9; }
+.cd-grader-badge--bgs  { color: #be123c; }
 .cd-grader-badge--sgc  { color: #475569; }
 .cd-grader-badge--bccg { color: #047857; }
 
 html[data-theme="dark"] .cd-grader-badge--psa  { color: #60a5fa; }
 html[data-theme="dark"] .cd-grader-badge--cgc  { color: #fbbf24; }
-html[data-theme="dark"] .cd-grader-badge--bgs  { color: #a78bfa; }
+html[data-theme="dark"] .cd-grader-badge--bgs  { color: #fb7cab; }
 html[data-theme="dark"] .cd-grader-badge--sgc  { color: #94a3b8; }
 html[data-theme="dark"] .cd-grader-badge--bccg { color: #34d399; }
 
@@ -3638,7 +3639,7 @@ html[data-theme="dark"] .db-portfolio-title {
 }
 
 html[data-theme="dark"] .db-live-pill {
-  color: var(--cg-purple);
+  color: var(--cg-accent-gray);
 }
 
 .db-portfolio-stats {
@@ -3843,7 +3844,7 @@ html[data-theme="dark"] .db-filter-tabs {
 }
 
 html[data-theme="dark"] .db-filter-tabs button.active {
-  color: var(--cg-purple);
+  color: var(--cg-accent-gray);
 }
 
 .db-filter-tabs button:hover:not(.active) {
@@ -3901,7 +3902,7 @@ html[data-theme="dark"] .db-catalog-mode-toggle {
 }
 
 html[data-theme="dark"] .db-catalog-mode-toggle button.active {
-  color: var(--cg-purple);
+  color: var(--cg-accent-gray);
 }
 
 .db-catalog-mode-toggle button:hover:not(.active) {
@@ -3970,7 +3971,7 @@ html[data-theme="dark"] .db-controls-count strong {
 }
 
 html[data-theme="dark"] .db-view-toggle button.active {
-  color: var(--cg-purple);
+  color: var(--cg-accent-gray);
 }
 
 .db-view-toggle button:hover:not(.active) {
@@ -3990,9 +3991,14 @@ html[data-theme="dark"] .db-view-toggle button:hover:not(.active) {
   gap: 14px;
 }
 
+/* Singles cards ~15% wider than the base 180px tile (sealed stays 180px). */
+.db-card-grid--singles {
+  grid-template-columns: repeat(auto-fill, 207px);
+}
+
 .db-card-tile {
   background: var(--surface);
-  border: 1px solid var(--border-subtle);
+  border: 2px solid rgba(30, 58, 95, 0.35);
   border-radius: var(--radius-md, 10px);
   overflow: hidden;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
@@ -4000,13 +4006,20 @@ html[data-theme="dark"] .db-view-toggle button:hover:not(.active) {
   padding: 10px;
 }
 
+html[data-theme="dark"] .db-card-tile {
+  border-color: var(--cg-border);
+}
+
 .db-card-tile:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow-md);
 }
 
-.db-card-tile--up  { border-color: rgba(34, 197, 94, 0.22); }
-.db-card-tile--down { border-color: rgba(239, 68, 68, 0.22); }
+.db-card-tile--up  { border-color: rgba(34, 197, 94, 0.55); }
+.db-card-tile--down { border-color: rgba(239, 68, 68, 0.55); }
+
+html[data-theme="dark"] .db-card-tile--up  { border-color: rgba(34, 197, 94, 0.6); }
+html[data-theme="dark"] .db-card-tile--down { border-color: rgba(239, 68, 68, 0.6); }
 
 .db-card-tile-link {
   display: block;
@@ -4478,7 +4491,7 @@ html[data-theme="dark"] .db-list-price {
 .energy--water      { background: #2563eb; }
 .energy--grass      { background: #16a34a; }
 .energy--lightning  { background: #ca8a04; }
-.energy--psychic    { background: #9333ea; }
+.energy--psychic    { background: #0e7490; }
 .energy--fighting   { background: #b45309; }
 .energy--darkness   { background: #1e293b; }
 .energy--metal      { background: #475569; }
@@ -4842,8 +4855,8 @@ html[data-theme="dark"] .cd-pl-col-value {
   display: flex;
   align-items: center;
   gap: 16px;
-  background: rgba(168, 85, 232, 0.12);
-  border: 1px solid rgba(168, 85, 232, 0.32);
+  background: rgba(184, 184, 184, 0.12);
+  border: 1px solid rgba(184, 184, 184, 0.32);
   border-radius: 6px;
   padding: 10px 16px;
   margin-bottom: 14px;
@@ -4853,7 +4866,7 @@ html[data-theme="dark"] .cd-pl-col-value {
   font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 700;
-  color: var(--cg-purple, var(--pk-blue-700));
+  color: var(--cg-accent-gray, var(--pk-blue-700));
 }
 
 .db-bulk-clear {
@@ -4917,8 +4930,8 @@ html[data-theme="dark"] .cd-pl-col-value {
   border-radius: 4px;
   cursor: pointer;
   background: transparent;
-  color: var(--cg-purple, #a855e8);
-  border: 1px solid rgba(168, 85, 232, 0.4);
+  color: var(--cg-accent-gray, #b8b8b8);
+  border: 1px solid rgba(184, 184, 184, 0.4);
   white-space: nowrap;
 }
 
@@ -4928,7 +4941,7 @@ html[data-theme="dark"] .cd-pl-col-value {
 }
 
 .db-graded-quick-add-btn:hover {
-  background: rgba(168, 85, 232, 0.1);
+  background: rgba(184, 184, 184, 0.1);
 }
 
 .db-graded-popover-grade-row {
@@ -4937,8 +4950,8 @@ html[data-theme="dark"] .cd-pl-col-value {
 }
 
 .db-graded-popover-save {
-  background: var(--cg-purple, #a855e8) !important;
-  color: #fff !important;
+  background: var(--cg-accent-gray, #b8b8b8) !important;
+  color: var(--cg-bg, #1f1f24) !important;
 }
 
 /* Compact view: checkbox + tile + actions row (Inventory Grid redesign) */
