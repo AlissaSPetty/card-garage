@@ -162,6 +162,11 @@ export type SealedSortOption =
 export type SealedGridFilters = {
   name: string;
   category: string;
+  // Series/Set dropdowns (2026-07-17): independent eq filters — unlike the
+  // singles filters, the set is NOT scoped to the series (options come from
+  // list_distinct_sealed_series() / list_distinct_sealed_card_sets()).
+  series: string;
+  card_set: string;
   sort: SealedSortOption;
 };
 
@@ -204,6 +209,8 @@ export function fetchSealedDashboardGrid(args: {
   const namePat = ilikeContainsPattern(filters.name);
   if (namePat) q = q.ilike("name", namePat);
   if (filters.category && filters.category !== "all") q = q.eq("category", filters.category);
+  if (filters.series.trim()) q = q.eq("series", filters.series.trim());
+  if (filters.card_set.trim()) q = q.eq("card_set", filters.card_set.trim());
   const ord = SEALED_SORT_ORDER[filters.sort] ?? SEALED_SORT_ORDER.name_asc;
   let ordered = q.order(ord.column, { ascending: ord.ascending, nullsFirst: false });
   if (ord.column !== "name") ordered = ordered.order("name", { ascending: true });

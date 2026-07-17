@@ -194,6 +194,19 @@ function seriesFilterRowsFromRpc(data: unknown): { series: string; label: string
   return rows.map(({ series, label }) => ({ series, label }));
 }
 
+/** Parses list_distinct_sealed_card_sets() rows — set names, newest release first (RPC pre-sorted; order preserved). */
+function sealedSetNamesFromRpc(data: unknown): string[] {
+  if (data == null || !Array.isArray(data)) return [];
+  const names: string[] = [];
+  for (const item of data) {
+    if (item && typeof item === "object" && !Array.isArray(item)) {
+      const raw = (item as Record<string, unknown>).card_set;
+      if (typeof raw === "string" && raw.trim()) names.push(raw.trim());
+    }
+  }
+  return names;
+}
+
 function pickNewestReleasedName(
   data: unknown,
   nameKey: "series" | "card_set",
@@ -1139,17 +1152,41 @@ export default function PokemonDashboard({
   // carousel. Category chip + name search + Name/Price sort, 25/page.
   const [sealedCategory, setSealedCategory] = useState<SealedHotTab>("all");
   const [sealedName, setSealedName] = useState("");
+  // Series/Set dropdowns — independent of each other by design (unlike the
+  // singles filters, where the set list is scoped to the selected series).
+  const [sealedSeries, setSealedSeries] = useState("");
+  const [sealedSet, setSealedSet] = useState("");
   const [sealedSort, setSealedSort] = useState<SealedSortOption>("name_asc");
   const [sealedPage, setSealedPage] = useState(1);
 
+  const sealedFilterOptionsQuery = useQuery({
+    queryKey: ["pokemon-dashboard-sealed-filter-options"],
+    staleTime: 1000 * 60 * 30,
+    enabled: catalogMode === "sealed",
+    queryFn: async () => {
+      const [seriesRes, setsRes] = await Promise.all([
+        supabase.rpc("list_distinct_sealed_series"),
+        supabase.rpc("list_distinct_sealed_card_sets"),
+      ]);
+      if (seriesRes.error) throw seriesRes.error;
+      if (setsRes.error) throw setsRes.error;
+      return {
+        series: seriesFilterRowsFromRpc(seriesRes.data),
+        sets: sealedSetNamesFromRpc(setsRes.data),
+      };
+    },
+  });
+  const sealedSeriesOptions = sealedFilterOptionsQuery.data?.series ?? [];
+  const sealedSetOptions = sealedFilterOptionsQuery.data?.sets ?? [];
+
   const sealedGridQuery = useQuery({
-    queryKey: ["pokemon-dashboard-sealed-grid", sealedCategory, sealedName.trim(), sealedSort, sealedPage],
+    queryKey: ["pokemon-dashboard-sealed-grid", sealedCategory, sealedName.trim(), sealedSeries, sealedSet, sealedSort, sealedPage],
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
     queryFn: () =>
       fetchSealedDashboardGrid({
         page: sealedPage,
-        filters: { name: sealedName, category: sealedCategory, sort: sealedSort },
+        filters: { name: sealedName, category: sealedCategory, series: sealedSeries, card_set: sealedSet, sort: sealedSort },
       }),
   });
 
@@ -1896,6 +1933,42 @@ export default function PokemonDashboard({
                   placeholder="Search sealed products…"
                   autoComplete="off"
                 />
+              </div>
+              {/* Series + Set dropdowns — deliberately independent: neither
+                  scopes the other's options (unlike the singles filters). */}
+              <div className="db-filter-field">
+                <div className="db-filter-label">Series</div>
+                <select
+                  value={sealedSeries}
+                  disabled={sealedFilterOptionsQuery.isPending}
+                  onChange={(e) => { setSealedSeries(e.target.value); setSealedPage(1); }}
+                  aria-label="Series"
+                  aria-busy={sealedFilterOptionsQuery.isPending}
+                >
+                  <option value="">
+                    {sealedFilterOptionsQuery.isPending ? "Loading series…" : "All series"}
+                  </option>
+                  {sealedSeriesOptions.map((r) => (
+                    <option key={r.series} value={r.series}>{r.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="db-filter-field">
+                <div className="db-filter-label">Set</div>
+                <select
+                  value={sealedSet}
+                  disabled={sealedFilterOptionsQuery.isPending}
+                  onChange={(e) => { setSealedSet(e.target.value); setSealedPage(1); }}
+                  aria-label="Set"
+                  aria-busy={sealedFilterOptionsQuery.isPending}
+                >
+                  <option value="">
+                    {sealedFilterOptionsQuery.isPending ? "Loading sets…" : "All sets"}
+                  </option>
+                  {sealedSetOptions.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
               </div>
               <div className="db-filter-field db-filter-field--chips">
                 <div className="db-filter-label">Category</div>
