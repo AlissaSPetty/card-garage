@@ -78,7 +78,7 @@ function delayMs(): number {
   return Math.max(0, Number.isFinite(raw) ? raw : 3000);
 }
 
-/** Derive refresh tier from queue priority. Hot movers use 76–99, warm 40–75, cold below 40. */
+/** Derive refresh tier from queue priority. Hot movers + newest-release-sets use 76–99, warm 40–75, cold below 40. */
 function refreshTierFromPriority(priority: number): string {
   if (priority >= 76) return "hot";
   if (priority >= 40) return "warm";
@@ -351,13 +351,17 @@ async function handleItemFailure(
 ): Promise<void> {
   let newAttempts = item.attempts + 1;
 
-  // Hot movers (priority >= 76) are never dead-lettered — they are the
-  // product's core freshness promise. Once attempts are exhausted they park
-  // on a long plateau lease (retried ~4x/day for rare Finding windows)
-  // instead of short-cycling, which would starve sweep items out of the
-  // small worker batch.
-  const isHotMover = item.priority >= 76;
-  if (isHotMover && newAttempts >= maxAttemptsCap) {
+  // Priority >= 76 items are never dead-lettered — this is the "hot" tier:
+  // dashboard_hot_movers (Hot 24, ranks 1-24 → priority 99-76) AND the
+  // newest-release-sets enqueue (market_sold_enqueue_newest_release_sets(),
+  // fixed priority 76 — a same-day set release has no price delta yet so it
+  // could never earn a Hot 24 slot on its own, but deserves the same
+  // freshness promise). Once attempts are exhausted these park on a long
+  // plateau lease (retried ~4x/day for rare Finding windows) instead of
+  // short-cycling, which would starve sweep items out of the small worker
+  // batch.
+  const isProtectedPriority = item.priority >= 76;
+  if (isProtectedPriority && newAttempts >= maxAttemptsCap) {
     const plateauLeaseUntil = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
     await admin
       .from("market_sold_finish_queue")

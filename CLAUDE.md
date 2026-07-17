@@ -148,6 +148,7 @@ dashboard_hot_movers (top-24 cards)
 ```
 
 - **Only top-24 hot movers auto-refresh.** Non-hot-mover cards keep their last-known sold data indefinitely.
+- **Newest-release-sets get hot-mover treatment (2026-07-17):** `market_sold_enqueue_newest_release_sets(p_n default 3)` (pg_cron every 30 min, `sold-comps-enqueue-newest-sets`) auto-enqueues every singles card in the `p_n` most-recently-released `card_set`s (`newest_release_card_sets()`, by `max(set_release_date)`) at a fixed priority 76 — the same floor as a rank-24 hot mover — via `market_sold_enqueue_protected()` (same body as `market_sold_enqueue()` minus the `dashboard_hot_movers` gate). This closes a gap Hot 24 can't: a same-day release has no price delta yet and would never earn a Hot 24 slot on ranking alone. Purely additive — does not touch `dashboard_hot_movers` or its 24-slot ranking. Because the queue worker's dead-letter check is `priority >= 76` (not "is a hot mover"), these cards automatically get the same never-dead-letter/6h-plateau-lease treatment as Hot 24, with no worker code change beyond a comment/variable-name update (`isProtectedPriority` in `handleItemFailure()`). Budgets and plausibility guards (`browseEstimateAcceptable`/`pptSoldAcceptable`) are unchanged — this only affects queue priority and enqueue cadence, not correctness gates. Migration `20260812000000_newest_release_sets_hot_treatment.sql`.
 - Budget-gated by `ebay_finding_budget` (token bucket, 5000 calls/day default).
 - Dead-letters after `MARKET_SOLD_COMPS_MAX_ATTEMPTS` (default 5) failures.
 - **eBay Finding API is permanently decommissioned (since 2025-02-05).** The worker never calls it; the retired Railway proxy (`ebay-finding-proxy/`) and its `EBAY_FINDING_PROXY_URL`/`EBAY_FINDING_PROXY_SECRET` env vars can be removed whenever convenient. See `SOLD_COMPS_RELIABILITY_PLAN.md` for the multi-source strategy.
@@ -345,7 +346,7 @@ User opens card detail page in listing-admin
    - Edge: `supabase/functions/_shared/listing/tcg_finish_scope.ts`
    - Frontend: `listing-admin/src/tcgFinishScope.ts`
 
-5. **Hot 24 gate:** Only cards in `dashboard_hot_movers` (top-24) are auto-enqueued for sold refresh. Non-hot-mover backfill requires `market_sold_force_enqueue()` via psql (service_role only).
+5. **Hot 24 gate:** Only cards in `dashboard_hot_movers` (top-24) are auto-enqueued for sold refresh, plus (since 2026-07-17) every singles card in the 3 most-recently-released `card_set`s via `market_sold_enqueue_newest_release_sets()` — see Data Flow §2. All other non-hot-mover backfill requires `market_sold_force_enqueue()` via psql (service_role only).
 
 6. **Do not recreate deleted paths:** `market-sold-comps-ingest`, `market-sold-comps-card-fetch` (sold variant), `market-sold-comps-hot-refresh` are permanently deleted. The queue worker replaced them. The entire legacy listing-tool surface was also removed on 2026-07-03 (migration `20260703051553`): `lp_*` tables (zero lifetime rows), `listing-batch-bundles` / `ebay-oauth-start` / `ebay-oauth-callback` and the deployed-only orphans `listing-draft-create` / `listing-publish` / `listing-batch-pricing` / `listing-pipeline-job` / `rss-market-ingest`, the `listing-card-images` bucket, and the folder-ingest/bundling CLI. If listing features return (e.g. scanner → eBay export), design fresh — per-user eBay OAuth included.
 
@@ -361,6 +362,7 @@ User opens card detail page in listing-admin
 |-----|----------|--------|-----------|
 | `sold-comps-queue-worker` | `*/10 * * * *` | `market-sold-comps-queue-worker` | `20260512020000_pg_cron_setup.sql` |
 | `sold-comps-enqueue-due` | `*/30 * * * *` | `SELECT market_sold_enqueue_due()` | `20260512020000_pg_cron_setup.sql` |
+| `sold-comps-enqueue-newest-sets` | `*/30 * * * *` | `SELECT market_sold_enqueue_newest_release_sets(3)` | `20260812000000_newest_release_sets_hot_treatment.sql` |
 | `tcgcsv-catalog-ingest` | `20,35,50 0,6 * * *` (burst around 00:20 + 06:20 UTC) | `tcgcsv-catalog-scheduled-ingest` | `20260706203718_catalog_ingest_burst_schedule.sql` |
 | `tcgcsv-catalog-ingest-tail` | `5 1,7 * * *` (tail of each burst) | `tcgcsv-catalog-scheduled-ingest` | `20260706203718_catalog_ingest_burst_schedule.sql` |
 | `recompute_pokemon_market_tiers_nightly` | `0 3 * * *` | `SELECT recompute_pokemon_market_tiers(500, 100)` | created outside migrations (legacy) |
