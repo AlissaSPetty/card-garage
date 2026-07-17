@@ -4120,6 +4120,13 @@ html[data-theme="dark"] .db-card-price {
   color: var(--neutral-900);
 }
 
+.db-card-price.db-card-price--sm {
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
 .db-card-last-sold {
   font-size: 0.62rem;
   color: var(--neutral-500);
@@ -4131,52 +4138,6 @@ html[data-theme="dark"] .db-card-price {
   background: var(--border-subtle);
   margin: 8px 0;
   border: none;
-}
-
-.db-card-tcg-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: transparent;
-  border: none;
-  color: var(--neutral-600);
-  cursor: pointer;
-  padding: 0;
-  font-size: 0.75rem;
-  font-family: inherit;
-  transition: color 0.12s;
-}
-
-.db-card-tcg-row:hover {
-  color: var(--neutral-900);
-}
-
-html[data-theme="dark"] .db-card-tcg-row:hover {
-  color: var(--neutral-900);
-}
-
-.db-card-tcg-label {
-  font-size: 0.57rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--neutral-500);
-}
-
-.db-card-tcg-val-group {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.db-card-tcg-val {
-  font-weight: 600;
-  font-size: 0.78rem;
-}
-
-.db-card-tcg-chevron {
-  font-size: 0.8rem;
 }
 
 /* Retail (manual MSRP) row — sealed products only */
@@ -4935,22 +4896,6 @@ html[data-theme="dark"] .cd-pl-col-value {
 .db-tcg-mode-btn--active {
   background: var(--cg-teal, var(--pk-blue-600));
   color: var(--cg-bg, #fff);
-}
-
-.db-card-tcg-row-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-}
-
-.db-card-tcg-row-wrap .db-tcg-mode-toggle {
-  align-self: flex-start;
-  margin-right: 0;
-}
-
-.db-card-tcg-row-wrap .db-card-tcg-row {
-  flex: 1;
 }
 
 .db-tcg-mode-toggle--sm {

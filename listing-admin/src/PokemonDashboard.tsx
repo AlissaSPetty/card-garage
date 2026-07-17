@@ -2248,7 +2248,39 @@ export default function PokemonDashboard({
                               : <>{c.card_set} · {formatCardNumberDisplay(c.card_number)} · {c.rarity}</>}
                           </div>
 
-                          {/* eBay sold */}
+                          {/* TCGplayer — primary/hero price */}
+                          {finishes.length > 0 && (
+                            <div className="db-card-prices">
+                              <div className="db-card-prices-head">
+                                <span className="db-card-prices-label">TCGplayer</span>
+                                {!isSealedMode && tcgDetailPrimary && (
+                                  <div className="db-tcg-mode-toggle" onClick={(e) => e.stopPropagation()}>
+                                    {(["market", "low", "high"] as const).map((m) => (
+                                      <button
+                                        key={m}
+                                        type="button"
+                                        className={`db-tcg-mode-btn${tcgMode === m ? " db-tcg-mode-btn--active" : ""}`}
+                                        disabled={
+                                          (m === "low" && tcgDetailPrimary.low_cents == null) ||
+                                          (m === "high" && tcgDetailPrimary.high_cents == null)
+                                        }
+                                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setTcgMode(c.id, m); }}
+                                      >
+                                        {m === "market" ? "Mkt" : m === "low" ? "Low" : "Hi"}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="db-card-price-main-row">
+                                <span className="db-card-price">{fmtCents(tcgSummaryPrimary)}</span>
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="db-card-divider" />
+
+                          {/* eBay sold — secondary price */}
                           <div className="db-card-prices">
                             <div className="db-card-prices-head">
                               <span className="db-card-prices-label">eBay Sold</span>
@@ -2268,7 +2300,7 @@ export default function PokemonDashboard({
                             </div>
                             <div className="db-card-price-main-row">
                               <span
-                                className={`db-card-price sold-value${soldStale ? ` sold-value--${soldStale}` : ""}${soldFlagged ? " sold-value--flagged" : ""}`}
+                                className={`db-card-price db-card-price--sm sold-value${soldStale ? ` sold-value--${soldStale}` : ""}${soldFlagged ? " sold-value--flagged" : ""}`}
                                 title={soldFlagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
                               >
                                 {soldComp?.average_price_cents != null ? fmtCents(soldComp.average_price_cents) : "—"}
@@ -2296,40 +2328,6 @@ export default function PokemonDashboard({
                               </div>
                             )}
                           </div>
-
-                          <div className="db-card-divider" />
-
-                          {/* TCGplayer */}
-                          {finishes.length > 0 && (
-                            <>
-                              <div className="db-card-tcg-row-wrap">
-                                {!isSealedMode && tcgDetailPrimary && (
-                                  <div className="db-tcg-mode-toggle" onClick={(e) => e.stopPropagation()}>
-                                    {(["market", "low", "high"] as const).map((m) => (
-                                      <button
-                                        key={m}
-                                        type="button"
-                                        className={`db-tcg-mode-btn${tcgMode === m ? " db-tcg-mode-btn--active" : ""}`}
-                                        disabled={
-                                          (m === "low" && tcgDetailPrimary.low_cents == null) ||
-                                          (m === "high" && tcgDetailPrimary.high_cents == null)
-                                        }
-                                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setTcgMode(c.id, m); }}
-                                      >
-                                        {m === "market" ? "Mkt" : m === "low" ? "Low" : "Hi"}
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
-                                <div className="db-card-tcg-row">
-                                  <span className="db-card-tcg-label">TCGplayer</span>
-                                  <span className="db-card-tcg-val-group">
-                                    <span className="db-card-tcg-val">{fmtCents(tcgSummaryPrimary)}</span>
-                                  </span>
-                                </div>
-                              </div>
-                            </>
-                          )}
                         </div>
                       </Link>
 
