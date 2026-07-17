@@ -12,7 +12,7 @@
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { ebayClientCredentialsToken } from "../_shared/listing/ebay_market.ts";
-import { parseBrowseItemQty } from "../_shared/listing/browse_item_qty.ts";
+import { parseBrowseItemQty, qtyDeltaSaleAttribution } from "../_shared/listing/browse_item_qty.ts";
 import { ebayApiOrigin } from "../_shared/listing/ebay_env.ts";
 import { serviceClient } from "../_shared/listing/supabase_admin.ts";
 import { maintenanceGate } from "../_shared/maintenance.ts";
@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
     // Previous reading for delta detection.
     const { data: prevRow } = await admin
       .from("market_listing_qty_observations")
-      .select("sold_quantity")
+      .select("sold_quantity, price_cents")
       .eq("ebay_item_id", target.ebay_item_id)
       .order("observed_at", { ascending: false })
       .limit(1)
@@ -175,16 +175,23 @@ Deno.serve(async (req) => {
     const prevSold = prevRow?.sold_quantity;
     const priceCents = qty.priceCents ?? target.price_cents;
     if (prevSold != null && qty.soldQuantity > prevSold && priceCents != null) {
+      // The delta spans the window since the last poll — if the listing was
+      // repriced in that window, the true sale price is uncertain. Attribute
+      // at the midpoint of the two poll prices with degraded confidence.
+      const attribution = qtyDeltaSaleAttribution(
+        prevRow?.price_cents ?? null,
+        priceCents,
+      );
       const { error: saleErr } = await admin
         .from("market_observed_sales")
         .insert({
           pokemon_card_image_id: target.pokemon_card_image_id,
           card_type: target.card_type,
           ebay_item_id: target.ebay_item_id,
-          price_cents: priceCents,
+          price_cents: attribution.priceCents,
           quantity: qty.soldQuantity - prevSold,
           method: "qty_delta",
-          confidence: 1.0,
+          confidence: attribution.confidence,
           observed_at: nowIso,
         });
       if (saleErr) {
