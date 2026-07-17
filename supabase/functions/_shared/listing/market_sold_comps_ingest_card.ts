@@ -309,10 +309,10 @@ async function persistPptGradedData(
  * error path so the queue retries the Finding proxy later).
  */
 /**
- * Newest-release-set membership (newest_release_card_sets(3)) with a
- * per-isolate cache — one RPC round trip per worker run, not per item. Fails
- * closed to `false` on RPC error (callers then apply the conservative
- * default-TTL behavior).
+ * Newest-release-set membership (newest_release_card_sets(5), top-5 since
+ * migration 20260818000000) with a per-isolate cache — one RPC round trip per
+ * worker run, not per item. Fails closed to `false` on RPC error (callers
+ * then apply the conservative default-TTL behavior).
  */
 let newestSetsCache: { sets: Set<string>; fetchedAtMs: number } | null = null;
 const NEWEST_SETS_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -327,7 +327,7 @@ async function isNewestReleaseSet(
     Date.now() - newestSetsCache.fetchedAtMs > NEWEST_SETS_CACHE_TTL_MS
   ) {
     const { data, error } = await admin
-      .rpc("newest_release_card_sets", { p_n: 3 });
+      .rpc("newest_release_card_sets", { p_n: 5 });
     if (error) {
       console.error("newest_release_card_sets rpc error:", error.message);
       return false;
