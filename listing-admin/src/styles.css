@@ -3985,16 +3985,9 @@ html[data-theme="dark"] .db-view-toggle button:hover:not(.active) {
 
 .db-card-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fill, 180px);
+  justify-content: center;
   gap: 14px;
-}
-
-@media (max-width: 900px) {
-  .db-card-grid { grid-template-columns: repeat(2, 1fr); }
-}
-
-@media (max-width: 560px) {
-  .db-card-grid { grid-template-columns: 1fr; }
 }
 
 .db-card-tile {
@@ -4004,6 +3997,7 @@ html[data-theme="dark"] .db-view-toggle button:hover:not(.active) {
   overflow: hidden;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
   position: relative;
+  padding: 10px;
 }
 
 .db-card-tile:hover {
@@ -4026,6 +4020,8 @@ html[data-theme="dark"] .db-view-toggle button:hover:not(.active) {
   aspect-ratio: 63 / 88;
   max-height: 195px;
   overflow: hidden;
+  border-radius: 8px;
+  margin: 0 auto 10px;
 }
 
 .db-card-art-img {
@@ -4037,7 +4033,7 @@ html[data-theme="dark"] .db-view-toggle button:hover:not(.active) {
 
 /* Body */
 .db-card-body {
-  padding: 10px 12px 12px;
+  padding: 0;
 }
 
 .db-card-name-row {
@@ -4196,13 +4192,13 @@ html[data-theme="dark"] .db-card-tcg-row:hover {
 /* Collection stepper row at bottom of tile */
 .db-card-stepper-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 6px 12px 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 6px 10px;
+  margin: 8px -10px -10px;
   border-top: 1px solid var(--border-subtle);
   background: var(--neutral-50);
-  flex-wrap: wrap;
 }
 
 html[data-theme="dark"] .db-card-stepper-row {
@@ -4212,9 +4208,9 @@ html[data-theme="dark"] .db-card-stepper-row {
 .db-card-stepper-item {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 5px;
-  flex: 1;
-  min-width: 80px;
+  width: 100%;
 }
 
 .db-card-stepper-lbl {
@@ -4821,3 +4817,271 @@ html[data-theme="dark"] .cd-pl-col-value {
 
 .cd-pl-col-value--up  { color: var(--pk-green-700); }
 .cd-pl-col-value--down { color: var(--pk-red-700); }
+
+/* ── Inventory Grid redesign: chip filters, TCG mode toggle, bulk bar,
+   graded quick-add, sealed grid tweaks (2026-07) ─────────────────────── */
+
+.db-filter-field--chips {
+  min-width: 0;
+}
+
+.db-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.db-chip {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 6px 12px;
+  border-radius: 3px;
+  cursor: pointer;
+  user-select: none;
+  background: var(--neutral-100);
+  color: var(--neutral-600);
+  border: 1px solid var(--border-subtle);
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.db-chip:hover {
+  border-color: var(--pk-blue-600);
+}
+
+.db-chip--active {
+  background: var(--cg-teal, var(--pk-blue-600));
+  color: var(--cg-bg, #fff);
+  border-color: var(--cg-teal, var(--pk-blue-600));
+}
+
+.db-chip-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.db-chip-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border-subtle);
+}
+
+.db-chip-row-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--neutral-500);
+}
+
+/* Bulk selection bar (Compact/List views) */
+.db-bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: rgba(168, 85, 232, 0.12);
+  border: 1px solid rgba(168, 85, 232, 0.32);
+  border-radius: 6px;
+  padding: 10px 16px;
+  margin-bottom: 14px;
+}
+
+.db-bulk-count {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--cg-purple, var(--pk-blue-700));
+}
+
+.db-bulk-clear {
+  background: transparent;
+  border: none;
+  color: var(--neutral-500);
+  font-size: 0.7rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* TCG Mkt/Low/Hi mode toggle */
+.db-tcg-mode-toggle {
+  display: inline-flex;
+  gap: 1px;
+  background: var(--neutral-100);
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  padding: 1px;
+  margin-right: 6px;
+}
+
+.db-tcg-mode-btn {
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 2px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--neutral-500);
+  border: none;
+}
+
+.db-tcg-mode-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.db-tcg-mode-btn--active {
+  background: var(--cg-teal, var(--pk-blue-600));
+  color: var(--cg-bg, #fff);
+}
+
+.db-card-tcg-row-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.db-card-tcg-row-wrap .db-tcg-mode-toggle {
+  align-self: flex-start;
+  margin-right: 0;
+}
+
+.db-card-tcg-row-wrap .db-card-tcg-row {
+  flex: 1;
+}
+
+.db-tcg-mode-toggle--sm {
+  margin-right: 0;
+  margin-bottom: 4px;
+}
+
+/* Sealed products in the unified grid — 1:1 art instead of 3:4 */
+.db-card-art--sealed {
+  aspect-ratio: 1 / 1;
+}
+
+/* "+ Graded" quick-add button (dashboard grid tiles) */
+.db-graded-quick-add-btn {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 5px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--cg-purple, #a855e8);
+  border: 1px solid rgba(168, 85, 232, 0.4);
+  white-space: nowrap;
+}
+
+.db-card-stepper-row .db-graded-quick-add-btn {
+  width: 100%;
+  text-align: center;
+}
+
+.db-graded-quick-add-btn:hover {
+  background: rgba(168, 85, 232, 0.1);
+}
+
+.db-graded-popover-grade-row {
+  display: flex;
+  gap: 6px;
+}
+
+.db-graded-popover-save {
+  background: var(--cg-purple, #a855e8) !important;
+  color: #fff !important;
+}
+
+/* Compact view: checkbox + tile + actions row (Inventory Grid redesign) */
+.db-compact-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.db-compact-checkbox,
+.db-list-col--checkbox {
+  flex-shrink: 0;
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+}
+
+.db-compact-row .db-compact-tile {
+  flex: 1;
+  min-width: 0;
+}
+
+.db-compact-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.db-compact-inline-prices {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--neutral-600);
+}
+
+/* List view: checkbox + actions columns */
+.db-list-row-wrap {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.db-list-row-wrap:last-child { border-bottom: none; }
+.db-list-row-wrap.db-list-row--up   { background: rgba(34, 197, 94, 0.025); }
+.db-list-row-wrap.db-list-row--down { background: rgba(239, 68, 68, 0.025); }
+
+.db-list-row-wrap .db-list-row {
+  flex: 1;
+  min-width: 0;
+  border-bottom: none;
+}
+
+.db-list-col--actions {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 14px 7px 0;
+  align-items: flex-end;
+}
+
+/* Empty state (Inventory Grid redesign — replaces the plain <p class="empty-state">) */
+.db-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 64px 20px;
+  background: var(--neutral-50);
+  border: 1px dashed var(--border-subtle);
+  border-radius: 8px;
+  text-align: center;
+}
+
+.db-empty-state-icon {
+  width: 40px;
+  height: 40px;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 6px;
+  transform: rotate(6deg);
+}
+
+.db-empty-state-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--neutral-900);
+}

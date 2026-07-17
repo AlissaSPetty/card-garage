@@ -76,8 +76,9 @@ export const SUBSUMED_PROMO_CARD_SETS = new Set([
   "HGSS Promos",
 ]);
 
-export type CardSortOption = "card_number" | "price_high" | "price_low";
+export type CardSortOption = "card_number" | "price_high" | "price_low" | "name_asc" | "name_desc";
 export type OwnedFilterOption = "all" | "owned" | "not_owned";
+export type TrendFilterOption = "all" | "up" | "down";
 
 export type PokemonCardFilters = {
   name: string;
@@ -145,66 +146,52 @@ export type DashboardGridQueryResult = {
 
 export const SEALED_PRODUCTS_PAGE_SIZE = 25;
 
-export type SealedBrowseSortOption = "hot" | "newest";
-
 const SEALED_PRODUCTS_BROWSE_SELECT =
   "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, card_set, series, rarity, card_number, updated_at, retail_price_cents, set_release_date, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign";
 
-const SEALED_PRODUCTS_SEARCH_SELECT = `${SEALED_PRODUCTS_BROWSE_SELECT}, category`;
+export type SealedGridFilters = {
+  name: string;
+  category: string;
+  sort: CardSortOption;
+};
 
-// Search spans every category at once (results are grouped by category client-side),
-// so it's capped generously rather than paginated like the tabbed browse view.
-export const SEALED_PRODUCTS_SEARCH_LIMIT = 200;
-
-export type SealedProductSearchRow = PokemonCardImageRow & { category: string | null };
-
-/**
- * Name search across the full sealed catalog, all categories at once — unlike
- * fetchSealedProductsPage(), which is scoped to one tab/category and paginated.
- * The frontend groups the flat result list by row.category (ETB, booster box, etc.).
- */
-export function fetchSealedProductsSearch(query: string): Promise<SealedProductSearchRow[]> {
-  const pat = ilikeContainsPattern(query);
-  if (!pat) return Promise.resolve([]);
-  return supabase
-    .from("pokemon_sealed_products_browse")
-    .select(SEALED_PRODUCTS_SEARCH_SELECT)
-    .ilike("name", pat)
-    .order("name", { ascending: true })
-    .order("id", { ascending: true })
-    .limit(SEALED_PRODUCTS_SEARCH_LIMIT)
-    .then(({ data, error: e }) => {
-      if (e) throw e;
-      return (data ?? []) as SealedProductSearchRow[];
-    }) as Promise<SealedProductSearchRow[]>;
-}
+const SEALED_GRID_SELECT = `${SEALED_PRODUCTS_BROWSE_SELECT}, category`;
 
 /**
- * Paginated sealed-product browse — 25/page, sorted by price delta ("hot")
- * or set_release_date ("newest"). Reads pokemon_sealed_products_browse, not
- * the top-25-capped dashboard_hot_sealed_movers(_by_category) tables, so it
- * can page through the full sealed catalog per category.
+ * Unified sealed-product grid, mirroring fetchPokemonDashboardGrid's shape
+ * (Inventory Grid redesign, 2026-07) — sealed mode now shares the same
+ * Cards/Compact/List rendering as singles instead of the old tabbed "hot
+ * movers per category" carousel. Sorts by name or price only (no set-number
+ * concept for sealed products); category is the `pokemon_sealed_products_browse`
+ * view's own computed column (see `sealed_product_category()` in CLAUDE.md).
  */
-export function fetchSealedProductsPage(args: {
-  category: string | null;
-  sort: SealedBrowseSortOption;
+export function fetchSealedDashboardGrid(args: {
   page: number;
+  filters: SealedGridFilters;
 }): Promise<DashboardGridQueryResult> {
-  const { category, sort, page } = args;
+  const { page, filters } = args;
   const from = (page - 1) * SEALED_PRODUCTS_PAGE_SIZE;
   const to = from + SEALED_PRODUCTS_PAGE_SIZE - 1;
   let q = supabase
     .from("pokemon_sealed_products_browse")
-    .select(SEALED_PRODUCTS_BROWSE_SELECT, { count: "exact" });
-  if (category) q = q.eq("category", category);
-  q =
-    sort === "newest"
-      ? q.order("set_release_date", { ascending: false, nullsFirst: false })
-      : q.order("tcgplayer_card_max_abs_price_delta_cents", { ascending: false, nullsFirst: false });
-  q = q.order("name", { ascending: true }).order("id", { ascending: true });
-  return q.range(from, to).then(({ data, error: e, count }) => {
+    .select(SEALED_GRID_SELECT, { count: "exact" });
+  const namePat = ilikeContainsPattern(filters.name);
+  if (namePat) q = q.ilike("name", namePat);
+  if (filters.category && filters.category !== "all") q = q.eq("category", filters.category);
+  const sort = filters.sort;
+  let ordered = q;
+  if (sort === "name_desc") {
+    ordered = q.order("name", { ascending: false });
+  } else if (sort === "price_low") {
+    ordered = q.order("tcgplayer_price_cents", { ascending: true, nullsFirst: false }).order("name", { ascending: true });
+  } else if (sort === "price_high") {
+    ordered = q.order("tcgplayer_price_cents", { ascending: false, nullsFirst: false }).order("name", { ascending: true });
+  } else {
+    ordered = q.order("name", { ascending: true });
+  }
+  return ordered.range(from, to).then(({ data, error: e, count }) => {
     if (e) throw e;
-    return { rows: (data ?? []) as PokemonCardImageRow[], total: count ?? 0 };
+    return { rows: (data ?? []) as unknown as PokemonCardImageRow[], total: count ?? 0 };
   }) as Promise<DashboardGridQueryResult>;
 }
 
@@ -379,7 +366,12 @@ export function fetchPokemonDashboardGrid(args: {
   const seriesOnly = Boolean(seriesPick && !setPick);
   const sort = filters.sort ?? "card_number";
   let ordered = q;
-  if (seriesAndSet) {
+  if (sort === "name_asc" || sort === "name_desc") {
+    ordered = q
+      .order("name", { ascending: sort === "name_asc" })
+      .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
+      .order("card_number_sort_secondary", { ascending: true, nullsFirst: false });
+  } else if (seriesAndSet) {
     if (sort === "price_high") {
       ordered = q
         .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })

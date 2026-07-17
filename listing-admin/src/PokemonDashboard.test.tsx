@@ -337,10 +337,10 @@ describe("PokemonDashboard", () => {
       ),
     );
 
-    // The sealed movers section only renders in the "Sealed Products" catalog mode.
+    // The sealed grid only renders in the "Sealed Products" catalog mode.
     fireEvent.click(screen.getByRole("tab", { name: "Sealed Products" }));
 
-    expect(screen.getAllByText("All Sealed Products").length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "All" }).length).toBeGreaterThan(0);
     await waitFor(() => {
       expect(screen.getByText("Scarlet & Violet Booster Box")).toBeInTheDocument();
     });
