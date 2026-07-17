@@ -149,10 +149,20 @@ export const SEALED_PRODUCTS_PAGE_SIZE = 25;
 const SEALED_PRODUCTS_BROWSE_SELECT =
   "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, card_set, series, rarity, card_number, updated_at, retail_price_cents, set_release_date, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign";
 
+// Sealed grid sorts: no set-number concept, but release date applies (the old
+// tabbed sealed browser's "newest" sort, restored 2026-07-17).
+export type SealedSortOption =
+  | "name_asc"
+  | "name_desc"
+  | "price_high"
+  | "price_low"
+  | "release_new"
+  | "release_old";
+
 export type SealedGridFilters = {
   name: string;
   category: string;
-  sort: CardSortOption;
+  sort: SealedSortOption;
 };
 
 const SEALED_GRID_SELECT = `${SEALED_PRODUCTS_BROWSE_SELECT}, category`;
@@ -161,8 +171,8 @@ const SEALED_GRID_SELECT = `${SEALED_PRODUCTS_BROWSE_SELECT}, category`;
  * Unified sealed-product grid, mirroring fetchPokemonDashboardGrid's shape
  * (Inventory Grid redesign, 2026-07) — sealed mode now shares the same
  * Cards/Compact/List rendering as singles instead of the old tabbed "hot
- * movers per category" carousel. Sorts by name or price only (no set-number
- * concept for sealed products); category is the `pokemon_sealed_products_browse`
+ * movers per category" carousel. Sorts by name, price, or set release date
+ * (no set-number concept for sealed products); category is the `pokemon_sealed_products_browse`
  * view's own computed column (see `sealed_product_category()` in CLAUDE.md).
  */
 export function fetchSealedDashboardGrid(args: {
@@ -186,6 +196,10 @@ export function fetchSealedDashboardGrid(args: {
     ordered = q.order("tcgplayer_price_cents", { ascending: true, nullsFirst: false }).order("name", { ascending: true });
   } else if (sort === "price_high") {
     ordered = q.order("tcgplayer_price_cents", { ascending: false, nullsFirst: false }).order("name", { ascending: true });
+  } else if (sort === "release_new") {
+    ordered = q.order("set_release_date", { ascending: false, nullsFirst: false }).order("name", { ascending: true });
+  } else if (sort === "release_old") {
+    ordered = q.order("set_release_date", { ascending: true, nullsFirst: false }).order("name", { ascending: true });
   } else {
     ordered = q.order("name", { ascending: true });
   }

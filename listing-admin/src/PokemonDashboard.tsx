@@ -29,6 +29,7 @@ import {
   type PokemonCardFilters,
   type DashboardGridQueryResult,
   type CardSortOption,
+  type SealedSortOption,
   type TrendFilterOption,
   type OwnedFilterOption,
 } from "./pokemonDashboardGridFetch";
@@ -1090,7 +1091,7 @@ export default function PokemonDashboard({
   // carousel. Category chip + name search + Name/Price sort, 25/page.
   const [sealedCategory, setSealedCategory] = useState<SealedHotTab>("all");
   const [sealedName, setSealedName] = useState("");
-  const [sealedSort, setSealedSort] = useState<CardSortOption>("name_asc");
+  const [sealedSort, setSealedSort] = useState<SealedSortOption>("name_asc");
   const [sealedPage, setSealedPage] = useState(1);
 
   const sealedGridQuery = useQuery({
@@ -1449,6 +1450,8 @@ export default function PokemonDashboard({
     sealedSort === "price_high" ? "price high → low" :
     sealedSort === "price_low" ? "price low → high" :
     sealedSort === "name_desc" ? "name Z → A" :
+    sealedSort === "release_new" ? "release newest → oldest" :
+    sealedSort === "release_old" ? "release oldest → newest" :
     "name A → Z";
   const gridDataDefined = isSealedMode ? sealedGridQuery.data !== undefined : visibleGridData !== undefined;
   const gridLoadingUnified = isSealedMode
@@ -2043,15 +2046,17 @@ export default function PokemonDashboard({
           <div className="db-chip-divider" />
           <span className="db-chip-row-label">Sort</span>
           <div className="db-chip-row" role="group" aria-label="Sort">
-            {(["name", "price"] as const).map((key) => {
-              const activeSort = catalogMode === "sealed" ? sealedSort : pokemonCardFilters.sort;
-              const isActive =
-                key === "name"
-                  ? activeSort === "name_asc" || activeSort === "name_desc"
-                  : activeSort === "price_high" || activeSort === "price_low";
-              const ascValue: CardSortOption = key === "name" ? "name_asc" : "price_low";
-              const descValue: CardSortOption = key === "name" ? "name_desc" : "price_high";
-              const isAsc = key === "name" ? activeSort === "name_asc" : activeSort === "price_low";
+            {(catalogMode === "sealed"
+              ? (["name", "price", "release"] as const)
+              : (["name", "price"] as const)
+            ).map((key: "name" | "price" | "release") => {
+              const activeSort: CardSortOption | SealedSortOption =
+                catalogMode === "sealed" ? sealedSort : pokemonCardFilters.sort;
+              // asc = the "↑" direction: name A→Z, price low→high, release old→new
+              const ascValue = key === "name" ? "name_asc" : key === "price" ? "price_low" : "release_old";
+              const descValue = key === "name" ? "name_desc" : key === "price" ? "price_high" : "release_new";
+              const isActive = activeSort === ascValue || activeSort === descValue;
+              const isAsc = activeSort === ascValue;
               const nextValue = isActive ? (isAsc ? descValue : ascValue) : descValue;
               return (
                 <button
@@ -2063,11 +2068,11 @@ export default function PokemonDashboard({
                       setSealedSort(nextValue);
                       setSealedPage(1);
                     } else {
-                      updatePokemonSortFilter(nextValue);
+                      updatePokemonSortFilter(nextValue as CardSortOption);
                     }
                   }}
                 >
-                  {key === "name" ? "Name" : "Price"}
+                  {key === "name" ? "Name" : key === "price" ? "Price" : "Release"}
                   {isActive ? (isAsc ? " ↑" : " ↓") : ""}
                 </button>
               );
