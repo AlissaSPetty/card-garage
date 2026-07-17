@@ -15,6 +15,7 @@ import {
 import {
   fetchPptSoldByTcgplayerId,
   pptApiKey,
+  pptMissCacheFresh,
   type PptGradedResult,
 } from "./pokemon_price_tracker.ts";
 import {
@@ -307,6 +308,40 @@ async function persistPptGradedData(
  * Returns null when the fallback does not apply (caller keeps the original
  * error path so the queue retries the Finding proxy later).
  */
+/**
+ * Newest-release-set membership (newest_release_card_sets(3)) with a
+ * per-isolate cache — one RPC round trip per worker run, not per item. Fails
+ * closed to `false` on RPC error (callers then apply the conservative
+ * default-TTL behavior).
+ */
+let newestSetsCache: { sets: Set<string>; fetchedAtMs: number } | null = null;
+const NEWEST_SETS_CACHE_TTL_MS = 10 * 60 * 1000;
+
+async function isNewestReleaseSet(
+  admin: ServiceAdmin,
+  cardSet: string | null,
+): Promise<boolean> {
+  if (!cardSet || cardSet.trim() === "") return false;
+  if (
+    !newestSetsCache ||
+    Date.now() - newestSetsCache.fetchedAtMs > NEWEST_SETS_CACHE_TTL_MS
+  ) {
+    const { data, error } = await admin
+      .rpc("newest_release_card_sets", { p_n: 3 });
+    if (error) {
+      console.error("newest_release_card_sets rpc error:", error.message);
+      return false;
+    }
+    newestSetsCache = {
+      sets: new Set(
+        ((data ?? []) as Array<{ card_set: string }>).map((r) => r.card_set),
+      ),
+      fetchedAtMs: Date.now(),
+    };
+  }
+  return newestSetsCache.sets.has(cardSet);
+}
+
 async function tryPptSoldFallback(
   admin: ServiceAdmin,
   card: PokemonCardCompSource,
@@ -328,15 +363,21 @@ async function tryPptSoldFallback(
   if (cardType !== primaryFinish) return null;
 
   // Negative-result cache: cards PPT does not know burn 2 credits per lookup
-  // and retry churn repeats that daily. Skip cards that missed within 7 days.
+  // and retry churn repeats that daily. Skip cards that missed within the TTL
+  // — 7 days normally, 2 days for newest-release-set cards (PPT adds new sets
+  // within days, so the long cache holds closed exactly while the answer is
+  // flipping to yes; see pptMissCacheFresh).
   const { data: missRow } = await admin
     .from("ppt_lookup_misses")
     .select("last_miss_at")
     .eq("pokemon_card_image_id", card.id)
     .maybeSingle();
   if (
-    missRow?.last_miss_at &&
-    new Date(missRow.last_miss_at).getTime() > Date.now() - 7 * 24 * 60 * 60 * 1000
+    pptMissCacheFresh(
+      missRow?.last_miss_at ?? null,
+      await isNewestReleaseSet(admin, card.card_set),
+      Date.now(),
+    )
   ) {
     return null;
   }

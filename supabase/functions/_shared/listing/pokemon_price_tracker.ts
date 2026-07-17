@@ -84,6 +84,32 @@ export function pptApiKey(): string | null {
   return key || null;
 }
 
+/** Default negative-cache TTL: cards PPT doesn't know are usually never added. */
+export const PPT_MISS_TTL_DAYS = 7;
+/**
+ * Shorter TTL for cards in the newest-released sets: PPT typically adds a new
+ * set within days of release, so the 7-day cache holds closed exactly while
+ * the answer is flipping to yes (2026-07-17, ME05: Pitch Black launch).
+ */
+export const PPT_MISS_TTL_DAYS_NEWEST_SET = 2;
+
+/**
+ * True when a cached PPT lookup miss is still fresh enough to skip the card
+ * (each lookup burns 2 credits). Pure — callers supply newest-set membership
+ * (newest_release_card_sets) and the clock.
+ */
+export function pptMissCacheFresh(
+  lastMissAtIso: string | null,
+  isNewestReleaseSet: boolean,
+  nowMs: number,
+): boolean {
+  if (!lastMissAtIso) return false;
+  const missedAt = new Date(lastMissAtIso).getTime();
+  if (!Number.isFinite(missedAt)) return false;
+  const ttlDays = isNewestReleaseSet ? PPT_MISS_TTL_DAYS_NEWEST_SET : PPT_MISS_TTL_DAYS;
+  return missedAt > nowMs - ttlDays * 24 * 60 * 60 * 1000;
+}
+
 function dollarsToCents(value: unknown): number | null {
   const n = typeof value === "number" ? value : Number.parseFloat(String(value ?? ""));
   if (!Number.isFinite(n) || n <= 0 || n > 1_000_000) return null;

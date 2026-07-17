@@ -3,6 +3,9 @@ import {
   extractPptUngradedSold,
   firstCardFromPptResponse,
   parseGradeKey,
+  PPT_MISS_TTL_DAYS,
+  PPT_MISS_TTL_DAYS_NEWEST_SET,
+  pptMissCacheFresh,
 } from "../../supabase/functions/_shared/listing/pokemon_price_tracker";
 
 /**
@@ -386,5 +389,28 @@ describe("extractPptGradedSold", () => {
     expect(extractPptGradedSold({
       ebay: { salesByGrade: { psa10: { averagePrice: -1, count: 3 } } },
     })).toEqual({ kind: "empty" });
+  });
+});
+
+describe("pptMissCacheFresh", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const now = Date.parse("2026-07-17T12:00:00Z");
+  const daysAgo = (d: number) => new Date(now - d * DAY_MS).toISOString();
+
+  it("holds a regular card's miss for the full 7-day TTL", () => {
+    expect(pptMissCacheFresh(daysAgo(PPT_MISS_TTL_DAYS - 1), false, now)).toBe(true);
+    expect(pptMissCacheFresh(daysAgo(PPT_MISS_TTL_DAYS + 1), false, now)).toBe(false);
+  });
+
+  it("expires a newest-release-set card's miss after 2 days", () => {
+    expect(pptMissCacheFresh(daysAgo(PPT_MISS_TTL_DAYS_NEWEST_SET - 1), true, now)).toBe(true);
+    // 3 days old: still fresh for a regular card, expired for a newest-set card.
+    expect(pptMissCacheFresh(daysAgo(3), true, now)).toBe(false);
+    expect(pptMissCacheFresh(daysAgo(3), false, now)).toBe(true);
+  });
+
+  it("treats a missing or unparseable last miss as not fresh", () => {
+    expect(pptMissCacheFresh(null, false, now)).toBe(false);
+    expect(pptMissCacheFresh("not-a-date", true, now)).toBe(false);
   });
 });
