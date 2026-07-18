@@ -28,7 +28,7 @@ function fmtPnl(cents: number | null): string {
 
 function pnlColor(cents: number | null): string | undefined {
   if (cents == null || cents === 0) return undefined;
-  return cents > 0 ? "var(--success-600, #16a34a)" : "var(--danger-600, #dc2626)";
+  return cents > 0 ? "var(--pk-green-700, oklch(52% 0.14 160))" : "var(--pk-red-700, #fb7185)";
 }
 
 /** POST-10: history + P&L are Collector Pro+ only; Free sees POST-08's current value and an upgrade CTA in place of the chart. */

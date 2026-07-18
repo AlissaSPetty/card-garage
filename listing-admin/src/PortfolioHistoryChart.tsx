@@ -62,7 +62,7 @@ export default function PortfolioHistoryChart({ userId }: PortfolioHistoryChartP
                 type="monotone"
                 dataKey="total"
                 name="Portfolio value"
-                stroke="#2563eb"
+                stroke="oklch(72% 0.18 300)"
                 dot={false}
                 strokeWidth={2}
                 isAnimationActive={false}

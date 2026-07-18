@@ -43,26 +43,28 @@ CSV bulk-import for collections exists as a modal off the dashboard.
 
 Light/dark theme toggle, tokens on `:root` and overridden under `html[data-theme="dark"]`.
 
-**Palette (light mode, unchanged):**
-- Brand/blue: `#1e3a5f` → `#eff6ff` (Pokémon-ish blue ramp, `--pk-blue-*`)
-- Accent yellow: `#facc15` / `#fde047` / `#fef9c3`
+**Palette (light mode — violet retheme, 2026-07-18):**
+- Brand/primary: violet ramp `oklch(32% 0.07 300)` → `oklch(96.5% 0.03 300)` (still named `--pk-blue-*`)
+- Accent: violet `oklch(72% 0.18 300)` / hover `oklch(82% 0.14 300)` / tint `oklch(94% 0.05 300)` (still named `--pk-yellow-*`)
 - Orange: `#ea580c` / `#ffedd5`
-- Success green: `#15803d` / `#dcfce7`
+- Success green: `oklch(52% 0.14 160)` / `#dcfce7`
 - Danger red: `#b91c1c` / `#fee2e2`
 - Neutrals: slate ramp `#0f172a` (950) → `#f8fafc` (50)
 - Surface: `#ffffff` · Page background: `#f0f4f8`
 
 **Palette (dark mode — Card Garage brand refresh, 2026-07-17):** dark mode was
-re-skinned to a standalone, TCG-agnostic gray + teal/purple identity (light
-mode was deliberately left as-is; see `--pk-*`/`--neutral-*` remap in
+re-skinned to a standalone, TCG-agnostic gray + violet identity (see
+`--pk-*`/`--neutral-*` remap in
 `styles.css`'s `html[data-theme="dark"]` block for exactly what each old
 token now resolves to). New tokens, all dark-mode only:
 - `--cg-bg` `#38383e` (page bg) · `--cg-surface` `#48484f` (card/panel) ·
   `--cg-surface-hi` `#54545b` (elevated rows) · `--cg-border` `#5e5e66`
 - `--cg-text` `#f8f8f6` · `--cg-text-muted` `#bdbdc2`
-- `--cg-teal` `#2dd4bf` — primary accent, price-up delta, trust-meter fills;
-  also the swappable per-TCG accent (`--cg-tcg-accent`, Pokémon = teal today)
-- `--cg-purple` `#a855e8` — primary CTA buttons, secondary emphasis
+- `--cg-accent` `oklch(72% 0.18 300)` (hover `--cg-accent-hover`
+  `oklch(82% 0.14 300)`) — primary accent + primary CTA buttons (white
+  `#f8f8f6` text on the accent); also the swappable per-TCG accent
+  (`--cg-tcg-accent`, Pokémon = violet today)
+- `--cg-success` `oklch(74% 0.14 160)` — price-up delta, trust-meter high fill
 - `--cg-danger` `#fb7185` — price-down delta
 - Typography: Space Grotesk 700 (display/headings/buttons, `--font-display`/
   `--font-body`), Space Mono (`--font-mono`, prices/tables/badges), Big
@@ -82,7 +84,7 @@ token now resolves to). New tokens, all dark-mode only:
   `PublicLayout.astro` — and paired as a subheading under the hero line in
   the dashboard header via `.app-header-positioning-tagline`). The
   non-header hero placement (auth page) uses the larger `.app-hero-tagline`
-  class; both share the same dark-mode teal color treatment.
+  class; both share the same dark-mode violet accent color treatment.
 
 **Small but distinctive UI patterns worth preserving in mockups:**
 - **Trust meter** — a 3-bar signal-strength indicator (green/amber/red) next to every sold price, click-to-open "receipt" popover explaining the number's provenance (source, confidence, sample size, staleness, plausibility check). This is a differentiating UX element — treat it as a design anchor, not boilerplate.

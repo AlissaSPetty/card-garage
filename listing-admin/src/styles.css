@@ -1,20 +1,20 @@
 /* Pokémon-inspired palette + modern dashboard surfaces (Inter body, Nunito display) */
 :root {
-  --pk-blue-900: #1e3a5f;
-  --pk-blue-800: #1d4ed8;
-  --pk-blue-700: #2563eb;
-  --pk-blue-600: #3b82f6;
-  --pk-blue-100: #dbeafe;
-  --pk-blue-50: #eff6ff;
+  --pk-blue-900: oklch(32% 0.07 300);
+  --pk-blue-800: oklch(46% 0.19 300);
+  --pk-blue-700: oklch(54% 0.19 300);
+  --pk-blue-600: oklch(62% 0.18 300);
+  --pk-blue-100: oklch(93% 0.05 300);
+  --pk-blue-50: oklch(96.5% 0.03 300);
 
-  --pk-yellow-500: #facc15;
-  --pk-yellow-400: #fde047;
-  --pk-yellow-100: #fef9c3;
+  --pk-yellow-500: oklch(72% 0.18 300);
+  --pk-yellow-400: oklch(82% 0.14 300);
+  --pk-yellow-100: oklch(94% 0.05 300);
 
   --pk-orange-500: #ea580c;
   --pk-orange-100: #ffedd5;
 
-  --pk-green-700: #15803d;
+  --pk-green-700: oklch(52% 0.14 160);
   --pk-green-100: #dcfce7;
 
   --pk-red-700: #b91c1c;
@@ -51,8 +51,8 @@
   color: var(--neutral-950);
   background-color: var(--bg-page);
   background-image:
-    radial-gradient(ellipse 90% 55% at 100% -15%, rgba(250, 204, 21, 0.12), transparent 45%),
-    radial-gradient(ellipse 70% 40% at 0% 100%, rgba(37, 99, 235, 0.06), transparent 50%);
+    radial-gradient(ellipse 90% 55% at 100% -15%, oklch(72% 0.18 300 / 0.10), transparent 45%),
+    radial-gradient(ellipse 70% 40% at 0% 100%, oklch(62% 0.18 300 / 0.06), transparent 50%);
   background-attachment: fixed;
 }
 
@@ -148,7 +148,7 @@ body {
   margin-bottom: 1.25rem;
   padding-bottom: 1rem;
   border-bottom: 3px solid var(--pk-yellow-400);
-  box-shadow: inset 0 -1px 0 rgba(37, 99, 235, 0.15);
+  box-shadow: inset 0 -1px 0 oklch(62% 0.18 300 / 0.15);
 }
 
 .app-header-actions {
@@ -306,7 +306,7 @@ html[data-theme="dark"] .auth-method-toggle button.active {
 
 html[data-theme="dark"] .app-hero-tagline {
   font-family: var(--font-body);
-  color: var(--cg-teal);
+  color: var(--cg-accent);
 }
 
 /* Dashboard header brand block: "Card Garage" must read as the largest
@@ -326,7 +326,7 @@ html[data-theme="dark"] .app-hero-tagline {
 
 html[data-theme="dark"] .app-header-hero-tagline {
   font-family: var(--font-display);
-  color: var(--cg-teal);
+  color: var(--cg-accent);
 }
 
 .app-header-positioning-tagline {
@@ -415,7 +415,7 @@ button {
   border-radius: var(--btn-radius, var(--radius-sm));
   border: var(--btn-border, 1px solid var(--pk-blue-800));
   background: var(--btn-bg, linear-gradient(180deg, var(--pk-blue-600) 0%, var(--pk-blue-800) 100%));
-  color: var(--btn-text, #fff);
+  color: var(--btn-text, #f8f8f6);
   cursor: pointer;
   font-family: var(--btn-font, inherit);
   font-weight: var(--btn-font-weight, 600);
@@ -1113,20 +1113,22 @@ html[data-theme="dark"] {
   color-scheme: dark;
 
   /* Card Garage brand refresh (dark mode only) — see DESIGN_HANDOFF.md /
-     the brand guidelines handoff. Neutral gray UI base + teal/light-gray
-     accent pair, TCG-agnostic (teal is specifically today's Pokémon accent). */
+     the brand guidelines handoff. Neutral gray UI base + violet/light-gray
+     accent pair, TCG-agnostic (violet is specifically today's Pokémon accent). */
   --cg-bg: #38383e;
   --cg-surface: #48484f;
   --cg-surface-hi: #54545b;
   --cg-border: #5e5e66;
   --cg-text: #f8f8f6;
   --cg-text-muted: #bdbdc2;
-  --cg-teal: #2dd4bf;
+  --cg-accent: oklch(72% 0.18 300);
+  --cg-accent-hover: oklch(82% 0.14 300);
+  --cg-success: oklch(74% 0.14 160);
   --cg-accent-gray: #b8b8b8;
   --cg-danger: #fb7185;
-  /* Swappable per-TCG accent — defaults to teal (Pokémon); a future TCG
+  /* Swappable per-TCG accent — defaults to violet (Pokémon); a future TCG
      overrides just this one token/label, nothing else. */
-  --cg-tcg-accent: var(--cg-teal);
+  --cg-tcg-accent: var(--cg-accent);
 
   --neutral-950: var(--cg-text);
   --neutral-900: #ededee;
@@ -1151,14 +1153,14 @@ html[data-theme="dark"] {
   --pk-blue-50: rgba(184, 184, 184, 0.14);
 
   --pk-yellow-500: var(--cg-tcg-accent);
-  --pk-yellow-400: #5eead4;
-  --pk-yellow-100: rgba(45, 212, 191, 0.14);
+  --pk-yellow-400: var(--cg-accent-hover);
+  --pk-yellow-100: oklch(72% 0.18 300 / 0.14);
 
   --pk-orange-500: #fbbf24;
   --pk-orange-100: rgba(251, 191, 36, 0.18);
 
-  --pk-green-700: var(--cg-teal);
-  --pk-green-100: rgba(45, 212, 191, 0.2);
+  --pk-green-700: var(--cg-success);
+  --pk-green-100: oklch(74% 0.14 160 / 0.2);
 
   --pk-red-700: var(--cg-danger);
   --pk-red-100: rgba(251, 113, 133, 0.18);
@@ -1175,17 +1177,17 @@ html[data-theme="dark"] {
   --font-mono: "Space Mono", "Inter", system-ui, monospace;
   --font-mechanical: "Big Shoulders Display", "Inter", sans-serif;
 
-  /* Primary/secondary button skin (brand guidelines §03) — flat light gray,
+  /* Primary/secondary button skin (brand guidelines §03) — flat violet accent,
      3px radius, Space Grotesk 700, no gradient/border. Only affects the
      bare `button`/`button.secondary` rules; buttons that reset their own
      appearance with a more specific class (toggle rows, icon buttons,
-     etc.) are unaffected, same as in light mode. --btn-text is dark here
-     (not --cg-text) since the primary button background is now light. */
+     etc.) are unaffected, same as in light mode. White text on the violet
+     accent; hover swaps --btn-bg to --cg-accent-hover (rule below). */
   --btn-padding: 11px 22px;
   --btn-radius: 3px;
   --btn-border: none;
-  --btn-bg: var(--cg-accent-gray);
-  --btn-text: var(--cg-bg);
+  --btn-bg: var(--cg-accent);
+  --btn-text: #f8f8f6;
   --btn-font: var(--font-display);
   --btn-font-weight: 700;
   --btn-secondary-bg: transparent;
@@ -1200,8 +1202,15 @@ html[data-theme="dark"] {
   font-family: var(--font-body);
 }
 
+/* Hover on the violet primary button: lighter violet variant. Swaps the
+   custom property (not the background rule) so only buttons whose background
+   comes from --btn-bg are affected — class-styled buttons keep their own. */
+html[data-theme="dark"] button:hover:not(:disabled) {
+  --btn-bg: var(--cg-accent-hover);
+}
+
 html[data-theme="dark"] .app-header {
-  box-shadow: inset 0 -1px 0 rgba(45, 212, 191, 0.12);
+  box-shadow: inset 0 -1px 0 oklch(72% 0.18 300 / 0.12);
 }
 
 /* Brand refresh: retire the remaining hardcoded blue "active" tints that
@@ -1218,8 +1227,8 @@ html[data-theme="dark"] .db-view-toggle button.active {
 }
 
 html[data-theme="dark"] .db-live-pill {
-  background: rgba(45, 212, 191, 0.14);
-  border-color: rgba(45, 212, 191, 0.3);
+  background: oklch(72% 0.18 300 / 0.14);
+  border-color: oklch(72% 0.18 300 / 0.3);
 }
 
 html[data-theme="dark"] .db-filter-bar {
@@ -1264,7 +1273,7 @@ html[data-theme="dark"] .cd-art-number {
 }
 
 html[data-theme="dark"] .pokemon-dashboard-filters {
-  background: linear-gradient(180deg, rgba(37, 99, 235, 0.12) 0%, var(--neutral-100) 100%);
+  background: linear-gradient(180deg, oklch(62% 0.18 300 / 0.12) 0%, var(--neutral-100) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
@@ -1273,8 +1282,8 @@ html[data-theme="dark"] .filter-intro.filter-name-global-hint {
 }
 
 html[data-theme="dark"] .pokemon-card--price-up {
-  background: linear-gradient(180deg, rgba(22, 163, 74, 0.22) 0%, var(--surface) 100%);
-  border-color: rgba(74, 222, 128, 0.35);
+  background: linear-gradient(180deg, oklch(74% 0.14 160 / 0.22) 0%, var(--surface) 100%);
+  border-color: oklch(74% 0.14 160 / 0.35);
 }
 
 html[data-theme="dark"] .pokemon-card--price-down {
@@ -1283,7 +1292,7 @@ html[data-theme="dark"] .pokemon-card--price-down {
 }
 
 html[data-theme="dark"] .pokemon-card-delta-arrow--up {
-  color: #4ade80;
+  color: oklch(74% 0.14 160);
 }
 
 html[data-theme="dark"] .pokemon-card-delta-arrow--down {
@@ -1291,7 +1300,7 @@ html[data-theme="dark"] .pokemon-card-delta-arrow--down {
 }
 
 html[data-theme="dark"] .pokemon-card-media--empty {
-  background: rgba(37, 99, 235, 0.12);
+  background: oklch(62% 0.18 300 / 0.12);
 }
 
 html[data-theme="dark"] td.price-top,
@@ -1498,7 +1507,7 @@ html[data-theme="dark"] .db-csv-table th {
 }
 
 .db-csv-status--ok {
-  color: var(--success-600, #16a34a);
+  color: var(--pk-green-700);
 }
 
 .db-csv-status--error {
@@ -2191,9 +2200,9 @@ html[data-theme="dark"] .skeleton-block {
 
 html[data-theme="dark"] .sold-source-badge--sold {
   font-family: var(--font-mono);
-  background: rgba(45, 212, 191, 0.16);
-  color: var(--cg-teal);
-  border-color: rgba(45, 212, 191, 0.4);
+  background: oklch(72% 0.18 300 / 0.16);
+  color: var(--cg-accent);
+  border-color: oklch(72% 0.18 300 / 0.4);
 }
 
 html[data-theme="dark"] .sold-source-badge--observed {
@@ -2216,7 +2225,7 @@ html[data-theme="dark"] .sold-source-badge--estimate {
    never as a default element on every card. */
 .garage-certified-stamp {
   display: inline-block;
-  border: 1.5px solid var(--cg-teal, #2dd4bf);
+  border: 1.5px solid var(--cg-accent, oklch(72% 0.18 300));
   border-radius: 3px;
   padding: 6px 12px;
   transform: rotate(-4deg);
@@ -2225,7 +2234,7 @@ html[data-theme="dark"] .sold-source-badge--estimate {
   font-size: 13px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--cg-teal, #2dd4bf);
+  color: var(--cg-accent, oklch(72% 0.18 300));
 }
 
 /* Value freshness: fresh = default, aging = slightly muted, stale = muted + dashed underline cue */
@@ -2270,7 +2279,7 @@ html[data-theme="dark"] .sold-source-badge--estimate {
 .sold-trust-bar:nth-child(2) { height: 7px; }
 .sold-trust-bar:nth-child(3) { height: 10px; }
 
-.sold-trust-meter--high .sold-trust-bar--on { background: #16a34a; }
+.sold-trust-meter--high .sold-trust-bar--on { background: var(--pk-green-700); }
 .sold-trust-meter--medium .sold-trust-bar--on { background: #f59e0b; }
 .sold-trust-meter--low .sold-trust-bar--on { background: #dc2626; }
 
@@ -2280,7 +2289,7 @@ html[data-theme="dark"] .sold-source-badge--estimate {
 }
 
 html[data-theme="dark"] .sold-trust-bar { background: #65656d; border-radius: 1px; }
-html[data-theme="dark"] .sold-trust-meter--high .sold-trust-bar--on { background: var(--cg-teal); }
+html[data-theme="dark"] .sold-trust-meter--high .sold-trust-bar--on { background: var(--cg-success); }
 html[data-theme="dark"] .sold-trust-meter--medium .sold-trust-bar--on { background: var(--cg-accent-gray); }
 html[data-theme="dark"] .sold-trust-meter--low .sold-trust-bar--on { background: var(--cg-danger); }
 html[data-theme="dark"] .sold-trust-meter--flagged { color: var(--cg-danger); }
@@ -2618,11 +2627,11 @@ html[data-theme="dark"] .sold-sample-count--thin {
 /* Dark mode */
 html[data-theme="dark"] .admin-nav-link {
   color: var(--pk-blue-600);
-  background: rgba(37, 99, 235, 0.1);
-  border-color: rgba(37, 99, 235, 0.25);
+  background: oklch(62% 0.18 300 / 0.1);
+  border-color: oklch(62% 0.18 300 / 0.25);
 }
 html[data-theme="dark"] .admin-nav-link:hover {
-  background: rgba(37, 99, 235, 0.2);
+  background: oklch(62% 0.18 300 / 0.2);
 }
 html[data-theme="dark"] .admin-row--error td { background: rgba(185, 28, 28, 0.1); }
 html[data-theme="dark"] .admin-row--warn  td { background: rgba(234, 88, 12, 0.1); }
@@ -2933,12 +2942,12 @@ html[data-theme="dark"] .cd-collection-panel {
 }
 
 .cd-set-position--top {
-  color: #b8860b;
+  color: var(--pk-blue-700);
   font-weight: 700;
 }
 
 html[data-theme="dark"] .cd-set-position--top {
-  color: var(--cg-teal);
+  color: var(--cg-accent);
 }
 
 .cd-tags {
@@ -3255,11 +3264,11 @@ html[data-theme="dark"] .cd-stat-value {
 .cd-stat-badge {
   font-size: 0.65rem;
   font-weight: 600;
-  color: #15803d;
+  color: var(--pk-green-700);
 }
 
 html[data-theme="dark"] .cd-stat-badge {
-  color: #4ade80;
+  color: oklch(74% 0.14 160);
 }
 
 /* ── Set completion (left sidebar) ──────────────────────────────────────────── */
@@ -4206,7 +4215,7 @@ html[data-theme="dark"] .db-card-stepper-row {
   border-radius: 20px;
 }
 
-.db-delta-chip.tcgplayer-delta-up   { color: var(--pk-green-700); background: rgba(34, 197, 94, 0.13); }
+.db-delta-chip.tcgplayer-delta-up   { color: var(--pk-green-700); background: oklch(74% 0.14 160 / 0.13); }
 .db-delta-chip.tcgplayer-delta-down { color: var(--pk-red-700);   background: rgba(239, 68, 68, 0.13); }
 .db-delta-chip.tcgplayer-delta-flat { color: var(--neutral-500);  background: rgba(100, 116, 139, 0.12); }
 .db-delta-chip.tcgplayer-delta-na   { color: var(--neutral-400);  background: rgba(100, 116, 139, 0.08); }
@@ -4824,13 +4833,13 @@ html[data-theme="dark"] .cd-pl-col-value {
 }
 
 .db-chip:hover {
-  border-color: var(--pk-blue-600);
+  border-color: var(--cg-accent-hover, var(--pk-blue-600));
 }
 
 .db-chip--active {
-  background: var(--cg-teal, var(--pk-blue-600));
-  color: var(--cg-bg, #fff);
-  border-color: var(--cg-teal, var(--pk-blue-600));
+  background: var(--cg-accent, var(--pk-blue-600));
+  color: #f8f8f6;
+  border-color: var(--cg-accent, var(--pk-blue-600));
 }
 
 .db-chip-filter-row {
@@ -4910,8 +4919,8 @@ html[data-theme="dark"] .cd-pl-col-value {
 }
 
 .db-tcg-mode-btn--active {
-  background: var(--cg-teal, var(--pk-blue-600));
-  color: var(--cg-bg, #fff);
+  background: var(--cg-accent, var(--pk-blue-600));
+  color: #f8f8f6;
 }
 
 .db-tcg-mode-toggle--sm {
