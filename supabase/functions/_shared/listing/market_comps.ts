@@ -26,6 +26,23 @@ export interface PokemonCardCompSource {
 /** Appended to Browse/BIN searches to exclude graded card listings. */
 const GRADED_EXCLUSIONS = "-PSA -CGC -BGS -SGC -BCCG -graded";
 
+/**
+ * Variant qualifiers that mark a listing as a DIFFERENT product than the plain
+ * card (promo stamps, prerelease stamps, etc.) — these price wildly apart from
+ * the base card, so a handful of them in a Browse result set skews the comp.
+ * Each token is excluded ONLY when it does not appear in the card's own
+ * name/set: promo cards ("SVP: Special Promos", "Special Delivery Pikachu")
+ * legitimately carry these words in their listings.
+ */
+const VARIANT_EXCLUSION_TOKENS = ["promo", "special", "prerelease", "stamped"];
+
+function variantExclusions(row: PokemonCardCompSource): string {
+  const identity = `${row.name ?? ""} ${row.card_set ?? ""}`.toLowerCase();
+  return VARIANT_EXCLUSION_TOKENS.filter((t) => !identity.includes(t))
+    .map((t) => `-${t}`)
+    .join(" ");
+}
+
 function baseQuery(row: PokemonCardCompSource, cardType: MarketCardType): string | null {
   const name = (row.name ?? "").trim();
   const num = (row.card_number ?? "").trim();
@@ -55,14 +72,20 @@ export function ebayFindingSearchQuery(
 
 /**
  * eBay search query for Browse API (BIN / active listing comps).
- * Includes graded exclusions because Browse results cannot be filtered by title.
+ * Includes graded exclusions because Browse results cannot be filtered by
+ * title, plus variant exclusions (promo/special/... — see
+ * VARIANT_EXCLUSION_TOKENS) for cards whose own identity doesn't carry them.
  */
 export function ebayCompSearchQuery(
   row: PokemonCardCompSource,
   cardType: MarketCardType,
 ): string | null {
   const base = baseQuery(row, cardType);
-  return base ? `${base} ${GRADED_EXCLUSIONS}` : null;
+  if (!base) return null;
+  const variant = variantExclusions(row);
+  return variant
+    ? `${base} ${GRADED_EXCLUSIONS} ${variant}`
+    : `${base} ${GRADED_EXCLUSIONS}`;
 }
 
 /** Stored `rss_title` / identity (not from eBay listing titles). */

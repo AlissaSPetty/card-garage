@@ -143,11 +143,39 @@ describe("market_comps", () => {
     card_number: "58/102",
   };
 
-  it("ebayCompSearchQuery (Browse/BIN) builds three variants with graded exclusions", () => {
-    expect(ebayCompSearchQuery(row, "Normal")).toBe("Pikachu 58/102 -PSA -CGC -BGS -SGC -BCCG -graded");
-    expect(ebayCompSearchQuery(row, "Holo")).toBe("Pikachu 58/102 holo -PSA -CGC -BGS -SGC -BCCG -graded");
+  it("ebayCompSearchQuery (Browse/BIN) builds three variants with graded + variant exclusions", () => {
+    expect(ebayCompSearchQuery(row, "Normal")).toBe(
+      "Pikachu 58/102 -PSA -CGC -BGS -SGC -BCCG -graded -promo -special -prerelease -stamped",
+    );
+    expect(ebayCompSearchQuery(row, "Holo")).toBe(
+      "Pikachu 58/102 holo -PSA -CGC -BGS -SGC -BCCG -graded -promo -special -prerelease -stamped",
+    );
     expect(ebayCompSearchQuery(row, "Reverse Holo")).toBe(
-      "Pikachu 58/102 reverse holo -PSA -CGC -BGS -SGC -BCCG -graded",
+      "Pikachu 58/102 reverse holo -PSA -CGC -BGS -SGC -BCCG -graded -promo -special -prerelease -stamped",
+    );
+  });
+
+  it("ebayCompSearchQuery keeps variant tokens carried by the card's own identity", () => {
+    const promoCard = {
+      id: "p3",
+      name: "Special Delivery Pikachu",
+      card_set: "SVP: Special Promos",
+      card_number: "074",
+    };
+    // "special" and "promo" appear in the card's name/set — excluding them
+    // would zero out its legitimate listings. Only the unrelated tokens remain.
+    expect(ebayCompSearchQuery(promoCard, "Normal")).toBe(
+      "Special Delivery Pikachu 074 -PSA -CGC -BGS -SGC -BCCG -graded -prerelease -stamped",
+    );
+
+    const blackStar = {
+      id: "p4",
+      name: "Pikachu",
+      card_set: "SM Black Star Promos",
+      card_number: "SM04",
+    };
+    expect(ebayCompSearchQuery(blackStar, "Normal")).toBe(
+      "Pikachu SM04 -PSA -CGC -BGS -SGC -BCCG -graded -special -prerelease -stamped",
     );
   });
 
@@ -159,8 +187,12 @@ describe("market_comps", () => {
 
   it("ebayCompSearchQuery strips embedded card number from name", () => {
     const embedded = { id: "p2", name: "Pikachu ex - 276/217", card_set: "ME: Ascended Heroes", card_number: "276/217" };
-    expect(ebayCompSearchQuery(embedded, "Normal")).toBe("Pikachu ex 276/217 -PSA -CGC -BGS -SGC -BCCG -graded");
-    expect(ebayCompSearchQuery(embedded, "Holo")).toBe("Pikachu ex 276/217 holo -PSA -CGC -BGS -SGC -BCCG -graded");
+    expect(ebayCompSearchQuery(embedded, "Normal")).toBe(
+      "Pikachu ex 276/217 -PSA -CGC -BGS -SGC -BCCG -graded -promo -special -prerelease -stamped",
+    );
+    expect(ebayCompSearchQuery(embedded, "Holo")).toBe(
+      "Pikachu ex 276/217 holo -PSA -CGC -BGS -SGC -BCCG -graded -promo -special -prerelease -stamped",
+    );
   });
 
   it("canonicalMarketRssTitle matches stored rss_title shape", () => {
