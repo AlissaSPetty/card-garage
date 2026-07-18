@@ -2717,6 +2717,9 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
   font-size: 0.62rem;
   color: var(--neutral-500);
   line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cd-owned-badge {
@@ -5042,4 +5045,148 @@ html[data-theme="dark"] .cd-pl-col-value {
   font-weight: 700;
   font-size: 0.95rem;
   color: var(--neutral-900);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Mobile cleanup (phones ≤ 640px)
+   ══════════════════════════════════════════════════════════════════════════ */
+@media (max-width: 640px) {
+  body {
+    padding: 0.85rem 0.75rem 2rem;
+  }
+
+  /* .cd-shell escapes the body padding with negative margins — must mirror
+     the mobile body padding above or the page overflows horizontally. */
+  .cd-shell {
+    margin: -0.85rem -0.75rem -2rem;
+  }
+
+  /* Dashboard header: smaller brand block, compact single-row-wrapping nav */
+  .app-header {
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .app-header-brand .app-title {
+    font-size: 1.55rem;
+  }
+
+  .app-header-hero-tagline {
+    font-size: 1rem;
+  }
+
+  .app-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 0.4rem;
+  }
+
+  .app-header-actions > button,
+  .app-header-actions .admin-nav-link,
+  .app-header-actions .theme-toggle {
+    font-size: 0.78rem;
+    padding: 0.35rem 0.6rem;
+  }
+
+  .app-header-meta {
+    font-size: 0.78rem;
+    width: 100%;
+  }
+
+  /* Portfolio banner: tighter spacing, smaller stat figures */
+  .db-portfolio {
+    padding: 0.85rem 1rem;
+    gap: 1rem;
+  }
+
+  .db-portfolio-stat {
+    padding-right: 1rem;
+  }
+
+  .db-portfolio-stat--sep {
+    padding-left: 1rem;
+  }
+
+  .db-portfolio-stat-val {
+    font-size: 1.35rem;
+  }
+
+  /* Filter bar: full-width name search, paired dropdowns */
+  .db-filter-bar {
+    padding: 0.75rem;
+  }
+
+  .db-filter-field--name {
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  .db-filter-field {
+    flex: 1 1 45%;
+  }
+
+  .db-chip-filter-row {
+    gap: 8px 10px;
+    margin-bottom: 10px;
+  }
+
+  .db-chip-divider {
+    display: none;
+  }
+
+  /* Cards view: two fluid columns instead of one fixed-width centered column */
+  .db-card-grid,
+  .db-card-grid--singles {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+  }
+
+  /* Tile price header (label + Mkt/Low/Hi toggle + trust meter) is wider than
+     a two-column tile — wrap instead of clipping at the tile edge. */
+  .db-card-prices-head {
+    flex-wrap: wrap;
+    row-gap: 3px;
+  }
+
+  .db-bulk-bar {
+    padding: 8px 10px;
+    gap: 10px;
+  }
+
+  /* Card detail sticky header: keep everything on one compact line */
+  .cd-header-inner {
+    padding: 0 0.75rem;
+    gap: 8px;
+  }
+
+  /* The signed-in email doesn't fit next to the title + actions — the Sign
+     out button alone is enough on a phone. */
+  .cd-header-email {
+    display: none;
+  }
+
+  /* Market Overview: smaller price figures + tighter cells so Finish/eBay/
+     Mkt fit on screen before the wrapper starts scrolling horizontally. */
+  .cd-market-price-value {
+    font-size: 1.05rem;
+  }
+
+  .cd-market-table th,
+  .cd-market-table td {
+    padding: 6px 8px;
+  }
+
+  .cd-header-actions {
+    gap: 0.4rem;
+  }
+
+  .cd-header-actions button {
+    font-size: 0.75rem;
+    padding: 0.3rem 0.55rem;
+  }
+
+  .cd-owned-badge {
+    display: none;
+  }
 }

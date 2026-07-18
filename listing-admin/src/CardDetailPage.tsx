@@ -745,7 +745,7 @@ export default function CardDetailPage({
             </button>
             {session ? (
               <p className="app-header-meta" style={{ margin: 0 }}>
-                {session.user.email}{" "}
+                <span className="cd-header-email">{session.user.email}</span>{" "}
                 <button type="button" className="secondary" onClick={() => void onSignOut()}>
                   Sign out
                 </button>
