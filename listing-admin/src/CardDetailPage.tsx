@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { applyThemeToDocument, type Theme } from "./theme";
 import { tcgplayerActiveFinishes, type TcgFinish } from "./tcgFinishScope";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
-import { buildSetCompletionPath, fetchSetValueRankIds } from "./pokemonDashboardGridFetch";
+import { buildSetCompletionPath, fetchSetValueRankRows } from "./pokemonDashboardGridFetch";
 import PriceHistoryChart from "./PriceHistoryChart";
 import { useSubscriptionTier } from "./useSubscriptionTier";
 import { useIsOperator } from "./useIsOperator";
@@ -276,8 +276,6 @@ type CardFetchResponse = {
   error?: string;
 };
 
-type SetCardRow = { id: string; rarity: string | null };
-
 const RARITY_TIERS: Array<{ label: string; set: ReadonlySet<string> }> = [
   {
     label: "SIR",
@@ -318,6 +316,7 @@ export default function CardDetailPage({
 
   const navigate = useNavigate();
   const { cardId } = useParams<{ cardId: string }>();
+  const queryClient = useQueryClient();
   const [card, setCard] = useState<PokemonCardImageRow | null>(null);
   const [cardLoading, setCardLoading] = useState(true);
   const [soldByFinish, setSoldByFinish] = useState<Record<string, MarketSoldCompRow>>({});
@@ -339,7 +338,6 @@ export default function CardDetailPage({
   const [enlargedImageUrl, setEnlargedImageUrl] = useState<string | null>(null);
   const [lastIngestAt, setLastIngestAt] = useState<string | null>(null);
   const [velocity, setVelocity] = useState<{ d7: number; d30: number; d90: number } | null>(null);
-  const [setCards, setSetCards] = useState<SetCardRow[] | null>(null);
   const [addLotFinish, setAddLotFinish] = useState<string | null>(null);
   const [addLotQty, setAddLotQty] = useState("1");
   const [addLotPrice, setAddLotPrice] = useState("");
@@ -385,7 +383,23 @@ export default function CardDetailPage({
 
   const loadCard = useCallback(async () => {
     if (!cardId) return;
-    setCardLoading(true);
+    // Seed from the TanStack cache first — PokemonDashboard prefetches
+    // ["card-detail-identity", id] on tile hover, and every visit below writes
+    // back to it (IDB-persisted), so hovered clicks and revisits paint the
+    // identity + pricing panel with zero network wait. A background refresh
+    // still runs on every mount.
+    const cached = queryClient.getQueryData<PokemonCardImageRow | null>([
+      "card-detail-identity",
+      cardId,
+    ]);
+    const hadCached = cached !== undefined;
+    if (hadCached) {
+      setCard(cached);
+      setCardLoadError(null);
+      setCardLoading(false);
+    } else {
+      setCardLoading(true);
+    }
     const [{ data: row, error: e1 }, { data: catalogMeta }] = await Promise.all([
       supabase
         .from("pokemon_card_images_with_market_activity")
@@ -394,16 +408,35 @@ export default function CardDetailPage({
         .maybeSingle(),
       supabase.from("listing_catalog_meta").select("updated_at").maybeSingle(),
     ]);
-    if (e1) { setCardLoadError(e1.message); setCard(null); setCardLoading(false); return; }
+    if (e1) {
+      // A failed background refresh keeps the already-rendered cached identity.
+      if (!hadCached) { setCardLoadError(e1.message); setCard(null); }
+      setCardLoading(false);
+      return;
+    }
     setCardLoadError(null);
     setCard((row ?? null) as PokemonCardImageRow | null);
+    queryClient.setQueryData(["card-detail-identity", cardId], row ?? null);
     setLastIngestAt((catalogMeta as { updated_at: string } | null)?.updated_at ?? null);
     setCardLoading(false);
-  }, [cardId]);
+  }, [cardId, queryClient]);
 
   const loadSoldComps = useCallback(async () => {
     if (!cardId) return;
-    setSoldLoading(true);
+    // Same cache-seed pattern as loadCard — ["card-detail-sold-comps", id] is
+    // hover-prefetched by the dashboard and refreshed here on every visit.
+    const cachedRows = queryClient.getQueryData<MarketSoldCompRow[]>([
+      "card-detail-sold-comps",
+      cardId,
+    ]);
+    if (cachedRows !== undefined) {
+      const seeded: Record<string, MarketSoldCompRow> = {};
+      for (const r of cachedRows) { seeded[r.card_type] = r; }
+      setSoldByFinish(seeded);
+      setSoldLoading(false);
+    } else {
+      setSoldLoading(true);
+    }
     const { data: soldRows, error: e2 } = await supabase
       .from("market_sold_comps")
       .select(SOLD_COMP_SELECT)
@@ -412,8 +445,9 @@ export default function CardDetailPage({
     const sm: Record<string, MarketSoldCompRow> = {};
     for (const r of (soldRows ?? []) as MarketSoldCompRow[]) { sm[r.card_type] = r; }
     setSoldByFinish(sm);
+    queryClient.setQueryData(["card-detail-sold-comps", cardId], soldRows ?? []);
     setSoldLoading(false);
-  }, [cardId]);
+  }, [cardId, queryClient]);
 
   const loadGradedSummaries = useCallback(async () => {
     if (!cardId) return;
@@ -445,16 +479,6 @@ export default function CardDetailPage({
     }
     setVelocity({ d7, d30, d90 });
   }, [cardId]);
-
-  const loadSetCompletion = useCallback(async (cardSet: string, series: string | null) => {
-    let q = supabase
-      .from("pokemon_card_images")
-      .select("id, rarity")
-      .eq("card_set", cardSet);
-    if (series) q = q.eq("series", series);
-    const { data } = await q;
-    setSetCards((data ?? []) as SetCardRow[]);
-  }, []);
 
   const fetchBinObservations = useCallback(async () => {
     if (!cardId) return;
@@ -520,11 +544,6 @@ export default function CardDetailPage({
   useEffect(() => {
     void loadCard(); void loadSoldComps(); void loadVelocity();
   }, [loadCard, loadSoldComps, loadVelocity]);
-
-  useEffect(() => {
-    if (!card?.card_set) return;
-    void loadSetCompletion(card.card_set, card.series ?? null);
-  }, [card?.card_set, card?.series, loadSetCompletion]);
 
   const sessionUserId = session?.user?.id;
   const redirectToSignIn = useSignInRedirect();
@@ -620,17 +639,21 @@ export default function CardDetailPage({
 
   // Same ranked-by-price id list that backs PokemonDashboard's grid "By price
   // #N of M" badge — reused here so the detail page shows the identical rank.
+  // One whole-set query serves both the value-rank line and the sidebar
+  // set-completion stats (they used to be two separate whole-set fetches).
+  // Enabled for sealed products too — they carry a card_set and their page
+  // shows the completion box; the rank line stays singles-only at render.
   const setValueRankQuery = useQuery({
-    queryKey: ["card-detail-set-value-rank", card?.series ?? "", card?.card_set ?? ""],
+    queryKey: ["card-detail-set-rank-rows", card?.series ?? "", card?.card_set ?? ""],
     queryFn: () =>
-      fetchSetValueRankIds({ series: card!.series ?? "", card_set: (card!.card_set ?? "").trim() }),
-    enabled: !cardLoading && !!card && !isSealedProduct(card) && !!card.card_set?.trim(),
+      fetchSetValueRankRows({ series: card!.series ?? "", card_set: (card!.card_set ?? "").trim() }),
+    enabled: !cardLoading && !!card && !!card.card_set?.trim(),
     staleTime: 1000 * 60 * 5,
   });
   const setValuePosition = useMemo(() => {
     if (!card || !setValueRankQuery.data) return null;
     if ((card.tcgplayer_price_cents ?? 0) < SET_VALUE_RANK_MIN_CENTS) return null;
-    const idx = setValueRankQuery.data.indexOf(card.id);
+    const idx = setValueRankQuery.data.findIndex((r) => r.id === card.id);
     if (idx === -1) return null;
     return { rank: idx + 1, total: setValueRankQuery.data.length };
   }, [card, setValueRankQuery.data]);
@@ -666,7 +689,11 @@ export default function CardDetailPage({
     [collectionQuantities.data],
   );
 
+  // Singles-only counts (the rank query filters card_number not-null), which
+  // now matches SetCompletionPage's checklist — the old dedicated query also
+  // counted sealed products carrying the set name, inflating the total.
   const setCompletionStats = useMemo(() => {
+    const setCards = setValueRankQuery.data;
     if (!setCards || setCards.length === 0 || collectionQuantities.data == null) return null;
     const total = setCards.length;
     const ownedInSet = setCards.filter((c) => ownedCardIds.has(c.id));
@@ -676,7 +703,7 @@ export default function CardDetailPage({
       return count > 0 ? [{ label: tier.label, count }] : [];
     });
     return { total, owned, chips };
-  }, [setCards, ownedCardIds, collectionQuantities.data]);
+  }, [setValueRankQuery.data, ownedCardIds, collectionQuantities.data]);
 
   const binShowSkeleton = binLoading && fetchedMeta === null;
   const binShowOverlay = binLoading && fetchedMeta !== null;

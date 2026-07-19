@@ -209,19 +209,32 @@ Deno.serve(async (req) => {
     );
   }
 
-  let token: string;
-  try {
-    token = await ebayClientCredentialsToken(creds.appId, creds.certId);
-  } catch (e) {
-    return json({ error: (e as Error).message }, 502);
+  // A user is waiting on this path — the token fetch (network call to eBay
+  // unless the per-isolate cache is warm) and the two card reads are
+  // independent, so run them concurrently instead of as three serial awaits.
+  const [tokenSettled, cardRes, tierRes] = await Promise.all([
+    ebayClientCredentialsToken(creds.appId, creds.certId).then(
+      (t) => ({ token: t, error: null as string | null }),
+      (e) => ({ token: null, error: (e as Error).message }),
+    ),
+    admin
+      .from("pokemon_card_images")
+      .select("id, name, card_set, card_number, tcgplayer_prices_by_finish, tcgplayer_price_cents")
+      .eq("id", id)
+      .maybeSingle(),
+    admin
+      .from("pokemon_card_market_refresh")
+      .select("refresh_tier")
+      .eq("pokemon_card_image_id", id)
+      .maybeSingle(),
+  ]);
+
+  if (tokenSettled.token == null) {
+    return json({ error: tokenSettled.error ?? "eBay token error" }, 502);
   }
+  const token = tokenSettled.token;
 
-  const { data: cardRow, error: cardErr } = await admin
-    .from("pokemon_card_images")
-    .select("id, name, card_set, card_number, tcgplayer_prices_by_finish, tcgplayer_price_cents")
-    .eq("id", id)
-    .maybeSingle();
-
+  const { data: cardRow, error: cardErr } = cardRes;
   if (cardErr) {
     return json({ error: cardErr.message }, 500);
   }
@@ -231,11 +244,7 @@ Deno.serve(async (req) => {
 
   const card = cardRow as PokemonCardCompSource;
 
-  const { data: tierRow } = await admin
-    .from("pokemon_card_market_refresh")
-    .select("refresh_tier")
-    .eq("pokemon_card_image_id", id)
-    .maybeSingle();
+  const tierRow = tierRes.data;
 
   const refreshTier =
     (tierRow?.refresh_tier as string | undefined)?.trim() || "normal";

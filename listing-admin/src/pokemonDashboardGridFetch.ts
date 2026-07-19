@@ -273,10 +273,25 @@ export function fetchSetValueRankIds(args: {
   series: string;
   card_set: string;
 }): Promise<string[]> {
+  return fetchSetValueRankRows(args).then((rows) => rows.map((r) => r.id));
+}
+
+export type SetValueRankRow = { id: string; rarity: string | null };
+
+/**
+ * Same price-ranked whole-set query as fetchSetValueRankIds, but returning
+ * `rarity` alongside each id so CardDetailPage can derive BOTH the set value
+ * rank and the sidebar set-completion stats from one cached fetch (it
+ * previously ran a second whole-set query just for id+rarity).
+ */
+export function fetchSetValueRankRows(args: {
+  series: string;
+  card_set: string;
+}): Promise<SetValueRankRow[]> {
   const { series, card_set } = args;
   let q = supabase
     .from("pokemon_card_images_with_market_activity")
-    .select("id")
+    .select("id, rarity")
     .not("card_number", "is", null)
     .neq("card_number", "")
     .eq("card_set", card_set);
@@ -288,8 +303,8 @@ export function fetchSetValueRankIds(args: {
     .limit(2000)
     .then(({ data, error: e }) => {
       if (e) throw e;
-      return ((data ?? []) as { id: string }[]).map((r) => r.id);
-    }) as Promise<string[]>;
+      return (Array.isArray(data) ? data : []) as SetValueRankRow[];
+    }) as Promise<SetValueRankRow[]>;
 }
 
 export type SetCompletionCardRow = {

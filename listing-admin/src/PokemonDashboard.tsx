@@ -72,8 +72,10 @@ type MarketSoldCompRow = {
   most_recent_sold_end_at: string | null;
 };
 
+// Includes last_verified_empty_at so hover-prefetched rows (cache key
+// ["card-detail-sold-comps", id]) carry every field CardDetailPage renders.
 const SOLD_COMP_SELECT =
-  "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, source_confidence, last_checked_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at";
+  "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, source_confidence, last_checked_at, last_verified_empty_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at";
 
 const MAX_DASHBOARD_PAGES_UNFILTERED = 50;
 

@@ -40,6 +40,13 @@ function browseBase(): string {
   return `${ebayApiOrigin()}/buy/browse/v1`;
 }
 
+/** Per-isolate token cache — client-credentials tokens are valid ~2 h, and
+ *  fetching one from eBay costs 300–800 ms. Keyed by appId so a credential
+ *  change never serves a stale token. Warm isolates (the common case for the
+ *  user-facing market-comps-card-fetch path) skip the round trip entirely. */
+let tokenCache: { appId: string; token: string; expiresAtMs: number } | null =
+  null;
+
 /**
  * Application-derived OAuth token (client credentials) for Browse API search only.
  */
@@ -47,6 +54,13 @@ export async function ebayClientCredentialsToken(
   appId: string,
   certId: string,
 ): Promise<string> {
+  if (
+    tokenCache &&
+    tokenCache.appId === appId &&
+    Date.now() < tokenCache.expiresAtMs
+  ) {
+    return tokenCache.token;
+  }
   const basic = btoa(`${appId}:${certId}`);
   const body = new URLSearchParams({
     grant_type: "client_credentials",
@@ -71,7 +85,15 @@ export async function ebayClientCredentialsToken(
     throw new Error(`eBay token error: ${res.status} ${t}${hint}`);
   }
   const j = await res.json();
-  return j.access_token as string;
+  const token = j.access_token as string;
+  const expiresInSec = Number(j.expires_in);
+  // Refresh 60 s early; fall back to 55 min if eBay omits/garbles expires_in.
+  const ttlMs =
+    Number.isFinite(expiresInSec) && expiresInSec > 120
+      ? (expiresInSec - 60) * 1000
+      : 55 * 60 * 1000;
+  tokenCache = { appId, token, expiresAtMs: Date.now() + ttlMs };
+  return token;
 }
 
 interface BrowseItem {
