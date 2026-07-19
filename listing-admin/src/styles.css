@@ -4321,18 +4321,13 @@ html[data-theme="dark"] .db-card-stepper-row {
 
 /* ── Compact tile (compact view) ──────────────────────────────────────────── */
 
+/* Each row (checkbox + tile + steppers) needs the full row width to lay
+   out its own content — a multi-column grid here squeezes all three into
+   one narrow cell and the row wraps/overlaps. Stack rows instead. */
 .db-compact-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 6px;
-}
-
-@media (max-width: 900px) {
-  .db-compact-grid { grid-template-columns: repeat(3, 1fr); }
-}
-
-@media (max-width: 600px) {
-  .db-compact-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
 .db-compact-tile {
