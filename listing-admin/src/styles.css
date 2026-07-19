@@ -794,10 +794,12 @@ html[data-theme="dark"] .owned-indicator {
   background: var(--pk-blue-400);
 }
 
+/* Top-left so it never collides with the owned badge (top-right). The sealed
+   store tag is also top-left, but it's sealed-only and this is singles-only. */
 .set-value-rank-badge {
   position: absolute;
   top: 0.35rem;
-  right: 0.35rem;
+  left: 0.35rem;
   background: rgba(15, 23, 42, 0.78);
   color: #fff;
   font-size: 0.67rem;
@@ -2416,17 +2418,6 @@ html[data-theme="dark"] .sold-trust-receipt-warn {
   color: #f87171;
 }
 
-.sold-sample-count {
-  font-weight: 500;
-  color: var(--neutral-500);
-  font-family: "Inter", sans-serif;
-}
-.sold-sample-count--thin {
-  color: var(--pk-orange-500);
-}
-html[data-theme="dark"] .sold-sample-count--thin {
-  color: #fb923c;
-}
 
 /* --- "What do these prices mean?" legend --- */
 .price-legend {
@@ -3996,16 +3987,12 @@ html[data-theme="dark"] .db-view-toggle button:hover:not(.active) {
 
 /* ── Card tile (card view) ────────────────────────────────────────────────── */
 
-.db-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, 180px);
-  justify-content: center;
-  gap: 14px;
-}
-
-/* Singles cards ~15% wider than the base 180px tile (sealed stays 180px). */
+/* 4 tiles per row, fluid width (phone breakpoint below overrides to auto-fill). */
+.db-card-grid,
 .db-card-grid--singles {
-  grid-template-columns: repeat(auto-fill, 207px);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .db-card-tile {
@@ -4040,20 +4027,37 @@ html[data-theme="dark"] .db-card-tile--down { border-color: rgba(239, 68, 68, 0.
 }
 
 /* Art */
+/* Full tile width at a fixed height; the card renders uncropped (contain) over
+   a blurred copy of its own art that fills the side gutters. */
 .db-card-art {
   position: relative;
-  aspect-ratio: 63 / 88;
-  max-height: 195px;
+  width: 100%;
+  height: 260px;
   overflow: hidden;
   border-radius: 8px;
-  margin: 0 auto 10px;
+  margin: 0 0 10px;
+}
+
+.db-card-art-backdrop {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  filter: blur(16px) saturate(1.15);
+  transform: scale(1.25);
+  opacity: 0.45;
 }
 
 .db-card-art-img {
+  position: relative;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
+  /* Breathing room above and below the card — the blurred backdrop (a separate
+     absolute layer behind this img) shows through the padded areas. */
+  box-sizing: border-box;
+  padding: 12px 0;
 }
 
 /* Body */
@@ -4063,24 +4067,34 @@ html[data-theme="dark"] .db-card-tile--down { border-color: rgba(239, 68, 68, 0.
 
 .db-card-name-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 6px;
   margin-bottom: 2px;
 }
 
+/* Never truncated: the name wraps to as many lines as it needs, while the
+   card number + owned badge (flex-shrink: 0) hold the first line's right edge. */
 .db-card-name {
   font-weight: 600;
   font-size: 0.85rem;
   color: var(--neutral-900);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
   min-width: 0;
 }
 
 html[data-theme="dark"] .db-card-name {
   color: var(--neutral-900);
+}
+
+/* Card number on the tile name row — never shrinks, so it survives the name's
+   ellipsis and the owned badge (the name is the only flexible element). */
+.db-card-number {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--neutral-500);
 }
 
 .db-owned-badge-sm {
@@ -4097,14 +4111,96 @@ html[data-theme="dark"] .db-card-name {
   color: var(--pk-blue-600);
 }
 
+/* Card-view owned badge row above the artwork. Always rendered at a fixed
+   height (empty when unowned) so art lines up across neighboring tiles. */
+/* PSA 10 price hint (paid/operator tiles only) */
+.db-card-psa10-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.db-card-psa10-label {
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #b45309;
+}
+
+html[data-theme="dark"] .db-card-psa10-label {
+  color: #fbbf24;
+}
+
+.db-card-psa10-value {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--neutral-900);
+}
+
+/* Owned-value line — collector portfolio glance on owned tiles */
+.db-card-owned-value {
+  margin-top: 4px;
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--pk-blue-600);
+}
+
+/* Owned badge overlaid on the art's top-right, over the blurred backdrop fill.
+   Solid dark pill + light border + shadow so it reads on any art color. */
+.db-owned-badge-art {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(15, 23, 42, 0.85);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 4px;
+  padding: 2px 6px 2px 4px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(3px);
+}
+
 .db-card-sub {
   font-size: 0.67rem;
   color: var(--neutral-500);
   margin-bottom: 10px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-height: 2lh;
 }
+
+/* Set name on its own line (can wrap to 2 lines before clamping), rarity chip below it. */
+.db-card-sub-set {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Outbound "search sold on eBay" arrow on the grid's eBay Sold rows. */
+.db-sold-ebay-link {
+  color: var(--neutral-500);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none;
+  padding: 0 2px;
+}
+
+.db-sold-ebay-link:hover {
+  color: var(--pk-blue-600);
+}
+
+/* Rarity always gets the tile's second line to itself — never truncated
+   away behind a long set name (set · number move to the line below). */
 
 .db-card-prices {
   margin-bottom: 9px;
@@ -4152,11 +4248,6 @@ html[data-theme="dark"] .db-card-price {
   letter-spacing: normal;
 }
 
-.db-card-last-sold {
-  font-size: 0.62rem;
-  color: var(--neutral-500);
-  margin-top: 3px;
-}
 
 .db-card-divider {
   height: 1px;
@@ -4181,7 +4272,7 @@ html[data-theme="dark"] .db-card-price {
   flex-direction: column;
   align-items: stretch;
   gap: 5px;
-  padding: 6px 10px;
+  padding: 10px;
   margin: 8px -10px -10px;
   border-top: 1px solid var(--border-subtle);
   background: var(--neutral-50);
@@ -4334,11 +4425,6 @@ html[data-theme="dark"] .db-compact-price {
   color: var(--neutral-900);
 }
 
-.db-compact-source {
-  font-size: 0.57rem;
-  color: var(--neutral-500);
-  margin-top: 2px;
-}
 
 /* ── List view ────────────────────────────────────────────────────────────── */
 
@@ -4471,15 +4557,6 @@ html[data-theme="dark"] .db-list-price {
   font-weight: 700;
 }
 
-/* Owned indicator (compact view) */
-.owned-indicator--sm {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
 
 /* ── Energy / Type badge on card art ────────────────────────────────────────── */
 
@@ -4890,80 +4967,10 @@ html[data-theme="dark"] .cd-pl-col-value {
   text-decoration: underline;
 }
 
-/* TCG Mkt/Low/Hi mode toggle */
-.db-tcg-mode-toggle {
-  display: inline-flex;
-  gap: 1px;
-  background: var(--neutral-100);
-  border: 1px solid var(--border-subtle);
-  border-radius: 3px;
-  padding: 1px;
-  margin-right: 6px;
-}
-
-.db-tcg-mode-btn {
-  font-family: var(--font-mono);
-  font-size: 0.55rem;
-  font-weight: 700;
-  padding: 2px 5px;
-  border-radius: 2px;
-  cursor: pointer;
-  background: transparent;
-  color: var(--neutral-500);
-  border: none;
-}
-
-.db-tcg-mode-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-.db-tcg-mode-btn--active {
-  background: var(--cg-accent, var(--pk-blue-600));
-  color: #f8f8f6;
-}
-
-.db-tcg-mode-toggle--sm {
-  margin-right: 0;
-  margin-bottom: 4px;
-}
 
 /* Sealed products in the unified grid — 1:1 art instead of 3:4 */
 .db-card-art--sealed {
   aspect-ratio: 1 / 1;
-}
-
-/* "+ Graded" quick-add button (dashboard grid tiles) */
-.db-graded-quick-add-btn {
-  font-family: var(--font-mono);
-  font-size: 0.65rem;
-  font-weight: 700;
-  padding: 5px 9px;
-  border-radius: 4px;
-  cursor: pointer;
-  background: transparent;
-  color: var(--cg-accent-gray, #b8b8b8);
-  border: 1px solid rgba(184, 184, 184, 0.4);
-  white-space: nowrap;
-}
-
-.db-card-stepper-row .db-graded-quick-add-btn {
-  width: 100%;
-  text-align: center;
-}
-
-.db-graded-quick-add-btn:hover {
-  background: rgba(184, 184, 184, 0.1);
-}
-
-.db-graded-popover-grade-row {
-  display: flex;
-  gap: 6px;
-}
-
-.db-graded-popover-save {
-  background: var(--cg-accent-gray, #b8b8b8) !important;
-  color: var(--cg-bg, #1f1f24) !important;
 }
 
 /* Compact view: checkbox + tile + actions row (Inventory Grid redesign) */

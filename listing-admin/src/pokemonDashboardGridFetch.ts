@@ -391,8 +391,6 @@ export function fetchPokemonDashboardGrid(args: {
   if (unfiltered && hotIds.length > 0) {
     q = q.not("id", "in", `(${hotIds.join(",")})`);
   }
-  const seriesAndSet = Boolean(seriesPick && setPick);
-  const seriesOnly = Boolean(seriesPick && !setPick);
   const sort = filters.sort ?? "card_number";
   let ordered = q;
   if (sort === "name_asc" || sort === "name_desc") {
@@ -400,41 +398,24 @@ export function fetchPokemonDashboardGrid(args: {
       .order("name", { ascending: sort === "name_asc" })
       .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
       .order("card_number_sort_secondary", { ascending: true, nullsFirst: false });
-  } else if (seriesAndSet) {
-    if (sort === "price_high") {
-      ordered = q
-        .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
-        .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
-        .order("card_number_sort_secondary", { ascending: true, nullsFirst: false });
-    } else if (sort === "price_low") {
-      ordered = q
-        .order("tcgplayer_price_cents", { ascending: true, nullsFirst: false })
-        .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
-        .order("card_number_sort_secondary", { ascending: true, nullsFirst: false });
-    } else {
-      ordered = q
-        .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
-        .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
-        .order("name", { ascending: true });
-    }
-  } else if (seriesOnly && (sort === "price_high" || sort === "price_low")) {
+  } else if (sort === "price_high" || sort === "price_low") {
     ordered = q
       .order("tcgplayer_price_cents", { ascending: sort === "price_low", nullsFirst: false })
       .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
       .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
       .order("name", { ascending: true });
+  } else if (setPick) {
+    ordered = q
+      .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
+      .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
+      .order("name", { ascending: true });
   } else {
-    ordered = q.order("tcgplayer_card_max_abs_price_delta_cents", {
-      ascending: false,
-      nullsFirst: false,
-    });
-    if (setPick) {
-      ordered = ordered
-        .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
-        .order("card_number_sort_secondary", { ascending: true, nullsFirst: false });
-    } else {
-      ordered = ordered.order("name", { ascending: true });
-    }
+    ordered = q
+      .order("tcgplayer_card_max_abs_price_delta_cents", {
+        ascending: false,
+        nullsFirst: false,
+      })
+      .order("name", { ascending: true });
   }
   return ordered.range(from, to).then(({ data, error: e, count }) => {
     if (e) throw e;

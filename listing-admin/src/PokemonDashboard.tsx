@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { applyThemeToDocument, type Theme } from "./theme";
-import { tcgplayerActiveFinishes, type TcgFinish } from "./tcgFinishScope";
+import { primaryPriceCentsForFinish, tcgplayerActiveFinishes, type TcgFinish } from "./tcgFinishScope";
 import {
   fetchListingCatalogStatus,
   LISTING_CATALOG_STATUS_QUERY_KEY,
@@ -34,16 +34,8 @@ import {
   type OwnedFilterOption,
 } from "./pokemonDashboardGridFetch";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
-import {
-  collectionKey,
-  useCollectionAdjust,
-  useCollectionQuantities,
-  userCollectionQueryKey,
-} from "./useCollection";
-import { addCollectionLot } from "./useCollectionLots";
-import { useGradedCollectionAdjust } from "./useGradedCollection";
+import { collectionKey, useCollectionAdjust, useCollectionQuantities } from "./useCollection";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
-import GradedQuickAdd from "./GradedQuickAdd";
 import CardImage from "./CardImage";
 import CollectionCsvImportModal from "./CollectionCsvImportModal";
 import { useUserAlerts, useCreateAlert, useDeleteAlert, findHotMoverAlert } from "./useAlerts";
@@ -51,17 +43,18 @@ import {
   soldCompFlaggedForFinish,
   SOLD_COMP_FLAGGED_TITLE,
   soldSourceMeta,
-  soldSourceTooltip,
   soldStaleness,
   soldTrustFor,
-  THIN_SAMPLE_MIN,
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
+import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { useIsOperator } from "./useIsOperator";
 import { useSignInRedirect } from "./authRedirect";
 import { useSignInPrompt } from "./SignInPrompt";
 import { useSubscriptionTier } from "./useSubscriptionTier";
-import { tierAllowsAlerts } from "./tierConfig";
+import { tierAllowsAlerts, tierAllowsGradedPrices } from "./tierConfig";
+import { GRADED_SUMMARY_SELECT, gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummaries";
+import { combineUnitValueCents } from "./usePortfolioValuation";
 
 type MarketSoldCompRow = {
   id: string;
@@ -86,30 +79,6 @@ const MAX_DASHBOARD_PAGES_UNFILTERED = 50;
 
 const SET_VALUE_RANK_MIN_CENTS = 100;
 const SHOW_REFRESH_CATALOG_BUTTON = false;
-
-const LAST_FILTERS_STORAGE_KEY = "listing-admin-dashboard-last-filters";
-
-type StoredCardFilters = { series: string; card_set: string; sort: CardSortOption };
-
-function readStoredCardFilters(): StoredCardFilters | null {
-  try {
-    const raw = localStorage.getItem(LAST_FILTERS_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const series = parsed.series;
-    const cardSet = parsed.card_set;
-    if (typeof series !== "string" || !series.trim() || typeof cardSet !== "string" || !cardSet.trim()) {
-      return null;
-    }
-    const validSorts: CardSortOption[] = ["card_number", "price_high", "price_low", "name_asc", "name_desc"];
-    const sort = validSorts.includes(parsed.sort as CardSortOption)
-      ? (parsed.sort as CardSortOption)
-      : "price_high";
-    return { series, card_set: cardSet, sort };
-  } catch {
-    return null;
-  }
-}
 
 // ── Sort descriptors: single source of truth for the Sort chip row and the
 // "· sorted by" caption. Chips derive asc/desc values + labels from here;
@@ -272,6 +241,12 @@ function retailStoreLabel(name: string | null | undefined): string | null {
   return null;
 }
 
+/** "ME05: Phantasmal Flames" -> "Phantasmal Flames" — grid tiles read the
+ *  set code as noise (same rule as CardDetailPage/SetCompletionPage). */
+function stripSetCodePrefix(name: string): string {
+  return name.replace(/^[A-Za-z0-9]{2,6}:\s+/, "");
+}
+
 function formatCardNumberDisplay(n: string | null | undefined): string {
   if (n == null) return "—";
   const t = n.trim();
@@ -279,6 +254,18 @@ function formatCardNumberDisplay(n: string | null | undefined): string {
   const m = t.match(/^(\d{1,4})\s*\/\s*(\d{1,4})$/);
   if (m) return `${m[1]}/${m[2]}`;
   return t;
+}
+
+/** TCGplayer card names usually end "… - 025/165". The tile renders the number
+ *  as its own non-truncating element, so strip it from the name — the name's
+ *  ellipsis then eats the name, never the number. No-op when the name doesn't
+ *  end with the card's own number. */
+function stripTrailingCardNumber(name: string, cardNumber: string | null | undefined): string {
+  const num = cardNumber?.trim();
+  if (!num) return name;
+  const esc = num.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const stripped = name.replace(new RegExp(`\\s*[-–—]\\s*${esc}\\s*$`), "");
+  return stripped || name;
 }
 
 function fmtTcgplayerDelta(cents: number | null): string {
@@ -322,37 +309,8 @@ function formatIngestDate(iso: string | null | undefined): string {
   return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
-function formatRelativeAgo(iso: string | null | undefined): string {
-  if (iso == null || iso === "") return "—";
-  const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return "—";
-  const sec = Math.round((Date.now() - then) / 1000);
-  if (sec < 10) return "just now";
-  if (sec < 60) return `${sec}s ago`;
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}m ago`;
-  const h = Math.floor(min / 60);
-  if (h < 24) return `${h}h ago`;
-  const d = Math.floor(h / 24);
-  if (d < 14) return `${d}d ago`;
-  return new Date(iso).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: d > 300 ? "numeric" : undefined,
-  });
-}
-
 function compKey(pokemonId: string, cardType: string): string {
   return `${pokemonId}::${cardType}`;
-}
-
-/** "13 sales" note for a sold comp; orange when thin/low-confidence. */
-function SoldSampleCount({ sampleSize, thin }: { sampleSize: number; thin: boolean }) {
-  return (
-    <span className={`sold-sample-count${thin ? " sold-sample-count--thin" : ""}`}>
-      {sampleSize} sale{sampleSize === 1 ? "" : "s"}
-    </span>
-  );
 }
 
 type TcgFinishPrices = {
@@ -478,7 +436,6 @@ export default function PokemonDashboard({
   onSignOut,
 }: PokemonDashboardProps) {
   const queryClient = useQueryClient();
-  const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
     applyThemeToDocument(theme);
   }, [theme]);
@@ -503,78 +460,19 @@ export default function PokemonDashboard({
     localStorage.setItem("listing-admin-dashboard-view", view);
   }, [view]);
 
-  // Catalog mode — singles vs. sealed products. Persisted to localStorage + URL.
-  const [catalogMode, setCatalogMode] = useState<"singles" | "sealed">(() => {
-    const fromUrl = searchParams.get("catalog");
-    if (fromUrl === "sealed") return "sealed";
-    if (fromUrl === "singles") return "singles";
-    const stored = localStorage.getItem("listing-admin-dashboard-catalog-mode");
-    return stored === "sealed" ? "sealed" : "singles";
-  });
-  useEffect(() => {
-    localStorage.setItem("listing-admin-dashboard-catalog-mode", catalogMode);
-  }, [catalogMode]);
+  // Catalog mode — singles vs. sealed products. Deliberately NOT persisted
+  // (localStorage/URL): filters reset every time the dashboard is left and
+  // returned to, and the mode toggle resets both modes' filters (2026-07-18).
+  const [catalogMode, setCatalogMode] = useState<"singles" | "sealed">("singles");
 
-  const [pokemonCardsPage, setPokemonCardsPage] = useState(() => {
-    const p = Number(searchParams.get("page"));
-    return Number.isFinite(p) && p > 0 ? Math.floor(p) : 1;
-  });
-  const hasUrlFilters = Boolean(
-    searchParams.get("series") || searchParams.get("name") || searchParams.get("set"),
-  );
-  const storedFiltersRef = useRef<StoredCardFilters | null | undefined>(undefined);
-  if (storedFiltersRef.current === undefined) {
-    storedFiltersRef.current = hasUrlFilters ? null : readStoredCardFilters();
-  }
-  const storedFiltersApplied = Boolean(storedFiltersRef.current);
-  const [pokemonCardFilters, setPokemonCardFilters] = useState<PokemonCardFilters>(() => {
-    const sort = searchParams.get("sort");
-    const validSorts: CardSortOption[] = ["card_number", "price_high", "price_low", "name_asc", "name_desc"];
-    const stored = storedFiltersRef.current;
-    return {
-      name: searchParams.get("name") ?? "",
-      series: searchParams.get("series") ?? stored?.series ?? "",
-      card_set: searchParams.get("set") ?? stored?.card_set ?? "",
-      card_number: searchParams.get("number") ?? "",
-      sort: validSorts.includes(sort as CardSortOption)
-        ? (sort as CardSortOption)
-        : stored?.sort ?? "card_number",
-      owned: "all",
-    };
+  const [pokemonCardsPage, setPokemonCardsPage] = useState(1);
+  const [pokemonCardFilters, setPokemonCardFilters] = useState<PokemonCardFilters>({
+    ...EMPTY_POKEMON_CARD_FILTERS,
   });
   const pokemonCardFiltersRef = useRef(pokemonCardFilters);
   pokemonCardFiltersRef.current = pokemonCardFilters;
   const hasAutoSelectedNewestRef = useRef(false);
-  const [filtersReady, setFiltersReady] = useState(hasUrlFilters || storedFiltersApplied);
-
-  useEffect(() => {
-    if (!pokemonCardFilters.series || !pokemonCardFilters.card_set) return;
-    localStorage.setItem(
-      LAST_FILTERS_STORAGE_KEY,
-      JSON.stringify({
-        series: pokemonCardFilters.series,
-        card_set: pokemonCardFilters.card_set,
-        sort: pokemonCardFilters.sort,
-      }),
-    );
-  }, [pokemonCardFilters.series, pokemonCardFilters.card_set, pokemonCardFilters.sort]);
-
-  useEffect(() => {
-    const p: Record<string, string> = {};
-    if (catalogMode === "sealed") p.catalog = "sealed";
-    if (pokemonCardFilters.name) p.name = pokemonCardFilters.name;
-    if (pokemonCardFilters.series) p.series = pokemonCardFilters.series;
-    if (pokemonCardFilters.card_set) p.set = pokemonCardFilters.card_set;
-    if (pokemonCardFilters.card_number) p.number = pokemonCardFilters.card_number;
-    if (pokemonCardFilters.sort !== "card_number") p.sort = pokemonCardFilters.sort;
-    if (pokemonCardsPage > 1) p.page = String(pokemonCardsPage);
-    setSearchParams(p, { replace: true });
-  }, [
-    catalogMode,
-    pokemonCardFilters,
-    pokemonCardsPage,
-    setSearchParams,
-  ]);
+  const [filtersReady, setFiltersReady] = useState(false);
 
   const pokemonCardsPageRef = useRef(pokemonCardsPage);
   pokemonCardsPageRef.current = pokemonCardsPage;
@@ -588,82 +486,18 @@ export default function PokemonDashboard({
   const [showCsvImport, setShowCsvImport] = useState(false);
   const collectionQuantities = useCollectionQuantities(sessionUserId);
   const collectionAdjust = useCollectionAdjust(sessionUserId);
-  const gradedAdjust = useGradedCollectionAdjust(sessionUserId);
-  const addLotMutation = useMutation({
-    mutationFn: (vars: {
-      cardId: string;
-      cardType: string;
-      quantity: number;
-      priceCents: number;
-      acquiredAt: string;
-      gradingCompany?: string;
-      grade?: string;
-    }) =>
-      addCollectionLot(sessionUserId as string, vars.cardId, {
-        card_type: vars.cardType,
-        quantity: vars.quantity,
-        price_cents: vars.priceCents,
-        acquired_at: vars.acquiredAt,
-        grading_company: vars.gradingCompany,
-        grade: vars.grade,
-      }),
-    onSuccess: () => {
-      if (sessionUserId) void queryClient.invalidateQueries({ queryKey: userCollectionQueryKey(sessionUserId) });
-    },
-    onError: (e: Error) => setError(e.message),
-  });
-  /** First-add popover on CollectionQuantityStepper: price entered → a cost-basis lot; skipped → plain quantity bump. */
-  const handleAddWithPrice = useCallback(
-    (cardId: string, cardType: string, opts: { quantity: number; priceCents: number | null; acquiredAt: string }) => {
-      if (opts.priceCents == null) {
-        collectionAdjust.mutate(
-          { cardId, cardType, delta: opts.quantity },
-          { onError: (e) => setError(e.message) },
-        );
-        return;
-      }
-      addLotMutation.mutate({ cardId, cardType, quantity: opts.quantity, priceCents: opts.priceCents, acquiredAt: opts.acquiredAt });
-    },
-    [collectionAdjust, addLotMutation],
-  );
-  /** "+ Graded" quick-add (dashboard grid tiles) — mirrors CardDetailPage's graded-add form. */
-  const handleGradedAdjust = useCallback(
-    (cardId: string, company: string, grade: string) => {
-      gradedAdjust.mutate({ cardId, company, grade, delta: 1 }, { onError: (e) => setError(e.message) });
-    },
-    [gradedAdjust],
-  );
-  const handleGradedAddWithPrice = useCallback(
-    (cardId: string, opts: { company: string; grade: string; priceCents: number; acquiredAt: string }) => {
-      addLotMutation.mutate({
-        cardId,
-        cardType: "Normal",
-        quantity: 1,
-        priceCents: opts.priceCents,
-        acquiredAt: opts.acquiredAt,
-        gradingCompany: opts.company,
-        grade: opts.grade,
-      });
-    },
-    [addLotMutation],
-  );
 
-  // Inventory Grid redesign — chip filters (Owned/Trend/Sort), bulk
-  // selection (Compact/List only, per design), and the per-card TCG
-  // Mkt/Low/Hi price-mode toggle.
+  // Inventory Grid redesign — chip filters (Owned/Trend/Sort) and bulk
+  // selection (Compact/List only, per design).
   const [trendFilter, setTrendFilter] = useState<TrendFilterOption>("all");
   // Sealed grid has no server-side owned filter (unlike singles' pokemonCardFilters.owned) — filtered client-side on the current page.
   const [sealedOwnedFilter, setSealedOwnedFilter] = useState<OwnedFilterOption>("all");
   const [selected, setSelected] = useState<Record<string, boolean>>({});
-  const [tcgModes, setTcgModes] = useState<Record<string, "market" | "low" | "high">>({});
   const toggleSelected = useCallback((id: string) => {
     setSelected((prev) => ({ ...prev, [id]: !prev[id] }));
   }, []);
   const clearSelected = useCallback(() => setSelected({}), []);
   const selectedCount = useMemo(() => Object.values(selected).filter(Boolean).length, [selected]);
-  const setTcgMode = useCallback((id: string, mode: "market" | "low" | "high") => {
-    setTcgModes((prev) => ({ ...prev, [id]: mode }));
-  }, []);
   const userAlerts = useUserAlerts(sessionUserId);
   const createAlert = useCreateAlert(sessionUserId);
   const deleteAlert = useDeleteAlert(sessionUserId);
@@ -791,13 +625,18 @@ export default function PokemonDashboard({
   const loadCardSetsForSeries = useCallback(
     async (series: string): Promise<{ names: string[]; released: string | null } | null> => {
       const t = series.trim();
-      if (!t) {
-        setCardSetOptions([]);
-        setCardSetOptionsLoading(false);
-        return { names: [], released: null };
-      }
       setCardSetOptionsLoading(true);
       setCardSetOptions([]);
+
+      if (!t) {
+        // No series selected — the Set dropdown offers every set in the catalog.
+        const { data, error: e } = await supabase.rpc("list_distinct_pokemon_card_sets");
+        if (e) { setError(e.message); setCardSetOptionsLoading(false); return null; }
+        const names = filterOptionsByReleaseDate(data, "card_set");
+        setCardSetOptions(names);
+        setCardSetOptionsLoading(false);
+        return { names, released: null };
+      }
 
       if (t === SUN_AND_MOON_DISPLAY || t === XY_DISPLAY) {
         const virtualValues = (t === SUN_AND_MOON_DISPLAY ? SUN_AND_MOON_SERIES_VALUES : XY_SERIES_VALUES) as unknown as string[];
@@ -868,6 +707,9 @@ export default function PokemonDashboard({
   const updatePokemonCardFilter = useCallback(
     <K extends keyof PokemonCardFilters>(key: K, value: string) => {
       if (key === "name") {
+        // Name search resets series/set — refresh the Set dropdown to the
+        // all-sets list (skip when it already holds it).
+        if (pokemonCardFiltersRef.current.series.trim()) void loadCardSetsForSeries("");
         setPokemonCardFilters((prev) => ({
           ...EMPTY_POKEMON_CARD_FILTERS,
           sort: prev.sort,
@@ -875,13 +717,13 @@ export default function PokemonDashboard({
         }));
       } else if (key === "card_set") {
         hasAutoSelectedNewestRef.current = true;
-        setPokemonCardFilters((prev) => ({ ...prev, [key]: value, sort: "card_number" }));
+        setPokemonCardFilters((prev) => ({ ...prev, [key]: value, sort: "price_high" }));
       } else {
         setPokemonCardFilters((prev) => ({ ...prev, [key]: value }));
       }
       setPokemonCardsPage(1);
     },
-    [],
+    [loadCardSetsForSeries],
   );
 
   const updatePokemonSortFilter = useCallback((value: CardSortOption) => {
@@ -892,12 +734,27 @@ export default function PokemonDashboard({
   const updatePokemonSeriesFilter = useCallback(
     (value: string) => {
       hasAutoSelectedNewestRef.current = true;
-      setPokemonCardFilters((prev) => ({ ...prev, series: value, card_set: "", sort: "card_number" }));
+      setPokemonCardFilters((prev) => ({ ...prev, series: value, card_set: "", sort: "price_high" }));
       setPokemonCardsPage(1);
       void loadCardSetsForSeries(value);
     },
     [loadCardSetsForSeries],
   );
+
+  // Portfolio banner "View all →": show every owned item in the active
+  // catalog mode. Singles must also clear the auto-selected newest
+  // series/set (otherwise "owned" is scoped to that one set and usually
+  // matches nothing); sealed uses its own client-side owned filter.
+  const handlePortfolioViewAll = useCallback(() => {
+    if (catalogMode === "sealed") {
+      setSealedOwnedFilter("owned");
+      return;
+    }
+    hasAutoSelectedNewestRef.current = true;
+    setPokemonCardFilters({ ...EMPTY_POKEMON_CARD_FILTERS, owned: "owned" });
+    setPokemonCardsPage(1);
+    void loadCardSetsForSeries("");
+  }, [catalogMode, loadCardSetsForSeries]);
 
   // A series with exactly one set has nothing to choose — auto-apply it so
   // the (now read-only) Set field and the grid agree without a manual click.
@@ -1020,6 +877,7 @@ export default function PokemonDashboard({
       series: newestSeries,
       card_set: newestSet,
       sort: "price_high",
+      owned: "all",
     }));
     setPokemonCardsPage(1);
   }, [seriesFilterRows, loadCardSetsForSeries]);
@@ -1027,38 +885,6 @@ export default function PokemonDashboard({
   useEffect(() => {
     if (seriesFilterRows.length === 0) {
       if (pokemonFilterBootstrapped) setFiltersReady(true);
-      return;
-    }
-    if (hasUrlFilters) {
-      hasAutoSelectedNewestRef.current = true;
-      setFiltersReady(true);
-      const urlSeries = pokemonCardFiltersRef.current.series;
-      if (urlSeries) void loadCardSetsForSeries(urlSeries);
-      return;
-    }
-    if (storedFiltersApplied) {
-      const stored = storedFiltersRef.current!;
-      const newestSeries = seriesFilterRows[0]!.series;
-      if (stored.series !== newestSeries) {
-        // Populate the set dropdown for the stored series (grid already renders
-        // with it via the initial filter state); the newest lookup below runs
-        // separately and may override if it differs.
-        void loadCardSetsForSeries(stored.series);
-      }
-      void loadCardSetsForSeries(newestSeries).then((result) => {
-        if (hasAutoSelectedNewestRef.current) return;
-        hasAutoSelectedNewestRef.current = true;
-        const newestSet = result?.released ?? result?.names[0] ?? "";
-        if (newestSeries !== stored.series || newestSet !== stored.card_set) {
-          setPokemonCardFilters((prev) => ({
-            ...prev,
-            series: newestSeries,
-            card_set: newestSet,
-            sort: "price_high",
-          }));
-          setPokemonCardsPage(1);
-        }
-      });
       return;
     }
     void loadCardSetsForSeries(seriesFilterRows[0]!.series).then((result) => {
@@ -1078,7 +904,7 @@ export default function PokemonDashboard({
       setPokemonCardsPage(1);
       setFiltersReady(true);
     });
-  }, [seriesFilterRows, loadCardSetsForSeries, pokemonFilterBootstrapped, storedFiltersApplied]);
+  }, [seriesFilterRows, loadCardSetsForSeries, pokemonFilterBootstrapped]);
 
   const hotIdsQuery = useQuery({
     queryKey: ["pokemon-dashboard-hot-ids"],
@@ -1158,6 +984,26 @@ export default function PokemonDashboard({
   const [sealedSet, setSealedSet] = useState("");
   const [sealedSort, setSealedSort] = useState<SealedSortOption>("name_asc");
   const [sealedPage, setSealedPage] = useState(1);
+
+  // Switching the Singles/Sealed tab resets BOTH modes' filters to their
+  // defaults (2026-07-18 decision — no filter state survives a tab switch).
+  const switchCatalogMode = useCallback(
+    (mode: "singles" | "sealed") => {
+      if (mode === catalogMode) return;
+      setCatalogMode(mode);
+      clearSelected();
+      setTrendFilter("all");
+      setSealedCategory("all");
+      setSealedName("");
+      setSealedSeries("");
+      setSealedSet("");
+      setSealedSort("name_asc");
+      setSealedPage(1);
+      setSealedOwnedFilter("all");
+      void resetToDefaultFilters();
+    },
+    [catalogMode, clearSelected, resetToDefaultFilters],
+  );
 
   const sealedFilterOptionsQuery = useQuery({
     queryKey: ["pokemon-dashboard-sealed-filter-options"],
@@ -1270,6 +1116,32 @@ export default function PokemonDashboard({
     },
   });
 
+  // PSA 10 price hint per on-screen singles row (grid tile "should I grade
+  // this?" signal). Paid-or-operator only — graded_card_sold_summaries RLS
+  // returns zero rows for free/anon, so don't even issue the query for them.
+  const gradedHintsAllowed = tierAllowsGradedPrices(subscriptionTier) || isOperator;
+  const gradedHintIds = catalogMode === "sealed" ? [] : (visibleGridData?.rows ?? []).map((r) => r.id);
+  const psa10HintsQuery = useQuery({
+    queryKey: ["pokemon-dashboard-psa10-hints", gradedHintIds.join(",")],
+    enabled: gradedHintsAllowed && gradedHintIds.length > 0,
+    staleTime: 60_000,
+    queryFn: async (): Promise<Record<string, number>> => {
+      const { data, error } = await supabase
+        .from("graded_card_sold_summaries")
+        .select(`pokemon_card_image_id, ${GRADED_SUMMARY_SELECT}`)
+        .eq("grading_company", "PSA")
+        .eq("grade", "10")
+        .in("pokemon_card_image_id", gradedHintIds);
+      if (error) throw error;
+      const map: Record<string, number> = {};
+      for (const row of (data ?? []) as Array<GradedSummaryRow & { pokemon_card_image_id: string }>) {
+        const cents = gradedDisplayPriceCents(row);
+        if (cents != null) map[row.pokemon_card_image_id] = cents;
+      }
+      return map;
+    },
+  });
+
   const loadPokemonCards = useCallback(async (_opts?: { silent?: boolean }) => {
     await gridQuery.refetch();
     await soldCompsQuery.refetch();
@@ -1369,6 +1241,16 @@ export default function PokemonDashboard({
     gridQueryDataRef.current = gridQuery.data;
   }, [gridQuery.data]);
 
+  // While a grid fetch is in flight, gridQuery.data is keepPreviousData
+  // placeholder rows — freezing then would pin a STALE snapshot over the
+  // incoming results with nothing left to unfreeze it (the "paste into search
+  // does nothing until the next keystroke" bug: one filter change, one long
+  // fetch, and a market_rss_cards Realtime freeze landing in between).
+  const gridQueryFetchingRef = useRef(false);
+  useEffect(() => {
+    gridQueryFetchingRef.current = gridQuery.isFetching;
+  }, [gridQuery.isFetching]);
+
   useEffect(() => {
     setFrozenGridSnapshot(null);
   }, [pokemonCardsPage, pokemonCardFilters]);
@@ -1421,6 +1303,7 @@ export default function PokemonDashboard({
       if (debounce) clearTimeout(debounce);
       debounce = setTimeout(() => {
         debounce = null;
+        if (gridQueryFetchingRef.current) return; // fetch in flight — snapshot would be stale placeholder rows
         const snap = gridQueryDataRef.current;
         setFrozenGridSnapshot((prev) => prev ?? snap ?? null);
         void prefetchDashboardQueries();
@@ -1487,7 +1370,7 @@ export default function PokemonDashboard({
             ingestRunningRef.current = next.tcgcsv_ingest_running;
           }
           if (wasRunning && typeof next.tcgcsv_ingest_running === "boolean" && !next.tcgcsv_ingest_running) {
-            const snap = gridQueryDataRef.current;
+            const snap = gridQueryFetchingRef.current ? null : gridQueryDataRef.current;
             setFrozenGridSnapshot((prev) => prev ?? snap ?? null);
             void queryClient.invalidateQueries({ queryKey: ["pokemon-dashboard-series-options"] });
             void prefetchDashboardQueries();
@@ -1738,8 +1621,9 @@ export default function PokemonDashboard({
                 ))}
                 {ownedCardIds.length > 0 && (
                   <button
+                    type="button"
                     className="db-portfolio-view-all"
-                    onClick={() => updatePokemonCardFilter("owned", "owned")}
+                    onClick={handlePortfolioViewAll}
                   >View all →</button>
                 )}
               </div>
@@ -1755,7 +1639,7 @@ export default function PokemonDashboard({
               role="tab"
               aria-selected={catalogMode === "singles"}
               className={catalogMode === "singles" ? "active" : ""}
-              onClick={() => { setCatalogMode("singles"); clearSelected(); }}
+              onClick={() => switchCatalogMode("singles")}
             >
               Singles
             </button>
@@ -1764,7 +1648,7 @@ export default function PokemonDashboard({
               role="tab"
               aria-selected={catalogMode === "sealed"}
               className={catalogMode === "sealed" ? "active" : ""}
-              onClick={() => { setCatalogMode("sealed"); clearSelected(); }}
+              onClick={() => switchCatalogMode("sealed")}
             >
               Sealed Products
             </button>
@@ -1829,11 +1713,10 @@ export default function PokemonDashboard({
                                 />
                               </div>
                               <p className="hot-mover-set text-muted text-sm">
-                                {c.card_set ?? c.series ?? "—"}
+                                {c.card_set ? stripSetCodePrefix(c.card_set) : c.series ?? "—"}
                               </p>
                               <p className="hot-mover-meta text-muted text-sm">
-                                {c.card_number ? `#${formatCardNumberDisplay(c.card_number)}` : "—"}
-                                {c.rarity ? ` · ${c.rarity}` : ""}
+                                {c.rarity ?? "—"}
                               </p>
                               <div className="hot-mover-price-row">
                                 <span className="hot-mover-price-label">Price</span>
@@ -2032,12 +1915,12 @@ export default function PokemonDashboard({
               ) : (
                 <select
                   value={pokemonCardFilters.card_set}
-                  disabled={!pokemonFilterBootstrapped || !pokemonCardFilters.series.trim() || cardSetOptionsLoading}
+                  disabled={!pokemonFilterBootstrapped || cardSetOptionsLoading}
                   onChange={(e) => updatePokemonCardFilter("card_set", e.target.value)}
                   aria-busy={cardSetOptionsLoading}
                 >
                   <option value="">
-                    {!pokemonCardFilters.series.trim() ? "Choose a series first" : cardSetOptionsLoading ? "Loading sets…" : "All sets in series"}
+                    {cardSetOptionsLoading ? "Loading sets…" : pokemonCardFilters.series.trim() ? "All sets in series" : "All sets"}
                   </option>
                   {cardSetOptions.map((s) => (
                     <option key={s} value={s}>
@@ -2095,22 +1978,11 @@ export default function PokemonDashboard({
               <dd>This card has the Xth-highest TCGplayer price of the Y cards in the set.</dd>
             </dl>
             <p className="price-legend-row">
-              <strong>Source badges:</strong>{" "}
-              <span className="sold-source-badge sold-source-badge--sold">eBay sold</span> real eBay sold history ·{" "}
-              <span className="sold-source-badge sold-source-badge--observed">Observed</span> sales our listing tracking detected ·{" "}
-              <span className="sold-source-badge sold-source-badge--estimate">Est.</span> third-party sold average via PokemonPriceTracker ·{" "}
-              <span className="sold-source-badge sold-source-badge--estimate">Asking</span> median asking price — not sold data.
-            </p>
-            <p className="price-legend-row">
               <strong>Trust meter:</strong>{" "}
               <SoldTrustMeter assessment={{ tier: "high", label: "High", reasons: ["real or confirmed sold data, healthy sample, fresh"], flagged: false }} /> confirmed sold data, healthy sample, fresh ·{" "}
               <SoldTrustMeter assessment={{ tier: "medium", label: "Medium", reasons: ["inferred or third-party data"], flagged: false }} /> inferred or third-party data ·{" "}
               <SoldTrustMeter assessment={{ tier: "low", label: "Low", reasons: ["asking prices, thin sample, or stale value"], flagged: false }} /> asking prices, thin sample, or stale ·{" "}
               <SoldTrustMeter assessment={{ tier: "low", label: "Low", reasons: ["outside plausible range vs TCGplayer"], flagged: true }} /> implausible vs TCGplayer — under review.
-            </p>
-            <p className="price-legend-row">
-              <strong>Sample size:</strong> <span className="sold-sample-count">12 sales</span> = how many sales the average is based on ·{" "}
-              <span className="sold-sample-count sold-sample-count--thin">1 sale</span> = thin or low-confidence data (fewer than 3 sales, or inferred/unknown source).
             </p>
             <p className="price-legend-row">
               <strong>Freshness:</strong> <span className="sold-value">normal</span> = within 7 days ·{" "}
@@ -2271,22 +2143,30 @@ export default function PokemonDashboard({
                   const primaryFinish = finishes[0] ?? null;
                   const tcgRaw = c.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
                   const tcgDetailPrimary = primaryFinish ? tcgcsvPricesForFinish(tcgRaw ?? null, primaryFinish) : null;
-                  const tcgMode = tcgModes[c.id] ?? "market";
-                  const tcgSummaryPrimary =
-                    isSealedMode
-                      ? c.tcgplayer_price_cents
-                      : tcgMode !== "market" && tcgDetailPrimary
-                        ? (tcgMode === "low" ? tcgDetailPrimary.low_cents : tcgDetailPrimary.high_cents) ?? tcgPrimaryCents(tcgDetailPrimary)
-                        : tcgDetailPrimary
-                          ? tcgPrimaryCents(tcgDetailPrimary)
-                          : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
+                  const tcgSummaryPrimary = isSealedMode
+                    ? c.tcgplayer_price_cents
+                    : tcgDetailPrimary
+                      ? tcgPrimaryCents(tcgDetailPrimary)
+                      : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
                   const deltaPrimary = primaryFinish ? tcgDeltaCentsForFinish(c, primaryFinish) : null;
                   const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
-                  const soldMeta = soldComp ? soldSourceMeta(soldComp.source, soldComp.source_confidence) : null;
                   const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                   const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
                   const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
                   const ownedTotal = cardOwnedTotal(c.id, finishes, collectionQuantities.data);
+                  const psa10Cents = !isSealedMode ? (psa10HintsQuery.data?.[c.id] ?? null) : null;
+                  // Owned line value: per-finish qty × blended unit value (same
+                  // max(tcg, sold) blend as usePortfolioValuation; raw finishes
+                  // only — graded holdings are valued on /collection).
+                  const ownedValueCents = finishes.reduce((sum, finish) => {
+                    const qty = collectionQuantities.data?.[collectionKey(c.id, finish)] ?? 0;
+                    if (qty <= 0) return sum;
+                    const unit = combineUnitValueCents(
+                      primaryPriceCentsForFinish(c, finish),
+                      soldCompsQuery.data?.[compKey(c.id, finish)]?.average_price_cents ?? null,
+                    );
+                    return unit != null ? sum + qty * unit : sum;
+                  }, 0);
                   return (
                     <article
                       key={c.id}
@@ -2298,6 +2178,25 @@ export default function PokemonDashboard({
                       <Link to={`/card/${c.id}`} className="db-card-tile-link" aria-label={`Open details for ${c.name}`}>
                         {/* Art */}
                         <div className={`db-card-art${isSealedMode ? " db-card-art--sealed" : ""}`}>
+                          {c.image_url && (
+                            <div
+                              className="db-card-art-backdrop"
+                              style={{ backgroundImage: `url(${c.image_url})` }}
+                              aria-hidden
+                            />
+                          )}
+                          {ownedTotal > 0 && (
+                            <div
+                              className="db-owned-badge-art"
+                              title="In your collection"
+                              aria-label={`${ownedTotal} in your collection`}
+                            >
+                              <svg width="7" height="9" viewBox="0 0 7 9" fill="currentColor">
+                                <path d="M0 0H7V9L3.5 7L0 9Z" />
+                              </svg>
+                              {ownedTotal}
+                            </div>
+                          )}
                           {isSealedMode && retailStoreLabel(c.name) && (
                             <span className="hot-mover-store-tag" title={`${retailStoreLabel(c.name)} exclusive`}>
                               {retailStoreLabel(c.name)}
@@ -2326,20 +2225,19 @@ export default function PokemonDashboard({
                         {/* Body */}
                         <div className="db-card-body">
                           <div className="db-card-name-row">
-                            <span className="db-card-name">{c.name}</span>
-                            {ownedTotal > 0 && (
-                              <div className="db-owned-badge-sm">
-                                <svg width="7" height="9" viewBox="0 0 7 9" fill="currentColor">
-                                  <path d="M0 0H7V9L3.5 7L0 9Z" />
-                                </svg>
-                                {ownedTotal}
-                              </div>
+                            <span className="db-card-name">
+                              {isSealedMode ? c.name : stripTrailingCardNumber(c.name, c.card_number)}
+                            </span>
+                            {!isSealedMode && c.card_number?.trim() && (
+                              <span className="db-card-number">{formatCardNumberDisplay(c.card_number)}</span>
                             )}
                           </div>
                           <div className="db-card-sub">
                             {isSealedMode
                               ? c.card_set
-                              : <>{c.card_set} · {formatCardNumberDisplay(c.card_number)} · {c.rarity}</>}
+                              : <span className="db-card-sub-set">
+                                  {c.card_set ? stripSetCodePrefix(c.card_set) : "—"} · {c.rarity ?? "—"}
+                                </span>}
                           </div>
 
                           {/* TCGplayer — primary/hero price */}
@@ -2347,27 +2245,14 @@ export default function PokemonDashboard({
                             <div className="db-card-prices">
                               <div className="db-card-prices-head">
                                 <span className="db-card-prices-label">TCGplayer</span>
-                                {!isSealedMode && tcgDetailPrimary && (
-                                  <div className="db-tcg-mode-toggle" onClick={(e) => e.stopPropagation()}>
-                                    {(["market", "low", "high"] as const).map((m) => (
-                                      <button
-                                        key={m}
-                                        type="button"
-                                        className={`db-tcg-mode-btn${tcgMode === m ? " db-tcg-mode-btn--active" : ""}`}
-                                        disabled={
-                                          (m === "low" && tcgDetailPrimary.low_cents == null) ||
-                                          (m === "high" && tcgDetailPrimary.high_cents == null)
-                                        }
-                                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setTcgMode(c.id, m); }}
-                                      >
-                                        {m === "market" ? "Mkt" : m === "low" ? "Low" : "Hi"}
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
                               </div>
                               <div className="db-card-price-main-row">
                                 <span className="db-card-price">{fmtCents(tcgSummaryPrimary)}</span>
+                                {deltaPrimary != null && (
+                                  <span className={`db-delta-chip ${tcgplayerDeltaToneClass(deltaPrimary)}`}>
+                                    {fmtTcgplayerDelta(deltaPrimary)}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           )}
@@ -2378,17 +2263,18 @@ export default function PokemonDashboard({
                           <div className="db-card-prices">
                             <div className="db-card-prices-head">
                               <span className="db-card-prices-label">eBay Sold</span>
-                              {soldMeta && (
-                                <span
-                                  className={`sold-source-badge sold-source-badge--${soldMeta.variant}`}
-                                  title={
-                                    soldFlagged
-                                      ? SOLD_COMP_FLAGGED_TITLE
-                                      : soldSourceTooltip(soldComp?.source, soldComp?.source_confidence, soldComp?.sample_size)
-                                  }
+                              {ebaySoldSearchUrl(c) && (
+                                <a
+                                  href={ebaySoldSearchUrl(c)!}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="db-sold-ebay-link"
+                                  title="Search sold listings on eBay"
+                                  aria-label={`Search sold eBay listings for ${c.name}`}
+                                  onClick={(e) => e.stopPropagation()}
                                 >
-                                  {soldMeta.label}
-                                </span>
+                                  ↗
+                                </a>
                               )}
                               {soldTrust && <SoldTrustMeter assessment={soldTrust.assessment} receipt={soldTrust.receipt} />}
                             </div>
@@ -2399,29 +2285,23 @@ export default function PokemonDashboard({
                               >
                                 {soldComp?.average_price_cents != null ? fmtCents(soldComp.average_price_cents) : "—"}
                               </span>
-                              {deltaPrimary != null && (
-                                <span className={`db-delta-chip ${tcgplayerDeltaToneClass(deltaPrimary)}`}>
-                                  {fmtTcgplayerDelta(deltaPrimary)}
-                                </span>
-                              )}
                             </div>
-                            {soldComp && (soldComp.sample_size > 0 || soldComp.most_recent_sold_end_at) && (
-                              <div className="db-card-last-sold">
-                                {soldComp.sample_size > 0 && (
-                                  <SoldSampleCount
-                                    sampleSize={soldComp.sample_size}
-                                    thin={soldComp.sample_size < THIN_SAMPLE_MIN || soldMeta?.variant === "estimate"}
-                                  />
-                                )}
-                                {soldComp.sample_size > 0 && soldComp.most_recent_sold_end_at && " · "}
-                                {soldComp.most_recent_sold_end_at && (
-                                  <time dateTime={soldComp.most_recent_sold_end_at}>
-                                    {formatRelativeAgo(soldComp.most_recent_sold_end_at)}
-                                  </time>
-                                )}
-                              </div>
-                            )}
                           </div>
+
+                          {/* PSA 10 hint — paid/operator only (query skipped otherwise) */}
+                          {psa10Cents != null && (
+                            <div className="db-card-psa10-row">
+                              <span className="db-card-psa10-label">PSA 10</span>
+                              <span className="db-card-psa10-value">{fmtCents(psa10Cents)}</span>
+                            </div>
+                          )}
+
+                          {/* Owned value — collector portfolio glance, owned tiles only */}
+                          {ownedTotal > 0 && ownedValueCents > 0 && (
+                            <div className="db-card-owned-value">
+                              {ownedTotal} owned · ≈ {fmtCents(ownedValueCents)}
+                            </div>
+                          )}
                         </div>
                       </Link>
 
@@ -2431,7 +2311,7 @@ export default function PokemonDashboard({
                           {finishes.map((finish) => (
                             <div key={finish} className="db-card-stepper-item">
                               <span className="db-card-stepper-lbl">
-                                {isSealedMode ? "Qty" : finish === "Reverse Holo" ? "R.H." : finish}
+                                {isSealedMode ? "Qty" : finish}
                               </span>
                               <CollectionQuantityStepper
                                 quantity={collectionQuantities.data?.[collectionKey(c.id, finish)] ?? 0}
@@ -2442,24 +2322,13 @@ export default function PokemonDashboard({
                                     { onError: (e) => setError(e.message) },
                                   )
                                 }
-                                onAddWithPrice={(opts) => handleAddWithPrice(c.id, finish, opts)}
                                 onRequireAuth={stepperRequireAuth}
                               />
                             </div>
                           ))}
-                          {!isSealedMode && (
-                            <GradedQuickAdd
-                              onAdjust={(company, grade) => handleGradedAdjust(c.id, company, grade)}
-                              onAddWithPrice={(opts) => handleGradedAddWithPrice(c.id, opts)}
-                              onRequireAuth={stepperRequireAuth}
-                            />
-                          )}
                         </div>
                       )}
 
-                      {isCardOwned(c.id, collectionQuantities.data) && (
-                        <span className="owned-indicator" aria-label="In your collection" title="In your collection" />
-                      )}
                     </article>
                   );
                 })}
@@ -2487,7 +2356,6 @@ export default function PokemonDashboard({
                   const deltaPrimary = primaryFinish ? tcgDeltaCentsForFinish(c, primaryFinish) : null;
                   const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
                   const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
-                  const soldMeta = soldComp ? soldSourceMeta(soldComp.source, soldComp.source_confidence) : null;
                   const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
                   const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
                   const ownedTotal = cardOwnedTotal(c.id, finishes, collectionQuantities.data);
@@ -2518,9 +2386,6 @@ export default function PokemonDashboard({
                             iniClassName="db-grad-art-ini--sm"
                             showName={false}
                           />
-                          {isCardOwned(c.id, collectionQuantities.data) && (
-                            <span className="owned-indicator owned-indicator--sm" aria-label="In your collection" />
-                          )}
                         </div>
                         <div className="db-compact-body">
                           <div className="db-compact-name-row">
@@ -2532,7 +2397,9 @@ export default function PokemonDashboard({
                             )}
                           </div>
                           <div className="db-compact-sub">
-                            {isSealedMode ? c.card_set : <>{c.card_set} · {formatCardNumberDisplay(c.card_number)}</>}
+                            {isSealedMode
+                              ? c.card_set
+                              : <>{c.rarity ? `${c.rarity} · ` : ""}{c.card_set ? stripSetCodePrefix(c.card_set) : "—"}</>}
                           </div>
                           <div className="db-compact-price-row">
                             <span className="db-compact-inline-prices">
@@ -2543,27 +2410,25 @@ export default function PokemonDashboard({
                               {" · "}
                               TCG <b>{fmtCents(tcgSummaryPrimary)}</b>
                             </span>
+                            {ebaySoldSearchUrl(c) && (
+                              <a
+                                href={ebaySoldSearchUrl(c)!}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="db-sold-ebay-link"
+                                title="Search sold listings on eBay"
+                                aria-label={`Search sold eBay listings for ${c.name}`}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                ↗
+                              </a>
+                            )}
                             {soldTrust && <SoldTrustMeter assessment={soldTrust.assessment} receipt={soldTrust.receipt} />}
                             {deltaPrimary != null && (
                               <span className={`db-delta-chip db-delta-chip--sm ${tcgplayerDeltaToneClass(deltaPrimary)}`}>
                                 {fmtTcgplayerDelta(deltaPrimary)}
                               </span>
                             )}
-                          </div>
-                          <div className="db-compact-source">
-                            {soldMeta ? soldMeta.label : "—"}
-                            {soldComp && soldComp.sample_size > 0 && (
-                              <>
-                                {" · "}
-                                <SoldSampleCount
-                                  sampleSize={soldComp.sample_size}
-                                  thin={soldComp.sample_size < THIN_SAMPLE_MIN || soldMeta?.variant === "estimate"}
-                                />
-                              </>
-                            )}
-                            {" · "}
-                            {soldComp?.most_recent_sold_end_at ? formatRelativeAgo(soldComp.most_recent_sold_end_at) : "—"}
-                            {soldFlagged && <span title={SOLD_COMP_FLAGGED_TITLE}> ⚠</span>}
                           </div>
                         </div>
                       </Link>
@@ -2579,17 +2444,9 @@ export default function PokemonDashboard({
                                 { onError: (e) => setError(e.message) },
                               )
                             }
-                            onAddWithPrice={(opts) => handleAddWithPrice(c.id, finish, opts)}
                             onRequireAuth={stepperRequireAuth}
                           />
                         ))}
-                        {!isSealedMode && (
-                          <GradedQuickAdd
-                            onAdjust={(company, grade) => handleGradedAdjust(c.id, company, grade)}
-                            onAddWithPrice={(opts) => handleGradedAddWithPrice(c.id, opts)}
-                            onRequireAuth={stepperRequireAuth}
-                          />
-                        )}
                       </div>
                     </div>
                   );
@@ -2634,19 +2491,14 @@ export default function PokemonDashboard({
                   const primaryFinish = finishes[0] ?? null;
                   const tcgRaw = c.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
                   const tcgDetailPrimary = primaryFinish ? tcgcsvPricesForFinish(tcgRaw ?? null, primaryFinish) : null;
-                  const tcgMode = tcgModes[c.id] ?? "market";
-                  const tcgSummaryPrimary =
-                    isSealedMode
-                      ? c.tcgplayer_price_cents
-                      : tcgMode !== "market" && tcgDetailPrimary
-                        ? (tcgMode === "low" ? tcgDetailPrimary.low_cents : tcgDetailPrimary.high_cents) ?? tcgPrimaryCents(tcgDetailPrimary)
-                        : tcgDetailPrimary
-                          ? tcgPrimaryCents(tcgDetailPrimary)
-                          : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
+                  const tcgSummaryPrimary = isSealedMode
+                    ? c.tcgplayer_price_cents
+                    : tcgDetailPrimary
+                      ? tcgPrimaryCents(tcgDetailPrimary)
+                      : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
                   const deltaPrimary = primaryFinish ? tcgDeltaCentsForFinish(c, primaryFinish) : null;
                   const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
                   const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
-                  const soldMeta = soldComp ? soldSourceMeta(soldComp.source, soldComp.source_confidence) : null;
                   const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
                   const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
                   const ownedTotal = cardOwnedTotal(c.id, finishes, collectionQuantities.data);
@@ -2684,22 +2536,12 @@ export default function PokemonDashboard({
                       <div className="db-list-col--info">
                         <div className="db-list-name-row">
                           <span className="db-list-name">{c.name}</span>
-                          {soldMeta && (
-                            <span
-                              className={`sold-source-badge sold-source-badge--${soldMeta.variant}`}
-                              title={
-                                soldFlagged
-                                  ? SOLD_COMP_FLAGGED_TITLE
-                                  : soldSourceTooltip(soldComp?.source, soldComp?.source_confidence, soldComp?.sample_size)
-                              }
-                            >
-                              {soldMeta.label}
-                            </span>
-                          )}
                           {soldTrust && <SoldTrustMeter assessment={soldTrust.assessment} receipt={soldTrust.receipt} />}
                         </div>
                         <div className="db-list-sub">
-                          {c.card_set} · {formatCardNumberDisplay(c.card_number)} · {c.rarity}
+                          {isSealedMode
+                            ? c.card_set
+                            : <>{c.rarity ? `${c.rarity} · ` : ""}{c.card_set ? stripSetCodePrefix(c.card_set) : "—"}</>}
                         </div>
                       </div>
                       <div className="db-list-col--ebay">
@@ -2708,39 +2550,22 @@ export default function PokemonDashboard({
                           title={soldFlagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
                         >
                           {soldComp?.average_price_cents != null ? fmtCents(soldComp.average_price_cents) : "—"}
-                        </div>
-                        <div className="db-list-sub">
-                          {soldComp && soldComp.sample_size > 0 && (
-                            <>
-                              <SoldSampleCount
-                                sampleSize={soldComp.sample_size}
-                                thin={soldComp.sample_size < THIN_SAMPLE_MIN || soldMeta?.variant === "estimate"}
-                              />
-                              {" · "}
-                            </>
+                          {ebaySoldSearchUrl(c) && (
+                            <a
+                              href={ebaySoldSearchUrl(c)!}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="db-sold-ebay-link"
+                              title="Search sold listings on eBay"
+                              aria-label={`Search sold eBay listings for ${c.name}`}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              ↗
+                            </a>
                           )}
-                          {soldComp?.most_recent_sold_end_at ? formatRelativeAgo(soldComp.most_recent_sold_end_at) : "—"}
                         </div>
                       </div>
                       <div className="db-list-col--tcg">
-                        {!isSealedMode && tcgDetailPrimary && (
-                          <div className="db-tcg-mode-toggle db-tcg-mode-toggle--sm" onClick={(e) => e.stopPropagation()}>
-                            {(["market", "low", "high"] as const).map((m) => (
-                              <button
-                                key={m}
-                                type="button"
-                                className={`db-tcg-mode-btn${tcgMode === m ? " db-tcg-mode-btn--active" : ""}`}
-                                disabled={
-                                  (m === "low" && tcgDetailPrimary.low_cents == null) ||
-                                  (m === "high" && tcgDetailPrimary.high_cents == null)
-                                }
-                                onClick={(e) => { e.preventDefault(); e.stopPropagation(); setTcgMode(c.id, m); }}
-                              >
-                                {m === "market" ? "Mkt" : m === "low" ? "Low" : "Hi"}
-                              </button>
-                            ))}
-                          </div>
-                        )}
                         <div className="db-list-price db-list-price--tcg">{fmtCents(tcgSummaryPrimary)}</div>
                       </div>
                       <div className="db-list-col--delta">
@@ -2777,17 +2602,9 @@ export default function PokemonDashboard({
                               { onError: (e) => setError(e.message) },
                             )
                           }
-                          onAddWithPrice={(opts) => handleAddWithPrice(c.id, finish, opts)}
                           onRequireAuth={stepperRequireAuth}
                         />
                       ))}
-                      {!isSealedMode && (
-                        <GradedQuickAdd
-                          onAdjust={(company, grade) => handleGradedAdjust(c.id, company, grade)}
-                          onAddWithPrice={(opts) => handleGradedAddWithPrice(c.id, opts)}
-                          onRequireAuth={stepperRequireAuth}
-                        />
-                      )}
                     </div>
                     </div>
                   );

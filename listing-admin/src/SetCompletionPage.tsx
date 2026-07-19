@@ -185,7 +185,7 @@ export default function SetCompletionPage({ session, theme, setTheme, onSignOut 
         ) : (
           <>
             <Link
-              to={`/?${series ? `series=${encodeURIComponent(series)}&` : ""}set=${encodeURIComponent(cardSet)}`}
+              to="/"
               className="text-muted text-sm"
               style={{ display: "inline-block", marginBottom: 6 }}
             >
@@ -293,7 +293,7 @@ export default function SetCompletionPage({ session, theme, setTheme, onSignOut 
                             {finishes.map((finish) => (
                               <div key={finish} className="db-card-stepper-item">
                                 <span className="db-card-stepper-lbl">
-                                  {finish === "Reverse Holo" ? "R.H." : finish}
+                                  {finish}
                                 </span>
                                 <CollectionQuantityStepper
                                   quantity={collectionQuantities.data?.[collectionKey(card.id, finish)] ?? 0}
