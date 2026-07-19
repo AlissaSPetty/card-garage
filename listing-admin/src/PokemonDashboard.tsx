@@ -328,6 +328,29 @@ function compKey(pokemonId: string, cardType: string): string {
   return `${pokemonId}::${cardType}`;
 }
 
+/** Outbound eBay sold-search control for grid tiles. A <button> (window.open),
+ *  not an <a> — every call site sits inside the tile's <Link>, and a nested
+ *  anchor is invalid HTML that React flags as a hydration hazard. */
+function EbaySoldSearchButton({ card }: { card: PokemonCardImageRow }) {
+  const url = ebaySoldSearchUrl(card);
+  if (!url) return null;
+  return (
+    <button
+      type="button"
+      className="db-sold-ebay-link"
+      title="Search sold listings on eBay"
+      aria-label={`Search sold eBay listings for ${card.name}`}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        window.open(url, "_blank", "noopener,noreferrer");
+      }}
+    >
+      ↗
+    </button>
+  );
+}
+
 type TcgFinishPrices = {
   market_cents: number | null;
   low_cents: number | null;
@@ -2397,19 +2420,7 @@ export default function PokemonDashboard({
                           <div className="db-card-prices">
                             <div className="db-card-prices-head">
                               <span className="db-card-prices-label">eBay Sold</span>
-                              {ebaySoldSearchUrl(c) && (
-                                <a
-                                  href={ebaySoldSearchUrl(c)!}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="db-sold-ebay-link"
-                                  title="Search sold listings on eBay"
-                                  aria-label={`Search sold eBay listings for ${c.name}`}
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  ↗
-                                </a>
-                              )}
+                              <EbaySoldSearchButton card={c} />
                               {soldTrust && <SoldTrustMeter assessment={soldTrust.assessment} receipt={soldTrust.receipt} />}
                             </div>
                             <div className="db-card-price-main-row">
@@ -2544,19 +2555,7 @@ export default function PokemonDashboard({
                               {" · "}
                               TCG <b>{fmtCents(tcgSummaryPrimary)}</b>
                             </span>
-                            {ebaySoldSearchUrl(c) && (
-                              <a
-                                href={ebaySoldSearchUrl(c)!}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="db-sold-ebay-link"
-                                title="Search sold listings on eBay"
-                                aria-label={`Search sold eBay listings for ${c.name}`}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                ↗
-                              </a>
-                            )}
+                            <EbaySoldSearchButton card={c} />
                             {soldTrust && <SoldTrustMeter assessment={soldTrust.assessment} receipt={soldTrust.receipt} />}
                             {deltaPrimary != null && (
                               <span className={`db-delta-chip db-delta-chip--sm ${tcgplayerDeltaToneClass(deltaPrimary)}`}>
@@ -2684,19 +2683,7 @@ export default function PokemonDashboard({
                           title={soldFlagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
                         >
                           {soldComp?.average_price_cents != null ? fmtCents(soldComp.average_price_cents) : "—"}
-                          {ebaySoldSearchUrl(c) && (
-                            <a
-                              href={ebaySoldSearchUrl(c)!}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="db-sold-ebay-link"
-                              title="Search sold listings on eBay"
-                              aria-label={`Search sold eBay listings for ${c.name}`}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              ↗
-                            </a>
-                          )}
+                          <EbaySoldSearchButton card={c} />
                         </div>
                       </div>
                       <div className="db-list-col--tcg">

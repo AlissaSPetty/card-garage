@@ -4187,6 +4187,13 @@ html[data-theme="dark"] .db-card-psa10-label {
 
 /* Outbound "search sold on eBay" arrow on the grid's eBay Sold rows. */
 .db-sold-ebay-link {
+  /* Rendered as a <button> (nested-anchor fix) — neutralize button chrome
+     so it keeps its original inline-link look. */
+  appearance: none;
+  background: none;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
   color: var(--neutral-500);
   font-size: 0.72rem;
   font-weight: 700;
