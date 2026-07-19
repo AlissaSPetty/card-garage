@@ -429,6 +429,51 @@ export type PokemonDashboardProps = {
   onSignOut: () => void | Promise<void>;
 };
 
+// ── Instant grid load: cached newest-set default filters (2026-07-19) ──────
+// The grid query is gated on filtersReady, which used to wait for TWO
+// sequential RPCs (list_distinct_pokemon_series → list_distinct_pokemon_
+// card_sets_for_series) before the newest-set default could be applied and the
+// grid could even START fetching — seconds of dead time on every cold load.
+// We cache the RESOLVED default (newest series + newest released set) in
+// localStorage; a returning visit applies it synchronously, so the grid query
+// fires immediately and its TanStack key matches the IDB-persisted previous
+// result — the grid paints instantly while everything revalidates behind it.
+// The RPCs still run and reconcile: if the true newest set changed (new
+// release), filters update once and the cache is rewritten.
+// NOTE: this is NOT user-filter persistence (deliberately removed 2026-07-18)
+// — only the computed newest-set DEFAULT is cached, so the dashboard still
+// always opens on the default view.
+const DEFAULT_FILTERS_CACHE_KEY = "listing-admin-dashboard-default-filters-v1";
+
+type CachedDefaultFilters = { series: string; card_set: string };
+
+function readCachedDefaultFilters(): CachedDefaultFilters | null {
+  try {
+    const raw = localStorage.getItem(DEFAULT_FILTERS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedDefaultFilters> | null;
+    if (
+      parsed &&
+      typeof parsed.series === "string" &&
+      parsed.series.trim() &&
+      typeof parsed.card_set === "string"
+    ) {
+      return { series: parsed.series, card_set: parsed.card_set };
+    }
+  } catch {
+    // corrupt cache — fall through to the RPC-resolved default
+  }
+  return null;
+}
+
+function writeCachedDefaultFilters(v: CachedDefaultFilters) {
+  try {
+    localStorage.setItem(DEFAULT_FILTERS_CACHE_KEY, JSON.stringify(v));
+  } catch {
+    // quota/private mode — cache is an optimization only
+  }
+}
+
 export default function PokemonDashboard({
   session,
   theme,
@@ -466,13 +511,24 @@ export default function PokemonDashboard({
   const [catalogMode, setCatalogMode] = useState<"singles" | "sealed">("singles");
 
   const [pokemonCardsPage, setPokemonCardsPage] = useState(1);
-  const [pokemonCardFilters, setPokemonCardFilters] = useState<PokemonCardFilters>({
-    ...EMPTY_POKEMON_CARD_FILTERS,
-  });
+  // Cached newest-set default (see module header note): when present, apply it
+  // synchronously and mark filters ready so the grid query fires on first
+  // render instead of waiting for the series/set RPCs.
+  const [cachedDefaultFilters] = useState(readCachedDefaultFilters);
+  const [pokemonCardFilters, setPokemonCardFilters] = useState<PokemonCardFilters>(() =>
+    cachedDefaultFilters
+      ? {
+          ...EMPTY_POKEMON_CARD_FILTERS,
+          series: cachedDefaultFilters.series,
+          card_set: cachedDefaultFilters.card_set,
+          sort: "price_high",
+        }
+      : { ...EMPTY_POKEMON_CARD_FILTERS },
+  );
   const pokemonCardFiltersRef = useRef(pokemonCardFilters);
   pokemonCardFiltersRef.current = pokemonCardFilters;
   const hasAutoSelectedNewestRef = useRef(false);
-  const [filtersReady, setFiltersReady] = useState(false);
+  const [filtersReady, setFiltersReady] = useState(cachedDefaultFilters !== null);
 
   const pokemonCardsPageRef = useRef(pokemonCardsPage);
   pokemonCardsPageRef.current = pokemonCardsPage;
@@ -870,6 +926,7 @@ export default function PokemonDashboard({
     const newestSeries = seriesFilterRows[0]!.series;
     const result = await loadCardSetsForSeries(newestSeries);
     const newestSet = result?.released ?? result?.names[0] ?? "";
+    writeCachedDefaultFilters({ series: newestSeries, card_set: newestSet });
     setPokemonCardFilters((prev) => ({
       ...prev,
       name: "",
@@ -895,16 +952,25 @@ export default function PokemonDashboard({
       hasAutoSelectedNewestRef.current = true;
       const newestSeries = seriesFilterRows[0]!.series;
       const newestSet = result?.released ?? result?.names[0] ?? "";
-      setPokemonCardFilters((prev) => ({
-        ...prev,
-        series: newestSeries,
-        card_set: newestSet,
-        sort: "price_high",
-      }));
-      setPokemonCardsPage(1);
+      writeCachedDefaultFilters({ series: newestSeries, card_set: newestSet });
+      // Reconcile with the cache-applied default: only touch filters (and
+      // trigger a grid refetch) when the freshly-resolved newest set actually
+      // differs from what the cache already applied at mount.
+      if (
+        cachedDefaultFilters?.series !== newestSeries ||
+        cachedDefaultFilters?.card_set !== newestSet
+      ) {
+        setPokemonCardFilters((prev) => ({
+          ...prev,
+          series: newestSeries,
+          card_set: newestSet,
+          sort: "price_high",
+        }));
+        setPokemonCardsPage(1);
+      }
       setFiltersReady(true);
     });
-  }, [seriesFilterRows, loadCardSetsForSeries, pokemonFilterBootstrapped]);
+  }, [seriesFilterRows, loadCardSetsForSeries, pokemonFilterBootstrapped, cachedDefaultFilters]);
 
   const hotIdsQuery = useQuery({
     queryKey: ["pokemon-dashboard-hot-ids"],
