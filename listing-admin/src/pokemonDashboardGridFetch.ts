@@ -199,8 +199,12 @@ const SEALED_GRID_SELECT = `${SEALED_PRODUCTS_BROWSE_SELECT}, category`;
 export function fetchSealedDashboardGrid(args: {
   page: number;
   filters: SealedGridFilters;
+  /** TanStack Query's signal — aborting cancels the PostgREST request (and its
+   *  DB statement) when the key changes mid-flight, instead of letting every
+   *  abandoned fetch run to completion server-side. */
+  signal?: AbortSignal;
 }): Promise<DashboardGridQueryResult> {
-  const { page, filters } = args;
+  const { page, filters, signal } = args;
   const from = (page - 1) * SEALED_PRODUCTS_PAGE_SIZE;
   const to = from + SEALED_PRODUCTS_PAGE_SIZE - 1;
   let q = supabase
@@ -219,6 +223,8 @@ export function fetchSealedDashboardGrid(args: {
   // + name) otherwise have no stable order across paginated range() fetches.
   // The sealed indexes already end in `id`, so this is free for indexed sorts.
   ordered = ordered.order("id", { ascending: true });
+  // typeof guard: duck-typed test mocks of the builder don't implement abortSignal.
+  if (signal && typeof ordered.abortSignal === "function") ordered = ordered.abortSignal(signal);
   return ordered.range(from, to).then(({ data, error: e, count }) => {
     if (e) throw e;
     return { rows: (data ?? []) as unknown as PokemonCardImageRow[], total: count ?? 0 };
@@ -336,8 +342,10 @@ export function fetchPokemonDashboardGrid(args: {
   filters: PokemonCardFilters;
   hotIds: string[];
   ownedCardIds?: string[];
+  /** See fetchSealedDashboardGrid — cancels the server-side query on abort. */
+  signal?: AbortSignal;
 }): Promise<DashboardGridQueryResult> {
-  const { page, filters, hotIds, ownedCardIds = [] } = args;
+  const { page, filters, hotIds, ownedCardIds = [], signal } = args;
 
   // Short-circuit: "owned" filter with no owned cards → always empty.
   if (filters.owned === "owned" && ownedCardIds.length === 0) {
@@ -426,6 +434,8 @@ export function fetchPokemonDashboardGrid(args: {
       })
       .order("name", { ascending: true });
   }
+  // typeof guard: duck-typed test mocks of the builder don't implement abortSignal.
+  if (signal && typeof ordered.abortSignal === "function") ordered = ordered.abortSignal(signal);
   return ordered.range(from, to).then(({ data, error: e, count }) => {
     if (e) throw e;
     return { rows: (data ?? []) as PokemonCardImageRow[], total: count ?? 0 };

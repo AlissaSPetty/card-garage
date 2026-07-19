@@ -80,6 +80,21 @@ const MAX_DASHBOARD_PAGES_UNFILTERED = 50;
 const SET_VALUE_RANK_MIN_CENTS = 100;
 const SHOW_REFRESH_CATALOG_BUTTON = false;
 
+// Text search inputs (name / card #) debounce before the grid query fires —
+// the query is `enabled`-gated until the debounced copy catches up, so a
+// keystroke burst costs ONE trgm ilike query instead of one per key (each of
+// which previously ran to completion server-side against ~250k rows).
+const SEARCH_DEBOUNCE_MS = 300;
+
+function useDebouncedValue<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(t);
+  }, [value, delayMs]);
+  return debounced;
+}
+
 // ── Sort descriptors: single source of truth for the Sort chip row and the
 // "· sorted by" caption. Chips derive asc/desc values + labels from here;
 // the query-side column mapping lives in pokemonDashboardGridFetch.ts.
@@ -527,6 +542,14 @@ export default function PokemonDashboard({
   );
   const pokemonCardFiltersRef = useRef(pokemonCardFilters);
   pokemonCardFiltersRef.current = pokemonCardFilters;
+  // Search debounce (see SEARCH_DEBOUNCE_MS note): the grid query stays
+  // disabled while either text input is ahead of its debounced copy —
+  // keepPreviousData keeps the old rows on screen until the settled fetch.
+  const debouncedGridName = useDebouncedValue(pokemonCardFilters.name, SEARCH_DEBOUNCE_MS);
+  const debouncedGridCardNumber = useDebouncedValue(pokemonCardFilters.card_number, SEARCH_DEBOUNCE_MS);
+  const gridSearchSettled =
+    debouncedGridName.trim() === pokemonCardFilters.name.trim() &&
+    debouncedGridCardNumber.trim() === pokemonCardFilters.card_number.trim();
   const hasAutoSelectedNewestRef = useRef(false);
   const [filtersReady, setFiltersReady] = useState(cachedDefaultFilters !== null);
 
@@ -922,6 +945,9 @@ export default function PokemonDashboard({
   const pokemonFilterBootstrapped = seriesQuery.isFetched;
 
   const resetToDefaultFilters = useCallback(async () => {
+    // Trend is a client-side chip outside pokemonCardFilters — reset it here
+    // too so "Clear" really returns the grid to its default view.
+    setTrendFilter("all");
     if (seriesFilterRows.length === 0) return;
     const newestSeries = seriesFilterRows[0]!.series;
     const result = await loadCardSetsForSeries(newestSeries);
@@ -1050,6 +1076,8 @@ export default function PokemonDashboard({
   const [sealedSet, setSealedSet] = useState("");
   const [sealedSort, setSealedSort] = useState<SealedSortOption>("name_asc");
   const [sealedPage, setSealedPage] = useState(1);
+  const debouncedSealedName = useDebouncedValue(sealedName, SEARCH_DEBOUNCE_MS);
+  const sealedSearchSettled = debouncedSealedName.trim() === sealedName.trim();
 
   // Switching the Singles/Sealed tab resets BOTH modes' filters to their
   // defaults (2026-07-18 decision — no filter state survives a tab switch).
@@ -1093,12 +1121,16 @@ export default function PokemonDashboard({
 
   const sealedGridQuery = useQuery({
     queryKey: ["pokemon-dashboard-sealed-grid", sealedCategory, sealedName.trim(), sealedSeries, sealedSet, sealedSort, sealedPage],
+    // Gated on sealed mode — previously this fetched on every dashboard mount
+    // even while the Singles tab was active (nothing reads it there).
+    enabled: catalogMode === "sealed" && sealedSearchSettled,
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       fetchSealedDashboardGrid({
         page: sealedPage,
         filters: { name: sealedName, category: sealedCategory, series: sealedSeries, card_set: sealedSet, sort: sealedSort },
+        signal,
       }),
   });
 
@@ -1124,15 +1156,16 @@ export default function PokemonDashboard({
 
   const gridQuery = useQuery({
     queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters, ownedCardIds, hotIds),
-    enabled: filtersReady && (!gridQueryUnfiltered || hotIdsQuery.isFetched),
+    enabled: filtersReady && gridSearchSettled && (!gridQueryUnfiltered || hotIdsQuery.isFetched),
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       fetchPokemonDashboardGrid({
         page: pokemonCardsPage,
         filters: pokemonCardFilters,
         hotIds,
         ownedCardIds,
+        signal,
       }),
   });
 
@@ -1321,6 +1354,31 @@ export default function PokemonDashboard({
     setFrozenGridSnapshot(null);
   }, [pokemonCardsPage, pokemonCardFilters]);
 
+  // Bulk selection is page-scoped: any page/filter/sort/mode change swaps the
+  // rows on screen, and a selection of now-hidden rows can't be reviewed or
+  // cleared row-by-row — so it resets whenever the visible row set changes.
+  useEffect(() => {
+    setSelected((prev) => (Object.keys(prev).length > 0 ? {} : prev));
+  }, [
+    catalogMode,
+    pokemonCardsPage,
+    pokemonCardFilters,
+    trendFilter,
+    sealedPage,
+    sealedCategory,
+    sealedName,
+    sealedSeries,
+    sealedSet,
+    sealedSort,
+    sealedOwnedFilter,
+  ]);
+
+  // A stale error banner shouldn't outlive the view it came from — clear it
+  // when the user navigates to a different page/filter/mode.
+  useEffect(() => {
+    setError(null);
+  }, [catalogMode, pokemonCardsPage, pokemonCardFilters, sealedPage, sealedCategory, sealedName, sealedSeries, sealedSet]);
+
   useEffect(() => {
     const p = pendingListingCatalogMetaRef.current;
     if (!p) return;
@@ -1358,7 +1416,12 @@ export default function PokemonDashboard({
 
   const pokemonCards = visibleGridData?.rows ?? [];
   const pokemonCardsTotal = visibleGridData?.total ?? 0;
-  const gridIsLoading = frozenGridSnapshot === null && (gridQuery.isPending || gridQuery.isFetching);
+  // Only the true first paint shows the loading state — refetches (page flips,
+  // filter changes, search) keep the previous rows on screen via
+  // keepPreviousData (placeholderData makes isPending false once any data
+  // exists), matching the sealed grid's behavior. Pagination controls already
+  // disable while a fetch is in flight.
+  const gridIsLoading = frozenGridSnapshot === null && gridQuery.isPending;
   const catalogAwaitingFirstPaint = gridIsLoading;
   const filterOptionsLoading = seriesQuery.isPending;
 
@@ -1385,6 +1448,12 @@ export default function PokemonDashboard({
     };
   }, [queryClient, prefetchDashboardQueries]);
 
+  // Subscribe ONCE — the handler reads the latest refetch fn through a ref.
+  // Depending on the query result object here would tear down and resubscribe
+  // the channel on every sold-comp state change (risking missed events in the
+  // resubscribe gap and constant websocket churn).
+  const soldCompsRefetchRef = useRef(soldCompsQuery.refetch);
+  soldCompsRefetchRef.current = soldCompsQuery.refetch;
   useEffect(() => {
     let rafId: number | undefined;
     const pending = new Map<string, MarketSoldCompRow>();
@@ -1392,7 +1461,7 @@ export default function PokemonDashboard({
       rafId = undefined;
       if (pending.size === 0) return;
       pending.clear();
-      void soldCompsQuery.refetch();
+      void soldCompsRefetchRef.current();
     };
     const ch = supabase
       .channel("market_sold_comps_changes")
@@ -1401,11 +1470,10 @@ export default function PokemonDashboard({
           const row = payload.new as MarketSoldCompRow | null | undefined;
           const pid = row?.pokemon_card_image_id;
           if (!pid || !row?.card_type) {
-            const oldId = (payload.old as { pokemon_card_image_id?: string } | undefined)?.pokemon_card_image_id;
-            const fallbackIds = oldId ? [oldId] : pokemonCards.map((r) => r.id);
-            void fetchSoldMarketCompsForIds(fallbackIds).then((soldMap) => {
-              if (soldMap != null) void soldCompsQuery.refetch();
-            });
+            // Malformed/partial payload (e.g. DELETE) — just refetch the
+            // on-screen comps; the previous intermediate fetch-then-refetch
+            // double-read added a wasted query.
+            void soldCompsRefetchRef.current();
             return;
           }
           pending.set(compKey(pid, row.card_type), row);
@@ -1417,7 +1485,7 @@ export default function PokemonDashboard({
       if (rafId != null) cancelAnimationFrame(rafId);
       void supabase.removeChannel(ch);
     };
-  }, [pokemonCards, fetchSoldMarketCompsForIds, soldCompsQuery]);
+  }, []);
 
   useEffect(() => {
     const ch = supabase
@@ -2015,7 +2083,7 @@ export default function PokemonDashboard({
               <button
                 type="button"
                 className="secondary"
-                disabled={!pokemonFiltersActive}
+                disabled={!pokemonFiltersActive && trendFilter === "all"}
                 onClick={() => void resetToDefaultFilters()}
               >
                 Clear
