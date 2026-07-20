@@ -11,6 +11,7 @@ import { USER_COLLECTION_QUERY_PREFIX } from "./useCollection";
 import { USER_GRADED_COLLECTION_QUERY_PREFIX } from "./useGradedCollection";
 import { BILLING_QUERY_PREFIX } from "./BillingPage";
 import { IS_OPERATOR_QUERY_PREFIX } from "./useIsOperator";
+import "./fonts.css";
 import "./styles.css";
 
 initThemeFromStorage();

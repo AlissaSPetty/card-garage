@@ -34,6 +34,7 @@ import {
   type OwnedFilterOption,
 } from "./pokemonDashboardGridFetch";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
+import { takeEarlyDefaultFilters } from "./earlyDefaultFilters";
 import { collectionKey, useCollectionAdjust, useCollectionQuantities } from "./useCollection";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
@@ -1005,12 +1006,19 @@ export default function PokemonDashboard({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const { data, error: e } = await supabase.rpc("newest_default_grid_filters");
-      if (cancelled) return;
-      if (e) {
-        setDefaultFilterRpcFailed(true);
-        return;
+      // Prefer the early-boot fetch started by index.html's inline script
+      // (overlaps the RPC with JS boot); null on any failure → normal RPC.
+      let data: unknown = await takeEarlyDefaultFilters();
+      if (data == null) {
+        const res = await supabase.rpc("newest_default_grid_filters");
+        if (cancelled) return;
+        if (res.error) {
+          setDefaultFilterRpcFailed(true);
+          return;
+        }
+        data = res.data;
       }
+      if (cancelled) return;
       const row = Array.isArray(data)
         ? (data[0] as { series?: unknown; card_set?: unknown } | undefined)
         : undefined;

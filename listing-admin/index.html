@@ -4,12 +4,36 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TCG Card Research — Price</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&family=Big+Shoulders+Display:wght@600;700&display=swap"
-      rel="stylesheet"
-    />
+    <!-- Fonts are self-hosted (src/fonts.css + public/fonts/, 2026-07-19) —
+         the old render-blocking fonts.googleapis.com stylesheet delayed first
+         paint AND script execution by 200ms–1.2s of third-party variance. -->
+    <link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />
+    <script>
+      // Early-boot fetch (2026-07-19): start the dashboard's default-filter
+      // RPC the instant HTML arrives, overlapping its ~350ms with JS
+      // download/parse/boot. Consumed once by takeEarlyDefaultFilters()
+      // (src/earlyDefaultFilters.ts); resolves null on any failure so the
+      // app falls back to its own supabase.rpc call. The anon key is public
+      // by design (it ships in the JS bundle already).
+      window.__earlyDefaultFilters = fetch(
+        "%VITE_SUPABASE_URL%/rest/v1/rpc/newest_default_grid_filters",
+        {
+          method: "POST",
+          headers: {
+            apikey: "%VITE_SUPABASE_ANON_KEY%",
+            authorization: "Bearer %VITE_SUPABASE_ANON_KEY%",
+            "content-type": "application/json",
+          },
+          body: "{}",
+        },
+      )
+        .then(function (r) {
+          return r.ok ? r.json() : null;
+        })
+        .catch(function () {
+          return null;
+        });
+    </script>
   </head>
   <body>
     <div id="root"></div>
