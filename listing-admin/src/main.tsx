@@ -9,6 +9,7 @@ import { initThemeFromStorage } from "./theme";
 import { queryClient, queryPersister } from "./queryClient";
 import { USER_COLLECTION_QUERY_PREFIX } from "./useCollection";
 import { USER_GRADED_COLLECTION_QUERY_PREFIX } from "./useGradedCollection";
+import { USER_WATCHLIST_QUERY_PREFIX } from "./useWatchlist";
 import { BILLING_QUERY_PREFIX } from "./BillingPage";
 import { IS_OPERATOR_QUERY_PREFIX } from "./useIsOperator";
 import "./fonts.css";
@@ -33,6 +34,7 @@ if (el) {
               defaultShouldDehydrateQuery(query) &&
               query.queryKey[0] !== USER_COLLECTION_QUERY_PREFIX &&
               query.queryKey[0] !== USER_GRADED_COLLECTION_QUERY_PREFIX &&
+              query.queryKey[0] !== USER_WATCHLIST_QUERY_PREFIX &&
               query.queryKey[0] !== BILLING_QUERY_PREFIX &&
               // Revoked operators must not keep a cached `true` across sessions.
               query.queryKey[0] !== IS_OPERATOR_QUERY_PREFIX,

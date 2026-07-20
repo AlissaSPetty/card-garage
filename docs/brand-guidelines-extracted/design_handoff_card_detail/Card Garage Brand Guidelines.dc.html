@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&family=Big+Shoulders+Display:wght@600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#3d3d43;font-family:'Space Grotesk',sans-serif}
+a{color:oklch(72% 0.18 300)}
+a:hover{color:oklch(82% 0.14 300)}
+</style>
+</helmet>
+
+<div style="max-width:1120px;margin:0 auto;padding:64px 40px 100px;color:#f8f8f6">
+
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:64px">
+    <div>
+      <div style="font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:52px;letter-spacing:-.01em;color:#f8f8f6;line-height:1">Card Garage</div>
+      <div style="font-family:'Space Mono',monospace;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:oklch(72% 0.18 300);margin-top:10px">Brand guidelines &mdash; v1</div>
+    </div>
+    <div style="border:1.5px solid oklch(72% 0.18 300);border-radius:3px;padding:6px 12px;transform:rotate(-4deg);margin-top:8px">
+      <div style="font-family:'Big Shoulders Display',sans-serif;font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:oklch(72% 0.18 300)">Garage Certified</div>
+    </div>
+  </div>
+
+  <div style="font-family:'Space Mono',monospace;font-size:14px;line-height:1.7;color:#bdbdc2;max-width:640px;margin-bottom:72px">Market intelligence for card operators and collectors &mdash; Pok&eacute;mon TCG today, other TCGs to follow. The brand should feel precise and trustworthy without going clinical or corporate, with just enough workshop/garage character to feel like a real place, not a spreadsheet.</div>
+
+  <section style="margin-bottom:72px">
+    <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90;margin-bottom:20px;border-bottom:1px solid #5e5e66;padding-bottom:10px">01 &mdash; Color</div>
+    <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-bottom:28px">
+      <div><div style="height:80px;background:#38383e;border-radius:6px;border:1px solid #5e5e66"></div><div style="font-family:'Space Mono',monospace;font-size:11px;color:#bdbdc2;margin-top:8px">Base / 38383E</div></div>
+      <div><div style="height:80px;background:#48484f;border-radius:6px;border:1px solid #5e5e66"></div><div style="font-family:'Space Mono',monospace;font-size:11px;color:#bdbdc2;margin-top:8px">Surface / 48484F</div></div>
+      <div><div style="height:80px;background:#54545b;border-radius:6px;border:1px solid #5e5e66"></div><div style="font-family:'Space Mono',monospace;font-size:11px;color:#bdbdc2;margin-top:8px">Surface Hi / 54545B</div></div>
+      <div><div style="height:80px;background:#f8f8f6;border-radius:6px"></div><div style="font-family:'Space Mono',monospace;font-size:11px;color:#bdbdc2;margin-top:8px">Text / F8F8F6</div></div>
+      <div><div style="height:80px;background:#bdbdc2;border-radius:6px"></div><div style="font-family:'Space Mono',monospace;font-size:11px;color:#bdbdc2;margin-top:8px">Text muted / BDBDC2</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px">
+      <div><div style="height:80px;background:oklch(72% 0.18 300);border-radius:6px"></div><div style="font-family:'Space Mono',monospace;font-size:11px;color:#bdbdc2;margin-top:8px">Violet &mdash; primary / oklch(72% 0.18 300)</div></div>
+      <div><div style="height:80px;background:oklch(74% 0.14 160);border-radius:6px"></div><div style="font-family:'Space Mono',monospace;font-size:11px;color:#bdbdc2;margin-top:8px">Success (price up) / oklch(74% 0.14 160)</div></div>
+      <div><div style="height:80px;background:#fb7185;border-radius:6px"></div><div style="font-family:'Space Mono',monospace;font-size:11px;color:#bdbdc2;margin-top:8px">Danger (price down) / FB7185</div></div>
+    </div>
+    <div style="margin-top:24px;padding:16px 18px;background:#38383e;border:1px solid #5e5e66;border-radius:6px;display:flex;align-items:center;gap:12px">
+      <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#8a8a90">Per-TCG accent (swappable)</div>
+      <div style="display:flex;gap:2px">
+        <div style="padding:6px 14px;background:oklch(72% 0.18 300);border-radius:3px 0 0 3px"><span style="font:700 11px 'Space Grotesk',sans-serif;color:#f8f8f6">Pok&eacute;mon &mdash; violet</span></div>
+        <div style="padding:6px 14px;background:#5e5e66"><span style="font:600 11px 'Space Grotesk',sans-serif;color:#adadb2">Next TCG</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section style="margin-bottom:72px">
+    <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90;margin-bottom:20px;border-bottom:1px solid #5e5e66;padding-bottom:10px">02 &mdash; Typography</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px">
+      <div>
+        <div style="font-family:'Space Mono',monospace;font-size:11px;color:#8a8a90;margin-bottom:8px">Display &mdash; Space Grotesk 700</div>
+        <div style="font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:36px;color:#f8f8f6">Aa Bb Cc</div>
+      </div>
+      <div>
+        <div style="font-family:'Space Mono',monospace;font-size:11px;color:#8a8a90;margin-bottom:8px">Data / UI &mdash; Space Mono 400/700</div>
+        <div style="font-family:'Space Mono',monospace;font-size:24px;color:#f8f8f6">Aa Bb Cc</div>
+      </div>
+    </div>
+    <div style="margin-top:28px">
+      <div style="font-family:'Space Mono',monospace;font-size:11px;color:#8a8a90;margin-bottom:8px">Mechanical accent &mdash; Big Shoulders Display 700, sprinkle only (stamps, catalog numbers, certification marks &mdash; never body text)</div>
+      <div style="font-family:'Big Shoulders Display',sans-serif;font-weight:700;font-size:26px;letter-spacing:.03em;text-transform:uppercase;color:oklch(72% 0.18 300)">Set 04 &middot; No. 102</div>
+    </div>
+  </section>
+
+  <section style="margin-bottom:72px">
+    <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90;margin-bottom:20px;border-bottom:1px solid #5e5e66;padding-bottom:10px">03 &mdash; Core components</div>
+
+    <div style="display:flex;gap:12px;margin-bottom:32px;flex-wrap:wrap">
+      <button style="font:700 13px 'Space Grotesk',sans-serif;color:#f8f8f6;background:#f8f8f6;border:none;border-radius:3px;padding:11px 22px;cursor:pointer">Track price</button>
+      <button style="font:700 13px 'Space Grotesk',sans-serif;color:#f8f8f6;background:transparent;border:1.5px solid #5e5e66;border-radius:3px;padding:10px 22px;cursor:pointer">Secondary action</button>
+      <div style="font:700 12px 'Space Grotesk',sans-serif;color:#f8f8f6;border:1px solid #8a8a90;background:#48484f;border-radius:3px;padding:11px 16px">&#128274; Pro feature &mdash; upgrade to unlock</div>
+    </div>
+
+    <div style="font-family:'Space Mono',monospace;font-size:11px;color:#8a8a90;margin-bottom:12px">Price row + trust meter</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#54545b;border:1px solid #5e5e66;border-radius:6px;margin-bottom:12px;max-width:460px">
+      <div>
+        <div style="font:700 15px 'Space Grotesk',sans-serif;color:#f8f8f6">Charizard</div>
+        <div style="font-family:'Big Shoulders Display',sans-serif;font-weight:600;font-size:12px;letter-spacing:.05em;color:#adadb2">SET 04 &middot; NO. 102</div>
+        <div style="display:flex;gap:4px;margin-top:6px">
+          <div style="width:5px;height:9px;background:oklch(72% 0.18 300);border-radius:1px"></div><div style="width:5px;height:9px;background:oklch(72% 0.18 300);border-radius:1px"></div><div style="width:5px;height:9px;background:#65656d;border-radius:1px"></div>
+        </div>
+      </div>
+      <div style="text-align:right"><div style="font:700 18px 'Space Mono',monospace;color:oklch(74% 0.14 160)">$412 &#9650;</div><div style="font:9px 'Space Mono',monospace;color:#bdbdc2;text-transform:uppercase;letter-spacing:.05em">real sold</div></div>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#54545b;border:1px solid #5e5e66;border-radius:6px;margin-bottom:28px;max-width:460px">
+      <div>
+        <div style="font:700 15px 'Space Grotesk',sans-serif;color:#f8f8f6">Blastoise</div>
+        <div style="font-family:'Big Shoulders Display',sans-serif;font-weight:600;font-size:12px;letter-spacing:.05em;color:#adadb2">SET 04 &middot; NO. 009</div>
+        <div style="display:flex;gap:4px;margin-top:6px">
+          <div style="width:5px;height:9px;background:#fb7185;border-radius:1px"></div><div style="width:5px;height:9px;background:#65656d;border-radius:1px"></div><div style="width:5px;height:9px;background:#65656d;border-radius:1px"></div>
+        </div>
+      </div>
+      <div style="text-align:right"><div style="font:700 18px 'Space Mono',monospace;color:#fb7185">$88 &#9660;</div><div style="font:9px 'Space Mono',monospace;color:#bdbdc2;text-transform:uppercase;letter-spacing:.05em">observed (est.)</div></div>
+    </div>
+
+    <div style="font-family:'Space Mono',monospace;font-size:11px;color:#8a8a90;margin-bottom:12px">Source badges</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:28px">
+      <span style="font:600 11px 'Space Mono',monospace;color:oklch(72% 0.18 300);background:#193a35;border:1px solid #1f5952;border-radius:3px;padding:5px 10px">real sold</span>
+      <span style="font:600 11px 'Space Mono',monospace;color:#bdbdc2;background:#3d3d43;border:1px solid #5e5e66;border-radius:3px;padding:5px 10px">observed (inferred)</span>
+      <span style="font:600 11px 'Space Mono',monospace;color:#fb7185;background:#3a1e22;border:1px solid #5a2c33;border-radius:3px;padding:5px 10px">observed (est.)</span>
+      <span style="font:600 11px 'Space Mono',monospace;color:#f8f8f6;background:#48484f;border:1px solid #8a8a90;border-radius:3px;padding:5px 10px">PPT estimate</span>
+      <span style="font:600 11px 'Space Mono',monospace;color:#8a8a90;background:#38383e;border:1px solid #5e5e66;border-radius:3px;padding:5px 10px">asking</span>
+    </div>
+
+    <div style="font-family:'Space Mono',monospace;font-size:11px;color:#8a8a90;margin-bottom:12px">Garage-certified stamp (mechanical accent, used sparingly)</div>
+    <div style="border:1.5px solid oklch(72% 0.18 300);border-radius:3px;padding:6px 12px;transform:rotate(-4deg);display:inline-block">
+      <div style="font-family:'Big Shoulders Display',sans-serif;font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:oklch(72% 0.18 300)">Garage Certified</div>
+    </div>
+  </section>
+
+  <section>
+    <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90;margin-bottom:20px;border-bottom:1px solid #5e5e66;padding-bottom:10px">04 &mdash; Voice</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:32px">
+      <div>
+        <div style="font-family:'Space Mono',monospace;font-size:11px;color:#8a8a90;margin-bottom:10px">Sounds like</div>
+        <ul style="font-family:'Space Grotesk',sans-serif;font-size:15px;color:#f8f8f6;line-height:1.9;margin:0;padding-left:20px">
+          <li>Precise, receipts-not-vibes</li>
+          <li>Confident, plain-spoken</li>
+          <li>A little wry &mdash; never corporate, never cutesy</li>
+        </ul>
+      </div>
+      <div>
+        <div style="font-family:'Space Mono',monospace;font-size:11px;color:#8a8a90;margin-bottom:10px">Avoid</div>
+        <ul style="font-family:'Space Grotesk',sans-serif;font-size:15px;color:#f8f8f6;line-height:1.9;margin:0;padding-left:20px">
+          <li>Hype language ("skyrocketing!", "don't miss out!")</li>
+          <li>Clinical fintech jargon</li>
+          <li>Cartoon mascots or Pok&eacute;mon-specific branding cues</li>
+        </ul>
+      </div>
+    </div>
+    <div style="margin-top:24px;font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#8a8a90;margin-bottom:6px">Hero line &mdash; landing page, app store, headlines</div>
+    <div style="font-family:'Space Grotesk',sans-serif;font-style:normal;font-size:17px;color:oklch(72% 0.18 300)">"Skip the estimate. See the trade."</div>
+    <div style="margin-top:20px;font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#8a8a90;margin-bottom:6px">Positioning line &mdash; about page, footer, pitch decks</div>
+    <div style="font-family:'Space Grotesk',sans-serif;font-style:normal;font-size:17px;color:oklch(72% 0.18 300)">"Tuned for accuracy, not hype."</div>
+  </section>
+
+</div>
+
+</x-dc>
+</body>
+</html>

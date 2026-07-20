@@ -19,8 +19,10 @@ import CardPricingPanel, {
   tcgPrimaryCents,
 } from "./CardPricingPanel";
 import {
+  useCollectionAdjust,
   useCollectionQuantities,
 } from "./useCollection";
+import { useToggleWatchlist, useWatchlist } from "./useWatchlist";
 import {
   useCollectionLots,
   useAddCollectionLot,
@@ -624,6 +626,40 @@ export default function CardDetailPage({
   }, [card]);
 
   const collectionQuantities = useCollectionQuantities(sessionUserId);
+  const collectionAdjust = useCollectionAdjust(sessionUserId);
+  const watchlist = useWatchlist(sessionUserId);
+  const toggleWatchlist = useToggleWatchlist(sessionUserId);
+  const isWatched = cardId ? watchlist.data?.has(cardId) ?? false : false;
+  const [shareCopied, setShareCopied] = useState(false);
+
+  const handleShare = useCallback(async () => {
+    if (!card) return;
+    const url = window.location.href;
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: card.name, url });
+      } catch {
+        // User cancelled the share sheet — not an error.
+      }
+      return;
+    }
+    if (navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(url);
+        setShareCopied(true);
+        setTimeout(() => setShareCopied(false), 2000);
+      } catch {
+        // Clipboard permission denied — silently no-op.
+      }
+    }
+  }, [card]);
+
+  const primaryFinish = activeFinishes[0];
+  const handleSaveToCollection = useCallback(() => {
+    if (!sessionUserId) { redirectToSignIn(); return; }
+    if (!cardId || !primaryFinish) return;
+    collectionAdjust.mutate({ cardId, cardType: primaryFinish, delta: 1 });
+  }, [sessionUserId, redirectToSignIn, cardId, primaryFinish, collectionAdjust]);
   const gradedQuantities = useGradedCollectionQuantities(sessionUserId);
   const gradedAdjust = useGradedCollectionAdjust(sessionUserId);
   const collectionLots = useCollectionLots(sessionUserId, cardId ?? "");
@@ -762,6 +798,29 @@ export default function CardDetailPage({
           )}
 
           <div className="cd-header-actions">
+            {sessionUserId && cardId && (
+              <button
+                type="button"
+                className={`cd-watchlist-star${isWatched ? " cd-watchlist-star--active" : ""}`}
+                aria-label={isWatched ? "Remove from watchlist" : "Add to watchlist"}
+                aria-pressed={isWatched}
+                disabled={toggleWatchlist.isPending}
+                onClick={() => toggleWatchlist.mutate({ cardId, watched: isWatched })}
+              >
+                ★
+              </button>
+            )}
+            {card && (
+              <button
+                type="button"
+                className="cd-share-btn"
+                aria-label="Share this card"
+                title={shareCopied ? "Link copied!" : "Share"}
+                onClick={() => void handleShare()}
+              >
+                {shareCopied ? "Copied!" : "⬆"}
+              </button>
+            )}
             <button
               type="button"
               className="theme-toggle secondary"
@@ -1824,6 +1883,23 @@ export default function CardDetailPage({
           <div style={{ height: "2rem" }} />
         </div>
       </div>
+
+      {/* ── Sticky mobile "Save to collection" CTA — hidden on wider viewports
+          via CSS (.cd-sticky-cta). A quick-add shortcut for the primary
+          finish; the full per-finish steppers live in the collection panel
+          above for anyone who wants more control. ─────────────────────── */}
+      {!cardLoading && card && primaryFinish && (
+        <div className="cd-sticky-cta">
+          <button
+            type="button"
+            className="cd-sticky-cta-btn"
+            onClick={handleSaveToCollection}
+            disabled={collectionAdjust.isPending}
+          >
+            {collectionAdjust.isPending ? "Saving…" : "Save to collection"}
+          </button>
+        </div>
+      )}
 
       {/* ── Image lightbox ─────────────────────────────────────────────────── */}
       {enlargedImageUrl && card && (

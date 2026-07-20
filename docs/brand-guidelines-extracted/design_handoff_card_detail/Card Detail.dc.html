@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&family=Big+Shoulders+Display:wght@600;700&display=swap" rel="stylesheet">
+<script type="text/babel" src="./ios-frame.jsx"></script>
+<style>
+body{margin:0;background:#38383e;font-family:'Space Grotesk',sans-serif;display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:40px;padding:40px 20px}
+a{color:oklch(72% 0.18 300)}
+a:hover{color:oklch(82% 0.14 300)}
+</style>
+</helmet>
+
+<!-- MOBILE -->
+<div>
+  <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90;margin-bottom:12px;text-align:center">Mobile</div>
+  <x-import component-from-global-scope="IOSDevice" from="./ios-frame.jsx" dark="{{ true }}" title="Card Detail" hint-size="375,780">
+    <div style="background:#3d3d43;min-height:100%;display:flex;flex-direction:column">
+
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px 12px;border-bottom:1px solid #5e5e66;flex:none">
+        <div style="font-family:'Space Mono',monospace;font-size:20px;color:#f8f8f6;cursor:pointer;line-height:1;padding:2px 6px 2px 0" onClick="{{ goBack }}">←</div>
+        <div style="font:600 13px 'Space Grotesk',sans-serif;color:#f8f8f6">{{ card.name }}</div>
+        <div style="display:flex;gap:14px;align-items:center">
+          <div style="{{ watchlistStyle }}" onClick="{{ toggleWatchlist }}">★</div>
+          <div style="font-size:15px;color:#8a8a90;cursor:pointer;line-height:1" onClick="{{ shareCard }}">⬆</div>
+        </div>
+      </div>
+
+      <div style="flex:1;padding:20px 18px;display:flex;flex-direction:column;gap:22px">
+
+        <div style="display:flex;justify-content:center">
+          <div style="width:200px;height:280px;border-radius:10px;background:repeating-linear-gradient(135deg,#54545b,#54545b 6px,#48484f 6px,#48484f 12px);border:1px solid #5e5e66;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(0,0,0,.35)">
+            <span style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.06em;color:#8a8a90;text-transform:uppercase">card image</span>
+          </div>
+        </div>
+
+        <div style="text-align:center">
+          <div style="font:700 24px 'Space Grotesk',sans-serif;color:#f8f8f6">{{ card.name }}</div>
+          <div style="font-family:'Big Shoulders Display',sans-serif;font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:oklch(72% 0.18 300);margin-top:5px">{{ card.set }} &middot; NO. {{ card.no }} &middot; {{ card.rarity }}</div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px 12px">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90">Series</div>
+            <div style="font:600 13px 'Space Grotesk',sans-serif;color:#f8f8f6;margin-top:3px">{{ card.series }}</div>
+          </div>
+          <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px 12px">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90">Card #</div>
+            <div style="font:600 13px 'Space Grotesk',sans-serif;color:#f8f8f6;margin-top:3px">{{ card.no }} / {{ card.setSize }}</div>
+          </div>
+          <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px 12px">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90">Set</div>
+            <div style="font:600 13px 'Space Grotesk',sans-serif;color:#f8f8f6;margin-top:3px">{{ card.set }}</div>
+          </div>
+          <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px 12px">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90">Type</div>
+            <div style="font:600 13px 'Space Grotesk',sans-serif;color:#f8f8f6;margin-top:3px">{{ card.type }}</div>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;border-bottom:1px solid #5e5e66;padding-bottom:8px">
+            <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90">Price sources</div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-family:'Space Mono',monospace;font-size:9px;color:#65656d">refreshed 5m ago</span>
+              <div style="display:flex;align-items:flex-end;gap:2px">
+                <div style="width:4px;height:6px;border-radius:1px;background:{{ overall.bar1 }}"></div>
+                <div style="width:4px;height:9px;border-radius:1px;background:{{ overall.bar2 }}"></div>
+                <div style="width:4px;height:12px;border-radius:1px;background:{{ overall.bar3 }}"></div>
+              </div>
+              <span style="font-family:'Space Mono',monospace;font-size:9px;color:#bdbdc2">{{ overall.label }}</span>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+                  <div style="font:700 13px 'Space Grotesk',sans-serif;color:#f8f8f6">eBay</div>
+                  <span style="font:600 9px 'Space Mono',monospace;color:oklch(72% 0.18 300);background:oklch(18% 0.1 300);border:1px solid oklch(28% 0.13 300);border-radius:3px;padding:3px 7px;text-transform:uppercase;letter-spacing:.04em">real sold</span>
+                </div>
+                <div style="font-family:'Space Mono',monospace;font-size:9px;color:#65656d">{{ ebay.updated }} &middot; {{ ebay.sold24h }} sold/24h</div>
+                <div style="font-family:'Space Mono',monospace;font-size:9px;color:oklch(72% 0.18 300);margin-top:4px;cursor:pointer" onClick="{{ viewSoldOnEbay }}">View sold &rarr;</div>
+              </div>
+              <div style="font:700 22px 'Space Mono',monospace;color:#f8f8f6">${{ ebay.price }}</div>
+            </div>
+            <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px 14px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">
+                <div style="display:flex;align-items:center;gap:8px">
+                  <div style="font:700 13px 'Space Grotesk',sans-serif;color:#f8f8f6">TCGplayer</div>
+                  <span style="font:600 9px 'Space Mono',monospace;color:#bdbdc2;background:#3d3d43;border:1px solid #5e5e66;border-radius:3px;padding:3px 7px;text-transform:uppercase;letter-spacing:.04em">observed</span>
+                </div>
+                <div style="font:700 22px 'Space Mono',monospace;color:#f8f8f6">${{ tcg.price }}</div>
+              </div>
+              <div style="display:flex;gap:0;background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;overflow:hidden">
+                <sc-for list="{{ tcgModes }}" as="m" hint-placeholder-count="3">
+                  <div style="{{ m.style }}" onClick="{{ m.onClick }}">{{ m.label }}</div>
+                </sc-for>
+              </div>
+              <div style="font-family:'Space Mono',monospace;font-size:9px;color:#65656d;margin-top:8px">{{ tcg.updated }} &middot; {{ tcg.sold24h }} sold/24h</div>
+            </div>
+            <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+                  <div style="font:700 13px 'Space Grotesk',sans-serif;color:#f8f8f6">PPT estimate</div>
+                  <span style="font:600 9px 'Space Mono',monospace;color:#f8f8f6;background:#48484f;border:1px solid #8a8a90;border-radius:3px;padding:3px 7px;text-transform:uppercase;letter-spacing:.04em">PPT estimate</span>
+                </div>
+                <div style="font-family:'Space Mono',monospace;font-size:9px;color:#65656d">{{ ppt.updated }}</div>
+              </div>
+              <div style="font:700 22px 'Space Mono',monospace;color:#f8f8f6">${{ ppt.price }}</div>
+            </div>
+            <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px 14px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+                    <div style="font:700 13px 'Space Grotesk',sans-serif;color:#f8f8f6">Graded</div>
+                    <span style="font:600 9px 'Space Mono',monospace;color:oklch(72% 0.18 300);background:oklch(18% 0.1 300);border:1px solid oklch(28% 0.13 300);border-radius:3px;padding:3px 7px;text-transform:uppercase;letter-spacing:.04em">{{ graded.grade }}</span>
+                  </div>
+                  <div style="font-family:'Space Mono',monospace;font-size:9px;color:#65656d">{{ graded.updated }} &middot; {{ graded.sold24h }} sold/24h &middot; Pop {{ graded.pop }}</div>
+                </div>
+                <div style="font:700 22px 'Space Mono',monospace;color:#f8f8f6">${{ graded.price }}</div>
+              </div>
+              <div style="border-top:1px solid #5e5e66;padding-top:10px">
+                <div style="font-family:'Space Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:#8a8a90;margin-bottom:8px">Grade distribution (PSA)</div>
+                <div style="display:flex;flex-direction:column;gap:5px">
+                  <sc-for list="{{ gradeDistribution }}" as="g" hint-placeholder-count="5">
+                    <div style="display:flex;align-items:center;gap:8px">
+                      <div style="font-family:'Space Mono',monospace;font-size:9px;color:#bdbdc2;width:44px;flex:none">{{ g.grade }}</div>
+                      <div style="flex:1;height:5px;background:#3d3d43;border-radius:2px;overflow:hidden">
+                        <div style="{{ g.barStyle }}"></div>
+                      </div>
+                      <div style="font-family:'Space Mono',monospace;font-size:9px;color:#8a8a90;width:40px;text-align:right;flex:none">{{ g.pop }}</div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;border-bottom:1px solid #5e5e66;padding-bottom:8px">
+            <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90">Price history</div>
+            <div style="display:flex;gap:0;background:#48484f;border:1px solid #5e5e66;border-radius:4px;overflow:hidden">
+              <sc-for list="{{ historyRanges }}" as="r" hint-placeholder-count="4">
+                <div style="{{ r.style }}" onClick="{{ r.onClick }}">{{ r.label }}</div>
+              </sc-for>
+            </div>
+          </div>
+          <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:14px">
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+              <span style="font-family:'Space Mono',monospace;font-size:10px;color:#8a8a90">{{ historyChart.minLabel }}</span>
+              <span style="font-family:'Space Mono',monospace;font-size:10px;color:#8a8a90">{{ historyChart.maxLabel }}</span>
+            </div>
+            <svg viewBox="0 0 300 64" width="100%" height="64" preserveAspectRatio="none">
+              <polyline points="{{ historyChart.points }}" fill="none" stroke="{{ historyChart.color }}" stroke-width="2"></polyline>
+              <sc-for list="{{ historyChart.dots }}" as="d" hint-placeholder-count="6">
+                <circle cx="{{ d.cx }}" cy="{{ d.cy }}" r="2.5" fill="{{ historyChart.color }}"></circle>
+              </sc-for>
+            </svg>
+            <div style="display:flex;justify-content:space-between;margin-top:8px">
+              <sc-for list="{{ historyChart.dates }}" as="dt" hint-placeholder-count="5">
+                <span style="font-family:'Space Mono',monospace;font-size:9px;color:#8a8a90">{{ dt }}</span>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+
+        <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px 14px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90">Set completion</div>
+            <span style="font:700 13px 'Space Mono',monospace;color:oklch(72% 0.18 300)">{{ setPercent }}%</span>
+          </div>
+          <div style="height:6px;background:#3d3d43;border-radius:3px;overflow:hidden;margin-bottom:8px">
+            <div style="height:100%;width:{{ setPercent }}%;background:oklch(72% 0.18 300);border-radius:3px"></div>
+          </div>
+          <div style="font-family:'Space Mono',monospace;font-size:10px;color:#8a8a90;margin-bottom:10px">{{ setOwned }} of {{ setTotal }} cards owned</div>
+          <button style="width:100%;font:700 12px 'Space Grotesk',sans-serif;color:#f8f8f6;background:transparent;border:1.5px solid #5e5e66;border-radius:3px;padding:9px;cursor:pointer" onClick="{{ viewFullSet }}">View full set &rarr;</button>
+        </div>
+
+        <sc-if value="{{ hasOwned }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#48484f;border:1px solid #8a8a90;border-radius:8px;padding:12px 14px">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#bdbdc2;margin-bottom:8px">In your collection</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">
+              <sc-for list="{{ ownedRows }}" as="o" hint-placeholder-count="2">
+                <div style="font:700 12px 'Space Mono',monospace;color:#f8f8f6;background:#3d3d43;border:1px solid #8a8a90;border-radius:4px;padding:5px 10px">{{ o.label }} &times;{{ o.qty }}</div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <div>
+          <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90;margin-bottom:10px">Track copies</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <sc-for list="{{ finishRows }}" as="f" hint-placeholder-count="2">
+              <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px 12px">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+                  <span style="font:600 12px 'Space Grotesk',sans-serif;color:#f8f8f6">{{ f.finish }}</span>
+                  <div style="display:flex;align-items:center;gap:10px">
+                    <div style="{{ f.decStyle }}" onClick="{{ f.dec }}">&minus;</div>
+                    <span style="font:700 14px 'Space Mono',monospace;color:#f8f8f6;min-width:18px;text-align:center">{{ f.qty }}</span>
+                    <div style="{{ f.incStyle }}" onClick="{{ f.inc }}">+</div>
+                  </div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:6px">
+                  <input type="text" value="{{ f.price }}" onChange="{{ f.onPriceChange }}" placeholder="Price paid (optional)" style="width:100%;box-sizing:border-box;background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;padding:8px 10px;color:#f8f8f6;font-family:'Space Mono',monospace;font-size:11px"></input>
+                  <input type="date" value="{{ f.date }}" onChange="{{ f.onDateChange }}" style="width:100%;box-sizing:border-box;background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;padding:8px 10px;color:#f8f8f6;font-family:'Space Mono',monospace;font-size:11px"></input>
+                </div>
+              </div>
+            </sc-for>
+            <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px 12px">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+                <select value="{{ gradedService }}" onChange="{{ setGradedService }}" style="background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;color:#f8f8f6;font-family:'Space Mono',monospace;font-size:11px;padding:6px 8px">
+                  <option value="PSA">PSA</option>
+                  <option value="BGS">BGS</option>
+                  <option value="CGC">CGC</option>
+                </select>
+                <div style="display:flex;align-items:center;gap:10px">
+                  <div style="{{ gradedStepStyle }}" onClick="{{ decGraded }}">&minus;</div>
+                  <span style="font:700 14px 'Space Mono',monospace;color:#f8f8f6;min-width:18px;text-align:center">{{ gradedQty }}</span>
+                  <div style="{{ gradedStepStyle }}" onClick="{{ incGraded }}">+</div>
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:6px">
+                <input type="text" value="{{ gradedPrice }}" onChange="{{ onGradedPriceChange }}" placeholder="Price paid (optional)" style="width:100%;box-sizing:border-box;background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;padding:8px 10px;color:#f8f8f6;font-family:'Space Mono',monospace;font-size:11px"></input>
+                <input type="date" value="{{ gradedDate }}" onChange="{{ onGradedDateChange }}" style="width:100%;box-sizing:border-box;background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;padding:8px 10px;color:#f8f8f6;font-family:'Space Mono',monospace;font-size:11px"></input>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <sc-if value="{{ hasCostBasis }}" hint-placeholder-val="{{ false }}">
+          <div>
+            <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90;margin-bottom:10px;border-bottom:1px solid #5e5e66;padding-bottom:8px">Cost basis</div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <sc-for list="{{ costBasisRows }}" as="c" hint-placeholder-count="2">
+                <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+                  <div>
+                    <div style="font:700 13px 'Space Grotesk',sans-serif;color:#f8f8f6">{{ c.label }} &times;{{ c.qty }}</div>
+                    <div style="font-family:'Space Mono',monospace;font-size:9px;color:#8a8a90;margin-top:2px">Bought ${{ c.price }} &middot; {{ c.date }}</div>
+                  </div>
+                  <div style="text-align:right">
+                    <div style="font:700 16px 'Space Mono',monospace;color:#f8f8f6">${{ c.current }}</div>
+                    <div style="font:700 11px 'Space Mono',monospace;color:{{ c.gainColor }};margin-top:2px">{{ c.gainLabel }}</div>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <sc-if value="{{ confirmedMsg }}" hint-placeholder-val="{{ false }}">
+            <div style="font-family:'Space Mono',monospace;font-size:11px;color:oklch(74% 0.14 160);text-align:center">{{ confirmedMsg }}</div>
+          </sc-if>
+          <button style="{{ alertBtnStyle }}" onClick="{{ toggleAlertForm }}">{{ alertButtonLabel }}</button>
+          <sc-if value="{{ showAlertForm }}" hint-placeholder-val="{{ false }}">
+            <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px">
+              <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90">Notify when price drops to</div>
+              <input type="text" value="{{ alertPrice }}" onChange="{{ onAlertPriceChange }}" placeholder="$0.00" style="width:100%;box-sizing:border-box;background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;padding:9px 10px;color:#f8f8f6;font-family:'Space Mono',monospace;font-size:13px"></input>
+              <button style="font:700 13px 'Space Grotesk',sans-serif;color:oklch(18% 0.1 300);background:oklch(72% 0.18 300);border:none;border-radius:3px;padding:10px;cursor:pointer" onClick="{{ confirmAlert }}">Set alert</button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ alertActive }}" hint-placeholder-val="{{ false }}">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;color:#8a8a90;text-align:center;cursor:pointer;text-decoration:underline" onClick="{{ clearAlert }}">clear alert</div>
+          </sc-if>
+        </div>
+
+        <div>
+          <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90;margin-bottom:10px;border-bottom:1px solid #5e5e66;padding-bottom:8px">For sale on eBay</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <sc-for list="{{ listingRows }}" as="l" hint-placeholder-count="4">
+              <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <div style="width:36px;height:36px;flex:none;border-radius:3px;background:repeating-linear-gradient(135deg,#5e5e66,#5e5e66 4px,#54545b 4px,#54545b 8px)"></div>
+                  <div style="flex:1;min-width:0">
+                    <div style="font:600 12px 'Space Grotesk',sans-serif;color:#f8f8f6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ l.title }}</div>
+                    <div style="font-family:'Space Mono',monospace;font-size:9px;color:#8a8a90;margin-top:2px">{{ l.shipping }}</div>
+                  </div>
+                  <div style="text-align:right;flex:none">
+                    <div style="font:700 14px 'Space Mono',monospace;color:#f8f8f6">${{ l.price }}</div>
+                    <div style="font-family:'Space Mono',monospace;font-size:9px;color:oklch(72% 0.18 300)">View &rarr;</div>
+                  </div>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+
+        <div style="height:4px"></div>
+      </div>
+
+      <div style="background:#3d3d43;border-top:1px solid #5e5e66;padding:12px 18px;flex:none">
+        <button style="width:100%;font:700 13px 'Space Grotesk',sans-serif;color:oklch(18% 0.1 300);background:#f8f8f6;border:none;border-radius:3px;padding:13px;cursor:pointer" onClick="{{ saveToCollection }}">Save to collection</button>
+      </div>
+
+    </div>
+  </x-import>
+</div>
+
+<!-- DESKTOP -->
+<div style="width:860px;max-width:90vw">
+  <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90;margin-bottom:12px;text-align:center">Desktop</div>
+  <div style="background:#3d3d43;border:1px solid #5e5e66;border-radius:12px;overflow:hidden">
+
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 24px;border-bottom:1px solid #5e5e66">
+      <div style="display:flex;align-items:center;gap:12px">
+        <div style="font-family:'Space Mono',monospace;font-size:16px;color:#f8f8f6;cursor:pointer;line-height:1" onClick="{{ goBack }}">←</div>
+        <div style="font-family:'Space Mono',monospace;font-size:11px;color:#8a8a90">Collection / {{ card.name }}</div>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center">
+        <div style="{{ watchlistStyle }}" onClick="{{ toggleWatchlist }}">★</div>
+        <div style="font-size:14px;color:#8a8a90;cursor:pointer" onClick="{{ shareCard }}">⬆</div>
+        <button style="font:700 12px 'Space Grotesk',sans-serif;color:oklch(18% 0.1 300);background:#f8f8f6;border:none;border-radius:3px;padding:8px 18px;cursor:pointer" onClick="{{ saveToCollection }}">Save to collection</button>
+      </div>
+    </div>
+
+    <div style="display:flex">
+
+      <div style="width:300px;flex:none;padding:28px;border-right:1px solid #5e5e66;display:flex;flex-direction:column;gap:16px">
+        <div style="width:244px;height:340px;border-radius:10px;background:repeating-linear-gradient(135deg,#54545b,#54545b 6px,#48484f 6px,#48484f 12px);border:1px solid #5e5e66;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(0,0,0,.35)">
+          <span style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.06em;color:#8a8a90;text-transform:uppercase">card image</span>
+        </div>
+
+        <sc-if value="{{ hasOwned }}" hint-placeholder-val="{{ false }}">
+          <div style="background:#48484f;border:1px solid #8a8a90;border-radius:8px;padding:12px 14px">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#bdbdc2;margin-bottom:8px">In your collection</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">
+              <sc-for list="{{ ownedRows }}" as="o" hint-placeholder-count="2">
+                <div style="font:700 12px 'Space Mono',monospace;color:#f8f8f6;background:#3d3d43;border:1px solid #8a8a90;border-radius:4px;padding:5px 10px">{{ o.label }} &times;{{ o.qty }}</div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px 14px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90">Set completion</div>
+            <span style="font:700 13px 'Space Mono',monospace;color:oklch(72% 0.18 300)">{{ setPercent }}%</span>
+          </div>
+          <div style="height:6px;background:#3d3d43;border-radius:3px;overflow:hidden;margin-bottom:8px">
+            <div style="height:100%;width:{{ setPercent }}%;background:oklch(72% 0.18 300);border-radius:3px"></div>
+          </div>
+          <div style="font-family:'Space Mono',monospace;font-size:10px;color:#8a8a90;margin-bottom:10px">{{ setOwned }} of {{ setTotal }} cards owned</div>
+          <button style="width:100%;font:700 12px 'Space Grotesk',sans-serif;color:#f8f8f6;background:transparent;border:1.5px solid #5e5e66;border-radius:3px;padding:9px;cursor:pointer" onClick="{{ viewFullSet }}">View full set &rarr;</button>
+        </div>
+
+        <sc-if value="{{ hasCostBasis }}" hint-placeholder-val="{{ false }}">
+          <div>
+            <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90;margin-bottom:10px">Cost basis</div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <sc-for list="{{ costBasisRows }}" as="c" hint-placeholder-count="2">
+                <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+                  <div>
+                    <div style="font:700 13px 'Space Grotesk',sans-serif;color:#f8f8f6">{{ c.label }} &times;{{ c.qty }}</div>
+                    <div style="font-family:'Space Mono',monospace;font-size:9px;color:#8a8a90;margin-top:2px">Bought ${{ c.price }} &middot; {{ c.date }}</div>
+                  </div>
+                  <div style="text-align:right">
+                    <div style="font:700 16px 'Space Mono',monospace;color:#f8f8f6">${{ c.current }}</div>
+                    <div style="font:700 11px 'Space Mono',monospace;color:{{ c.gainColor }};margin-top:2px">{{ c.gainLabel }}</div>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <div>
+          <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90;margin-bottom:10px">Track copies</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <sc-for list="{{ finishRows }}" as="f" hint-placeholder-count="2">
+              <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px 12px">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+                  <span style="font:600 12px 'Space Grotesk',sans-serif;color:#f8f8f6">{{ f.finish }}</span>
+                  <div style="display:flex;align-items:center;gap:10px">
+                    <div style="{{ f.decStyle }}" onClick="{{ f.dec }}">&minus;</div>
+                    <span style="font:700 14px 'Space Mono',monospace;color:#f8f8f6;min-width:18px;text-align:center">{{ f.qty }}</span>
+                    <div style="{{ f.incStyle }}" onClick="{{ f.inc }}">+</div>
+                  </div>
+                </div>
+                <div style="display:flex;gap:6px">
+                  <input type="text" value="{{ f.price }}" onChange="{{ f.onPriceChange }}" placeholder="Price paid" style="flex:1;min-width:0;box-sizing:border-box;background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;padding:7px 8px;color:#f8f8f6;font-family:'Space Mono',monospace;font-size:11px"></input>
+                  <input type="date" value="{{ f.date }}" onChange="{{ f.onDateChange }}" style="flex:1;min-width:0;box-sizing:border-box;background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;padding:7px 8px;color:#f8f8f6;font-family:'Space Mono',monospace;font-size:11px"></input>
+                </div>
+              </div>
+            </sc-for>
+            <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px 12px">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+                <select value="{{ gradedService }}" onChange="{{ setGradedService }}" style="background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;color:#f8f8f6;font-family:'Space Mono',monospace;font-size:11px;padding:5px 6px">
+                  <option value="PSA">PSA</option>
+                  <option value="BGS">BGS</option>
+                  <option value="CGC">CGC</option>
+                </select>
+                <div style="display:flex;align-items:center;gap:10px">
+                  <div style="{{ gradedStepStyle }}" onClick="{{ decGraded }}">&minus;</div>
+                  <span style="font:700 14px 'Space Mono',monospace;color:#f8f8f6;min-width:18px;text-align:center">{{ gradedQty }}</span>
+                  <div style="{{ gradedStepStyle }}" onClick="{{ incGraded }}">+</div>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px">
+                <input type="text" value="{{ gradedPrice }}" onChange="{{ onGradedPriceChange }}" placeholder="Price paid" style="flex:1;min-width:0;box-sizing:border-box;background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;padding:7px 8px;color:#f8f8f6;font-family:'Space Mono',monospace;font-size:11px"></input>
+                <input type="date" value="{{ gradedDate }}" onChange="{{ onGradedDateChange }}" style="flex:1;min-width:0;box-sizing:border-box;background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;padding:7px 8px;color:#f8f8f6;font-family:'Space Mono',monospace;font-size:11px"></input>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <sc-if value="{{ confirmedMsg }}" hint-placeholder-val="{{ false }}">
+            <div style="font-family:'Space Mono',monospace;font-size:11px;color:oklch(74% 0.14 160);text-align:center">{{ confirmedMsg }}</div>
+          </sc-if>
+          <button style="{{ alertBtnStyle }}" onClick="{{ toggleAlertForm }}">{{ alertButtonLabel }}</button>
+          <sc-if value="{{ showAlertForm }}" hint-placeholder-val="{{ false }}">
+            <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px">
+              <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90">Notify when price drops to</div>
+              <input type="text" value="{{ alertPrice }}" onChange="{{ onAlertPriceChange }}" placeholder="$0.00" style="width:100%;box-sizing:border-box;background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;padding:9px 10px;color:#f8f8f6;font-family:'Space Mono',monospace;font-size:13px"></input>
+              <button style="font:700 13px 'Space Grotesk',sans-serif;color:oklch(18% 0.1 300);background:oklch(72% 0.18 300);border:none;border-radius:3px;padding:10px;cursor:pointer" onClick="{{ confirmAlert }}">Set alert</button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ alertActive }}" hint-placeholder-val="{{ false }}">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;color:#8a8a90;text-align:center;cursor:pointer;text-decoration:underline" onClick="{{ clearAlert }}">clear alert</div>
+          </sc-if>
+        </div>
+      </div>
+
+      <div style="flex:1;padding:28px;display:flex;flex-direction:column;gap:24px;min-width:0">
+
+        <div>
+          <div style="font:700 30px 'Space Grotesk',sans-serif;color:#f8f8f6">{{ card.name }}</div>
+          <div style="font-family:'Big Shoulders Display',sans-serif;font-weight:700;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:oklch(72% 0.18 300);margin-top:5px">{{ card.set }} &middot; NO. {{ card.no }} &middot; {{ card.rarity }}</div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+          <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px 12px">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90">Series</div>
+            <div style="font:600 13px 'Space Grotesk',sans-serif;color:#f8f8f6;margin-top:3px">{{ card.series }}</div>
+          </div>
+          <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px 12px">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90">Card #</div>
+            <div style="font:600 13px 'Space Grotesk',sans-serif;color:#f8f8f6;margin-top:3px">{{ card.no }} / {{ card.setSize }}</div>
+          </div>
+          <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px 12px">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90">Set</div>
+            <div style="font:600 13px 'Space Grotesk',sans-serif;color:#f8f8f6;margin-top:3px">{{ card.set }}</div>
+          </div>
+          <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px 12px">
+            <div style="font-family:'Space Mono',monospace;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#8a8a90">Type</div>
+            <div style="font:600 13px 'Space Grotesk',sans-serif;color:#f8f8f6;margin-top:3px">{{ card.type }}</div>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;border-bottom:1px solid #5e5e66;padding-bottom:8px">
+            <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90">Price sources</div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-family:'Space Mono',monospace;font-size:9px;color:#65656d">refreshed 5m ago</span>
+              <div style="display:flex;align-items:flex-end;gap:2px">
+                <div style="width:4px;height:6px;border-radius:1px;background:{{ overall.bar1 }}"></div>
+                <div style="width:4px;height:9px;border-radius:1px;background:{{ overall.bar2 }}"></div>
+                <div style="width:4px;height:12px;border-radius:1px;background:{{ overall.bar3 }}"></div>
+              </div>
+              <span style="font-family:'Space Mono',monospace;font-size:9px;color:#bdbdc2">{{ overall.label }}</span>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+                  <div style="font:700 13px 'Space Grotesk',sans-serif;color:#f8f8f6">eBay</div>
+                  <span style="font:600 9px 'Space Mono',monospace;color:oklch(72% 0.18 300);background:oklch(18% 0.1 300);border:1px solid oklch(28% 0.13 300);border-radius:3px;padding:3px 7px;text-transform:uppercase;letter-spacing:.04em">real sold</span>
+                </div>
+                <div style="font-family:'Space Mono',monospace;font-size:9px;color:#65656d">{{ ebay.updated }} &middot; {{ ebay.sold24h }} sold/24h</div>
+                <div style="font-family:'Space Mono',monospace;font-size:9px;color:oklch(72% 0.18 300);margin-top:4px;cursor:pointer" onClick="{{ viewSoldOnEbay }}">View sold on eBay &rarr;</div>
+              </div>
+              <div style="font:700 22px 'Space Mono',monospace;color:#f8f8f6">${{ ebay.price }}</div>
+            </div>
+            <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px 16px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">
+                <div style="display:flex;align-items:center;gap:8px">
+                  <div style="font:700 13px 'Space Grotesk',sans-serif;color:#f8f8f6">TCGplayer</div>
+                  <span style="font:600 9px 'Space Mono',monospace;color:#bdbdc2;background:#3d3d43;border:1px solid #5e5e66;border-radius:3px;padding:3px 7px;text-transform:uppercase;letter-spacing:.04em">observed</span>
+                </div>
+                <div style="font:700 22px 'Space Mono',monospace;color:#f8f8f6">${{ tcg.price }}</div>
+              </div>
+              <div style="display:flex;gap:0;background:#3d3d43;border:1px solid #5e5e66;border-radius:4px;overflow:hidden">
+                <sc-for list="{{ tcgModes }}" as="m" hint-placeholder-count="3">
+                  <div style="{{ m.style }}" onClick="{{ m.onClick }}">{{ m.label }}</div>
+                </sc-for>
+              </div>
+              <div style="font-family:'Space Mono',monospace;font-size:9px;color:#65656d;margin-top:8px">{{ tcg.updated }} &middot; {{ tcg.sold24h }} sold/24h</div>
+            </div>
+            <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+                  <div style="font:700 13px 'Space Grotesk',sans-serif;color:#f8f8f6">PPT estimate</div>
+                  <span style="font:600 9px 'Space Mono',monospace;color:#f8f8f6;background:#48484f;border:1px solid #8a8a90;border-radius:3px;padding:3px 7px;text-transform:uppercase;letter-spacing:.04em">PPT estimate</span>
+                </div>
+                <div style="font-family:'Space Mono',monospace;font-size:9px;color:#65656d">{{ ppt.updated }}</div>
+              </div>
+              <div style="font:700 22px 'Space Mono',monospace;color:#f8f8f6">${{ ppt.price }}</div>
+            </div>
+            <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:12px 16px">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
+                <div>
+                  <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+                    <div style="font:700 13px 'Space Grotesk',sans-serif;color:#f8f8f6">Graded</div>
+                    <span style="font:600 9px 'Space Mono',monospace;color:oklch(72% 0.18 300);background:oklch(18% 0.1 300);border:1px solid oklch(28% 0.13 300);border-radius:3px;padding:3px 7px;text-transform:uppercase;letter-spacing:.04em">{{ graded.grade }}</span>
+                  </div>
+                  <div style="font-family:'Space Mono',monospace;font-size:9px;color:#65656d">{{ graded.updated }} &middot; {{ graded.sold24h }} sold/24h &middot; Pop {{ graded.pop }}</div>
+                </div>
+                <div style="font:700 22px 'Space Mono',monospace;color:#f8f8f6">${{ graded.price }}</div>
+              </div>
+              <div style="border-top:1px solid #5e5e66;padding-top:10px">
+                <div style="font-family:'Space Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:#8a8a90;margin-bottom:8px">Grade distribution (PSA)</div>
+                <div style="display:flex;flex-direction:column;gap:5px">
+                  <sc-for list="{{ gradeDistribution }}" as="g" hint-placeholder-count="5">
+                    <div style="display:flex;align-items:center;gap:8px">
+                      <div style="font-family:'Space Mono',monospace;font-size:9px;color:#bdbdc2;width:44px;flex:none">{{ g.grade }}</div>
+                      <div style="flex:1;height:5px;background:#3d3d43;border-radius:2px;overflow:hidden">
+                        <div style="{{ g.barStyle }}"></div>
+                      </div>
+                      <div style="font-family:'Space Mono',monospace;font-size:9px;color:#8a8a90;width:40px;text-align:right;flex:none">{{ g.pop }}</div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;border-bottom:1px solid #5e5e66;padding-bottom:8px">
+            <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90">Price history</div>
+            <div style="display:flex;gap:0;background:#48484f;border:1px solid #5e5e66;border-radius:4px;overflow:hidden">
+              <sc-for list="{{ historyRanges }}" as="r" hint-placeholder-count="4">
+                <div style="{{ r.style }}" onClick="{{ r.onClick }}">{{ r.label }}</div>
+              </sc-for>
+            </div>
+          </div>
+          <div style="background:#48484f;border:1px solid #5e5e66;border-radius:8px;padding:14px">
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+              <span style="font-family:'Space Mono',monospace;font-size:10px;color:#8a8a90">{{ historyChart.minLabel }}</span>
+              <span style="font-family:'Space Mono',monospace;font-size:10px;color:#8a8a90">{{ historyChart.maxLabel }}</span>
+            </div>
+            <svg viewBox="0 0 300 64" width="100%" height="80" preserveAspectRatio="none">
+              <polyline points="{{ historyChart.points }}" fill="none" stroke="{{ historyChart.color }}" stroke-width="2"></polyline>
+              <sc-for list="{{ historyChart.dots }}" as="d" hint-placeholder-count="6">
+                <circle cx="{{ d.cx }}" cy="{{ d.cy }}" r="2.5" fill="{{ historyChart.color }}"></circle>
+              </sc-for>
+            </svg>
+            <div style="display:flex;justify-content:space-between;margin-top:8px">
+              <sc-for list="{{ historyChart.dates }}" as="dt" hint-placeholder-count="5">
+                <span style="font-family:'Space Mono',monospace;font-size:9px;color:#8a8a90">{{ dt }}</span>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8a90;margin-bottom:12px;border-bottom:1px solid #5e5e66;padding-bottom:8px">For sale on eBay</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <sc-for list="{{ listingRows }}" as="l" hint-placeholder-count="4">
+              <div style="background:#48484f;border:1px solid #5e5e66;border-radius:6px;padding:10px 14px;display:flex;align-items:center;gap:10px;min-width:0">
+                <div style="width:36px;height:36px;flex:none;border-radius:3px;background:repeating-linear-gradient(135deg,#5e5e66,#5e5e66 4px,#54545b 4px,#54545b 8px)"></div>
+                <div style="flex:1;min-width:0">
+                  <div style="font:600 12px 'Space Grotesk',sans-serif;color:#f8f8f6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ l.title }}</div>
+                  <div style="font-family:'Space Mono',monospace;font-size:9px;color:#8a8a90;margin-top:2px">{{ l.shipping }}</div>
+                </div>
+                <div style="text-align:right;flex:none">
+                  <div style="font:700 14px 'Space Mono',monospace;color:#f8f8f6">${{ l.price }}</div>
+                  <div style="font-family:'Space Mono',monospace;font-size:9px;color:oklch(72% 0.18 300)">View &rarr;</div>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<template id="__bundler_thumbnail">
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="#3d3d43"></rect><rect x="35" y="15" width="30" height="42" rx="3" fill="#54545b"></rect><rect x="20" y="65" width="60" height="6" fill="#a78bfa"></rect><rect x="20" y="78" width="60" height="6" fill="#5e5e66"></rect></svg>
+</template>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = {
+    tcgMode: 'market',
+    historyRange: '30d',
+    quantities: { Normal: 1 },
+    finishDetails: { Normal: { price: '380', date: '2026-06-01' } },
+    gradedQty: 1,
+    gradedService: 'PSA',
+    gradedPrice: '820',
+    gradedDate: '2026-05-10',
+    showAlertForm: false,
+    alertPrice: '',
+    alertActive: false,
+    confirmedMsg: '',
+    watchlisted: false,
+    purchasedListings: {}
+  };
+
+  card = { name: 'Charizard', series: 'Base', set: 'Set 04', no: '102', setSize: '164', type: 'Stage 2 \u2014 Fire', rarity: 'Holo Rare', finishes: ['Normal', 'Holo'] };
+  ebayData = { price: 412, tier: 'high', updated: '12m ago', sold24h: 5 };
+  tcgData = { market: 398, low: 350, high: 460, tier: 'high', updated: '5m ago', sold24h: 9 };
+  pptData = { price: 405, tier: 'medium', updated: '1h ago' };
+  gradedData = { grade: 'PSA 10', price: 890, tier: 'medium', updated: '3h ago', sold24h: 2, pop: 1240 };
+  ownedCollection = { finishes: { Normal: 2, Holo: 1 }, graded: { PSA: 1 } };
+  setProgress = { owned: 42, total: 102 };
+
+  priceHistory = [
+    { date: 'Jan', price: 310 }, { date: 'Feb', price: 322 }, { date: 'Mar', price: 338 },
+    { date: 'Apr', price: 352 }, { date: 'May 1', price: 360 }, { date: 'May 15', price: 355 },
+    { date: 'Jun 1', price: 350 }, { date: 'Jun 8', price: 358 }, { date: 'Jun 17', price: 365 },
+    { date: 'Jun 24', price: 378 }, { date: 'Jul 1', price: 390 }, { date: 'Jul 8', price: 401 },
+    { date: 'Jul 12', price: 396 }, { date: 'Jul 17', price: 412 }
+  ];
+
+  gradeDistribution = [
+    { grade: 'PSA 10', pop: '1,240', barStyle: { height: '100%', width: '8%',  background: 'oklch(72% 0.18 300)', borderRadius: '2px' } },
+    { grade: 'PSA 9',  pop: '3,892', barStyle: { height: '100%', width: '26%', background: '#5e5e66', borderRadius: '2px' } },
+    { grade: 'PSA 8',  pop: '4,210', barStyle: { height: '100%', width: '28%', background: '#5e5e66', borderRadius: '2px' } },
+    { grade: 'PSA 7',  pop: '2,890', barStyle: { height: '100%', width: '19%', background: '#5e5e66', borderRadius: '2px' } },
+    { grade: '\u2264 PSA 6', pop: '2,858', barStyle: { height: '100%', width: '19%', background: '#5e5e66', borderRadius: '2px' } }
+  ];
+
+  ebayListings = [
+    { id: 0, title: 'Charizard 102/164 \u2014 Near Mint', price: 415, shipping: '+$4.99 shipping' },
+    { id: 1, title: 'Charizard 102/164 \u2014 Lightly Played', price: 385, shipping: 'Free shipping' },
+    { id: 2, title: 'Charizard 102/164 \u2014 PSA 10 Graded', price: 895, shipping: '+$6.50 shipping' },
+    { id: 3, title: 'Charizard 102/164 \u2014 Near Mint', price: 420, shipping: 'Free shipping' }
+  ];
+
+  buildHistoryChart(range) {
+    const all = this.priceHistory;
+    const counts = { '7d': 4, '30d': 7, '90d': 11, 'All': all.length };
+    const data = all.slice(-(counts[range] || 7));
+    const prices = data.map(function(h) { return h.price; });
+    const min = Math.min.apply(null, prices), max = Math.max.apply(null, prices);
+    const w = 300, h = 64, pad = 6, n = prices.length;
+    const pts = [];
+    for (var i = 0; i < n; i++) {
+      pts.push({
+        x: (i / (n > 1 ? n - 1 : 1)) * w,
+        y: pad + (h - 2 * pad) * (1 - (prices[i] - min) / ((max - min) || 1))
+      });
+    }
+    const points = pts.map(function(p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ');
+    const dots = pts.map(function(p) { return { cx: p.x.toFixed(1), cy: p.y.toFixed(1) }; });
+    const overallChange = ((prices[n - 1] - prices[0]) / prices[0]) * 100;
+    const color = overallChange >= 0 ? 'oklch(74% 0.14 160)' : '#fb7185';
+    const dateStep = Math.ceil(n / 5);
+    const dates = [];
+    for (var j = 0; j < n; j += dateStep) dates.push(data[j].date);
+    if (dates.length > 0 && dates[dates.length - 1] !== data[n - 1].date) dates.push(data[n - 1].date);
+    return { points, dots, color, minLabel: '$' + min, maxLabel: '$' + max, dates: dates.slice(0, 5) };
+  }
+
+  buildCostBasis(s, tcgPrice) {
+    const rows = [];
+    this.card.finishes.forEach(finish => {
+      const qty = s.quantities[finish] || 0;
+      const fd = s.finishDetails[finish] || {};
+      const price = parseFloat(fd.price);
+      if (qty > 0 && fd.price && !isNaN(price)) {
+        const gain = (tcgPrice - price) * qty;
+        const gainPct = ((tcgPrice - price) / price) * 100;
+        rows.push({
+          label: finish, qty, price: price.toFixed(2), date: fd.date || '\u2014', current: tcgPrice,
+          gainLabel: `${gain >= 0 ? '+' : '\u2212'}$${Math.abs(gain).toFixed(2)} (${gain >= 0 ? '+' : ''}${gainPct.toFixed(1)}%)`,
+          gainColor: gain > 0 ? 'oklch(74% 0.14 160)' : gain < 0 ? '#fb7185' : '#8a8a90'
+        });
+      }
+    });
+    const gradedPrice = parseFloat(s.gradedPrice);
+    if (s.gradedQty > 0 && s.gradedPrice && !isNaN(gradedPrice)) {
+      const current = this.gradedData.price;
+      const gain = (current - gradedPrice) * s.gradedQty;
+      const gainPct = ((current - gradedPrice) / gradedPrice) * 100;
+      rows.push({
+        label: `${s.gradedService} Graded`, qty: s.gradedQty, price: gradedPrice.toFixed(2), date: s.gradedDate || '\u2014', current,
+        gainLabel: `${gain >= 0 ? '+' : '\u2212'}$${Math.abs(gain).toFixed(2)} (${gain >= 0 ? '+' : ''}${gainPct.toFixed(1)}%)`,
+        gainColor: gain > 0 ? 'oklch(74% 0.14 160)' : gain < 0 ? '#fb7185' : '#8a8a90'
+      });
+    }
+    return rows;
+  }
+
+  buildOverallConfidence() {
+    const tiers = [this.ebayData.tier, this.tcgData.tier, this.pptData.tier, this.gradedData.tier];
+    const count = { high: 0, medium: 0, low: 0 };
+    tiers.forEach(t => count[t]++);
+    const winner = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+    const v = 'oklch(72% 0.18 300)', g = '#65656d';
+    const labels = { high: 'High confidence', medium: 'Med confidence', low: 'Low confidence' };
+    const bars = winner === 'high' ? [v,v,v] : winner === 'medium' ? [v,v,g] : [v,g,g];
+    return { bar1: bars[0], bar2: bars[1], bar3: bars[2], label: labels[winner] };
+  }
+
+  setTcgMode = (m) => this.setState({ tcgMode: m });
+  setHistoryRange = (r) => this.setState({ historyRange: r });
+  incQty = (finish) => this.setState(s => ({ quantities: { ...s.quantities, [finish]: (s.quantities[finish] || 0) + 1 } }));
+  decQty = (finish) => this.setState(s => ({ quantities: { ...s.quantities, [finish]: Math.max(0, (s.quantities[finish] || 0) - 1) } }));
+  incGradedQty = () => this.setState(s => ({ gradedQty: s.gradedQty + 1 }));
+  decGradedQty = () => this.setState(s => ({ gradedQty: Math.max(0, s.gradedQty - 1) }));
+  setGradedService = (e) => this.setState({ gradedService: e.target.value });
+  onGradedPriceChange = (e) => this.setState({ gradedPrice: e.target.value });
+  onGradedDateChange = (e) => this.setState({ gradedDate: e.target.value });
+  setFinishField = (finish, field, value) => this.setState(s => ({ finishDetails: { ...s.finishDetails, [finish]: { ...(s.finishDetails[finish] || {}), [field]: value } } }));
+  toggleAlertForm = () => this.setState(s => ({ showAlertForm: !s.showAlertForm }));
+  onAlertPriceChange = (e) => this.setState({ alertPrice: e.target.value });
+  confirmAlert = () => this.setState({ showAlertForm: false, alertActive: true });
+  clearAlert = () => this.setState({ alertActive: false, alertPrice: '' });
+  toggleWatchlist = () => this.setState(s => ({ watchlisted: !s.watchlisted }));
+  goBack = () => {};
+  shareCard = () => {};
+  viewSoldOnEbay = () => {};
+  viewFullSet = () => {};
+  saveToCollection = () => this.setState({ confirmedMsg: 'Saved to collection.' });
+  markPurchased = (id) => this.setState(s => ({ purchasedListings: { ...s.purchasedListings, [id]: !s.purchasedListings[id] } }));
+
+  equalizeDesktopCols() {
+    var panels = document.querySelectorAll('div');
+    var panel = null;
+    for (var i = 0; i < panels.length; i++) {
+      if (panels[i].style && panels[i].style.borderRadius === '12px') { panel = panels[i]; break; }
+    }
+    if (!panel) return;
+    var twoCol = panel.children[1];
+    if (!twoCol || twoCol.children.length < 2) return;
+    var left = twoCol.children[0];
+    var right = twoCol.children[1];
+    left.style.minHeight = '';
+    right.style.minHeight = '';
+    var maxH = Math.max(left.scrollHeight, right.scrollHeight);
+    left.style.minHeight = maxH + 'px';
+    right.style.minHeight = maxH + 'px';
+  }
+
+  componentDidMount() { this.equalizeDesktopCols(); }
+  componentDidUpdate() { this.equalizeDesktopCols(); }
+
+  renderVals() {
+    const s = this.state;
+    const tcgPrice = this.tcgData[s.tcgMode];
+    const costBasisRows = this.buildCostBasis(s, tcgPrice);
+
+    const stepBtn = {
+      width: '26px', height: '26px', borderRadius: '4px', display: 'flex', alignItems: 'center',
+      justifyContent: 'center', fontFamily: "'Space Mono',monospace", fontSize: '14px', fontWeight: 700,
+      cursor: 'pointer', background: 'transparent', color: '#bdbdc2', border: '1px solid #5e5e66', flexShrink: 0
+    };
+
+    const tcgTabStyle = (active) => ({
+      fontFamily: "'Space Mono',monospace", fontSize: '11px', fontWeight: 700, letterSpacing: '.02em',
+      padding: '7px 0', flex: 1, textAlign: 'center', cursor: 'pointer',
+      background: active ? 'oklch(72% 0.18 300)' : 'transparent',
+      color: active ? 'oklch(18% 0.1 300)' : '#8a8a90'
+    });
+
+    const rangeTabStyle = (active) => ({
+      fontFamily: "'Space Mono',monospace", fontSize: '10px', fontWeight: 700,
+      padding: '5px 9px', cursor: 'pointer',
+      background: active ? 'oklch(72% 0.18 300)' : 'transparent',
+      color: active ? 'oklch(18% 0.1 300)' : '#8a8a90'
+    });
+
+    return {
+      card: this.card,
+      goBack: this.goBack,
+      shareCard: this.shareCard,
+      viewSoldOnEbay: this.viewSoldOnEbay,
+      viewFullSet: this.viewFullSet,
+      saveToCollection: this.saveToCollection,
+      toggleWatchlist: this.toggleWatchlist,
+      watchlistStyle: { fontSize: '18px', color: s.watchlisted ? 'oklch(72% 0.18 300)' : '#65656d', cursor: 'pointer', lineHeight: '1' },
+
+      finishRows: this.card.finishes.map(finish => {
+        const fd = s.finishDetails[finish] || {};
+        return {
+          finish, qty: s.quantities[finish] || 0,
+          inc: () => this.incQty(finish), dec: () => this.decQty(finish),
+          incStyle: stepBtn, decStyle: stepBtn,
+          price: fd.price || '', date: fd.date || '',
+          onPriceChange: (e) => this.setFinishField(finish, 'price', e.target.value),
+          onDateChange: (e) => this.setFinishField(finish, 'date', e.target.value)
+        };
+      }),
+      gradedQty: s.gradedQty,
+      gradedService: s.gradedService,
+      gradedPrice: s.gradedPrice,
+      gradedDate: s.gradedDate,
+      setGradedService: this.setGradedService,
+      onGradedPriceChange: this.onGradedPriceChange,
+      onGradedDateChange: this.onGradedDateChange,
+      incGraded: this.incGradedQty,
+      decGraded: this.decGradedQty,
+      gradedStepStyle: stepBtn,
+
+      ebay: { price: this.ebayData.price, updated: this.ebayData.updated, sold24h: this.ebayData.sold24h },
+      tcg: { price: tcgPrice, updated: this.tcgData.updated, sold24h: this.tcgData.sold24h },
+      ppt: { price: this.pptData.price, updated: this.pptData.updated },
+      graded: { price: this.gradedData.price, grade: this.gradedData.grade, updated: this.gradedData.updated, sold24h: this.gradedData.sold24h, pop: this.gradedData.pop },
+      overall: this.buildOverallConfidence(),
+      gradeDistribution: this.gradeDistribution,
+
+      tcgModes: ['market', 'low', 'high'].map(m => ({
+        label: { market: 'Market', low: 'Low', high: 'High' }[m],
+        onClick: () => this.setTcgMode(m),
+        style: tcgTabStyle(s.tcgMode === m)
+      })),
+
+      historyChart: this.buildHistoryChart(s.historyRange),
+      historyRanges: ['7d', '30d', '90d', 'All'].map(r => ({
+        label: r, onClick: () => this.setHistoryRange(r), style: rangeTabStyle(s.historyRange === r)
+      })),
+
+      setOwned: this.setProgress.owned,
+      setTotal: this.setProgress.total,
+      setPercent: Math.round((this.setProgress.owned / this.setProgress.total) * 100),
+
+      costBasisRows,
+      hasCostBasis: costBasisRows.length > 0,
+      ownedRows: [
+        ...this.card.finishes.map(f => ({ label: f, qty: this.ownedCollection.finishes[f] || 0 })),
+        { label: `${Object.keys(this.ownedCollection.graded)[0]} Graded`, qty: Object.values(this.ownedCollection.graded)[0] || 0 }
+      ].filter(r => r.qty > 0),
+      hasOwned: this.card.finishes.some(f => (this.ownedCollection.finishes[f] || 0) > 0) || Object.values(this.ownedCollection.graded).some(v => v > 0),
+
+      confirmedMsg: s.confirmedMsg,
+      showAlertForm: s.showAlertForm,
+      toggleAlertForm: this.toggleAlertForm,
+      alertActive: s.alertActive,
+      alertPrice: s.alertPrice,
+      onAlertPriceChange: this.onAlertPriceChange,
+      confirmAlert: this.confirmAlert,
+      clearAlert: this.clearAlert,
+      alertButtonLabel: s.alertActive ? `Alert set \u2014 $${s.alertPrice || '\u2014'}` : 'Set price alert',
+      alertBtnStyle: {
+        fontFamily: "'Space Grotesk',sans-serif", fontSize: '13px', fontWeight: 700, width: '100%',
+        color: s.alertActive ? 'oklch(18% 0.1 300)' : '#f8f8f6',
+        background: s.alertActive ? 'oklch(72% 0.18 300)' : 'transparent',
+        border: `1.5px solid ${s.alertActive ? 'oklch(72% 0.18 300)' : '#5e5e66'}`,
+        borderRadius: '3px', padding: '11px', cursor: 'pointer'
+      },
+
+      listingRows: this.ebayListings.map(l => ({
+        ...l,
+        markPurchased: () => this.markPurchased(l.id),
+        purchasedLabel: s.purchasedListings[l.id] ? '\u2713 Marked as purchased' : 'Bought this listing',
+        purchasedStyle: {
+          fontFamily: "'Space Mono',monospace", fontSize: '9px', cursor: 'pointer',
+          color: s.purchasedListings[l.id] ? 'oklch(74% 0.14 160)' : '#8a8a90',
+          textDecoration: s.purchasedListings[l.id] ? 'none' : 'underline'
+        }
+      }))
+    };
+  }
+}
+
+</script>
+</body>
+</html>

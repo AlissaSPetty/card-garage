@@ -2744,6 +2744,67 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
   gap: 0.75rem;
 }
 
+/* Watchlist star + share icon — Card Garage brand handoff (2026-07-19). */
+.cd-watchlist-star,
+.cd-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--neutral-500, #65656d);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cd-watchlist-star:hover,
+.cd-share-btn:hover {
+  color: var(--pk-blue-700);
+}
+
+.cd-watchlist-star--active {
+  color: var(--pk-yellow-500, #f5a623);
+}
+
+.cd-share-btn {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+/* ── Sticky mobile "Save to collection" CTA ─────────────────────────────── */
+.cd-sticky-cta {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .cd-sticky-cta {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    padding: 0.75rem 1.125rem;
+    background: var(--surface, var(--cg-surface));
+    border-top: 1px solid var(--border-subtle, var(--cg-border));
+  }
+
+  /* Room for the fixed CTA bar so the last section isn't hidden behind it. */
+  .cd-shell {
+    padding-bottom: 72px;
+  }
+}
+
+.cd-sticky-cta-btn {
+  width: 100%;
+  font-weight: 700;
+  padding: 0.8rem;
+}
+
 /* ── 2-col body ────────────────────────────────────────────────────────────── */
 
 .cd-body {
