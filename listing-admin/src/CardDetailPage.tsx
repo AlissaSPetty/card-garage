@@ -1455,18 +1455,15 @@ export default function CardDetailPage({
                         email — that's an account-level change, not an
                         alert-panel one. Send them to the (not-yet-built)
                         settings panel instead of editing it inline. */}
-                    <Link to="/settings" className="header-nav-link">
-                      Manage notification email →
+                    <Link to="/settings" className="cd-alert-email-link">
+                      Manage notification email
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M5 12h14" /><path d="M13 6l6 6-6 6" />
+                      </svg>
                     </Link>
                   </p>
                 </div>
               )}
-
-              <p className="text-muted text-sm">
-                Also coming to{" "}
-                <span className="cd-badge-soon">Discord</span>{" "}
-                <span className="cd-badge-soon">Phone</span>
-              </p>
 
               {cardAlerts.length > 0 && (
                 <ul className="cd-collection-list">

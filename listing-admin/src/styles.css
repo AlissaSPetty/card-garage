@@ -5377,21 +5377,28 @@ html[data-theme="dark"] .cd-alert-sentence-text {
   margin-bottom: 6px;
 }
 
-.cd-badge-soon {
-  display: inline-block;
-  font-size: 0.58rem;
+.cd-alert-email-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--neutral-500);
-  background: var(--neutral-100);
-  border: 1px dashed var(--border-subtle);
-  border-radius: 4px;
-  padding: 2px 6px;
+  color: var(--cg-accent, var(--pk-blue-700));
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.15s, color 0.15s;
 }
 
-html[data-theme="dark"] .cd-badge-soon {
-  background: rgba(51, 65, 85, 0.5);
+.cd-alert-email-link svg {
+  transition: transform 0.15s;
+}
+
+.cd-alert-email-link:hover {
+  color: var(--cg-accent-hover, var(--pk-blue-800));
+  border-bottom-color: currentColor;
+}
+
+.cd-alert-email-link:hover svg {
+  transform: translateX(2px);
 }
 
 .cd-lot-error {
