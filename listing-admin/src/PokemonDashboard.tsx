@@ -474,11 +474,13 @@ export type PokemonDashboardProps = {
 // sequential RPCs (list_distinct_pokemon_series → list_distinct_pokemon_
 // card_sets_for_series) before the newest-set default could be applied and the
 // grid could even START fetching — seconds of dead time on every cold load.
-// We cache the RESOLVED default (newest series + newest released set) in
-// localStorage; a returning visit applies it synchronously, so the grid query
+// Since 2026-07-19 (part 4) the cache-less cold path resolves the default in
+// ONE RPC (newest_default_grid_filters, migration 20260827000000); on top of
+// that we cache the RESOLVED default (newest series + newest released set) in
+// localStorage: a returning visit applies it synchronously, so the grid query
 // fires immediately and its TanStack key matches the IDB-persisted previous
 // result — the grid paints instantly while everything revalidates behind it.
-// The RPCs still run and reconcile: if the true newest set changed (new
+// The RPC still runs and reconciles: if the true newest set changed (new
 // release), filters update once and the cache is rewritten.
 // NOTE: this is NOT user-filter persistence (deliberately removed 2026-07-18)
 // — only the computed newest-set DEFAULT is cached, so the dashboard still
@@ -990,7 +992,71 @@ export default function PokemonDashboard({
     setPokemonCardsPage(1);
   }, [seriesFilterRows, loadCardSetsForSeries]);
 
+  // ── Default-filter resolution: ONE round trip (2026-07-19 follow-up) ──────
+  // newest_default_grid_filters() (migration 20260827000000) returns the
+  // newest series + its newest released set in a single RPC, replacing the
+  // sequential list_distinct_pokemon_series → list_distinct_pokemon_card_
+  // sets_for_series chain that used to gate filtersReady (and therefore the
+  // grid query) on a cache-less cold load. The dropdown-option RPCs still run,
+  // but off the grid's critical path. If the RPC errors (e.g. this frontend
+  // deployed before the migration was pushed), the legacy two-RPC effect
+  // below takes over.
+  const [defaultFilterRpcFailed, setDefaultFilterRpcFailed] = useState(false);
   useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const { data, error: e } = await supabase.rpc("newest_default_grid_filters");
+      if (cancelled) return;
+      if (e) {
+        setDefaultFilterRpcFailed(true);
+        return;
+      }
+      const row = Array.isArray(data)
+        ? (data[0] as { series?: unknown; card_set?: unknown } | undefined)
+        : undefined;
+      const newestSeries = typeof row?.series === "string" ? row.series.trim() : "";
+      const newestSet = typeof row?.card_set === "string" ? row.card_set.trim() : "";
+      if (!newestSeries) {
+        // Empty catalog — nothing to default to; unblock the grid query.
+        setFiltersReady(true);
+        return;
+      }
+      if (hasAutoSelectedNewestRef.current) {
+        // User already picked a series/set before the RPC returned.
+        setFiltersReady(true);
+        return;
+      }
+      hasAutoSelectedNewestRef.current = true;
+      writeCachedDefaultFilters({ series: newestSeries, card_set: newestSet });
+      // Reconcile with the cache-applied default: only touch filters (and
+      // trigger a grid refetch) when the freshly-resolved newest set actually
+      // differs from what the cache already applied at mount.
+      if (
+        cachedDefaultFilters?.series !== newestSeries ||
+        cachedDefaultFilters?.card_set !== newestSet
+      ) {
+        setPokemonCardFilters((prev) => ({
+          ...prev,
+          series: newestSeries,
+          card_set: newestSet,
+          sort: "price_high",
+        }));
+        setPokemonCardsPage(1);
+      }
+      setFiltersReady(true);
+      // Populate the Set dropdown for the default series (options only —
+      // this no longer gates the grid).
+      void loadCardSetsForSeries(newestSeries);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [cachedDefaultFilters, loadCardSetsForSeries]);
+
+  // Legacy fallback (pre-20260827000000 resolution) — runs only when the
+  // single-RPC path above failed.
+  useEffect(() => {
+    if (!defaultFilterRpcFailed) return;
     if (seriesFilterRows.length === 0) {
       if (pokemonFilterBootstrapped) setFiltersReady(true);
       return;
@@ -1021,7 +1087,7 @@ export default function PokemonDashboard({
       }
       setFiltersReady(true);
     });
-  }, [seriesFilterRows, loadCardSetsForSeries, pokemonFilterBootstrapped, cachedDefaultFilters]);
+  }, [defaultFilterRpcFailed, seriesFilterRows, loadCardSetsForSeries, pokemonFilterBootstrapped, cachedDefaultFilters]);
 
   const hotIdsQuery = useQuery({
     queryKey: ["pokemon-dashboard-hot-ids"],
