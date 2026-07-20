@@ -78,19 +78,21 @@ describe("buildDailySeries", () => {
   });
 
   it("renders ebay_sold rows as separate dashed-series keys per finish", () => {
+    // Sold prices are kept within 20% of that day's TCG price (0.15 on
+    // 5/1, 0.17 from 5/9 on) so neither lands in the sold-vs-TCG guard.
     const mixed: PriceHistoryRow[] = [
       ...rows,
-      { card_type: "Normal", series: "ebay_sold", price_cents: 20, observed_at: "2026-05-01T12:00:00.000Z", source: "observed" },
-      { card_type: "Normal", series: "ebay_sold", price_cents: 25, observed_at: "2026-05-10T12:00:00.000Z", source: "pokemonpricetracker_history" },
+      { card_type: "Normal", series: "ebay_sold", price_cents: 17, observed_at: "2026-05-01T12:00:00.000Z", source: "observed" },
+      { card_type: "Normal", series: "ebay_sold", price_cents: 19, observed_at: "2026-05-10T12:00:00.000Z", source: "observed" },
     ];
     const { points, finishes, soldFinishes } = buildDailySeries(mixed);
     expect(finishes).toEqual(["Normal", "Holo", "Reverse Holo"]);
     expect(soldFinishes).toEqual(["Normal"]);
     const soldStart = points.find((p) => p.day === dayKeyLocal("2026-05-01T12:00:00.000Z"))!;
-    expect(soldStart["Normal (sold)"]).toBe(0.2);
+    expect(soldStart["Normal (sold)"]).toBe(0.17);
     // sold line forward-fills alongside the tcgplayer line
     const last = points[points.length - 1];
-    expect(last["Normal (sold)"]).toBe(0.25);
+    expect(last["Normal (sold)"]).toBe(0.19);
     expect(last.Normal).toBe(0.17);
   });
 
@@ -149,23 +151,74 @@ describe("buildDailySeries", () => {
   });
 
   it("sets the __source companion field only on real (non-forward-filled) sold days", () => {
+    // PPT anchors the first day (so the PPT-start-date trim doesn't hide it),
+    // an observed sale corroborates a later day — prices stay within 20% of
+    // that day's TCG price so the sold-vs-TCG guard doesn't hide either.
     const mixed: PriceHistoryRow[] = [
       ...rows,
-      { card_type: "Normal", series: "ebay_sold", price_cents: 20, observed_at: "2026-05-01T12:00:00.000Z", source: "observed" },
-      { card_type: "Normal", series: "ebay_sold", price_cents: 25, observed_at: "2026-05-10T12:00:00.000Z", source: "pokemonpricetracker_history" },
+      { card_type: "Normal", series: "ebay_sold", price_cents: 17, observed_at: "2026-05-01T12:00:00.000Z", source: "pokemonpricetracker_history" },
+      { card_type: "Normal", series: "ebay_sold", price_cents: 19, observed_at: "2026-05-10T12:00:00.000Z", source: "observed" },
     ];
     const { points } = buildDailySeries(mixed);
     const soldStart = points.find((p) => p.day === dayKeyLocal("2026-05-01T12:00:00.000Z"))!;
-    expect(soldStart["Normal (sold)__source"]).toBe("observed");
+    expect(soldStart["Normal (sold)__source"]).toBe("pokemonpricetracker_history");
     // the very next day is forward-filled — no real row landed, so no companion field
     const [y, m, d] = soldStart.day.split("-").map(Number);
     const nextDay = new Date(y, m - 1, d + 1);
     const nextDayKey = dayKeyLocal(nextDay.toISOString());
     const forwardFilled = points.find((p) => p.day === nextDayKey)!;
-    expect(forwardFilled["Normal (sold)"]).toBe(0.2);
+    expect(forwardFilled["Normal (sold)"]).toBe(0.17);
     expect(forwardFilled["Normal (sold)__source"]).toBeUndefined();
     // the second real row's day gets its own source
     const secondReal = points.find((p) => p.day === dayKeyLocal("2026-05-10T12:00:00.000Z"))!;
-    expect(secondReal["Normal (sold)__source"]).toBe("pokemonpricetracker_history");
+    expect(secondReal["Normal (sold)__source"]).toBe("observed");
+  });
+
+  it("hides sold points more than 20% above that day's TCG price", () => {
+    // TCG Normal is 0.15 through 5/8, then 0.17 from 5/9. A sold value more
+    // than 20% above the day's TCG price is a likely-bad comp and should be
+    // hidden (not forward-filled either — lastValue advances but the guard
+    // re-evaluates per day).
+    const mixed: PriceHistoryRow[] = [
+      ...rows,
+      // 0.19 is within 20% of 0.15 (max 0.18)? No — 0.19 > 0.18, so this is
+      // flagged and hidden.
+      { card_type: "Normal", series: "ebay_sold", price_cents: 19, observed_at: "2026-05-01T12:00:00.000Z", source: "observed" },
+      // 0.20 is within 20% of 0.17 (max 0.204) — stays visible.
+      { card_type: "Normal", series: "ebay_sold", price_cents: 20, observed_at: "2026-05-10T12:00:00.000Z", source: "observed" },
+    ];
+    const { points, soldFinishes } = buildDailySeries(mixed);
+    expect(soldFinishes).toEqual(["Normal"]);
+    const flaggedDay = points.find((p) => p.day === dayKeyLocal("2026-05-01T12:00:00.000Z"))!;
+    expect(flaggedDay["Normal (sold)"]).toBeUndefined();
+    const okDay = points.find((p) => p.day === dayKeyLocal("2026-05-10T12:00:00.000Z"))!;
+    expect(okDay["Normal (sold)"]).toBe(0.2);
+  });
+
+  it("doesn't start the sold line before PokemonPriceTracker's first sold value for that finish", () => {
+    const mixed: PriceHistoryRow[] = [
+      ...rows,
+      // Early observed-only sale, well before PPT ever covers this card.
+      { card_type: "Normal", series: "ebay_sold", price_cents: 16, observed_at: "2026-04-30T12:00:00.000Z", source: "observed" },
+      // PPT's first sold value for this finish.
+      { card_type: "Normal", series: "ebay_sold", price_cents: 17, observed_at: "2026-05-09T12:00:00.000Z", source: "pokemonpricetracker" },
+    ];
+    const { points } = buildDailySeries(mixed);
+    const beforePpt = points.find((p) => p.day === dayKeyLocal("2026-05-01T12:00:00.000Z"))!;
+    expect(beforePpt["Normal (sold)"]).toBeUndefined();
+    const onPpt = points.find((p) => p.day === dayKeyLocal("2026-05-09T12:00:00.000Z"))!;
+    expect(onPpt["Normal (sold)"]).toBe(0.17);
+    const last = points[points.length - 1];
+    expect(last["Normal (sold)"]).toBe(0.17);
+  });
+
+  it("never trims the sold line when the finish has no PokemonPriceTracker value at all", () => {
+    const mixed: PriceHistoryRow[] = [
+      ...rows,
+      { card_type: "Normal", series: "ebay_sold", price_cents: 16, observed_at: "2026-04-30T12:00:00.000Z", source: "observed" },
+    ];
+    const { points } = buildDailySeries(mixed);
+    const soldStart = points.find((p) => p.day === dayKeyLocal("2026-04-30T12:00:00.000Z"))!;
+    expect(soldStart["Normal (sold)"]).toBe(0.16);
   });
 });

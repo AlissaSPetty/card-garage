@@ -255,7 +255,7 @@ Deno.serve(async (req) => {
     Math.max(1, Number.isFinite(rawBrowse) ? rawBrowse : 10),
   );
   const rawMaxListings = Number(
-    Deno.env.get("MARKET_COMPS_MAX_LISTINGS_PER_SEARCH") ?? "3",
+    Deno.env.get("MARKET_COMPS_MAX_LISTINGS_PER_SEARCH") ?? "5",
   );
   const maxListingsPerSearch = Math.min(
     browseLimit,

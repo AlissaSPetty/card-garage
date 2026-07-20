@@ -154,6 +154,21 @@ export function buildDailySeries(rows: PriceHistoryRow[]): {
     return { points: [], finishes: [], soldFinishes: [], grades: [] };
   }
 
+  // The sold line for a finish never starts before PokemonPriceTracker's
+  // first sold value for that finish (if PPT never has one, no trim applies —
+  // nothing to gate on). Early observed-only data is deliberately withheld
+  // until PPT anchors the series.
+  const pptFirstDayByFinish = new Map<TcgFinish, string>();
+  for (const [finish, sourceDays] of sourceByDayKey) {
+    let first: string | null = null;
+    for (const [dayKey, source] of sourceDays) {
+      if (source && source.startsWith("pokemonpricetracker") && (!first || dayKey < first)) {
+        first = dayKey;
+      }
+    }
+    if (first) pptFirstDayByFinish.set(finish, first);
+  }
+
   let firstDay = "9999-99-99";
   for (const days of byKey.values()) {
     for (const day of days.keys()) {
@@ -176,6 +191,20 @@ export function buildDailySeries(rows: PriceHistoryRow[]): {
       if (filled != null) point[key] = filled;
     }
     for (const finish of soldSet) {
+      const sKey = soldKey(finish);
+      const pptFirst = pptFirstDayByFinish.get(finish);
+      if (pptFirst != null && dayKey < pptFirst) {
+        // Before PPT's first anchor for this finish — don't show the line yet.
+        delete point[sKey];
+        continue;
+      }
+      const tcgVal = point[finish];
+      const soldVal = point[sKey];
+      if (typeof tcgVal === "number" && typeof soldVal === "number" && soldVal > tcgVal * 1.2) {
+        // >20% above TCG's price that day — likely a stale/bad comp; hide the point.
+        delete point[sKey];
+        continue;
+      }
       const realSource = sourceByDayKey.get(finish)?.get(dayKey);
       if (realSource !== undefined) {
         point[soldSourceKey(finish)] = realSource ?? "";

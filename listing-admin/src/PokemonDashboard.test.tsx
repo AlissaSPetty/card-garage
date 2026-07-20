@@ -254,6 +254,8 @@ describe("PokemonDashboard", () => {
     await waitFor(() => {
       expect(screen.getByText("Charizard")).toBeInTheDocument();
     });
+    // The +/- stepper lives behind the "Quick Add" button's dropdown.
+    fireEvent.click(screen.getByRole("button", { name: "Quick Add (3)" }));
     expect(
       screen.getByRole("button", { name: "Add one Charizard Normal to collection" }),
     ).toBeInTheDocument();
@@ -345,6 +347,8 @@ describe("PokemonDashboard", () => {
       expect(screen.getByText("Scarlet & Violet Booster Box")).toBeInTheDocument();
     });
     expect(screen.queryByText(/last sold/)).not.toBeInTheDocument();
+    // The +/- stepper lives behind the "Quick Add" button's dropdown.
+    fireEvent.click(screen.getByRole("button", { name: /^Quick Add/ }));
     expect(
       screen.getByLabelText("Add one Scarlet & Violet Booster Box to collection"),
     ).toBeInTheDocument();

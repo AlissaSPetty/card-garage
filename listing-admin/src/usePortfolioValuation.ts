@@ -44,7 +44,7 @@ type LotRow = {
   pokemon_card_image_id: string;
   card_type: string;
   quantity: number;
-  price_cents: number;
+  price_cents: number | null;
   grading_company: string | null;
   grade: string | null;
 };
@@ -120,13 +120,17 @@ export function averageCostBasisUnitCentsByKey(
     pokemon_card_image_id: string;
     card_type: string;
     quantity: number;
-    price_cents: number;
+    price_cents: number | null;
     grading_company?: string | null;
     grade?: string | null;
   }[],
 ): Map<string, number> {
   const totals = new Map<string, { qty: number; costCents: number }>();
   for (const lot of lots) {
+    // Unpriced quick-add rows (CardDetailPage's plain stepper +/-, see
+    // useQuickAdjustLot) have no cost basis — they'd otherwise dilute the
+    // average toward zero for units that were never actually priced.
+    if (lot.price_cents == null) continue;
     // Graded lots (grading_company set — Phase 4) key to the graded holding,
     // never to the raw card_type line.
     const key = lot.grading_company != null && lot.grade != null

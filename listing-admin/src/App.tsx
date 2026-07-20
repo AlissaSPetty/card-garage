@@ -24,6 +24,7 @@ const AlertsPage = lazy(() => import("./AlertsPage"));
 const CollectionPage = lazy(() => import("./CollectionPage"));
 const SetCompletionPage = lazy(() => import("./SetCompletionPage"));
 const ResetPasswordPage = lazy(() => import("./ResetPasswordPage"));
+const SettingsPage = lazy(() => import("./SettingsPage"));
 
 const url = import.meta.env.VITE_SUPABASE_URL ?? "";
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -204,6 +205,19 @@ export default function App() {
           element={
             <RequireSession session={session}>
               <CollectionPage
+                session={session!}
+                theme={theme}
+                setTheme={setTheme}
+                onSignOut={signOut}
+              />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <RequireSession session={session}>
+              <SettingsPage
                 session={session!}
                 theme={theme}
                 setTheme={setTheme}

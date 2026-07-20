@@ -276,13 +276,23 @@ export function fetchSetValueRankIds(args: {
   return fetchSetValueRankRows(args).then((rows) => rows.map((r) => r.id));
 }
 
-export type SetValueRankRow = { id: string; rarity: string | null };
+export type SetValueRankRow = {
+  id: string;
+  rarity: string | null;
+  name: string;
+  image_url: string | null;
+  card_number: string | null;
+  tcgplayer_price_cents: number | null;
+};
 
 /**
  * Same price-ranked whole-set query as fetchSetValueRankIds, but returning
  * `rarity` alongside each id so CardDetailPage can derive BOTH the set value
  * rank and the sidebar set-completion stats from one cached fetch (it
- * previously ran a second whole-set query just for id+rarity).
+ * previously ran a second whole-set query just for id+rarity). Also carries
+ * name/image_url/card_number/tcgplayer_price_cents — the row set is already
+ * ordered price-high-to-low, so the first 3 rows double as the "top 3 most
+ * valuable cards in this set" teaser without a second query.
  */
 export function fetchSetValueRankRows(args: {
   series: string;
@@ -291,7 +301,7 @@ export function fetchSetValueRankRows(args: {
   const { series, card_set } = args;
   let q = supabase
     .from("pokemon_card_images_with_market_activity")
-    .select("id, rarity")
+    .select("id, rarity, name, image_url, card_number, tcgplayer_price_cents")
     .not("card_number", "is", null)
     .neq("card_number", "")
     .eq("card_set", card_set);

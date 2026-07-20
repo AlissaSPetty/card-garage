@@ -21,6 +21,7 @@ import CardPricingPanel, {
   tcgPrimaryCents,
 } from "./CardPricingPanel";
 import {
+  collectionKey,
   useCollectionAdjust,
   useCollectionQuantities,
 } from "./useCollection";
@@ -29,7 +30,13 @@ import {
   useCollectionLots,
   useAddCollectionLot,
   useDeleteCollectionLot,
+  useQuickAdjustLot,
+  useReduceLotQuantity,
+  useSetLotPrice,
+  MAX_LOT_PRICE_CENTS,
 } from "./useCollectionLots";
+
+const MAX_LOT_PRICE_DOLLARS = MAX_LOT_PRICE_CENTS / 100;
 import { useUserAlerts, useCreateAlert, useDeleteAlert, type AlertKind } from "./useAlerts";
 import {
   GRADED_SUMMARY_SELECT,
@@ -40,10 +47,9 @@ import {
 } from "./gradedSummaries";
 import {
   parseGradedKey,
-  useGradedCollectionAdjust,
   useGradedCollectionQuantities,
 } from "./useGradedCollection";
-import CollectionQuantityStepper from "./CollectionQuantityStepper";
+import CollectionQuantityStepper, { ReduceLotButton, EditLotPriceButton } from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
 
 type PokemonCardImageRow = {
@@ -61,6 +67,7 @@ type PokemonCardImageRow = {
   rarity: string | null;
   artist: string | null;
   card_number: string | null;
+  retail_price_cents: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -137,6 +144,17 @@ function stripSetCodePrefix(name: string): string {
   return name.replace(/^[A-Za-z0-9]{2,6}:\s+/, "");
 }
 
+/** "ME05: Pitch Black" -> 5 — the numeric suffix of a set's code prefix is
+ *  its release order within its series (ME01, ME02, ... convention). Returns
+ *  null when card_set carries no code prefix (legacy/promo sets). */
+function parseSetReleaseOrdinal(card_set: string | null | undefined): number | null {
+  if (!card_set) return null;
+  const m = card_set.match(/^[A-Za-z]{1,4}0*(\d{1,3}):\s/);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 function priceHistoryNums(h: unknown): number[] {
   if (!Array.isArray(h)) return [];
   return h.filter((x): x is number => typeof x === "number");
@@ -196,7 +214,7 @@ function ebayListingHref(row: {
 function linkedSamplesFromObservations(
   rows: BinObservationRow[],
   finish: string,
-  max = 3,
+  max = 5,
 ): LinkedBinSample[] {
   const filtered = rows.filter((r) => r.card_type === finish);
   const seenHrefs = new Set<string>();
@@ -235,7 +253,7 @@ function linkedSamplesForFinish(
   observations: BinObservationRow[],
   binRow: BinRow | undefined,
 ): LinkedBinSample[] {
-  const fromObs = linkedSamplesFromObservations(observations, finish, 3);
+  const fromObs = linkedSamplesFromObservations(observations, finish, 5);
   if (fromObs.length > 0) return fromObs;
   const href = ebayListingHref(
     binRow ?? { listing_url: null, ebay_item_id: null },
@@ -268,6 +286,18 @@ function parseEnergyType(details: string | null): string | null {
   const m = details.match(/^Type:\s*(.+)$/m);
   if (!m) return null;
   return m[1].trim();
+}
+
+/** Short series-era codes expanded to their full name for display. Unknown
+ *  codes (and already-full names) pass through unchanged. */
+const SERIES_CODE_NAMES: Record<string, string> = {
+  ME: "Mega Evolution",
+};
+
+function expandSeriesCode(series: string | null | undefined): string | null {
+  if (!series) return null;
+  const trimmed = series.trim();
+  return SERIES_CODE_NAMES[trimmed] ?? trimmed;
 }
 
 type CardFetchResponse = {
@@ -342,12 +372,6 @@ export default function CardDetailPage({
   const [enlargedImageUrl, setEnlargedImageUrl] = useState<string | null>(null);
   const [lastIngestAt, setLastIngestAt] = useState<string | null>(null);
   const [velocity, setVelocity] = useState<{ d7: number; d30: number; d90: number } | null>(null);
-  const [addLotFinish, setAddLotFinish] = useState<string | null>(null);
-  const [addLotQty, setAddLotQty] = useState("1");
-  const [addLotPrice, setAddLotPrice] = useState("");
-  const [addLotDate, setAddLotDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [addLotError, setAddLotError] = useState<string | null>(null);
-  const addLotPriceRef = useRef<HTMLInputElement>(null);
   const binFreshRef = useRef(false);
   const [showAddGradedForm, setShowAddGradedForm] = useState(false);
   const [gradedAddCompany, setGradedAddCompany] = useState("PSA");
@@ -406,8 +430,12 @@ export default function CardDetailPage({
     }
     const [{ data: row, error: e1 }, { data: catalogMeta }] = await Promise.all([
       supabase
-        .from("pokemon_card_images_with_market_activity")
-        .select("id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, created_at, updated_at")
+        // retail_price_cents isn't exposed on the market-activity view — this
+        // query only ever needed plain identity columns, all of which live on
+        // the base table too, so query it directly instead of adding a
+        // second round trip just for MSRP.
+        .from("pokemon_card_images")
+        .select("id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, retail_price_cents, created_at, updated_at")
         .eq("id", cardId)
         .maybeSingle(),
       supabase.from("listing_catalog_meta").select("updated_at").maybeSingle(),
@@ -663,10 +691,12 @@ export default function CardDetailPage({
     collectionAdjust.mutate({ cardId, cardType: primaryFinish, delta: 1 });
   }, [sessionUserId, redirectToSignIn, cardId, primaryFinish, collectionAdjust]);
   const gradedQuantities = useGradedCollectionQuantities(sessionUserId);
-  const gradedAdjust = useGradedCollectionAdjust(sessionUserId);
   const collectionLots = useCollectionLots(sessionUserId, cardId ?? "");
   const addLot = useAddCollectionLot(sessionUserId, cardId ?? "");
   const deleteLot = useDeleteCollectionLot(sessionUserId, cardId ?? "");
+  const quickAdjustLot = useQuickAdjustLot(sessionUserId, cardId ?? "");
+  const reduceLot = useReduceLotQuantity(sessionUserId, cardId ?? "");
+  const setLotPrice = useSetLotPrice(sessionUserId, cardId ?? "");
   const userAlerts = useUserAlerts(sessionUserId);
   const createAlert = useCreateAlert(sessionUserId);
   const deleteAlert = useDeleteAlert(sessionUserId);
@@ -727,6 +757,18 @@ export default function CardDetailPage({
     [collectionQuantities.data],
   );
 
+  // Prefer showing the user's own most valuable cards in this set; only fall
+  // back to the set's overall top 3 when they don't own anything in it yet.
+  // setValueRankQuery.data is already price-high-to-low, so filtering to
+  // owned ids and taking the first 3 keeps that ordering.
+  const ownedSetTop3 = useMemo(
+    () => (setValueRankQuery.data ?? []).filter((r) => ownedCardIds.has(r.id)).slice(0, 3),
+    [setValueRankQuery.data, ownedCardIds],
+  );
+  const hasOwnedSetTop3 = ownedSetTop3.length > 0;
+  const setTop3Rows = hasOwnedSetTop3 ? ownedSetTop3 : (setValueRankQuery.data ?? []).slice(0, 3);
+  const setTop3Label = hasOwnedSetTop3 ? "Top set cards in your collection" : "Top 3 in this set";
+
   // Singles-only counts (the rank query filters card_number not-null), which
   // now matches SetCompletionPage's checklist — the old dedicated query also
   // counted sealed products carrying the set name, inflating the total.
@@ -753,7 +795,12 @@ export default function CardDetailPage({
     return <p className="error">Missing card id.</p>;
   }
 
-  const totalOwned = (collectionLots.data ?? []).reduce((s, l) => s + l.quantity, 0);
+  // True owned count (not just priced lots) — quick-added units have no lot.
+  const totalOwned =
+    collectionFinishes.reduce(
+      (s, finish) => s + (cardId ? collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0 : 0),
+      0,
+    ) + ownedGraded.reduce((s, g) => s + g.quantity, 0);
 
   return (
     <div className="cd-shell">
@@ -933,216 +980,108 @@ export default function CardDetailPage({
                 </svg>
                 My Collection
               </div>
-              <ul className="cd-collection-list">
-                {collectionFinishes.map((finish) => {
-                  const finishLots = (collectionLots.data ?? []).filter(
-                    (l) => l.card_type === finish && l.grading_company == null,
-                  );
-                  const totalSpentCents = finishLots.reduce((s, l) => s + l.price_cents * l.quantity, 0);
-                  const totalLotQty = finishLots.reduce((s, l) => s + l.quantity, 0);
-                  const avgPaidCents = totalLotQty > 0 ? Math.round(totalSpentCents / totalLotQty) : null;
-                  const isAddingHere = addLotFinish === finish;
 
-                  return (
-                    <li key={finish} className="cd-collection-row cd-collection-row--lots">
-                      {/* Finish label row */}
-                      <div className="cd-lot-finish-header">
-                        <span className="cd-collection-finish">
-                          {finish === "Reverse Holo" ? "Rev. Holo" : finish}
+              {/* P&L block — 3-column grid, shown when ≥1 lot exists. Moved
+                  to the top of the panel (2026-07-20) so cost basis/mkt
+                  value/profit are the first thing visible, ahead of the
+                  Add/Owned subsections. Raw lots only: graded cost basis
+                  pairs with graded values on /collection, not with the
+                  finish-level TCG prices here. */}
+              {(() => {
+                const lots = (collectionLots.data ?? []).filter((l) => l.grading_company == null);
+                // Gate on a real priced lot — an unpriced quick-add row alone
+                // has no cost basis to show a P&L block against.
+                if (!lots.some((l) => l.price_cents != null)) return null;
+                const costBasisCents = lots.reduce((s, l) => s + (l.price_cents ?? 0) * l.quantity, 0);
+                const mktValueCents = collectionFinishes.reduce((s, finish) => {
+                  const finishLots = lots.filter((l) => l.card_type === finish);
+                  const qty = finishLots.reduce((s2, l) => s2 + l.quantity, 0);
+                  if (qty === 0) return s;
+                  const tcgRaw = card?.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
+                  const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish as TcgFinish);
+                  const cents = tcgPrimaryCents(tcgDetail) ?? card?.tcgplayer_price_cents ?? null;
+                  return cents != null ? s + cents * qty : s;
+                }, 0);
+                const plCents = mktValueCents - costBasisCents;
+                const plPct = costBasisCents > 0 ? (plCents / costBasisCents) * 100 : null;
+                const plPositive = plCents >= 0;
+                return (
+                  <div className="cd-pl-block">
+                    <div className="cd-pl-col">
+                      <span className="cd-pl-col-label">Cost Basis</span>
+                      <span className="cd-pl-col-value">{fmtCents(costBasisCents)}</span>
+                    </div>
+                    <div className="cd-pl-col">
+                      <span className="cd-pl-col-label">Mkt Value</span>
+                      <span className="cd-pl-col-value cd-pl-col-value--mkt">
+                        {mktValueCents > 0 ? fmtCents(mktValueCents) : "—"}
+                      </span>
+                    </div>
+                    <div className="cd-pl-col">
+                      <span className="cd-pl-col-label">Profit/Loss</span>
+                      {mktValueCents > 0 && plPct != null ? (
+                        <span className={`cd-pl-col-value cd-pl-col-value--${plPositive ? "up" : "down"}`}>
+                          {plPositive ? "+" : ""}{plPct.toFixed(1)}%
                         </span>
-                        {!isAddingHere && finishLots.length === 0 && (
-                          <button
-                            type="button"
-                            className="cd-lot-add-btn"
-                            onClick={() => {
-                              setAddLotFinish(finish);
-                              setAddLotError(null);
-                              setTimeout(() => addLotPriceRef.current?.focus(), 50);
-                            }}
-                          >
-                            + Add
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Lot entries */}
-                      {finishLots.length > 0 && (
-                        <ul className="cd-lot-list">
-                          {finishLots.map((lot) => (
-                            <li key={lot.id} className="cd-lot-row">
-                              <span className="cd-lot-qty">{lot.quantity}×</span>
-                              <span className="cd-lot-price-wrap">
-                                <span className="cd-lot-price-sym">$</span>
-                                <span className="cd-lot-price">{(lot.price_cents / 100).toFixed(2)}</span>
-                              </span>
-                              <span className="cd-lot-date">{fmtShortDate(lot.acquired_at)}</span>
-                              <button
-                                type="button"
-                                className="cd-lot-delete"
-                                aria-label="Delete lot"
-                                onClick={() => deleteLot.mutate({ id: lot.id })}
-                              >
-                                ×
-                              </button>
-                            </li>
-                          ))}
-                          {/* Summary + inline Add */}
-                          {!isAddingHere && avgPaidCents != null && (
-                            <li className="cd-lot-summary">
-                              <span>{totalLotQty} owned · avg paid {fmtCents(avgPaidCents)}</span>
-                              <button
-                                type="button"
-                                className="cd-lot-add-btn"
-                                onClick={() => {
-                                  setAddLotFinish(finish);
-                                  setAddLotError(null);
-                                  setTimeout(() => addLotPriceRef.current?.focus(), 50);
-                                }}
-                              >
-                                + Add
-                              </button>
-                            </li>
-                          )}
-                        </ul>
+                      ) : (
+                        <span className="cd-pl-col-value">—</span>
                       )}
+                    </div>
+                  </div>
+                );
+              })()}
 
-                      {/* Add lot form */}
-                      {isAddingHere && (
-                        <form
-                          className="cd-lot-form"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const qty = parseInt(addLotQty, 10);
-                            const priceDollars = addLotPrice.trim() === "" ? 0 : parseFloat(addLotPrice);
-                            if (!qty || qty < 1 || isNaN(priceDollars) || priceDollars < 0) {
-                              setAddLotError("Enter a valid quantity and price.");
-                              return;
-                            }
-                            setAddLotError(null);
-                            addLot.mutate(
-                              {
-                                card_type: finish,
-                                quantity: qty,
-                                price_cents: Math.round(priceDollars * 100),
-                                acquired_at: addLotDate,
-                              },
-                              {
-                                onSuccess: () => {
-                                  setAddLotFinish(null);
-                                  setAddLotQty("1");
-                                  setAddLotPrice("");
-                                  setAddLotDate(new Date().toISOString().slice(0, 10));
-                                  setAddLotError(null);
-                                },
-                                onError: (err) => {
-                                  setAddLotError(err instanceof Error ? err.message : "Failed to save. Try again.");
-                                },
-                              },
-                            );
-                          }}
-                        >
-                          <input
-                            type="number"
-                            className="cd-lot-input cd-lot-input--qty"
-                            value={addLotQty}
-                            min={1}
-                            max={99}
-                            onChange={(e) => setAddLotQty(e.target.value)}
-                            aria-label="Quantity"
-                            placeholder="Qty"
-                          />
-                          <input
-                            ref={addLotPriceRef}
-                            type="number"
-                            className="cd-lot-input cd-lot-input--price"
-                            value={addLotPrice}
-                            min={0}
-                            step="0.01"
-                            onChange={(e) => setAddLotPrice(e.target.value)}
-                            aria-label="Price paid"
-                            placeholder="Price"
-                          />
-                          <input
-                            type="date"
-                            className="cd-lot-input cd-lot-input--date"
-                            value={addLotDate}
-                            onChange={(e) => setAddLotDate(e.target.value)}
-                            aria-label="Date acquired"
-                          />
-                          <button type="submit" className="cd-lot-save" disabled={addLot.isPending}>
-                            {addLot.isPending ? "…" : "Save"}
-                          </button>
-                          <button
-                            type="button"
-                            className="cd-lot-cancel"
-                            onClick={() => {
-                              setAddLotFinish(null);
-                              setAddLotError(null);
-                            }}
-                          >
-                            Cancel
-                          </button>
-                          {addLotError && <span className="cd-lot-error">{addLotError}</span>}
-                        </form>
-                      )}
+              {/* Section 1: Add — pure add controls (Quick Add / Add with
+                  details per finish, + the graded add trigger/form). No
+                  counts or logged lines here; those live in "Owned" below,
+                  so adding and reviewing what's owned never interleave in
+                  the same row. */}
+              <div className="cd-collection-subsection">
+                <div className="cd-collection-subheading cd-collection-subheading--first">Add</div>
+                <ul className="cd-collection-add-list">
+                  {collectionFinishes.map((finish) => (
+                    <li key={finish} className="cd-collection-row">
+                      <span className="cd-collection-finish">
+                        {finish === "Reverse Holo" ? "Rev. Holo" : finish}
+                      </span>
+                      <CollectionQuantityStepper
+                        quantity={cardId ? collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0 : 0}
+                        finishLabel={finish}
+                        disabled={quickAdjustLot.isPending}
+                        hideStepperDropdown
+                        onAdjust={(delta) => cardId && quickAdjustLot.mutate({ cardId, cardType: finish, delta })}
+                        onAddWithPrice={({ quantity, priceCents, acquiredAt }) => {
+                          if (!cardId) return;
+                          if (priceCents == null) {
+                            // No price entered — same unpriced-lot-today
+                            // mechanism as Quick Add, so this add is still
+                            // a visible, deletable line item.
+                            quickAdjustLot.mutate({ cardId, cardType: finish, delta: quantity });
+                            return;
+                          }
+                          addLot.mutate({
+                            card_type: finish,
+                            quantity,
+                            price_cents: priceCents,
+                            acquired_at: acquiredAt,
+                          });
+                        }}
+                      />
                     </li>
-                  );
-                })}
-              </ul>
-
-              {/* Graded copies (graded-cards Phase 4) — company+grade holdings,
-                  separate keyspace from the finish rows (user_graded_cards). */}
-              <div className="cd-graded-collection">
-                <div className="cd-lot-finish-header">
-                  <span className="cd-collection-finish">Graded copies</span>
+                  ))}
+                </ul>
+                <div className="cd-lot-finish-header cd-collection-add-graded-header">
+                  <span className="cd-collection-finish">Graded</span>
                   {!showAddGradedForm && (
                     <button
                       type="button"
                       className="cd-lot-add-btn"
                       onClick={() => setShowAddGradedForm(true)}
                     >
-                      + Add
+                      + Add new graded card
                     </button>
                   )}
                 </div>
-                {ownedGraded.length > 0 && (
-                  <ul className="cd-lot-list">
-                    {ownedGraded.map(({ company, grade, quantity }) => {
-                      const holdingLots = (collectionLots.data ?? []).filter(
-                        (l) => l.grading_company === company && l.grade === grade,
-                      );
-                      return (
-                        <li key={`${company}-${grade}`} className="cd-lot-row cd-graded-holding-row">
-                          <span className={`cd-grader-badge cd-grader-badge--${company.toLowerCase()}`}>
-                            {company}
-                          </span>
-                          <span className="tabular-nums">{grade}</span>
-                          <CollectionQuantityStepper
-                            quantity={quantity}
-                            finishLabel={`${company} ${grade}`}
-                            disabled={gradedAdjust.isPending}
-                            onAdjust={(delta) =>
-                              cardId && gradedAdjust.mutate({ cardId, company, grade, delta })}
-                          />
-                          {holdingLots.map((lot) => (
-                            <span key={lot.id} className="cd-lot-price-wrap">
-                              <span className="cd-lot-qty">{lot.quantity}×</span>
-                              <span className="cd-lot-price">{fmtCents(lot.price_cents)}</span>
-                              <button
-                                type="button"
-                                className="cd-lot-delete"
-                                aria-label="Delete lot"
-                                onClick={() => deleteLot.mutate({ id: lot.id })}
-                              >
-                                ×
-                              </button>
-                            </span>
-                          ))}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
                 {showAddGradedForm && (
                   <form
                     className="cd-lot-form cd-graded-add-form"
@@ -1161,10 +1100,19 @@ export default function CardDetailPage({
                         setGradedAddError(err instanceof Error ? err.message : "Failed to save. Try again.");
                       const trimmedPrice = gradedAddPrice.trim();
                       if (trimmedPrice === "") {
-                        // No price logged — quantity-only, same as before.
+                        // No price logged — quantity-only, via the same
+                        // unpriced-lot-today mechanism as the raw finish
+                        // steppers, so this add is still a visible, deletable
+                        // line item (no stepper exists here to adjust it later).
                         setGradedAddError(null);
-                        gradedAdjust.mutate(
-                          { cardId, company: gradedAddCompany, grade: gradedAddGrade, delta: 1 },
+                        quickAdjustLot.mutate(
+                          {
+                            cardId,
+                            cardType: "Normal",
+                            delta: 1,
+                            gradingCompany: gradedAddCompany,
+                            grade: gradedAddGrade,
+                          },
                           { onSuccess: resetAndClose, onError },
                         );
                         return;
@@ -1174,11 +1122,15 @@ export default function CardDetailPage({
                         setGradedAddError("Enter a valid price.");
                         return;
                       }
+                      if (priceDollars > MAX_LOT_PRICE_DOLLARS) {
+                        setGradedAddError(`Price must be $${MAX_LOT_PRICE_DOLLARS.toLocaleString()} or less.`);
+                        return;
+                      }
                       setGradedAddError(null);
                       // A priced add is a lot (cost-basis row) — addLot's
                       // grading_company/grade path bumps the graded holding
-                      // via graded_collection_adjust_quantity, same RPC
-                      // gradedAdjust would have called.
+                      // via graded_collection_adjust_quantity in the same
+                      // transaction as the lot insert.
                       addLot.mutate(
                         {
                           card_type: "Normal",
@@ -1213,6 +1165,7 @@ export default function CardDetailPage({
                       className="cd-lot-input cd-lot-input--price"
                       value={gradedAddPrice}
                       min={0}
+                      max={MAX_LOT_PRICE_DOLLARS}
                       step="0.01"
                       onChange={(e) => setGradedAddPrice(e.target.value)}
                       aria-label="Price paid (optional)"
@@ -1228,7 +1181,7 @@ export default function CardDetailPage({
                     <button
                       type="submit"
                       className="cd-lot-add-btn"
-                      disabled={gradedAdjust.isPending || addLot.isPending}
+                      disabled={quickAdjustLot.isPending || addLot.isPending}
                     >
                       Add to collection
                     </button>
@@ -1251,50 +1204,236 @@ export default function CardDetailPage({
                 )}
               </div>
 
-              {/* P&L block — 3-column grid, shown when ≥1 lot exists.
-                  Raw lots only: graded cost basis pairs with graded values on
-                  /collection, not with the finish-level TCG prices here. */}
+              {/* Section 2: Owned — owned counts + every logged line
+                  item (priced or unpriced), editable/removable here.
+                  Finishes/holdings with nothing owned yet are omitted —
+                  there's nothing to review until something's been added
+                  above. */}
               {(() => {
-                const lots = (collectionLots.data ?? []).filter((l) => l.grading_company == null);
-                if (lots.length === 0) return null;
-                const costBasisCents = lots.reduce((s, l) => s + l.price_cents * l.quantity, 0);
-                const mktValueCents = collectionFinishes.reduce((s, finish) => {
-                  const finishLots = lots.filter((l) => l.card_type === finish);
-                  const qty = finishLots.reduce((s2, l) => s2 + l.quantity, 0);
-                  if (qty === 0) return s;
-                  const tcgRaw = card?.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
-                  const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish as TcgFinish);
-                  const cents = tcgPrimaryCents(tcgDetail) ?? card?.tcgplayer_price_cents ?? null;
-                  return cents != null ? s + cents * qty : s;
-                }, 0);
-                const plCents = mktValueCents - costBasisCents;
-                const plPct = costBasisCents > 0 ? (plCents / costBasisCents) * 100 : null;
-                const plPositive = plCents >= 0;
+                const ownedFinishes = collectionFinishes.filter((finish) => {
+                  const qty = cardId ? collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0 : 0;
+                  const hasLots = (collectionLots.data ?? []).some(
+                    (l) => l.card_type === finish && l.grading_company == null,
+                  );
+                  return qty > 0 || hasLots;
+                });
+                if (ownedFinishes.length === 0 && ownedGraded.length === 0) {
+                  return (
+                    <div className="cd-collection-subsection">
+                      <div className="cd-collection-subheading">Owned</div>
+                      <p className="text-muted text-sm" style={{ margin: 0 }}>
+                        Nothing owned yet — add above.
+                      </p>
+                    </div>
+                  );
+                }
                 return (
-                  <div className="cd-pl-block">
-                    <div className="cd-pl-col">
-                      <span className="cd-pl-col-label">Cost Basis</span>
-                      <span className="cd-pl-col-value">{fmtCents(costBasisCents)}</span>
-                    </div>
-                    <div className="cd-pl-col">
-                      <span className="cd-pl-col-label">Mkt Value</span>
-                      <span className="cd-pl-col-value cd-pl-col-value--mkt">
-                        {mktValueCents > 0 ? fmtCents(mktValueCents) : "—"}
-                      </span>
-                    </div>
-                    <div className="cd-pl-col">
-                      <span className="cd-pl-col-label">P&amp;L</span>
-                      {mktValueCents > 0 && plPct != null ? (
-                        <span className={`cd-pl-col-value cd-pl-col-value--${plPositive ? "up" : "down"}`}>
-                          {plPositive ? "+" : ""}{plPct.toFixed(1)}%
-                        </span>
-                      ) : (
-                        <span className="cd-pl-col-value">—</span>
-                      )}
-                    </div>
+                  <div className="cd-collection-subsection">
+                    <div className="cd-collection-subheading">Owned</div>
+                    <ul className="cd-collection-list">
+                      {ownedFinishes.map((finish) => {
+                        const finishLots = (collectionLots.data ?? []).filter(
+                          (l) => l.card_type === finish && l.grading_company == null,
+                        );
+                        // Only priced lots count toward avg paid — an unpriced
+                        // quick-add row (see useQuickAdjustLot) isn't a cost-basis
+                        // entry, just a visible count of the day's plain adds.
+                        const pricedLots = finishLots.filter((l) => l.price_cents != null);
+                        const totalSpentCents = pricedLots.reduce((s, l) => s + (l.price_cents ?? 0) * l.quantity, 0);
+                        const totalLotQty = pricedLots.reduce((s, l) => s + l.quantity, 0);
+                        const avgPaidCents = totalLotQty > 0 ? Math.round(totalSpentCents / totalLotQty) : null;
+                        const qty = cardId ? collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0 : 0;
+
+                        return (
+                          <li key={finish} className="cd-collection-row cd-collection-row--lots">
+                            <div className="cd-lot-finish-header">
+                              <span className="cd-collection-finish">
+                                {finish === "Reverse Holo" ? "Rev. Holo" : finish}
+                              </span>
+                              <span className="cd-owned-qty tabular-nums">{qty} owned</span>
+                            </div>
+                            {finishLots.length > 0 && (
+                              <ul className="cd-lot-list">
+                                {finishLots.map((lot) => (
+                                  <li key={lot.id} className="cd-lot-row">
+                                    <span className="cd-lot-qty">{lot.quantity}×</span>
+                                    <EditLotPriceButton
+                                      priceCents={lot.price_cents}
+                                      itemLabel={`${finish} added ${fmtShortDate(lot.acquired_at)}`}
+                                      onSave={(priceCents) => setLotPrice.mutate({ id: lot.id, priceCents })}
+                                    >
+                                      {lot.price_cents == null ? (
+                                        <span className="cd-lot-price-wrap text-muted">no price logged</span>
+                                      ) : (
+                                        <span className="cd-lot-price-wrap">
+                                          <span className="cd-lot-price-sym">$</span>
+                                          <span className="cd-lot-price">{(lot.price_cents / 100).toFixed(2)}</span>
+                                        </span>
+                                      )}
+                                    </EditLotPriceButton>
+                                    <span className="cd-lot-date">{fmtShortDate(lot.acquired_at)}</span>
+                                    {lot.price_cents == null ? (
+                                      <ReduceLotButton
+                                        quantity={lot.quantity}
+                                        itemLabel={`${finish} added ${fmtShortDate(lot.acquired_at)}`}
+                                        onReduce={(amount) => reduceLot.mutate({ id: lot.id, amount })}
+                                        onDeleteAll={() => reduceLot.mutate({ id: lot.id, amount: lot.quantity })}
+                                      />
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="cd-lot-delete"
+                                        aria-label="Delete lot"
+                                        onClick={() => deleteLot.mutate({ id: lot.id })}
+                                      >
+                                        ×
+                                      </button>
+                                    )}
+                                  </li>
+                                ))}
+                                {avgPaidCents != null && (
+                                  <li className="cd-lot-summary">
+                                    <span>{totalLotQty} logged · avg paid {fmtCents(avgPaidCents)}</span>
+                                  </li>
+                                )}
+                              </ul>
+                            )}
+                          </li>
+                        );
+                      })}
+                      {ownedGraded.map(({ company, grade, quantity }) => {
+                        const holdingLots = (collectionLots.data ?? []).filter(
+                          (l) => l.grading_company === company && l.grade === grade,
+                        );
+                        return (
+                          <li
+                            key={`${company}-${grade}`}
+                            className="cd-collection-row cd-collection-row--lots cd-graded-holding-row"
+                          >
+                            <div className="cd-lot-finish-header">
+                              <span className={`cd-grader-badge cd-grader-badge--${company.toLowerCase()}`}>
+                                {company}
+                              </span>
+                              <span className="tabular-nums">{grade}</span>
+                              <span className="cd-owned-qty tabular-nums">{quantity} owned</span>
+                            </div>
+                            {holdingLots.length > 0 && (
+                              <ul className="cd-lot-list">
+                                {holdingLots.map((lot) => (
+                                  <li key={lot.id} className="cd-lot-row">
+                                    <span className="cd-lot-qty">{lot.quantity}×</span>
+                                    <EditLotPriceButton
+                                      priceCents={lot.price_cents}
+                                      itemLabel={`${company} ${grade} added ${fmtShortDate(lot.acquired_at)}`}
+                                      onSave={(priceCents) => setLotPrice.mutate({ id: lot.id, priceCents })}
+                                    >
+                                      {lot.price_cents == null ? (
+                                        <span className="cd-lot-price-wrap text-muted">no price logged</span>
+                                      ) : (
+                                        <span className="cd-lot-price-wrap">
+                                          <span className="cd-lot-price-sym">$</span>
+                                          <span className="cd-lot-price">{(lot.price_cents / 100).toFixed(2)}</span>
+                                        </span>
+                                      )}
+                                    </EditLotPriceButton>
+                                    <span className="cd-lot-date">{fmtShortDate(lot.acquired_at)}</span>
+                                    {lot.price_cents == null ? (
+                                      <ReduceLotButton
+                                        quantity={lot.quantity}
+                                        itemLabel={`${company} ${grade} added ${fmtShortDate(lot.acquired_at)}`}
+                                        onReduce={(amount) => reduceLot.mutate({ id: lot.id, amount })}
+                                        onDeleteAll={() => reduceLot.mutate({ id: lot.id, amount: lot.quantity })}
+                                      />
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="cd-lot-delete"
+                                        aria-label="Delete lot"
+                                        onClick={() => deleteLot.mutate({ id: lot.id })}
+                                      >
+                                        ×
+                                      </button>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
                 );
               })()}
+            </div>
+          )}
+
+          {/* Set completion */}
+          {setCompletionStats && card?.card_set && (
+            <div className="cd-set-completion">
+              <div className="cd-set-completion-head">
+                <span className="cd-collection-heading">Set Completion</span>
+                <span className="cd-set-completion-fraction">
+                  {setCompletionStats.owned}/{setCompletionStats.total}
+                </span>
+              </div>
+              <div className="cd-set-completion-bar">
+                <div
+                  className="cd-set-completion-fill"
+                  style={{
+                    width: `${((setCompletionStats.owned / setCompletionStats.total) * 100).toFixed(1)}%`,
+                  }}
+                />
+              </div>
+              <p className="cd-set-completion-sub">
+                {card.card_set} · {((setCompletionStats.owned / setCompletionStats.total) * 100).toFixed(1)}% complete
+              </p>
+              {setCompletionStats.chips.length > 0 && (
+                <div className="cd-set-completion-chips">
+                  {setCompletionStats.chips.map(({ label, count }) => (
+                    <span key={label} className="cd-set-completion-chip">
+                      <span className="cd-set-completion-chip-count">{count}</span>
+                      <span className="cd-set-completion-chip-label">{label}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {historyAllowed && setTop3Rows.length > 0 && (
+                <div className="cd-set-top3">
+                  <span className="cd-set-top3-label">{setTop3Label}</span>
+                  <ul className="cd-set-top3-list">
+                    {setTop3Rows.map((r) => (
+                      <li key={r.id}>
+                        <Link to={`/card/${r.id}`} className="cd-set-top3-link">
+                          <CardImage
+                            imageUrl={r.image_url}
+                            name={r.name}
+                            seed={r.id}
+                            imgClassName="cd-set-top3-img"
+                            wrapperClassName="db-grad-art--set-top3"
+                            iniClassName="db-grad-art-ini--set-top3"
+                          />
+                          <span className="cd-set-top3-info">
+                            <span className="cd-set-top3-name">{r.name}</span>
+                            <span className="cd-set-top3-number">
+                              {formatCardNumberDisplay(r.card_number)}
+                            </span>
+                          </span>
+                          <span className="cd-set-top3-price">
+                            {fmtCents(r.tcgplayer_price_cents)}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <Link
+                to={buildSetCompletionPath(card.series, card.card_set)}
+                className="cd-set-completion-link"
+              >
+                View full set checklist →
+              </Link>
             </div>
           )}
 
@@ -1307,8 +1446,26 @@ export default function CardDetailPage({
                 </svg>
                 Price Alerts
               </div>
+
+              {sessionUserId && (
+                <div className="cd-alert-email-row">
+                  <p className="text-muted text-sm" style={{ margin: 0 }}>
+                    Alerts are sent to <strong>{session?.user?.email ?? "—"}</strong>.{" "}
+                    {/* Changing this here would also change the user's login
+                        email — that's an account-level change, not an
+                        alert-panel one. Send them to the (not-yet-built)
+                        settings panel instead of editing it inline. */}
+                    <Link to="/settings" className="header-nav-link">
+                      Manage notification email →
+                    </Link>
+                  </p>
+                </div>
+              )}
+
               <p className="text-muted text-sm">
-                Triggered alerts are emailed to your account address.
+                Also coming to{" "}
+                <span className="cd-badge-soon">Discord</span>{" "}
+                <span className="cd-badge-soon">Phone</span>
               </p>
 
               {cardAlerts.length > 0 && (
@@ -1376,7 +1533,7 @@ export default function CardDetailPage({
                 </button>
               ) : (
                 <form
-                  className="cd-lot-form"
+                  className="cd-lot-form cd-alert-sentence"
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (!alertFinish) {
@@ -1442,6 +1599,7 @@ export default function CardDetailPage({
                     );
                   }}
                 >
+                  <span className="cd-alert-sentence-text">Alert me when</span>
                   <select
                     className="cd-lot-input"
                     value={alertFinish}
@@ -1471,14 +1629,15 @@ export default function CardDetailPage({
                       </option>
                     ))}
                   </select>
+                  <span className="cd-alert-sentence-text">sold price</span>
                   <select
                     className="cd-lot-input"
                     value={alertKind}
                     onChange={(e) => setAlertKind(e.target.value as AlertKind)}
                     aria-label="Direction"
                   >
-                    <option value="sold_above">Sold rises to</option>
-                    <option value="sold_below">Sold drops to</option>
+                    <option value="sold_above">rises to</option>
+                    <option value="sold_below">drops to</option>
                   </select>
                   {!alertFinish.startsWith("graded::") && (
                     <div className="cd-alert-mode-toggle" role="group" aria-label="Threshold unit">
@@ -1536,45 +1695,6 @@ export default function CardDetailPage({
             </div>
           )}
 
-          {/* Set completion */}
-          {setCompletionStats && card?.card_set && (
-            <div className="cd-set-completion">
-              <div className="cd-set-completion-head">
-                <span className="cd-collection-heading">Set Completion</span>
-                <span className="cd-set-completion-fraction">
-                  {setCompletionStats.owned}/{setCompletionStats.total}
-                </span>
-              </div>
-              <div className="cd-set-completion-bar">
-                <div
-                  className="cd-set-completion-fill"
-                  style={{
-                    width: `${((setCompletionStats.owned / setCompletionStats.total) * 100).toFixed(1)}%`,
-                  }}
-                />
-              </div>
-              <p className="cd-set-completion-sub">
-                {card.card_set} · {((setCompletionStats.owned / setCompletionStats.total) * 100).toFixed(1)}% complete
-              </p>
-              {setCompletionStats.chips.length > 0 && (
-                <div className="cd-set-completion-chips">
-                  {setCompletionStats.chips.map(({ label, count }) => (
-                    <span key={label} className="cd-set-completion-chip">
-                      <span className="cd-set-completion-chip-count">{count}</span>
-                      <span className="cd-set-completion-chip-label">{label}</span>
-                    </span>
-                  ))}
-                </div>
-              )}
-              <Link
-                to={buildSetCompletionPath(card.series, card.card_set)}
-                className="cd-set-completion-link"
-              >
-                View full set checklist →
-              </Link>
-            </div>
-          )}
-
           {/* Artist meta */}
           {!cardLoading && card && card.artist && (
             <p className="cd-card-meta">
@@ -1607,7 +1727,6 @@ export default function CardDetailPage({
                   {[
                     card.card_set && stripSetCodePrefix(card.card_set),
                     isSealedProduct(card) ? "Sealed Product" : `No. ${formatCardNumberDisplay(card.card_number)}`,
-                    card.rarity,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -1630,7 +1749,7 @@ export default function CardDetailPage({
                       className="cd-tag"
                       title="View set completion"
                     >
-                      {card.card_set}
+                      {stripSetCodePrefix(card.card_set)}
                     </Link>
                   )}
                   {isSealedProduct(card) ? (
@@ -1638,6 +1757,12 @@ export default function CardDetailPage({
                   ) : (
                     card.card_number && <span className="cd-tag">{formatCardNumberDisplay(card.card_number)}</span>
                   )}
+                  {(() => {
+                    const releaseOrdinal = parseSetReleaseOrdinal(card.card_set);
+                    return releaseOrdinal != null ? (
+                      <span className="cd-tag">{ordinal(releaseOrdinal)} release in set</span>
+                    ) : null;
+                  })()}
                 </div>
                 {card.rarity && <p className="cd-rarity">{card.rarity}</p>}
               </>
@@ -1649,10 +1774,10 @@ export default function CardDetailPage({
             <div className="cd-meta-grid">
               <div className="cd-meta-grid-cell">
                 <span className="cd-meta-grid-label">Series</span>
-                <span className="cd-meta-grid-value">{card.series ?? "—"}</span>
+                <span className="cd-meta-grid-value">{expandSeriesCode(card.series) ?? "—"}</span>
               </div>
               <div className="cd-meta-grid-cell">
-                <span className="cd-meta-grid-label">Card #</span>
+                <span className="cd-meta-grid-label">Card Number</span>
                 <span className="cd-meta-grid-value">
                   {isSealedProduct(card) ? "—" : formatCardNumberDisplay(card.card_number)}
                 </span>
@@ -1669,6 +1794,12 @@ export default function CardDetailPage({
                   {parseEnergyType(card.details) ?? (isSealedProduct(card) ? "Sealed" : "—")}
                 </span>
               </div>
+              {card.retail_price_cents != null && (
+                <div className="cd-meta-grid-cell cd-meta-grid-cell--msrp">
+                  <span className="cd-meta-grid-label">MSRP</span>
+                  <span className="cd-meta-grid-value">{fmtCents(card.retail_price_cents)}</span>
+                </div>
+              )}
             </div>
           )}
 
@@ -1684,23 +1815,30 @@ export default function CardDetailPage({
 
           {/* ── Sales velocity stats ─────────────────────────────────────── */}
           {velocity && velocity.d90 > 0 && (
-            <div className="cd-stats-row">
-              <div className="cd-stat-box">
-                <span className="cd-stat-value">{velocity.d7}</span>
-                <span className="cd-stat-label">7-Day Sales</span>
-                <span className="cd-stat-sub">observed</span>
+            <>
+              <div className="cd-stats-row">
+                <div className="cd-stat-box">
+                  <span className="cd-stat-value">{velocity.d7}</span>
+                  <span className="cd-stat-label"><span className="cd-stat-days-num">7</span>-Day Sales</span>
+                  <span className="cd-stat-sub">observed</span>
+                </div>
+                <div className="cd-stat-box">
+                  <span className="cd-stat-value">{velocity.d30}</span>
+                  <span className="cd-stat-label"><span className="cd-stat-days-num">30</span>-Day Sales</span>
+                  {velocity.d30 >= 5 && <span className="cd-stat-badge">● Liquid</span>}
+                </div>
+                <div className="cd-stat-box">
+                  <span className="cd-stat-value">{velocity.d90}</span>
+                  <span className="cd-stat-label"><span className="cd-stat-days-num">90</span>-Day Sales</span>
+                  <span className="cd-stat-sub">~{(velocity.d90 / 90).toFixed(1)} / day</span>
+                </div>
               </div>
-              <div className="cd-stat-box">
-                <span className="cd-stat-value">{velocity.d30}</span>
-                <span className="cd-stat-label">30-Day Sales</span>
-                {velocity.d30 >= 5 && <span className="cd-stat-badge">● Liquid</span>}
-              </div>
-              <div className="cd-stat-box">
-                <span className="cd-stat-value">{velocity.d90}</span>
-                <span className="cd-stat-label">90-Day Sales</span>
-                <span className="cd-stat-sub">~{(velocity.d90 / 90).toFixed(1)} / day</span>
-              </div>
-            </div>
+              {velocity.d30 >= 5 && (
+                <p className="cd-stats-footnote">
+                  ● Liquid means 5 or more sales in the last 30 days — easy to buy or sell at the going price.
+                </p>
+              )}
+            </>
           )}
 
           {cardId && historyAllowed && (

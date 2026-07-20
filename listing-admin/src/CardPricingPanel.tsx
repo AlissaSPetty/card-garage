@@ -181,21 +181,6 @@ export default function CardPricingPanel({
         <div className="cd-section-head">
           <h3>Market Overview</h3>
           <div className="cd-section-head-right">
-            <div className="cd-price-sources-meta">
-              {freshestSoldAt && (
-                <span className="cd-price-sources-refreshed">
-                  refreshed {formatRelativeAgo(freshestSoldAt)}
-                </span>
-              )}
-              {overallTier && (
-                <span className="cd-confidence-meter" title={`${overallTier} confidence`}>
-                  <span className="cd-confidence-bar cd-confidence-bar--1 cd-confidence-bar--on" />
-                  <span className={`cd-confidence-bar cd-confidence-bar--2${overallTier !== "low" ? " cd-confidence-bar--on" : ""}`} />
-                  <span className={`cd-confidence-bar cd-confidence-bar--3${overallTier === "high" ? " cd-confidence-bar--on" : ""}`} />
-                  <span className="cd-confidence-label">{overallTier}</span>
-                </span>
-              )}
-            </div>
             {soldSearchUrl && (
               <a
                 className="cd-sold-ebay-link"
@@ -278,8 +263,10 @@ export default function CardPricingPanel({
                               {trust && <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />}
                             </div>
                             <div className="cd-price-source-sub">
-                              {formatRelativeAgo(soldRow.updated_at)} · {soldRow.sample_size} sale
-                              {soldRow.sample_size === 1 ? "" : "s"}
+                              {formatRelativeAgo(soldRow.updated_at)} ·{" "}
+                              <span className="cd-price-source-sample-count">
+                                {soldRow.sample_size} verified sale{soldRow.sample_size === 1 ? "" : "s"}
+                              </span>
                             </div>
                           </>
                         ) : soldRow?.last_checked_at ? (
@@ -295,9 +282,6 @@ export default function CardPricingPanel({
                       <div className="cd-price-source-card">
                         <div className="cd-price-source-head">
                           <span className="cd-price-source-name">TCGplayer</span>
-                          <span className="sold-source-badge sold-source-badge--observed">
-                            observed
-                          </span>
                         </div>
                         <div className="cd-price-source-value-row">
                           <span className="cd-market-price-value">{fmtCents(tcgValueCents)}</span>
@@ -320,6 +304,27 @@ export default function CardPricingPanel({
                 );
               })}
             </div>
+
+            {(freshestSoldAt || overallTier) && (
+              <div className="cd-price-sources-meta cd-price-sources-meta--footer">
+                {freshestSoldAt && (
+                  <span className="cd-price-sources-refreshed">
+                    refreshed {formatRelativeAgo(freshestSoldAt)}
+                  </span>
+                )}
+                {overallTier && (
+                  <span
+                    className="cd-confidence-meter"
+                    title="Confidence reflects the sold-price source's reliability, sample size, and freshness — low confidence means treat the value as a rough estimate."
+                  >
+                    <span className="cd-confidence-bar cd-confidence-bar--1 cd-confidence-bar--on" />
+                    <span className={`cd-confidence-bar cd-confidence-bar--2${overallTier !== "low" ? " cd-confidence-bar--on" : ""}`} />
+                    <span className={`cd-confidence-bar cd-confidence-bar--3${overallTier === "high" ? " cd-confidence-bar--on" : ""}`} />
+                    <span className="cd-confidence-label">{overallTier} confidence</span>
+                  </span>
+                )}
+              </div>
+            )}
 
             {/* Sold as-of footnote */}
             {(() => {

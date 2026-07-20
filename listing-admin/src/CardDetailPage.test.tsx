@@ -117,7 +117,7 @@ function buildFromMock({
   tier = "seller_pro" as string,
 } = {}) {
   return (table: string) => {
-    if (table === "pokemon_card_images_with_market_activity") {
+    if (table === "pokemon_card_images") {
       return queryBuilder({ data: card, error: cardError });
     }
     if (table === "market_sold_comps") {

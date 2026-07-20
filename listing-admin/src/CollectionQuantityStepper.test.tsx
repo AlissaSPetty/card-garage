@@ -2,8 +2,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 
+function openQuickAdd() {
+  fireEvent.click(screen.getByRole("button", { name: /^Quick Add/ }));
+}
+
 describe("CollectionQuantityStepper", () => {
-  it("renders the quantity", () => {
+  it("shows the quantity on the Quick Add button, closed by default", () => {
     render(
       <CollectionQuantityStepper
         quantity={3}
@@ -11,10 +15,22 @@ describe("CollectionQuantityStepper", () => {
         finishLabel="Charizard Holo"
       />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("3");
+    expect(screen.getByRole("button", { name: "Quick Add (3)" })).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("fires onAdjust(1) on plus and onAdjust(-1) on minus", () => {
+  it("shows plain 'Quick Add' with no count at zero quantity", () => {
+    render(
+      <CollectionQuantityStepper
+        quantity={0}
+        onAdjust={() => {}}
+        finishLabel="Pikachu Normal"
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Quick Add" })).toBeInTheDocument();
+  });
+
+  it("opens a dropdown with the stepper on Quick Add click; fires onAdjust(1)/(-1)", () => {
     const onAdjust = vi.fn();
     render(
       <CollectionQuantityStepper
@@ -23,6 +39,8 @@ describe("CollectionQuantityStepper", () => {
         finishLabel="Charizard Holo"
       />,
     );
+    openQuickAdd();
+    expect(screen.getByRole("status")).toHaveTextContent("2");
     fireEvent.click(
       screen.getByRole("button", { name: "Add one Charizard Holo to collection" }),
     );
@@ -43,6 +61,7 @@ describe("CollectionQuantityStepper", () => {
         finishLabel="Pikachu Normal"
       />,
     );
+    openQuickAdd();
     const minus = screen.getByRole("button", {
       name: "Remove one Pikachu Normal from collection",
     });
@@ -54,24 +73,21 @@ describe("CollectionQuantityStepper", () => {
     ).toBeEnabled();
   });
 
-  it("disables both buttons when disabled", () => {
+  it("disables the Quick Add and Add with details buttons when disabled", () => {
     render(
       <CollectionQuantityStepper
         quantity={4}
         onAdjust={() => {}}
         finishLabel="Pikachu Normal"
+        onAddWithPrice={() => {}}
         disabled
       />,
     );
-    expect(
-      screen.getByRole("button", { name: "Add one Pikachu Normal to collection" }),
-    ).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Remove one Pikachu Normal from collection" }),
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Quick Add (4)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add with details" })).toBeDisabled();
   });
 
-  it("routes every button through onRequireAuth when set (logged-out interception)", () => {
+  it("routes Quick Add and Add with details through onRequireAuth when set (logged-out interception)", () => {
     const onAdjust = vi.fn();
     const onAddWithPrice = vi.fn();
     const onRequireAuth = vi.fn();
@@ -84,20 +100,13 @@ describe("CollectionQuantityStepper", () => {
         onRequireAuth={onRequireAuth}
       />,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add one Charizard Holo to collection" }),
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Remove one Charizard Holo from collection" }),
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Log price paid for Charizard Holo" }),
-    );
-    expect(onRequireAuth).toHaveBeenCalledTimes(3);
+    fireEvent.click(screen.getByRole("button", { name: "Quick Add (2)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add with details" }));
+    expect(onRequireAuth).toHaveBeenCalledTimes(2);
     expect(onAdjust).not.toHaveBeenCalled();
     expect(onAddWithPrice).not.toHaveBeenCalled();
-    // The price popover must not have opened either.
-    expect(screen.queryByRole("dialog", { name: "Log price paid" })).toBeNull();
+    // Neither popover should have opened.
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("does not let clicks propagate (tiles live near link/expander handlers)", () => {
@@ -111,9 +120,31 @@ describe("CollectionQuantityStepper", () => {
         />
       </div>,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add one Pikachu Normal to collection" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Quick Add (1)" }));
     expect(outerClick).not.toHaveBeenCalled();
+  });
+
+  it("Add with details button only renders when onAddWithPrice is supplied", () => {
+    render(
+      <CollectionQuantityStepper
+        quantity={1}
+        onAdjust={() => {}}
+        finishLabel="Pikachu Normal"
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Add with details" })).toBeNull();
+  });
+
+  it("opens the price popover on 'Add with details' click", () => {
+    render(
+      <CollectionQuantityStepper
+        quantity={1}
+        onAdjust={() => {}}
+        finishLabel="Pikachu Normal"
+        onAddWithPrice={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add with details" }));
+    expect(screen.getByRole("dialog", { name: "Log price paid" })).toBeInTheDocument();
   });
 });

@@ -1799,18 +1799,78 @@ html[data-theme="dark"] .db-csv-table th {
   font-weight: 700;
 }
 
-.collection-stepper-price-btn {
+.collection-stepper-quickadd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 8px;
+  margin: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--pk-blue-800);
+  background: var(--surface);
+  border: 1px solid var(--pk-blue-600);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.collection-stepper-quickadd-btn:hover:not(:disabled) {
+  background: var(--pk-blue-50);
+}
+
+.collection-stepper-quickadd-btn[aria-expanded="true"] {
+  background: var(--pk-blue-50);
+}
+
+.collection-stepper-quickadd-btn:disabled {
+  color: var(--neutral-500);
+  border-color: var(--neutral-800);
+  background: transparent;
+  cursor: default;
+}
+
+.collection-stepper-details-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 8px;
+  margin: 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
   color: var(--pk-green-700);
-  border-color: var(--pk-green-700);
-  font-size: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--pk-green-700);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
 }
 
-.collection-stepper-price-btn:hover:not(:disabled) {
+.collection-stepper-details-btn:hover:not(:disabled) {
   background: var(--pk-green-100);
 }
 
-.collection-stepper-price-btn[aria-expanded="true"] {
+.collection-stepper-details-btn[aria-expanded="true"] {
   background: var(--pk-green-100);
+}
+
+.collection-stepper-details-btn:disabled {
+  color: var(--neutral-500);
+  border-color: var(--neutral-800);
+  background: transparent;
+  cursor: default;
+}
+
+.collection-stepper-dropdown {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  padding: 0.3rem;
 }
 
 .collection-stepper-cell {
@@ -2948,6 +3008,44 @@ html[data-theme="dark"] .cd-collection-panel {
   color: var(--neutral-700);
 }
 
+.cd-collection-subsection + .cd-collection-subsection {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cd-collection-subheading {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--neutral-500);
+  margin-bottom: 6px;
+}
+
+.cd-collection-subheading--first {
+  margin-top: 8px;
+}
+
+.cd-collection-add-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cd-collection-add-graded-header {
+  margin-top: 2px;
+}
+
+.cd-owned-qty {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--neutral-700);
+}
+
 /* Card meta */
 .cd-card-meta {
   font-size: 0.62rem;
@@ -3048,10 +3146,10 @@ html[data-theme="dark"] .cd-brand-subtitle {
   color: var(--cg-accent);
 }
 
-/* Metadata grid — Series / Card # / Set / Type. */
+/* Metadata grid — Series / Card Number / Set / Type (+ MSRP when present). */
 .cd-meta-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
   gap: 8px;
   margin: 4px 0 2px;
 }
@@ -3060,6 +3158,10 @@ html[data-theme="dark"] .cd-brand-subtitle {
   .cd-meta-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+}
+
+.cd-meta-grid-cell--msrp {
+  border-color: var(--pk-blue-700);
 }
 
 .cd-meta-grid-cell {
@@ -3191,7 +3293,7 @@ html[data-theme="dark"] .cd-owned-badge {
 /* ── Market Overview price emphasis ─────────────────────────────────────────── */
 
 .cd-sold-ebay-link {
-  font-size: 0.62rem;
+  font-size: calc(0.62rem + 2px);
   font-weight: 700;
   color: var(--pk-blue-700, #0064d2);
   text-decoration: none;
@@ -3370,6 +3472,19 @@ html[data-theme="dark"] .cd-price-source-card {
   font-size: 0.66rem;
   color: var(--neutral-500);
   margin-top: 4px;
+}
+
+.cd-price-source-sample-count {
+  font-weight: 700;
+  color: var(--neutral-700);
+}
+
+html[data-theme="dark"] .cd-price-source-sample-count {
+  color: var(--neutral-800);
+}
+
+.cd-price-sources-meta--footer {
+  padding: 6px 14px 0;
 }
 
 .cd-tcg-mode-tabs {
@@ -3561,6 +3676,21 @@ html[data-theme="dark"] .cd-stat-badge {
   color: oklch(74% 0.14 160);
 }
 
+.cd-stat-days-num {
+  color: var(--pk-blue-700);
+  font-weight: 800;
+}
+
+html[data-theme="dark"] .cd-stat-days-num {
+  color: var(--cg-accent, var(--pk-blue-600));
+}
+
+.cd-stats-footnote {
+  font-size: 0.62rem;
+  color: var(--neutral-500);
+  margin: 4px 2px 0;
+}
+
 /* ── Set completion (left sidebar) ──────────────────────────────────────────── */
 
 .cd-set-completion {
@@ -3659,16 +3789,86 @@ html[data-theme="dark"] .cd-set-completion-chip-count {
 }
 
 .cd-set-completion-link {
-  display: inline-block;
-  margin-top: 8px;
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: var(--pk-blue-600);
+  display: block;
+  text-align: center;
+  margin-top: 10px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #fff;
+  background: var(--pk-blue-700);
+  border-radius: 6px;
+  padding: 7px 10px;
   text-decoration: none;
+  transition: background 0.15s;
 }
 
 .cd-set-completion-link:hover {
-  text-decoration: underline;
+  background: var(--pk-blue-800);
+  text-decoration: none;
+}
+
+/* ── Set completion: top-3 valuable cards teaser (paid) ─────────────────── */
+
+.cd-set-top3 {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cd-set-top3-label {
+  display: block;
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--neutral-500);
+  margin-bottom: 6px;
+}
+
+.cd-set-top3-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cd-set-top3-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.cd-set-top3-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.cd-set-top3-name {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--pk-blue-900);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cd-set-top3-number {
+  font-size: 0.6rem;
+  color: var(--neutral-500);
+}
+
+.cd-set-top3-price {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.72rem;
+  color: var(--pk-blue-900);
+  white-space: nowrap;
 }
 
 a.cd-tag {
@@ -3889,6 +4089,31 @@ html[data-theme="dark"] .db-hot-sort-option--active {
 .db-grad-art--mini {
   width: 84px;
   height: 117px;
+}
+
+/* Set Completion "top 3" teaser row thumbnail */
+.db-grad-art--set-top3 {
+  width: 30px;
+  height: 42px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.db-grad-art-ini--set-top3 {
+  font-size: 0.8rem;
+}
+
+/* The <img> path (real artwork) bypasses db-grad-art entirely — CardImage
+   only applies wrapperClassName/iniClassName to its gradient fallback — so
+   the real-art case needs its own fixed-size rule or it renders at full
+   intrinsic image size and blows out the thumbnail row. */
+.cd-set-top3-img {
+  width: 30px;
+  height: 42px;
+  object-fit: cover;
+  border-radius: 3px;
+  flex-shrink: 0;
+  display: block;
 }
 
 /* ── Portfolio banner ─────────────────────────────────────────────────────── */
@@ -4960,6 +5185,28 @@ html[data-theme="dark"] .cd-lot-price {
   color: var(--neutral-900);
 }
 
+.cd-lot-price-edit-btn {
+  display: inline-flex;
+  align-items: baseline;
+  background: none;
+  border: none;
+  padding: 1px 3px;
+  margin: -1px -3px;
+  border-radius: 3px;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.cd-lot-price-edit-btn:hover {
+  background: var(--pk-blue-50);
+}
+
+.cd-lot-price-edit-btn:focus-visible {
+  outline: 2px solid var(--pk-blue-600);
+  outline-offset: 1px;
+}
+
 .cd-lot-date {
   flex: 1;
   color: var(--neutral-500);
@@ -5111,6 +5358,40 @@ html[data-theme="dark"] .cd-lot-cancel:hover {
 .cd-alert-mode-btn--active {
   background: var(--pk-blue-700);
   color: #fff;
+}
+
+.cd-alert-sentence {
+  align-items: center;
+}
+
+.cd-alert-sentence-text {
+  font-size: 0.72rem;
+  color: var(--neutral-600);
+}
+
+html[data-theme="dark"] .cd-alert-sentence-text {
+  color: var(--neutral-800);
+}
+
+.cd-alert-email-row {
+  margin-bottom: 6px;
+}
+
+.cd-badge-soon {
+  display: inline-block;
+  font-size: 0.58rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--neutral-500);
+  background: var(--neutral-100);
+  border: 1px dashed var(--border-subtle);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+html[data-theme="dark"] .cd-badge-soon {
+  background: rgba(51, 65, 85, 0.5);
 }
 
 .cd-lot-error {
