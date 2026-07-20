@@ -3031,6 +3031,70 @@ html[data-theme="dark"] .cd-tag {
   margin: 0;
 }
 
+/* Mechanical-accent subtitle line (Card Garage brand handoff, 2026-07-20):
+   "SET · NO. 123 · RARITY" in Big Shoulders Display, violet — sits above the
+   existing clickable tag chips, which stay for navigation. */
+.cd-brand-subtitle {
+  font-family: var(--font-mechanical, "Big Shoulders Display", sans-serif);
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--pk-blue-700);
+  margin: 0 0 6px;
+}
+
+html[data-theme="dark"] .cd-brand-subtitle {
+  color: var(--cg-accent);
+}
+
+/* Metadata grid — Series / Card # / Set / Type. */
+.cd-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 4px 0 2px;
+}
+
+@media (max-width: 560px) {
+  .cd-meta-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.cd-meta-grid-cell {
+  background: var(--neutral-100);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+
+html[data-theme="dark"] .cd-meta-grid-cell {
+  background: var(--cg-surface-hi);
+}
+
+.cd-meta-grid-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--neutral-500);
+}
+
+.cd-meta-grid-value {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.78rem;
+  color: var(--pk-blue-900);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Section cards */
 .cd-section {
   background: var(--surface);
@@ -3167,6 +3231,180 @@ html[data-theme="dark"] .cd-market-price-value {
 
 .cd-market-table-wrap .market-pricing-table {
   table-layout: auto;
+}
+
+/* ── Price sources — per-finish source cards (Card Garage brand handoff,
+   2026-07-20) — replaces the old single dense table in CardPricingPanel. ── */
+
+.cd-section-head-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.cd-price-sources-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cd-price-sources-refreshed {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--neutral-500);
+  white-space: nowrap;
+}
+
+.cd-confidence-meter {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  cursor: default;
+}
+
+.cd-confidence-bar {
+  display: inline-block;
+  width: 4px;
+  border-radius: 1px;
+  background: var(--border-subtle);
+}
+
+.cd-confidence-bar--1 { height: 6px; }
+.cd-confidence-bar--2 { height: 9px; }
+.cd-confidence-bar--3 { height: 12px; }
+
+.cd-confidence-bar--on {
+  background: var(--pk-blue-700);
+}
+
+html[data-theme="dark"] .cd-confidence-bar--on {
+  background: var(--cg-accent);
+}
+
+.cd-confidence-label {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  text-transform: capitalize;
+  color: var(--neutral-500);
+  margin-left: 2px;
+}
+
+.cd-price-source-list {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cd-price-finish-block + .cd-price-finish-block {
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cd-price-finish-label {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--pk-blue-900);
+  margin-bottom: 8px;
+}
+
+.cd-price-source-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+@media (max-width: 560px) {
+  .cd-price-source-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cd-price-source-card {
+  background: var(--neutral-100);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 12px 14px;
+  min-width: 0;
+}
+
+html[data-theme="dark"] .cd-price-source-card {
+  background: var(--cg-surface-hi);
+}
+
+.cd-price-source-card--just-updated {
+  animation: card-detail-just-updated-flash 3s ease-out;
+}
+
+@keyframes card-detail-just-updated-flash {
+  0% { box-shadow: 0 0 0 2px var(--pk-blue-700, oklch(72% 0.18 300)); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+.cd-price-source-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+}
+
+.cd-price-source-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.8rem;
+  color: var(--pk-blue-900);
+}
+
+.cd-price-source-value-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cd-price-source-sub {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--neutral-500);
+  margin-top: 4px;
+}
+
+.cd-tcg-mode-tabs {
+  display: flex;
+  background: var(--surface-base, var(--neutral-50));
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+html[data-theme="dark"] .cd-tcg-mode-tabs {
+  background: var(--cg-bg);
+}
+
+.cd-tcg-mode-tab {
+  flex: 1;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.66rem;
+  padding: 5px 0;
+  border: none;
+  background: transparent;
+  color: var(--neutral-500);
+  cursor: pointer;
+}
+
+.cd-tcg-mode-tab--active {
+  background: var(--pk-blue-700);
+  color: #fff;
+}
+
+html[data-theme="dark"] .cd-tcg-mode-tab--active {
+  background: var(--cg-accent);
+  color: var(--cg-bg);
 }
 
 /* ── Active BIN listings flat list ──────────────────────────────────────────── */

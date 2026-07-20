@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,7 +6,9 @@ import { applyThemeToDocument, type Theme } from "./theme";
 import { tcgplayerActiveFinishes, type TcgFinish } from "./tcgFinishScope";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
 import { buildSetCompletionPath, fetchSetValueRankRows } from "./pokemonDashboardGridFetch";
-import PriceHistoryChart from "./PriceHistoryChart";
+// Lazy: keeps Recharts out of this route's eager chunk — the chart only renders
+// for paid/operator users, so anon/free detail visits never fetch it.
+const PriceHistoryChart = lazy(() => import("./PriceHistoryChart"));
 import { useSubscriptionTier } from "./useSubscriptionTier";
 import { useIsOperator } from "./useIsOperator";
 import { signInPath, useSignInRedirect } from "./authRedirect";
@@ -1601,6 +1603,15 @@ export default function CardDetailPage({
             ) : card ? (
               <>
                 <h2 className="cd-card-name">{card.name}</h2>
+                <p className="cd-brand-subtitle">
+                  {[
+                    card.card_set && stripSetCodePrefix(card.card_set),
+                    isSealedProduct(card) ? "Sealed Product" : `No. ${formatCardNumberDisplay(card.card_number)}`,
+                    card.rarity,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
                 {!isSealedProduct(card) && setValuePosition && card.card_set && (
                   <p
                     className={`cd-set-position${setValuePosition.rank === 1 ? " cd-set-position--top" : ""}`}
@@ -1632,6 +1643,34 @@ export default function CardDetailPage({
               </>
             ) : null}
           </div>
+
+          {/* Metadata grid — Series / Card # / Set / Type */}
+          {!cardLoading && card && (
+            <div className="cd-meta-grid">
+              <div className="cd-meta-grid-cell">
+                <span className="cd-meta-grid-label">Series</span>
+                <span className="cd-meta-grid-value">{card.series ?? "—"}</span>
+              </div>
+              <div className="cd-meta-grid-cell">
+                <span className="cd-meta-grid-label">Card #</span>
+                <span className="cd-meta-grid-value">
+                  {isSealedProduct(card) ? "—" : formatCardNumberDisplay(card.card_number)}
+                </span>
+              </div>
+              <div className="cd-meta-grid-cell">
+                <span className="cd-meta-grid-label">Set</span>
+                <span className="cd-meta-grid-value">
+                  {card.card_set ? stripSetCodePrefix(card.card_set) : "—"}
+                </span>
+              </div>
+              <div className="cd-meta-grid-cell">
+                <span className="cd-meta-grid-label">Type</span>
+                <span className="cd-meta-grid-value">
+                  {parseEnergyType(card.details) ?? (isSealedProduct(card) ? "Sealed" : "—")}
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* ── Pricing (Market Overview) — shared with public pages ── */}
           <CardPricingPanel
@@ -1665,7 +1704,9 @@ export default function CardDetailPage({
           )}
 
           {cardId && historyAllowed && (
-            <PriceHistoryChart cardId={cardId} hasGradedData={gradedSummaries.length > 0} />
+            <Suspense fallback={null}>
+              <PriceHistoryChart cardId={cardId} hasGradedData={gradedSummaries.length > 0} />
+            </Suspense>
           )}
           {cardId && tierReady && !historyAllowed && (
             <p className="text-muted text-sm" style={{ padding: "0.5rem 1rem", margin: 0 }}>

@@ -7,6 +7,7 @@
  * callers own all data fetching. Keep it that way; anything requiring auth or
  * a client-side subscription belongs in the caller.
  */
+import { useState } from "react";
 import type { TcgFinish } from "./tcgFinishScope";
 import {
   soldCompFlaggedForFinish,
@@ -15,6 +16,7 @@ import {
   soldSourceTooltip,
   soldStaleness,
   soldTrustFor,
+  type SoldTrustTier,
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
@@ -107,6 +109,31 @@ export function tcgPrimaryCents(d: TcgFinishPrices | null): number | null {
 
 const EMPTY_SET: ReadonlySet<string> = new Set();
 
+type TcgMode = "market" | "low" | "high" | "direct";
+
+const TCG_MODES: ReadonlyArray<{ mode: TcgMode; label: string }> = [
+  { mode: "market", label: "Market" },
+  { mode: "low", label: "Low" },
+  { mode: "high", label: "High" },
+  { mode: "direct", label: "Direct" },
+];
+
+function tcgModeCents(d: TcgFinishPrices | null, fallback: number | null, mode: TcgMode): number | null {
+  if (mode === "market") return fallback;
+  if (mode === "low") return d?.low_cents ?? null;
+  if (mode === "high") return d?.high_cents ?? null;
+  return d?.direct_cents ?? null;
+}
+
+/** Worst tier across every finish with a sold value — a single card can't
+ *  read as "high confidence" overall if any of its finishes is shaky. */
+function overallConfidenceTier(tiers: SoldTrustTier[]): SoldTrustTier | null {
+  if (tiers.length === 0) return null;
+  if (tiers.includes("low")) return "low";
+  if (tiers.includes("medium")) return "medium";
+  return "high";
+}
+
 export type CardPricingPanelProps = {
   card: PricingCardInfo | null;
   cardLoading: boolean;
@@ -129,6 +156,23 @@ export default function CardPricingPanel({
   children,
 }: CardPricingPanelProps) {
   const soldSearchUrl = card ? ebaySoldSearchUrl(card) : null;
+  const [tcgModeByFinish, setTcgModeByFinish] = useState<Record<string, TcgMode>>({});
+
+  // Overall confidence meter (section header) — worst tier across every
+  // finish with a sold value, so a card can't read "high confidence" overall
+  // when one of its finishes is shaky.
+  const trustTiers: SoldTrustTier[] = [];
+  for (const finish of activeFinishes) {
+    const row = soldByFinish[finish];
+    if (row && row.sample_size > 0) {
+      trustTiers.push(soldTrustFor(row, finish, card).assessment.tier);
+    }
+  }
+  const overallTier = overallConfidenceTier(trustTiers);
+  const freshestSoldAt = Object.values(soldByFinish).reduce<string | null>(
+    (max, r) => (!max || r.updated_at > max ? r.updated_at : max),
+    null,
+  );
 
   return (
     <>
@@ -136,16 +180,33 @@ export default function CardPricingPanel({
       <div className="cd-section">
         <div className="cd-section-head">
           <h3>Market Overview</h3>
-          {soldSearchUrl && (
-            <a
-              className="cd-sold-ebay-link"
-              href={soldSearchUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              View sold on eBay ↗
-            </a>
-          )}
+          <div className="cd-section-head-right">
+            <div className="cd-price-sources-meta">
+              {freshestSoldAt && (
+                <span className="cd-price-sources-refreshed">
+                  refreshed {formatRelativeAgo(freshestSoldAt)}
+                </span>
+              )}
+              {overallTier && (
+                <span className="cd-confidence-meter" title={`${overallTier} confidence`}>
+                  <span className="cd-confidence-bar cd-confidence-bar--1 cd-confidence-bar--on" />
+                  <span className={`cd-confidence-bar cd-confidence-bar--2${overallTier !== "low" ? " cd-confidence-bar--on" : ""}`} />
+                  <span className={`cd-confidence-bar cd-confidence-bar--3${overallTier === "high" ? " cd-confidence-bar--on" : ""}`} />
+                  <span className="cd-confidence-label">{overallTier}</span>
+                </span>
+              )}
+            </div>
+            {soldSearchUrl && (
+              <a
+                className="cd-sold-ebay-link"
+                href={soldSearchUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                View sold on eBay ↗
+              </a>
+            )}
+          </div>
         </div>
 
         {cardLoading ? (
@@ -160,80 +221,104 @@ export default function CardPricingPanel({
           </p>
         ) : (
           <>
-            <div className="cd-market-table-wrap">
-            <table className="market-pricing-table cd-market-table">
-              <thead>
-                <tr>
-                  <th scope="col">Finish</th>
-                  <th scope="col" style={{ textAlign: "right" }}>eBay Sold</th>
-                  <th scope="col" style={{ textAlign: "right" }}>TCG Mkt</th>
-                  <th scope="col" style={{ textAlign: "right" }}>Low</th>
-                  <th scope="col" style={{ textAlign: "right" }}>High</th>
-                  <th scope="col" style={{ textAlign: "right" }}>Direct</th>
-                </tr>
-              </thead>
-              <tbody>
-                {activeFinishes.map((finish) => {
-                  const soldRow = soldByFinish[finish];
-                  const tcgRaw = card!.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
-                  const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish);
-                  const tcgSummary =
-                    tcgPrimaryCents(tcgDetail) ??
-                    (finish === "Normal" ? card!.tcgplayer_price_cents : null);
-                  const sourceMeta = soldRow ? soldSourceMeta(soldRow.source, soldRow.source_confidence) : null;
-                  const staleness = soldRow ? soldStaleness(soldRow.updated_at) : null;
-                  // Same per-finish baseline as admin_sold_comp_outliers /
-                  // sold_comp_ratio_ok() so this agrees with the admin panel.
-                  const flagged = soldCompFlaggedForFinish(soldRow?.average_price_cents, finish, card);
-                  const trust = soldRow ? soldTrustFor(soldRow, finish, card) : null;
-                  return (
-                    <tr
-                      key={finish}
-                      className={soldJustUpdated.has(finish) ? "card-detail-row--just-updated" : undefined}
-                    >
-                      <td className="cd-finish-cell">{finish}</td>
-                      <td className="tabular-nums" style={{ textAlign: "right" }}>
-                        {soldLoading ? (
-                          <div className="skeleton-block skeleton-block--cell" style={{ marginLeft: "auto" }} />
-                        ) : soldRow && soldRow.sample_size > 0 ? (
-                          <span>
+            <div className="cd-price-source-list">
+              {activeFinishes.map((finish) => {
+                const soldRow = soldByFinish[finish];
+                const tcgRaw = card!.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
+                const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish);
+                const tcgSummary =
+                  tcgPrimaryCents(tcgDetail) ??
+                  (finish === "Normal" ? card!.tcgplayer_price_cents : null);
+                const sourceMeta = soldRow ? soldSourceMeta(soldRow.source, soldRow.source_confidence) : null;
+                const staleness = soldRow ? soldStaleness(soldRow.updated_at) : null;
+                // Same per-finish baseline as admin_sold_comp_outliers /
+                // sold_comp_ratio_ok() so this agrees with the admin panel.
+                const flagged = soldCompFlaggedForFinish(soldRow?.average_price_cents, finish, card);
+                const trust = soldRow ? soldTrustFor(soldRow, finish, card) : null;
+                const tcgMode = tcgModeByFinish[finish] ?? "market";
+                const tcgValueCents = tcgModeCents(tcgDetail, tcgSummary, tcgMode);
+                const justUpdated = soldJustUpdated.has(finish);
+
+                return (
+                  <div key={finish} className="cd-price-finish-block">
+                    {activeFinishes.length > 1 && (
+                      <div className="cd-price-finish-label">{finish}</div>
+                    )}
+                    <div className="cd-price-source-cards">
+                      {/* eBay Sold */}
+                      <div
+                        className={`cd-price-source-card${justUpdated ? " cd-price-source-card--just-updated" : ""}`}
+                      >
+                        <div className="cd-price-source-head">
+                          <span className="cd-price-source-name">eBay Sold</span>
+                          {sourceMeta && soldRow && soldRow.sample_size > 0 && (
                             <span
-                              className={`sold-value cd-market-price-value sold-value--${staleness ?? "fresh"}${flagged ? " sold-value--flagged" : ""}`}
-                              title={flagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
+                              className={`sold-source-badge sold-source-badge--${sourceMeta.variant}`}
+                              title={
+                                flagged
+                                  ? SOLD_COMP_FLAGGED_TITLE
+                                  : soldSourceTooltip(soldRow.source, soldRow.source_confidence, soldRow.sample_size)
+                              }
                             >
-                              {fmtCents(soldRow.average_price_cents)}
+                              {sourceMeta.label}
                             </span>
-                            {sourceMeta && (
+                          )}
+                        </div>
+                        {soldLoading ? (
+                          <div className="skeleton-block skeleton-block--cell" style={{ marginTop: 6 }} />
+                        ) : soldRow && soldRow.sample_size > 0 ? (
+                          <>
+                            <div className="cd-price-source-value-row">
                               <span
-                                className={`sold-source-badge sold-source-badge--${sourceMeta.variant}`}
-                                title={
-                                  flagged
-                                    ? SOLD_COMP_FLAGGED_TITLE
-                                    : soldSourceTooltip(soldRow.source, soldRow.source_confidence, soldRow.sample_size)
-                                }
+                                className={`sold-value cd-market-price-value sold-value--${staleness ?? "fresh"}${flagged ? " sold-value--flagged" : ""}`}
+                                title={flagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
                               >
-                                {sourceMeta.label}
+                                {fmtCents(soldRow.average_price_cents)}
                               </span>
-                            )}
-                            {trust && <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />}
-                          </span>
+                              {trust && <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />}
+                            </div>
+                            <div className="cd-price-source-sub">
+                              {formatRelativeAgo(soldRow.updated_at)} · {soldRow.sample_size} sale
+                              {soldRow.sample_size === 1 ? "" : "s"}
+                            </div>
+                          </>
                         ) : soldRow?.last_checked_at ? (
                           <span className="text-muted text-sm">Not individually sold</span>
                         ) : isSealedProduct(card) ? (
                           <span className="text-muted text-sm">Not tracked (sealed)</span>
                         ) : (
-                          "—"
+                          <span className="cd-price-source-value-row">—</span>
                         )}
-                      </td>
-                      <td className="tabular-nums cd-market-price-value" style={{ textAlign: "right" }}>{fmtCents(tcgSummary)}</td>
-                      <td className="tabular-nums cd-market-price-value" style={{ textAlign: "right" }}>{fmtCents(tcgDetail?.low_cents ?? null)}</td>
-                      <td className="tabular-nums cd-market-price-value" style={{ textAlign: "right" }}>{fmtCents(tcgDetail?.high_cents ?? null)}</td>
-                      <td className="tabular-nums cd-market-price-value" style={{ textAlign: "right" }}>{fmtCents(tcgDetail?.direct_cents ?? null)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      </div>
+
+                      {/* TCGplayer */}
+                      <div className="cd-price-source-card">
+                        <div className="cd-price-source-head">
+                          <span className="cd-price-source-name">TCGplayer</span>
+                          <span className="sold-source-badge sold-source-badge--observed">
+                            observed
+                          </span>
+                        </div>
+                        <div className="cd-price-source-value-row">
+                          <span className="cd-market-price-value">{fmtCents(tcgValueCents)}</span>
+                        </div>
+                        <div className="cd-tcg-mode-tabs" role="group" aria-label={`TCGplayer price mode for ${finish}`}>
+                          {TCG_MODES.map(({ mode, label }) => (
+                            <button
+                              key={mode}
+                              type="button"
+                              className={`cd-tcg-mode-tab${tcgMode === mode ? " cd-tcg-mode-tab--active" : ""}`}
+                              onClick={() => setTcgModeByFinish((prev) => ({ ...prev, [finish]: mode }))}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
             {/* Sold as-of footnote */}

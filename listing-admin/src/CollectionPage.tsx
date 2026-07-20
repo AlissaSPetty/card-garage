@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
@@ -6,7 +7,8 @@ import ThemeToggle from "./ThemeToggle";
 import { supabase } from "./supabaseClient";
 import { BILLING_QUERY_PREFIX } from "./BillingPage";
 import { usePortfolioValuation } from "./usePortfolioValuation";
-import PortfolioHistoryChart from "./PortfolioHistoryChart";
+// Lazy: keeps Recharts out of this route's eager chunk — the chart is paid-only.
+const PortfolioHistoryChart = lazy(() => import("./PortfolioHistoryChart"));
 
 type Props = {
   session: Session;
@@ -126,7 +128,9 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
             </div>
 
             {hasHistoryAccess ? (
-              <PortfolioHistoryChart userId={userId} />
+              <Suspense fallback={null}>
+                <PortfolioHistoryChart userId={userId} />
+              </Suspense>
             ) : (
               <div className="cd-section" style={{ padding: "1rem", textAlign: "center" }}>
                 <p className="text-muted" style={{ marginBottom: "0.5rem" }}>

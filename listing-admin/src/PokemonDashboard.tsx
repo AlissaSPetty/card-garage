@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,7 +38,9 @@ import { takeEarlyDefaultFilters } from "./earlyDefaultFilters";
 import { collectionKey, useCollectionAdjust, useCollectionQuantities } from "./useCollection";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
-import CollectionCsvImportModal from "./CollectionCsvImportModal";
+// Lazy: keeps papaparse (and the modal) out of the entry chunk — fetched on first
+// "Import CSV" open, which is signed-in-only.
+const CollectionCsvImportModal = lazy(() => import("./CollectionCsvImportModal"));
 import { useUserAlerts, useCreateAlert, useDeleteAlert, findHotMoverAlert } from "./useAlerts";
 import {
   soldCompFlaggedForFinish,
@@ -1888,11 +1890,13 @@ export default function PokemonDashboard({
           </div>
         </div>
         {showCsvImport && sessionUserId && (
-          <CollectionCsvImportModal
-            userId={sessionUserId}
-            defaultMode={catalogMode}
-            onClose={() => setShowCsvImport(false)}
-          />
+          <Suspense fallback={null}>
+            <CollectionCsvImportModal
+              userId={sessionUserId}
+              defaultMode={catalogMode}
+              onClose={() => setShowCsvImport(false)}
+            />
+          </Suspense>
         )}
         {collectionSignInPrompt.element}
         {csvSignInPrompt.element}

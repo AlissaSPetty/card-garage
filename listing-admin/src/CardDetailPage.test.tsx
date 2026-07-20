@@ -206,8 +206,9 @@ describe("CardDetailPage — card metadata", () => {
 
   it("renders series, set, and card number", async () => {
     renderPage();
+    // Series renders in both the tags row and the meta grid
     await waitFor(() => {
-      expect(screen.getByText("Base Set Series")).toBeInTheDocument();
+      expect(screen.getAllByText("Base Set Series").length).toBeGreaterThanOrEqual(1);
     });
     // Use regex to match set label without colliding with series text
     expect(screen.getAllByText(/Base Set/).length).toBeGreaterThanOrEqual(1);
@@ -224,12 +225,24 @@ describe("CardDetailPage — card metadata", () => {
 });
 
 describe("CardDetailPage — market overview (sold comps)", () => {
-  it("shows finish label in sold comps table", async () => {
+  it("shows finish labels in the market overview when multiple finishes are active", async () => {
+    // Finish labels only render with >1 active finish in the source-card layout
+    mockFrom.mockImplementation(
+      buildFromMock({
+        card: {
+          ...MOCK_CARD,
+          tcgplayer_prices_by_finish: {
+            Normal: { market_cents: 250, low_cents: 200, high_cents: 300, direct_cents: 240 },
+            Holofoil: { market_cents: 500, low_cents: 400, high_cents: 600, direct_cents: 490 },
+          },
+        },
+      }),
+    );
     renderPage();
     await waitFor(() => {
-      // The finish column in the market overview table
-      expect(screen.getByRole("cell", { name: "Normal" })).toBeInTheDocument();
+      expect(screen.getAllByText("Normal").length).toBeGreaterThanOrEqual(1);
     });
+    expect(screen.getAllByText("Holo").length).toBeGreaterThanOrEqual(1);
   });
 
   it("shows formatted sold average price", async () => {
