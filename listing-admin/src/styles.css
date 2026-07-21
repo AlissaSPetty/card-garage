@@ -3073,6 +3073,31 @@ html[data-theme="dark"] .cd-collection-panel {
   min-width: 0;
 }
 
+@media (max-width: 820px) {
+  /* Flatten both columns into .cd-body's own grid flow so `order` below can
+     move the identity block (art/name/meta) ahead of the left column's
+     collection panel — otherwise cd-left (art + collection panel + …) and
+     cd-right (name + meta + pricing) each stack as one unit in DOM order,
+     putting the card name below "My Collection". Placed after the base
+     .cd-left/.cd-right rules so it wins the cascade at this breakpoint. */
+  .cd-left,
+  .cd-right {
+    display: contents;
+  }
+
+  .cd-art-wrap {
+    order: -3;
+  }
+
+  .cd-name-block {
+    order: -2;
+  }
+
+  .cd-meta-grid {
+    order: -1;
+  }
+}
+
 /* Name block */
 .cd-card-name {
   font-family: var(--font-display);
@@ -4204,7 +4229,9 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 }
 
 .db-portfolio-recent {
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .db-portfolio-recent-lbl {
@@ -4220,6 +4247,10 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   display: flex;
   align-items: center;
   gap: 7px;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
 }
 
 .db-portfolio-mini-card {
@@ -5715,6 +5746,11 @@ html[data-theme="dark"] .cd-pl-col-value {
 
   .db-portfolio-stat-val {
     font-size: 1.35rem;
+  }
+
+  .db-portfolio-recent {
+    flex: 1 1 100%;
+    max-width: 100%;
   }
 
   /* Filter bar: full-width name search, paired dropdowns */
