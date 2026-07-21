@@ -692,7 +692,7 @@ export default function CollectionQuantityStepper({
   };
 
   return (
-    <span className="collection-stepper">
+    <span className={`collection-stepper${hideStepperDropdown ? " collection-stepper--spaced" : ""}`}>
       <button
         ref={quickAddBtnRef}
         type="button"

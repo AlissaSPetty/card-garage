@@ -485,7 +485,9 @@ describe("CardDetailPage — graded prices (paid, migration 20260811000000)", ()
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Graded Prices (eBay sold)" })).toBeInTheDocument();
     });
-    expect(screen.getByText("PSA")).toBeInTheDocument();
+    // "PSA" also appears as an <option> in the always-visible graded add
+    // row's grading-company select, so scope to the summary table cell.
+    expect(screen.getByRole("cell", { name: "PSA" })).toBeInTheDocument();
     expect(screen.getByText("$510.00")).toBeInTheDocument();
     expect(screen.queryByText(/Per-grade eBay sold prices .* are a paid feature/)).not.toBeInTheDocument();
   });

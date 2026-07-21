@@ -373,6 +373,7 @@ export default function CardDetailPage({
   const [lastIngestAt, setLastIngestAt] = useState<string | null>(null);
   const [velocity, setVelocity] = useState<{ d7: number; d30: number; d90: number } | null>(null);
   const binFreshRef = useRef(false);
+  const [showAddSection, setShowAddSection] = useState(false);
   const [showAddGradedForm, setShowAddGradedForm] = useState(false);
   const [gradedAddCompany, setGradedAddCompany] = useState("PSA");
   const [gradedAddGrade, setGradedAddGrade] = useState("10");
@@ -1031,205 +1032,77 @@ export default function CardDetailPage({
                 );
               })()}
 
-              {/* Section 1: Add — pure add controls (Quick Add / Add with
-                  details per finish, + the graded add trigger/form). No
-                  counts or logged lines here; those live in "Owned" below,
-                  so adding and reviewing what's owned never interleave in
-                  the same row. */}
-              <div className="cd-collection-subsection">
-                <div className="cd-collection-subheading cd-collection-subheading--first">Add</div>
-                <ul className="cd-collection-add-list">
-                  {collectionFinishes.map((finish) => (
-                    <li key={finish} className="cd-collection-row">
-                      <span className="cd-collection-finish">
-                        {finish === "Reverse Holo" ? "Rev. Holo" : finish}
-                      </span>
-                      <CollectionQuantityStepper
-                        quantity={cardId ? collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0 : 0}
-                        finishLabel={finish}
-                        disabled={quickAdjustLot.isPending}
-                        hideStepperDropdown
-                        onAdjust={(delta) => cardId && quickAdjustLot.mutate({ cardId, cardType: finish, delta })}
-                        onAddWithPrice={({ quantity, priceCents, acquiredAt }) => {
-                          if (!cardId) return;
-                          if (priceCents == null) {
-                            // No price entered — same unpriced-lot-today
-                            // mechanism as Quick Add, so this add is still
-                            // a visible, deletable line item.
-                            quickAdjustLot.mutate({ cardId, cardType: finish, delta: quantity });
-                            return;
-                          }
-                          addLot.mutate({
-                            card_type: finish,
-                            quantity,
-                            price_cents: priceCents,
-                            acquired_at: acquiredAt,
-                          });
-                        }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-                <div className="cd-lot-finish-header cd-collection-add-graded-header">
-                  <span className="cd-collection-finish">Graded</span>
-                  {!showAddGradedForm && (
-                    <button
-                      type="button"
-                      className="cd-lot-add-btn"
-                      onClick={() => setShowAddGradedForm(true)}
-                    >
-                      + Add new graded card
-                    </button>
-                  )}
-                </div>
-                {showAddGradedForm && (
-                  <form
-                    className="cd-lot-form cd-graded-add-form"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!cardId) return;
-                      const resetAndClose = () => {
-                        setShowAddGradedForm(false);
-                        setGradedAddCompany("PSA");
-                        setGradedAddGrade("10");
-                        setGradedAddPrice("");
-                        setGradedAddDate(new Date().toISOString().slice(0, 10));
-                        setGradedAddError(null);
-                      };
-                      const onError = (err: unknown) =>
-                        setGradedAddError(err instanceof Error ? err.message : "Failed to save. Try again.");
-                      const trimmedPrice = gradedAddPrice.trim();
-                      if (trimmedPrice === "") {
-                        // No price logged — quantity-only, via the same
-                        // unpriced-lot-today mechanism as the raw finish
-                        // steppers, so this add is still a visible, deletable
-                        // line item (no stepper exists here to adjust it later).
-                        setGradedAddError(null);
-                        quickAdjustLot.mutate(
-                          {
-                            cardId,
-                            cardType: "Normal",
-                            delta: 1,
-                            gradingCompany: gradedAddCompany,
-                            grade: gradedAddGrade,
-                          },
-                          { onSuccess: resetAndClose, onError },
-                        );
-                        return;
-                      }
-                      const priceDollars = parseFloat(trimmedPrice);
-                      if (isNaN(priceDollars) || priceDollars < 0) {
-                        setGradedAddError("Enter a valid price.");
-                        return;
-                      }
-                      if (priceDollars > MAX_LOT_PRICE_DOLLARS) {
-                        setGradedAddError(`Price must be $${MAX_LOT_PRICE_DOLLARS.toLocaleString()} or less.`);
-                        return;
-                      }
-                      setGradedAddError(null);
-                      // A priced add is a lot (cost-basis row) — addLot's
-                      // grading_company/grade path bumps the graded holding
-                      // via graded_collection_adjust_quantity in the same
-                      // transaction as the lot insert.
-                      addLot.mutate(
-                        {
-                          card_type: "Normal",
-                          quantity: 1,
-                          price_cents: Math.round(priceDollars * 100),
-                          acquired_at: gradedAddDate,
-                          grading_company: gradedAddCompany,
-                          grade: gradedAddGrade,
-                        },
-                        { onSuccess: resetAndClose, onError },
-                      );
-                    }}
-                  >
-                    <select
-                      className="cd-lot-input"
-                      value={gradedAddCompany}
-                      onChange={(e) => setGradedAddCompany(e.target.value)}
-                      aria-label="Grading company"
-                    >
-                      {GRADING_COMPANIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                    <select
-                      className="cd-lot-input"
-                      value={gradedAddGrade}
-                      onChange={(e) => setGradedAddGrade(e.target.value)}
-                      aria-label="Grade"
-                    >
-                      {GRADE_OPTIONS.map((g) => <option key={g} value={g}>{g}</option>)}
-                    </select>
-                    <input
-                      type="number"
-                      className="cd-lot-input cd-lot-input--price"
-                      value={gradedAddPrice}
-                      min={0}
-                      max={MAX_LOT_PRICE_DOLLARS}
-                      step="0.01"
-                      onChange={(e) => setGradedAddPrice(e.target.value)}
-                      aria-label="Price paid (optional)"
-                      placeholder="Price (opt.)"
-                    />
-                    <input
-                      type="date"
-                      className="cd-lot-input cd-lot-input--date"
-                      value={gradedAddDate}
-                      onChange={(e) => setGradedAddDate(e.target.value)}
-                      aria-label="Date acquired"
-                    />
-                    <button
-                      type="submit"
-                      className="cd-lot-add-btn"
-                      disabled={quickAdjustLot.isPending || addLot.isPending}
-                    >
-                      Add to collection
-                    </button>
-                    <button
-                      type="button"
-                      className="cd-lot-cancel"
-                      onClick={() => {
-                        setShowAddGradedForm(false);
-                        setGradedAddCompany("PSA");
-                        setGradedAddGrade("10");
-                        setGradedAddPrice("");
-                        setGradedAddDate(new Date().toISOString().slice(0, 10));
-                        setGradedAddError(null);
-                      }}
-                    >
-                      Cancel
-                    </button>
-                    {gradedAddError && <span className="cd-lot-error">{gradedAddError}</span>}
-                  </form>
-                )}
-              </div>
+              {/* Add controls (raw finish rows + the graded add row) are
+                  collapsed behind one toggle by default (2026-07-21) —
+                  owned lines below stay visible either way, so viewing
+                  what's already in the collection never requires opening
+                  the add UI first. */}
+              <button
+                type="button"
+                className="cd-lot-add-btn cd-add-section-toggle"
+                aria-expanded={showAddSection}
+                onClick={() => setShowAddSection((v) => !v)}
+              >
+                {showAddSection ? "− Hide add section" : "+ Add to collection"}
+              </button>
 
-              {/* Section 2: Owned — owned counts + every logged line
-                  item (priced or unpriced), editable/removable here.
-                  Finishes/holdings with nothing owned yet are omitted —
-                  there's nothing to review until something's been added
-                  above. */}
-              {(() => {
-                const ownedFinishes = collectionFinishes.filter((finish) => {
-                  const qty = cardId ? collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0 : 0;
-                  const hasLots = (collectionLots.data ?? []).some(
-                    (l) => l.card_type === finish && l.grading_company == null,
-                  );
-                  return qty > 0 || hasLots;
-                });
-                if (ownedFinishes.length === 0 && ownedGraded.length === 0) {
-                  return (
-                    <div className="cd-collection-subsection">
-                      <div className="cd-collection-subheading">Owned</div>
-                      <p className="text-muted text-sm" style={{ margin: 0 }}>
+              {/* Non-graded: add controls (Quick Add / Add with details per
+                  finish) immediately followed by every owned non-graded
+                  line, then graded: its own add row (company + grade select
+                  on the same row as Quick Add / Add with details) followed
+                  by every owned graded line — each group's add-and-review
+                  now lives together instead of splitting all adds from all
+                  owned lines across the whole panel (2026-07-21). */}
+              <div className="cd-collection-subsection">
+                <div className="cd-collection-subheading cd-collection-subheading--first">Holo</div>
+                {showAddSection && (
+                  <ul className="cd-collection-add-list">
+                    {collectionFinishes.map((finish) => (
+                      <li key={finish} className="cd-collection-row">
+                        <CollectionQuantityStepper
+                          quantity={cardId ? collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0 : 0}
+                          finishLabel={finish}
+                          disabled={quickAdjustLot.isPending}
+                          hideStepperDropdown
+                          onAdjust={(delta) => cardId && quickAdjustLot.mutate({ cardId, cardType: finish, delta })}
+                          onAddWithPrice={({ quantity, priceCents, acquiredAt }) => {
+                            if (!cardId) return;
+                            if (priceCents == null) {
+                              // No price entered — same unpriced-lot-today
+                              // mechanism as Quick Add, so this add is still
+                              // a visible, deletable line item.
+                              quickAdjustLot.mutate({ cardId, cardType: finish, delta: quantity });
+                              return;
+                            }
+                            addLot.mutate({
+                              card_type: finish,
+                              quantity,
+                              price_cents: priceCents,
+                              acquired_at: acquiredAt,
+                            });
+                          }}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {(() => {
+                  const ownedFinishes = collectionFinishes.filter((finish) => {
+                    const qty = cardId ? collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0 : 0;
+                    const hasLots = (collectionLots.data ?? []).some(
+                      (l) => l.card_type === finish && l.grading_company == null,
+                    );
+                    return qty > 0 || hasLots;
+                  });
+                  if (ownedFinishes.length === 0 && ownedGraded.length === 0) {
+                    return (
+                      <p className="text-muted text-sm" style={{ margin: "8px 0 0" }}>
                         Nothing owned yet — add above.
                       </p>
-                    </div>
-                  );
-                }
-                return (
-                  <div className="cd-collection-subsection">
-                    <div className="cd-collection-subheading">Owned</div>
+                    );
+                  }
+                  if (ownedFinishes.length === 0) return null;
+                  return (
                     <ul className="cd-collection-list">
                       {ownedFinishes.map((finish) => {
                         const finishLots = (collectionLots.data ?? []).filter(
@@ -1247,9 +1120,6 @@ export default function CardDetailPage({
                         return (
                           <li key={finish} className="cd-collection-row cd-collection-row--lots">
                             <div className="cd-lot-finish-header">
-                              <span className="cd-collection-finish">
-                                {finish === "Reverse Holo" ? "Rev. Holo" : finish}
-                              </span>
                               <span className="cd-owned-qty tabular-nums">{qty} owned</span>
                             </div>
                             {finishLots.length > 0 && (
@@ -1301,7 +1171,140 @@ export default function CardDetailPage({
                           </li>
                         );
                       })}
-                      {ownedGraded.map(({ company, grade, quantity }) => {
+                    </ul>
+                  );
+                })()}
+              </div>
+
+              <div className="cd-collection-subsection">
+                {/* "Graded" label sits above the company/grade selects
+                    (2026-07-21 — was inline with the selects), which stay on
+                    their own row (never wrap, flex-grow to fill the column).
+                    The old two-button Quick Add / Add with details pair is
+                    gone: one "Save Graded Card" button always saves (with
+                    price/date if the optional disclosure below is open and
+                    filled, quantity-only otherwise), and price/date live
+                    behind a plain-text disclosure toggle instead of a second
+                    button. */}
+                <div className="cd-collection-subheading">Graded</div>
+                {showAddSection && (
+                <>
+                <div className="cd-graded-add-selects">
+                  <select
+                    className="cd-lot-input"
+                    value={gradedAddCompany}
+                    onChange={(e) => setGradedAddCompany(e.target.value)}
+                    aria-label="Grading company"
+                  >
+                    {GRADING_COMPANIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <select
+                    className="cd-lot-input"
+                    value={gradedAddGrade}
+                    onChange={(e) => setGradedAddGrade(e.target.value)}
+                    aria-label="Grade"
+                  >
+                    {GRADE_OPTIONS.map((g) => <option key={g} value={g}>{g}</option>)}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  className="cd-graded-details-toggle"
+                  aria-expanded={showAddGradedForm}
+                  onClick={() => setShowAddGradedForm((v) => !v)}
+                >
+                  {showAddGradedForm ? "− Hide price & date" : "+ Add price & date (optional)"}
+                </button>
+                {showAddGradedForm && (
+                  <div className="cd-graded-add-details">
+                    <input
+                      type="number"
+                      className="cd-lot-input cd-lot-input--price"
+                      value={gradedAddPrice}
+                      min={0}
+                      max={MAX_LOT_PRICE_DOLLARS}
+                      step="0.01"
+                      onChange={(e) => setGradedAddPrice(e.target.value)}
+                      aria-label="Price paid (optional)"
+                      placeholder="Price (opt.)"
+                    />
+                    <input
+                      type="date"
+                      className="cd-lot-input cd-lot-input--date"
+                      value={gradedAddDate}
+                      onChange={(e) => setGradedAddDate(e.target.value)}
+                      aria-label="Date acquired"
+                    />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="collection-stepper-quickadd-btn cd-graded-save-btn"
+                  disabled={quickAdjustLot.isPending || addLot.isPending}
+                  onClick={() => {
+                    if (!cardId) return;
+                    const resetAfterSave = () => {
+                      setShowAddGradedForm(false);
+                      setGradedAddPrice("");
+                      setGradedAddDate(new Date().toISOString().slice(0, 10));
+                      setGradedAddError(null);
+                    };
+                    const onError = (err: unknown) =>
+                      setGradedAddError(err instanceof Error ? err.message : "Failed to save. Try again.");
+                    const trimmedPrice = gradedAddPrice.trim();
+                    if (trimmedPrice === "") {
+                      // No price logged — quantity-only, via the same
+                      // unpriced-lot-today mechanism as the raw finish
+                      // steppers, so this add is still a visible, deletable
+                      // line item (no stepper exists here to adjust it later).
+                      setGradedAddError(null);
+                      quickAdjustLot.mutate(
+                        {
+                          cardId,
+                          cardType: "Normal",
+                          delta: 1,
+                          gradingCompany: gradedAddCompany,
+                          grade: gradedAddGrade,
+                        },
+                        { onSuccess: resetAfterSave, onError },
+                      );
+                      return;
+                    }
+                    const priceDollars = parseFloat(trimmedPrice);
+                    if (isNaN(priceDollars) || priceDollars < 0) {
+                      setGradedAddError("Enter a valid price.");
+                      return;
+                    }
+                    if (priceDollars > MAX_LOT_PRICE_DOLLARS) {
+                      setGradedAddError(`Price must be $${MAX_LOT_PRICE_DOLLARS.toLocaleString()} or less.`);
+                      return;
+                    }
+                    setGradedAddError(null);
+                    // A priced add is a lot (cost-basis row) — addLot's
+                    // grading_company/grade path bumps the graded holding
+                    // via graded_collection_adjust_quantity in the same
+                    // transaction as the lot insert.
+                    addLot.mutate(
+                      {
+                        card_type: "Normal",
+                        quantity: 1,
+                        price_cents: Math.round(priceDollars * 100),
+                        acquired_at: gradedAddDate,
+                        grading_company: gradedAddCompany,
+                        grade: gradedAddGrade,
+                      },
+                      { onSuccess: resetAfterSave, onError },
+                    );
+                  }}
+                >
+                  Save Graded Card
+                </button>
+                {gradedAddError && <span className="cd-lot-error">{gradedAddError}</span>}
+                </>
+                )}
+                {ownedGraded.length > 0 && (
+                  <ul className="cd-collection-list">
+                    {ownedGraded.map(({ company, grade, quantity }) => {
                         const holdingLots = (collectionLots.data ?? []).filter(
                           (l) => l.grading_company === company && l.grade === grade,
                         );
@@ -1362,9 +1365,8 @@ export default function CardDetailPage({
                         );
                       })}
                     </ul>
-                  </div>
-                );
-              })()}
+                )}
+              </div>
             </div>
           )}
 
@@ -1437,15 +1439,179 @@ export default function CardDetailPage({
             </div>
           )}
 
-          {/* Price alerts (POST-04) */}
-          {activeFinishes.length > 0 && (
-            <div className="cd-collection-panel">
-              <div className="cd-collection-heading">
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--pk-blue-700)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                </svg>
-                Price Alerts
+          {/* Artist meta */}
+          {!cardLoading && card && card.artist && (
+            <p className="cd-card-meta">
+              <span className="cd-meta-label">Artist</span>{" "}{card.artist}
+            </p>
+          )}
+          {!cardLoading && lastIngestAt && (
+            <p className="cd-card-meta" style={{ marginTop: "0.2rem" }}>
+              <span className="cd-meta-label">Catalog</span>{" "}
+              <time dateTime={lastIngestAt} title={lastIngestAt}>{formatRelativeAgo(lastIngestAt)}</time>
+            </p>
+          )}
+        </aside>
+
+        {/* ── RIGHT column ──────────────────────────────────────────────── */}
+        <div className="cd-right">
+
+          {/* Name + tags + rarity */}
+          <div className="cd-name-block">
+            {cardLoading ? (
+              <>
+                <div className="skeleton-block" style={{ width: "55%", height: 34, marginBottom: 8, borderRadius: 6 }} />
+                <div className="skeleton-block" style={{ width: "70%", height: 14, marginBottom: 6, borderRadius: 4 }} />
+                <div className="skeleton-block" style={{ width: "40%", height: 12, borderRadius: 4 }} />
+              </>
+            ) : card ? (
+              <>
+                <h2 className="cd-card-name">{card.name}</h2>
+                <p className="cd-brand-subtitle">
+                  {[
+                    card.card_set && stripSetCodePrefix(card.card_set),
+                    isSealedProduct(card) ? "Sealed Product" : `No. ${formatCardNumberDisplay(card.card_number)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                {!isSealedProduct(card) && setValuePosition && card.card_set && (
+                  <p
+                    className={`cd-set-position${setValuePosition.rank === 1 ? " cd-set-position--top" : ""}`}
+                    title={`${ordinal(setValuePosition.rank)}-highest TCGplayer price in this set`}
+                  >
+                    {setValuePosition.rank === 1
+                      ? `This card is currently the most valuable card in the ${stripSetCodePrefix(card.card_set)} set.`
+                      : `${setValuePosition.rank}/${setValuePosition.total} most valuable card in ${stripSetCodePrefix(card.card_set)} set`}
+                  </p>
+                )}
+                <div className="cd-tags">
+                  {card.series && <span className="cd-tag">{card.series}</span>}
+                  {card.card_set && (
+                    <Link
+                      to={buildSetCompletionPath(card.series, card.card_set)}
+                      className="cd-tag"
+                      title="View set completion"
+                    >
+                      {stripSetCodePrefix(card.card_set)}
+                    </Link>
+                  )}
+                  {isSealedProduct(card) ? (
+                    <span className="cd-tag">Sealed Product</span>
+                  ) : (
+                    card.card_number && <span className="cd-tag">{formatCardNumberDisplay(card.card_number)}</span>
+                  )}
+                  {(() => {
+                    const releaseOrdinal = parseSetReleaseOrdinal(card.card_set);
+                    return releaseOrdinal != null ? (
+                      <span className="cd-tag">{ordinal(releaseOrdinal)} release in set</span>
+                    ) : null;
+                  })()}
+                </div>
+                {card.rarity && <p className="cd-rarity">{card.rarity}</p>}
+              </>
+            ) : null}
+          </div>
+
+          {/* Metadata grid — Series / Card # / Set / Type */}
+          {!cardLoading && card && (
+            <div className="cd-meta-grid">
+              <div className="cd-meta-grid-cell">
+                <span className="cd-meta-grid-label">Series</span>
+                <span className="cd-meta-grid-value">{expandSeriesCode(card.series) ?? "—"}</span>
               </div>
+              <div className="cd-meta-grid-cell">
+                <span className="cd-meta-grid-label">Card Number</span>
+                <span className="cd-meta-grid-value">
+                  {isSealedProduct(card) ? "—" : formatCardNumberDisplay(card.card_number)}
+                </span>
+              </div>
+              <div className="cd-meta-grid-cell">
+                <span className="cd-meta-grid-label">Set</span>
+                <span className="cd-meta-grid-value">
+                  {card.card_set ? stripSetCodePrefix(card.card_set) : "—"}
+                </span>
+              </div>
+              <div className="cd-meta-grid-cell">
+                <span className="cd-meta-grid-label">Type</span>
+                <span className="cd-meta-grid-value">
+                  {parseEnergyType(card.details) ?? (isSealedProduct(card) ? "Sealed" : "—")}
+                </span>
+              </div>
+              {card.retail_price_cents != null && (
+                <div className="cd-meta-grid-cell cd-meta-grid-cell--msrp">
+                  <span className="cd-meta-grid-label">MSRP</span>
+                  <span className="cd-meta-grid-value">{fmtCents(card.retail_price_cents)}</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ── Pricing (Market Overview) — shared with public pages ── */}
+          <CardPricingPanel
+            card={card}
+            cardLoading={cardLoading}
+            soldLoading={soldLoading}
+            soldByFinish={soldByFinish}
+            activeFinishes={activeFinishes}
+            soldJustUpdated={soldJustUpdated}
+          >
+
+          {/* ── Sales velocity stats ─────────────────────────────────────── */}
+          {velocity && velocity.d90 > 0 && (
+            <>
+              <div className="cd-stats-row">
+                <div className="cd-stat-box">
+                  <span className="cd-stat-value">{velocity.d7}</span>
+                  <span className="cd-stat-label"><span className="cd-stat-days-num">7</span>-Day Sales</span>
+                  <span className="cd-stat-sub">observed</span>
+                </div>
+                <div className="cd-stat-box">
+                  <span className="cd-stat-value">{velocity.d30}</span>
+                  <span className="cd-stat-label"><span className="cd-stat-days-num">30</span>-Day Sales</span>
+                  {velocity.d30 >= 5 && <span className="cd-stat-badge">● Liquid</span>}
+                </div>
+                <div className="cd-stat-box">
+                  <span className="cd-stat-value">{velocity.d90}</span>
+                  <span className="cd-stat-label"><span className="cd-stat-days-num">90</span>-Day Sales</span>
+                  <span className="cd-stat-sub">~{(velocity.d90 / 90).toFixed(1)} / day</span>
+                </div>
+              </div>
+              {velocity.d30 >= 5 && (
+                <p className="cd-stats-footnote">
+                  ● Liquid means 5 or more sales in the last 30 days — easy to buy or sell at the going price.
+                </p>
+              )}
+            </>
+          )}
+
+          {cardId && historyAllowed && (
+            <Suspense fallback={null}>
+              <PriceHistoryChart cardId={cardId} hasGradedData={gradedSummaries.length > 0} />
+            </Suspense>
+          )}
+          {cardId && tierReady && !historyAllowed && (
+            <p className="text-muted text-sm" style={{ padding: "0.5rem 1rem", margin: 0 }}>
+              Price history charts are a paid feature.{" "}
+              {sessionUserId ? (
+                <Link to="/billing" className="header-nav-link">Upgrade →</Link>
+              ) : (
+                <Link to={signInHref} className="header-nav-link">Sign in →</Link>
+              )}
+            </p>
+          )}
+
+          </CardPricingPanel>
+
+          {/* Price alerts (POST-04) — moved into the right column (2026-07-21)
+              so it sits beside the pricing data it acts on, instead of being
+              buried below Collection/Set Completion in the narrow left rail. */}
+          {activeFinishes.length > 0 && (
+            <div className="cd-section">
+              <div className="cd-section-head">
+                <h3>Price Alerts</h3>
+              </div>
+              <div className="cd-alerts-body">
 
               {sessionUserId && (
                 <div className="cd-alert-email-row">
@@ -1484,6 +1650,11 @@ export default function CardDetailPage({
                               ? "sold ≥ "
                               : "sold ≤ "
                           }${fmtCents(a.threshold_cents)}`}
+                      </span>
+                      <span className="cd-alert-last-triggered text-muted">
+                        {a.last_triggered_at
+                          ? `Triggered ${formatRelativeAgo(a.last_triggered_at)}`
+                          : "Not triggered yet"}
                       </span>
                       <button
                         type="button"
@@ -1689,172 +1860,9 @@ export default function CardDetailPage({
                   {alertError && <span className="cd-lot-error">{alertError}</span>}
                 </form>
               )}
+              </div>
             </div>
           )}
-
-          {/* Artist meta */}
-          {!cardLoading && card && card.artist && (
-            <p className="cd-card-meta">
-              <span className="cd-meta-label">Artist</span>{" "}{card.artist}
-            </p>
-          )}
-          {!cardLoading && lastIngestAt && (
-            <p className="cd-card-meta" style={{ marginTop: "0.2rem" }}>
-              <span className="cd-meta-label">Catalog</span>{" "}
-              <time dateTime={lastIngestAt} title={lastIngestAt}>{formatRelativeAgo(lastIngestAt)}</time>
-            </p>
-          )}
-        </aside>
-
-        {/* ── RIGHT column ──────────────────────────────────────────────── */}
-        <div className="cd-right">
-
-          {/* Name + tags + rarity */}
-          <div className="cd-name-block">
-            {cardLoading ? (
-              <>
-                <div className="skeleton-block" style={{ width: "55%", height: 34, marginBottom: 8, borderRadius: 6 }} />
-                <div className="skeleton-block" style={{ width: "70%", height: 14, marginBottom: 6, borderRadius: 4 }} />
-                <div className="skeleton-block" style={{ width: "40%", height: 12, borderRadius: 4 }} />
-              </>
-            ) : card ? (
-              <>
-                <h2 className="cd-card-name">{card.name}</h2>
-                <p className="cd-brand-subtitle">
-                  {[
-                    card.card_set && stripSetCodePrefix(card.card_set),
-                    isSealedProduct(card) ? "Sealed Product" : `No. ${formatCardNumberDisplay(card.card_number)}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                {!isSealedProduct(card) && setValuePosition && card.card_set && (
-                  <p
-                    className={`cd-set-position${setValuePosition.rank === 1 ? " cd-set-position--top" : ""}`}
-                    title={`${ordinal(setValuePosition.rank)}-highest TCGplayer price in this set`}
-                  >
-                    {setValuePosition.rank === 1
-                      ? `This card is currently the most valuable card in the ${stripSetCodePrefix(card.card_set)} set.`
-                      : `${setValuePosition.rank}/${setValuePosition.total} most valuable card in ${stripSetCodePrefix(card.card_set)} set`}
-                  </p>
-                )}
-                <div className="cd-tags">
-                  {card.series && <span className="cd-tag">{card.series}</span>}
-                  {card.card_set && (
-                    <Link
-                      to={buildSetCompletionPath(card.series, card.card_set)}
-                      className="cd-tag"
-                      title="View set completion"
-                    >
-                      {stripSetCodePrefix(card.card_set)}
-                    </Link>
-                  )}
-                  {isSealedProduct(card) ? (
-                    <span className="cd-tag">Sealed Product</span>
-                  ) : (
-                    card.card_number && <span className="cd-tag">{formatCardNumberDisplay(card.card_number)}</span>
-                  )}
-                  {(() => {
-                    const releaseOrdinal = parseSetReleaseOrdinal(card.card_set);
-                    return releaseOrdinal != null ? (
-                      <span className="cd-tag">{ordinal(releaseOrdinal)} release in set</span>
-                    ) : null;
-                  })()}
-                </div>
-                {card.rarity && <p className="cd-rarity">{card.rarity}</p>}
-              </>
-            ) : null}
-          </div>
-
-          {/* Metadata grid — Series / Card # / Set / Type */}
-          {!cardLoading && card && (
-            <div className="cd-meta-grid">
-              <div className="cd-meta-grid-cell">
-                <span className="cd-meta-grid-label">Series</span>
-                <span className="cd-meta-grid-value">{expandSeriesCode(card.series) ?? "—"}</span>
-              </div>
-              <div className="cd-meta-grid-cell">
-                <span className="cd-meta-grid-label">Card Number</span>
-                <span className="cd-meta-grid-value">
-                  {isSealedProduct(card) ? "—" : formatCardNumberDisplay(card.card_number)}
-                </span>
-              </div>
-              <div className="cd-meta-grid-cell">
-                <span className="cd-meta-grid-label">Set</span>
-                <span className="cd-meta-grid-value">
-                  {card.card_set ? stripSetCodePrefix(card.card_set) : "—"}
-                </span>
-              </div>
-              <div className="cd-meta-grid-cell">
-                <span className="cd-meta-grid-label">Type</span>
-                <span className="cd-meta-grid-value">
-                  {parseEnergyType(card.details) ?? (isSealedProduct(card) ? "Sealed" : "—")}
-                </span>
-              </div>
-              {card.retail_price_cents != null && (
-                <div className="cd-meta-grid-cell cd-meta-grid-cell--msrp">
-                  <span className="cd-meta-grid-label">MSRP</span>
-                  <span className="cd-meta-grid-value">{fmtCents(card.retail_price_cents)}</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ── Pricing (Market Overview) — shared with public pages ── */}
-          <CardPricingPanel
-            card={card}
-            cardLoading={cardLoading}
-            soldLoading={soldLoading}
-            soldByFinish={soldByFinish}
-            activeFinishes={activeFinishes}
-            soldJustUpdated={soldJustUpdated}
-          >
-
-          {/* ── Sales velocity stats ─────────────────────────────────────── */}
-          {velocity && velocity.d90 > 0 && (
-            <>
-              <div className="cd-stats-row">
-                <div className="cd-stat-box">
-                  <span className="cd-stat-value">{velocity.d7}</span>
-                  <span className="cd-stat-label"><span className="cd-stat-days-num">7</span>-Day Sales</span>
-                  <span className="cd-stat-sub">observed</span>
-                </div>
-                <div className="cd-stat-box">
-                  <span className="cd-stat-value">{velocity.d30}</span>
-                  <span className="cd-stat-label"><span className="cd-stat-days-num">30</span>-Day Sales</span>
-                  {velocity.d30 >= 5 && <span className="cd-stat-badge">● Liquid</span>}
-                </div>
-                <div className="cd-stat-box">
-                  <span className="cd-stat-value">{velocity.d90}</span>
-                  <span className="cd-stat-label"><span className="cd-stat-days-num">90</span>-Day Sales</span>
-                  <span className="cd-stat-sub">~{(velocity.d90 / 90).toFixed(1)} / day</span>
-                </div>
-              </div>
-              {velocity.d30 >= 5 && (
-                <p className="cd-stats-footnote">
-                  ● Liquid means 5 or more sales in the last 30 days — easy to buy or sell at the going price.
-                </p>
-              )}
-            </>
-          )}
-
-          {cardId && historyAllowed && (
-            <Suspense fallback={null}>
-              <PriceHistoryChart cardId={cardId} hasGradedData={gradedSummaries.length > 0} />
-            </Suspense>
-          )}
-          {cardId && tierReady && !historyAllowed && (
-            <p className="text-muted text-sm" style={{ padding: "0.5rem 1rem", margin: 0 }}>
-              Price history charts are a paid feature.{" "}
-              {sessionUserId ? (
-                <Link to="/billing" className="header-nav-link">Upgrade →</Link>
-              ) : (
-                <Link to={signInHref} className="header-nav-link">Sign in →</Link>
-              )}
-            </p>
-          )}
-
-          </CardPricingPanel>
 
           {/* ── Graded Prices (per-grade PPT aggregates) ─────────────────── */}
           {tierReady && !gradedAllowed && (

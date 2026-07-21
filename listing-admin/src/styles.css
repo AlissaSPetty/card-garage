@@ -1758,6 +1758,10 @@ html[data-theme="dark"] .db-csv-table th {
   gap: 0.2rem;
 }
 
+.collection-stepper--spaced {
+  gap: 0.6rem;
+}
+
 .collection-stepper-button {
   display: inline-flex;
   align-items: center;
@@ -3006,6 +3010,65 @@ html[data-theme="dark"] .cd-collection-panel {
 .cd-collection-finish {
   font-size: 0.78rem;
   color: var(--neutral-700);
+}
+
+.cd-graded-add-selects {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+.cd-graded-add-selects .cd-lot-input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
+/* Plain-text disclosure toggle for the optional price/date fields —
+   deliberately unstyled as a button (no border/background/fill) so it
+   reads as a small inline link, not a third action alongside Save Graded
+   Card (2026-07-21). */
+.cd-graded-details-toggle {
+  display: block;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0 0 6px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--pk-blue-700);
+  cursor: pointer;
+  text-align: left;
+}
+
+.cd-graded-details-toggle:hover {
+  text-decoration: underline;
+}
+
+html[data-theme="dark"] .cd-graded-details-toggle {
+  color: var(--pk-blue-300, var(--pk-blue-600));
+}
+
+.cd-graded-add-details {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.cd-graded-add-details .cd-lot-input--price {
+  flex: 1 1 0;
+  width: auto;
+}
+
+.cd-graded-save-btn {
+  display: inline-flex;
+  width: auto;
+  height: 26px;
+  padding: 0 14px;
+  margin: 2px 0 8px;
 }
 
 .cd-collection-subsection + .cd-collection-subsection {
@@ -5188,6 +5251,12 @@ html[data-theme="dark"] .cd-lot-row {
   color: var(--neutral-800);
 }
 
+.cd-alert-last-triggered {
+  margin-left: auto;
+  font-size: 0.65rem;
+  white-space: nowrap;
+}
+
 .cd-lot-qty {
   min-width: 20px;
   font-weight: 600;
@@ -5285,6 +5354,12 @@ html[data-theme="dark"] .cd-lot-price {
   opacity: 0.8;
   transition: opacity 0.15s;
   white-space: nowrap;
+}
+
+.cd-add-section-toggle {
+  display: block;
+  font-size: 0.72rem;
+  margin-bottom: 10px;
 }
 
 .cd-lot-add-btn:hover {
@@ -5391,8 +5466,33 @@ html[data-theme="dark"] .cd-lot-cancel:hover {
   color: #fff;
 }
 
+.cd-alerts-body {
+  padding: 0.75rem 1rem;
+}
+
+.cd-alerts-body .cd-collection-list {
+  margin-bottom: 8px;
+}
+
 .cd-alert-sentence {
   align-items: center;
+  row-gap: 8px;
+}
+
+/* The plain `.cd-lot-input` finish/direction <select>s here carry no
+   explicit width class (unlike the qty/price/date inputs), so without this
+   they fall back to the global `select { width: 100%; max-width: 420px }`
+   reset and blow up into full-width blocks once this form lives in the wide
+   right column instead of the old 280px sidebar. */
+.cd-alert-sentence select.cd-lot-input {
+  width: auto;
+  max-width: none;
+  margin-bottom: 0;
+  flex: 0 1 auto;
+}
+
+.cd-alert-sentence input.cd-lot-input {
+  margin-bottom: 0;
 }
 
 .cd-alert-sentence-text {
