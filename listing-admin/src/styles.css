@@ -4840,11 +4840,17 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 }
 
 @media (max-width: 560px) {
-  .cg-cw-body,
+  .cg-cw-body {
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      "movers"
+      "value"
+      "valuable";
+  }
   .cg-cw-stats-tiles {
     grid-template-columns: 1fr;
-    grid-template-areas: none;
   }
+  .cg-cw-movers-block { border-bottom: 1px solid var(--cg-border, #5e5e66); }
   .cg-cw-value-col { border-right: none; border-bottom: 1px solid var(--cg-border, #5e5e66); }
 }
 
