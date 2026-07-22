@@ -57,6 +57,12 @@ export type CollectionQuantityStepperProps = {
    * back on.
    */
   hideStepperDropdown?: boolean;
+  /**
+   * Overrides the quick-add button's label (default "Quick Add"). Used by
+   * CardDetailPage's raw-finish rows ("Add Card") to read naturally next to
+   * the price/date disclosure above it.
+   */
+  quickAddLabel?: string;
 };
 
 const DETAILS_POPOVER_WIDTH = 230;
@@ -602,6 +608,7 @@ export default function CollectionQuantityStepper({
   onRequireAuth,
   disableDecrement = false,
   hideStepperDropdown = false,
+  quickAddLabel = "Quick Add",
 }: CollectionQuantityStepperProps) {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddPos, setQuickAddPos] = useState<React.CSSProperties | null>(null);
@@ -702,7 +709,7 @@ export default function CollectionQuantityStepper({
         disabled={disabled}
         onClick={openQuickAdd}
       >
-        Quick Add{!hideStepperDropdown && quantity > 0 ? ` (${quantity})` : ""}
+        {quickAddLabel}{!hideStepperDropdown && quantity > 0 ? ` (${quantity})` : ""}
       </button>
       {onAddWithPrice && (
         <button

@@ -38,6 +38,7 @@ import {
 
 const MAX_LOT_PRICE_DOLLARS = MAX_LOT_PRICE_CENTS / 100;
 import { useUserAlerts, useCreateAlert, useDeleteAlert, type AlertKind } from "./useAlerts";
+import { useCardOwnerCount } from "./useCardOwnerCount";
 import {
   GRADED_SUMMARY_SELECT,
   gradedDisplayPriceCents,
@@ -374,6 +375,10 @@ export default function CardDetailPage({
   const [velocity, setVelocity] = useState<{ d7: number; d30: number; d90: number } | null>(null);
   const binFreshRef = useRef(false);
   const [showAddSection, setShowAddSection] = useState(false);
+  const [rawAddDetailsOpen, setRawAddDetailsOpen] = useState<Record<string, boolean>>({});
+  const [rawAddPrice, setRawAddPrice] = useState<Record<string, string>>({});
+  const [rawAddDate, setRawAddDate] = useState<Record<string, string>>({});
+  const [rawAddError, setRawAddError] = useState<Record<string, string | null>>({});
   const [showAddGradedForm, setShowAddGradedForm] = useState(false);
   const [gradedAddCompany, setGradedAddCompany] = useState("PSA");
   const [gradedAddGrade, setGradedAddGrade] = useState("10");
@@ -661,6 +666,7 @@ export default function CardDetailPage({
   const watchlist = useWatchlist(sessionUserId);
   const toggleWatchlist = useToggleWatchlist(sessionUserId);
   const isWatched = cardId ? watchlist.data?.has(cardId) ?? false : false;
+  const ownerCount = useCardOwnerCount(cardId);
   const [shareCopied, setShareCopied] = useState(false);
 
   const handleShare = useCallback(async () => {
@@ -1046,42 +1052,112 @@ export default function CardDetailPage({
                 {showAddSection ? "− Hide add section" : "+ Add to collection"}
               </button>
 
-              {/* Non-graded: add controls (Quick Add / Add with details per
-                  finish) immediately followed by every owned non-graded
-                  line, then graded: its own add row (company + grade select
-                  on the same row as Quick Add / Add with details) followed
-                  by every owned graded line — each group's add-and-review
-                  now lives together instead of splitting all adds from all
-                  owned lines across the whole panel (2026-07-21). */}
+              {/* Non-graded: add controls (Quick Add + an optional price/date
+                  disclosure per finish, matching the graded add row's
+                  pattern — 2026-07-21, replacing the old two-button Quick
+                  Add / Add with details pair) immediately followed by every
+                  owned non-graded line, then graded: its own add row
+                  followed by every owned graded line — each group's
+                  add-and-review now lives together instead of splitting all
+                  adds from all owned lines across the whole panel
+                  (2026-07-21). */}
               <div className="cd-collection-subsection">
                 <div className="cd-collection-subheading cd-collection-subheading--first">Holo</div>
                 {showAddSection && (
                   <ul className="cd-collection-add-list">
                     {collectionFinishes.map((finish) => (
-                      <li key={finish} className="cd-collection-row">
+                      <li key={finish} className="cd-collection-row cd-collection-row--raw-add">
+                        <button
+                          type="button"
+                          className="cd-graded-details-toggle"
+                          aria-expanded={!!rawAddDetailsOpen[finish]}
+                          onClick={() =>
+                            setRawAddDetailsOpen((prev) => ({ ...prev, [finish]: !prev[finish] }))
+                          }
+                        >
+                          {rawAddDetailsOpen[finish] ? "− Hide price & date" : "+ Add price & date (optional)"}
+                        </button>
+                        {rawAddDetailsOpen[finish] && (
+                          <div className="cd-graded-add-details">
+                            <input
+                              type="number"
+                              className="cd-lot-input cd-lot-input--price"
+                              value={rawAddPrice[finish] ?? ""}
+                              min={0}
+                              max={MAX_LOT_PRICE_DOLLARS}
+                              step="0.01"
+                              onChange={(e) =>
+                                setRawAddPrice((prev) => ({ ...prev, [finish]: e.target.value }))
+                              }
+                              aria-label={`Price paid for ${finish} (optional)`}
+                              placeholder="Price (opt.)"
+                            />
+                            <input
+                              type="date"
+                              className="cd-lot-input cd-lot-input--date"
+                              value={rawAddDate[finish] ?? new Date().toISOString().slice(0, 10)}
+                              onChange={(e) =>
+                                setRawAddDate((prev) => ({ ...prev, [finish]: e.target.value }))
+                              }
+                              aria-label={`Date acquired for ${finish}`}
+                            />
+                          </div>
+                        )}
                         <CollectionQuantityStepper
                           quantity={cardId ? collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0 : 0}
                           finishLabel={finish}
-                          disabled={quickAdjustLot.isPending}
+                          disabled={quickAdjustLot.isPending || addLot.isPending}
                           hideStepperDropdown
-                          onAdjust={(delta) => cardId && quickAdjustLot.mutate({ cardId, cardType: finish, delta })}
-                          onAddWithPrice={({ quantity, priceCents, acquiredAt }) => {
+                          quickAddLabel="Add Card"
+                          onAdjust={(delta) => {
                             if (!cardId) return;
-                            if (priceCents == null) {
-                              // No price entered — same unpriced-lot-today
-                              // mechanism as Quick Add, so this add is still
-                              // a visible, deletable line item.
-                              quickAdjustLot.mutate({ cardId, cardType: finish, delta: quantity });
+                            const trimmedPrice = (rawAddPrice[finish] ?? "").trim();
+                            const resetAfterSave = () => {
+                              setRawAddDetailsOpen((prev) => ({ ...prev, [finish]: false }));
+                              setRawAddPrice((prev) => ({ ...prev, [finish]: "" }));
+                              setRawAddDate((prev) => ({ ...prev, [finish]: new Date().toISOString().slice(0, 10) }));
+                              setRawAddError((prev) => ({ ...prev, [finish]: null }));
+                            };
+                            if (trimmedPrice === "") {
+                              // No price logged — same unpriced-lot-today
+                              // mechanism as before, so this add is still a
+                              // visible, deletable line item.
+                              setRawAddError((prev) => ({ ...prev, [finish]: null }));
+                              quickAdjustLot.mutate({ cardId, cardType: finish, delta });
                               return;
                             }
-                            addLot.mutate({
-                              card_type: finish,
-                              quantity,
-                              price_cents: priceCents,
-                              acquired_at: acquiredAt,
-                            });
+                            const priceDollars = parseFloat(trimmedPrice);
+                            if (isNaN(priceDollars) || priceDollars < 0) {
+                              setRawAddError((prev) => ({ ...prev, [finish]: "Enter a valid price." }));
+                              return;
+                            }
+                            if (priceDollars > MAX_LOT_PRICE_DOLLARS) {
+                              setRawAddError((prev) => ({
+                                ...prev,
+                                [finish]: `Price must be $${MAX_LOT_PRICE_DOLLARS.toLocaleString()} or less.`,
+                              }));
+                              return;
+                            }
+                            setRawAddError((prev) => ({ ...prev, [finish]: null }));
+                            addLot.mutate(
+                              {
+                                card_type: finish,
+                                quantity: delta,
+                                price_cents: Math.round(priceDollars * 100),
+                                acquired_at: rawAddDate[finish] || new Date().toISOString().slice(0, 10),
+                              },
+                              {
+                                onSuccess: resetAfterSave,
+                                onError: (err) =>
+                                  setRawAddError((prev) => ({
+                                    ...prev,
+                                    [finish]: err instanceof Error ? err.message : "Failed to save. Try again.",
+                                  })),
+                              },
+                            );
                           }}
                         />
+                        {rawAddError[finish] && <span className="cd-lot-error">{rawAddError[finish]}</span>}
                       </li>
                     ))}
                   </ul>
@@ -1605,11 +1681,17 @@ export default function CardDetailPage({
 
           {/* Price alerts (POST-04) — moved into the right column (2026-07-21)
               so it sits beside the pricing data it acts on, instead of being
-              buried below Collection/Set Completion in the narrow left rail. */}
+              buried below Collection/Set Completion in the narrow left rail.
+              Paired with the owner-count stat (2026-07-21) so the row isn't
+              just a lone alerts form spanning the full column width. */}
+          <div className="cd-section-row">
           {activeFinishes.length > 0 && (
-            <div className="cd-section">
+            <div className="cd-section cd-section-row-item">
               <div className="cd-section-head">
                 <h3>Price Alerts</h3>
+                <Link to="/alerts" className="header-nav-link text-sm">
+                  View all alerts →
+                </Link>
               </div>
               <div className="cd-alerts-body">
 
@@ -1863,6 +1945,33 @@ export default function CardDetailPage({
               </div>
             </div>
           )}
+
+          {/* Owned by Collectors — aggregate count across all users' raw +
+              graded holdings (card_owner_count RPC; user_collection_cards/
+              user_graded_cards are owner-only RLS, so this has to be a
+              SECURITY DEFINER aggregate rather than a client-side count). */}
+          {!cardLoading && card && (
+            <div className="cd-section cd-section-row-item cd-owner-count-section">
+              <div className="cd-section-head">
+                <h3>Owned by Collectors</h3>
+              </div>
+              <div className="cd-alerts-body cd-owner-count-body">
+                {ownerCount.isLoading ? (
+                  <div className="skeleton-block" style={{ width: "60%", height: 28, borderRadius: 4 }} />
+                ) : (
+                  <>
+                    <span className="cd-owner-count-value">
+                      {(ownerCount.data ?? 0).toLocaleString()}
+                    </span>
+                    <span className="cd-owner-count-label">
+                      {ownerCount.data === 1 ? "collector owns" : "collectors own"} this card
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+          </div>
 
           {/* ── Graded Prices (per-grade PPT aggregates) ─────────────────── */}
           {tierReady && !gradedAllowed && (
