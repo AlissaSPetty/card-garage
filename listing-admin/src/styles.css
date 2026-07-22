@@ -1123,6 +1123,14 @@ html[data-theme="dark"] {
   --cg-border: #5e5e66;
   --cg-text: #f8f8f6;
   --cg-text-muted: #bdbdc2;
+  /* Sky-blue label/metadata pair (Sky Blue + Label Font handoff, 2026-07-22):
+     bright tier for section labels & stat headings, muted tier for supporting
+     metadata (timestamps, set info, secondary counts). Replaces the old
+     neutral grays (#8a8a90 / #65656d) in those roles only — --cg-text-muted
+     stays for general muted body copy, and mechanical-font elements keep the
+     lighter token per invariant #10. */
+  --cg-label: oklch(70% 0.1 240);
+  --cg-meta: oklch(62% 0.08 240);
   --cg-accent: oklch(72% 0.18 300);
   --cg-accent-hover: oklch(82% 0.14 300);
   --cg-success: oklch(74% 0.14 160);
@@ -1278,6 +1286,59 @@ html[data-theme="dark"] .cd-art-number {
   font-family: var(--font-mechanical);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+/* Sky Blue + Label Font handoff (2026-07-22) — dark mode only, like the rest
+   of the Card Garage brand system.
+
+   Bright tier: section labels & stat headings — sky blue, Space Grotesk 700,
+   11px (was Space Mono / neutral gray at 9–10px equivalents). Space Mono is
+   retained exclusively for numeric/price values and tab labels; Big Shoulders
+   Display elements (.hot-mover-set/.hot-mover-meta/.cd-art-number above) are
+   deliberately excluded — the mechanical accent is out of the handoff's scope
+   and --cg-meta is dimmer than invariant #10 allows for that font. */
+html[data-theme="dark"] .market-cell-sublabel,
+html[data-theme="dark"] .cd-collection-heading,
+html[data-theme="dark"] .cd-collection-subheading,
+html[data-theme="dark"] .cd-stat-label,
+html[data-theme="dark"] .cd-set-top3-label,
+html[data-theme="dark"] .cd-set-completion-chip-label,
+html[data-theme="dark"] .db-portfolio-recent-lbl,
+html[data-theme="dark"] .db-filter-label,
+html[data-theme="dark"] .db-card-prices-label,
+html[data-theme="dark"] .db-list-header,
+html[data-theme="dark"] .cd-pl-col-label,
+html[data-theme="dark"] .cd-meta-grid-label,
+html[data-theme="dark"] .db-csv-table th {
+  color: var(--cg-label);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 11px;
+}
+
+/* .db-filter-label--ghost is a layout spacer — the label rule above outranks
+   its bare-class transparency, so re-assert it. */
+html[data-theme="dark"] .db-filter-label--ghost {
+  color: transparent;
+}
+
+/* Muted tier: supporting metadata — set info, timestamps, freshness lines,
+   secondary counts — muted sky blue, Space Grotesk 600, 11px (replacing the
+   Space Mono metadata treatment). */
+html[data-theme="dark"] .cd-card-meta,
+html[data-theme="dark"] .cd-rarity,
+html[data-theme="dark"] .db-card-sub,
+html[data-theme="dark"] .cd-lot-date,
+html[data-theme="dark"] .cd-owned-qty,
+html[data-theme="dark"] .cd-alert-last-triggered,
+html[data-theme="dark"] .cd-stat-sub,
+html[data-theme="dark"] .cd-price-sources-refreshed,
+html[data-theme="dark"] .cd-price-source-sub,
+html[data-theme="dark"] .cd-confidence-label {
+  color: var(--cg-meta);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 11px;
 }
 
 html[data-theme="dark"] .pokemon-dashboard-filters {
@@ -4451,8 +4512,9 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   overflow: hidden;
   font-family: var(--font-mono, "Space Mono", monospace);
   /* Single source of truth for every widget section heading's color — change
-     it here and every heading below updates. */
-  --cg-cw-heading-color: var(--cg-accent-hover, oklch(82% 0.14 300));
+     it here and every heading below updates. Sky blue since the 2026-07-22
+     "Sky Blue + Label Font" handoff (was violet --cg-accent-hover). */
+  --cg-cw-heading-color: var(--cg-label, oklch(70% 0.1 240));
 }
 
 /* Componentized heading style — shared by every section heading in the
@@ -4463,11 +4525,34 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 .cg-cw-col-label,
 .cg-cw-section-label,
 .cg-cw-tile-label {
+  /* Labels are Space Grotesk since the 2026-07-22 handoff — the widget root
+     is font-mono, which now applies only to prices/numbers here. */
+  font-family: var(--font-display, "Space Grotesk", sans-serif);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--cg-cw-heading-color);
+}
+
+/* Componentized metadata style (2026-07-22 handoff) — supporting metadata
+   (set info, timestamps, secondary counts): muted sky blue, Space Grotesk
+   600, 11px. Placement (margins/width/ellipsis) stays on each class below;
+   per-class color/size overrides were removed so this rule is the single
+   source of truth for the metadata treatment. */
+.cg-cw-value-change-window,
+.cg-cw-chip-sub,
+.cg-cw-row-sub,
+.cg-cw-empty-note,
+.cg-cw-tile-sub-lbl,
+.cg-cw-set-sub,
+.cg-cw-rarity-label,
+.cg-cw-rarity-count,
+.cg-cw-footer-updated {
+  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-weight: 600;
+  font-size: 11px;
+  color: var(--cg-meta, oklch(62% 0.08 240));
 }
 
 .cg-cw-alert-strip {
@@ -4556,20 +4641,20 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   background: oklch(20% 0.09 20);
   border-color: oklch(30% 0.12 20);
 }
-.cg-cw-value-change-window {
-  font-size: 10px;
-  color: var(--cg-muted, #65656d);
-}
 .cg-cw-sparkline {
   display: block;
   margin-top: 12px;
 }
+/* Sparkline axis dates stay a step smaller than the 11px metadata tier so the
+   two endpoint labels can't collide on narrow columns. */
 .cg-cw-sparkline-labels {
   display: flex;
   justify-content: space-between;
   margin-top: 3px;
-  font-size: 8px;
-  color: var(--cg-muted, #65656d);
+  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-weight: 600;
+  font-size: 10px;
+  color: var(--cg-meta, oklch(62% 0.08 240));
 }
 
 .cg-cw-recent-label {
@@ -4599,8 +4684,6 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   text-overflow: ellipsis;
 }
 .cg-cw-chip-sub {
-  font-size: 8px;
-  color: var(--cg-muted, #65656d);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4650,8 +4733,6 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   flex: none;
 }
 .cg-cw-row-sub {
-  font-size: 9px;
-  color: var(--cg-muted, #65656d);
   margin-top: 1px;
 }
 .cg-cw-row-sub--graded { color: var(--cg-accent, oklch(72% 0.18 300)); }
@@ -4705,8 +4786,6 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   padding: 10px 16px;
 }
 .cg-cw-empty-note {
-  font-size: 10px;
-  color: var(--cg-muted, #65656d);
   padding: 6px 0;
 }
 
@@ -4738,7 +4817,6 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   line-height: 1;
 }
 .cg-cw-tile-subrow { display: flex; gap: 10px; margin-top: 6px; }
-.cg-cw-tile-sub-lbl { font-size: 9px; color: var(--cg-muted, #65656d); }
 .cg-cw-tile-sub-val {
   font-weight: 700;
   font-size: 13px;
@@ -4766,8 +4844,6 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   margin-bottom: 5px;
 }
 .cg-cw-set-sub {
-  font-size: 9px;
-  color: var(--cg-muted, #65656d);
   margin-top: 5px;
 }
 
@@ -4787,15 +4863,11 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 .cg-cw-rarity-list { display: flex; flex-direction: column; gap: 5px; }
 .cg-cw-rarity-row { display: flex; align-items: center; gap: 8px; }
 .cg-cw-rarity-label {
-  font-size: 9px;
-  color: var(--cg-text-muted, #bdbdc2);
   width: 80px;
   flex: none;
 }
 .cg-cw-rarity-row .cg-cw-bar-track { flex: 1; }
 .cg-cw-rarity-count {
-  font-size: 9px;
-  color: var(--cg-muted, #65656d);
   width: 20px;
   text-align: right;
   flex: none;
@@ -4810,10 +4882,8 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   background: var(--cg-bg-2, #33333a);
 }
 .cg-cw-footer-updated {
-  font-size: 9px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--cg-muted, #65656d);
 }
 .cg-cw-footer-link {
   display: flex;
