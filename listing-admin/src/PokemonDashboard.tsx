@@ -58,6 +58,7 @@ import { useSubscriptionTier } from "./useSubscriptionTier";
 import { tierAllowsAlerts, tierAllowsGradedPrices } from "./tierConfig";
 import { GRADED_SUMMARY_SELECT, gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummaries";
 import { combineUnitValueCents } from "./usePortfolioValuation";
+import CollectionQuickViewWidget from "./CollectionQuickViewWidget";
 
 type MarketSoldCompRow = {
   id: string;
@@ -628,109 +629,6 @@ export default function PokemonDashboard({
 
   const [, setCompsTimeTick] = useState(0);
 
-  const ownedCardPricesQuery = useQuery({
-    queryKey: ["pokemon-dashboard-owned-prices", sessionUserId ?? "anonymous", ownedCardIds.join(",")],
-    enabled: Boolean(sessionUserId) && ownedCardIds.length > 0,
-    queryFn: async () => {
-      const { data, error: e } = await supabase
-        .from("pokemon_card_images")
-        .select("id, name, image_url, card_number, tcgplayer_price_cents, tcgplayer_prices_by_finish")
-        .in("id", ownedCardIds);
-      if (e) throw e;
-      return (data ?? []) as Pick<
-        PokemonCardImageRow,
-        "id" | "name" | "image_url" | "card_number" | "tcgplayer_price_cents" | "tcgplayer_prices_by_finish"
-      >[];
-    },
-  });
-
-  /** Portfolio stats derived from collection quantities. */
-  const portfolioStats = useMemo(() => {
-    const qty = collectionQuantities.data ?? {};
-    let totalOwned = 0;
-    const uniqueIds = new Set<string>();
-    for (const [key, q] of Object.entries(qty)) {
-      if (q > 0) {
-        totalOwned += q;
-        uniqueIds.add(key.split("::")[0]);
-      }
-    }
-
-    const priceById = new Map((ownedCardPricesQuery.data ?? []).map((c) => [c.id, c]));
-    let singlesValueCents = 0;
-    let sealedValueCents = 0;
-    for (const [key, q] of Object.entries(qty)) {
-      if (q <= 0) continue;
-      const [cardId, cardType] = key.split("::");
-      const card = priceById.get(cardId);
-      if (!card) continue;
-      const isSealed = !card.card_number || card.card_number.trim() === "";
-      if (isSealed) {
-        if (card.tcgplayer_price_cents != null) sealedValueCents += card.tcgplayer_price_cents * q;
-      } else {
-        const tcgRaw = card.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
-        const detail = tcgcsvPricesForFinish(tcgRaw ?? null, cardType as TcgFinish);
-        const cents =
-          tcgPrimaryCents(detail) ?? (cardType === "Normal" ? card.tcgplayer_price_cents : null);
-        if (cents != null) singlesValueCents += cents * q;
-      }
-    }
-
-    return { totalOwned, uniqueCards: uniqueIds.size, singlesValueCents, sealedValueCents };
-  }, [collectionQuantities.data, ownedCardPricesQuery.data]);
-
-  type TopOwnedItem = {
-    id: string;
-    name: string;
-    imageUrl: string | null;
-    priceCents: number | null;
-    totalValueCents: number;
-  };
-
-  /** Highest-value owned cards/products for the active catalog tab. */
-  const topOwnedItems = useMemo<TopOwnedItem[]>(() => {
-    const qty = collectionQuantities.data ?? {};
-    const priceById = new Map((ownedCardPricesQuery.data ?? []).map((c) => [c.id, c]));
-    const perCard = new Map<string, { priceCents: number | null; totalValueCents: number; bestFinishValue: number }>();
-    for (const [key, q] of Object.entries(qty)) {
-      if (q <= 0) continue;
-      const [cardId, cardType] = key.split("::");
-      const card = priceById.get(cardId);
-      if (!card) continue;
-      const isSealed = !card.card_number || card.card_number.trim() === "";
-      if ((catalogMode === "sealed") !== isSealed) continue;
-      let cents: number | null;
-      if (isSealed) {
-        cents = card.tcgplayer_price_cents;
-      } else {
-        const tcgRaw = card.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
-        const detail = tcgcsvPricesForFinish(tcgRaw ?? null, cardType as TcgFinish);
-        cents = tcgPrimaryCents(detail) ?? (cardType === "Normal" ? card.tcgplayer_price_cents : null);
-      }
-      const value = (cents ?? 0) * q;
-      const prev = perCard.get(cardId) ?? { priceCents: null, totalValueCents: 0, bestFinishValue: -1 };
-      perCard.set(cardId, {
-        priceCents: value > prev.bestFinishValue ? cents : prev.priceCents,
-        totalValueCents: prev.totalValueCents + value,
-        bestFinishValue: Math.max(prev.bestFinishValue, value),
-      });
-    }
-    const items: TopOwnedItem[] = [];
-    for (const [cardId, v] of perCard.entries()) {
-      const card = priceById.get(cardId);
-      if (!card) continue;
-      items.push({
-        id: cardId,
-        name: card.name,
-        imageUrl: card.image_url,
-        priceCents: v.priceCents,
-        totalValueCents: v.totalValueCents,
-      });
-    }
-    items.sort((a, b) => b.totalValueCents - a.totalValueCents);
-    return items.slice(0, 5);
-  }, [collectionQuantities.data, ownedCardPricesQuery.data, catalogMode]);
-
   const loadCardSetsForSeries = useCallback(
     async (series: string): Promise<{ names: string[]; released: string | null } | null> => {
       const t = series.trim();
@@ -849,21 +747,6 @@ export default function PokemonDashboard({
     },
     [loadCardSetsForSeries],
   );
-
-  // Portfolio banner "View all →": show every owned item in the active
-  // catalog mode. Singles must also clear the auto-selected newest
-  // series/set (otherwise "owned" is scoped to that one set and usually
-  // matches nothing); sealed uses its own client-side owned filter.
-  const handlePortfolioViewAll = useCallback(() => {
-    if (catalogMode === "sealed") {
-      setSealedOwnedFilter("owned");
-      return;
-    }
-    hasAutoSelectedNewestRef.current = true;
-    setPokemonCardFilters({ ...EMPTY_POKEMON_CARD_FILTERS, owned: "owned" });
-    setPokemonCardsPage(1);
-    void loadCardSetsForSeries("");
-  }, [catalogMode, loadCardSetsForSeries]);
 
   // A series with exactly one set has nothing to choose — auto-apply it so
   // the (now read-only) Set field and the grid agree without a manual click.
@@ -1803,68 +1686,8 @@ export default function PokemonDashboard({
           </div>
         )}
 
-        {/* ── Collection portfolio banner ───────────────────────────────────── */}
-        {portfolioStats.totalOwned > 0 && (
-          <section className="db-portfolio" aria-label="Collection portfolio">
-            <div className="db-portfolio-main">
-              <div className="db-portfolio-heading">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--pk-blue-600)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 3h18v4H3z" /><path d="M5 7v13a1 1 0 001 1h12a1 1 0 001-1V7" /><path d="M10 12h4" />
-                </svg>
-                <span className="db-portfolio-title">My Collection Portfolio</span>
-                <span className="db-live-pill">LIVE</span>
-                <Link to="/collection" className="db-portfolio-view-all" style={{ marginLeft: "auto" }}>
-                  Full valuation →
-                </Link>
-              </div>
-              <div className="db-portfolio-stats">
-                <div className="db-portfolio-stat">
-                  <div className="db-portfolio-stat-val">
-                    {fmtCents(
-                      catalogMode === "sealed"
-                        ? portfolioStats.sealedValueCents
-                        : portfolioStats.singlesValueCents,
-                    )}
-                  </div>
-                  <div className="db-portfolio-stat-lbl">
-                    {catalogMode === "sealed" ? "Sealed Products Value" : "Single Cards Value"}
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="db-portfolio-recent">
-              <div className="db-portfolio-recent-lbl">Highest Value</div>
-              <div className="db-portfolio-recent-items">
-                {topOwnedItems.map((item) => (
-                  <Link
-                    key={item.id}
-                    to={`/card/${item.id}`}
-                    className="db-portfolio-mini-card"
-                    title={item.name || undefined}
-                  >
-                    <CardImage
-                      imageUrl={item.imageUrl}
-                      name={item.name}
-                      seed={item.id}
-                      wrapperClassName="db-grad-art--mini"
-                      iniClassName="db-grad-art-ini--sm"
-                      showName={false}
-                    />
-                    <span className="db-portfolio-mini-name">{item.name}</span>
-                    <span className="db-portfolio-mini-price">{fmtCents(item.priceCents)}</span>
-                  </Link>
-                ))}
-                {ownedCardIds.length > 0 && (
-                  <button
-                    type="button"
-                    className="db-portfolio-view-all"
-                    onClick={handlePortfolioViewAll}
-                  >View all →</button>
-                )}
-              </div>
-            </div>
-          </section>
-        )}
+        {/* ── My Collection Portfolio: Collection Quick View widget ────────── */}
+        <CollectionQuickViewWidget userId={sessionUserId} catalogMode={catalogMode} />
 
         {/* ── Catalog mode toggle: singles vs. sealed products ─────────────── */}
         <div className="db-catalog-mode-row">
