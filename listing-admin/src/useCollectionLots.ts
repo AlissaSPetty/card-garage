@@ -249,7 +249,7 @@ export function useQuickAdjustLot(userId: string | undefined, cardId: string) {
     onError: (_err, vars, ctx) => {
       if (!userId) return;
       if (ctx?.previousLots !== undefined) {
-        qc.setQueryData(lotsKey(userId, cardId), ctx.previousLots);
+        qc.setQueryData(lotsKey(userId, cardId || vars.cardId), ctx.previousLots);
       }
       if (vars.gradingCompany) {
         if (ctx?.previousGradedQty !== undefined) {
@@ -259,9 +259,11 @@ export function useQuickAdjustLot(userId: string | undefined, cardId: string) {
         qc.setQueryData(userCollectionQueryKey(userId), ctx.previousQty);
       }
     },
-    onSettled: () => {
+    onSettled: (_data, _error, vars) => {
       if (!userId) return;
-      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId) });
+      // When called from the dashboard, cardId is "" — fall back to vars.cardId
+      // so the right card's lot cache gets invalidated on the detail page too.
+      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId || vars.cardId) });
       void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
       void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId) });
     },

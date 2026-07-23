@@ -1944,6 +1944,78 @@ html[data-theme="dark"] .db-csv-table th {
   padding: 0.3rem;
 }
 
+/* ── Inline +/− buttons (dashboard tiles & set-completion cards) ─────────── */
+
+.collection-stepper--inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.collection-stepper-inline-minus,
+.collection-stepper-inline-plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  border: 1px solid;
+  transition: background 0.1s, opacity 0.1s;
+}
+
+/* Minus — neutral */
+.collection-stepper-inline-minus {
+  color: var(--neutral-600);
+  background: var(--surface);
+  border-color: var(--neutral-400);
+}
+
+.collection-stepper-inline-minus:hover:not(:disabled) {
+  background: var(--neutral-100);
+}
+
+.collection-stepper-inline-minus:disabled {
+  color: var(--neutral-400);
+  border-color: var(--neutral-200);
+  background: transparent;
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Plus — green */
+.collection-stepper-inline-plus {
+  color: var(--pk-green-700);
+  background: var(--surface);
+  border-color: var(--pk-green-700);
+}
+
+.collection-stepper-inline-plus:hover:not(:disabled) {
+  background: var(--pk-green-100);
+}
+
+.collection-stepper-inline-plus:disabled {
+  color: var(--neutral-400);
+  border-color: var(--neutral-200);
+  background: transparent;
+  cursor: default;
+  opacity: 0.5;
+}
+
+html[data-theme="dark"] .collection-stepper-inline-minus:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+html[data-theme="dark"] .collection-stepper-inline-plus:hover:not(:disabled) {
+  background: oklch(52% 0.14 160 / 0.15);
+}
+
 .collection-stepper-cell {
   white-space: nowrap;
   text-align: right;

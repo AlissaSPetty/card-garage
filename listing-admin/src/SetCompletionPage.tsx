@@ -13,7 +13,7 @@ import {
   useCollectionQuantities,
   userCollectionQueryKey,
 } from "./useCollection";
-import { addCollectionLot } from "./useCollectionLots";
+import { addCollectionLot, useQuickAdjustLot } from "./useCollectionLots";
 import { tcgplayerActiveFinishes } from "./tcgFinishScope";
 import { useSignInRedirect } from "./authRedirect";
 import { useSignInPrompt } from "./SignInPrompt";
@@ -91,6 +91,8 @@ export default function SetCompletionPage({ session, theme, setTheme, onSignOut 
 
   const collectionQuantities = useCollectionQuantities(userId);
   const collectionAdjust = useCollectionAdjust(userId);
+  // Inline +/- buttons write lot rows (with date) so they show on card detail.
+  const quickAdjustLot = useQuickAdjustLot(userId, "");
   const addLotMutation = useMutation({
     mutationFn: (vars: { cardId: string; cardType: string; quantity: number; priceCents: number; acquiredAt: string }) =>
       addCollectionLot(userId ?? "", vars.cardId, {
@@ -296,15 +298,15 @@ export default function SetCompletionPage({ session, theme, setTheme, onSignOut 
                                   {finish}
                                 </span>
                                 <CollectionQuantityStepper
+                                  inlineButtons
                                   quantity={collectionQuantities.data?.[collectionKey(card.id, finish)] ?? 0}
                                   finishLabel={`${card.name} ${finish}`}
                                   onAdjust={(delta) =>
-                                    collectionAdjust.mutate(
+                                    quickAdjustLot.mutate(
                                       { cardId: card.id, cardType: finish, delta },
                                       { onError: (e) => setError(e.message) },
                                     )
                                   }
-                                  onAddWithPrice={(opts) => handleAddWithPrice(card.id, finish, opts)}
                                   onRequireAuth={stepperRequireAuth}
                                 />
                               </div>

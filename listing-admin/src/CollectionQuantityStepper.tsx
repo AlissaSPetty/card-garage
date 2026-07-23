@@ -63,6 +63,14 @@ export type CollectionQuantityStepperProps = {
    * the price/date disclosure above it.
    */
   quickAddLabel?: string;
+  /**
+   * Dashboard/set-completion tiles (2026-07-23): when set, renders a plain
+   * green "+" and neutral "−" directly inline — no "Quick Add" text button,
+   * no dropdown. The count is shown between the two buttons. Callers must
+   * handle their own auth gate via onRequireAuth; the buttons respect it the
+   * same way the Quick Add button does.
+   */
+  inlineButtons?: boolean;
 };
 
 const DETAILS_POPOVER_WIDTH = 230;
@@ -609,6 +617,7 @@ export default function CollectionQuantityStepper({
   disableDecrement = false,
   hideStepperDropdown = false,
   quickAddLabel = "Quick Add",
+  inlineButtons = false,
 }: CollectionQuantityStepperProps) {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddPos, setQuickAddPos] = useState<React.CSSProperties | null>(null);
@@ -697,6 +706,50 @@ export default function CollectionQuantityStepper({
     setDetailsPos(popoverPosition(rect, DETAILS_POPOVER_WIDTH, DETAILS_POPOVER_EST_HEIGHT));
     setDetailsOpen(true);
   };
+
+  // Inline mode: plain − count + row, no Quick Add text button or dropdown.
+  if (inlineButtons) {
+    return (
+      <span className="collection-stepper collection-stepper--inline">
+        <button
+          type="button"
+          className="collection-stepper-inline-minus"
+          aria-label={`Remove one ${finishLabel} from collection`}
+          disabled={disabled || quantity <= 0 || disableDecrement}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (onRequireAuth) { onRequireAuth(e); return; }
+            onAdjust(-1);
+          }}
+        >
+          −
+        </button>
+        <span
+          className={`collection-stepper-count tabular-nums${quantity > 0 ? " collection-stepper-count--owned" : ""}`}
+          role="status"
+          aria-live="polite"
+          aria-label={`${quantity} ${finishLabel} in collection`}
+        >
+          {quantity}
+        </span>
+        <button
+          type="button"
+          className="collection-stepper-inline-plus"
+          aria-label={`Add one ${finishLabel} to collection`}
+          disabled={disabled}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (onRequireAuth) { onRequireAuth(e); return; }
+            onAdjust(1);
+          }}
+        >
+          +
+        </button>
+      </span>
+    );
+  }
 
   return (
     <span className={`collection-stepper${hideStepperDropdown ? " collection-stepper--spaced" : ""}`}>

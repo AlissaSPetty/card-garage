@@ -36,6 +36,7 @@ import {
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
 import { takeEarlyDefaultFilters } from "./earlyDefaultFilters";
 import { collectionKey, useCollectionAdjust, useCollectionQuantities } from "./useCollection";
+import { useQuickAdjustLot } from "./useCollectionLots";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
 // Lazy: keeps papaparse (and the modal) out of the entry chunk — fetched on first
@@ -596,6 +597,9 @@ export default function PokemonDashboard({
   const [showCsvImport, setShowCsvImport] = useState(false);
   const collectionQuantities = useCollectionQuantities(sessionUserId);
   const collectionAdjust = useCollectionAdjust(sessionUserId);
+  // useQuickAdjustLot with "" as cardId so it works across all cards;
+  // onSettled falls back to vars.cardId so the right card's lot cache is refreshed.
+  const quickAdjustLot = useQuickAdjustLot(sessionUserId, "");
 
   // Inventory Grid redesign — chip filters (Owned/Trend/Sort) and bulk
   // selection (Compact/List only, per design).
@@ -2362,10 +2366,11 @@ export default function PokemonDashboard({
                                 {isSealedMode ? "Qty" : finish}
                               </span>
                               <CollectionQuantityStepper
+                                inlineButtons
                                 quantity={collectionQuantities.data?.[collectionKey(c.id, finish)] ?? 0}
                                 finishLabel={isSealedMode ? c.name : `${c.name} ${finish}`}
                                 onAdjust={(delta) =>
-                                  collectionAdjust.mutate(
+                                  quickAdjustLot.mutate(
                                     { cardId: c.id, cardType: finish, delta },
                                     { onError: (e) => setError(e.message) },
                                   )
@@ -2472,10 +2477,11 @@ export default function PokemonDashboard({
                         {finishes.map((finish) => (
                           <CollectionQuantityStepper
                             key={finish}
+                            inlineButtons
                             quantity={collectionQuantities.data?.[collectionKey(c.id, finish)] ?? 0}
                             finishLabel={isSealedMode ? c.name : `${c.name} ${finish}`}
                             onAdjust={(delta) =>
-                              collectionAdjust.mutate(
+                              quickAdjustLot.mutate(
                                 { cardId: c.id, cardType: finish, delta },
                                 { onError: (e) => setError(e.message) },
                               )
@@ -2618,10 +2624,11 @@ export default function PokemonDashboard({
                       {finishes.map((finish) => (
                         <CollectionQuantityStepper
                           key={finish}
+                          inlineButtons
                           quantity={collectionQuantities.data?.[collectionKey(c.id, finish)] ?? 0}
                           finishLabel={isSealedMode ? c.name : `${c.name} ${finish}`}
                           onAdjust={(delta) =>
-                            collectionAdjust.mutate(
+                            quickAdjustLot.mutate(
                               { cardId: c.id, cardType: finish, delta },
                               { onError: (e) => setError(e.message) },
                             )
