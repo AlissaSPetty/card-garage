@@ -83,7 +83,10 @@ export type GradedCollectionAdjustVars = {
   cardId: string;
   company: string;
   grade: string;
-  delta: 1 | -1;
+  /** Usually 1 | -1 from the stepper, but arbitrary values are supported so
+   *  callers can reconcile an un-lotted owned quantity in a single call
+   *  (mirrors CollectionAdjustVars.delta). */
+  delta: number;
 };
 
 type AdjustContext = { previous: GradedCollectionQuantities | undefined };

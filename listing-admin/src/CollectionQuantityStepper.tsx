@@ -542,6 +542,163 @@ export function EditLotPriceButton({
   );
 }
 
+const EDIT_DATE_POPOVER_WIDTH = 180;
+const EDIT_DATE_POPOVER_EST_HEIGHT = 90;
+
+function EditDatePopover({
+  style,
+  popRef,
+  initialAcquiredAt,
+  onSave,
+}: {
+  style: React.CSSProperties;
+  popRef: React.RefObject<HTMLDivElement | null>;
+  initialAcquiredAt: string;
+  onSave: (acquiredAt: string) => void;
+}) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [date, setDate] = useState(initialAcquiredAt || today);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => inputRef.current?.focus(), 50);
+    return () => clearTimeout(t);
+  }, []);
+
+  return (
+    <div
+      ref={popRef}
+      className="db-price-popover"
+      role="dialog"
+      aria-label="Edit acquired date"
+      style={style}
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <form
+        className="cd-lot-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!date) {
+            setError("Pick a date.");
+            return;
+          }
+          if (date > today) {
+            setError("Date can't be in the future.");
+            return;
+          }
+          setError(null);
+          onSave(date);
+        }}
+      >
+        <input
+          ref={inputRef}
+          type="date"
+          className="cd-lot-input cd-lot-input--date"
+          value={date}
+          max={today}
+          onChange={(e) => setDate(e.target.value)}
+          aria-label="Acquired date"
+        />
+        <button type="submit" className="cd-lot-save">
+          Save
+        </button>
+        {error && <span className="cd-lot-error">{error}</span>}
+      </form>
+    </div>
+  );
+}
+
+/**
+ * "Click to edit" affordance for a logged line's acquired date — the date
+ * companion to EditLotPriceButton. Wraps the existing date display (passed as
+ * `children`) in a button that opens a small popover to change the date. Used
+ * on both raw-finish and graded lot rows in CardDetailPage so any lot's date
+ * (notably a backfilled quantity-only holding stamped with today's date) can
+ * be corrected without deleting and re-adding the line.
+ */
+export function EditLotDateButton({
+  acquiredAt,
+  itemLabel,
+  onSave,
+  children,
+}: {
+  acquiredAt: string;
+  itemLabel: string;
+  onSave: (acquiredAt: string) => void;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<React.CSSProperties | null>(null);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (ev: PointerEvent) => {
+      const target = ev.target as Node;
+      if (popRef.current?.contains(target) || btnRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setOpen(false);
+    };
+    const close = () => setOpen(false);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open]);
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        type="button"
+        className="cd-lot-date-edit-btn"
+        aria-label={`Edit acquired date for ${itemLabel}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (open) {
+            setOpen(false);
+            return;
+          }
+          const rect = btnRef.current?.getBoundingClientRect();
+          if (!rect) return;
+          setPos(popoverPosition(rect, EDIT_DATE_POPOVER_WIDTH, EDIT_DATE_POPOVER_EST_HEIGHT));
+          setOpen(true);
+        }}
+      >
+        {children}
+      </button>
+      {open &&
+        pos &&
+        createPortal(
+          <EditDatePopover
+            style={pos}
+            popRef={popRef}
+            initialAcquiredAt={acquiredAt}
+            onSave={(d) => {
+              setOpen(false);
+              onSave(d);
+            }}
+          />,
+          document.body,
+        )}
+    </>
+  );
+}
+
 function QuickAddDropdown({
   style,
   popRef,

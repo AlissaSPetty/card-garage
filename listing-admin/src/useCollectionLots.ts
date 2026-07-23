@@ -316,6 +316,54 @@ export function useSetLotPrice(userId: string | undefined, cardId: string) {
   });
 }
 
+export type SetLotDateVars = { id: string; acquiredAt: string };
+
+/**
+ * Backs "click to edit" on a logged line's acquired date (CardDetailPage's
+ * Owned section, both raw finish and graded rows) — the companion to
+ * useSetLotPrice. Lets a user correct the date on any lot (notably the
+ * backfilled quantity-only holdings, materialized with today's date by
+ * collection_backfill_unlotted_lots since their original acquisition date
+ * isn't recoverable) without deleting and re-adding it. Delegates to
+ * collection_set_lot_date() (migration 20260904000000), a plain date update
+ * by lot id; no raw/graded owned-quantity side effect, so only the lots cache
+ * needs an optimistic update.
+ */
+export function useSetLotDate(userId: string | undefined, cardId: string) {
+  const qc = useQueryClient();
+  return useMutation<void, Error, SetLotDateVars, { previousLots?: CollectionLot[] }>({
+    mutationFn: async ({ id, acquiredAt }) => {
+      if (!userId) throw new Error("Sign in to track your collection.");
+      const { error } = await supabase.rpc("collection_set_lot_date", {
+        p_lot_id: id,
+        p_acquired_at: acquiredAt,
+      });
+      if (error) throw error;
+    },
+    onMutate: async ({ id, acquiredAt }) => {
+      if (!userId) return {};
+      const lKey = lotsKey(userId, cardId);
+      await qc.cancelQueries({ queryKey: lKey });
+      const previousLots = qc.getQueryData<CollectionLot[]>(lKey);
+      qc.setQueryData<CollectionLot[]>(lKey, (old) => {
+        if (!old) return old;
+        return old.map((l) => (l.id === id ? { ...l, acquired_at: acquiredAt } : l));
+      });
+      return { previousLots };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (!userId) return;
+      if (ctx?.previousLots !== undefined) {
+        qc.setQueryData(lotsKey(userId, cardId), ctx.previousLots);
+      }
+    },
+    onSettled: () => {
+      if (!userId) return;
+      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId) });
+    },
+  });
+}
+
 export type ReduceLotVars = { id: string; amount: number };
 
 type ReduceLotContext = {

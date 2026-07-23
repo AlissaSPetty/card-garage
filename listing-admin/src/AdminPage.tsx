@@ -559,13 +559,11 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
                             disabled={reviewMutation.isPending}
                             title="Delete this comp and its snapshots — the pipeline will re-fetch through the guards"
                             onClick={() => {
-                              if (window.confirm(`Delete the ${row.card_type} sold comp for ${row.card_name}? Its snapshot history for this source is deleted too.`)) {
-                                reviewMutation.mutate({
-                                  cardId: row.pokemon_card_image_id,
-                                  cardType: row.card_type,
-                                  verdict: "bad_data",
-                                });
-                              }
+                              reviewMutation.mutate({
+                                cardId: row.pokemon_card_image_id,
+                                cardType: row.card_type,
+                                verdict: "bad_data",
+                              });
                             }}
                           >
                             Bad data

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { applyThemeToDocument, type Theme } from "./theme";
-import { primaryPriceCentsForFinish, tcgplayerActiveFinishes, type TcgFinish } from "./tcgFinishScope";
+import { collectionStepperFinishes, primaryPriceCentsForFinish, type TcgFinish } from "./tcgFinishScope";
 import {
   fetchListingCatalogStatus,
   LISTING_CATALOG_STATUS_QUERY_KEY,
@@ -1800,13 +1800,13 @@ export default function PokemonDashboard({
                               </div>
                               {(() => {
                                 const soldComp = hotSoldCompsQuery.data?.[c.id];
-                                if (!soldComp?.average_price_cents) return null;
-                                const meta = soldSourceMeta(soldComp.source, soldComp.source_confidence);
+                                const hasSold = Boolean(soldComp?.average_price_cents);
+                                const meta = hasSold ? soldSourceMeta(soldComp!.source, soldComp!.source_confidence) : null;
                                 const isEstimate = meta?.variant === "observed" || meta?.variant === "estimate";
-                                const isPpt = soldComp.source === "pokemonpricetracker";
-                                const staleness = soldStaleness(soldComp.updated_at);
-                                const flagged = soldCompFlaggedForFinish(soldComp.average_price_cents, soldComp.card_type, c);
-                                const trust = soldTrustFor(soldComp, soldComp.card_type, c);
+                                const isPpt = soldComp?.source === "pokemonpricetracker";
+                                const staleness = hasSold ? soldStaleness(soldComp!.updated_at) : null;
+                                const flagged = hasSold ? soldCompFlaggedForFinish(soldComp!.average_price_cents!, soldComp!.card_type, c) : false;
+                                const trust = hasSold ? soldTrustFor(soldComp!, soldComp!.card_type, c) : null;
                                 return (
                                   <div className="hot-mover-price-row">
                                     <span className="hot-mover-price-label">{isPpt ? "PPT* last sold" : `eBay last sold${isEstimate ? " (est)" : ""}`}</span>
@@ -1814,13 +1814,43 @@ export default function PokemonDashboard({
                                       className={`sold-value${staleness === "aging" ? " sold-value--aging" : staleness === "stale" ? " sold-value--stale" : ""}${flagged ? " sold-value--flagged" : ""}`}
                                       title={flagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
                                     >
-                                      {fmtCents(soldComp.average_price_cents)}
-                                      <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />
+                                      {hasSold ? fmtCents(soldComp!.average_price_cents) : "—"}
+                                      {trust && (
+                                        <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />
+                                      )}
                                     </span>
                                   </div>
                                 );
                               })()}
                             </Link>
+                            {(() => {
+                              const hmFinishes = collectionStepperFinishes({
+                                tcgplayer_prices_by_finish: c.tcgplayer_prices_by_finish,
+                                tcgplayer_price_cents: c.tcgplayer_price_cents,
+                              });
+                              if (hmFinishes.length === 0) return null;
+                              return (
+                                <div className="hot-mover-stepper-row" onClick={(e) => e.stopPropagation()}>
+                                  {hmFinishes.map((finish) => (
+                                    <div key={finish} className="hot-mover-stepper-item">
+                                      <span className="hot-mover-stepper-lbl">{finish}</span>
+                                      <CollectionQuantityStepper
+                                        inlineButtons
+                                        quantity={collectionQuantities.data?.[collectionKey(c.id, finish)] ?? 0}
+                                        finishLabel={`${c.name} ${finish}`}
+                                        onAdjust={(delta) =>
+                                          quickAdjustLot.mutate(
+                                            { cardId: c.id, cardType: finish, delta },
+                                            { onError: (e) => console.error(e.message) },
+                                          )
+                                        }
+                                        onRequireAuth={stepperRequireAuth}
+                                      />
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()}
                             {isCardOwned(c.id, collectionQuantities.data) && (
                               <span className="owned-indicator" aria-label="In your collection" title="In your collection" />
                             )}
@@ -2192,7 +2222,7 @@ export default function PokemonDashboard({
                 {gridRowsFiltered.map((c) => {
                   const finishes: TcgFinish[] = isSealedMode
                     ? ["Normal"]
-                    : tcgplayerActiveFinishes({
+                    : collectionStepperFinishes({
                         tcgplayer_prices_by_finish: c.tcgplayer_prices_by_finish,
                         tcgplayer_price_cents: c.tcgplayer_price_cents,
                       });
@@ -2394,7 +2424,7 @@ export default function PokemonDashboard({
                 {gridRowsFiltered.map((c) => {
                   const finishes: TcgFinish[] = isSealedMode
                     ? ["Normal"]
-                    : tcgplayerActiveFinishes({
+                    : collectionStepperFinishes({
                         tcgplayer_prices_by_finish: c.tcgplayer_prices_by_finish,
                         tcgplayer_price_cents: c.tcgplayer_price_cents,
                       });
@@ -2526,7 +2556,7 @@ export default function PokemonDashboard({
                 {gridRowsFiltered.map((c) => {
                   const finishes: TcgFinish[] = isSealedMode
                     ? ["Normal"]
-                    : tcgplayerActiveFinishes({
+                    : collectionStepperFinishes({
                         tcgplayer_prices_by_finish: c.tcgplayer_prices_by_finish,
                         tcgplayer_price_cents: c.tcgplayer_price_cents,
                       });

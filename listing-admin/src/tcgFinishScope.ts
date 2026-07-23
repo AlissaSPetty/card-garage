@@ -131,3 +131,22 @@ export function tcgplayerActiveFinishes(card: {
   }
   return dropNormalWhenSamePriceAsHolo(out, card);
 }
+
+/**
+ * Finishes for the collection quick-add stepper UI — the card's active
+ * TCGplayer finishes, but NEVER empty: a card TCGplayer has no priced finish
+ * for (no Normal/Holo/Reverse Holo) falls back to `["Normal"]` so every card
+ * still offers a variant to add to a collection, rather than rendering a
+ * stepper with no variant / no stepper at all.
+ *
+ * Deliberately separate from the tri-synced `tcgplayerActiveFinishes()`
+ * (invariant #4), which drives price/sold-comp/BIN scope and must stay able to
+ * return `[]`. Use this ONLY for collection-stepper rendering.
+ */
+export function collectionStepperFinishes(card: {
+  tcgplayer_prices_by_finish?: Record<string, unknown> | null;
+  tcgplayer_price_cents?: number | null;
+}): TcgFinish[] {
+  const finishes = tcgplayerActiveFinishes(card);
+  return finishes.length > 0 ? finishes : ["Normal"];
+}

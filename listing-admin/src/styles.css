@@ -2097,7 +2097,7 @@ html[data-theme="dark"] .collection-stepper-inline-plus:hover:not(:disabled) {
 
 .hot-movers-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 0.75rem;
   padding: 0.15rem 0.1rem;
 }
@@ -2108,7 +2108,7 @@ html[data-theme="dark"] .collection-stepper-inline-plus:hover:not(:disabled) {
 
 .hot-mover-card {
   position: relative;
-  width: 168px;
+  width: 200px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -3969,7 +3969,7 @@ html[data-theme="dark"] .cd-stat-badge {
 }
 
 html[data-theme="dark"] .cd-stat-days-num {
-  color: var(--cg-accent, var(--pk-blue-600));
+  color: #fff;
 }
 
 .cd-stats-footnote {
@@ -5546,6 +5546,32 @@ html[data-theme="dark"] .db-card-stepper-row {
   white-space: nowrap;
 }
 
+/* Hot movers stepper row */
+.hot-mover-stepper-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 8px 10px;
+  margin-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--neutral-50);
+}
+html[data-theme="dark"] .hot-mover-stepper-row {
+  background: rgba(0, 0, 0, 0.1);
+}
+.hot-mover-stepper-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.hot-mover-stepper-lbl {
+  font-size: 0.65rem;
+  color: var(--neutral-500);
+  white-space: nowrap;
+}
+
 /* Delta chip */
 .db-delta-chip {
   display: inline-flex;
@@ -5932,8 +5958,36 @@ html[data-theme="dark"] .cd-lot-price {
   outline-offset: 1px;
 }
 
+/* Date edit is a distinct, content-width pill button (not the price edit's
+   borderless inline text) so a user reads price and date as two separate
+   editable options. margin-right:auto absorbs the row's free space so the
+   trailing "×"/reduce control still sits at the row end. */
+.cd-lot-date-edit-btn {
+  flex: 0 0 auto;
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: none;
+  border: 1px solid var(--border-subtle);
+  padding: 0 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1.5;
+}
+
+.cd-lot-date-edit-btn:hover {
+  background: var(--pk-blue-50);
+  border-color: var(--pk-blue-300, var(--pk-blue-600));
+}
+
+.cd-lot-date-edit-btn:focus-visible {
+  outline: 2px solid var(--pk-blue-600);
+  outline-offset: 1px;
+}
+
 .cd-lot-date {
-  flex: 1;
   color: var(--neutral-500);
   font-size: 0.65rem;
 }

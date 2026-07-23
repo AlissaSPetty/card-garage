@@ -33,6 +33,7 @@ import {
   useQuickAdjustLot,
   useReduceLotQuantity,
   useSetLotPrice,
+  useSetLotDate,
   MAX_LOT_PRICE_CENTS,
 } from "./useCollectionLots";
 
@@ -49,8 +50,9 @@ import {
 import {
   parseGradedKey,
   useGradedCollectionQuantities,
+  useGradedCollectionAdjust,
 } from "./useGradedCollection";
-import CollectionQuantityStepper, { ReduceLotButton, EditLotPriceButton } from "./CollectionQuantityStepper";
+import CollectionQuantityStepper, { ReduceLotButton, EditLotPriceButton, EditLotDateButton } from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
 
 type PokemonCardImageRow = {
@@ -698,12 +700,14 @@ export default function CardDetailPage({
     collectionAdjust.mutate({ cardId, cardType: primaryFinish, delta: 1 });
   }, [sessionUserId, redirectToSignIn, cardId, primaryFinish, collectionAdjust]);
   const gradedQuantities = useGradedCollectionQuantities(sessionUserId);
+  const gradedAdjust = useGradedCollectionAdjust(sessionUserId);
   const collectionLots = useCollectionLots(sessionUserId, cardId ?? "");
   const addLot = useAddCollectionLot(sessionUserId, cardId ?? "");
   const deleteLot = useDeleteCollectionLot(sessionUserId, cardId ?? "");
   const quickAdjustLot = useQuickAdjustLot(sessionUserId, cardId ?? "");
   const reduceLot = useReduceLotQuantity(sessionUserId, cardId ?? "");
   const setLotPrice = useSetLotPrice(sessionUserId, cardId ?? "");
+  const setLotDate = useSetLotDate(sessionUserId, cardId ?? "");
   const userAlerts = useUserAlerts(sessionUserId);
   const createAlert = useCreateAlert(sessionUserId);
   const deleteAlert = useDeleteAlert(sessionUserId);
@@ -742,7 +746,14 @@ export default function CardDetailPage({
         (collectionLots.data ?? []).filter((l) => l.grading_company == null).map((l) => l.card_type),
       ),
     ];
-    return [...activeFinishes, ...lotFinishes.filter((f) => !(activeFinishes as string[]).includes(f))];
+    const merged = [
+      ...activeFinishes,
+      ...lotFinishes.filter((f) => !(activeFinishes as string[]).includes(f)),
+    ];
+    // Never empty: a card TCGplayer has no priced finish for (and no logged
+    // lots) still gets a "Normal" collection row so the quick-add stepper
+    // always offers a variant to add. Mirrors collectionStepperFinishes().
+    return merged.length > 0 ? merged : ["Normal"];
   }, [cardId, activeFinishes, collectionLots.data]);
 
   /** Owned graded holdings for this card, `{company, grade, quantity}`, grade-sorted. */
@@ -758,6 +769,71 @@ export default function CardDetailPage({
     out.sort((a, b) => gradeSortValue(a.company, a.grade) - gradeSortValue(b.company, b.grade));
     return out;
   }, [cardId, gradedQuantities.data]);
+
+  // Reconcile any owned quantity that isn't yet represented by lot rows into a
+  // real unpriced lot, so every owned copy renders as an editable, dated
+  // "N× no price logged" line (like a copy added here) instead of a bare
+  // "N owned" header. Quantity-only add paths (dashboard grid stepper, mobile
+  // "Save to collection", legacy adds) create the shortfall; the RPC is
+  // idempotent + advisory-locked, so this is safe to fire once per card view.
+  const hasUnlottedForCard = useMemo(() => {
+    if (!cardId || collectionLots.data === undefined) return false;
+    const lots = collectionLots.data;
+    for (const [key, qty] of Object.entries(collectionQuantities.data ?? {})) {
+      const [cid, finish] = key.split("::");
+      if (cid !== cardId) continue;
+      const lotSum = lots
+        .filter((l) => l.grading_company == null && l.card_type === finish)
+        .reduce((s, l) => s + l.quantity, 0);
+      if (qty > lotSum) return true;
+    }
+    for (const [key, qty] of Object.entries(gradedQuantities.data ?? {})) {
+      const parsed = parseGradedKey(key);
+      if (parsed?.cardId !== cardId) continue;
+      const lotSum = lots
+        .filter((l) => l.grading_company === parsed.company && l.grade === parsed.grade)
+        .reduce((s, l) => s + l.quantity, 0);
+      if (qty > lotSum) return true;
+    }
+    return false;
+  }, [cardId, collectionQuantities.data, gradedQuantities.data, collectionLots.data]);
+
+  const backfillAttempted = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!sessionUserId || !cardId) return;
+    // Wait until every ownership source has settled so the shortfall check is
+    // complete (the RPC reconciles raw + graded server-side regardless, but we
+    // only want to fire when there's actually something to reconcile).
+    if (
+      collectionLots.data === undefined ||
+      collectionQuantities.data === undefined ||
+      gradedQuantities.data === undefined
+    )
+      return;
+    if (!hasUnlottedForCard || backfillAttempted.current.has(cardId)) return;
+    backfillAttempted.current.add(cardId);
+    void (async () => {
+      const { error } = await supabase.rpc("collection_backfill_unlotted_lots", {
+        p_card_id: cardId,
+      });
+      if (error) {
+        // Allow a retry on the next mount rather than silently giving up.
+        backfillAttempted.current.delete(cardId);
+        return;
+      }
+      await queryClient.invalidateQueries({
+        queryKey: ["collection-lots", sessionUserId, cardId],
+      });
+    })();
+  }, [
+    sessionUserId,
+    cardId,
+    hasUnlottedForCard,
+    collectionLots.data,
+    collectionQuantities.data,
+    gradedQuantities.data,
+    queryClient,
+  ]);
 
   const ownedCardIds = useMemo(
     () => new Set(Object.keys(collectionQuantities.data ?? {}).map((k) => k.split("::")[0])),
@@ -1192,14 +1268,39 @@ export default function CardDetailPage({
                         const totalLotQty = pricedLots.reduce((s, l) => s + l.quantity, 0);
                         const avgPaidCents = totalLotQty > 0 ? Math.round(totalSpentCents / totalLotQty) : null;
                         const qty = cardId ? collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0 : 0;
+                        // Owned units not represented by any lot row — e.g. adds
+                        // made via a quantity-only path (dashboard grid stepper,
+                        // mobile "Save to collection", legacy adds) that bumped
+                        // the count without writing a lot. Surface them as a
+                        // synthetic, reducible line so every owned copy is
+                        // visible and manageable, not just the header count.
+                        const loggedQty = finishLots.reduce((s, l) => s + l.quantity, 0);
+                        const unloggedQty = Math.max(0, qty - loggedQty);
 
                         return (
                           <li key={finish} className="cd-collection-row cd-collection-row--lots">
                             <div className="cd-lot-finish-header">
                               <span className="cd-owned-qty tabular-nums">{qty} owned</span>
                             </div>
-                            {finishLots.length > 0 && (
+                            {(finishLots.length > 0 || unloggedQty > 0) && (
                               <ul className="cd-lot-list">
+                                {unloggedQty > 0 && (
+                                  <li className="cd-lot-row">
+                                    <span className="cd-lot-qty">{unloggedQty}×</span>
+                                    <span className="cd-lot-price-wrap text-muted">added without details</span>
+                                    <span className="cd-lot-date" />
+                                    <ReduceLotButton
+                                      quantity={unloggedQty}
+                                      itemLabel={`${finish} (no purchase details)`}
+                                      onReduce={(amount) =>
+                                        cardId && collectionAdjust.mutate({ cardId, cardType: finish, delta: -amount })
+                                      }
+                                      onDeleteAll={() =>
+                                        cardId && collectionAdjust.mutate({ cardId, cardType: finish, delta: -unloggedQty })
+                                      }
+                                    />
+                                  </li>
+                                )}
                                 {finishLots.map((lot) => (
                                   <li key={lot.id} className="cd-lot-row">
                                     <span className="cd-lot-qty">{lot.quantity}×</span>
@@ -1217,7 +1318,13 @@ export default function CardDetailPage({
                                         </span>
                                       )}
                                     </EditLotPriceButton>
-                                    <span className="cd-lot-date">{fmtShortDate(lot.acquired_at)}</span>
+                                    <EditLotDateButton
+                                      acquiredAt={lot.acquired_at}
+                                      itemLabel={`${finish} added ${fmtShortDate(lot.acquired_at)}`}
+                                      onSave={(acquiredAt) => setLotDate.mutate({ id: lot.id, acquiredAt })}
+                                    >
+                                      <span className="cd-lot-date">{fmtShortDate(lot.acquired_at)}</span>
+                                    </EditLotDateButton>
                                     {lot.price_cents == null ? (
                                       <ReduceLotButton
                                         quantity={lot.quantity}
@@ -1384,6 +1491,11 @@ export default function CardDetailPage({
                         const holdingLots = (collectionLots.data ?? []).filter(
                           (l) => l.grading_company === company && l.grade === grade,
                         );
+                        // Same un-lotted-quantity reconciliation as the raw
+                        // finish rows above — a graded copy added quantity-only
+                        // still gets a visible, reducible line.
+                        const loggedQty = holdingLots.reduce((s, l) => s + l.quantity, 0);
+                        const unloggedQty = Math.max(0, quantity - loggedQty);
                         return (
                           <li
                             key={`${company}-${grade}`}
@@ -1396,8 +1508,25 @@ export default function CardDetailPage({
                               <span className="tabular-nums">{grade}</span>
                               <span className="cd-owned-qty tabular-nums">{quantity} owned</span>
                             </div>
-                            {holdingLots.length > 0 && (
+                            {(holdingLots.length > 0 || unloggedQty > 0) && (
                               <ul className="cd-lot-list">
+                                {unloggedQty > 0 && (
+                                  <li className="cd-lot-row">
+                                    <span className="cd-lot-qty">{unloggedQty}×</span>
+                                    <span className="cd-lot-price-wrap text-muted">added without details</span>
+                                    <span className="cd-lot-date" />
+                                    <ReduceLotButton
+                                      quantity={unloggedQty}
+                                      itemLabel={`${company} ${grade} (no purchase details)`}
+                                      onReduce={(amount) =>
+                                        cardId && gradedAdjust.mutate({ cardId, company, grade, delta: -amount })
+                                      }
+                                      onDeleteAll={() =>
+                                        cardId && gradedAdjust.mutate({ cardId, company, grade, delta: -unloggedQty })
+                                      }
+                                    />
+                                  </li>
+                                )}
                                 {holdingLots.map((lot) => (
                                   <li key={lot.id} className="cd-lot-row">
                                     <span className="cd-lot-qty">{lot.quantity}×</span>
@@ -1415,7 +1544,13 @@ export default function CardDetailPage({
                                         </span>
                                       )}
                                     </EditLotPriceButton>
-                                    <span className="cd-lot-date">{fmtShortDate(lot.acquired_at)}</span>
+                                    <EditLotDateButton
+                                      acquiredAt={lot.acquired_at}
+                                      itemLabel={`${company} ${grade} added ${fmtShortDate(lot.acquired_at)}`}
+                                      onSave={(acquiredAt) => setLotDate.mutate({ id: lot.id, acquiredAt })}
+                                    >
+                                      <span className="cd-lot-date">{fmtShortDate(lot.acquired_at)}</span>
+                                    </EditLotDateButton>
                                     {lot.price_cents == null ? (
                                       <ReduceLotButton
                                         quantity={lot.quantity}

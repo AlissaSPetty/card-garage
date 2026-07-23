@@ -14,7 +14,7 @@ import {
   userCollectionQueryKey,
 } from "./useCollection";
 import { addCollectionLot, useQuickAdjustLot } from "./useCollectionLots";
-import { tcgplayerActiveFinishes } from "./tcgFinishScope";
+import { collectionStepperFinishes } from "./tcgFinishScope";
 import { useSignInRedirect } from "./authRedirect";
 import { useSignInPrompt } from "./SignInPrompt";
 
@@ -259,7 +259,7 @@ export default function SetCompletionPage({ session, theme, setTheme, onSignOut 
                 <div className="db-card-grid">
                   {visibleCards.map((card: SetCompletionCardRow) => {
                     const owned = ownedCardIds.has(card.id);
-                    const finishes = tcgplayerActiveFinishes({
+                    const finishes = collectionStepperFinishes({
                       tcgplayer_prices_by_finish: card.tcgplayer_prices_by_finish,
                       tcgplayer_price_cents: card.tcgplayer_price_cents,
                     });
