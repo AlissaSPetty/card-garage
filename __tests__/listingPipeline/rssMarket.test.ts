@@ -1,18 +1,10 @@
 import {
-  appendPriceRing,
   appendShippingRing,
   appendUniquePriceRing,
   averagePriceCents,
-  detectCardType,
-  extractCardName,
-  extractCardNumber,
-  extractQuantityFromTitle,
   isSameMarketListingUrl,
-  parseRssbayItem,
   shippingAverageFromHistory,
-  shippingFromListingDescription,
 } from "../../supabase/functions/_shared/listing/rss_market";
-import { parseEbaySoldRssItems } from "../../supabase/functions/_shared/listing/ebay_rss_sold";
 import {
   canonicalMarketRssTitle,
   canonicalSealedRssTitle,
@@ -23,26 +15,7 @@ import {
 } from "../../supabase/functions/_shared/listing/market_comps";
 
 describe("rss_market", () => {
-  it("detects card type from title keywords", () => {
-    expect(detectCardType("Foo Full Art Bar")).toBe("Full Art");
-    expect(detectCardType("Foo Reverse Holo Bar")).toBe("Reverse Holo");
-    expect(detectCardType("Foo Holo Bar")).toBe("Holo");
-    expect(detectCardType("Plain Name")).toBe("Normal");
-  });
-
-  it("extracts card number", () => {
-    expect(extractCardNumber("Serperior 006/088 POR EN Holo")).toBe("006/088");
-    expect(extractCardNumber("no number")).toBeNull();
-  });
-
-  it("extracts quantity from xN in title", () => {
-    expect(extractQuantityFromTitle("Card x4 NM")).toBe(4);
-    expect(extractQuantityFromTitle("Card NM")).toBe(1);
-  });
-
-  it("computes ring buffer and averages", () => {
-    expect(appendPriceRing([100, 200], 300)).toEqual([100, 200, 300]);
-    expect(appendPriceRing([1, 2, 3, 4, 5], 6)).toEqual([2, 3, 4, 5, 6]);
+  it("computes averages", () => {
     expect(averagePriceCents([100, 200, 300])).toBe(200);
   });
 
@@ -77,29 +50,6 @@ describe("rss_market", () => {
     });
   });
 
-  it("parses rssbay USD and listed-since from description", () => {
-    const desc = `
-      <div><span><strong>USD 1.99</strong></span></div>
-      <div>Listed since: Mar-27 14:49</div>
-      <div>Location: US</div>`;
-    expect(shippingFromListingDescription(desc)).toBe("unknown");
-    const xml = `<?xml version="1.0"?><rss><channel>
-<item>
-<title><![CDATA[Pokemon TCG Serperior 006/088 POR EN Holo Rare]]></title>
-<link>https://www.ebay.com/itm/406801199041</link>
-<pubDate>Fri, 27 Mar 2026 14:49:01 +0000</pubDate>
-<description><![CDATA[${desc}]]></description>
-</item>
-</channel></rss>`;
-    const rows = parseEbaySoldRssItems(xml, 5);
-    expect(rows.length).toBe(1);
-    const parsed = parseRssbayItem(rows[0], desc);
-    expect(parsed.cardNumber).toBe("006/088");
-    expect(parsed.cardType).toBe("Holo");
-    expect(parsed.row.priceCents).toBe(199);
-    expect(parsed.listedDate).toBe("2026-03-27");
-  });
-
   it("isSameMarketListingUrl matches by eBay item id or exact URL", () => {
     expect(
       isSameMarketListingUrl(
@@ -127,12 +77,6 @@ describe("rss_market", () => {
     ).toBe(false);
   });
 
-  it("extractCardName removes Pokemon TCG prefix and trailing number segment", () => {
-    const n = extractCardName(
-      "Pokemon TCG Serperior 006/088 POR EN Holo Rare Grass Single Card",
-    );
-    expect(n.toLowerCase()).toContain("serperior");
-  });
 });
 
 describe("market_comps", () => {

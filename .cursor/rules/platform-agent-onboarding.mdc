@@ -45,7 +45,7 @@ Do **not** recreate deleted sold paths: `market-sold-comps-ingest`, `market-sold
 2. **No user-triggered sold refresh** from React — read-only + Realtime
 3. **pg_cron only** — never add `.github/workflows/*.yml` cron for ingest/scheduling
 4. **Finish tri-sync:** SQL `tcgplayer_active_finishes()` ↔ `_shared/listing/tcg_finish_scope.ts` ↔ `listing-admin/src/tcgFinishScope.ts`
-5. **Hot 24 gates** auto sold enqueue; any collection boost must respect `ebay_finding_budget`
+5. **Hot 24 gates** auto sold enqueue; any collection boost must respect `sold_fetch_budget`
 6. **Scanner (future):** confirm screen reads sold from DB — no per-scan Finding API
 7. **New/changed subsystem behavior** → update matching `.cursor/rules/*.mdc` in same change
 8. **CLAUDE.md stays current** → update `CLAUDE.md` in same change as any feature, table, env var, or invariant change (see `.cursor/rules/claude-md-maintenance.mdc`)

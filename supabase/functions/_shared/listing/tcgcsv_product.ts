@@ -2,6 +2,7 @@
  * Map tcgcsv.com TCGPlayer product + group into `pokemon_card_images` rows.
  * @see https://tcgcsv.com/docs
  */
+import { MAX_PLAUSIBLE_PRICE_USD } from "./plausibility.ts";
 
 export interface PokemonCardImageRow {
   tcgplayer_product_id: number;
@@ -97,7 +98,7 @@ function parseIsoDate(raw: string | null | undefined): string | null {
 function parseUsdToCents(value: unknown): number | null {
   if (value == null) return null;
   const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0 || n > 1_000_000) return null;
+  if (!Number.isFinite(n) || n <= 0 || n > MAX_PLAUSIBLE_PRICE_USD) return null;
   return Math.round(n * 100);
 }
 
@@ -207,7 +208,7 @@ function priceFieldViolation(value: unknown): string | null {
   if (typeof value !== "number") return `non-numeric (${typeof value})`;
   if (!Number.isFinite(value)) return "non-finite";
   if (value < 0) return "negative";
-  if (value > 1_000_000) return `implausible (${value} > $1M)`;
+  if (value > MAX_PLAUSIBLE_PRICE_USD) return `implausible (${value} > $1M)`;
   return null;
 }
 

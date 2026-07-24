@@ -20,6 +20,7 @@
  * depend on the other. Graded data is supplemental — a graded parse failure
  * never degrades an ungraded result.
  */
+import { MAX_PLAUSIBLE_PRICE_USD } from "./plausibility.ts";
 
 export type PptSoldResult =
   | {
@@ -112,7 +113,7 @@ export function pptMissCacheFresh(
 
 function dollarsToCents(value: unknown): number | null {
   const n = typeof value === "number" ? value : Number.parseFloat(String(value ?? ""));
-  if (!Number.isFinite(n) || n <= 0 || n > 1_000_000) return null;
+  if (!Number.isFinite(n) || n <= 0 || n > MAX_PLAUSIBLE_PRICE_USD) return null;
   return Math.round(n * 100);
 }
 
@@ -291,8 +292,7 @@ export function extractPptUngradedSold(cardPayload: unknown): PptSoldResult {
  * Parse a salesByGrade/priceHistory grade key into company + grade.
  * psa10 → {company:"PSA", grade:"10"}; cgc8_5 → {company:"CGC", grade:"8.5"};
  * bgs9 → {company:"BGS", grade:"9"}. Returns null for "ungraded"/"raw"/junk.
- * Pure + exported for Jest. The company/grade vocabulary matches
- * detectGradedInfo() in graded_detect.ts (uppercase company, string grade).
+ * Pure + exported for Jest. Emits uppercase company + string grade.
  */
 export function parseGradeKey(
   key: string,

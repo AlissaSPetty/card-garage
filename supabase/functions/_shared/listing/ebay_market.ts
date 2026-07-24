@@ -5,21 +5,19 @@ import {
   ebayUseSandbox,
 } from "./ebay_env.ts";
 import type { ShippingEntry } from "./rss_market.ts";
-import type { GradedSoldItem } from "./finding_sold_parse.ts";
+import { MAX_BROWSE_PRICE_CENTS, MAX_SHIPPING_USD } from "./plausibility.ts";
 
 /** Result of a sold-comps fetch, regardless of which source produced it. */
 export type SoldCompsFetchResult = {
   averageCents: number | null;
   sampleSize: number;
-  /** Where the value came from: finding_api | browse_estimate | none. */
+  /** Where the value came from: observed | pokemonpricetracker | browse_estimate | none. */
   source: string;
   minCents?: number | null;
   maxCents?: number | null;
   mostRecentSoldCents?: number | null;
   mostRecentSoldEndAt?: string | null;
   raw?: Record<string, unknown>;
-  /** Graded listings extracted from Finding API results for separate storage. */
-  gradedItems?: GradedSoldItem[];
   /** For source=observed: weighted avg confidence of underlying events (1.0 = all qty-delta). */
   sourceConfidence?: number | null;
   /** For source=pokemonpricetracker: daily sold-price history to backfill as dated snapshot rows. */
@@ -112,7 +110,7 @@ function shippingEntryFromBrowseSummary(
   const n = Number.parseFloat(String(val));
   if (Number.isNaN(n)) return "unknown";
   if (n <= 0) return "free";
-  if (n > 500) return "unknown";
+  if (n > MAX_SHIPPING_USD) return "unknown";
   return Math.round(n * 100);
 }
 
@@ -185,7 +183,7 @@ function parseBrowseItemSummaries(
     const pv = priceBlock?.value;
     if (!itemId || !itemWebUrl || pv == null) continue;
     const n = Math.round(Number.parseFloat(String(pv)) * 100);
-    if (Number.isNaN(n) || n <= 0 || n > 10_000_000) continue;
+    if (Number.isNaN(n) || n <= 0 || n > MAX_BROWSE_PRICE_CENTS) continue;
     items.push({
       itemId,
       itemWebUrl,
@@ -364,7 +362,3 @@ export function mockComps(fixedCents: number): CompResult {
     raw: { mock: true },
   };
 }
-
-
-export type { SoldRssCompRow } from "./ebay_rss_sold.ts";
-export { parseEbaySoldRssItems } from "./ebay_rss_sold.ts";

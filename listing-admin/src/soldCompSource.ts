@@ -17,6 +17,7 @@ export type SoldSourceMeta = {
 };
 
 const SOLD_SOURCE_META: Record<string, SoldSourceMeta> = {
+  // legacy rows only — no new writes (Finding API decommissioned 2025-02-05).
   finding_api: {
     label: "eBay sold",
     title: "Average of real eBay sold listings (Finding API)",
@@ -44,6 +45,7 @@ const SOLD_SOURCE_META: Record<string, SoldSourceMeta> = {
       "PokemonPriceTracker's backfilled historical sold aggregate — third-party data, not independently confirmed",
     variant: "estimate",
   },
+  // legacy rows only — no new writes.
   marketplace_insights: {
     label: "eBay sold",
     title: "eBay sold history (Marketplace Insights API)",
@@ -140,6 +142,7 @@ function soldTrustBase(
   confidence: number | null | undefined,
 ): { tier: SoldTrustTier; reason: string } {
   switch (source) {
+    // legacy rows only — no new writes (Finding API decommissioned 2025-02-05).
     case "finding_api":
     case "marketplace_insights":
       return { tier: "high", reason: "real eBay sold history" };

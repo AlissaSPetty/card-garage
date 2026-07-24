@@ -46,8 +46,7 @@ import { serviceClient } from "./supabase_admin.ts";
 type ServiceAdmin = ReturnType<typeof serviceClient>;
 
 export type IngestOneCardSoldOptions = {
-  findingLimit: number;
-  /** Space Finding calls to reduce eBay throttling (0 = no delay). */
+  /** Space sold-fetch calls to reduce eBay throttling (0 = no delay). */
   delayMs: number;
   /** When false, skip `market_sold_comp_snapshots` inserts (on-demand detail fetches). */
   recordSnapshots: boolean;
@@ -67,7 +66,6 @@ export type PrepareCardSoldFinishesResult = {
 };
 
 export type ProcessSoldFinishOptions = {
-  findingLimit: number;
   recordSnapshots: boolean;
   refreshTier: string;
   /** PPT budget bucket: 'hot_mover' for priority queue items, 'sweep' for background. */
@@ -653,7 +651,7 @@ export async function processSoldFinish(
   cardType: MarketCardType,
   options: ProcessSoldFinishOptions,
 ): Promise<ProcessSoldFinishResult> {
-  const { findingLimit, recordSnapshots, refreshTier, pptBucket = "sweep" } = options;
+  const { recordSnapshots, refreshTier, pptBucket = "sweep" } = options;
   const errors: string[] = [];
 
   const sealed = isSealedProduct(card);
@@ -692,36 +690,6 @@ export async function processSoldFinish(
     return { upserted: false, errors };
   }
   const sold: SoldCompsFetchResult = fallback;
-
-  // Store any graded listings extracted from the Finding API response.
-  // Upsert on ebay_item_id (ignoring duplicates) so re-running a refresh on the
-  // same card does not re-insert the same graded sale on every run. Items with a
-  // null ebay_item_id (rare; older/odd payloads) bypass the dedup index and are
-  // still inserted, matching the legacy behavior for those rows.
-  // LATENT RISK (documented 2026-07-09, not fixed — zero rows, dead source):
-  // uq_graded_card_sold_comps_item is a PARTIAL unique index and PostgREST
-  // on_conflict cannot express its WHERE predicate, so this upsert would fail
-  // constraint inference if a per-sale graded source ever revives. The PPT
-  // graded path deliberately avoids the same trap via high-water + plain
-  // insert (see persistPptGradedData()).
-  if (sold.gradedItems && sold.gradedItems.length > 0) {
-    const { error: gradedErr } = await admin.from("graded_card_sold_comps").upsert(
-      sold.gradedItems.map((g) => ({
-        pokemon_card_image_id: card.id,
-        card_type: cardType,
-        grading_company: g.grading_company,
-        grade: g.grade,
-        price_cents: g.price_cents,
-        sold_at: g.sold_at,
-        source: sold.source,
-        ebay_item_id: g.ebay_item_id,
-      })),
-      { onConflict: "ebay_item_id", ignoreDuplicates: true },
-    );
-    if (gradedErr) {
-      errors.push(`graded_card_sold_comps upsert: ${gradedErr.message}`);
-    }
-  }
 
   const nowIso = new Date().toISOString();
 
@@ -917,7 +885,7 @@ export async function ingestOneCardSoldComps(
   card: PokemonCardCompSource,
   options: IngestOneCardSoldOptions,
 ): Promise<IngestOneCardSoldResult> {
-  const { findingLimit, delayMs, recordSnapshots, refreshTier } = options;
+  const { delayMs, recordSnapshots, refreshTier } = options;
 
   let searches = 0;
   let rowsUpserted = 0;
@@ -963,7 +931,7 @@ export async function ingestOneCardSoldComps(
       appId,
       card,
       cardType as MarketCardType,
-      { findingLimit, recordSnapshots, refreshTier },
+      { recordSnapshots, refreshTier },
     );
 
     if (result.upserted) {

@@ -3,6 +3,7 @@
  * estimatedSoldQuantity signal used by the observed-sales qty-delta method.
  * No Deno/runtime dependencies so it is unit-testable from Jest.
  */
+import { MAX_PLAUSIBLE_PRICE_USD } from "./plausibility.ts";
 
 export type BrowseItemQty = {
   soldQuantity: number | null;
@@ -78,7 +79,7 @@ export function parseBrowseItemQty(body: unknown): BrowseItemQty {
   const price = asRecord(item.price);
   if (price) {
     const n = Number.parseFloat(String(price.value ?? ""));
-    if (Number.isFinite(n) && n > 0 && n <= 1_000_000) {
+    if (Number.isFinite(n) && n > 0 && n <= MAX_PLAUSIBLE_PRICE_USD) {
       priceCents = Math.round(n * 100);
     }
   }

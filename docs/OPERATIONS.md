@@ -77,7 +77,6 @@ Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`, `data_healt
 - `ALERT_EMAIL_FROM` — sender for alert emails, must be on a Resend-verified domain (e.g. `TCG Card Research <alerts@yourdomain.com>`); both this and `RESEND_API_KEY` are required for delivery mode
 - `MARKET_OBSERVED_QTY_BATCH` — listings per qty-poll run, default 40, clamp [1,150]
 - `MARKET_SOLD_COMPS_MAX_ATTEMPTS` — default 5
-- `MARKET_SOLD_COMPS_FINDING_LIMIT` — default 100
 - `POKEMON_CARD_IMAGES_GROUPS_PER_RUN` — code default 500; **prod sets 40** (2026-07-06) so every ingest call finishes inside the edge kill window and writes its `ingest_run_log` row (see Data Flow §1)
 - `MARKET_COMPS_CARD_COOLDOWN_MINUTES` — BIN fetch cooldown
 - `MARKET_COMPS_CARD_FETCH_WINDOW_MINUTES` — per-user card-fetch rate-limit window, default 10, clamp [1, 60] (remediation Phase 8)
@@ -99,7 +98,7 @@ Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`, `data_healt
 | Dead-lettered sold items | `select public.market_sold_requeue_dead_letters(200);` — items with no current fallback (no observed data, wrong finish for PPT) are retired immediately without consuming a resurrection slot. `market_sold_force_enqueue()` per card for manual override. |
 | Dead-letter count climbing with duplicate items | Check `select count(*), count(distinct (pokemon_card_image_id, card_type)) from market_sold_finish_dead_letter where retry_after is not null;` — if rows ≫ items, an enqueue path is bypassing the sweep's dead-letter exclusion (`20260702190000`). The same items failing hourly means the sweep is re-picking them: verify the worker's dead-letter path still bumps `next_sold_refresh_at` +30 d. |
 | Sold worker health | `select * from market_sold_fetch_health;` |
-| Budget exhausted | `UPDATE public.ebay_finding_budget SET daily_cap = <new_cap> WHERE day_utc = CURRENT_DATE;` — columns: `day_utc`, `calls_used`, `daily_cap`, `tokens_available`. |
+| Budget exhausted | `UPDATE public.sold_fetch_budget SET daily_cap = <new_cap> WHERE day_utc = CURRENT_DATE;` — columns: `day_utc`, `calls_used`, `daily_cap`, `tokens_available`. |
 | 504 / WORKER_LIMIT | Lower `MARKET_SOLD_COMPS_BATCH_SIZE`, raise `MARKET_SOLD_COMPS_SEARCH_DELAY_MS`. |
 | Cron HTTP failures | `select * from public.cron_http_errors order by detected_at desc limit 20;` — now real HTTP-status-aware (migration `20260714000000`); a deployed-but-unreachable function shows up here within 5 minutes instead of never. Manual re-check: `select public.check_cron_http_responses();` |
 | Digest warns `cron_http_failures` | A cron-invoked Edge Function returned non-2xx or never responded (timeouts are the separate `cron_http_timeouts` WARN since `20260718000000`) — check `metrics.cron_http_errors_sample` for `job_name`/`status_code`, then `supabase functions list` to confirm the function is actually deployed and `verify_jwt` is set correctly in `supabase/config.toml` (see the `alert-dispatcher` 2026-07-07 incident in `HIGH-LEVERAGE-IMPLEMENTATION-PLAN.md`). |

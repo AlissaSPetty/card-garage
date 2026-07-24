@@ -294,14 +294,14 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
   const { data: apiBudgets } = useQuery({
     queryKey: ["admin-api-budgets", TODAY],
     queryFn: async () => {
-      const [ppt, finding, browse] = await Promise.all([
+      const [ppt, soldFetch, browse] = await Promise.all([
         supabase.from("ppt_api_budget").select("calls_used, daily_cap").eq("day_utc", TODAY).maybeSingle(),
-        supabase.from("ebay_finding_budget").select("calls_used, daily_cap, tokens_available").eq("day_utc", TODAY).maybeSingle(),
+        supabase.from("sold_fetch_budget").select("calls_used, daily_cap, tokens_available").eq("day_utc", TODAY).maybeSingle(),
         supabase.from("browse_getitem_budget").select("calls_used, daily_cap").eq("day_utc", TODAY).maybeSingle(),
       ]);
       return {
         ppt: ppt.data as ApiBudgetRow | null,
-        finding: finding.data as ApiBudgetRow | null,
+        soldFetch: soldFetch.data as ApiBudgetRow | null,
         browse: browse.data as ApiBudgetRow | null,
       };
     },
@@ -739,7 +739,7 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
             )}
             {soldHealth.errors > soldHealth.processed * 3 && (
               <p className="admin-health-warning">
-                High error rate ({soldHealth.errors} errors vs {soldHealth.processed} processed) — Finding API 503s are expected; check proxy if processed count is also zero.
+                High error rate ({soldHealth.errors} errors vs {soldHealth.processed} processed) — occasional PPT/Browse 503s are expected; check proxy if processed count is also zero.
               </p>
             )}
           </>
@@ -896,12 +896,12 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
                 <span className="admin-stat-label">PPT credits</span>
               </div>
               <div className="admin-stat">
-                <span className={`admin-stat-value ${apiBudgets.finding ? budgetClass(apiBudgets.finding.calls_used, apiBudgets.finding.daily_cap) : ""}`}>
-                  {apiBudgets.finding
-                    ? `${pctBar(apiBudgets.finding.calls_used, apiBudgets.finding.daily_cap)} · ${apiBudgets.finding.tokens_available ?? "?"} tokens left`
+                <span className={`admin-stat-value ${apiBudgets.soldFetch ? budgetClass(apiBudgets.soldFetch.calls_used, apiBudgets.soldFetch.daily_cap) : ""}`}>
+                  {apiBudgets.soldFetch
+                    ? `${pctBar(apiBudgets.soldFetch.calls_used, apiBudgets.soldFetch.daily_cap)} · ${apiBudgets.soldFetch.tokens_available ?? "?"} tokens left`
                     : "no calls yet"}
                 </span>
-                <span className="admin-stat-label">eBay Finding calls</span>
+                <span className="admin-stat-label">Sold-fetch calls</span>
               </div>
               <div className="admin-stat">
                 <span className={`admin-stat-value ${apiBudgets.browse ? budgetClass(apiBudgets.browse.calls_used, apiBudgets.browse.daily_cap) : ""}`}>
@@ -911,7 +911,7 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
               </div>
             </div>
             <p className="text-muted text-xs" style={{ marginTop: "0.5rem", marginBottom: 0 }}>
-              PPT cap {apiBudgets.ppt?.daily_cap ?? 96}/day · Finding cap {apiBudgets.finding?.daily_cap ?? 5000}/day · Browse getItem cap {apiBudgets.browse?.daily_cap ?? 400}/day
+              PPT cap {apiBudgets.ppt?.daily_cap ?? 96}/day · Sold-fetch cap {apiBudgets.soldFetch?.daily_cap ?? 5000}/day · Browse getItem cap {apiBudgets.browse?.daily_cap ?? 400}/day
             </p>
           </>
         )}

@@ -6,7 +6,7 @@
  *
  * Guarantees:
  *   - Postgres advisory lock prevents concurrent invocations from racing.
- *   - consume_finding_call() enforces the daily eBay Finding budget.
+ *   - consume_sold_fetch_call() enforces the daily sold-fetch budget.
  *   - Dead-letter after MARKET_SOLD_COMPS_MAX_ATTEMPTS failures per item.
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -65,11 +65,6 @@ function ebayAppIdOnly(): string | null {
 function batchSize(): number {
   const raw = Number(Deno.env.get("MARKET_SOLD_COMPS_BATCH_SIZE") ?? "4");
   return Math.min(20, Math.max(1, Number.isFinite(raw) ? raw : 4));
-}
-
-function findingLimit(): number {
-  const raw = Number(Deno.env.get("MARKET_SOLD_COMPS_FINDING_LIMIT") ?? "100");
-  return Math.min(100, Math.max(1, Number.isFinite(raw) ? raw : 100));
 }
 
 /** Inter-call spacing. Default 3 s — bursting one IP is how the proxy gets flagged. */
@@ -151,9 +146,9 @@ async function processQueue(
 
   // --- Budget check (peek: p_n=0). ---
   const { data: hasBudget, error: budgetPeekError } = await admin
-    .rpc("consume_finding_call", { p_n: 0 });
+    .rpc("consume_sold_fetch_call", { p_n: 0 });
   if (budgetPeekError) {
-    console.error("consume_finding_call peek error:", budgetPeekError.message);
+    console.error("consume_sold_fetch_call peek error:", budgetPeekError.message);
   }
   if (hasBudget === false) {
     return json({ ok: true, processed: 0, reason: "budget_exhausted" });
@@ -238,11 +233,11 @@ async function processQueue(
       continue;
     }
 
-    // Consume a Finding token before each API call.
+    // Consume a sold-fetch token before each API call.
     const { data: tokenOk, error: tokenError } = await admin
-      .rpc("consume_finding_call", { p_n: 1 });
+      .rpc("consume_sold_fetch_call", { p_n: 1 });
     if (tokenError) {
-      console.error("consume_finding_call error:", tokenError.message);
+      console.error("consume_sold_fetch_call error:", tokenError.message);
     }
     if (tokenOk === false) {
       tokenBudgetExhausted = true;
@@ -274,7 +269,6 @@ async function processQueue(
         card,
         item.card_type as MarketCardType,
         {
-          findingLimit: findingLimit(),
           recordSnapshots: true,
           refreshTier: refreshTierFromPriority(item.priority),
           pptBucket: item.priority >= 76 ? "hot_mover" : "sweep",

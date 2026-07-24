@@ -23,7 +23,8 @@ Migrations of record:
 - `supabase/migrations/20260429120000_market_historical_and_refresh_tiers.sql` — `market_sold_comp_snapshots`, `pokemon_card_market_refresh`, `recompute_pokemon_market_tiers`.
 - `supabase/migrations/20260507120000_tcgplayer_snapshot_delta_in_view.sql` — adds delta columns to view.
 - `supabase/migrations/20260507234500_listing_catalog_meta_and_hot_movers.sql` — `listing_catalog_meta`, `dashboard_hot_movers`, RPCs, realtime.
-- `supabase/migrations/20260512000000_ebay_finding_budget.sql` — `ebay_finding_budget` table, `consume_finding_call` function.
+- `supabase/migrations/20260512000000_ebay_finding_budget.sql` — created the budget table + consume function (later renamed).
+- `supabase/migrations/20260908000000_rename_sold_fetch_budget.sql` — renamed `ebay_finding_budget`→`sold_fetch_budget`, `consume_finding_call`→`consume_sold_fetch_call` (Finding API gone; behavior identical).
 - `supabase/migrations/20260512010000_sold_comps_queue.sql` — `market_sold_finish_queue`, `market_sold_finish_dead_letter`, `tcgplayer_active_finishes()`, finish-sync trigger, `market_sold_enqueue()`, `market_sold_enqueue_due()`, `market_sold_dequeue()`, `market_sold_force_enqueue()`.
 - `supabase/migrations/20260512020000_pg_cron_setup.sql` — pg_cron + pg_net, `cron_http_errors`, `private.cron_post()`, all schedules.
 - `supabase/migrations/20260512030000_tcgcsv_failed_groups.sql` — `tcgcsv_ingest_failed_groups`, `tcgcsv_group_last_success_date`.
@@ -41,7 +42,7 @@ Migrations of record:
 
 - `public.market_sold_finish_queue` — PK `(pokemon_card_image_id, card_type)`. Cols `priority int (default 50)`, `enqueued_at`, `lease_until`, `attempts`, `last_error`. Index on due rows: `(priority desc, enqueued_at asc) where lease_until is null or lease_until < now()`.
 - `public.market_sold_finish_dead_letter` — append-only. Populated when a queue row exhausts `MARKET_SOLD_COMPS_MAX_ATTEMPTS` (default 5) failures. Cols: `id, pokemon_card_image_id, card_type, attempts, last_error, search_query, retry_after, original_enqueued_at, failed_at`.
-- `public.ebay_finding_budget` — PK `day_utc date`. Cols `calls_used, daily_cap (default 5000), refill_per_minute (default 4), tokens_available, last_refill_at`. One row per UTC day; lazily created by `consume_finding_call()`.
+- `public.sold_fetch_budget` — PK `day_utc date`. Cols `calls_used, daily_cap (default 5000), refill_per_minute (default 4), tokens_available, last_refill_at`. One row per UTC day; lazily created by `consume_sold_fetch_call()`.
 
 ### Observability tables
 
@@ -53,7 +54,7 @@ Migrations of record:
 ### SQL functions
 
 - `public.tcgplayer_active_finishes(p_card_id uuid) returns setof public.market_rss_card_type` — SQL mirror of TypeScript `tcgplayerActiveFinishes()`. Reads `tcgplayer_prices_by_finish` JSONB; checks key variants per finish; drops Normal when Normal === Holo primary cents; falls back to full three-finish set when `tcgplayer_prices_by_finish IS NULL`. Must stay in sync with `_shared/listing/tcg_finish_scope.ts` and `listing-admin/src/tcgFinishScope.ts`.
-- `public.consume_finding_call(p_n int default 1) returns boolean` — token-bucket. `p_n=0`: peek (refill + return tokens>0, no consume). `p_n>0`: consume, return false if `calls_used+n > daily_cap` or `tokens_available < n`. Lazily creates today's row; lazy refill by whole-minute intervals.
+- `public.consume_sold_fetch_call(p_n int default 1) returns boolean` — token-bucket. `p_n=0`: peek (refill + return tokens>0, no consume). `p_n>0`: consume, return false if `calls_used+n > daily_cap` or `tokens_available < n`. Lazily creates today's row; lazy refill by whole-minute intervals.
 - `public.market_sold_enqueue(p_card_id, p_card_type, p_priority default 50)` — refuses non-hot-movers and cards with `last_sold_ingest_at > now() - interval '1 day'`. Upserts with `greatest(priority, p_priority)`. Lease preservation: active-lease rows only update `priority`.
 - `public.market_sold_enqueue_due() returns int` — iterates `dashboard_hot_movers` by rank, calls `tcgplayer_active_finishes()`, calls `market_sold_enqueue(rank=1→priority 99, rank=24→76)`. Returns rows added. Called by pg_cron every 30 min.
 - `public.market_sold_dequeue(p_n int, p_max_per_card int default 2) returns setof market_sold_finish_queue` — dequeues up to `p_n` due rows ordered by `priority desc, enqueued_at asc`; applies `p_max_per_card` cap per card; sets `lease_until = now() + interval '5 minutes'`. Uses `FOR UPDATE SKIP LOCKED`.
@@ -73,13 +74,13 @@ Migrations of record:
 - Auth: `x-cron-secret` or `Authorization: Bearer <cron-secret>` only. No user JWT.
 - Flow per invocation:
   1. `try_sold_comps_advisory_lock()` — returns 200 `{skipped:true, reason:'lock_held'}` if lock already held. On RPC error, proceeds without lock.
-  2. `consume_finding_call(0)` peek — returns 200 `{processed:0, reason:'budget_exhausted'}` if false.
+  2. `consume_sold_fetch_call(0)` peek — returns 200 `{processed:0, reason:'budget_exhausted'}` if false.
   3. `market_sold_dequeue(MARKET_SOLD_COMPS_BATCH_SIZE, 2)` — returns 200 `{processed:0, reason:'queue_empty'}` if empty.
   4. Loads card rows in one DB round-trip for all dequeued `pokemon_card_image_id`s.
-  5. For each item: `consume_finding_call(1)` → `processSoldFinish(card, finish, {recordSnapshots:true, refreshTier:'hot'})`.
+  5. For each item: `consume_sold_fetch_call(1)` → `processSoldFinish(card, finish, {recordSnapshots:true, refreshTier:'hot'})`.
   6. On success: deletes queue row. On failure: increments `attempts`, sets exponential-backoff `lease_until`. After `MARKET_SOLD_COMPS_MAX_ATTEMPTS` failures: moves to `market_sold_finish_dead_letter`.
   7. On `tokenBudgetExhausted`: clears remaining leases.
-- Env: `EBAY_APP_ID` (or `EBAY_CLIENT_ID`) required; `MARKET_SOLD_COMPS_BATCH_SIZE` default 6 clamped [1,20]; `MARKET_SOLD_COMPS_FINDING_LIMIT` default 100; `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` default 0; `MARKET_SOLD_COMPS_MAX_ATTEMPTS` default 5.
+- Env: `EBAY_APP_ID` (or `EBAY_CLIENT_ID`) required; `MARKET_SOLD_COMPS_BATCH_SIZE` default 6 clamped [1,20]; `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` default 0; `MARKET_SOLD_COMPS_MAX_ATTEMPTS` default 5.
 - Response: `{ ok, processed, budgetExhausted, itemsDequeued, errors[] }`.
 
 ### Deleted in Phase 2 (DO NOT RECREATE)
@@ -103,7 +104,7 @@ Migrations of record:
 
 Phase 2 split:
 - `prepareCardSoldFinishes(admin, card) → {activeFinishes, errors}` — derives active finishes + deletes excluded `market_sold_comps` rows. Called once per card before the per-finish loop.
-- `processSoldFinish(admin, appId, card, cardType, {findingLimit, recordSnapshots, refreshTier}) → {upserted, errors}` — single Finding call + upsert + refresh row update. Phase 5: reads existing `(average_price_cents, sample_size)` before upsert; inserts snapshot only when values change; `updated_at` always bumped.
+- `processSoldFinish(admin, appId, card, cardType, {recordSnapshots, refreshTier}) → {upserted, errors}` — single sold-fetch (observed → PPT → Browse) + upsert + refresh row update. Phase 5: reads existing `(average_price_cents, sample_size)` before upsert; inserts snapshot only when values change; `updated_at` always bumped.
 - `ingestOneCardSoldComps()` — wrapper around the above two; retained for compatibility.
 
 ### `_shared/listing/ebay_market.ts → fetchSoldCompsAverageCents(appId, query, limit=200)`
@@ -162,7 +163,7 @@ One-off non-hot-mover backfill: `select public.market_sold_force_enqueue('<uuid>
 Runbook hints:
 - 504 / `WORKER_LIMIT` on the Edge: lower `MARKET_SOLD_COMPS_BATCH_SIZE`, raise `MARKET_SOLD_COMPS_SEARCH_DELAY_MS`.
 - `EDGE_FUNCTIONS_MAINTENANCE=true` returns 503 from every edge function (`Retry-After: 3600`).
-- Budget exhausted: update `daily_cap` on today's `ebay_finding_budget` row, or wait for tomorrow.
+- Budget exhausted: update `daily_cap` on today's `sold_fetch_budget` row, or wait for tomorrow.
 - Dead-lettered items: query `public.market_sold_finish_dead_letter`; re-enqueue via `market_sold_force_enqueue`.
 - HTTP failures: query `public.cron_http_errors` (job-level) or `public.cron_recent_failures` (SQL-level).
 - TCGplayer retry failed: query `public.tcgcsv_ingest_failed_groups`; manually invoke `tcgcsv-catalog-retry-failed` or call `pokemon-card-images-ingest` with `{targetGroupIds:[...], emergencyBatch:true}`.
@@ -178,7 +179,7 @@ Runbook hints:
 - Lease preservation: `market_sold_enqueue` only updates `priority` when a row has an active lease. `lease_until` is never reset by the enqueue path.
 - Finish-sync trigger fires exactly once per card (`OLD IS NULL → non-NULL` on `tcgplayer_prices_by_finish`). Subsequent TCGplayer updates do not re-fire.
 - `tcgplayer_active_finishes()` SQL fallback: when `tcgplayer_prices_by_finish IS NULL`, returns all three finishes (do not delete comps). Falls through with `tcgplayer_price_cents` as legacy Normal signal.
-- `consume_finding_call` lazy refill advances `last_refill_at` by whole-minute intervals (not `now()`), preventing time drift.
+- `consume_sold_fetch_call` lazy refill advances `last_refill_at` by whole-minute intervals (not `now()`), preventing time drift.
 - Snapshot semantics: `market_sold_comps.updated_at` = "last checked" (always bumped). Snapshot row inserted only when `(average_price_cents, sample_size)` changes (Phase 5 B4).
 - `processSoldFinish` with `recordSnapshots=true` does one extra SELECT before the upsert to read prior values. This adds one DB round-trip per finish per queue-worker invocation.
 - `tcgcsv-catalog-retry-failed` gate on `ingest_running=true` is mandatory — not optional.
@@ -201,7 +202,7 @@ Runbook hints:
 
 Update this file **in the same change** when any of the following happen:
 - A new edge function is added that writes `market_sold_comps` or changes the queue/budget schema.
-- A migration touches `market_sold_comps`, `market_sold_comp_snapshots`, `pokemon_card_market_refresh`, `dashboard_hot_movers`, `market_sold_finish_queue`, `market_sold_finish_dead_letter`, `ebay_finding_budget`, or any RPC involved in sold-comp flow.
+- A migration touches `market_sold_comps`, `market_sold_comp_snapshots`, `pokemon_card_market_refresh`, `dashboard_hot_movers`, `market_sold_finish_queue`, `market_sold_finish_dead_letter`, `sold_fetch_budget`, or any RPC involved in sold-comp flow.
 - A new env var matching `MARKET_SOLD_COMPS_*` is introduced or its default/clamp changes.
 - Frontend code that reads `market_sold_comps` changes (channel subscription, cache keys, staleness behavior).
 - The pg_cron schedule for sold comps changes.
