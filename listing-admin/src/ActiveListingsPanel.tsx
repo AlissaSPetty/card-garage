@@ -1,0 +1,119 @@
+import { Link } from "react-router-dom";
+import type { TcgFinish } from "./tcgFinishScope";
+import { fmtCents, formatRelativeAgo } from "./priceFormat";
+import { allLinkedBinSamples, type BinObservationRow, type BinRow } from "./binListing";
+
+export type ActiveListingsPanelProps = {
+  binLoading: boolean;
+  binShowSkeleton: boolean;
+  binShowOverlay: boolean;
+  binError: string | null;
+  fetchedMeta: { fetchedAt: string | null; cached: boolean } | null;
+  cachedNotice: string | null;
+  sessionUserId: string | undefined;
+  signInHref: string;
+  activeFinishes: TcgFinish[];
+  binObservations: BinObservationRow[];
+  binByFinish: Record<string, BinRow>;
+  onRetry: () => void;
+};
+
+/** "Active eBay Listings" section — flat list of linked BIN samples across
+ *  active finishes, with skeleton/error/stale-while-revalidate states. */
+export default function ActiveListingsPanel({
+  binLoading,
+  binShowSkeleton,
+  binShowOverlay,
+  binError,
+  fetchedMeta,
+  cachedNotice,
+  sessionUserId,
+  signInHref,
+  activeFinishes,
+  binObservations,
+  binByFinish,
+  onRetry,
+}: ActiveListingsPanelProps) {
+  return (
+    <div className="cd-section" aria-busy={binLoading || undefined}>
+      <div className="cd-section-head">
+        <h3>Active eBay Listings</h3>
+        {!binLoading && fetchedMeta && (() => {
+          const count = allLinkedBinSamples(activeFinishes, binObservations, binByFinish).length;
+          return <span className="text-muted text-sm">{count} listing{count !== 1 ? "s" : ""}</span>;
+        })()}
+      </div>
+
+      {binShowSkeleton && (
+        <p className="text-muted text-sm cd-section-body-pad" aria-live="polite">
+          Fetching Buy It Now listings from eBay…
+        </p>
+      )}
+
+      {!binShowSkeleton && binError && (
+        <p className="error cd-section-body-pad">
+          {binError}{" "}
+          <button type="button" className="secondary" onClick={onRetry}>
+            Retry
+          </button>
+        </p>
+      )}
+
+      {!sessionUserId && !binShowSkeleton && !fetchedMeta && !binError && (
+        <p className="text-muted text-sm cd-section-body-pad">
+          No stored listings yet.{" "}
+          <Link to={signInHref} className="header-nav-link">
+            Sign in →
+          </Link>{" "}
+          to fetch live listings from eBay.
+        </p>
+      )}
+
+      {!binShowSkeleton && fetchedMeta && (
+        <div className="card-detail-section-busy-wrap">
+          {binShowOverlay && (
+            <div className="card-detail-section-busy-overlay" aria-live="polite" role="status">
+              <div className="card-detail-refresh-spinner" aria-hidden />
+              <span className="card-detail-section-busy-label">Updating listings…</span>
+            </div>
+          )}
+          {cachedNotice && (
+            <p className="text-muted text-sm cd-cached-notice" role="status">
+              {cachedNotice}
+            </p>
+          )}
+          {activeFinishes.length === 0 ? (
+            <p className="text-muted text-sm cd-section-body-pad">
+              No TCGplayer-priced finishes — Buy It Now listings are not fetched for this card.
+            </p>
+          ) : (() => {
+            const samples = allLinkedBinSamples(activeFinishes, binObservations, binByFinish);
+            return samples.length === 0 ? (
+              <p className="text-muted text-sm cd-section-body-pad">No active listings found.</p>
+            ) : (
+              <div className="cd-bin-list">
+                {samples.map((s, idx) => (
+                  <div key={`${s.href}-${idx}`} className="cd-bin-row">
+                    <div className="cd-bin-row-left">
+                      <span className="cd-bin-row-title">{s.title}</span>
+                      <span className="cd-bin-row-sub">{s.finish}</span>
+                    </div>
+                    <div className="cd-bin-row-right">
+                      <span className="cd-bin-row-price">{fmtCents(s.price_cents)}</span>
+                      <a href={s.href} target="_blank" rel="noopener noreferrer" className="cd-bin-row-link">
+                        View on eBay →
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+          <p className="text-muted text-sm cd-bin-asof">
+            As of {fetchedMeta.fetchedAt ? formatRelativeAgo(fetchedMeta.fetchedAt) : "—"}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

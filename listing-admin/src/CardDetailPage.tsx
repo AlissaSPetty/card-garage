@@ -34,15 +34,11 @@ import {
   useReduceLotQuantity,
   useSetLotPrice,
   useSetLotDate,
-  MAX_LOT_PRICE_CENTS,
 } from "./useCollectionLots";
-
-const MAX_LOT_PRICE_DOLLARS = MAX_LOT_PRICE_CENTS / 100;
-import { useUserAlerts, useCreateAlert, useDeleteAlert, type AlertKind } from "./useAlerts";
+import { useUserAlerts, useCreateAlert, useDeleteAlert } from "./useAlerts";
 import { useCardOwnerCount } from "./useCardOwnerCount";
 import {
   GRADED_SUMMARY_SELECT,
-  gradedDisplayPriceCents,
   gradeSortValue,
   sortGradedSummaries,
   type GradedSummaryRow,
@@ -52,8 +48,17 @@ import {
   useGradedCollectionQuantities,
   useGradedCollectionAdjust,
 } from "./useGradedCollection";
-import CollectionQuantityStepper, { ReduceLotButton, EditLotPriceButton, EditLotDateButton } from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
+import { formatCardNumberDisplay } from "./cardNumberFormat";
+import type { BinObservationRow, BinRow } from "./binListing";
+import MyCollectionPanel from "./MyCollectionPanel";
+import PriceAlertsPanel from "./PriceAlertsPanel";
+import OwnerCountPanel from "./OwnerCountPanel";
+import GradedPricesTable from "./GradedPricesTable";
+import ActiveListingsPanel from "./ActiveListingsPanel";
+import SetCompletionBox from "./SetCompletionBox";
+import SalesVelocityStats from "./SalesVelocityStats";
+import PaidFeatureLock from "./PaidFeatureLock";
 
 type PokemonCardImageRow = {
   id: string;
@@ -96,40 +101,6 @@ const SOLD_COMP_SELECT =
   "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, source_confidence, last_checked_at, last_verified_empty_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at";
 
 
-type BinRow = {
-  id: string;
-  card_type: string;
-  average_price_cents: number | null;
-  updated_at: string | null;
-  listing_url: string | null;
-  price_cents_history: unknown;
-  ebay_item_id: string | null;
-  rss_title: string | null;
-};
-
-/** Users own what they own — not limited to grades with price data. */
-const GRADING_COMPANIES = ["PSA", "CGC", "BGS", "SGC"] as const;
-const GRADE_OPTIONS = [
-  "10", "9.5", "9", "8.5", "8", "7.5", "7", "6.5", "6",
-  "5.5", "5", "4.5", "4", "3.5", "3", "2.5", "2", "1.5", "1",
-] as const;
-
-function fmtShortDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
-
-function formatCardNumberDisplay(n: string | null | undefined): string {
-  if (n == null) return "—";
-  const t = n.trim();
-  if (!t) return "—";
-  const m = t.match(/^(\d{1,4})\s*\/\s*(\d{1,4})$/);
-  if (m) return `${m[1]}/${m[2]}`;
-  return t;
-}
-
 /** Mirrors PokemonDashboard.tsx's set-value-rank badge gate — sub-$1 bulk
  *  cards don't get a meaningful price rank. */
 const SET_VALUE_RANK_MIN_CENTS = 100;
@@ -156,118 +127,6 @@ function parseSetReleaseOrdinal(card_set: string | null | undefined): number | n
   if (!m) return null;
   const n = parseInt(m[1], 10);
   return Number.isFinite(n) && n > 0 ? n : null;
-}
-
-function priceHistoryNums(h: unknown): number[] {
-  if (!Array.isArray(h)) return [];
-  return h.filter((x): x is number => typeof x === "number");
-}
-
-type BinObservationRow = {
-  card_type: string;
-  price_cents: number;
-  ebay_item_id: string | null;
-  observed_at: string;
-  rss_title: string | null;
-};
-
-type LinkedBinSample = {
-  price_cents: number;
-  href: string;
-  title: string;
-};
-
-function listingTitleForObservation(r: BinObservationRow): string {
-  const t = r.rss_title?.trim();
-  if (t) return t;
-  const id = r.ebay_item_id?.trim();
-  if (id) return `eBay item ${id}`;
-  return "eBay listing";
-}
-
-function normalizeListingUrl(raw: string): string {
-  const t = raw.trim();
-  if (!t) return t;
-  if (/^https?:\/\//i.test(t)) return t;
-  if (t.startsWith("//")) return `https:${t}`;
-  if (/^(?:www\.)?ebay\.com\b/i.test(t)) return `https://${t}`;
-  return t;
-}
-
-/** Browse API item ids are composite ("v1|198456289321|0") — the middle
- *  segment is the legacy numeric id eBay item URLs are keyed on. Observations
- *  no longer store a listing_url (it was 60% of that table's heap and fully
- *  derivable from the item id), so links are reconstructed here. */
-function ebayItemUrlFromItemId(id: string): string {
-  const m = id.match(/^v\d+\|(\d+)\|\d+$/i);
-  return `https://www.ebay.com/itm/${encodeURIComponent(m ? m[1] : id)}`;
-}
-
-function ebayListingHref(row: {
-  listing_url?: string | null;
-  ebay_item_id: string | null;
-}): string | null {
-  const u = row.listing_url?.trim();
-  if (u) return normalizeListingUrl(u);
-  const id = row.ebay_item_id?.trim();
-  if (id) return ebayItemUrlFromItemId(id);
-  return null;
-}
-
-function linkedSamplesFromObservations(
-  rows: BinObservationRow[],
-  finish: string,
-  max = 5,
-): LinkedBinSample[] {
-  const filtered = rows.filter((r) => r.card_type === finish);
-  const seenHrefs = new Set<string>();
-  const newestDistinctFirst: LinkedBinSample[] = [];
-  for (const r of filtered) {
-    const href = ebayListingHref(r);
-    if (!href) continue;
-    if (seenHrefs.has(href)) continue;
-    seenHrefs.add(href);
-    newestDistinctFirst.push({
-      price_cents: r.price_cents,
-      href,
-      title: listingTitleForObservation(r),
-    });
-    if (newestDistinctFirst.length >= max) break;
-  }
-  return newestDistinctFirst.slice().reverse();
-}
-
-function allLinkedBinSamples(
-  finishes: TcgFinish[],
-  observations: BinObservationRow[],
-  binByFinish: Record<string, BinRow>,
-): Array<LinkedBinSample & { finish: string }> {
-  const all: Array<LinkedBinSample & { finish: string }> = [];
-  for (const finish of finishes) {
-    for (const s of linkedSamplesForFinish(finish, observations, binByFinish[finish])) {
-      all.push({ ...s, finish });
-    }
-  }
-  return all.sort((a, b) => a.price_cents - b.price_cents);
-}
-
-function linkedSamplesForFinish(
-  finish: TcgFinish,
-  observations: BinObservationRow[],
-  binRow: BinRow | undefined,
-): LinkedBinSample[] {
-  const fromObs = linkedSamplesFromObservations(observations, finish, 5);
-  if (fromObs.length > 0) return fromObs;
-  const href = ebayListingHref(
-    binRow ?? { listing_url: null, ebay_item_id: null },
-  );
-  const prices = priceHistoryNums(binRow?.price_cents_history);
-  const latestPrice = prices.length > 0 ? prices[prices.length - 1] : null;
-  if (!href || latestPrice == null) return [];
-  const title =
-    binRow?.rss_title?.trim() ||
-    (binRow?.ebay_item_id ? `eBay item ${binRow.ebay_item_id}` : "eBay listing");
-  return [{ price_cents: latestPrice, href, title }];
 }
 
 const ENERGY_TYPE_CLASS: Record<string, string> = {
@@ -359,7 +218,6 @@ export default function CardDetailPage({
   const [soldByFinish, setSoldByFinish] = useState<Record<string, MarketSoldCompRow>>({});
   const [soldLoading, setSoldLoading] = useState(true);
   const [gradedSummaries, setGradedSummaries] = useState<GradedSummaryRow[]>([]);
-  const [showAllGraded, setShowAllGraded] = useState(false);
   const [binRows, setBinRows] = useState<BinRow[]>([]);
   const [binObservations, setBinObservations] = useState<BinObservationRow[]>([]);
   const [binLoading, setBinLoading] = useState(true);
@@ -376,26 +234,6 @@ export default function CardDetailPage({
   const [lastIngestAt, setLastIngestAt] = useState<string | null>(null);
   const [velocity, setVelocity] = useState<{ d7: number; d30: number; d90: number } | null>(null);
   const binFreshRef = useRef(false);
-  const [showAddSection, setShowAddSection] = useState(false);
-  const [rawAddDetailsOpen, setRawAddDetailsOpen] = useState<Record<string, boolean>>({});
-  const [rawAddPrice, setRawAddPrice] = useState<Record<string, string>>({});
-  const [rawAddDate, setRawAddDate] = useState<Record<string, string>>({});
-  const [rawAddError, setRawAddError] = useState<Record<string, string | null>>({});
-  const [showAddGradedForm, setShowAddGradedForm] = useState(false);
-  const [gradedAddCompany, setGradedAddCompany] = useState("PSA");
-  const [gradedAddGrade, setGradedAddGrade] = useState("10");
-  const [gradedAddPrice, setGradedAddPrice] = useState("");
-  const [gradedAddDate, setGradedAddDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [gradedAddError, setGradedAddError] = useState<string | null>(null);
-  const [alertFinish, setAlertFinish] = useState<string | null>(null);
-  const [alertKind, setAlertKind] = useState<AlertKind>("sold_above");
-  const [alertThreshold, setAlertThreshold] = useState("");
-  /** "percent" is a client-only convenience — it's snapshotted to a plain
-   *  threshold_cents (against today's TCG price) at submit time, same as
-   *  typing a dollar amount directly. No schema/evaluator changes needed. */
-  const [alertMode, setAlertMode] = useState<"dollar" | "percent">("dollar");
-  const [alertError, setAlertError] = useState<string | null>(null);
-  const alertThresholdRef = useRef<HTMLInputElement>(null);
 
   /** Current TCG price for a plain finish scope (null for graded scopes / no price). */
   const currentTcgCentsForAlertFinish = useCallback(
@@ -962,7 +800,7 @@ export default function CardDetailPage({
               {theme === "light" ? "Dark mode" : "Light mode"}
             </button>
             {session ? (
-              <p className="app-header-meta" style={{ margin: 0 }}>
+              <p className="app-header-meta cd-no-margin">
                 <span className="cd-header-email">{session.user.email}</span>{" "}
                 <button type="button" className="secondary" onClick={() => void onSignOut()}>
                   Sign out
@@ -978,7 +816,7 @@ export default function CardDetailPage({
       </header>
 
       {cardLoadError && (
-        <p className="error" role="alert" style={{ padding: "0.75rem 1rem", margin: 0 }}>
+        <p className="error cd-error-banner" role="alert">
           {cardLoadError}
         </p>
       )}
@@ -1037,617 +875,36 @@ export default function CardDetailPage({
             </div>
           )}
 
-          {/* Collection panel — logged out: sign-in CTA in the same shape as
-              the paid locked panels; the full panel (lots, graded copies)
-              renders only with a session. */}
-          {collectionFinishes.length > 0 && !sessionUserId && (
-            <div className="cd-collection-panel">
-              <div className="cd-collection-heading">
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--pk-blue-700)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
-                </svg>
-                My Collection
-              </div>
-              <p className="text-muted text-sm" style={{ margin: 0 }}>
-                Track your collection — how many you own, what you paid, and
-                your gain/loss.{" "}
-                <Link to={signInHref} className="header-nav-link">Sign in →</Link>
-              </p>
-            </div>
-          )}
-          {collectionFinishes.length > 0 && sessionUserId != null && (
-            <div className="cd-collection-panel">
-              <div className="cd-collection-heading">
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--pk-blue-700)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
-                </svg>
-                My Collection
-              </div>
+          <MyCollectionPanel
+            sessionUserId={sessionUserId}
+            signInHref={signInHref}
+            cardId={cardId}
+            card={card}
+            collectionFinishes={collectionFinishes}
+            collectionQuantities={collectionQuantities.data}
+            collectionAdjust={collectionAdjust}
+            collectionLots={collectionLots.data}
+            addLot={addLot}
+            deleteLot={deleteLot}
+            quickAdjustLot={quickAdjustLot}
+            reduceLot={reduceLot}
+            setLotPrice={setLotPrice}
+            setLotDate={setLotDate}
+            ownedGraded={ownedGraded}
+            gradedAdjust={gradedAdjust}
+          />
 
-              {/* P&L block — 3-column grid, shown when ≥1 lot exists. Moved
-                  to the top of the panel (2026-07-20) so cost basis/mkt
-                  value/profit are the first thing visible, ahead of the
-                  Add/Owned subsections. Raw lots only: graded cost basis
-                  pairs with graded values on /collection, not with the
-                  finish-level TCG prices here. */}
-              {(() => {
-                const lots = (collectionLots.data ?? []).filter((l) => l.grading_company == null);
-                // Gate on a real priced lot — an unpriced quick-add row alone
-                // has no cost basis to show a P&L block against.
-                if (!lots.some((l) => l.price_cents != null)) return null;
-                const costBasisCents = lots.reduce((s, l) => s + (l.price_cents ?? 0) * l.quantity, 0);
-                const mktValueCents = collectionFinishes.reduce((s, finish) => {
-                  const finishLots = lots.filter((l) => l.card_type === finish);
-                  const qty = finishLots.reduce((s2, l) => s2 + l.quantity, 0);
-                  if (qty === 0) return s;
-                  const tcgRaw = card?.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
-                  const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish as TcgFinish);
-                  const cents = tcgPrimaryCents(tcgDetail) ?? card?.tcgplayer_price_cents ?? null;
-                  return cents != null ? s + cents * qty : s;
-                }, 0);
-                const plCents = mktValueCents - costBasisCents;
-                const plPct = costBasisCents > 0 ? (plCents / costBasisCents) * 100 : null;
-                const plPositive = plCents >= 0;
-                return (
-                  <div className="cd-pl-block">
-                    <div className="cd-pl-col">
-                      <span className="cd-pl-col-label">Cost Basis</span>
-                      <span className="cd-pl-col-value">{fmtCents(costBasisCents)}</span>
-                    </div>
-                    <div className="cd-pl-col">
-                      <span className="cd-pl-col-label">Mkt Value</span>
-                      <span className="cd-pl-col-value cd-pl-col-value--mkt">
-                        {mktValueCents > 0 ? fmtCents(mktValueCents) : "—"}
-                      </span>
-                    </div>
-                    <div className="cd-pl-col">
-                      <span className="cd-pl-col-label">Profit/Loss</span>
-                      {mktValueCents > 0 && plPct != null ? (
-                        <span className={`cd-pl-col-value cd-pl-col-value--${plPositive ? "up" : "down"}`}>
-                          {plPositive ? "+" : ""}{plPct.toFixed(1)}%
-                        </span>
-                      ) : (
-                        <span className="cd-pl-col-value">—</span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Add controls (raw finish rows + the graded add row) are
-                  collapsed behind one toggle by default (2026-07-21) —
-                  owned lines below stay visible either way, so viewing
-                  what's already in the collection never requires opening
-                  the add UI first. */}
-              <button
-                type="button"
-                className="cd-lot-add-btn cd-add-section-toggle"
-                aria-expanded={showAddSection}
-                onClick={() => setShowAddSection((v) => !v)}
-              >
-                {showAddSection ? "− Hide add section" : "+ Add to collection"}
-              </button>
-
-              {/* Non-graded: add controls (Quick Add + an optional price/date
-                  disclosure per finish, matching the graded add row's
-                  pattern — 2026-07-21, replacing the old two-button Quick
-                  Add / Add with details pair) immediately followed by every
-                  owned non-graded line, then graded: its own add row
-                  followed by every owned graded line — each group's
-                  add-and-review now lives together instead of splitting all
-                  adds from all owned lines across the whole panel
-                  (2026-07-21). */}
-              <div className="cd-collection-subsection">
-                <div className="cd-collection-subheading cd-collection-subheading--first">Holo</div>
-                {showAddSection && (
-                  <ul className="cd-collection-add-list">
-                    {collectionFinishes.map((finish) => (
-                      <li key={finish} className="cd-collection-row cd-collection-row--raw-add">
-                        <button
-                          type="button"
-                          className="cd-graded-details-toggle"
-                          aria-expanded={!!rawAddDetailsOpen[finish]}
-                          onClick={() =>
-                            setRawAddDetailsOpen((prev) => ({ ...prev, [finish]: !prev[finish] }))
-                          }
-                        >
-                          {rawAddDetailsOpen[finish] ? "− Hide price & date" : "+ Add price & date (optional)"}
-                        </button>
-                        {rawAddDetailsOpen[finish] && (
-                          <div className="cd-graded-add-details">
-                            <input
-                              type="number"
-                              className="cd-lot-input cd-lot-input--price"
-                              value={rawAddPrice[finish] ?? ""}
-                              min={0}
-                              max={MAX_LOT_PRICE_DOLLARS}
-                              step="0.01"
-                              onChange={(e) =>
-                                setRawAddPrice((prev) => ({ ...prev, [finish]: e.target.value }))
-                              }
-                              aria-label={`Price paid for ${finish} (optional)`}
-                              placeholder="Price (opt.)"
-                            />
-                            <input
-                              type="date"
-                              className="cd-lot-input cd-lot-input--date"
-                              value={rawAddDate[finish] ?? new Date().toISOString().slice(0, 10)}
-                              onChange={(e) =>
-                                setRawAddDate((prev) => ({ ...prev, [finish]: e.target.value }))
-                              }
-                              aria-label={`Date acquired for ${finish}`}
-                            />
-                          </div>
-                        )}
-                        <CollectionQuantityStepper
-                          quantity={cardId ? collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0 : 0}
-                          finishLabel={finish}
-                          disabled={quickAdjustLot.isPending || addLot.isPending}
-                          hideStepperDropdown
-                          quickAddLabel="Add Card"
-                          onAdjust={(delta) => {
-                            if (!cardId) return;
-                            const trimmedPrice = (rawAddPrice[finish] ?? "").trim();
-                            const resetAfterSave = () => {
-                              setRawAddDetailsOpen((prev) => ({ ...prev, [finish]: false }));
-                              setRawAddPrice((prev) => ({ ...prev, [finish]: "" }));
-                              setRawAddDate((prev) => ({ ...prev, [finish]: new Date().toISOString().slice(0, 10) }));
-                              setRawAddError((prev) => ({ ...prev, [finish]: null }));
-                            };
-                            if (trimmedPrice === "") {
-                              // No price logged — same unpriced-lot-today
-                              // mechanism as before, so this add is still a
-                              // visible, deletable line item.
-                              setRawAddError((prev) => ({ ...prev, [finish]: null }));
-                              quickAdjustLot.mutate({ cardId, cardType: finish, delta });
-                              return;
-                            }
-                            const priceDollars = parseFloat(trimmedPrice);
-                            if (isNaN(priceDollars) || priceDollars < 0) {
-                              setRawAddError((prev) => ({ ...prev, [finish]: "Enter a valid price." }));
-                              return;
-                            }
-                            if (priceDollars > MAX_LOT_PRICE_DOLLARS) {
-                              setRawAddError((prev) => ({
-                                ...prev,
-                                [finish]: `Price must be $${MAX_LOT_PRICE_DOLLARS.toLocaleString()} or less.`,
-                              }));
-                              return;
-                            }
-                            setRawAddError((prev) => ({ ...prev, [finish]: null }));
-                            addLot.mutate(
-                              {
-                                card_type: finish,
-                                quantity: delta,
-                                price_cents: Math.round(priceDollars * 100),
-                                acquired_at: rawAddDate[finish] || new Date().toISOString().slice(0, 10),
-                              },
-                              {
-                                onSuccess: resetAfterSave,
-                                onError: (err) =>
-                                  setRawAddError((prev) => ({
-                                    ...prev,
-                                    [finish]: err instanceof Error ? err.message : "Failed to save. Try again.",
-                                  })),
-                              },
-                            );
-                          }}
-                        />
-                        {rawAddError[finish] && <span className="cd-lot-error">{rawAddError[finish]}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {(() => {
-                  const ownedFinishes = collectionFinishes.filter((finish) => {
-                    const qty = cardId ? collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0 : 0;
-                    const hasLots = (collectionLots.data ?? []).some(
-                      (l) => l.card_type === finish && l.grading_company == null,
-                    );
-                    return qty > 0 || hasLots;
-                  });
-                  if (ownedFinishes.length === 0 && ownedGraded.length === 0) {
-                    return (
-                      <p className="text-muted text-sm" style={{ margin: "8px 0 0" }}>
-                        Nothing owned yet — add above.
-                      </p>
-                    );
-                  }
-                  if (ownedFinishes.length === 0) return null;
-                  return (
-                    <ul className="cd-collection-list">
-                      {ownedFinishes.map((finish) => {
-                        const finishLots = (collectionLots.data ?? []).filter(
-                          (l) => l.card_type === finish && l.grading_company == null,
-                        );
-                        // Only priced lots count toward avg paid — an unpriced
-                        // quick-add row (see useQuickAdjustLot) isn't a cost-basis
-                        // entry, just a visible count of the day's plain adds.
-                        const pricedLots = finishLots.filter((l) => l.price_cents != null);
-                        const totalSpentCents = pricedLots.reduce((s, l) => s + (l.price_cents ?? 0) * l.quantity, 0);
-                        const totalLotQty = pricedLots.reduce((s, l) => s + l.quantity, 0);
-                        const avgPaidCents = totalLotQty > 0 ? Math.round(totalSpentCents / totalLotQty) : null;
-                        const qty = cardId ? collectionQuantities.data?.[collectionKey(cardId, finish)] ?? 0 : 0;
-                        // Owned units not represented by any lot row — e.g. adds
-                        // made via a quantity-only path (dashboard grid stepper,
-                        // mobile "Save to collection", legacy adds) that bumped
-                        // the count without writing a lot. Surface them as a
-                        // synthetic, reducible line so every owned copy is
-                        // visible and manageable, not just the header count.
-                        const loggedQty = finishLots.reduce((s, l) => s + l.quantity, 0);
-                        const unloggedQty = Math.max(0, qty - loggedQty);
-
-                        return (
-                          <li key={finish} className="cd-collection-row cd-collection-row--lots">
-                            <div className="cd-lot-finish-header">
-                              <span className="cd-owned-qty tabular-nums">{qty} owned</span>
-                            </div>
-                            {(finishLots.length > 0 || unloggedQty > 0) && (
-                              <ul className="cd-lot-list">
-                                {unloggedQty > 0 && (
-                                  <li className="cd-lot-row">
-                                    <span className="cd-lot-qty">{unloggedQty}×</span>
-                                    <span className="cd-lot-price-wrap text-muted">added without details</span>
-                                    <span className="cd-lot-date" />
-                                    <ReduceLotButton
-                                      quantity={unloggedQty}
-                                      itemLabel={`${finish} (no purchase details)`}
-                                      onReduce={(amount) =>
-                                        cardId && collectionAdjust.mutate({ cardId, cardType: finish, delta: -amount })
-                                      }
-                                      onDeleteAll={() =>
-                                        cardId && collectionAdjust.mutate({ cardId, cardType: finish, delta: -unloggedQty })
-                                      }
-                                    />
-                                  </li>
-                                )}
-                                {finishLots.map((lot) => (
-                                  <li key={lot.id} className="cd-lot-row">
-                                    <span className="cd-lot-qty">{lot.quantity}×</span>
-                                    <EditLotPriceButton
-                                      priceCents={lot.price_cents}
-                                      itemLabel={`${finish} added ${fmtShortDate(lot.acquired_at)}`}
-                                      onSave={(priceCents) => setLotPrice.mutate({ id: lot.id, priceCents })}
-                                    >
-                                      {lot.price_cents == null ? (
-                                        <span className="cd-lot-price-wrap text-muted">no price logged</span>
-                                      ) : (
-                                        <span className="cd-lot-price-wrap">
-                                          <span className="cd-lot-price-sym">$</span>
-                                          <span className="cd-lot-price">{(lot.price_cents / 100).toFixed(2)}</span>
-                                        </span>
-                                      )}
-                                    </EditLotPriceButton>
-                                    <EditLotDateButton
-                                      acquiredAt={lot.acquired_at}
-                                      itemLabel={`${finish} added ${fmtShortDate(lot.acquired_at)}`}
-                                      onSave={(acquiredAt) => setLotDate.mutate({ id: lot.id, acquiredAt })}
-                                    >
-                                      <span className="cd-lot-date">{fmtShortDate(lot.acquired_at)}</span>
-                                    </EditLotDateButton>
-                                    {lot.price_cents == null ? (
-                                      <ReduceLotButton
-                                        quantity={lot.quantity}
-                                        itemLabel={`${finish} added ${fmtShortDate(lot.acquired_at)}`}
-                                        onReduce={(amount) => reduceLot.mutate({ id: lot.id, amount })}
-                                        onDeleteAll={() => reduceLot.mutate({ id: lot.id, amount: lot.quantity })}
-                                      />
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        className="cd-lot-delete"
-                                        aria-label="Delete lot"
-                                        onClick={() => deleteLot.mutate({ id: lot.id })}
-                                      >
-                                        ×
-                                      </button>
-                                    )}
-                                  </li>
-                                ))}
-                                {avgPaidCents != null && (
-                                  <li className="cd-lot-summary">
-                                    <span>{totalLotQty} logged · avg paid {fmtCents(avgPaidCents)}</span>
-                                  </li>
-                                )}
-                              </ul>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  );
-                })()}
-              </div>
-
-              <div className="cd-collection-subsection">
-                {/* "Graded" label sits above the company/grade selects
-                    (2026-07-21 — was inline with the selects), which stay on
-                    their own row (never wrap, flex-grow to fill the column).
-                    The old two-button Quick Add / Add with details pair is
-                    gone: one "Save Graded Card" button always saves (with
-                    price/date if the optional disclosure below is open and
-                    filled, quantity-only otherwise), and price/date live
-                    behind a plain-text disclosure toggle instead of a second
-                    button. */}
-                <div className="cd-collection-subheading">Graded</div>
-                {showAddSection && (
-                <>
-                <div className="cd-graded-add-selects">
-                  <select
-                    className="cd-lot-input"
-                    value={gradedAddCompany}
-                    onChange={(e) => setGradedAddCompany(e.target.value)}
-                    aria-label="Grading company"
-                  >
-                    {GRADING_COMPANIES.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                  <select
-                    className="cd-lot-input"
-                    value={gradedAddGrade}
-                    onChange={(e) => setGradedAddGrade(e.target.value)}
-                    aria-label="Grade"
-                  >
-                    {GRADE_OPTIONS.map((g) => <option key={g} value={g}>{g}</option>)}
-                  </select>
-                </div>
-                <button
-                  type="button"
-                  className="cd-graded-details-toggle"
-                  aria-expanded={showAddGradedForm}
-                  onClick={() => setShowAddGradedForm((v) => !v)}
-                >
-                  {showAddGradedForm ? "− Hide price & date" : "+ Add price & date (optional)"}
-                </button>
-                {showAddGradedForm && (
-                  <div className="cd-graded-add-details">
-                    <input
-                      type="number"
-                      className="cd-lot-input cd-lot-input--price"
-                      value={gradedAddPrice}
-                      min={0}
-                      max={MAX_LOT_PRICE_DOLLARS}
-                      step="0.01"
-                      onChange={(e) => setGradedAddPrice(e.target.value)}
-                      aria-label="Price paid (optional)"
-                      placeholder="Price (opt.)"
-                    />
-                    <input
-                      type="date"
-                      className="cd-lot-input cd-lot-input--date"
-                      value={gradedAddDate}
-                      onChange={(e) => setGradedAddDate(e.target.value)}
-                      aria-label="Date acquired"
-                    />
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="collection-stepper-quickadd-btn cd-graded-save-btn"
-                  disabled={quickAdjustLot.isPending || addLot.isPending}
-                  onClick={() => {
-                    if (!cardId) return;
-                    const resetAfterSave = () => {
-                      setShowAddGradedForm(false);
-                      setGradedAddPrice("");
-                      setGradedAddDate(new Date().toISOString().slice(0, 10));
-                      setGradedAddError(null);
-                    };
-                    const onError = (err: unknown) =>
-                      setGradedAddError(err instanceof Error ? err.message : "Failed to save. Try again.");
-                    const trimmedPrice = gradedAddPrice.trim();
-                    if (trimmedPrice === "") {
-                      // No price logged — quantity-only, via the same
-                      // unpriced-lot-today mechanism as the raw finish
-                      // steppers, so this add is still a visible, deletable
-                      // line item (no stepper exists here to adjust it later).
-                      setGradedAddError(null);
-                      quickAdjustLot.mutate(
-                        {
-                          cardId,
-                          cardType: "Normal",
-                          delta: 1,
-                          gradingCompany: gradedAddCompany,
-                          grade: gradedAddGrade,
-                        },
-                        { onSuccess: resetAfterSave, onError },
-                      );
-                      return;
-                    }
-                    const priceDollars = parseFloat(trimmedPrice);
-                    if (isNaN(priceDollars) || priceDollars < 0) {
-                      setGradedAddError("Enter a valid price.");
-                      return;
-                    }
-                    if (priceDollars > MAX_LOT_PRICE_DOLLARS) {
-                      setGradedAddError(`Price must be $${MAX_LOT_PRICE_DOLLARS.toLocaleString()} or less.`);
-                      return;
-                    }
-                    setGradedAddError(null);
-                    // A priced add is a lot (cost-basis row) — addLot's
-                    // grading_company/grade path bumps the graded holding
-                    // via graded_collection_adjust_quantity in the same
-                    // transaction as the lot insert.
-                    addLot.mutate(
-                      {
-                        card_type: "Normal",
-                        quantity: 1,
-                        price_cents: Math.round(priceDollars * 100),
-                        acquired_at: gradedAddDate,
-                        grading_company: gradedAddCompany,
-                        grade: gradedAddGrade,
-                      },
-                      { onSuccess: resetAfterSave, onError },
-                    );
-                  }}
-                >
-                  Save Graded Card
-                </button>
-                {gradedAddError && <span className="cd-lot-error">{gradedAddError}</span>}
-                </>
-                )}
-                {ownedGraded.length > 0 && (
-                  <ul className="cd-collection-list">
-                    {ownedGraded.map(({ company, grade, quantity }) => {
-                        const holdingLots = (collectionLots.data ?? []).filter(
-                          (l) => l.grading_company === company && l.grade === grade,
-                        );
-                        // Same un-lotted-quantity reconciliation as the raw
-                        // finish rows above — a graded copy added quantity-only
-                        // still gets a visible, reducible line.
-                        const loggedQty = holdingLots.reduce((s, l) => s + l.quantity, 0);
-                        const unloggedQty = Math.max(0, quantity - loggedQty);
-                        return (
-                          <li
-                            key={`${company}-${grade}`}
-                            className="cd-collection-row cd-collection-row--lots cd-graded-holding-row"
-                          >
-                            <div className="cd-lot-finish-header">
-                              <span className={`cd-grader-badge cd-grader-badge--${company.toLowerCase()}`}>
-                                {company}
-                              </span>
-                              <span className="tabular-nums">{grade}</span>
-                              <span className="cd-owned-qty tabular-nums">{quantity} owned</span>
-                            </div>
-                            {(holdingLots.length > 0 || unloggedQty > 0) && (
-                              <ul className="cd-lot-list">
-                                {unloggedQty > 0 && (
-                                  <li className="cd-lot-row">
-                                    <span className="cd-lot-qty">{unloggedQty}×</span>
-                                    <span className="cd-lot-price-wrap text-muted">added without details</span>
-                                    <span className="cd-lot-date" />
-                                    <ReduceLotButton
-                                      quantity={unloggedQty}
-                                      itemLabel={`${company} ${grade} (no purchase details)`}
-                                      onReduce={(amount) =>
-                                        cardId && gradedAdjust.mutate({ cardId, company, grade, delta: -amount })
-                                      }
-                                      onDeleteAll={() =>
-                                        cardId && gradedAdjust.mutate({ cardId, company, grade, delta: -unloggedQty })
-                                      }
-                                    />
-                                  </li>
-                                )}
-                                {holdingLots.map((lot) => (
-                                  <li key={lot.id} className="cd-lot-row">
-                                    <span className="cd-lot-qty">{lot.quantity}×</span>
-                                    <EditLotPriceButton
-                                      priceCents={lot.price_cents}
-                                      itemLabel={`${company} ${grade} added ${fmtShortDate(lot.acquired_at)}`}
-                                      onSave={(priceCents) => setLotPrice.mutate({ id: lot.id, priceCents })}
-                                    >
-                                      {lot.price_cents == null ? (
-                                        <span className="cd-lot-price-wrap text-muted">no price logged</span>
-                                      ) : (
-                                        <span className="cd-lot-price-wrap">
-                                          <span className="cd-lot-price-sym">$</span>
-                                          <span className="cd-lot-price">{(lot.price_cents / 100).toFixed(2)}</span>
-                                        </span>
-                                      )}
-                                    </EditLotPriceButton>
-                                    <EditLotDateButton
-                                      acquiredAt={lot.acquired_at}
-                                      itemLabel={`${company} ${grade} added ${fmtShortDate(lot.acquired_at)}`}
-                                      onSave={(acquiredAt) => setLotDate.mutate({ id: lot.id, acquiredAt })}
-                                    >
-                                      <span className="cd-lot-date">{fmtShortDate(lot.acquired_at)}</span>
-                                    </EditLotDateButton>
-                                    {lot.price_cents == null ? (
-                                      <ReduceLotButton
-                                        quantity={lot.quantity}
-                                        itemLabel={`${company} ${grade} added ${fmtShortDate(lot.acquired_at)}`}
-                                        onReduce={(amount) => reduceLot.mutate({ id: lot.id, amount })}
-                                        onDeleteAll={() => reduceLot.mutate({ id: lot.id, amount: lot.quantity })}
-                                      />
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        className="cd-lot-delete"
-                                        aria-label="Delete lot"
-                                        onClick={() => deleteLot.mutate({ id: lot.id })}
-                                      >
-                                        ×
-                                      </button>
-                                    )}
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                )}
-              </div>
-            </div>
-          )}
 
           {/* Set completion */}
           {setCompletionStats && card?.card_set && (
-            <div className="cd-set-completion">
-              <div className="cd-set-completion-head">
-                <span className="cd-collection-heading">Set Completion</span>
-                <span className="cd-set-completion-fraction">
-                  {setCompletionStats.owned}/{setCompletionStats.total}
-                </span>
-              </div>
-              <div className="cd-set-completion-bar">
-                <div
-                  className="cd-set-completion-fill"
-                  style={{
-                    width: `${((setCompletionStats.owned / setCompletionStats.total) * 100).toFixed(1)}%`,
-                  }}
-                />
-              </div>
-              <p className="cd-set-completion-sub">
-                {card.card_set} · {((setCompletionStats.owned / setCompletionStats.total) * 100).toFixed(1)}% complete
-              </p>
-              {setCompletionStats.chips.length > 0 && (
-                <div className="cd-set-completion-chips">
-                  {setCompletionStats.chips.map(({ label, count }) => (
-                    <span key={label} className="cd-set-completion-chip">
-                      <span className="cd-set-completion-chip-count">{count}</span>
-                      <span className="cd-set-completion-chip-label">{label}</span>
-                    </span>
-                  ))}
-                </div>
-              )}
-              {historyAllowed && setTop3Rows.length > 0 && (
-                <div className="cd-set-top3">
-                  <span className="cd-set-top3-label">{setTop3Label}</span>
-                  <ul className="cd-set-top3-list">
-                    {setTop3Rows.map((r) => (
-                      <li key={r.id}>
-                        <Link to={`/card/${r.id}`} className="cd-set-top3-link">
-                          <CardImage
-                            imageUrl={r.image_url}
-                            name={r.name}
-                            seed={r.id}
-                            imgClassName="cd-set-top3-img"
-                            wrapperClassName="db-grad-art--set-top3"
-                            iniClassName="db-grad-art-ini--set-top3"
-                          />
-                          <span className="cd-set-top3-info">
-                            <span className="cd-set-top3-name">{r.name}</span>
-                            <span className="cd-set-top3-number">
-                              {formatCardNumberDisplay(r.card_number)}
-                            </span>
-                          </span>
-                          <span className="cd-set-top3-price">
-                            {fmtCents(r.tcgplayer_price_cents)}
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <Link
-                to={buildSetCompletionPath(card.series, card.card_set)}
-                className="cd-set-completion-link"
-              >
-                View full set checklist →
-              </Link>
-            </div>
+            <SetCompletionBox
+              stats={setCompletionStats}
+              series={card.series}
+              card_set={card.card_set}
+              historyAllowed={historyAllowed}
+              top3Rows={setTop3Rows}
+              top3Label={setTop3Label}
+            />
           )}
 
           {/* Artist meta */}
@@ -1657,7 +914,7 @@ export default function CardDetailPage({
             </p>
           )}
           {!cardLoading && lastIngestAt && (
-            <p className="cd-card-meta" style={{ marginTop: "0.2rem" }}>
+            <p className="cd-card-meta cd-meta-line-spaced">
               <span className="cd-meta-label">Catalog</span>{" "}
               <time dateTime={lastIngestAt} title={lastIngestAt}>{formatRelativeAgo(lastIngestAt)}</time>
             </p>
@@ -1769,32 +1026,7 @@ export default function CardDetailPage({
           >
 
           {/* ── Sales velocity stats ─────────────────────────────────────── */}
-          {velocity && velocity.d90 > 0 && (
-            <>
-              <div className="cd-stats-row">
-                <div className="cd-stat-box">
-                  <span className="cd-stat-value">{velocity.d7}</span>
-                  <span className="cd-stat-label"><span className="cd-stat-days-num">7</span>-Day Sales</span>
-                  <span className="cd-stat-sub">observed</span>
-                </div>
-                <div className="cd-stat-box">
-                  <span className="cd-stat-value">{velocity.d30}</span>
-                  <span className="cd-stat-label"><span className="cd-stat-days-num">30</span>-Day Sales</span>
-                  {velocity.d30 >= 5 && <span className="cd-stat-badge">● Liquid</span>}
-                </div>
-                <div className="cd-stat-box">
-                  <span className="cd-stat-value">{velocity.d90}</span>
-                  <span className="cd-stat-label"><span className="cd-stat-days-num">90</span>-Day Sales</span>
-                  <span className="cd-stat-sub">~{(velocity.d90 / 90).toFixed(1)} / day</span>
-                </div>
-              </div>
-              {velocity.d30 >= 5 && (
-                <p className="cd-stats-footnote">
-                  ● Liquid means 5 or more sales in the last 30 days — easy to buy or sell at the going price.
-                </p>
-              )}
-            </>
-          )}
+          <SalesVelocityStats velocity={velocity} />
 
           {cardId && historyAllowed && (
             <Suspense fallback={null}>
@@ -1802,14 +1034,11 @@ export default function CardDetailPage({
             </Suspense>
           )}
           {cardId && tierReady && !historyAllowed && (
-            <p className="text-muted text-sm" style={{ padding: "0.5rem 1rem", margin: 0 }}>
-              Price history charts are a paid feature.{" "}
-              {sessionUserId ? (
-                <Link to="/billing" className="header-nav-link">Upgrade →</Link>
-              ) : (
-                <Link to={signInHref} className="header-nav-link">Sign in →</Link>
-              )}
-            </p>
+            <PaidFeatureLock
+              message="Price history charts are a paid feature."
+              sessionUserId={sessionUserId}
+              signInHref={signInHref}
+            />
           )}
 
           </CardPricingPanel>
@@ -1820,495 +1049,54 @@ export default function CardDetailPage({
               Paired with the owner-count stat (2026-07-21) so the row isn't
               just a lone alerts form spanning the full column width. */}
           <div className="cd-section-row">
-          {activeFinishes.length > 0 && (
-            <div className="cd-section cd-section-row-item">
-              <div className="cd-section-head">
-                <h3>Price Alerts</h3>
-                <Link to="/alerts" className="header-nav-link text-sm">
-                  View all alerts →
-                </Link>
-              </div>
-              <div className="cd-alerts-body">
+            <PriceAlertsPanel
+              activeFinishes={activeFinishes}
+              gradedSummaries={gradedSummaries}
+              cardAlerts={cardAlerts}
+              createAlert={createAlert}
+              deleteAlert={deleteAlert}
+              tierReady={tierReady}
+              alertsAllowed={alertsAllowed}
+              sessionUserId={sessionUserId}
+              userEmail={session?.user?.email}
+              signInHref={signInHref}
+              cardId={cardId}
+              currentTcgCentsForAlertFinish={currentTcgCentsForAlertFinish}
+            />
 
-              {sessionUserId && (
-                <div className="cd-alert-email-row">
-                  <p className="text-muted text-sm" style={{ margin: 0 }}>
-                    Alerts are sent to <strong>{session?.user?.email ?? "—"}</strong>.{" "}
-                    {/* Changing this here would also change the user's login
-                        email — that's an account-level change, not an
-                        alert-panel one. Send them to the (not-yet-built)
-                        settings panel instead of editing it inline. */}
-                    <Link to="/settings" className="cd-alert-email-link">
-                      Manage notification email
-                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M5 12h14" /><path d="M13 6l6 6-6 6" />
-                      </svg>
-                    </Link>
-                  </p>
-                </div>
-              )}
-
-              {cardAlerts.length > 0 && (
-                <ul className="cd-collection-list">
-                  {cardAlerts.map((a) => (
-                    <li key={a.id} className="cd-lot-row">
-                      <span className="cd-collection-finish">
-                        {a.grading_company != null
-                          ? `${a.grading_company} ${a.grade}`
-                          : a.card_type === "Reverse Holo"
-                          ? "Rev. Holo"
-                          : a.card_type}
-                      </span>
-                      <span>
-                        {a.alert_kind === "hot_mover_enter"
-                          ? "enters Hot 24"
-                          : `${
-                            a.alert_kind === "sold_above" || a.alert_kind === "graded_sold_above"
-                              ? "sold ≥ "
-                              : "sold ≤ "
-                          }${fmtCents(a.threshold_cents)}`}
-                      </span>
-                      <span className="cd-alert-last-triggered text-muted">
-                        {a.last_triggered_at
-                          ? `Triggered ${formatRelativeAgo(a.last_triggered_at)}`
-                          : "Not triggered yet"}
-                      </span>
-                      <button
-                        type="button"
-                        className="cd-lot-delete"
-                        aria-label="Delete alert"
-                        onClick={() => deleteAlert.mutate({ alertId: a.id })}
-                      >
-                        ×
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              {tierReady && !alertsAllowed ? (
-                <p className="text-muted text-sm" style={{ margin: 0 }}>
-                  {sessionUserId ? (
-                    <>
-                      Price alerts are a paid feature.{" "}
-                      <Link to="/billing" className="header-nav-link">Upgrade →</Link>
-                    </>
-                  ) : (
-                    <>
-                      Sign in to set price alerts.{" "}
-                      <Link to={signInHref} className="header-nav-link">Sign in →</Link>
-                    </>
-                  )}
-                </p>
-              ) : alertFinish == null ? (
-                <button
-                  type="button"
-                  className="cd-lot-add-btn"
-                  onClick={() => {
-                    const finish = activeFinishes[0];
-                    setAlertFinish(finish);
-                    setAlertMode("dollar");
-                    const cents = finish ? currentTcgCentsForAlertFinish(finish) : null;
-                    setAlertThreshold(cents != null ? (cents / 100).toFixed(2) : "");
-                    setAlertError(null);
-                    setTimeout(() => alertThresholdRef.current?.focus(), 50);
-                  }}
-                >
-                  + Add alert
-                </button>
-              ) : (
-                <form
-                  className="cd-lot-form cd-alert-sentence"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!alertFinish) {
-                      setAlertError("Select a finish.");
-                      return;
-                    }
-                    // Graded scope options encode as "graded::PSA::10" — those
-                    // submit the graded alert kind with a 'Normal' card_type
-                    // placeholder (graded alerts are card-level, like
-                    // hot_mover_enter; see migration 20260725000000).
-                    const gradedParts = alertFinish.startsWith("graded::")
-                      ? alertFinish.split("::")
-                      : null;
-                    let thresholdCents: number;
-                    if (alertMode === "percent") {
-                      const pct = parseFloat(alertThreshold);
-                      const baseCents = currentTcgCentsForAlertFinish(alertFinish);
-                      if (baseCents == null) {
-                        setAlertError("No current TCG price available to compute a percent threshold.");
-                        return;
-                      }
-                      if (isNaN(pct) || pct <= 0) {
-                        setAlertError("Enter a valid percent.");
-                        return;
-                      }
-                      const sign = alertKind === "sold_below" ? -1 : 1;
-                      thresholdCents = Math.round(baseCents * (1 + (sign * pct) / 100));
-                      if (thresholdCents <= 0) {
-                        setAlertError("That percent drop would go to $0 or below — enter a smaller percent.");
-                        return;
-                      }
-                    } else {
-                      const priceDollars = parseFloat(alertThreshold);
-                      if (isNaN(priceDollars) || priceDollars <= 0) {
-                        setAlertError("Enter a valid threshold price.");
-                        return;
-                      }
-                      thresholdCents = Math.round(priceDollars * 100);
-                    }
-                    setAlertError(null);
-                    createAlert.mutate(
-                      {
-                        cardId: cardId!,
-                        cardType: gradedParts ? "Normal" : alertFinish,
-                        alertKind: gradedParts
-                          ? (alertKind === "sold_above" ? "graded_sold_above" : "graded_sold_below")
-                          : alertKind,
-                        thresholdCents,
-                        gradingCompany: gradedParts?.[1],
-                        grade: gradedParts?.[2],
-                      },
-                      {
-                        onSuccess: () => {
-                          setAlertFinish(null);
-                          setAlertThreshold("");
-                          setAlertMode("dollar");
-                          setAlertError(null);
-                        },
-                        onError: (err) => {
-                          setAlertError(err instanceof Error ? err.message : "Failed to save. Try again.");
-                        },
-                      },
-                    );
-                  }}
-                >
-                  <span className="cd-alert-sentence-text">Alert me when</span>
-                  <select
-                    className="cd-lot-input"
-                    value={alertFinish}
-                    onChange={(e) => {
-                      const finish = e.target.value;
-                      setAlertFinish(finish);
-                      if (alertMode === "dollar") {
-                        const cents = currentTcgCentsForAlertFinish(finish);
-                        setAlertThreshold(cents != null ? (cents / 100).toFixed(2) : "");
-                      }
-                    }}
-                    aria-label="Finish or grade"
-                  >
-                    {activeFinishes.map((finish) => (
-                      <option key={finish} value={finish}>
-                        {finish === "Reverse Holo" ? "Rev. Holo" : finish}
-                      </option>
-                    ))}
-                    {/* Grades with price data (graded-cards Phase 3) —
-                        alertable only when a summary exists to evaluate. */}
-                    {gradedSummaries.map((g) => (
-                      <option
-                        key={`graded::${g.grading_company}::${g.grade}`}
-                        value={`graded::${g.grading_company}::${g.grade}`}
-                      >
-                        {g.grading_company} {g.grade}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="cd-alert-sentence-text">sold price</span>
-                  <select
-                    className="cd-lot-input"
-                    value={alertKind}
-                    onChange={(e) => setAlertKind(e.target.value as AlertKind)}
-                    aria-label="Direction"
-                  >
-                    <option value="sold_above">rises to</option>
-                    <option value="sold_below">drops to</option>
-                  </select>
-                  {!alertFinish.startsWith("graded::") && (
-                    <div className="cd-alert-mode-toggle" role="group" aria-label="Threshold unit">
-                      <button
-                        type="button"
-                        className={`cd-alert-mode-btn${alertMode === "dollar" ? " cd-alert-mode-btn--active" : ""}`}
-                        onClick={() => {
-                          setAlertMode("dollar");
-                          const cents = currentTcgCentsForAlertFinish(alertFinish);
-                          setAlertThreshold(cents != null ? (cents / 100).toFixed(2) : "");
-                        }}
-                      >
-                        $
-                      </button>
-                      <button
-                        type="button"
-                        className={`cd-alert-mode-btn${alertMode === "percent" ? " cd-alert-mode-btn--active" : ""}`}
-                        onClick={() => {
-                          setAlertMode("percent");
-                          setAlertThreshold("");
-                        }}
-                      >
-                        %
-                      </button>
-                    </div>
-                  )}
-                  <input
-                    ref={alertThresholdRef}
-                    type="number"
-                    className="cd-lot-input cd-lot-input--price"
-                    value={alertThreshold}
-                    min={alertMode === "percent" ? 0.1 : 0.01}
-                    step={alertMode === "percent" ? "0.1" : "0.01"}
-                    onChange={(e) => setAlertThreshold(e.target.value)}
-                    aria-label={alertMode === "percent" ? "Threshold percent" : "Threshold price"}
-                    placeholder={alertMode === "percent" ? "%" : "Price"}
-                  />
-                  <button type="submit" className="cd-lot-save" disabled={createAlert.isPending}>
-                    {createAlert.isPending ? "…" : "Save"}
-                  </button>
-                  <button
-                    type="button"
-                    className="cd-lot-cancel"
-                    onClick={() => {
-                      setAlertFinish(null);
-                      setAlertMode("dollar");
-                      setAlertError(null);
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  {alertError && <span className="cd-lot-error">{alertError}</span>}
-                </form>
-              )}
-              </div>
-            </div>
-          )}
-
-          {/* Owned by Collectors — aggregate count across all users' raw +
-              graded holdings (card_owner_count RPC; user_collection_cards/
-              user_graded_cards are owner-only RLS, so this has to be a
-              SECURITY DEFINER aggregate rather than a client-side count). */}
-          {!cardLoading && card && (
-            <div className="cd-section cd-section-row-item cd-owner-count-section">
-              <div className="cd-section-head">
-                <h3>Owned by Collectors</h3>
-              </div>
-              <div className="cd-alerts-body cd-owner-count-body">
-                {ownerCount.isLoading ? (
-                  <div className="skeleton-block" style={{ width: "60%", height: 28, borderRadius: 4 }} />
-                ) : (
-                  <>
-                    <span className="cd-owner-count-value">
-                      {(ownerCount.data ?? 0).toLocaleString()}
-                    </span>
-                    <span className="cd-owner-count-label">
-                      {ownerCount.data === 1 ? "collector owns" : "collectors own"} this card
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
+            {/* Owned by Collectors — aggregate count across all users' raw +
+                graded holdings (card_owner_count RPC; user_collection_cards/
+                user_graded_cards are owner-only RLS, so this has to be a
+                SECURITY DEFINER aggregate rather than a client-side count). */}
+            {!cardLoading && card && <OwnerCountPanel ownerCount={ownerCount} />}
           </div>
 
           {/* ── Graded Prices (per-grade PPT aggregates) ─────────────────── */}
-          {tierReady && !gradedAllowed && (
-            <div className="cd-section">
-              <div className="cd-section-head">
-                <h3>Graded Prices (eBay sold)</h3>
-              </div>
-              <div style={{ padding: "1rem", textAlign: "center" }}>
-                <p className="text-muted" style={{ marginBottom: "0.5rem" }}>
-                  Per-grade eBay sold prices (PSA / CGC / BGS / SGC) are a paid feature.
-                </p>
-                {sessionUserId ? (
-                  <Link to="/billing" className="header-nav-link">
-                    Upgrade →
-                  </Link>
-                ) : (
-                  <Link to={signInHref} className="header-nav-link">
-                    Sign in →
-                  </Link>
-                )}
-              </div>
-            </div>
-          )}
-          {gradedAllowed && gradedSummaries.length > 0 && (() => {
-            const newestUpdate = gradedSummaries.reduce<string | null>(
-              (acc, r) => (acc == null || r.updated_at > acc ? r.updated_at : acc),
-              null,
-            );
-            const GRADED_PREVIEW_COUNT = 5;
-            const visibleGraded = showAllGraded
-              ? gradedSummaries
-              : gradedSummaries.slice(0, GRADED_PREVIEW_COUNT);
-            const hiddenGradedCount = gradedSummaries.length - visibleGraded.length;
-            return (
-              <div className="cd-section">
-                <div className="cd-section-head">
-                  <h3>Graded Prices (eBay sold)</h3>
-                  <span className="text-muted text-sm">
-                    {newestUpdate ? `as of ${formatRelativeAgo(newestUpdate)}` : ""}
-                  </span>
-                </div>
-                <table className="market-pricing-table cd-market-table graded-comps-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Grader</th>
-                      <th scope="col">Grade</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Market</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Median</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Avg</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Range</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Sales</th>
-                      <th scope="col" style={{ textAlign: "right" }}>Trend</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleGraded.map((r) => (
-                      <tr key={`${r.grading_company}-${r.grade}`}>
-                        <td>
-                          <span className={`cd-grader-badge cd-grader-badge--${r.grading_company.toLowerCase()}`}>
-                            {r.grading_company}
-                          </span>
-                        </td>
-                        <td className="tabular-nums">{r.grade}</td>
-                        <td className="tabular-nums" style={{ textAlign: "right" }}>
-                          {fmtCents(gradedDisplayPriceCents(r))}
-                          {r.smart_price_cents != null && r.smart_price_confidence === "low" && (
-                            <span
-                              className="text-muted"
-                              title="Low-confidence market estimate (thin recent sales)"
-                              style={{ cursor: "help" }}
-                            >
-                              {" "}◦
-                            </span>
-                          )}
-                        </td>
-                        <td className="tabular-nums text-muted" style={{ textAlign: "right" }}>
-                          {fmtCents(r.median_price_cents)}
-                        </td>
-                        <td className="tabular-nums text-muted" style={{ textAlign: "right" }}>
-                          {fmtCents(r.average_price_cents)}
-                        </td>
-                        <td className="tabular-nums text-muted text-sm" style={{ textAlign: "right" }}>
-                          {r.min_price_cents != null && r.max_price_cents != null
-                            ? `${fmtCents(r.min_price_cents)}–${fmtCents(r.max_price_cents)}`
-                            : "—"}
-                        </td>
-                        <td className="tabular-nums" style={{ textAlign: "right" }}>{r.sale_count}</td>
-                        <td style={{ textAlign: "right" }}>
-                          {r.market_trend === "up" ? "↑" : r.market_trend === "down" ? "↓" : "—"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {gradedSummaries.length > GRADED_PREVIEW_COUNT && (
-                  <p style={{ padding: "0 1rem 0.5rem", margin: 0 }}>
-                    <button type="button" className="secondary" onClick={() => setShowAllGraded((v) => !v)}>
-                      {showAllGraded ? "Show less" : `View more (${hiddenGradedCount} more)`}
-                    </button>
-                  </p>
-                )}
-                <p className="text-muted text-sm" style={{ padding: "0 1rem 0.75rem", margin: 0 }}>
-                  Per-grade eBay sold aggregates via PokemonPriceTracker. Market is a
-                  filtered recent-sales estimate; ◦ marks low confidence.
-                </p>
-              </div>
-            );
-          })()}
+          <GradedPricesTable
+            tierReady={tierReady}
+            gradedAllowed={gradedAllowed}
+            sessionUserId={sessionUserId}
+            signInHref={signInHref}
+            gradedSummaries={gradedSummaries}
+          />
 
           {/* ── Active eBay Listings — flat list ────────────────────────── */}
-          <div className="cd-section" aria-busy={binLoading || undefined}>
-            <div className="cd-section-head">
-              <h3>Active eBay Listings</h3>
-              {!binLoading && fetchedMeta && (() => {
-                const count = allLinkedBinSamples(activeFinishes, binObservations, binByFinish).length;
-                return <span className="text-muted text-sm">{count} listing{count !== 1 ? "s" : ""}</span>;
-              })()}
-            </div>
+          <ActiveListingsPanel
+            binLoading={binLoading}
+            binShowSkeleton={binShowSkeleton}
+            binShowOverlay={binShowOverlay}
+            binError={binError}
+            fetchedMeta={fetchedMeta}
+            cachedNotice={cachedNotice}
+            sessionUserId={sessionUserId}
+            signInHref={signInHref}
+            activeFinishes={activeFinishes}
+            binObservations={binObservations}
+            binByFinish={binByFinish}
+            onRetry={() => void fetchBinComps()}
+          />
 
-            {binShowSkeleton && (
-              <p className="text-muted text-sm" aria-live="polite" style={{ padding: "0.75rem 1rem", margin: 0 }}>
-                Fetching Buy It Now listings from eBay…
-              </p>
-            )}
-
-            {!binShowSkeleton && binError && (
-              <p className="error" style={{ padding: "0.75rem 1rem", margin: 0 }}>
-                {binError}{" "}
-                <button type="button" className="secondary" onClick={() => void fetchBinComps()}>
-                  Retry
-                </button>
-              </p>
-            )}
-
-            {!sessionUserId && !binShowSkeleton && !fetchedMeta && !binError && (
-              <p className="text-muted text-sm" style={{ padding: "0.75rem 1rem", margin: 0 }}>
-                No stored listings yet.{" "}
-                <Link to={signInHref} className="header-nav-link">
-                  Sign in →
-                </Link>{" "}
-                to fetch live listings from eBay.
-              </p>
-            )}
-
-            {!binShowSkeleton && fetchedMeta && (
-              <div className="card-detail-section-busy-wrap">
-                {binShowOverlay && (
-                  <div className="card-detail-section-busy-overlay" aria-live="polite" role="status">
-                    <div className="card-detail-refresh-spinner" aria-hidden />
-                    <span className="card-detail-section-busy-label">Updating listings…</span>
-                  </div>
-                )}
-                {cachedNotice && (
-                  <p className="text-muted text-sm" role="status" style={{ padding: "0.5rem 1rem 0", margin: 0 }}>
-                    {cachedNotice}
-                  </p>
-                )}
-                {activeFinishes.length === 0 ? (
-                  <p className="text-muted text-sm" style={{ padding: "0.75rem 1rem", margin: 0 }}>
-                    No TCGplayer-priced finishes — Buy It Now listings are not fetched for this card.
-                  </p>
-                ) : (() => {
-                  const samples = allLinkedBinSamples(activeFinishes, binObservations, binByFinish);
-                  return samples.length === 0 ? (
-                    <p className="text-muted text-sm" style={{ padding: "0.75rem 1rem", margin: 0 }}>
-                      No active listings found.
-                    </p>
-                  ) : (
-                    <div className="cd-bin-list">
-                      {samples.map((s, idx) => (
-                        <div key={`${s.href}-${idx}`} className="cd-bin-row">
-                          <div className="cd-bin-row-left">
-                            <span className="cd-bin-row-title">{s.title}</span>
-                            <span className="cd-bin-row-sub">{s.finish}</span>
-                          </div>
-                          <div className="cd-bin-row-right">
-                            <span className="cd-bin-row-price">{fmtCents(s.price_cents)}</span>
-                            <a
-                              href={s.href}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="cd-bin-row-link"
-                            >
-                              View on eBay →
-                            </a>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })()}
-                <p className="text-muted text-sm" style={{ padding: "0.5rem 1rem 0.75rem", margin: 0 }}>
-                  As of{" "}
-                  {fetchedMeta.fetchedAt
-                    ? formatRelativeAgo(fetchedMeta.fetchedAt)
-                    : "—"}
-                </p>
-              </div>
-            )}
-          </div>
-
-          <div style={{ height: "2rem" }} />
+          <div className="cd-body-bottom-spacer" />
         </div>
       </div>
 
