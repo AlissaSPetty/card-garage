@@ -19,6 +19,10 @@ export type PriceAlertsPanelProps = {
   deleteAlert: ReturnType<typeof useDeleteAlert>;
   tierReady: boolean;
   alertsAllowed: boolean;
+  /** Count of the user's alerts across ALL cards (for the cap usage meter). */
+  totalAlertCount: number;
+  /** This tier's alert cap; null = unlimited (operator / cap-exempt). */
+  alertCap: number | null;
   sessionUserId: string | undefined;
   userEmail: string | null | undefined;
   signInHref: string;
@@ -40,6 +44,8 @@ export default function PriceAlertsPanel({
   deleteAlert,
   tierReady,
   alertsAllowed,
+  totalAlertCount,
+  alertCap,
   sessionUserId,
   userEmail,
   signInHref,
@@ -68,10 +74,21 @@ export default function PriceAlertsPanel({
 
   if (activeFinishes.length === 0) return null;
 
+  // Cap usage (proactive UX only — server trigger stays authoritative).
+  const atCap = alertCap != null && totalAlertCount >= alertCap;
+
   return (
     <div className="cd-section cd-section-row-item">
       <div className="cd-section-head">
         <h3>Price Alerts</h3>
+        {tierReady && alertsAllowed && alertCap != null && (
+          <span
+            className={`text-sm text-muted${atCap ? " cd-alert-cap-full" : ""}`}
+            title="Alert count across all cards on your plan"
+          >
+            {totalAlertCount} of {alertCap} used
+          </span>
+        )}
         <Link to="/alerts" className="header-nav-link text-sm">
           View all alerts →
         </Link>
@@ -140,9 +157,18 @@ export default function PriceAlertsPanel({
             signInHref={signInHref}
           />
         ) : alertFinish == null ? (
-          <button type="button" className="cd-lot-add-btn" onClick={openAddAlert}>
-            + Add alert
-          </button>
+          atCap ? (
+            <p className="text-muted text-sm cd-alert-cap-note">
+              You've used all {alertCap} alerts on your plan.{" "}
+              <Link to="/alerts" className="cd-alert-email-link">Manage alerts</Link>
+              {" or "}
+              <Link to="/billing" className="cd-alert-email-link">upgrade</Link> for more.
+            </p>
+          ) : (
+            <button type="button" className="cd-lot-add-btn" onClick={openAddAlert}>
+              + Add alert
+            </button>
+          )
         ) : (
           <form
             className="cd-lot-form cd-alert-sentence"

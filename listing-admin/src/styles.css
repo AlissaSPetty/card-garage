@@ -6300,6 +6300,16 @@ html[data-theme="dark"] .cd-alert-sentence-text {
   margin: 0;
 }
 
+/* Alert-cap usage meter: warning color once the plan cap is reached. */
+.cd-alert-cap-full {
+  color: var(--cg-danger, #dc2626);
+  font-weight: 700;
+}
+
+.cd-alert-cap-note {
+  margin: 0;
+}
+
 .cd-alert-email-link {
   display: inline-flex;
   align-items: center;

@@ -49,6 +49,27 @@ export function tierAllowsAlerts(tier: SubscriptionTier): boolean {
   return isPaidTier(tier);
 }
 
+/**
+ * Per-tier alert-subscription caps. Server-enforced by the
+ * `alert_subscriptions_enforce_cap` trigger; these numbers MUST stay in sync
+ * with `alert_subscription_cap_for_tier(p_tier)` in migration 20260807000000.
+ * Frontend mirror exists only for proactive UX (usage counter + disabling the
+ * "+ Add alert" control at the cap) — it is NOT the access gate. The trigger
+ * remains authoritative, so a stale mirror can never let a capped insert through.
+ */
+export const ALERT_CAP_BY_TIER: Readonly<Record<SubscriptionTier, number>> = {
+  free: 0,
+  collector_pro: 25,
+  seller_pro: 25,
+  collector_seller: 25,
+  shop: 100,
+};
+
+/** Max alert subscriptions this tier may hold (0 for free). */
+export function alertCapForTier(tier: SubscriptionTier): number {
+  return ALERT_CAP_BY_TIER[tier] ?? 0;
+}
+
 /** PriceHistoryChart on the card detail page (free = current price only). */
 export function tierAllowsPriceHistory(tier: SubscriptionTier): boolean {
   return isPaidTier(tier);

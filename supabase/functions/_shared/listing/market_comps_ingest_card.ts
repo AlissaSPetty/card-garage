@@ -454,7 +454,7 @@ export async function ingestOneCardMarketComps(
         last_active_ingest_at: new Date().toISOString(),
         next_active_refresh_at: nextActiveRefreshAtIso(refreshTier),
         updated_at: new Date().toISOString(),
-        ...lowValueExclusionFields(card),
+        ...lowValueExclusionFields(card.tcgplayer_price_cents ?? null),
       },
       { onConflict: "pokemon_card_image_id" },
     );

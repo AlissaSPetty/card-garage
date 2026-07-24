@@ -12,7 +12,7 @@ const PriceHistoryChart = lazy(() => import("./PriceHistoryChart"));
 import { useSubscriptionTier } from "./useSubscriptionTier";
 import { useIsOperator } from "./useIsOperator";
 import { signInPath, useSignInRedirect } from "./authRedirect";
-import { tierAllowsAlerts, tierAllowsGradedPrices, tierAllowsPriceHistory } from "./tierConfig";
+import { alertCapForTier, tierAllowsAlerts, tierAllowsGradedPrices, tierAllowsPriceHistory } from "./tierConfig";
 import CardPricingPanel, {
   fmtCents,
   formatRelativeAgo,
@@ -553,6 +553,10 @@ export default function CardDetailPage({
     () => (userAlerts.data ?? []).filter((a) => a.pokemon_card_image_id === cardId),
     [userAlerts.data, cardId],
   );
+  // Alert-cap usage (proactive UX only — the server trigger is authoritative).
+  // Operators are cap-exempt server-side, so surface them as unlimited (null).
+  const totalAlertCount = userAlerts.data?.length ?? 0;
+  const alertCap = isOperator ? null : alertCapForTier(tier);
 
   // Same ranked-by-price id list that backs PokemonDashboard's grid "By price
   // #N of M" badge — reused here so the detail page shows the identical rank.
@@ -1057,6 +1061,8 @@ export default function CardDetailPage({
               deleteAlert={deleteAlert}
               tierReady={tierReady}
               alertsAllowed={alertsAllowed}
+              totalAlertCount={totalAlertCount}
+              alertCap={alertCap}
               sessionUserId={sessionUserId}
               userEmail={session?.user?.email}
               signInHref={signInHref}
