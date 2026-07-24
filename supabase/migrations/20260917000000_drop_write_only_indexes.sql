@@ -1,0 +1,59 @@
+-- Drop one write-only index — immediate disk reclaim, no rewrite required.
+--
+-- Context (2026-07-24 disk incident): the project sits at 399 MB of the 500 MB
+-- free-tier database limit, of which 178 MB is INDEX — 47% of the database.
+-- Tonight's outage was that baseline plus a WAL burst from the same day's
+-- snapshot purge + VACUUM FULL. A restart recycles WAL and clears temp files
+-- but does not move the 399 MB, so the durable fix has to shrink the database.
+--
+-- Why indexes and not retention: retention on market_rss_active_observations
+-- looked like the big lever, but the table is not evenly spread over its 30-day
+-- window — measured on prod, only 3.0% of rows (13,877 of 459,710) are older
+-- than 16 days. The disappearance detector needs >= 14 days of history
+-- (20260819000000 line 99: `where latest_obs - prev_obs < interval '14 days'`;
+-- cutting below that silently drops the prev_obs leg for any card crawled on a
+-- 10-14 day cadence, degrading the source behind 99.6% of observed sales), so a
+-- detector-safe cut to 16 days reclaims ~4.6 MB. Not worth the WAL burst.
+--
+-- DROP INDEX, by contrast, returns its space to the OS immediately — no
+-- VACUUM FULL, no table rewrite, and a trivial WAL footprint. That matters when
+-- there is not enough headroom to run a rewrite in the first place.
+--
+-- Both indexes below are WRITE-ONLY: their columns are never used as a filter
+-- or join key anywhere in migrations, Edge Functions, or the frontend. They are
+-- only ever written. Verified statically rather than from pg_stat_user_indexes,
+-- because the restart reset the stats and "0 scans" there reflects ~15 minutes
+-- of uptime, not real disuse.
+--
+--   idx_market_rss_active_obs_market_rss     18 MB  (market_rss_card_id, observed_at)
+--       Partial index (where market_rss_card_id is not null), non-unique, backs
+--       no constraint. Full-repo grep across *.sql/*.ts/*.tsx: market_rss_card_id
+--       appears ONLY in insert payloads (_shared/listing/market_comps_ingest_card.ts
+--       lines 192/231/291), its own index DDL, and comments. It is never a filter
+--       or join key. The FK is `on delete set null`, so a delete on the parent
+--       market_rss_cards would scan the child without this index — but nothing in
+--       the repo ever deletes from market_rss_cards, and the table has no prune
+--       job. If one is added later, re-create this index first.
+--
+-- Total: ~18 MB returned immediately, ~4.5% of the database.
+--
+-- DELIBERATELY KEPT — both tcgplayer_price_snapshots indexes:
+--   idx_tcgplayer_price_snapshots_card_ingested (22 MB) — refresh_tcgplayer_price_deltas()
+--     ranks by (pokemon_card_image_id, sub_type_name) ordered by ingested_at desc.
+--   idx_tcgplayer_price_snapshots_product_ingested (19 MB) — REQUIRED despite
+--     reporting 0 scans. insert_tcgplayer_snapshots_if_changed() (20260913000000
+--     line 71) looks up the latest stored row per (tcgplayer_product_id,
+--     sub_type_name) on every nightly ingest, 20260606130000 line 22 names this
+--     exact index as the one that path needs, and prune_tcgplayer_price_snapshots()
+--     dedupes on the same columns. Dropping it would make the nightly ingest
+--     seq-scan a 400k-row table per product across 250k cards. An earlier draft
+--     of this migration proposed dropping it on the strength of a too-narrow
+--     same-line grep; do not repeat that.
+--
+-- NOT ADDRESSED HERE (the actual growth problem): market_rss_active_observations
+-- takes ~27k rows/day from the BIN crawl (82.8% of the table landed in the last
+-- 14 days), roughly 9 MB/day including indexes. Dropping indexes buys headroom;
+-- it does not change the slope. Reducing crawl write volume or accepting a
+-- shorter detector window are the follow-ups.
+
+drop index if exists public.idx_market_rss_active_obs_market_rss;
