@@ -1,19 +1,14 @@
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import ThemeToggle from "./ThemeToggle";
 import CardImage from "./CardImage";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import { fetchCardsForSet, type SetCompletionCardRow } from "./pokemonDashboardGridFetch";
-import {
-  collectionKey,
-  useCollectionAdjust,
-  useCollectionQuantities,
-  userCollectionQueryKey,
-} from "./useCollection";
-import { addCollectionLot, useQuickAdjustLot } from "./useCollectionLots";
+import { collectionKey, useCollectionQuantities } from "./useCollection";
+import { useQuickAdjustLot } from "./useCollectionLots";
 import { collectionStepperFinishes } from "./tcgFinishScope";
 import { useSignInRedirect } from "./authRedirect";
 import { useSignInPrompt } from "./SignInPrompt";
@@ -80,7 +75,6 @@ export default function SetCompletionPage({ session, theme, setTheme, onSignOut 
   const cardSet = (searchParams.get("set") ?? "").trim();
   const [ownedFilter, setOwnedFilter] = useState<OwnedFilter>("all");
   const [error, setError] = useState<string | null>(null);
-  const queryClient = useQueryClient();
 
   const cardsQuery = useQuery({
     queryKey: ["set-completion-cards", series, cardSet],
@@ -90,36 +84,8 @@ export default function SetCompletionPage({ session, theme, setTheme, onSignOut 
   });
 
   const collectionQuantities = useCollectionQuantities(userId);
-  const collectionAdjust = useCollectionAdjust(userId);
   // Inline +/- buttons write lot rows (with date) so they show on card detail.
   const quickAdjustLot = useQuickAdjustLot(userId, "");
-  const addLotMutation = useMutation({
-    mutationFn: (vars: { cardId: string; cardType: string; quantity: number; priceCents: number; acquiredAt: string }) =>
-      addCollectionLot(userId ?? "", vars.cardId, {
-        card_type: vars.cardType,
-        quantity: vars.quantity,
-        price_cents: vars.priceCents,
-        acquired_at: vars.acquiredAt,
-      }),
-    onSuccess: () => {
-      if (userId) void queryClient.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
-    },
-    onError: (e: Error) => setError(e.message),
-  });
-  /** Mirrors PokemonDashboard.tsx's handleAddWithPrice. */
-  const handleAddWithPrice = useCallback(
-    (cardId: string, cardType: string, opts: { quantity: number; priceCents: number | null; acquiredAt: string }) => {
-      if (opts.priceCents == null) {
-        collectionAdjust.mutate(
-          { cardId, cardType, delta: opts.quantity },
-          { onError: (e) => setError(e.message) },
-        );
-        return;
-      }
-      addLotMutation.mutate({ cardId, cardType, quantity: opts.quantity, priceCents: opts.priceCents, acquiredAt: opts.acquiredAt });
-    },
-    [collectionAdjust, addLotMutation],
-  );
 
   const ownedCardIds = useMemo(
     () => new Set(Object.keys(collectionQuantities.data ?? {}).map((k) => k.split("::")[0])),

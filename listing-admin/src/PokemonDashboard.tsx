@@ -35,7 +35,7 @@ import {
 } from "./pokemonDashboardGridFetch";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
 import { takeEarlyDefaultFilters } from "./earlyDefaultFilters";
-import { collectionKey, useCollectionAdjust, useCollectionQuantities } from "./useCollection";
+import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
@@ -596,7 +596,6 @@ export default function PokemonDashboard({
   const [cardSetOptionsLoading, setCardSetOptionsLoading] = useState(false);
   const [showCsvImport, setShowCsvImport] = useState(false);
   const collectionQuantities = useCollectionQuantities(sessionUserId);
-  const collectionAdjust = useCollectionAdjust(sessionUserId);
   // useQuickAdjustLot with "" as cardId so it works across all cards;
   // onSettled falls back to vars.cardId so the right card's lot cache is refreshed.
   const quickAdjustLot = useQuickAdjustLot(sessionUserId, "");
