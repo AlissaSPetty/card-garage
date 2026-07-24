@@ -23,7 +23,7 @@ the value here and mirror it, don't let the copies drift.
 | Rule | Value | Detail | Sites |
 |------|-------|--------|-------|
 | Sold-comp ratio band | `[0.25, 4.0]` (25%–400%) | §1 | SQL `sold_comp_ratio_ok()` (`20260702130000`) · EDGE `browse_estimate_guard.ts` + `ppt_sold_guard.ts` · FE `soldCompSource.ts` `soldCompFlagged()` — **invariant #4** |
-| Low-value floor | `>= 99` (¢, $0.99) | §5, §6 | SQL `20260905000000` (trigger + enqueue fns) + `20260906000000` (outliers view) · EDGE `low_value_guard.ts` `LOW_VALUE_PRICE_THRESHOLD_CENTS` |
+| Low-value floor | `>= 99` (¢, $0.99) | §5, §6 | SQL `20260905000000` (trigger + enqueue fns) + `20260906000000` (outliers view) + `20260913000000` (catalog snapshot skip) · EDGE `low_value_guard.ts` `LOW_VALUE_PRICE_THRESHOLD_CENTS` |
 | Finish tri-sync | 3 finishes: Normal / Holo / Reverse Holo | inv. #4 | SQL `tcgplayer_active_finishes()` · EDGE `_shared/.../tcg_finish_scope.ts` · FE `tcgFinishScope.ts` — **invariant #4** |
 | Observed confidence bands | `>=0.9` confirmed / `0.7–0.9` inferred / `<0.7` unreliable | §3 | SQL `observed_confidence_calibration` views · FE `soldCompSource.ts` |
 | Tier gating | graded/alerts/price-history = paid-only | §11 | SQL `20260807000000` + `20260811000000` · FE `tierConfig.ts` |
@@ -120,7 +120,7 @@ the value here and mirror it, don't let the copies drift.
 | Run-level plausibility | refuse group if `checked>=5` AND `(nulled+shifted)/checked > 0.40`; "shifted" = price moved `>50%` | EDGE `tcgcsv_product.ts` `tcgcsvGroupPricePlausibility()` |
 | Failed-group retry cap | `max_attempts=3`; retry refuses `attempts>=3` | SQL `20260512030000` |
 | Text length caps | ext value trunc `>2000`; cardText only if `<=1000`; details trunc `>4000` | EDGE `tcgcsv_product.ts` |
-| Snapshot change-only writes | insert only when `market_price_cents` changed | SQL `20260606130000` |
+| Snapshot change-only writes | insert only when `market_price_cents` changed **and** price `>= 99` (sub-$0.99 cards not snapshotted) | SQL `20260606130000` + `20260913000000` |
 | Bad-price sentinel | exclude `tcgplayer_price_cents = 9999999` | SQL `20260702140000` |
 | Refresh-tier thresholds | hot if `abs_delta>=500`; cold if `<=100`; else normal | SQL `recompute_pokemon_market_tiers` `20260429120000` |
 | Hot-mover ranking | top-24 singles (card_number + delta + price non-null); sealed excluded | SQL `20260622015900` / `20260704120000` |
@@ -152,7 +152,7 @@ the value here and mirror it, don't let the copies drift.
 
 | Table | Policy | Cron / Source |
 |-------|--------|---------------|
-| `tcgplayer_price_snapshots` | keep all `<48h`; older → 1 row/(product,finish,day) | `50 */6 * * *` `20260606120000` |
+| `tcgplayer_price_snapshots` | keep all `<48h`; older → 1 row/(product,finish,day); sub-$0.99 cards never snapshotted (`< 99` skip in insert fn) | `50 */6 * * *` `20260606120000` + `20260913000000` |
 | snapshot size WARN | `> 400 MB` | `20260731000000` |
 | `market_rss_active_observations` | delete `>30 days` | `20260607041448` |
 | `market_listing_qty_observations` | delete `>90 days` | `35 1 * * *` |
