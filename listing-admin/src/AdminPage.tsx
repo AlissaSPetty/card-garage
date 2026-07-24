@@ -73,6 +73,10 @@ type SoldSourceStat = {
   fresh_7d: number;
   aging_21d: number;
   stale_21d: number;
+  /** sample_size = 0 rows — no price was ever found for this card+finish. */
+  empty_placeholders: number;
+  /** Rows with a real price not refreshed in 21d — the actionable signal. */
+  priced_stale_21d: number;
   most_recent_updated_at: string | null;
 };
 
@@ -316,11 +320,18 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
   // --- new panels ---
 
   const { data: soldSourceStats } = useQuery({
-    queryKey: ["admin-sold-source-summary"],
+    // Versioned key (2026-07-24): the row shape gained empty_placeholders +
+    // priced_stale_21d in migration 20260914000000. IDB-persisted rows cached
+    // under the old key lack those columns, and the table below crashed on
+    // `undefined.toLocaleString()` before the first refetch landed. Bump the
+    // suffix whenever this view's selected columns change.
+    queryKey: ["admin-sold-source-summary-v2"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("admin_sold_source_summary")
-        .select("source, total, fresh_7d, aging_21d, stale_21d, most_recent_updated_at");
+        .select(
+          "source, total, fresh_7d, aging_21d, stale_21d, empty_placeholders, priced_stale_21d, most_recent_updated_at",
+        );
       if (error) throw error;
       return (data ?? []) as SoldSourceStat[];
     },
@@ -471,7 +482,11 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
 
   const totalSoldComps = soldSourceStats?.reduce((s, r) => s + r.total, 0) ?? 0;
   const totalFresh = soldSourceStats?.reduce((s, r) => s + r.fresh_7d, 0) ?? 0;
-  const totalStale = soldSourceStats?.reduce((s, r) => s + r.stale_21d, 0) ?? 0;
+  const totalEmpty = soldSourceStats?.reduce((s, r) => s + r.empty_placeholders, 0) ?? 0;
+  const totalPricedStale = soldSourceStats?.reduce((s, r) => s + r.priced_stale_21d, 0) ?? 0;
+  // Rows carrying an actual price — the only population where staleness is a
+  // pipeline problem rather than "no sold data exists for this card".
+  const totalPriced = totalSoldComps - totalEmpty;
 
   return (
     <div className="app-shell">
@@ -842,10 +857,22 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
                 <span className="admin-stat-label">fresh (≤7d)</span>
               </div>
               <div className="admin-stat">
-                <span className={`admin-stat-value ${totalStale > totalSoldComps * 0.5 ? "admin-stat-value--errors" : ""}`}>
-                  {totalStale.toLocaleString()}
+                <span
+                  className={`admin-stat-value ${totalPriced > 0 && totalPricedStale > totalPriced * 0.5 ? "admin-stat-value--errors" : ""}`}
+                  title="Rows with a real price whose last check is more than 21 days old. Empty-result placeholders are excluded — they have no price to go stale."
+                >
+                  {totalPricedStale.toLocaleString()}
                 </span>
-                <span className="admin-stat-label">stale (&gt;21d)</span>
+                <span className="admin-stat-label">stale priced (&gt;21d)</span>
+              </div>
+              <div className="admin-stat">
+                <span
+                  className="admin-stat-value"
+                  title="Card+finish rows where no sold data has ever been found (sample_size 0). Expected — most of the catalog has no eBay sold history."
+                >
+                  {totalEmpty.toLocaleString()}
+                </span>
+                <span className="admin-stat-label">empty (no data found)</span>
               </div>
             </div>
             <div className="admin-table-wrap">
@@ -854,32 +881,37 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
                   <tr>
                     <th>Source</th>
                     <th title="Total rows">Total</th>
-                    <th title="Updated within 7 days">Fresh ≤7d</th>
-                    <th title="Updated 7–21 days ago">Aging 7–21d</th>
-                    <th title="Updated more than 21 days ago">Stale &gt;21d</th>
+                    <th title="Checked within 7 days">Fresh ≤7d</th>
+                    <th title="Checked 7–21 days ago">Aging 7–21d</th>
+                    <th title="Priced rows not checked in more than 21 days">Stale priced &gt;21d</th>
+                    <th title="Rows where no sold data has ever been found (sample_size 0)">Empty</th>
                     <th title="Most recently updated row">Last update</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {soldSourceStats.map((row) => (
-                    <tr
-                      key={row.source}
-                      className={row.stale_21d > row.total * 0.8 ? "admin-row--warn" : ""}
-                    >
-                      <td>{sourceLabel(row.source)}</td>
-                      <td>{row.total.toLocaleString()}</td>
-                      <td className={row.fresh_7d > 0 ? "admin-stat-value--good" : ""}>
-                        {row.fresh_7d.toLocaleString()}
-                      </td>
-                      <td>{row.aging_21d.toLocaleString()}</td>
-                      <td className={row.stale_21d > row.total * 0.8 ? "admin-fail-count" : ""}>
-                        {row.stale_21d.toLocaleString()}
-                      </td>
-                      <td className="text-muted text-xs" title={row.most_recent_updated_at ?? ""}>
-                        {row.most_recent_updated_at ? relativeTime(row.most_recent_updated_at) : "—"}
-                      </td>
-                    </tr>
-                  ))}
+                  {soldSourceStats.map((row) => {
+                    // Warn on the priced population only — a source made up of
+                    // empty placeholders (no price ever found) is not a failure.
+                    const priced = row.total - row.empty_placeholders;
+                    const warn = priced > 0 && row.priced_stale_21d > priced * 0.8;
+                    return (
+                      <tr key={row.source} className={warn ? "admin-row--warn" : ""}>
+                        <td>{sourceLabel(row.source)}</td>
+                        <td>{row.total.toLocaleString()}</td>
+                        <td className={row.fresh_7d > 0 ? "admin-stat-value--good" : ""}>
+                          {row.fresh_7d.toLocaleString()}
+                        </td>
+                        <td>{row.aging_21d.toLocaleString()}</td>
+                        <td className={warn ? "admin-fail-count" : ""}>
+                          {row.priced_stale_21d.toLocaleString()}
+                        </td>
+                        <td className="text-muted">{row.empty_placeholders.toLocaleString()}</td>
+                        <td className="text-muted text-xs" title={row.most_recent_updated_at ?? ""}>
+                          {row.most_recent_updated_at ? relativeTime(row.most_recent_updated_at) : "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

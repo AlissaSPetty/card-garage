@@ -286,7 +286,7 @@ Source: SQL `run_data_health_digest()` (latest full restate `20260803000000`)
 
 **WARN:** `errors_24h > processed_24h AND > 10` · `qty_delta_30d=0` (moat stalled) · `dead_active>50` · outliers delta `>5` · stale-ratio delta `>5` · `hot_stale>12` (hot movers no refresh 48h) · `failed_groups>0` · `finish_drift_stale>0` · `snapshot_gap>0` · `sealed_bin_7d=0` · `bin_newest < now-2d` · `graded_newest < now-3d` · `portfolio_snapshot_today=0` · `cron_http_timeouts_24h>0` · snapshot size `>400MB`
 
-**Windows:** stale ratio = `updated_at < now-21d` · finish-drift = empty `created_at < now-2d` OR non-empty `updated_at < now-32d` · snapshot gap persisted `>2d` · `cron_post` pg_net timeout 150s
+**Windows:** stale ratio = priced rows (`average_price_cents not null`) with `coalesce(last_checked_at, updated_at) < now-21d` · hot-mover stale = no `coalesce(last_checked_at, updated_at)` in 48h — both recheck-aware since `20260915000000`, because a verified-empty recheck bumps `last_checked_at` only and an `updated_at` window would call empty placeholders stale forever · finish-drift = empty `created_at < now-2d` OR non-empty `updated_at < now-32d` · snapshot gap persisted `>2d` · `cron_post` pg_net timeout 150s
 
 ---
 
