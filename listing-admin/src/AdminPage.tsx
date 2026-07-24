@@ -47,6 +47,11 @@ type SoldQueueDepth = {
   dead_letter_total: number;
 };
 
+type SoldErrorReason = {
+  reason: string;
+  count: number;
+};
+
 type FailedGroup = {
   group_id: number;
   name: string;
@@ -268,6 +273,19 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
       const { data, error } = await supabase.from("market_sold_queue_depth").select("*").single();
       if (error) throw error;
       return data as SoldQueueDepth;
+    },
+    refetchInterval: 30_000,
+  });
+
+  const { data: soldErrorReasons } = useQuery({
+    queryKey: ["admin-sold-error-reasons"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("market_sold_error_reasons")
+        .select("reason, count")
+        .order("count", { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as SoldErrorReason[];
     },
     refetchInterval: 30_000,
   });
@@ -779,6 +797,17 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
             {soldHealth.last_run_at && (
               <p className="text-muted text-xs" style={{ marginTop: "0.75rem", marginBottom: 0 }}>
                 Last run {relativeTime(soldHealth.last_run_at)}
+              </p>
+            )}
+            {soldErrorReasons && soldErrorReasons.length > 0 && (
+              <p className="text-muted text-xs" style={{ marginTop: "0.5rem", marginBottom: 0 }}>
+                Errors by reason:{" "}
+                {soldErrorReasons
+                  .map((r) => `${r.reason} ${r.count.toLocaleString()}`)
+                  .join(" · ")}
+                {soldErrorReasons.every((r) => r.reason === "no_data_source") && (
+                  <> — all “no data source”, i.e. cards with no sold sales (or a transient PPT/eBay outage), not DB failures.</>
+                )}
               </p>
             )}
             {soldHealth.errors > soldHealth.processed * 3 && (

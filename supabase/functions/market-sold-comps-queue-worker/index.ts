@@ -88,6 +88,28 @@ function timeBudgetMs(): number {
   return Math.min(140_000, Math.max(10_000, Number.isFinite(raw) ? raw : 100_000));
 }
 
+/**
+ * Collapse a raw error string (which is prefixed with `${card.id} ${cardType}`
+ * and carries a PostgREST message tail) to a stable reason code so the fetch
+ * log can store a per-run reason histogram. Without this, error_count is an
+ * opaque total: an operator cannot tell the benign "no data for this card" case
+ * (`no_data_source` — by far the most common, a card whose observed/PPT/Browse
+ * legs all returned null) from a real DB-write regression (`db_*`) or an
+ * unexpected crash (`exception`). NOTE: genuinely transient PPT/eBay outages
+ * (503/429/401) never reach errors[] at all — the fetch legs swallow them to
+ * null — so an outage shows up here as a spike in `no_data_source`, not a
+ * distinct code. See the header comment on error_reasons in the health migration.
+ */
+function classifySoldError(msg: string): string {
+  if (msg.includes("no_sold_data_source_available")) return "no_data_source";
+  if (msg.includes(" upsert:")) return "db_upsert";
+  if (msg.includes(" last_checked:")) return "db_last_checked";
+  if (msg.includes("market_sold_comp_snapshots (history):")) return "db_snapshot_history";
+  if (msg.includes("market_sold_comp_snapshots:")) return "db_snapshot";
+  if (msg.includes("pokemon_card_market_refresh (sold):")) return "db_refresh";
+  return "exception";
+}
+
 Deno.serve(async (req) => {
   const maintenance = maintenanceGate(req, cors);
   if (maintenance) return maintenance;
@@ -305,6 +327,13 @@ async function processQueue(
     }
   }
 
+  // Per-run reason histogram so error_count is attributable, not opaque.
+  const errorReasons: Record<string, number> = {};
+  for (const e of errors) {
+    const reason = classifySoldError(e);
+    errorReasons[reason] = (errorReasons[reason] ?? 0) + 1;
+  }
+
   // Per-run summary powering the market_sold_fetch_health view.
   const { error: logErr } = await admin.from("market_sold_fetch_log").insert({
     items_dequeued: items.length,
@@ -315,6 +344,7 @@ async function processQueue(
     time_budget_exhausted: timeBudgetExhausted,
     duration_ms: Date.now() - startedAt,
     first_error: errors[0]?.slice(0, 300) ?? null,
+    error_reasons: errors.length > 0 ? errorReasons : null,
   });
   if (logErr) {
     console.error("fetch log insert error:", logErr.message);
