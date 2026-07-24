@@ -126,6 +126,39 @@ async function recordFailedGroup(
   }
 }
 
+/**
+ * Sum of rows_written across every pokemon-card-images-ingest run-log row since
+ * the last catalog-finalize — i.e. the rows written by the current pass so far
+ * (prior batches are already logged; the calling batch's own rows are added by
+ * the caller). Returns null when the log can't be read, so callers fall back to
+ * bumping the generation rather than risk skipping it.
+ */
+async function rowsWrittenSinceLastFinalize(
+  admin: ReturnType<typeof serviceClient>,
+): Promise<number | null> {
+  const { data: lastFinalize, error: finErr } = await admin
+    .from("ingest_run_log")
+    .select("ran_at")
+    .eq("function_name", "catalog-finalize")
+    .order("ran_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (finErr) return null;
+
+  let q = admin
+    .from("ingest_run_log")
+    .select("rows_written")
+    .eq("function_name", "pokemon-card-images-ingest");
+  if (lastFinalize?.ran_at) q = q.gt("ran_at", lastFinalize.ran_at);
+
+  const { data, error } = await q;
+  if (error || !data) return null;
+  return data.reduce(
+    (sum, r) => sum + (typeof r.rows_written === "number" ? r.rows_written : 0),
+    0,
+  );
+}
+
 async function writeRunLog(
   admin: ReturnType<typeof serviceClient>,
   entry: RunLogEntry,
@@ -243,6 +276,7 @@ Deno.serve(async (req) => {
   let rowsUpserted = 0;
   let groupsSkipped = 0;
   let groupsFailed = 0;
+  let generationBumpSkipped = false;
 
   let allGroups: TcgcsvGroup[] = [];
   try {
@@ -678,7 +712,28 @@ Deno.serve(async (req) => {
   const groupsProcessed = endIdxExclusive - startGroupIndex - groupsSkipped;
 
   if (done) {
+    // A "pass" is every ingest batch since the last catalog-finalize. When the
+    // whole pass wrote zero rows, every group was same-day-skipped, so finalize
+    // would rebuild identical hot movers and bump the catalog generation for
+    // nothing — invalidating frontend caches on every cron cycle once the day's
+    // real work is already done. Skip the bump in that case. If the log can't be
+    // read (null) we still bump, preserving the old always-finalize behavior
+    // rather than risk a stuck generation.
+    let shouldBumpGeneration = runIsGenerationBumpEligible;
     if (runIsGenerationBumpEligible) {
+      const priorPassRows = await rowsWrittenSinceLastFinalize(admin);
+      const passRowsWritten =
+        priorPassRows === null ? null : priorPassRows + rowsUpserted;
+      if (passRowsWritten === 0) {
+        shouldBumpGeneration = false;
+        generationBumpSkipped = true;
+        console.log(
+          "[catalog] generation bump skipped — pass wrote 0 rows (all groups same-day-skipped)",
+        );
+      }
+    }
+
+    if (shouldBumpGeneration) {
       const { data: generation, error: finalizeErr } = await admin.rpc(
         "finalize_listing_catalog_generation_bump",
         { p_triggered_by: "cron" },
@@ -839,6 +894,7 @@ Deno.serve(async (req) => {
     done,
     ingestRunning: done ? false : true,
     generationBumpEligible: runIsGenerationBumpEligible,
+    generationBumpSkipped,
     errors,
   });
 });
