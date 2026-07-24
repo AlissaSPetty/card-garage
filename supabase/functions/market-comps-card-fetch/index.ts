@@ -224,7 +224,7 @@ Deno.serve(async (req) => {
       .maybeSingle(),
     admin
       .from("pokemon_card_market_refresh")
-      .select("refresh_tier")
+      .select("refresh_tier, low_value_excluded_at")
       .eq("pokemon_card_image_id", id)
       .maybeSingle(),
   ]);
@@ -248,6 +248,33 @@ Deno.serve(async (req) => {
 
   const refreshTier =
     (tierRow?.refresh_tier as string | undefined)?.trim() || "normal";
+
+  // Low-value exclusion (20260905000000): this card already had its baseline
+  // fetch while priced < $0.99 and hasn't recovered — skip the live eBay call
+  // and serve stored rows (same stale-while-revalidate shape as a cooldown
+  // hit). Cleared automatically once tcgplayer_price_cents recovers to >= 99.
+  if (tierRow?.low_value_excluded_at) {
+    try {
+      const rows = await selectCompRows(admin, id);
+      const newestMs = rows.reduce((acc, r) => {
+        const t = r.updated_at
+          ? new Date(String(r.updated_at)).getTime()
+          : 0;
+        return Math.max(acc, t);
+      }, 0);
+      return json({
+        ok: true,
+        cached: true,
+        lowValueExcluded: true,
+        cooldownMinutes: cdMin,
+        fetchedAt: newestMs ? new Date(newestMs).toISOString() : null,
+        rows,
+        errors: [],
+      });
+    } catch (e) {
+      return json({ error: (e as Error).message }, 500);
+    }
+  }
 
   const rawBrowse = Number(Deno.env.get("MARKET_COMPS_BROWSE_LIMIT") ?? "10");
   const browseLimit = Math.min(

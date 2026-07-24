@@ -18,6 +18,7 @@ import {
   tcgplayerActiveFinishes,
 } from "./tcg_finish_scope.ts";
 import { nextActiveRefreshAtIso } from "./market_refresh.ts";
+import { lowValueExclusionFields } from "./low_value_guard.ts";
 import {
   appendShippingRing,
   appendUniquePriceRing,
@@ -378,6 +379,7 @@ export async function ingestOneCardMarketComps(
           last_active_ingest_at: nowIso,
           next_active_refresh_at: nextActiveRefreshAtIso(refreshTier),
           updated_at: nowIso,
+          ...lowValueExclusionFields(card.tcgplayer_price_cents ?? null),
         },
         { onConflict: "pokemon_card_image_id" },
       );
@@ -452,6 +454,7 @@ export async function ingestOneCardMarketComps(
         last_active_ingest_at: new Date().toISOString(),
         next_active_refresh_at: nextActiveRefreshAtIso(refreshTier),
         updated_at: new Date().toISOString(),
+        ...lowValueExclusionFields(card),
       },
       { onConflict: "pokemon_card_image_id" },
     );

@@ -39,6 +39,7 @@ import {
 import { browseAskingEstimateCents, browseEstimateAcceptable } from "./browse_estimate_guard.ts";
 import { pptSoldAcceptable, type TcgFinishBaseline } from "./ppt_sold_guard.ts";
 import { nextSoldRefreshAtIso } from "./market_refresh.ts";
+import { lowValueExclusionFields } from "./low_value_guard.ts";
 import type { MarketCardType } from "./rss_market.ts";
 import { serviceClient } from "./supabase_admin.ts";
 
@@ -890,6 +891,7 @@ export async function processSoldFinish(
         next_sold_refresh_at: nextSoldRefreshAtIso(effectiveTier),
         consecutive_empty_sold_count: emptyStreak,
         updated_at: nowIso,
+        ...lowValueExclusionFields(card.tcgplayer_price_cents ?? null),
       },
       { onConflict: "pokemon_card_image_id" },
     );
@@ -943,6 +945,7 @@ export async function ingestOneCardSoldComps(
           last_sold_ingest_at: nowIso,
           next_sold_refresh_at: nextSoldRefreshAtIso(refreshTier),
           updated_at: nowIso,
+          ...lowValueExclusionFields(card.tcgplayer_price_cents ?? null),
         },
         { onConflict: "pokemon_card_image_id" },
       );
