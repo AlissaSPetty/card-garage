@@ -39,6 +39,14 @@ type SoldHealth = {
   last_run_at: string | null;
 };
 
+type SoldQueueDepth = {
+  queued_total: number;
+  queued_ready: number;
+  queued_leased: number;
+  oldest_ready_enqueued_at: string | null;
+  dead_letter_total: number;
+};
+
 type FailedGroup = {
   group_id: number;
   name: string;
@@ -250,6 +258,16 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
       const { data, error } = await supabase.from("market_sold_fetch_health").select("*").single();
       if (error) throw error;
       return data as SoldHealth;
+    },
+    refetchInterval: 30_000,
+  });
+
+  const { data: soldQueueDepth } = useQuery({
+    queryKey: ["admin-sold-queue-depth"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("market_sold_queue_depth").select("*").single();
+      if (error) throw error;
+      return data as SoldQueueDepth;
     },
     refetchInterval: 30_000,
   });
@@ -732,6 +750,32 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
                 <span className="admin-stat-label">budget hits</span>
               </div>
             </div>
+            {soldQueueDepth && (
+              <div className="admin-stat-row" style={{ marginTop: "0.75rem" }}>
+                <div className="admin-stat">
+                  <span className="admin-stat-value">{soldQueueDepth.queued_ready.toLocaleString()}</span>
+                  <span className="admin-stat-label">queued (ready)</span>
+                </div>
+                <div className="admin-stat">
+                  <span className="admin-stat-value">{soldQueueDepth.queued_leased.toLocaleString()}</span>
+                  <span className="admin-stat-label">leased</span>
+                </div>
+                <div className="admin-stat">
+                  <span className="admin-stat-value">
+                    {soldQueueDepth.oldest_ready_enqueued_at
+                      ? relativeTime(soldQueueDepth.oldest_ready_enqueued_at)
+                      : "—"}
+                  </span>
+                  <span className="admin-stat-label">oldest ready</span>
+                </div>
+                <div className="admin-stat">
+                  <span className={`admin-stat-value ${soldQueueDepth.dead_letter_total > 0 ? "admin-stat-value--errors" : ""}`}>
+                    {soldQueueDepth.dead_letter_total.toLocaleString()}
+                  </span>
+                  <span className="admin-stat-label">dead-lettered</span>
+                </div>
+              </div>
+            )}
             {soldHealth.last_run_at && (
               <p className="text-muted text-xs" style={{ marginTop: "0.75rem", marginBottom: 0 }}>
                 Last run {relativeTime(soldHealth.last_run_at)}

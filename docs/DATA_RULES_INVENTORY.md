@@ -1,6 +1,7 @@
 # Data Rules Inventory
 
-> **Untracked working doc** — generated 2026-07-23. A catalog of every hard-coded
+> Reference doc — generated 2026-07-23, last updated 2026-07-24. A catalog of
+> every hard-coded
 > data rule in the app: thresholds, plausibility gates, exclusion filters,
 > sample-size floors, ratio/trust bands, retention windows, budget caps, and
 > validation rules that govern what data gets accepted, rejected, written,
@@ -67,11 +68,14 @@ the value here and mirror it, don't let the copies drift.
 | Newest-set treatment | all singles in top-**5** newest sets enqueued at priority 76 | SQL `market_sold_enqueue_protected` `20260812000000` / top-5 `20260818000000` |
 | Newest-set discriminator | `card_set ~ '^[A-Z]{1,4}([0-9]{1,3}(\.[05])?)?: '` AND not promo/energies; release_date `<= today` | SQL `20260817000000` |
 | Newest-set dedupe window | 12h if newest `>= today-30`, else 24h | SQL `20260818000000` |
+| Newest-set dormancy skip | skip cards with `next_sold_refresh_at > now+60d` — isolates the 365d dormant tier (3 straight clean empties) from every active tier (`<=30d`); NULL/`epoch` (never-processed) stay eligible; high-value (`>=$50`) never dormant so never skipped | SQL `market_sold_enqueue_newest_release_sets` `20260909000000` (**invariant #5**) |
 | **Sweep Part A** (observed) | priority 50; requires `sample_size>=3`, `most_recent_observed_at > now-30d`, `tcgplayer_price_cents >= 100`, servable finish, not dead-lettered, not hot | SQL `market_sold_sweep_background` `20260727000000` |
 | **Sweep Part B** (PPT tranche) | priority 35; primary finish only; `tcgplayer_price_cents >= 99` (**lowered from 300** `20260907000000`); sealed excluded (blank card_number); PPT singles-only | SQL `20260907000000` |
 | Dequeue order | `priority desc, enqueued_at asc`, DISTINCT ON card; lease 5 min; `p_max_per_card=2` | SQL `market_sold_dequeue` / EDGE worker |
 | Worker priority→tier | `>=76` hot / `>=40` warm / else cold | EDGE queue-worker |
 | PPT bucket routing | `priority>=76` → `hot_mover` bucket else `sweep` | EDGE queue-worker |
+
+**Operator backlog visibility:** `market_sold_queue_depth` (`20260910000000`, operator-gated view — non-operator sees an all-zeros row) exposes live queue state — `queued_total` / `queued_ready` (no active lease) / `queued_leased` / `oldest_ready_enqueued_at` (backlog age) / `dead_letter_total` — feeding the Admin "Sold Comps Worker" backlog tiles alongside the throughput view `market_sold_fetch_health`.
 
 ---
 
@@ -306,8 +310,19 @@ Other (not price ceilings):
 
 ---
 
-## Fixed Inconsistency (2026-07-23)
+## Changelog
 
+### 2026-07-24
+- **§2 Newest-set dormancy skip** — `market_sold_enqueue_newest_release_sets`
+  (`20260909000000`) now gates on `next_sold_refresh_at` so dormant newest-set
+  singles (parked 365d out after 3 straight verified-clean empties) are no longer
+  re-enqueued/re-verified/re-parked every 24h. This closed the bulk of the worker's
+  ~74% empty-result churn (1609 of 2185 processed finishes were verified-empty).
+- **§2 Operator backlog view** — added `market_sold_queue_depth` (`20260910000000`),
+  the operator-gated backlog counterpart to the throughput view
+  `market_sold_fetch_health`; wired into the Admin "Sold Comps Worker" tiles.
+
+### 2026-07-23 — Fixed low-value BIN inconsistency
 In `market_comps_ingest_card.ts`, the main (non-empty-search) BIN branch called
 `lowValueExclusionFields(card)` — passing the whole `card` object where every other
 call site passes `card.tcgplayer_price_cents ?? null`. `isLowValuePriceExcluded()`
