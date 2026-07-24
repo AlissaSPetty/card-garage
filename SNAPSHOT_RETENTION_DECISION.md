@@ -124,3 +124,35 @@ The live numbers this doc asked for, measured directly against the hosted DB:
   years of headroom at 3 MB/day), with thinning kept in reserve. Still
   unmeasured: how often chart date ranges beyond a few months actually get
   used (no instrumentation yet).
+
+---
+
+## Addendum — 2026-07-24: low-value exclusion resolves the free-tier squeeze (without an age cap)
+
+The "no retention policy fits the free tier while preserving multi-month daily
+history" conclusion above assumed *all* history is worth keeping. It isn't.
+
+Measured 2026-07-24: **52.8% of `tcgplayer_price_snapshots` (449,327 of
+850,535 rows) belonged to 20,972 card/finishes whose TCGplayer price has never
+reached 99¢** — the exact sub-$1 bulk commons the low-value rule
+(`20260905000000`) already excludes from sold/BIN fetching. The catalog ingest
+was just still logging their daily sub-dollar wobble.
+
+Migration `20260913000000_low_value_snapshot_exclusion.sql`:
+- **Ongoing:** `insert_tcgplayer_snapshots_if_changed()` skips the history insert
+  when the incoming price is `< 99¢` (current price still updates on
+  `pokemon_card_images`, so the recovery clear-trigger is unaffected). This
+  roughly **halves** the ~12.7k-rows/day growth.
+- **One-time purge:** deleted the 449k never-≥99¢ rows, then `VACUUM (FULL,
+  ANALYZE)`.
+
+Result: `tcgplayer_price_snapshots` 204 MB → 96 MB; **database 506 MB → 399 MB**
+— back under the 500 MB free-tier ceiling with ~100 MB headroom, and growing at
+~half the old rate.
+
+This is deliberately **not** the age cap this doc left open — it deletes nothing
+from any card ever worth ≥ $0.99, so it doesn't touch the multi-year-trend
+history that made the age cap a product decision. The age cap (and the Pro
+upgrade) remain in reserve: this buys substantial runway but the ≥99¢ tier still
+grows ~1.5–4 MB/day, so the ceiling conversation recurs eventually — just much
+later.
