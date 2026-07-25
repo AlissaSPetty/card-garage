@@ -2,8 +2,9 @@
 
 Thin Astro satellite that server-renders crawlable per-card pricing pages,
 reusing `listing-admin/src/CardPricingPanel.tsx` (via the `@listing-admin`
-Vite alias). Decided 2026-07-07 over a Vite-SSR retrofit of listing-admin —
-see `HIGH-LEVERAGE-IMPLEMENTATION-PLAN.md` Phase 3.
+Vite alias). Decided 2026-07-07 over a Vite-SSR retrofit of listing-admin,
+which would have meant rebuilding the SPA's entry path for crawlability;
+the satellite leaves listing-admin untouched.
 
 ## Routes
 

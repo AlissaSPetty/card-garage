@@ -89,6 +89,15 @@ Estimates assume **1 senior full-stack engineer** familiar with this repo, inclu
 | 28 | [POST-20 Scanner React Native (S5)](./post-mvp/POST-20-scanner-react-native-native-app.md) | XXL (8–12w) | 8.5 | Native polish |
 | 29 | [POST-21 Scanner eBay listing export (S6)](./post-mvp/POST-21-scanner-ebay-listing-export.md) | L (4w) | 7.0 | Listing prep |
 
+**Blocked / waiting on a precondition** — filed 2026-07-25 out of the retired
+high-leverage plan. Both are small builds gated on something other than engineering time,
+so they sit outside the ordered sequence until their precondition clears:
+
+| Story | Estimate | Difficulty (1–10) | Blocked on |
+|-------|----------|-------------------|------------|
+| [POST-22 Sealed ROI vs. MSRP](./post-mvp/POST-22-sealed-roi-vs-msrp.md) | S (3–5d) | 3.0 feature / 7.0 data | No MSRP source — `retail_price_cents` populated on 32 of 250k rows |
+| [POST-23 User weekly email digest](./post-mvp/POST-23-user-weekly-email-digest.md) | S (3–5d) | 3.5 | No audience — 4 users with collection rows as of 2026-07-25 |
+
 ### Deferred (explicit non-goals v1)
 
 | Story | Why deferred |
