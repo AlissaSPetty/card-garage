@@ -55,6 +55,9 @@ import MyCollectionPanel from "./MyCollectionPanel";
 import PriceAlertsPanel from "./PriceAlertsPanel";
 import OwnerCountPanel from "./OwnerCountPanel";
 import GradedPricesTable from "./GradedPricesTable";
+import GradingRoiPanel from "./GradingRoiPanel";
+import { rawValueCents } from "./gradingRoi";
+import { averageCostBasisUnitCentsByKey } from "./usePortfolioValuation";
 import ActiveListingsPanel from "./ActiveListingsPanel";
 import SetCompletionBox from "./SetCompletionBox";
 import SalesVelocityStats from "./SalesVelocityStats";
@@ -598,6 +601,33 @@ export default function CardDetailPage({
     return merged.length > 0 ? merged : ["Normal"];
   }, [cardId, activeFinishes, collectionLots.data]);
 
+  /** Grading ROI inputs: what a raw copy is worth, and what this user paid for
+   *  one if they own it. Both keyed to the primary finish — grading a Reverse
+   *  Holo is a different submission from grading the Normal print. */
+  const roiRawValueCents = useMemo(() => {
+    if (!primaryFinish) return null;
+    return rawValueCents(
+      currentTcgCentsForAlertFinish(primaryFinish),
+      soldByFinish[primaryFinish]?.average_price_cents ?? null,
+    );
+  }, [primaryFinish, currentTcgCentsForAlertFinish, soldByFinish]);
+
+  const roiOwnedCostBasisCents = useMemo(() => {
+    if (!cardId || !primaryFinish) return null;
+    const byKey = averageCostBasisUnitCentsByKey(
+      (collectionLots.data ?? []).map((lot) => ({
+        pokemon_card_image_id: cardId,
+        card_type: lot.card_type,
+        quantity: lot.quantity,
+        price_cents: lot.price_cents,
+        grading_company: lot.grading_company,
+        grade: lot.grade,
+      })),
+    );
+    const basis = byKey.get(collectionKey(cardId, primaryFinish));
+    return basis == null ? null : Math.round(basis);
+  }, [cardId, primaryFinish, collectionLots.data]);
+
   /** Owned graded holdings for this card, `{company, grade, quantity}`, grade-sorted. */
   const ownedGraded = useMemo(() => {
     if (!cardId) return [];
@@ -1084,6 +1114,17 @@ export default function CardDetailPage({
             sessionUserId={sessionUserId}
             signInHref={signInHref}
             gradedSummaries={gradedSummaries}
+          />
+
+          {/* ── Grading ROI — conditional net profit per grade ──────────── */}
+          <GradingRoiPanel
+            tierReady={tierReady}
+            gradedAllowed={gradedAllowed}
+            sessionUserId={sessionUserId}
+            signInHref={signInHref}
+            gradedSummaries={gradedSummaries}
+            rawValueCents={roiRawValueCents}
+            ownedCostBasisCents={roiOwnedCostBasisCents}
           />
 
           {/* ── Active eBay Listings — flat list ────────────────────────── */}

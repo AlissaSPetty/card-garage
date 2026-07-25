@@ -1648,6 +1648,7 @@ export default function PokemonDashboard({
           >
             Import CSV
           </button>
+          <Link to="/deals" className="admin-nav-link">Deals</Link>
           <Link to="/collection" className="admin-nav-link">Collection</Link>
           <Link to="/alerts" className="admin-nav-link">Alerts</Link>
           <Link to="/billing" className="admin-nav-link">Billing</Link>

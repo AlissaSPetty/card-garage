@@ -3463,6 +3463,127 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   min-width: 0;
 }
 
+/* ── Deal finder (/deals) ─────────────────────────────────────────────── */
+.deal-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.deal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.deal-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--cg-border, rgba(128, 128, 128, 0.25));
+  border-radius: 0.5rem;
+}
+
+.deal-card-thumb img,
+.deal-card-thumb-empty {
+  display: block;
+  width: 44px;
+  height: 61px;
+  object-fit: contain;
+  border-radius: 0.25rem;
+  background: var(--cg-surface-2, rgba(128, 128, 128, 0.12));
+}
+
+.deal-card-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.deal-card-name {
+  font-weight: 600;
+}
+
+.deal-card-prices {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.deal-card-bin {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.deal-card-comp {
+  text-decoration: line-through;
+}
+
+.deal-card-badge {
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--pk-green-700, oklch(52% 0.14 160));
+}
+
+.deal-card-cta {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .deal-card {
+    flex-wrap: wrap;
+  }
+  .deal-card-cta {
+    width: 100%;
+    text-align: center;
+  }
+}
+
+/* Grading ROI panel — editable cost assumptions grid + profit coloring. */
+.roi-assumptions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+}
+
+.roi-input {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.roi-input input {
+  width: 100%;
+}
+
+.roi-positive {
+  color: var(--pk-green-700, oklch(52% 0.14 160));
+}
+
+.roi-negative {
+  color: var(--pk-red-700, #fb7185);
+}
+
+/* POST-13: Export CSV button + its result note on /collection. */
+.cd-export-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
 @media (max-width: 620px) {
   .cd-section-row {
     flex-direction: column;

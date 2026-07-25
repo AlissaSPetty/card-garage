@@ -1,0 +1,85 @@
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "./supabaseClient";
+
+/**
+ * Deal finder — active BIN listings priced below the same card+finish sold
+ * average. Reads the `market_deal_finder` view (migration 20260920000000),
+ * which owns every quality gate: BIN freshness, placeholder/low-value comps,
+ * the sold_comp_ratio_ok sanity check, and the 20–75% deal band.
+ *
+ * Read-only, and public like the BIN tables underneath it — no session needed
+ * (the eBay links are the affiliate surface, so logged-out visitors see them).
+ * Nothing here triggers a fetch of new BIN data; invariant #2's spirit applies.
+ */
+
+export type DealRow = {
+  pokemon_card_image_id: string;
+  card_type: string;
+  name: string;
+  card_set: string | null;
+  card_number: string | null;
+  series: string | null;
+  rarity: string | null;
+  image_url: string | null;
+  tcgplayer_price_cents: number | null;
+  bin_price_cents: number;
+  bin_listing_url: string;
+  bin_ebay_item_id: string | null;
+  bin_updated_at: string;
+  sold_avg_cents: number;
+  sold_sample_size: number;
+  sold_source: string | null;
+  sold_checked_at: string;
+  savings_cents: number;
+  discount_pct: number;
+};
+
+const DEAL_SELECT =
+  "pokemon_card_image_id, card_type, name, card_set, card_number, series, rarity, image_url, tcgplayer_price_cents, bin_price_cents, bin_listing_url, bin_ebay_item_id, bin_updated_at, sold_avg_cents, sold_sample_size, sold_source, sold_checked_at, savings_cents, discount_pct";
+
+export type DealSort = "discount" | "savings" | "price";
+
+export type DealFilters = {
+  /** Minimum discount percent (the view floors at 20). */
+  minDiscountPct: number;
+  /** Ignore listings under this price — sub-$5 "deals" are noise for most sellers. */
+  minPriceCents: number;
+  /** Require at least this many observed sales behind the comp. */
+  minSampleSize: number;
+  sort: DealSort;
+};
+
+export const DEFAULT_DEAL_FILTERS: DealFilters = {
+  minDiscountPct: 20,
+  minPriceCents: 500,
+  minSampleSize: 2,
+  sort: "discount",
+};
+
+const PAGE_SIZE = 100;
+
+export function useDealFinder(filters: DealFilters) {
+  return useQuery({
+    queryKey: ["deal-finder", filters],
+    queryFn: async (): Promise<DealRow[]> => {
+      let q = supabase
+        .from("market_deal_finder")
+        .select(DEAL_SELECT)
+        .gte("discount_pct", filters.minDiscountPct)
+        .gte("bin_price_cents", filters.minPriceCents)
+        .gte("sold_sample_size", filters.minSampleSize);
+
+      q =
+        filters.sort === "savings"
+          ? q.order("savings_cents", { ascending: false })
+          : filters.sort === "price"
+            ? q.order("bin_price_cents", { ascending: true })
+            : q.order("discount_pct", { ascending: false });
+
+      const { data, error } = await q.limit(PAGE_SIZE);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as DealRow[];
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+}

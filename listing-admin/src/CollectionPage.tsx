@@ -1,12 +1,16 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import ThemeToggle from "./ThemeToggle";
-import { supabase } from "./supabaseClient";
-import { BILLING_QUERY_PREFIX } from "./BillingPage";
 import { usePortfolioValuation } from "./usePortfolioValuation";
+import { useSubscriptionTier } from "./useSubscriptionTier";
+import { isPaidTier, tierAllowsCollectionExport } from "./tierConfig";
+import {
+  collectionCsvFilename,
+  exportRowCapForTier,
+  serializeCollectionCsv,
+} from "./csvExport/collectionCsv";
 // Lazy: keeps Recharts out of this route's eager chunk — the chart is paid-only.
 const PortfolioHistoryChart = lazy(() => import("./PortfolioHistoryChart"));
 
@@ -33,27 +37,33 @@ function pnlColor(cents: number | null): string | undefined {
   return cents > 0 ? "var(--pk-green-700, oklch(52% 0.14 160))" : "var(--pk-red-700, #fb7185)";
 }
 
-/** POST-10: history + P&L are Collector Pro+ only; Free sees POST-08's current value and an upgrade CTA in place of the chart. */
-function usePortfolioHistoryTier(userId: string) {
-  const { data } = useQuery<{ tier: string } | null>({
-    queryKey: [BILLING_QUERY_PREFIX, userId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("billing_subscriptions")
-        .select("tier")
-        .eq("user_id", userId)
-        .maybeSingle();
-      if (error) throw new Error(error.message);
-      return data;
-    },
-  });
-  return (data?.tier ?? "free") !== "free";
-}
-
 export default function CollectionPage({ session, theme, setTheme, onSignOut }: Props) {
   const userId = session.user.id;
   const { lines, totals, isLoading } = usePortfolioValuation(userId);
-  const hasHistoryAccess = usePortfolioHistoryTier(userId);
+  // POST-10: history + P&L are Collector Pro+ only; Free sees POST-08's current
+  // value and an upgrade CTA in place of the chart.
+  const { tier } = useSubscriptionTier(userId);
+  const hasHistoryAccess = isPaidTier(tier);
+  const [exportNote, setExportNote] = useState<string | null>(null);
+
+  function handleExport() {
+    const { csv, rowCount, omittedCount } = serializeCollectionCsv(lines, {
+      cap: exportRowCapForTier(tier),
+    });
+    // Object URL is revoked on the next tick — Safari cancels the download if
+    // it is revoked synchronously after click().
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = collectionCsvFilename();
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    setExportNote(
+      omittedCount > 0
+        ? `Exported ${rowCount} rows — ${omittedCount} omitted (plan limit).`
+        : `Exported ${rowCount} rows.`,
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -126,6 +136,19 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
                 <div className="db-portfolio-stat-lbl">Unrealized P&amp;L</div>
               </div>
             </div>
+
+            {tierAllowsCollectionExport(tier) && (
+              <div className="cd-export-row">
+                <button className="header-nav-link" onClick={handleExport}>
+                  Export CSV
+                </button>
+                {exportNote && (
+                  <span className="text-muted text-sm" role="status">
+                    {exportNote}
+                  </span>
+                )}
+              </div>
+            )}
 
             {hasHistoryAccess ? (
               <Suspense fallback={null}>

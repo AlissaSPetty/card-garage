@@ -23,6 +23,7 @@ const BillingPage = lazy(() => import("./BillingPage"));
 const AlertsPage = lazy(() => import("./AlertsPage"));
 const CollectionPage = lazy(() => import("./CollectionPage"));
 const SetCompletionPage = lazy(() => import("./SetCompletionPage"));
+const DealsPage = lazy(() => import("./DealsPage"));
 const ResetPasswordPage = lazy(() => import("./ResetPasswordPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 
@@ -230,6 +231,19 @@ export default function App() {
           path="/set"
           element={
             <SetCompletionPage
+              session={session}
+              theme={theme}
+              setTheme={setTheme}
+              onSignOut={signOut}
+            />
+          }
+        />
+        {/* Public like the BIN data it reads (20260811000000) — the eBay
+            links on this page are the affiliate surface. */}
+        <Route
+          path="/deals"
+          element={
+            <DealsPage
               session={session}
               theme={theme}
               setTheme={setTheme}
