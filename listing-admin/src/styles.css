@@ -4889,6 +4889,10 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   letter-spacing: -0.02em;
   line-height: 1;
 }
+/* Mobile build's value block (2026-07-25 height pass). */
+.cg-cw-value-fig--compact {
+  font-size: 28px;
+}
 .cg-cw-value-change-row {
   display: flex;
   align-items: center;
@@ -5058,6 +5062,14 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   color: oklch(18% 0.1 300);
 }
 
+/* "Top" tab body (mobile) — the most-valuable rows, matched to the other two
+   tab panels' padding/divider so switching tabs doesn't shift the card. */
+.cg-cw-valuable-panel {
+  border-top: 1px solid var(--cg-border, #5e5e66);
+  background: var(--cg-surface-2, #3d3d43);
+  padding: 6px 16px 12px;
+}
+
 /* Movers panel (design 3a §5a) — biggest movers / biggest drops side by side. */
 .cg-cw-movers-panel {
   display: grid;
@@ -5086,6 +5098,14 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
   margin-bottom: 10px;
+}
+/* "Most collected sets" / "By rarity" boxes (mobile stats tab). Full-width and
+   stacked: side by side they squeezed the set names and rarity bars to
+   unreadable widths on a phone. Their lists are capped in StatsPanel. */
+.cg-cw-stats-boxes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 .cg-cw-tile {
   background: var(--cg-surface-2, #3d3d43);
@@ -5195,16 +5215,22 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   text-decoration: none;
 }
 
-/* Mobile build (design 3a is a ~500px single-column card) — stack the summary
-   above the insights panel and the movers split into one column, keeping the
-   toggle bar and section dividers so the widget reads as one vertical flow. */
+/* Mobile build (design 3a, ~480px single-column card after the 2026-07-25
+   height pass) — stack the summary above the insights panel and the movers
+   split into one column, keeping the toggle bar and section dividers so the
+   widget reads as one vertical flow. */
 @media (max-width: 640px) {
   .cg-cw-main {
     grid-template-columns: minmax(0, 1fr);
   }
   .cg-cw-summary {
+    padding: 14px 16px;
     border-right: none;
     border-bottom: 1px solid var(--cg-border, #5e5e66);
+  }
+  /* No trailing divider above the next section's own border. */
+  .cg-cw-valuable-panel .cg-cw-row:last-child {
+    border-bottom: none;
   }
   .cg-cw-movers-panel {
     grid-template-columns: minmax(0, 1fr);
@@ -5215,12 +5241,19 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   }
 }
 
+/* Below 420px the two number tiles deliberately STAY 2-up (stacking them cost
+   ~100px of card height in the 2026-07-25 pass) — the sub-stat row wraps
+   instead, and the tiles lose a little padding to pay for it. */
 @media (max-width: 420px) {
-  .cg-cw-value-fig {
-    font-size: 30px;
+  .cg-cw-tile {
+    padding: 9px 10px;
   }
-  .cg-cw-stats-tiles {
-    grid-template-columns: 1fr;
+  .cg-cw-tile-subrow {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .cg-cw-toggle-btn {
+    padding: 5px 9px;
   }
 }
 

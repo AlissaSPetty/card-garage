@@ -117,7 +117,7 @@ function renderWidget(
 /** The toggle-bar label repeats the active panel's heading, so panel-content
  *  assertions scope to the panel rather than the whole widget. */
 function insightsPanel(): HTMLElement {
-  const panel = document.querySelector(".cg-cw-movers-panel, .cg-cw-stats-panel");
+  const panel = document.querySelector(".cg-cw-movers-panel, .cg-cw-stats-panel, .cg-cw-valuable-panel");
   if (!panel) throw new Error("no insights panel rendered");
   return panel as HTMLElement;
 }
@@ -139,13 +139,38 @@ describe("CollectionQuickViewWidget insights tabs", () => {
     renderWidget();
     expect(screen.getByRole("tab", { name: "Stats" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Movers" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tab", { name: "Top" })).toHaveAttribute("aria-selected", "false");
     // Toggle-bar heading tracks the active tab.
     expect(screen.getByText("Collection stats")).toBeInTheDocument();
-    // Stats panel content is present, movers panel content is not.
+    // Stats panel content is present, the other panels' content is not.
     expect(screen.getByText("Cards owned")).toBeInTheDocument();
     expect(screen.getByText("Sets tracked")).toBeInTheDocument();
     expect(screen.queryByText("Biggest movers")).not.toBeInTheDocument();
     expect(screen.queryByText("Biggest drops")).not.toBeInTheDocument();
+    expect(screen.queryByText("Charizard")).not.toBeInTheDocument();
+  });
+
+  // The 2026-07-25 height pass moved "Most valuable" off the always-visible
+  // summary and into a third tab, so only one list is ever on screen.
+  it("shows the most-valuable rows only on the Top tab", async () => {
+    const user = userEvent.setup();
+    renderWidget();
+    expect(document.querySelector(".cg-cw-summary .cg-cw-row")).toBeNull();
+
+    await user.click(screen.getByRole("tab", { name: "Top" }));
+    expect(screen.getByText("Most valuable")).toBeInTheDocument();
+    expect(insightsPanel()).toHaveClass("cg-cw-valuable-panel");
+    expect(screen.getByRole("link", { name: /Charizard/ })).toHaveAttribute("href", "/card/card-1");
+    // Stats content is unmounted while the Top tab is open.
+    expect(screen.queryByText("Cards owned")).not.toBeInTheDocument();
+  });
+
+  it("notes an empty most-valuable list", async () => {
+    const user = userEvent.setup();
+    renderWidget(makeData({ mostValuable: [] }));
+
+    await user.click(screen.getByRole("tab", { name: "Top" }));
+    expect(screen.getByText("Nothing valued yet.")).toBeInTheDocument();
   });
 
   it("swaps to the movers panel and back", async () => {
@@ -188,14 +213,19 @@ describe("CollectionQuickViewWidget insights tabs", () => {
 });
 
 describe("CollectionQuickViewWidget summary column", () => {
-  it("renders portfolio value, 30d change and the most-valuable rows", () => {
+  it("renders portfolio value and the 30d change", () => {
     renderWidget();
     expect(screen.getByText("Portfolio value")).toBeInTheDocument();
     expect(screen.getByText("$1,235")).toBeInTheDocument();
     expect(screen.getByText("▲ +8%")).toBeInTheDocument();
-    expect(screen.getByText("Most valuable")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Charizard/ })).toHaveAttribute("href", "/card/card-1");
-    expect(screen.getByText("$420")).toBeInTheDocument();
+  });
+
+  it("renders a compact 32px sparkline with no month labels", () => {
+    renderWidget();
+    const spark = document.querySelector(".cg-cw-sparkline");
+    expect(spark).toHaveAttribute("height", "32");
+    expect(document.querySelector(".cg-cw-sparkline-labels")).toBeNull();
+    expect(document.querySelector(".cg-cw-value-fig")).toHaveClass("cg-cw-value-fig--compact");
   });
 
   it("omits the change badge and sparkline when there is no history", () => {
@@ -235,7 +265,9 @@ describe("CollectionQuickViewWidget alerts strip", () => {
 });
 
 describe("CollectionQuickViewWidget stats panel", () => {
-  it("lists every most-collected set with its completion percent", () => {
+  // Height pass (2026-07-25): the phone build caps these lists — 2 sets and 3
+  // rarities — since the full lists ran the card past the viewport.
+  it("caps the most-collected sets at the top 2", () => {
     renderWidget(
       makeData({
         stats: {
@@ -250,15 +282,40 @@ describe("CollectionQuickViewWidget stats panel", () => {
       }),
     );
     expect(screen.getByText("Most collected sets")).toBeInTheDocument();
-    for (const [name, pct] of [
-      ["Base Set", "49%"],
-      ["Jungle", "47%"],
-      ["Fossil", "32%"],
-      ["Team Rocket", "12%"],
-    ]) {
-      expect(screen.getByText(name)).toBeInTheDocument();
-      expect(screen.getByText(pct)).toBeInTheDocument();
-    }
+    expect(screen.getByText("Base Set")).toBeInTheDocument();
+    expect(screen.getByText("49%")).toBeInTheDocument();
+    expect(screen.getByText("Jungle")).toBeInTheDocument();
+    expect(screen.getByText("47%")).toBeInTheDocument();
+    expect(screen.queryByText("Fossil")).not.toBeInTheDocument();
+    expect(screen.queryByText("Team Rocket")).not.toBeInTheDocument();
+  });
+
+  it("caps the rarity rows at the top 3 without rescaling their bars", () => {
+    renderWidget(
+      makeData({
+        stats: {
+          ...makeData().stats,
+          rarity: [
+            { label: "Holo Rare", count: 20 },
+            { label: "Rare", count: 10 },
+            { label: "Uncommon", count: 5 },
+            { label: "Common", count: 1 },
+          ],
+        },
+      }),
+    );
+    expect(screen.getByText("Holo Rare")).toBeInTheDocument();
+    expect(screen.getByText("Rare")).toBeInTheDocument();
+    expect(screen.getByText("Uncommon")).toBeInTheDocument();
+    expect(screen.queryByText("Common")).not.toBeInTheDocument();
+    // Bars stay scaled to the full spread's max (20), not the shown slice's.
+    const fills = Array.from(document.querySelectorAll(".cg-cw-rarity-row .cg-cw-bar-fill"));
+    expect(fills.map((f) => (f as HTMLElement).style.width)).toEqual(["100%", "50%", "25%"]);
+  });
+
+  it("stacks the sets/rarity boxes rather than pairing them", () => {
+    renderWidget();
+    expect(document.querySelector(".cg-cw-stats-boxes")).not.toBeNull();
   });
 
   it("drops the sets/rarity row when both are empty", () => {

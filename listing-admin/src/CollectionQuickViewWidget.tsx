@@ -33,12 +33,13 @@ function fmtSignedPct(pct: number | null): string {
   return `${sign}${Math.abs(pct).toFixed(0)}%`;
 }
 
-/** 280×44 sparkline path — mirrors the design handoff's inline SVG shape. */
-function Sparkline({ values }: { values: number[] }) {
+/** 280-wide sparkline path — mirrors the design handoff's inline SVG shape.
+ *  `height` shrinks to 32 in the mobile build (44 on desktop). */
+function Sparkline({ values, height = 44 }: { values: number[]; height?: number }) {
   const geometry = useMemo(() => {
     if (values.length < 2) return null;
     const w = 280;
-    const h = 44;
+    const h = height;
     const pad = 3;
     const min = Math.min(...values);
     const max = Math.max(...values);
@@ -56,12 +57,18 @@ function Sparkline({ values }: { values: number[] }) {
       points.slice(1).map(([x, y]) => `L ${x.toFixed(1)},${y.toFixed(1)}`).join(" ") +
       ` L ${last[0].toFixed(1)},${h} L ${first[0].toFixed(1)},${h} Z`;
     return { polyline, fillPath };
-  }, [values]);
+  }, [values, height]);
 
   if (!geometry) return null;
 
   return (
-    <svg viewBox="0 0 280 44" width="100%" height="44" preserveAspectRatio="none" className="cg-cw-sparkline">
+    <svg
+      viewBox={`0 0 280 ${height}`}
+      width="100%"
+      height={height}
+      preserveAspectRatio="none"
+      className="cg-cw-sparkline"
+    >
       <defs>
         <linearGradient id="cg-cw-sparkline-fill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="var(--cg-success, oklch(74% 0.14 160))" stopOpacity="0.2" />
@@ -144,6 +151,13 @@ function StatBar({ pct, tone }: { pct: number; tone: "accent" | "muted" }) {
   );
 }
 
+/** Mobile-only caps (2026-07-25 height pass) — the full lists ran the card
+ *  past a phone screen; the tail entries are the least interesting ones. */
+const MOBILE_SET_LIMIT = 2;
+const MOBILE_RARITY_LIMIT = 3;
+
+/** Stats tab (design 3a §5b) — mobile build only; the desktop column renders
+ *  its own uncapped stats markup in `DesktopBody`. */
 function StatsPanel({
   data,
   isSealed,
@@ -151,7 +165,11 @@ function StatsPanel({
   data: CollectionQuickViewData;
   isSealed: boolean;
 }) {
+  // Ratio bars stay scaled to the full rarity spread, not just the shown slice,
+  // so a capped list doesn't rescale the bars it kept.
   const maxRarityCount = Math.max(1, ...data.stats.rarity.map((r) => r.count));
+  const sets = data.stats.mostCollectedSets.slice(0, MOBILE_SET_LIMIT);
+  const rarity = data.stats.rarity.slice(0, MOBILE_RARITY_LIMIT);
   return (
     <div className="cg-cw-stats-panel">
       <div className="cg-cw-stats-tiles">
@@ -195,13 +213,13 @@ function StatsPanel({
         </div>
       </div>
 
-      {(data.stats.mostCollectedSets.length > 0 || data.stats.rarity.length > 0) && (
-        <div className="cg-cw-stats-tiles">
-          {data.stats.mostCollectedSets.length > 0 && (
+      {(sets.length > 0 || rarity.length > 0) && (
+        <div className="cg-cw-stats-boxes">
+          {sets.length > 0 && (
             <div className="cg-cw-tile">
               <div className="cg-cw-tile-label" style={{ marginBottom: 8 }}>Most collected sets</div>
               <div className="cg-cw-set-list">
-                {data.stats.mostCollectedSets.map((set) => (
+                {sets.map((set) => (
                   <div key={set.name} className="cg-cw-set-item">
                     <div className="cg-cw-set-item-head">
                       <span className="cg-cw-set-item-name">{set.name}</span>
@@ -214,11 +232,11 @@ function StatsPanel({
             </div>
           )}
 
-          {data.stats.rarity.length > 0 && (
+          {rarity.length > 0 && (
             <div className="cg-cw-tile">
               <div className="cg-cw-tile-label" style={{ marginBottom: 8 }}>By rarity</div>
               <div className="cg-cw-rarity-list">
-                {data.stats.rarity.map((r) => (
+                {rarity.map((r) => (
                   <div key={r.label} className="cg-cw-rarity-row">
                     <div className="cg-cw-rarity-label">{r.label}</div>
                     <StatBar pct={(r.count / maxRarityCount) * 100} tone={r.label === "Holo Rare" ? "accent" : "muted"} />
@@ -266,12 +284,20 @@ function MoversPanel({ data }: { data: CollectionQuickViewData }) {
   );
 }
 
-/** Portfolio value + 30d badge + sparkline — identical in both builds. */
-function ValueBlock({ data }: { data: CollectionQuickViewData }) {
+/**
+ * Portfolio value + 30d badge + sparkline.
+ *
+ * `compact` is the mobile build's treatment (2026-07-25 height pass): smaller
+ * figure, a 32px sparkline instead of 44px, and no month labels under it — the
+ * "30d" badge already says what window the line covers.
+ */
+function ValueBlock({ data, compact = false }: { data: CollectionQuickViewData; compact?: boolean }) {
   return (
     <div className="cg-cw-block">
       <div className="cg-cw-value-label">Portfolio value</div>
-      <div className="cg-cw-value-fig">{fmtWholeDollars(data.totalValueCents)}</div>
+      <div className={`cg-cw-value-fig${compact ? " cg-cw-value-fig--compact" : ""}`}>
+        {fmtWholeDollars(data.totalValueCents)}
+      </div>
       {data.changePct30d != null && (
         <div className="cg-cw-value-change-row">
           <span
@@ -284,8 +310,8 @@ function ValueBlock({ data }: { data: CollectionQuickViewData }) {
       )}
       {data.sparkline.length >= 2 && (
         <>
-          <Sparkline values={data.sparkline} />
-          {data.sparklineLabels.length === 3 && (
+          <Sparkline values={data.sparkline} height={compact ? 32 : 44} />
+          {!compact && data.sparklineLabels.length === 3 && (
             <div className="cg-cw-sparkline-labels">
               <span>{data.sparklineLabels[0]}</span>
               <span>{data.sparklineLabels[1]}</span>
@@ -298,57 +324,74 @@ function ValueBlock({ data }: { data: CollectionQuickViewData }) {
   );
 }
 
-type ActiveTab = "movers" | "stats";
+/** Most-valuable tab body (mobile) — the same rows the desktop column shows. */
+function ValuablePanel({ data }: { data: CollectionQuickViewData }) {
+  return (
+    <div className="cg-cw-valuable-panel">
+      {data.mostValuable.length > 0 ? (
+        <div className="cg-cw-row-list">
+          {data.mostValuable.map((card) => (
+            <ValuableRow key={card.listKey} card={card} />
+          ))}
+        </div>
+      ) : (
+        <div className="cg-cw-empty-note">Nothing valued yet.</div>
+      )}
+    </div>
+  );
+}
+
+type ActiveTab = "movers" | "stats" | "valuable";
+
+const MOBILE_TABS: Array<{ id: ActiveTab; label: string; heading: string }> = [
+  { id: "stats", label: "Stats", heading: "Collection stats" },
+  { id: "movers", label: "Movers", heading: "Biggest movers" },
+  { id: "valuable", label: "Top", heading: "Most valuable" },
+];
 
 /**
- * Mobile build (design 3a) — alerts strip over a single vertical card: the
- * summary column stacks above a toggle bar + one tabbed insights panel. This
- * is the layout the 2026-07-24 restructure introduced; it stays phone-only.
+ * Mobile build (design 3a) — alerts strip over a single vertical card: a
+ * summary block above a toggle bar + one tabbed insights panel.
+ *
+ * Height pass (2026-07-25): the card ran ~900px on a 390px-wide phone, past
+ * the viewport. "Most valuable" moved out of the always-on summary into a
+ * third tab, so exactly one list is on screen at a time; the summary is now
+ * just the compact value block. With the CSS-side trims (2-up stat tiles below
+ * 420px, capped stats lists) this lands around ~480px. **Keep it that way** —
+ * anything added here should go in a tab, not above the toggle bar.
  */
 function MobileBody({ data, isSealed }: { data: CollectionQuickViewData; isSealed: boolean }) {
   const [activeTab, setActiveTab] = useState<ActiveTab>("stats");
+  const heading = MOBILE_TABS.find((t) => t.id === activeTab)!.heading;
 
   return (
     <div className="cg-cw-main">
       <div className="cg-cw-summary">
-        <ValueBlock data={data} />
-
-        <div className="cg-cw-block">
-          <div className="cg-cw-col-label">Most valuable</div>
-          <div className="cg-cw-row-list">
-            {data.mostValuable.map((card) => (
-              <ValuableRow key={card.listKey} card={card} />
-            ))}
-          </div>
-        </div>
+        <ValueBlock data={data} compact />
       </div>
 
       {/* Toggle bar (design 3a §4) + the active tabbed panel (§5a/§5b) */}
       <div className="cg-cw-insights">
         <div className="cg-cw-toggle-bar">
-          <span className="cg-cw-toggle-label">{activeTab === "movers" ? "Biggest movers" : "Collection stats"}</span>
+          <span className="cg-cw-toggle-label">{heading}</span>
           <div className="cg-cw-toggle" role="tablist" aria-label="Collection insights">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "stats"}
-              className={`cg-cw-toggle-btn${activeTab === "stats" ? " is-active" : ""}`}
-              onClick={() => setActiveTab("stats")}
-            >
-              Stats
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "movers"}
-              className={`cg-cw-toggle-btn${activeTab === "movers" ? " is-active" : ""}`}
-              onClick={() => setActiveTab("movers")}
-            >
-              Movers
-            </button>
+            {MOBILE_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                className={`cg-cw-toggle-btn${activeTab === tab.id ? " is-active" : ""}`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
-        {activeTab === "movers" ? <MoversPanel data={data} /> : <StatsPanel data={data} isSealed={isSealed} />}
+        {activeTab === "movers" && <MoversPanel data={data} />}
+        {activeTab === "stats" && <StatsPanel data={data} isSealed={isSealed} />}
+        {activeTab === "valuable" && <ValuablePanel data={data} />}
       </div>
     </div>
   );
