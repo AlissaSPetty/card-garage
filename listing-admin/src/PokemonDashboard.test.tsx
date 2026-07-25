@@ -254,10 +254,14 @@ describe("PokemonDashboard", () => {
     await waitFor(() => {
       expect(screen.getByText("Charizard")).toBeInTheDocument();
     });
-    // The +/- stepper lives behind the "Quick Add" button's dropdown.
-    fireEvent.click(screen.getByRole("button", { name: "Quick Add (3)" }));
+    // Grid tiles use the stepper's `inlineButtons` mode since 2026-07-23
+    // (f50a224) — a plain − / count / + row, no "Quick Add" button or dropdown.
+    expect(screen.queryByRole("button", { name: /Quick Add/ })).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Add one Charizard Normal to collection" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove one Charizard Normal from collection" }),
     ).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent("3");
@@ -347,8 +351,9 @@ describe("PokemonDashboard", () => {
       expect(screen.getByText("Scarlet & Violet Booster Box")).toBeInTheDocument();
     });
     expect(screen.queryByText(/last sold/)).not.toBeInTheDocument();
-    // The +/- stepper lives behind the "Quick Add" button's dropdown.
-    fireEvent.click(screen.getByRole("button", { name: /^Quick Add/ }));
+    // Inline − / + stepper (f50a224); sealed tiles label the row "Qty" and use
+    // the product name alone as the finish label.
+    expect(screen.queryByRole("button", { name: /Quick Add/ })).not.toBeInTheDocument();
     expect(
       screen.getByLabelText("Add one Scarlet & Violet Booster Box to collection"),
     ).toBeInTheDocument();

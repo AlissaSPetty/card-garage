@@ -148,3 +148,94 @@ describe("CollectionQuantityStepper", () => {
     expect(screen.getByRole("dialog", { name: "Log price paid" })).toBeInTheDocument();
   });
 });
+
+/**
+ * `inlineButtons` mode (f50a224, 2026-07-23) — the dashboard grid/compact/list
+ * tiles and set-completion cards render a plain − / count / + row instead of
+ * the Quick Add dropdown. It shipped untested; these cases cover it.
+ */
+describe("CollectionQuantityStepper inlineButtons mode", () => {
+  function renderInline(over: Partial<Parameters<typeof CollectionQuantityStepper>[0]> = {}) {
+    const onAdjust = vi.fn();
+    render(
+      <CollectionQuantityStepper
+        inlineButtons
+        quantity={2}
+        onAdjust={onAdjust}
+        finishLabel="Pikachu Normal"
+        {...over}
+      />,
+    );
+    return { onAdjust };
+  }
+
+  it("renders − / count / + with no Quick Add button or dropdown", () => {
+    renderInline();
+    expect(screen.getByRole("button", { name: "Add one Pikachu Normal to collection" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove one Pikachu Normal from collection" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("2");
+    expect(screen.queryByRole("button", { name: /Quick Add/ })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("adjusts by one per click in each direction, immediately", () => {
+    const { onAdjust } = renderInline();
+    fireEvent.click(screen.getByRole("button", { name: "Add one Pikachu Normal to collection" }));
+    expect(onAdjust).toHaveBeenCalledWith(1);
+    fireEvent.click(screen.getByRole("button", { name: "Remove one Pikachu Normal from collection" }));
+    expect(onAdjust).toHaveBeenCalledWith(-1);
+    expect(onAdjust).toHaveBeenCalledTimes(2);
+  });
+
+  it("disables − at zero quantity but leaves + usable", () => {
+    renderInline({ quantity: 0 });
+    expect(screen.getByRole("button", { name: "Remove one Pikachu Normal from collection" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add one Pikachu Normal to collection" })).toBeEnabled();
+  });
+
+  it("honors disableDecrement, leaving + usable", () => {
+    renderInline({ disableDecrement: true });
+    expect(screen.getByRole("button", { name: "Remove one Pikachu Normal from collection" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add one Pikachu Normal to collection" })).toBeEnabled();
+  });
+
+  it("disables both buttons when disabled", () => {
+    renderInline({ disabled: true, quantity: 5 });
+    for (const btn of screen.getAllByRole("button")) expect(btn).toBeDisabled();
+  });
+
+  it("routes both buttons through onRequireAuth when logged out", () => {
+    const onAdjust = vi.fn();
+    const onRequireAuth = vi.fn();
+    render(
+      <CollectionQuantityStepper
+        inlineButtons
+        quantity={1}
+        onAdjust={onAdjust}
+        finishLabel="Pikachu Normal"
+        onRequireAuth={onRequireAuth}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add one Pikachu Normal to collection" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove one Pikachu Normal from collection" }));
+    expect(onRequireAuth).toHaveBeenCalledTimes(2);
+    expect(onAdjust).not.toHaveBeenCalled();
+  });
+
+  it("does not let clicks propagate to the surrounding tile link", () => {
+    const outerClick = vi.fn();
+    render(
+      <div onClick={outerClick}>
+        <CollectionQuantityStepper
+          inlineButtons
+          quantity={1}
+          onAdjust={() => {}}
+          finishLabel="Pikachu Normal"
+        />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add one Pikachu Normal to collection" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove one Pikachu Normal from collection" }));
+    expect(outerClick).not.toHaveBeenCalled();
+  });
+});
