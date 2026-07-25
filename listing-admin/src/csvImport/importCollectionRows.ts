@@ -1,4 +1,3 @@
-import { supabase } from "../supabaseClient";
 import { addCollectionLot } from "../useCollectionLots";
 
 export type ResolvedImportRow = {
@@ -9,24 +8,22 @@ export type ResolvedImportRow = {
   acquiredAt: string;
 };
 
-/** Price present → a cost-basis lot (mirrors the dashboard's price-paid popover);
- *  no price → a plain quantity bump, same as the +/- stepper. */
+/**
+ * Every row becomes a real cost-basis lot (mirrors the dashboard's price-paid
+ * popover). A row with no price imports with price_cents null, which since
+ * migration 20260923000000 stamps the card's market value at add as an
+ * estimated basis — previously these rows took a bare collection_adjust_quantity
+ * bump that created NO lot row, leaving owned quantity with no dated,
+ * editable line behind it (the very divergence
+ * collection_backfill_unlotted_lots exists to repair).
+ */
 async function importResolvedRow(userId: string, row: ResolvedImportRow): Promise<void> {
-  if (row.priceCents != null) {
-    await addCollectionLot(userId, row.cardId, {
-      card_type: row.cardType,
-      quantity: row.quantity,
-      price_cents: row.priceCents,
-      acquired_at: row.acquiredAt,
-    });
-    return;
-  }
-  const { error } = await supabase.rpc("collection_adjust_quantity", {
-    p_card_id: row.cardId,
-    p_card_type: row.cardType,
-    p_delta: row.quantity,
+  await addCollectionLot(userId, row.cardId, {
+    card_type: row.cardType,
+    quantity: row.quantity,
+    price_cents: row.priceCents,
+    acquired_at: row.acquiredAt,
   });
-  if (error) throw error;
 }
 
 export type ImportCollectionRowsResult = {

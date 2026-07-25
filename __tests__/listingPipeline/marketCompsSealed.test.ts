@@ -2,6 +2,7 @@ import {
   canonicalSealedRssTitle,
   ebaySealedSearchQuery,
   isSealedProduct,
+  sealedSoldBaselineCents,
   stripBracketQualifiers,
 } from "../../supabase/functions/_shared/listing/market_comps";
 import { soldSourceUnavailableReason } from "../../supabase/functions/_shared/listing/sold_source_coverage";
@@ -51,12 +52,12 @@ describe("ebaySealedSearchQuery", () => {
   });
 });
 
-describe("soldSourceUnavailableReason parity with isSealedProduct", () => {
-  // Two predicates, two languages' worth of downstream behaviour: sealed
-  // detection drives the search-query shape, sold-source coverage drives
-  // whether the queue worker even tries. They must never disagree, or the
-  // worker will fetch for a card no source can serve (the 2026-07-17 stall) —
-  // or skip one it could.
+describe("soldSourceUnavailableReason vs isSealedProduct", () => {
+  // These two predicates USED to be the same rule (sealed => no source). Since
+  // 2026-07-25 they are deliberately independent: sealed drives the search-query
+  // shape, coverage drives whether the worker tries at all, and sealed is now
+  // servable. This test pins the split so a future edit can't silently
+  // re-couple them and re-block sealed.
   const fixtures = [
     { card_number: null },
     { card_number: "" },
@@ -67,8 +68,34 @@ describe("soldSourceUnavailableReason parity with isSealedProduct", () => {
     { card_number: "SWSH284" },
   ];
 
-  it.each(fixtures)("agrees on %j", (card) => {
-    const sealed = isSealedProduct({ id: "x", name: "n", card_set: "s", ...card });
-    expect(soldSourceUnavailableReason(card) !== null).toBe(sealed);
+  it.each(fixtures)("serves %j regardless of sealed-ness, given a name", (card) => {
+    expect(soldSourceUnavailableReason({ ...card, name: "Prismatic Evolutions Booster Box" })).toBeNull();
+  });
+
+  it("still refuses a row with no searchable name, sealed or not", () => {
+    expect(soldSourceUnavailableReason({ card_number: null, name: "  " })).toBe("no_searchable_name");
+    expect(soldSourceUnavailableReason({ card_number: "25/102", name: null })).toBe("no_searchable_name");
+  });
+});
+
+describe("sealedSoldBaselineCents", () => {
+  const base = { id: "x", name: "Booster Box", card_set: "s", card_number: null };
+
+  it("prefers the TCGplayer market price", () => {
+    expect(sealedSoldBaselineCents({ ...base, tcgplayer_price_cents: 12900, retail_price_cents: 9999 }))
+      .toBe(12900);
+  });
+
+  it("falls back to hand-entered MSRP when TCG has no price", () => {
+    expect(sealedSoldBaselineCents({ ...base, tcgplayer_price_cents: null, retail_price_cents: 9999 }))
+      .toBe(9999);
+    expect(sealedSoldBaselineCents({ ...base, tcgplayer_price_cents: 0, retail_price_cents: 9999 }))
+      .toBe(9999);
+  });
+
+  it("returns null when neither price exists — callers degrade to the sample gate", () => {
+    expect(sealedSoldBaselineCents(base)).toBeNull();
+    expect(sealedSoldBaselineCents({ ...base, tcgplayer_price_cents: 0, retail_price_cents: 0 })).toBeNull();
+    expect(sealedSoldBaselineCents({ ...base, tcgplayer_price_cents: null, retail_price_cents: null })).toBeNull();
   });
 });

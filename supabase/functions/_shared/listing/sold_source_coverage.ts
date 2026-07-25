@@ -2,37 +2,49 @@
  * Which cards ANY sold source can serve.
  *
  * The worker's sold chain is observed sales → PokemonPriceTracker → Browse BIN
- * estimate. For a sealed product all three refuse:
- *   * tryBrowseSoldFallback() returns null unconditionally when sealed
- *   * tryObservedSoldFallback() only returns non-null at sampleSize >= 3
- *   * PPT is singles-only
- * so processSoldFinish() would fall through to no_sold_data_source_available
- * and the item would fail forever. This module lets the worker recognise that
- * up front and skip the card instead of manufacturing an error.
+ * estimate. This module lets the worker recognise up front that a queue item
+ * has no source at all and skip it, instead of manufacturing an error and
+ * retrying forever (the 53-row stall of 2026-07-17).
+ *
+ * 2026-07-25 — SEALED PRODUCTS ARE NOW SERVABLE. The original reason code was
+ * `sealed_no_sold_source`, because all three legs refused sealed. Two of those
+ * three refusals were removed:
+ *   * tryBrowseSoldFallback() now serves sealed via ebaySealedSearchQuery() —
+ *     the same query the sealed BIN crawl has always used successfully. Its
+ *     old refusal cited match quality "vs the Finding sold query", and the
+ *     Finding API is dead.
+ *   * tryObservedSoldFallback() always worked for sealed (per-finish, and
+ *     sealed maps to a single 'Normal' row); it just needs sampleSize >= 3.
+ *   * PPT remains singles-only — but it is one leg of three, not the chain.
+ * What is left unservable is narrow: a row with no usable eBay search text at
+ * all. `ebaySealedSearchQuery()` returns null for a blank name, and for a
+ * single a blank name yields a query that cannot identify the card either, so
+ * a nameless row is the one case where every leg is structurally dead.
  *
  * Distinct from "servability" (`market_sold_finish_servable()` in SQL), which
  * asks whether a card+finish pair may HOLD a comp row and deliberately says yes
  * for sealed+Normal. This asks whether a source exists that could produce one
  * today.
  *
- * SQL counterpart: `public.market_sold_source_available(uuid)` (migration
- * 20260919000000), which also backs the market_sold_finish_queue BEFORE INSERT
- * trigger. The two definitions MUST stay in sync — same discipline as
- * ppt_sold_guard.ts ↔ sold_comp_ratio_ok(). Pure module, no Deno deps —
- * Jest-tested in __tests__/listingPipeline/soldSourceCoverage.test.ts.
+ * SQL counterpart: `public.market_sold_source_available(uuid)` (migrations
+ * 20260919000000 → 20260923010000), which also backs the
+ * market_sold_finish_queue BEFORE INSERT trigger. The two definitions MUST
+ * stay in sync — same discipline as ppt_sold_guard.ts ↔ sold_comp_ratio_ok().
+ * Pure module, no Deno deps — Jest-tested in
+ * __tests__/listingPipeline/soldSourceCoverage.test.ts.
  */
 
 /** Reason codes for a card no sold source can serve. */
-export type SoldSourceUnavailableReason = "sealed_no_sold_source";
+export type SoldSourceUnavailableReason = "no_searchable_name";
 
 /**
  * Null when at least one sold source could serve this card; otherwise the
- * reason code. Mirrors `isSealedProduct()` in market_comps.ts — a null or
- * blank card_number is how TCGplayer's catalog marks sealed product.
+ * reason code. Sealed (null/blank `card_number`) is servable as of 2026-07-25
+ * — only a row with no name at all is refused, since every leg ultimately
+ * needs eBay search text built from it.
  */
 export function soldSourceUnavailableReason(
-  card: { card_number?: string | null },
+  card: { card_number?: string | null; name?: string | null },
 ): SoldSourceUnavailableReason | null {
-  const cardNumber = (card.card_number ?? "").trim();
-  return cardNumber ? null : "sealed_no_sold_source";
+  return (card.name ?? "").trim() ? null : "no_searchable_name";
 }

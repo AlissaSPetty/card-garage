@@ -25,6 +25,7 @@ import {
   ebayFindingSearchQuery,
   ebaySealedSearchQuery,
   isSealedProduct,
+  sealedSoldBaselineCents,
   type PokemonCardCompSource,
 } from "./market_comps.ts";
 import { ingestBrowseListingsForFinish } from "./market_comps_ingest_card.ts";
@@ -166,15 +167,27 @@ async function tryObservedSoldFallback(
   // truer number, so those are accepted and stay visible in the outliers
   // panel), but the two with trustworthy baselines (Gengar (16) at 0.18x,
   // Rattata 071/109 at 0.05x) were genuinely implausible — wrong-card /
-  // damaged-copy contamination of the disappearance inference. Sealed
-  // products are exempt (mirrors the PPT path's sealed exemption): observed
-  // is their ONLY sold source, and their baseline is card-level only.
+  // damaged-copy contamination of the disappearance inference.
   // Returning null falls through to PPT/Browse, which carry their own guards.
-  if (!sealed) {
-    const baseline = tcgFinishBaselineForFinish(
-      card,
-      cardType as "Normal" | "Holo" | "Reverse Holo",
-    );
+  //
+  // Sealed used to be blanket-exempt here ("observed is their ONLY sold source,
+  // and their baseline is card-level only"). 2026-07-25: it has a baseline now —
+  // sealedSoldBaselineCents() (TCG price, else hand-entered MSRP) — so it is
+  // judged whenever one exists, and only degrades to unguarded when neither
+  // price is known. pptSoldAcceptable() takes the self-consistency-gated
+  // shape, so the sealed baseline is passed as a market-only band.
+  {
+    const baseline = sealed
+      ? (() => {
+        const cents = sealedSoldBaselineCents(card);
+        return cents == null
+          ? null
+          : { marketCents: cents, lowCents: null, highCents: null };
+      })()
+      : tcgFinishBaselineForFinish(
+        card,
+        cardType as "Normal" | "Holo" | "Reverse Holo",
+      );
     if (!pptSoldAcceptable(data.average_price_cents, data.sample_size, baseline)) {
       console.log("[observed_sold_fallback] rejected", JSON.stringify({
         card: card.id,
@@ -490,8 +503,13 @@ function ebayBrowseCertId(): string | null {
  * Also writes those listings to market_rss_cards + market_rss_active_observations
  * so the card detail BIN section stays current without a separate crawl.
  *
- * Not applied to sealed products — the BIN query for sealed uses a different
- * search strategy than the Finding sold query, so the match quality would be poor.
+ * Sealed products ARE served (2026-07-25). The old refusal reasoned that "the
+ * BIN query for sealed uses a different search strategy than the Finding sold
+ * query, so match quality would be poor" — but the Finding API is dead, and the
+ * sealed BIN crawl has been searching eBay successfully with
+ * ebaySealedSearchQuery() all along. Sealed uses that same query here, and the
+ * guard judges the estimate against sealedSoldBaselineCents() (TCG price, else
+ * hand-entered MSRP).
  */
 async function tryBrowseSoldFallback(
   admin: ServiceAdmin,
@@ -500,12 +518,10 @@ async function tryBrowseSoldFallback(
   cardType: MarketCardType,
   sealed: boolean,
 ): Promise<SoldCompsFetchResult | null> {
-  if (sealed) return null;
-
   const certId = ebayBrowseCertId();
   if (!certId) return null;
 
-  const q = ebayCompSearchQuery(card, cardType);
+  const q = sealed ? ebaySealedSearchQuery(card) : ebayCompSearchQuery(card, cardType);
   if (!q) return null;
 
   let token: string;
@@ -564,8 +580,9 @@ async function tryBrowseSoldFallback(
   // the value is plausible vs the finish's TCGplayer price (same bounds as
   // sold_comp_ratio_ok). Rejections return the clean-empty shape: last-known
   // -good values stay, last_checked_at bumps, no dead-letter churn.
-  const tcgCents = cardType === "Normal" ||
-      cardType === "Holo" || cardType === "Reverse Holo"
+  const tcgCents = sealed
+    ? sealedSoldBaselineCents(card)
+    : cardType === "Normal" || cardType === "Holo" || cardType === "Reverse Holo"
     ? primaryPriceCentsForFinish(card, cardType)
     : null;
   if (!browseEstimateAcceptable(estimate, items.length, tcgCents)) {
@@ -679,10 +696,9 @@ export async function processSoldFinish(
   // Deliberately NOT synthesised as a verified-empty: sampleSize 0 is a
   // load-bearing claim read by admin_sold_source_summary.empty_placeholders
   // (20260914000000) and the digest's empty_placeholder_count (20260915000000)
-  // as "we looked and there were no sales". Sealed is "no source exists that
-  // can look". It would also miss the point: the dormancy high-value exemption
-  // (>= $50) means booster boxes never park dormant, so they would loop on the
-  // normal tier forever.
+  // as "we looked and there were no sales". "No source exists that can look"
+  // is a different claim. (Sealed no longer lands here as of 2026-07-25 — it
+  // is servable; only a nameless row is refused.)
   const unavailable = soldSourceUnavailableReason(card);
   if (unavailable) {
     return { upserted: false, skippedReason: unavailable, errors };
@@ -870,7 +886,17 @@ export async function processSoldFinish(
   // Exception: high-value cards (TCGPlayer market >= $50) never go dormant —
   // a zero return is more likely a search query mismatch than a genuine
   // non-listing for expensive cards.
-  const isHighValue = (card.tcgplayer_price_cents ?? 0) >= 5000;
+  //
+  // Sealed is deliberately NOT covered by that exception (2026-07-25, when
+  // sealed became sold-queueable). Most sealed product is over $50, so
+  // exempting it would mean a sealed product with no eBay presence re-verifies
+  // empty forever — the same unbounded churn the 20260919000000 trigger was
+  // written to stop, just relocated. Sealed empties are also more trustworthy
+  // than singles empties: the sealed query is a plain product-name search, so
+  // a zero return is much likelier to be a genuine absence than a query
+  // mismatch. A sealed product that starts selling gets picked up again when
+  // its dormant window expires or an operator force-enqueues it.
+  const isHighValue = !sealed && (card.tcgplayer_price_cents ?? 0) >= 5000;
   const effectiveTier =
     isEmptyResult && emptyStreak >= DORMANT_EMPTY_STREAK && !isHighValue
       ? "dormant"

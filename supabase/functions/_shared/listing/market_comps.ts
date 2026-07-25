@@ -18,6 +18,31 @@ export interface PokemonCardCompSource {
   tcgplayer_price_cents?: number | null;
   /** TCGplayer product ID — join key for PokemonPriceTracker lookups. */
   tcgplayer_product_id?: number | string | null;
+  /** Hand-entered MSRP (sealed products). Guard baseline when TCG has none. */
+  retail_price_cents?: number | null;
+}
+
+/**
+ * Plausibility baseline for a SEALED product's sold comp, in cents.
+ *
+ * Sealed has no per-finish TCG price to judge against (tcgFinishBaselineForFinish
+ * is singles-only), and a large share of sealed rows carry no TCGplayer market
+ * price at all — an unguarded asking-price estimate on those is exactly how
+ * browse_estimate produced 858x outliers. So fall back to the hand-entered
+ * MSRP (`retail_price_cents`, migration 20260705030000), which for a sealed
+ * product is a real anchor: boxes trade at a multiple OF MSRP, not
+ * independently of it.
+ *
+ * Returns null when neither exists — callers degrade to the sample-size gate,
+ * the same "nothing to judge" posture as sold_comp_ratio_ok.
+ */
+export function sealedSoldBaselineCents(
+  row: PokemonCardCompSource,
+): number | null {
+  const tcg = row.tcgplayer_price_cents ?? 0;
+  if (tcg > 0) return tcg;
+  const msrp = row.retail_price_cents ?? 0;
+  return msrp > 0 ? msrp : null;
 }
 
 /**

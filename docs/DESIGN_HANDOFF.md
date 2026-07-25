@@ -67,9 +67,9 @@ token now resolves to). New tokens, all dark-mode only:
 - `--cg-success` `oklch(74% 0.14 160)` — price-up delta, trust-meter high fill
 - `--cg-danger` `#fb7185` — price-down delta
 - Typography: Space Grotesk 700 (display/headings/buttons, `--font-display`/
-  `--font-body`), Space Mono (`--font-mono`, prices/tables/badges), Big
-  Shoulders Display (`--font-mechanical`, sparingly — set/card-number lines,
-  the unwired `.garage-certified-stamp` class — never body copy)
+  `--font-body`), Space Mono (`--font-mono`, prices/tables/badges). There is
+  no third "mechanical" face — Big Shoulders Display / `--font-mechanical`
+  was retired 2026-07-25 for legibility; use `--font-display` instead.
 - Buttons are token-driven (`--btn-*` custom properties on the dark root,
   not a `button` element override) specifically so utility buttons that
   reset their own appearance with a class (toggle rows, accordion buttons)

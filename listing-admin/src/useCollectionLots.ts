@@ -30,7 +30,22 @@ export type CollectionLot = {
   /** Set (with grade) on graded-purchase lots — graded-cards Phase 4. */
   grading_company: string | null;
   grade: string | null;
+  /**
+   * Market value captured when the lot was created, ONLY for unpriced lots
+   * (migration 20260923000000's before-insert trigger). Serves as an
+   * *estimated* cost basis so an unpriced holding still gets a P&L number —
+   * always labelled as estimated, never conflated with price_cents.
+   */
+  market_value_at_add_cents: number | null;
+  market_value_at_add_source: "blend" | "graded" | "raw_estimate" | null;
+  /**
+   * When that value was measured. Later than acquired_at on rows stamped by
+   * the migration's one-time backfill, which could only read today's price.
+   */
+  market_value_at_add_captured_at: string | null;
 };
+
+
 
 function lotsKey(userId: string | undefined, cardId: string) {
   return ["collection-lots", userId ?? "anonymous", cardId] as const;
@@ -42,7 +57,9 @@ export function useCollectionLots(userId: string | undefined, cardId: string) {
     queryFn: async (): Promise<CollectionLot[]> => {
       const { data, error } = await supabase
         .from("user_collection_card_lots")
-        .select("id, card_type, quantity, price_cents, acquired_at, grading_company, grade")
+        .select(
+          "id, card_type, quantity, price_cents, acquired_at, grading_company, grade, market_value_at_add_cents, market_value_at_add_source, market_value_at_add_captured_at",
+        )
         .eq("pokemon_card_image_id", cardId)
         .order("acquired_at", { ascending: false })
         .order("created_at", { ascending: false });
@@ -56,7 +73,13 @@ export function useCollectionLots(userId: string | undefined, cardId: string) {
 export type NewCollectionLot = {
   card_type: string;
   quantity: number;
-  price_cents: number;
+  /**
+   * Null = "no purchase price logged". Legal since migration 20260923000000,
+   * which stamps the card's market value at add onto the row instead, so an
+   * un-priced import/add still lands as a real dated lot (it previously had to
+   * fall back to a bare quantity bump with no lot row at all).
+   */
+  price_cents: number | null;
   acquired_at: string;
   /** Both set → a graded-purchase lot; the owned count adjusts the graded holding. */
   grading_company?: string;
@@ -204,6 +227,11 @@ export function useQuickAdjustLot(userId: string | undefined, cardId: string) {
               acquired_at: today,
               grading_company: vars.gradingCompany ?? null,
               grade: vars.grade ?? null,
+              // The captured value is computed server-side by the insert
+              // trigger; it arrives on the onSettled refetch.
+              market_value_at_add_cents: null,
+              market_value_at_add_source: null,
+              market_value_at_add_captured_at: null,
             });
           }
           // A decrement with no existing row is a no-op here — the frontend

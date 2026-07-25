@@ -26,6 +26,7 @@ function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
     costBasisUnitCents: 9000,
     costBasisTotalCents: 18000,
     unrealizedPnlCents: 12000,
+    costBasisEstimated: false,
     ...over,
   };
 }

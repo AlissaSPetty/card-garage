@@ -11,6 +11,7 @@
 | `sold-comps-queue-worker` | `*/10 * * * *` | `market-sold-comps-queue-worker` | `20260512020000_pg_cron_setup.sql` |
 | `sold-comps-enqueue-due` | `*/30 * * * *` | `SELECT market_sold_enqueue_due()` | `20260512020000_pg_cron_setup.sql` |
 | `sold-comps-enqueue-newest-sets` | `*/30 * * * *` | `SELECT market_sold_enqueue_newest_release_sets(5)` | `20260818000000_newest_sets_top5_tiered_dedupe.sql` (was 3, `20260812000000`) |
+| `sold-comps-enqueue-sealed` | `35 * * * *` | `SELECT market_sold_enqueue_sealed(500)` | `20260923010000_sealed_sold_comps.sql` — catalog-wide sealed sweep at priority 40 (below the singles bands); 7-day dedupe, dormancy-aware |
 | `tcgcsv-catalog-ingest` | `20,35,50 0,6 * * *` (burst around 00:20 + 06:20 UTC) | `tcgcsv-catalog-scheduled-ingest` | `20260706203718_catalog_ingest_burst_schedule.sql` |
 | `tcgcsv-catalog-ingest-tail` | `5 1,7 * * *` (tail of each burst) | `tcgcsv-catalog-scheduled-ingest` | `20260706203718_catalog_ingest_burst_schedule.sql` |
 | `recompute_pokemon_market_tiers_nightly` | `0 3 * * *` | `SELECT recompute_pokemon_market_tiers(500, 100)` | created outside migrations (legacy) |

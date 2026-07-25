@@ -272,7 +272,11 @@ export default function CardPricingPanel({
                         ) : soldRow?.last_checked_at ? (
                           <span className="text-muted text-sm">Not individually sold</span>
                         ) : isSealedProduct(card) ? (
-                          <span className="text-muted text-sm">Not tracked (sealed)</span>
+                          // Sealed became sold-comp-eligible 2026-07-25
+                          // (20260923010000) — it is queued catalog-wide, so a
+                          // sealed product with no row yet is simply awaiting
+                          // its first sweep, not permanently untracked.
+                          <span className="text-muted text-sm">Not checked yet</span>
                         ) : (
                           <span className="cd-price-source-value-row">—</span>
                         )}

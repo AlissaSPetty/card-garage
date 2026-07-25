@@ -162,9 +162,10 @@ export type SealedSortOption =
 export type SealedGridFilters = {
   name: string;
   category: string;
-  // Series/Set dropdowns (2026-07-17): independent eq filters — unlike the
-  // singles filters, the set is NOT scoped to the series (options come from
-  // list_distinct_sealed_series() / list_distinct_sealed_card_sets()).
+  // Series/Set dropdowns: both applied as eq filters here. Option scoping is
+  // one-way (2026-07-25) — list_distinct_sealed_card_sets(p_series) narrows
+  // the set list to the selected series; list_distinct_sealed_series() is
+  // never narrowed by the selected set.
   series: string;
   card_set: string;
   sort: SealedSortOption;
@@ -173,17 +174,25 @@ export type SealedGridFilters = {
 // Sort → primary order column. `name` gets a secondary name tiebreak skipped;
 // every sort ends with a unique `id` tiebreak (see fetchSealedDashboardGrid).
 // Index note: the sealed indexes (20260708000000) are (set_release_date DESC
-// NULLS LAST, name, id), so release_new walks the index while release_old
-// (ASC NULLS LAST) matches neither scan direction and sorts in memory —
-// acceptable at sealed-catalog size; add an ASC index only if "Release ↑"
-// sees real use.
-const SEALED_SORT_ORDER: Record<SealedSortOption, { column: string; ascending: boolean }> = {
+// NULLS LAST, name, id); neither release sort walks them any more (both lead
+// with `is_unreleased` since 20260924000000), so both sort in memory —
+// acceptable at sealed-catalog size (~4.4k rows).
+//
+// `unreleasedLast` prepends `is_unreleased asc nullslast` (false → true →
+// null), keeping preorder/announced products at the END of the grid instead
+// of at the top of release_new. Do not drop it without also reverting the
+// view column — the grid is server-paginated, so a client-side reorder would
+// only reorder the current page.
+const SEALED_SORT_ORDER: Record<
+  SealedSortOption,
+  { column: string; ascending: boolean; unreleasedLast?: boolean }
+> = {
   name_asc: { column: "name", ascending: true },
   name_desc: { column: "name", ascending: false },
   price_low: { column: "tcgplayer_price_cents", ascending: true },
   price_high: { column: "tcgplayer_price_cents", ascending: false },
-  release_new: { column: "set_release_date", ascending: false },
-  release_old: { column: "set_release_date", ascending: true },
+  release_new: { column: "set_release_date", ascending: false, unreleasedLast: true },
+  release_old: { column: "set_release_date", ascending: true, unreleasedLast: true },
 };
 
 const SEALED_GRID_SELECT = `${SEALED_PRODUCTS_BROWSE_SELECT}, category`;
@@ -217,7 +226,11 @@ export function fetchSealedDashboardGrid(args: {
   if (filters.series.trim()) q = q.eq("series", filters.series.trim());
   if (filters.card_set.trim()) q = q.eq("card_set", filters.card_set.trim());
   const ord = SEALED_SORT_ORDER[filters.sort] ?? SEALED_SORT_ORDER.name_asc;
-  let ordered = q.order(ord.column, { ascending: ord.ascending, nullsFirst: false });
+  let ordered = ord.unreleasedLast
+    ? q
+        .order("is_unreleased", { ascending: true, nullsFirst: false })
+        .order(ord.column, { ascending: ord.ascending, nullsFirst: false })
+    : q.order(ord.column, { ascending: ord.ascending, nullsFirst: false });
   if (ord.column !== "name") ordered = ordered.order("name", { ascending: true });
   // Trailing unique tiebreak: rows with identical sort keys (same release date
   // + name) otherwise have no stable order across paginated range() fetches.

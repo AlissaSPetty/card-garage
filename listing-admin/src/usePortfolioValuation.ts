@@ -45,6 +45,7 @@ type LotRow = {
   card_type: string;
   quantity: number;
   price_cents: number | null;
+  market_value_at_add_cents: number | null;
   grading_company: string | null;
   grade: string | null;
 };
@@ -72,6 +73,8 @@ export type PortfolioLine = {
   costBasisTotalCents: number | null;
   /** lineTotalCents - costBasisTotalCents; null when costBasisTotalCents is null. */
   unrealizedPnlCents: number | null;
+  /** True when the basis draws on a market value captured at add rather than a logged purchase price — must be surfaced as estimated. */
+  costBasisEstimated: boolean;
   /** Set on graded lines (graded-cards Phase 4): the holding's grade identity. */
   gradingCompany?: string;
   grade?: string;
@@ -108,12 +111,24 @@ export function gradedUnitValueCents(
   };
 }
 
+export type CostBasis = {
+  unitCents: number;
+  /** True when any contributing unit's basis came from market_value_at_add_cents rather than a logged purchase price. */
+  estimated: boolean;
+};
+
 /**
  * Average cost basis per unit (cents), keyed by collectionKey(cardId, cardType).
  * Lots are supplementary (a stepper decrement doesn't delete lots — see
  * useCollectionLots.ts), so averaging over logged lots is the simplest basis
- * that doesn't assume FIFO/LIFO disposal. A card+finish with no logged lots
- * is absent from the returned map (POST-10 AC #1: value only, P&L "—").
+ * that doesn't assume FIFO/LIFO disposal.
+ *
+ * Per-unit basis is the logged purchase price when there is one, else the
+ * market value captured at add (migration 20260923000000) — so a quick-added
+ * copy still gets a P&L number instead of "—". A key whose average draws on
+ * any captured value is flagged `estimated` and must be labelled as such
+ * wherever it is shown. A card+finish with neither is absent from the map
+ * (POST-10 AC #1: value only, P&L "—").
  */
 export function averageCostBasisUnitCentsByKey(
   lots: readonly {
@@ -121,29 +136,33 @@ export function averageCostBasisUnitCentsByKey(
     card_type: string;
     quantity: number;
     price_cents: number | null;
+    market_value_at_add_cents?: number | null;
     grading_company?: string | null;
     grade?: string | null;
   }[],
-): Map<string, number> {
-  const totals = new Map<string, { qty: number; costCents: number }>();
+): Map<string, CostBasis> {
+  const totals = new Map<string, { qty: number; costCents: number; estimated: boolean }>();
   for (const lot of lots) {
-    // Unpriced quick-add rows (CardDetailPage's plain stepper +/-, see
-    // useQuickAdjustLot) have no cost basis — they'd otherwise dilute the
-    // average toward zero for units that were never actually priced.
-    if (lot.price_cents == null) continue;
+    const paid = lot.price_cents;
+    const basis = paid ?? lot.market_value_at_add_cents ?? null;
+    // Pre-20260923000000 unpriced rows (and cards with no price data anywhere)
+    // still carry no basis — skip them rather than diluting the average
+    // toward zero for units that were never priced or valued.
+    if (basis == null) continue;
     // Graded lots (grading_company set — Phase 4) key to the graded holding,
     // never to the raw card_type line.
     const key = lot.grading_company != null && lot.grade != null
       ? gradedKey(lot.pokemon_card_image_id, lot.grading_company, lot.grade)
       : collectionKey(lot.pokemon_card_image_id, lot.card_type);
-    const t = totals.get(key) ?? { qty: 0, costCents: 0 };
+    const t = totals.get(key) ?? { qty: 0, costCents: 0, estimated: false };
     t.qty += lot.quantity;
-    t.costCents += lot.quantity * lot.price_cents;
+    t.costCents += lot.quantity * basis;
+    if (paid == null) t.estimated = true;
     totals.set(key, t);
   }
-  const out = new Map<string, number>();
+  const out = new Map<string, CostBasis>();
   for (const [key, t] of totals) {
-    if (t.qty > 0) out.set(key, t.costCents / t.qty);
+    if (t.qty > 0) out.set(key, { unitCents: t.costCents / t.qty, estimated: t.estimated });
   }
   return out;
 }
@@ -207,7 +226,9 @@ export function usePortfolioValuation(userId: string | undefined) {
       for (let from = 0; ; from += LOTS_PAGE_SIZE) {
         const { data, error } = await supabase
           .from("user_collection_card_lots")
-          .select("pokemon_card_image_id, card_type, quantity, price_cents, grading_company, grade")
+          .select(
+            "pokemon_card_image_id, card_type, quantity, price_cents, market_value_at_add_cents, grading_company, grade",
+          )
           .eq("user_id", userId as string)
           .order("id", { ascending: true })
           .range(from, from + LOTS_PAGE_SIZE - 1);
@@ -299,7 +320,8 @@ export function usePortfolioValuation(userId: string | undefined) {
       const soldUnitCents = soldRow?.average_price_cents ?? null;
       const unitValueCents = combineUnitValueCents(tcgUnitCents, soldUnitCents);
       const lineTotalCents = (unitValueCents ?? 0) * quantity;
-      const costBasisUnitCents = costBasisUnitByKey.get(key) ?? null;
+      const basis = costBasisUnitByKey.get(key) ?? null;
+      const costBasisUnitCents = basis?.unitCents ?? null;
       const costBasisTotalCents =
         costBasisUnitCents == null ? null : Math.round(costBasisUnitCents * quantity);
       out.push({
@@ -320,6 +342,7 @@ export function usePortfolioValuation(userId: string | undefined) {
         costBasisUnitCents: costBasisUnitCents == null ? null : Math.round(costBasisUnitCents),
         costBasisTotalCents,
         unrealizedPnlCents: costBasisTotalCents == null ? null : lineTotalCents - costBasisTotalCents,
+        costBasisEstimated: basis?.estimated ?? false,
       });
     }
     // Graded holdings (graded-cards Phase 4): valued off the grade's summary
@@ -351,7 +374,8 @@ export function usePortfolioValuation(userId: string | undefined) {
         maxSoldByCard.get(parsed.cardId) ?? null,
       );
       const lineTotalCents = (unitValueCents ?? 0) * quantity;
-      const costBasisUnitCents = costBasisUnitByKey.get(key) ?? null;
+      const costBasis = costBasisUnitByKey.get(key) ?? null;
+      const costBasisUnitCents = costBasis?.unitCents ?? null;
       const costBasisTotalCents =
         costBasisUnitCents == null ? null : Math.round(costBasisUnitCents * quantity);
       out.push({
@@ -372,6 +396,7 @@ export function usePortfolioValuation(userId: string | undefined) {
         costBasisUnitCents: costBasisUnitCents == null ? null : Math.round(costBasisUnitCents),
         costBasisTotalCents,
         unrealizedPnlCents: costBasisTotalCents == null ? null : lineTotalCents - costBasisTotalCents,
+        costBasisEstimated: costBasis?.estimated ?? false,
         gradingCompany: parsed.company,
         grade: parsed.grade,
         valueBasis: basis,
@@ -387,6 +412,9 @@ export function usePortfolioValuation(userId: string | undefined) {
     let sealedValueCents = 0;
     let gradedValueCents = 0;
     let unrealizedPnlCents: number | null = null;
+    // True when ANY contributing line's basis is a captured market value — the
+    // portfolio P&L figure then has to be labelled estimated too.
+    let unrealizedPnlEstimated = false;
     for (const line of lines) {
       totalValueCents += line.lineTotalCents;
       if (line.gradingCompany != null) gradedValueCents += line.lineTotalCents;
@@ -394,9 +422,17 @@ export function usePortfolioValuation(userId: string | undefined) {
       else singlesValueCents += line.lineTotalCents;
       if (line.unrealizedPnlCents != null) {
         unrealizedPnlCents = (unrealizedPnlCents ?? 0) + line.unrealizedPnlCents;
+        if (line.costBasisEstimated) unrealizedPnlEstimated = true;
       }
     }
-    return { totalValueCents, singlesValueCents, sealedValueCents, gradedValueCents, unrealizedPnlCents };
+    return {
+      totalValueCents,
+      singlesValueCents,
+      sealedValueCents,
+      gradedValueCents,
+      unrealizedPnlCents,
+      unrealizedPnlEstimated,
+    };
   }, [lines]);
 
   return {

@@ -39,10 +39,10 @@ import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
+import { msrpComparison } from "./msrpComparison";
 // Lazy: keeps papaparse (and the modal) out of the entry chunk — fetched on first
 // "Import CSV" open, which is signed-in-only.
 const CollectionCsvImportModal = lazy(() => import("./CollectionCsvImportModal"));
-import { useUserAlerts, useCreateAlert, useDeleteAlert, findHotMoverAlert } from "./useAlerts";
 import {
   soldCompFlaggedForFinish,
   SOLD_COMP_FLAGGED_TITLE,
@@ -56,7 +56,7 @@ import { useIsOperator } from "./useIsOperator";
 import { useSignInRedirect } from "./authRedirect";
 import { useSignInPrompt } from "./SignInPrompt";
 import { useSubscriptionTier } from "./useSubscriptionTier";
-import { tierAllowsAlerts, tierAllowsGradedPrices } from "./tierConfig";
+import { tierAllowsGradedPrices } from "./tierConfig";
 import { GRADED_SUMMARY_SELECT, gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummaries";
 import { combineUnitValueCents } from "./usePortfolioValuation";
 import CollectionQuickViewWidget from "./CollectionQuickViewWidget";
@@ -116,6 +116,14 @@ const SEALED_SORT_CHIPS: SortChip<SealedSortOption>[] = [
   ...SHARED_SORT_CHIPS,
   { key: "release", label: "Release", asc: "release_old", desc: "release_new" },
 ];
+
+// Sealed products are shopped newest-first (a just-released set is the thing
+// buyers/sellers care about), so the sealed grid defaults to release date
+// descending rather than name. Also the cheapest sealed sort: release_new
+// matches the sealed indexes' (set_release_date DESC NULLS LAST, name, id)
+// scan direction, so it walks the index instead of sorting in memory.
+// This is the value "Reset all filters & sort" returns to.
+const SEALED_DEFAULT_SORT: SealedSortOption = "release_new";
 
 // Exhaustive over both sort unions — adding a sort value without a caption
 // is a compile error.
@@ -611,14 +619,7 @@ export default function PokemonDashboard({
   }, []);
   const clearSelected = useCallback(() => setSelected({}), []);
   const selectedCount = useMemo(() => Object.values(selected).filter(Boolean).length, [selected]);
-  const userAlerts = useUserAlerts(sessionUserId);
-  const createAlert = useCreateAlert(sessionUserId);
-  const deleteAlert = useDeleteAlert(sessionUserId);
-  // MVP-03: alert creation is paid-only (server-enforced by the alert-cap
-  // trigger); hide the Hot 24 bell for free users rather than surfacing the
-  // trigger's error. Operators bypass (business rule 5).
   const { tier: subscriptionTier } = useSubscriptionTier(sessionUserId);
-  const hotMoverBellAllowed = tierAllowsAlerts(subscriptionTier) || isOperator;
 
   const ownedCardIds = useMemo(() => {
     const qty = collectionQuantities.data;
@@ -1057,11 +1058,12 @@ export default function PokemonDashboard({
   // carousel. Category chip + name search + Name/Price sort, 25/page.
   const [sealedCategory, setSealedCategory] = useState<SealedHotTab>("all");
   const [sealedName, setSealedName] = useState("");
-  // Series/Set dropdowns — independent of each other by design (unlike the
-  // singles filters, where the set list is scoped to the selected series).
+  // Series/Set dropdowns — one-way scoping (2026-07-25): the selected series
+  // scopes the Set options (and clears the chosen set), but a chosen set
+  // NEVER scopes the Series options.
   const [sealedSeries, setSealedSeries] = useState("");
   const [sealedSet, setSealedSet] = useState("");
-  const [sealedSort, setSealedSort] = useState<SealedSortOption>("name_asc");
+  const [sealedSort, setSealedSort] = useState<SealedSortOption>(SEALED_DEFAULT_SORT);
   const [sealedPage, setSealedPage] = useState(1);
   const debouncedSealedName = useDebouncedValue(sealedName, SEARCH_DEBOUNCE_MS);
   const sealedSearchSettled = debouncedSealedName.trim() === sealedName.trim();
@@ -1078,7 +1080,7 @@ export default function PokemonDashboard({
       setSealedName("");
       setSealedSeries("");
       setSealedSet("");
-      setSealedSort("name_asc");
+      setSealedSort(SEALED_DEFAULT_SORT);
       setSealedPage(1);
       setSealedOwnedFilter("all");
       void resetToDefaultFilters();
@@ -1086,25 +1088,66 @@ export default function PokemonDashboard({
     [catalogMode, clearSelected, resetToDefaultFilters],
   );
 
-  const sealedFilterOptionsQuery = useQuery({
-    queryKey: ["pokemon-dashboard-sealed-filter-options"],
+  // "Reset all filters & sort". Unlike singles — whose default view is the
+  // newest series+set, not an empty filter set — sealed has no default
+  // selection, so resetting means every filter back to its initial value plus
+  // the sort back to SEALED_DEFAULT_SORT. Includes the shared Owned chip,
+  // which lives outside the sealed filter state but visibly filters the grid.
+  // (Trend is singles-only, so it is neither counted nor reset here.)
+  // Counted, not just boolean: the badge on the Reset button is what tells the
+  // user how much is currently narrowing the grid (filters set outside the
+  // visible toolbar row — the chips — are easy to forget).
+  const sealedActiveFilterCount =
+    (sealedCategory !== "all" ? 1 : 0) +
+    (sealedName.trim() !== "" ? 1 : 0) +
+    (sealedSeries !== "" ? 1 : 0) +
+    (sealedSet !== "" ? 1 : 0) +
+    (sealedSort !== SEALED_DEFAULT_SORT ? 1 : 0) +
+    (sealedOwnedFilter !== "all" ? 1 : 0);
+  const sealedFiltersActive = sealedActiveFilterCount > 0;
+
+  const clearSealedFilters = useCallback(() => {
+    setSealedCategory("all");
+    setSealedName("");
+    setSealedSeries("");
+    setSealedSet("");
+    setSealedSort(SEALED_DEFAULT_SORT);
+    setSealedOwnedFilter("all");
+    setSealedPage(1);
+    clearSelected();
+  }, [clearSelected]);
+
+  // Series options — always the FULL sealed series list. Never scoped by the
+  // selected set (one-way scoping: series filters set, set never filters
+  // series), so the user can always switch series out of a narrow selection.
+  const sealedSeriesOptionsQuery = useQuery({
+    queryKey: ["pokemon-dashboard-sealed-series-options"],
     staleTime: 1000 * 60 * 30,
     enabled: catalogMode === "sealed",
     queryFn: async () => {
-      const [seriesRes, setsRes] = await Promise.all([
-        supabase.rpc("list_distinct_sealed_series"),
-        supabase.rpc("list_distinct_sealed_card_sets"),
-      ]);
-      if (seriesRes.error) throw seriesRes.error;
-      if (setsRes.error) throw setsRes.error;
-      return {
-        series: seriesFilterRowsFromRpc(seriesRes.data),
-        sets: sealedSetNamesFromRpc(setsRes.data),
-      };
+      const { data, error: e } = await supabase.rpc("list_distinct_sealed_series");
+      if (e) throw e;
+      return seriesFilterRowsFromRpc(data);
     },
   });
-  const sealedSeriesOptions = sealedFilterOptionsQuery.data?.series ?? [];
-  const sealedSetOptions = sealedFilterOptionsQuery.data?.sets ?? [];
+
+  // Set options — scoped to the selected series (empty series = every set).
+  const sealedSetOptionsQuery = useQuery({
+    queryKey: ["pokemon-dashboard-sealed-set-options", sealedSeries.trim()],
+    staleTime: 1000 * 60 * 30,
+    enabled: catalogMode === "sealed",
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const { data, error: e } = await supabase.rpc("list_distinct_sealed_card_sets", {
+        p_series: sealedSeries.trim(),
+      } as never);
+      if (e) throw e;
+      return sealedSetNamesFromRpc(data);
+    },
+  });
+
+  const sealedSeriesOptions = sealedSeriesOptionsQuery.data ?? [];
+  const sealedSetOptions = sealedSetOptionsQuery.data ?? [];
 
   const sealedGridQuery = useQuery({
     queryKey: ["pokemon-dashboard-sealed-grid", sealedCategory, sealedName.trim(), sealedSeries, sealedSet, sealedSort, sealedPage],
@@ -1541,7 +1584,7 @@ export default function PokemonDashboard({
   // the underlying queries are server-paginated, so this narrows what's
   // shown on the page without changing the "N cards" count above it.
   const gridRowsFiltered = gridSourceRows.filter((c) => {
-    if (trendFilter !== "all") {
+    if (!isSealedMode && trendFilter !== "all") {
       const sign = c.tcgplayer_card_price_delta_sign ?? 0;
       if (trendFilter === "up" && sign <= 0) return false;
       if (trendFilter === "down" && sign >= 0) return false;
@@ -1854,40 +1897,6 @@ export default function PokemonDashboard({
                             {isCardOwned(c.id, collectionQuantities.data) && (
                               <span className="owned-indicator" aria-label="In your collection" title="In your collection" />
                             )}
-                            {sessionUserId && hotMoverBellAllowed && (
-                              <button
-                                type="button"
-                                className={`hot-mover-alert-toggle${findHotMoverAlert(userAlerts.data, c.id) ? " hot-mover-alert-toggle--active" : ""}`}
-                                aria-label={
-                                  findHotMoverAlert(userAlerts.data, c.id)
-                                    ? "Stop alerting when this card enters Hot 24"
-                                    : "Alert me when this card enters Hot 24"
-                                }
-                                title={
-                                  findHotMoverAlert(userAlerts.data, c.id)
-                                    ? "Alert on: entering Hot 24"
-                                    : "Alert me when this card enters Hot 24"
-                                }
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  const existing = findHotMoverAlert(userAlerts.data, c.id);
-                                  if (existing) {
-                                    deleteAlert.mutate({ alertId: existing.id });
-                                  } else {
-                                    createAlert.mutate({
-                                      cardId: c.id,
-                                      cardType: "Normal",
-                                      alertKind: "hot_mover_enter",
-                                    });
-                                  }
-                                }}
-                              >
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill={findHotMoverAlert(userAlerts.data, c.id) ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                  <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                                </svg>
-                              </button>
-                            )}
                           </article>
                         );
                       })}
@@ -1911,19 +1920,20 @@ export default function PokemonDashboard({
                   autoComplete="off"
                 />
               </div>
-              {/* Series + Set dropdowns — deliberately independent: neither
-                  scopes the other's options (unlike the singles filters). */}
+              {/* Series + Set dropdowns — one-way scoping: picking a Series
+                  narrows the Set list (and clears the chosen set), but a
+                  chosen Set never narrows the Series list. */}
               <div className="db-filter-field">
                 <div className="db-filter-label">Series</div>
                 <select
                   value={sealedSeries}
-                  disabled={sealedFilterOptionsQuery.isPending}
-                  onChange={(e) => { setSealedSeries(e.target.value); setSealedPage(1); }}
+                  disabled={sealedSeriesOptionsQuery.isPending}
+                  onChange={(e) => { setSealedSeries(e.target.value); setSealedSet(""); setSealedPage(1); }}
                   aria-label="Series"
-                  aria-busy={sealedFilterOptionsQuery.isPending}
+                  aria-busy={sealedSeriesOptionsQuery.isPending}
                 >
                   <option value="">
-                    {sealedFilterOptionsQuery.isPending ? "Loading series…" : "All series"}
+                    {sealedSeriesOptionsQuery.isPending ? "Loading series…" : "All series"}
                   </option>
                   {sealedSeriesOptions.map((r) => (
                     <option key={r.series} value={r.series}>{r.label}</option>
@@ -1934,27 +1944,28 @@ export default function PokemonDashboard({
                 <div className="db-filter-label">Set</div>
                 <select
                   value={sealedSet}
-                  disabled={sealedFilterOptionsQuery.isPending}
+                  disabled={sealedSetOptionsQuery.isPending}
                   onChange={(e) => { setSealedSet(e.target.value); setSealedPage(1); }}
                   aria-label="Set"
-                  aria-busy={sealedFilterOptionsQuery.isPending}
+                  aria-busy={sealedSetOptionsQuery.isPending}
                 >
                   <option value="">
-                    {sealedFilterOptionsQuery.isPending ? "Loading sets…" : "All sets"}
+                    {sealedSetOptionsQuery.isPending ? "Loading sets…" : "All sets"}
                   </option>
                   {sealedSetOptions.map((s) => (
                     <option key={s} value={s}>{s}</option>
                   ))}
                 </select>
               </div>
-              <div className="db-filter-field db-filter-field--chips">
-                <div className="db-filter-label">Category</div>
+              <div className="db-filter-field db-filter-field--chips db-filter-field--category">
+                <div className="db-filter-label">Product category</div>
                 <div className="db-chip-row" role="group" aria-label="Sealed product category">
                   {SEALED_CATEGORY_TABS.map((tab) => (
                     <button
                       key={tab.key}
                       type="button"
-                      className={`db-chip${sealedCategory === tab.key ? " db-chip--active" : ""}`}
+                      aria-pressed={sealedCategory === tab.key}
+                      className={`db-chip db-chip--category${sealedCategory === tab.key ? " db-chip--active" : ""}`}
                       onClick={() => { setSealedCategory(tab.key); setSealedPage(1); }}
                     >
                       {tab.title}
@@ -2106,19 +2117,25 @@ export default function PokemonDashboard({
               </button>
             ))}
           </div>
-          <div className="db-chip-divider" />
-          <div className="db-chip-row" role="group" aria-label="Trend filter">
-            {(["all", "up", "down"] as TrendFilterOption[]).map((k) => (
-              <button
-                key={k}
-                type="button"
-                className={`db-chip${trendFilter === k ? " db-chip--active" : ""}`}
-                onClick={() => setTrendFilter(k)}
-              >
-                {k === "all" ? "All trends" : k === "up" ? "Up" : "Down"}
-              </button>
-            ))}
-          </div>
+          {/* Trend chips are singles-only (2026-07-25): sealed rows carry
+              price deltas, but nobody browses sealed by 24 h movement. */}
+          {!isSealedMode && (
+            <>
+              <div className="db-chip-divider" />
+              <div className="db-chip-row" role="group" aria-label="Trend filter">
+                {(["all", "up", "down"] as TrendFilterOption[]).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`db-chip${trendFilter === k ? " db-chip--active" : ""}`}
+                    onClick={() => setTrendFilter(k)}
+                  >
+                    {k === "all" ? "All trends" : k === "up" ? "Up" : "Down"}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           <div className="db-chip-divider" />
           <span className="db-chip-row-label">Sort</span>
           <div className="db-chip-row" role="group" aria-label="Sort">
@@ -2133,6 +2150,28 @@ export default function PokemonDashboard({
                   renderSortChip(chip, pokemonCardFilters.sort, updatePokemonSortFilter),
                 )}
           </div>
+          {/* Reset lives at the END of the last filter surface (after the
+              Owned/Trend/Sort chips), not up in the toolbar — placed there it
+              reads as resetting only the dropdowns beside it, when it in fact
+              resets every filter AND the sort. */}
+          {isSealedMode && (
+            <>
+              <div className="db-chip-row-spacer" />
+              <button
+                type="button"
+                className="db-reset-filters"
+                disabled={!sealedFiltersActive}
+                onClick={clearSealedFilters}
+                title="Reset every filter and the sort back to their defaults"
+              >
+                <span className="db-reset-filters-icon" aria-hidden>↺</span>
+                Reset all filters &amp; sort
+                {sealedFiltersActive && (
+                  <span className="db-reset-filters-count">{sealedActiveFilterCount}</span>
+                )}
+              </button>
+            </>
+          )}
         </div>
 
         {/* ── Loading state ────────────────────────────────────────────────── */}
@@ -2243,6 +2282,11 @@ export default function PokemonDashboard({
                       ? tcgPrimaryCents(tcgDetailPrimary)
                       : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
                   const deltaPrimary = primaryFinish ? tcgDeltaCentsForFinish(c, primaryFinish) : null;
+                  // MSRP is sealed-only: it is null for effectively every
+                  // single, and "vs MSRP" is not how singles are valued.
+                  const msrp = isSealedMode
+                    ? msrpComparison(c.retail_price_cents, tcgSummaryPrimary)
+                    : null;
                   const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
                   const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                   const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
@@ -2351,6 +2395,20 @@ export default function PokemonDashboard({
                             </div>
                           )}
 
+                          {/* MSRP (sealed, when recorded) — the reference point
+                              sealed is actually judged against, so it sits
+                              directly under the market price with the multiple
+                              beside it rather than in the meta line. */}
+                          {msrp && (
+                            <div className={`db-msrp-row db-msrp-row--${msrp.stance ?? "none"}`}>
+                              <span className="db-msrp-label">MSRP</span>
+                              <span className="db-msrp-value">{fmtCents(msrp.msrpCents)}</span>
+                              {msrp.multipleLabel && (
+                                <span className="db-msrp-multiple">{msrp.multipleLabel}</span>
+                              )}
+                            </div>
+                          )}
+
                           <div className="db-card-divider" />
 
                           {/* eBay sold — secondary price */}
@@ -2437,6 +2495,11 @@ export default function PokemonDashboard({
                       ? tcgPrimaryCents(tcgDetailPrimary)
                       : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
                   const deltaPrimary = primaryFinish ? tcgDeltaCentsForFinish(c, primaryFinish) : null;
+                  // MSRP is sealed-only: it is null for effectively every
+                  // single, and "vs MSRP" is not how singles are valued.
+                  const msrp = isSealedMode
+                    ? msrpComparison(c.retail_price_cents, tcgSummaryPrimary)
+                    : null;
                   const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
                   const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                   const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
@@ -2493,6 +2556,12 @@ export default function PokemonDashboard({
                               {" · "}
                               TCG <b>{fmtCents(tcgSummaryPrimary)}</b>
                             </span>
+                            {msrp && (
+                              <span className={`db-msrp-chip db-msrp-chip--${msrp.stance ?? "none"}`}>
+                                MSRP {fmtCents(msrp.msrpCents)}
+                                {msrp.multipleLabel && <b>{msrp.multipleLabel}</b>}
+                              </span>
+                            )}
                             <EbaySoldSearchButton card={c} />
                             {soldTrust && <SoldTrustMeter assessment={soldTrust.assessment} receipt={soldTrust.receipt} />}
                             {deltaPrimary != null && (
@@ -2569,6 +2638,11 @@ export default function PokemonDashboard({
                       ? tcgPrimaryCents(tcgDetailPrimary)
                       : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
                   const deltaPrimary = primaryFinish ? tcgDeltaCentsForFinish(c, primaryFinish) : null;
+                  // MSRP is sealed-only: it is null for effectively every
+                  // single, and "vs MSRP" is not how singles are valued.
+                  const msrp = isSealedMode
+                    ? msrpComparison(c.retail_price_cents, tcgSummaryPrimary)
+                    : null;
                   const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
                   const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                   const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
@@ -2627,6 +2701,15 @@ export default function PokemonDashboard({
                       </div>
                       <div className="db-list-col--tcg">
                         <div className="db-list-price db-list-price--tcg">{fmtCents(tcgSummaryPrimary)}</div>
+                        {/* Under the TCG price rather than as a new column —
+                            the list grid template is shared with singles,
+                            where MSRP is always null. */}
+                        {msrp && (
+                          <div className={`db-msrp-chip db-msrp-chip--${msrp.stance ?? "none"}`}>
+                            MSRP {fmtCents(msrp.msrpCents)}
+                            {msrp.multipleLabel && <b>{msrp.multipleLabel}</b>}
+                          </div>
+                        )}
                       </div>
                       <div className="db-list-col--delta">
                         {deltaPrimary != null ? (

@@ -132,6 +132,14 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
                   style={{ color: pnlColor(totals.unrealizedPnlCents) }}
                 >
                   {fmtPnl(totals.unrealizedPnlCents)}
+                  {totals.unrealizedPnlEstimated && (
+                    <span
+                      className="cd-lot-est-tag"
+                      title="Some copies have no logged purchase price — those use the card's market value when it was added as an estimated cost basis."
+                    >
+                      est.
+                    </span>
+                  )}
                 </div>
                 <div className="db-portfolio-stat-lbl">Unrealized P&amp;L</div>
               </div>
@@ -198,12 +206,15 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
                       className="text-sm"
                       style={{ color: pnlColor(line.unrealizedPnlCents) }}
                       title={
-                        line.costBasisUnitCents != null
-                          ? `Cost basis: ${fmtCents(line.costBasisUnitCents)} / ea`
-                          : "Log a purchase price on the card detail page to track gain/loss"
+                        line.costBasisUnitCents == null
+                          ? "Log a purchase price on the card detail page to track gain/loss"
+                          : line.costBasisEstimated
+                            ? `Estimated cost basis: ${fmtCents(line.costBasisUnitCents)} / ea — from the card's market value when it was added, since no purchase price is logged for every copy`
+                            : `Cost basis: ${fmtCents(line.costBasisUnitCents)} / ea`
                       }
                     >
                       {fmtPnl(line.unrealizedPnlCents)}
+                      {line.costBasisEstimated && <span className="cd-lot-est-tag">est.</span>}
                     </span>
                   )}
                   <span>

@@ -198,7 +198,8 @@ async function processQueue(
   const { data: cardRows, error: cardError } = await admin
     .from("pokemon_card_images")
     .select(
-      "id, name, card_set, card_number, tcgplayer_prices_by_finish, tcgplayer_price_cents, tcgplayer_product_id",
+      // retail_price_cents: MSRP baseline for the sealed sold guard (2026-07-25).
+      "id, name, card_set, card_number, tcgplayer_prices_by_finish, tcgplayer_price_cents, tcgplayer_product_id, retail_price_cents",
     )
     .in("id", uniqueCardIds);
   if (cardError) {
@@ -213,6 +214,7 @@ async function processQueue(
       tcgplayer_prices_by_finish: unknown;
       tcgplayer_price_cents: number | null;
       tcgplayer_product_id: number | string | null;
+      retail_price_cents: number | null;
     }>).map((c) => [c.id, c]),
   );
 

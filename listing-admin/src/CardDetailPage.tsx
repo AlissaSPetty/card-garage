@@ -620,12 +620,16 @@ export default function CardDetailPage({
         card_type: lot.card_type,
         quantity: lot.quantity,
         price_cents: lot.price_cents,
+        // Unpriced copies fall back to their captured value at add
+        // (20260923000000) — closer to a real raw cost than the panel's
+        // other fallback (today's market value), and editable either way.
+        market_value_at_add_cents: lot.market_value_at_add_cents,
         grading_company: lot.grading_company,
         grade: lot.grade,
       })),
     );
     const basis = byKey.get(collectionKey(cardId, primaryFinish));
-    return basis == null ? null : Math.round(basis);
+    return basis == null ? null : Math.round(basis.unitCents);
   }, [cardId, primaryFinish, collectionLots.data]);
 
   /** Owned graded holdings for this card, `{company, grade, quantity}`, grade-sorted. */
