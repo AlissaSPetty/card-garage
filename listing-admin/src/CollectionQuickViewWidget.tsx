@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import CardImage from "./CardImage";
 import {
@@ -79,15 +79,14 @@ function Sparkline({ values }: { values: number[] }) {
   );
 }
 
-function CardThumb({ card, size }: { card: QuickViewCardRef; size: "row" | "chip" }) {
-  const cls = size === "row" ? "cg-cw-thumb" : "cg-cw-thumb cg-cw-thumb--chip";
+function CardThumb({ card }: { card: QuickViewCardRef }) {
   return (
     <CardImage
       imageUrl={card.imageUrl}
       name={card.name}
       seed={card.id}
-      imgClassName={cls}
-      wrapperClassName={cls}
+      imgClassName="cg-cw-thumb"
+      wrapperClassName="cg-cw-thumb"
       showName={false}
     />
   );
@@ -96,7 +95,7 @@ function CardThumb({ card, size }: { card: QuickViewCardRef; size: "row" | "chip
 function ValuableRow({ card }: { card: QuickViewCardRef }) {
   return (
     <Link to={`/card/${card.id}`} className="cg-cw-row cg-cw-row--valuable">
-      <CardThumb card={card} size="row" />
+      <CardThumb card={card} />
       <div className="cg-cw-row-body">
         <div className="cg-cw-row-top">
           <span className="cg-cw-row-name">{card.name}</span>
@@ -113,7 +112,7 @@ function ValuableRow({ card }: { card: QuickViewCardRef }) {
 function MoverRow({ card, positive }: { card: QuickViewMover; positive: boolean }) {
   return (
     <Link to={`/card/${card.id}`} className="cg-cw-row">
-      <CardThumb card={card} size="row" />
+      <CardThumb card={card} />
       <div className="cg-cw-row-body">
         <div className="cg-cw-mover-top">
           <span className="cg-cw-row-name">{card.name}</span>
@@ -142,19 +141,139 @@ function StatBar({ pct, tone }: { pct: number; tone: "accent" | "muted" }) {
   );
 }
 
+function StatsPanel({
+  data,
+  isSealed,
+}: {
+  data: ReturnType<typeof useCollectionQuickView>;
+  isSealed: boolean;
+}) {
+  const maxRarityCount = Math.max(1, ...data.stats.rarity.map((r) => r.count));
+  return (
+    <div className="cg-cw-stats-panel">
+      <div className="cg-cw-stats-tiles">
+        <div className="cg-cw-tile">
+          <div className="cg-cw-tile-label">{isSealed ? "Products owned" : "Cards owned"}</div>
+          <div className="cg-cw-tile-num">{data.stats.cardsTotal}</div>
+          <div className="cg-cw-tile-subrow">
+            {data.stats.cardsRaw != null && (
+              <div className="cg-cw-tile-sub">
+                <div className="cg-cw-tile-sub-lbl">Raw</div>
+                <div className="cg-cw-tile-sub-val">{data.stats.cardsRaw}</div>
+              </div>
+            )}
+            {data.stats.cardsGraded != null && (
+              <div className="cg-cw-tile-sub">
+                <div className="cg-cw-tile-sub-lbl">Graded</div>
+                <div className="cg-cw-tile-sub-val cg-cw-tile-sub-val--violet">{data.stats.cardsGraded}</div>
+              </div>
+            )}
+            <div className="cg-cw-tile-sub">
+              <div className="cg-cw-tile-sub-lbl">Added / mo</div>
+              <div className="cg-cw-tile-sub-val cg-cw-tile-sub-val--green">+{data.stats.addedPerMonth}</div>
+            </div>
+          </div>
+        </div>
+        <div className="cg-cw-tile">
+          <div className="cg-cw-tile-label">{isSealed ? "Categories tracked" : "Sets tracked"}</div>
+          <div className="cg-cw-tile-num">{data.stats.groupsTotal}</div>
+          {data.stats.groupsComplete != null && data.stats.groupsInProgress != null && (
+            <div className="cg-cw-tile-subrow">
+              <div className="cg-cw-tile-sub">
+                <div className="cg-cw-tile-sub-lbl">Complete</div>
+                <div className="cg-cw-tile-sub-val cg-cw-tile-sub-val--green">{data.stats.groupsComplete}</div>
+              </div>
+              <div className="cg-cw-tile-sub">
+                <div className="cg-cw-tile-sub-lbl">In progress</div>
+                <div className="cg-cw-tile-sub-val">{data.stats.groupsInProgress}</div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {(data.stats.mostCollectedSets.length > 0 || data.stats.rarity.length > 0) && (
+        <div className="cg-cw-stats-tiles">
+          {data.stats.mostCollectedSets.length > 0 && (
+            <div className="cg-cw-tile">
+              <div className="cg-cw-tile-label" style={{ marginBottom: 8 }}>Most collected sets</div>
+              <div className="cg-cw-set-list">
+                {data.stats.mostCollectedSets.map((set) => (
+                  <div key={set.name} className="cg-cw-set-item">
+                    <div className="cg-cw-set-item-head">
+                      <span className="cg-cw-set-item-name">{set.name}</span>
+                      <span className="cg-cw-tile-pct">{set.pct}%</span>
+                    </div>
+                    <StatBar pct={set.pct} tone="accent" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {data.stats.rarity.length > 0 && (
+            <div className="cg-cw-tile">
+              <div className="cg-cw-tile-label" style={{ marginBottom: 8 }}>By rarity</div>
+              <div className="cg-cw-rarity-list">
+                {data.stats.rarity.map((r) => (
+                  <div key={r.label} className="cg-cw-rarity-row">
+                    <div className="cg-cw-rarity-label">{r.label}</div>
+                    <StatBar pct={(r.count / maxRarityCount) * 100} tone={r.label === "Holo Rare" ? "accent" : "muted"} />
+                    <div className="cg-cw-rarity-count">{r.count}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Movers/drops split (design 3a §5a) — the "Movers" tab's panel. */
+function MoversPanel({ data }: { data: ReturnType<typeof useCollectionQuickView> }) {
+  return (
+    <div className="cg-cw-movers-panel">
+      <div className="cg-cw-movers-sub cg-cw-movers-sub--gain">
+        <div className="cg-cw-col-label">Biggest movers</div>
+        {data.biggestMovers.length > 0 ? (
+          <div className="cg-cw-row-list cg-cw-row-list--tight">
+            {data.biggestMovers.map((card) => (
+              <MoverRow key={card.listKey} card={card} positive />
+            ))}
+          </div>
+        ) : (
+          <div className="cg-cw-empty-note">No gainers in the last 24h.</div>
+        )}
+      </div>
+      <div className="cg-cw-movers-sub">
+        <div className="cg-cw-col-label">Biggest drops</div>
+        {data.biggestDrops.length > 0 ? (
+          <div className="cg-cw-row-list cg-cw-row-list--tight">
+            {data.biggestDrops.map((card) => (
+              <MoverRow key={card.listKey} card={card} positive={false} />
+            ))}
+          </div>
+        ) : (
+          <div className="cg-cw-empty-note">No decliners in the last 24h.</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type ActiveTab = "movers" | "stats";
+
 export default function CollectionQuickViewWidget({ userId, catalogMode }: Props) {
   const data = useCollectionQuickView(userId, catalogMode);
+  const [activeTab, setActiveTab] = useState<ActiveTab>("stats");
   const isSealed = catalogMode === "sealed";
 
   if (!userId) return null;
   // Matches the old banner's behavior: stay absent until there's something to
   // show, rather than popping in empty and then filling in.
   if (!data.hasCollection) return null;
-
-  const maxRarityCount = Math.max(1, ...data.stats.rarity.map((r) => r.count));
-  const biggestMoves = [...data.biggestMovers, ...data.biggestDrops]
-    .sort((a, b) => Math.abs(b.deltaCents) - Math.abs(a.deltaCents))
-    .slice(0, 3);
 
   return (
     <section className="cg-cw" aria-label="Collection quick view">
@@ -171,90 +290,11 @@ export default function CollectionQuickViewWidget({ userId, catalogMode }: Props
         </Link>
       )}
 
-      {/* Wide body: collection stats (left) · value + graph (middle) · movers + most valuable (right) */}
-      <div className="cg-cw-body">
-        <div className="cg-cw-movers-block">
-          {/* Collection stats */}
-          <div className="cg-cw-section-label">Collection stats</div>
-          <div className="cg-cw-stats-panel">
-            <div className="cg-cw-stats-tiles">
-              <div className="cg-cw-tile">
-                <div className="cg-cw-tile-label">{isSealed ? "Products owned" : "Cards owned"}</div>
-                <div className="cg-cw-tile-num">{data.stats.cardsTotal}</div>
-                <div className="cg-cw-tile-subrow">
-                  {data.stats.cardsRaw != null && (
-                    <div className="cg-cw-tile-sub">
-                      <div className="cg-cw-tile-sub-lbl">Raw</div>
-                      <div className="cg-cw-tile-sub-val">{data.stats.cardsRaw}</div>
-                    </div>
-                  )}
-                  {data.stats.cardsGraded != null && (
-                    <div className="cg-cw-tile-sub">
-                      <div className="cg-cw-tile-sub-lbl">Graded</div>
-                      <div className="cg-cw-tile-sub-val cg-cw-tile-sub-val--violet">{data.stats.cardsGraded}</div>
-                    </div>
-                  )}
-                  <div className="cg-cw-tile-sub">
-                    <div className="cg-cw-tile-sub-lbl">Added / mo</div>
-                    <div className="cg-cw-tile-sub-val cg-cw-tile-sub-val--green">
-                      +{data.stats.addedPerMonth}
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <div className="cg-cw-tile">
-                <div className="cg-cw-tile-label">{isSealed ? "Categories tracked" : "Sets tracked"}</div>
-                <div className="cg-cw-tile-num">{data.stats.groupsTotal}</div>
-                {data.stats.groupsComplete != null && data.stats.groupsInProgress != null && (
-                  <div className="cg-cw-tile-subrow">
-                    <div className="cg-cw-tile-sub">
-                      <div className="cg-cw-tile-sub-lbl">Complete</div>
-                      <div className="cg-cw-tile-sub-val cg-cw-tile-sub-val--green">{data.stats.groupsComplete}</div>
-                    </div>
-                    <div className="cg-cw-tile-sub">
-                      <div className="cg-cw-tile-sub-lbl">In progress</div>
-                      <div className="cg-cw-tile-sub-val">{data.stats.groupsInProgress}</div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {data.stats.mostCollectedSet && (
-              <div className="cg-cw-tile cg-cw-tile--wide">
-                <div className="cg-cw-tile-header-row">
-                  <div className="cg-cw-tile-label">Most collected set</div>
-                  <div className="cg-cw-tile-pct">{data.stats.mostCollectedSet.pct}%</div>
-                </div>
-                <div className="cg-cw-set-name">{data.stats.mostCollectedSet.name}</div>
-                <StatBar pct={data.stats.mostCollectedSet.pct} tone="accent" />
-                <div className="cg-cw-set-sub">
-                  {data.stats.mostCollectedSet.owned} of {data.stats.mostCollectedSet.total} cards
-                </div>
-              </div>
-            )}
-
-            {data.stats.rarity.length > 0 && (
-              <div className="cg-cw-tile cg-cw-tile--wide">
-                <div className="cg-cw-tile-label" style={{ marginBottom: 8 }}>By rarity</div>
-                <div className="cg-cw-rarity-list">
-                  {data.stats.rarity.map((r) => (
-                    <div key={r.label} className="cg-cw-rarity-row">
-                      <div className="cg-cw-rarity-label">{r.label}</div>
-                      <StatBar
-                        pct={(r.count / maxRarityCount) * 100}
-                        tone={r.label === "Holo Rare" ? "accent" : "muted"}
-                      />
-                      <div className="cg-cw-rarity-count">{r.count}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="cg-cw-value-col">
+      {/* Main split (2026-07-24): summary (value + most-valuable) on the left,
+          the tabbed insights panel on the right — side by side instead of
+          stacked, so the widget stays compact above the fold. */}
+      <div className="cg-cw-main">
+        <div className="cg-cw-summary">
           <div className="cg-cw-block">
             <div className="cg-cw-value-label">Portfolio value</div>
             <div className="cg-cw-value-fig">{fmtWholeDollars(data.totalValueCents)}</div>
@@ -282,42 +322,42 @@ export default function CollectionQuickViewWidget({ userId, catalogMode }: Props
             )}
           </div>
 
-          {biggestMoves.length > 0 && (
-            <div className="cg-cw-block">
-              <div className="cg-cw-recent-label">Biggest movers &amp; drops</div>
-              <div className="cg-cw-row-list cg-cw-row-list--tight cg-cw-movers-mini">
-                {biggestMoves.map((card) => (
-                  <MoverRow key={card.listKey} card={card} positive={card.deltaCents > 0} />
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="cg-cw-valuable-col">
-          <div className="cg-cw-col-label">Most valuable</div>
-          <div className="cg-cw-row-list">
-            {data.mostValuable.map((card) => (
-              <ValuableRow key={card.listKey} card={card} />
-            ))}
-          </div>
-
-          <div className="cg-cw-col-label cg-cw-col-label--spaced">Recently added</div>
-          {data.recentlyAdded.length > 0 ? (
-            <div className="cg-cw-recent-chips">
-              {data.recentlyAdded.map((card) => (
-                <Link key={card.listKey} to={`/card/${card.id}`} className="cg-cw-chip" title={card.name}>
-                  <CardThumb card={card} size="chip" />
-                  <div className="cg-cw-chip-body">
-                    <div className="cg-cw-chip-name">{card.name}</div>
-                    <div className="cg-cw-chip-sub">{card.setLabel || "—"}</div>
-                  </div>
-                </Link>
+          <div className="cg-cw-block">
+            <div className="cg-cw-col-label">Most valuable</div>
+            <div className="cg-cw-row-list">
+              {data.mostValuable.map((card) => (
+                <ValuableRow key={card.listKey} card={card} />
               ))}
             </div>
-          ) : (
-            <div className="cg-cw-empty-note">No cards added yet.</div>
-          )}
+          </div>
+        </div>
+
+        {/* Right: toggle bar (design 3a §4) + the active tabbed panel (§5a/§5b) */}
+        <div className="cg-cw-insights">
+          <div className="cg-cw-toggle-bar">
+            <span className="cg-cw-toggle-label">{activeTab === "movers" ? "Biggest movers" : "Collection stats"}</span>
+            <div className="cg-cw-toggle" role="tablist" aria-label="Collection insights">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "stats"}
+                className={`cg-cw-toggle-btn${activeTab === "stats" ? " is-active" : ""}`}
+                onClick={() => setActiveTab("stats")}
+              >
+                Stats
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "movers"}
+                className={`cg-cw-toggle-btn${activeTab === "movers" ? " is-active" : ""}`}
+                onClick={() => setActiveTab("movers")}
+              >
+                Movers
+              </button>
+            </div>
+          </div>
+          {activeTab === "movers" ? <MoversPanel data={data} /> : <StatsPanel data={data} isSealed={isSealed} />}
         </div>
       </div>
 

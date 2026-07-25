@@ -4676,9 +4676,8 @@ html[data-theme="dark"] .db-portfolio-stat-val {
    widget (stats/movers/value/column labels). Only margin/padding/border
    differ per placement; those stay on each class below. */
 .cg-cw-value-label,
-.cg-cw-recent-label,
 .cg-cw-col-label,
-.cg-cw-section-label,
+.cg-cw-toggle-label,
 .cg-cw-tile-label {
   /* Labels are Space Grotesk since the 2026-07-22 handoff — the widget root
      is font-mono, which now applies only to prices/numbers here. */
@@ -4696,7 +4695,6 @@ html[data-theme="dark"] .db-portfolio-stat-val {
    per-class color/size overrides were removed so this rule is the single
    source of truth for the metadata treatment. */
 .cg-cw-value-change-window,
-.cg-cw-chip-sub,
 .cg-cw-row-sub,
 .cg-cw-empty-note,
 .cg-cw-tile-sub-lbl,
@@ -4740,32 +4738,36 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   letter-spacing: 0.04em;
 }
 
-/* Wide layout (2026-07-21 revision): movers/stats block on the left,
-   value + sparkline in the middle, most valuable on the right — spans the
-   full row instead of the original 500px-tall card. */
-.cg-cw-body {
+/* Main split (2026-07-24): the summary (value + sparkline + most valuable +
+   recently added) sits on the left; the tabbed Stats/Movers insights panel
+   sits on the RIGHT rather than stacked below, so the widget stays compact
+   above the fold. Stacks to one column on mobile.
+   minmax(0, …) not a bare fr: a `1fr` track floors at min-content, so the
+   nowrap prices/mover deltas/recently-added chips would blow the column past
+   the viewport on a phone (right-edge clipping). minmax(0,…) lets it shrink. */
+.cg-cw-main {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 0.9fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
   background: var(--cg-surface-2, #3d3d43);
   align-items: stretch;
 }
-.cg-cw-movers-block {
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid var(--cg-border, #5e5e66);
-  min-width: 0;
-}
-.cg-cw-movers-block .cg-cw-stats-panel {
-  flex: 1;
-}
 
-.cg-cw-value-col {
-  padding: 18px 18px 14px;
+.cg-cw-summary {
+  padding: 16px 18px;
   border-right: 1px solid var(--cg-border, #5e5e66);
   min-width: 0;
   overflow: hidden;
 }
-.cg-cw-value-col .cg-cw-block + .cg-cw-block { margin-top: 12px; }
+.cg-cw-summary .cg-cw-block + .cg-cw-block { margin-top: 14px; }
+
+/* Right column: the toggle bar sits flush at the top (no border-top — it's the
+   column's first child), and each panel keeps its own border-top to divide it
+   from the toggle bar. */
+.cg-cw-insights {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
 .cg-cw-value-label {
   margin-bottom: 4px;
 }
@@ -4812,44 +4814,9 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   color: var(--cg-meta, oklch(62% 0.08 240));
 }
 
-.cg-cw-recent-label {
-  margin-bottom: 8px;
-}
-.cg-cw-recent-chips { display: flex; gap: 8px; align-items: stretch; }
-.cg-cw-chip {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: var(--cg-surface, #48484f);
-  border: 1px solid var(--cg-border, #5e5e66);
-  border-radius: 4px;
-  padding: 7px 7px 8px;
-  min-width: 0;
-  text-decoration: none;
-}
-.cg-cw-chip-body { min-width: 0; }
-.cg-cw-chip-name {
-  font-family: var(--font-display, "Space Grotesk", sans-serif);
-  font-weight: 700;
-  font-size: 10px;
-  color: var(--cg-text, #f8f8f6);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cg-cw-chip-sub {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.cg-cw-valuable-col { padding: 14px; min-width: 0; }
 .cg-cw-col-label {
   margin-bottom: 10px;
 }
-.cg-cw-col-label--spaced { margin-top: 14px; }
-.cg-cw-movers-mini { margin-bottom: 4px; }
 
 .cg-cw-row-list { display: flex; flex-direction: column; }
 .cg-cw-row-list--tight { gap: 0; }
@@ -4934,22 +4901,79 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   object-fit: cover;
   background: repeating-linear-gradient(135deg, #5e5e66, #5e5e66 3px, #54545b 3px, #54545b 6px);
 }
-.cg-cw-thumb--chip { width: 100%; height: 88px; }
+/* Full card-rectangle thumbnail (standard TCG portrait ratio) — fills the chip
+   width and takes the card's natural rectangular height instead of a cropped
+   fixed 88px band. */
 
-.cg-cw-section-label {
-  border-bottom: 1px solid var(--cg-border, #5e5e66);
-  padding: 10px 16px;
-}
 .cg-cw-empty-note {
   padding: 6px 0;
 }
 
+/* Toggle bar (design 3a §4) — dynamic label + Movers/Stats pill. Sits flush at
+   the top of the right insights column, so no border-top of its own. */
+.cg-cw-toggle-bar {
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cg-cw-toggle-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cg-cw-toggle {
+  display: flex;
+  flex: none;
+  background: var(--cg-surface-2, #3d3d43);
+  border: 1px solid var(--cg-border, #5e5e66);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.cg-cw-toggle-btn {
+  font-family: var(--font-mono, "Space Mono", monospace);
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 5px 12px;
+  border: none;
+  background: transparent;
+  color: var(--cg-meta, oklch(62% 0.08 240));
+  cursor: pointer;
+}
+.cg-cw-toggle-btn.is-active {
+  background: var(--cg-accent, oklch(72% 0.18 300));
+  color: oklch(18% 0.1 300);
+}
+
+/* Movers panel (design 3a §5a) — biggest movers / biggest drops side by side. */
+.cg-cw-movers-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-top: 1px solid var(--cg-border, #5e5e66);
+  background: var(--cg-surface-2, #3d3d43);
+}
+.cg-cw-movers-sub {
+  padding: 12px 16px 16px;
+  min-width: 0;
+}
+.cg-cw-movers-sub--gain {
+  border-right: 1px solid var(--cg-border, #5e5e66);
+}
+.cg-cw-movers-sub .cg-cw-col-label {
+  margin-bottom: 8px;
+}
+
 .cg-cw-stats-panel {
+  border-top: 1px solid var(--cg-border, #5e5e66);
+  background: var(--cg-surface-2, #3d3d43);
   padding: 14px 16px 16px;
 }
 .cg-cw-stats-tiles {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
   margin-bottom: 10px;
 }
@@ -4959,7 +4983,6 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   border-radius: 6px;
   padding: 10px 12px;
 }
-.cg-cw-tile--wide { margin-bottom: 10px; }
 .cg-cw-tile-label {
   letter-spacing: 0.08em;
   margin-bottom: 6px;
@@ -4980,26 +5003,36 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 .cg-cw-tile-sub-val--green { color: var(--cg-success, oklch(74% 0.14 160)); }
 .cg-cw-tile-sub-val--violet { color: var(--cg-accent, oklch(72% 0.18 300)); }
 
-.cg-cw-tile-header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 6px;
-}
 .cg-cw-tile-pct {
   font-weight: 700;
   font-size: 11px;
   color: var(--cg-accent, oklch(72% 0.18 300));
+  flex: none;
 }
-.cg-cw-set-name {
+
+/* Most-collected-sets list — up to 4 sets, each a name+pct header over a
+   progress bar (shares the rarity bar track/fill below). */
+.cg-cw-set-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.cg-cw-set-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.cg-cw-set-item-name {
   font-family: var(--font-display, "Space Grotesk", sans-serif);
   font-weight: 700;
   font-size: 12px;
   color: var(--cg-text, #f8f8f6);
-  margin-bottom: 5px;
-}
-.cg-cw-set-sub {
-  margin-top: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cg-cw-bar-track {
@@ -5052,31 +5085,33 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   text-decoration: none;
 }
 
-@media (max-width: 900px) {
-  .cg-cw-body {
-    grid-template-columns: 1fr 1fr;
-    grid-template-areas:
-      "movers movers"
-      "value valuable";
+/* Mobile build (design 3a is a ~500px single-column card) — stack the summary
+   above the insights panel and the movers split into one column, keeping the
+   toggle bar and section dividers so the widget reads as one vertical flow. */
+@media (max-width: 640px) {
+  .cg-cw-main {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .cg-cw-movers-block { grid-area: movers; border-right: none; border-bottom: 1px solid var(--cg-border, #5e5e66); }
-  .cg-cw-value-col { grid-area: value; }
-  .cg-cw-valuable-col { grid-area: valuable; }
+  .cg-cw-summary {
+    border-right: none;
+    border-bottom: 1px solid var(--cg-border, #5e5e66);
+  }
+  .cg-cw-movers-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cg-cw-movers-sub--gain {
+    border-right: none;
+    border-bottom: 1px solid var(--cg-border, #5e5e66);
+  }
 }
 
-@media (max-width: 560px) {
-  .cg-cw-body {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      "movers"
-      "value"
-      "valuable";
+@media (max-width: 420px) {
+  .cg-cw-value-fig {
+    font-size: 30px;
   }
   .cg-cw-stats-tiles {
     grid-template-columns: 1fr;
   }
-  .cg-cw-movers-block { border-bottom: 1px solid var(--cg-border, #5e5e66); }
-  .cg-cw-value-col { border-right: none; border-bottom: 1px solid var(--cg-border, #5e5e66); }
 }
 
 /* ── Filter bar ───────────────────────────────────────────────────────────── */

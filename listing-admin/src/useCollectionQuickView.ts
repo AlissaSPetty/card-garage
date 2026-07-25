@@ -12,8 +12,7 @@ import { useUserAlerts } from "./useAlerts";
  * "Collection Widget Concepts", widget 3a). Composes the existing
  * portfolio/collection hooks rather than duplicating their queries, plus a
  * small amount of widget-only derived data (sparkline slice, movers/drops,
- * category/set-completion stats, recently-added feed) that no existing hook
- * computes.
+ * category/set-completion stats) that no existing hook computes.
  *
  * Mode-aware (2026-07-21): `catalogMode` scopes every section to singles or
  * sealed products, mirroring PokemonDashboard's catalog toggle. Sections
@@ -54,8 +53,8 @@ export type QuickViewStats = {
   /** Completion counts — singles only; null in sealed mode (no fixed "total per category" completion concept). */
   groupsComplete: number | null;
   groupsInProgress: number | null;
-  /** Singles only; null in sealed mode. */
-  mostCollectedSet: { name: string; owned: number; total: number; pct: number } | null;
+  /** Singles only; empty in sealed mode. Top sets ranked by owned unique-card count. */
+  mostCollectedSets: Array<{ name: string; owned: number; total: number; pct: number }>;
   /** Singles only; empty in sealed mode (sealed products have no rarity). */
   rarity: Array<{ label: string; count: number }>;
 };
@@ -70,7 +69,6 @@ export type CollectionQuickViewData = {
   sparkline: number[];
   sparklineLabels: string[];
   mostValuable: QuickViewCardRef[];
-  recentlyAdded: QuickViewCardRef[];
   biggestMovers: QuickViewMover[];
   biggestDrops: QuickViewMover[];
   alertCount: number;
@@ -90,22 +88,6 @@ type OwnedCardRow = {
   tcgplayer_price_cents: number | null;
   tcgplayer_card_max_abs_price_delta_cents: number | null;
   tcgplayer_card_price_delta_sign: number | null;
-};
-
-type RecentLotRow = {
-  pokemon_card_image_id: string;
-  quantity: number;
-  acquired_at: string;
-  grading_company: string | null;
-  grade: string | null;
-};
-
-type LotCardRow = {
-  id: string;
-  name: string;
-  image_url: string | null;
-  card_number: string | null;
-  card_set: string | null;
 };
 
 type SealedCategoryRow = {
@@ -140,7 +122,6 @@ function bucketRarity(rarity: string | null): "Holo Rare" | "Rare" | "Uncommon" 
   return "Rare";
 }
 
-const RECENT_LOTS_FETCH_LIMIT = 25;
 const STATS_LOTS_WINDOW_DAYS = 30;
 
 export function useCollectionQuickView(
@@ -232,21 +213,6 @@ export function useCollectionQuickView(
     },
   });
 
-  const recentLotsQuery = useQuery({
-    queryKey: ["quick-view-recent-lots", userId ?? "anonymous"],
-    enabled: Boolean(userId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("user_collection_card_lots")
-        .select("pokemon_card_image_id, quantity, acquired_at, grading_company, grade")
-        .eq("user_id", userId as string)
-        .order("acquired_at", { ascending: false })
-        .limit(RECENT_LOTS_FETCH_LIMIT);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as RecentLotRow[];
-    },
-  });
-
   const addedPerMonthQuery = useQuery({
     // Renamed from "quick-view-added-per-month" (2026-07-21 mode split):
     // that key used to cache a plain number, and this shape (row array) is
@@ -264,25 +230,6 @@ export function useCollectionQuickView(
         .gte("acquired_at", since.toISOString());
       if (error) throw new Error(error.message);
       return (data ?? []) as { pokemon_card_image_id: string; quantity: number }[];
-    },
-  });
-
-  const recentCardIds = useMemo(() => {
-    const seen = new Set<string>();
-    for (const lot of recentLotsQuery.data ?? []) seen.add(lot.pokemon_card_image_id);
-    return Array.from(seen);
-  }, [recentLotsQuery.data]);
-
-  const recentCardsQuery = useQuery({
-    queryKey: ["quick-view-recent-cards", recentCardIds.join(",")],
-    enabled: recentCardIds.length > 0,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("pokemon_card_images")
-        .select("id, name, image_url, card_number, card_set")
-        .in("id", recentCardIds);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as LotCardRow[];
     },
   });
 
@@ -342,30 +289,6 @@ export function useCollectionQuickView(
         isGraded: Boolean(line.gradingCompany),
       }));
 
-    // ── Recently added (dedupe lots to distinct cards, newest first) ──────
-    const cardInfoById = new Map((recentCardsQuery.data ?? []).map((c) => [c.id, c]));
-    const recentlyAdded: QuickViewCardRef[] = [];
-    const seenRecent = new Set<string>();
-    for (const lot of recentLotsQuery.data ?? []) {
-      if (seenRecent.has(lot.pokemon_card_image_id)) continue;
-      const card = cardInfoById.get(lot.pokemon_card_image_id);
-      if (!card) continue;
-      if (isSealedRow(card) !== isSealedMode) continue;
-      seenRecent.add(lot.pokemon_card_image_id);
-      recentlyAdded.push({
-        id: card.id,
-        listKey: `${card.id}::${lot.grading_company ?? ""}::${lot.grade ?? ""}`,
-        name: card.name,
-        imageUrl: card.image_url,
-        setLabel: lot.grading_company && lot.grade
-          ? `${lot.grading_company} ${lot.grade}`
-          : [card.card_set, card.card_number].filter(Boolean).join(" · "),
-        priceCents: null,
-        isGraded: Boolean(lot.grading_company),
-      });
-      if (recentlyAdded.length >= 3) break;
-    }
-
     // ── Biggest movers / drops (nightly TCG price delta, mode-scoped) ─────
     const moversRaw: QuickViewMover[] = [];
     for (const row of modeRows) {
@@ -421,7 +344,7 @@ export function useCollectionQuickView(
         groupsTotal: categories.size,
         groupsComplete: null,
         groupsInProgress: null,
-        mostCollectedSet: null,
+        mostCollectedSets: [],
         rarity: [],
       };
     } else {
@@ -457,18 +380,22 @@ export function useCollectionQuickView(
 
       const setTotals = setTotalsQuery.data ?? {};
       let setsComplete = 0;
-      let mostCollectedSet: QuickViewStats["mostCollectedSet"] = null;
-      let bestOwnedCount = -1;
+      const collectedSets: QuickViewStats["mostCollectedSets"] = [];
       for (const [setName, ownedSet] of ownedUniqueBySet.entries()) {
         const total = setTotals[setName] ?? 0;
         if (total > 0 && ownedSet.size >= total) setsComplete += 1;
-        if (ownedSet.size > bestOwnedCount) {
-          bestOwnedCount = ownedSet.size;
-          mostCollectedSet = total > 0
-            ? { name: setName, owned: ownedSet.size, total, pct: Math.round((ownedSet.size / total) * 100) }
-            : null;
+        if (total > 0) {
+          collectedSets.push({
+            name: setName,
+            owned: ownedSet.size,
+            total,
+            pct: Math.round((ownedSet.size / total) * 100),
+          });
         }
       }
+      // Rank by owned unique-card count (the "most collected"), keep the top 4.
+      collectedSets.sort((a, b) => b.owned - a.owned);
+      const mostCollectedSets = collectedSets.slice(0, 4);
       const setsTotal = ownedUniqueBySet.size;
 
       stats = {
@@ -479,7 +406,7 @@ export function useCollectionQuickView(
         groupsTotal: setsTotal,
         groupsComplete: setsComplete,
         groupsInProgress: Math.max(0, setsTotal - setsComplete),
-        mostCollectedSet,
+        mostCollectedSets,
         rarity,
       };
     }
@@ -494,7 +421,6 @@ export function useCollectionQuickView(
       sparkline,
       sparklineLabels,
       mostValuable,
-      recentlyAdded,
       biggestMovers,
       biggestDrops,
       alertCount: (alerts.data ?? []).length,
@@ -519,8 +445,6 @@ export function useCollectionQuickView(
     modeRows,
     setTotalsQuery.data,
     sealedCategoriesQuery.data,
-    recentLotsQuery.data,
-    recentCardsQuery.data,
     addedPerMonthQuery.data,
     alerts.data,
   ]);
