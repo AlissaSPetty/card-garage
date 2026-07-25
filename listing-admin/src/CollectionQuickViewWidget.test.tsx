@@ -165,6 +165,20 @@ describe("CollectionQuickViewWidget insights tabs", () => {
     expect(screen.queryByText("Cards owned")).not.toBeInTheDocument();
   });
 
+  // The Top tab takes all 6 rows the hook returns (desktop shows 3) so its
+  // height sits closer to the Movers/Stats tabs.
+  it("renders every most-valuable row the hook returns", async () => {
+    const user = userEvent.setup();
+    const six = Array.from({ length: 6 }, (_, i) =>
+      cardRef({ id: `card-${i}`, listKey: `card-${i}`, name: `Card ${i}` }),
+    );
+    renderWidget(makeData({ mostValuable: six }));
+
+    await user.click(screen.getByRole("tab", { name: "Top" }));
+    expect(document.querySelectorAll(".cg-cw-valuable-panel .cg-cw-row")).toHaveLength(6);
+    expect(screen.getByText("Card 5")).toBeInTheDocument();
+  });
+
   it("notes an empty most-valuable list", async () => {
     const user = userEvent.setup();
     renderWidget(makeData({ mostValuable: [] }));
@@ -465,6 +479,16 @@ describe("CollectionQuickViewWidget desktop layout", () => {
   it("omits the most-collected-set tile when no set has a known total", () => {
     renderDesktop(makeData({ stats: { ...makeData().stats, mostCollectedSets: [] } }));
     expect(screen.queryByText("Most collected set")).not.toBeInTheDocument();
+  });
+
+  it("holds the most-valuable column at 3 rows", () => {
+    const six = Array.from({ length: 6 }, (_, i) =>
+      cardRef({ id: `card-${i}`, listKey: `card-${i}`, name: `Card ${i}` }),
+    );
+    renderDesktop(makeData({ mostValuable: six }));
+    expect(document.querySelectorAll(".cg-cw-valuable-col .cg-cw-row")).toHaveLength(3);
+    expect(screen.getByText("Card 2")).toBeInTheDocument();
+    expect(screen.queryByText("Card 3")).not.toBeInTheDocument();
   });
 
   it("renders the Recently added chips", () => {

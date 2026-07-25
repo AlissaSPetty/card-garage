@@ -155,6 +155,8 @@ function StatBar({ pct, tone }: { pct: number; tone: "accent" | "muted" }) {
  *  past a phone screen; the tail entries are the least interesting ones. */
 const MOBILE_SET_LIMIT = 2;
 const MOBILE_RARITY_LIMIT = 3;
+/** The desktop most-valuable column stays at 3; mobile's Top tab shows all 6. */
+const DESKTOP_VALUABLE_LIMIT = 3;
 
 /** Stats tab (design 3a §5b) — mobile build only; the desktop column renders
  *  its own uncapped stats markup in `DesktopBody`. */
@@ -354,7 +356,12 @@ function ValueBlock({ data, compact = false }: { data: CollectionQuickViewData; 
   );
 }
 
-/** Most-valuable tab body (mobile) — the same rows the desktop column shows. */
+/**
+ * Most-valuable tab body (mobile). Renders every row the hook returns (up to
+ * `MOST_VALUABLE_LIMIT` = 6) rather than the desktop column's 3, so the Top
+ * tab's height sits closer to the Movers and Stats tabs and switching between
+ * them doesn't resize the card as sharply.
+ */
 function ValuablePanel({ data }: { data: CollectionQuickViewData }) {
   return (
     <div className="cg-cw-valuable-panel">
@@ -537,7 +544,9 @@ function DesktopBody({ data, isSealed }: { data: CollectionQuickViewData; isSeal
       <div className="cg-cw-valuable-col">
         <div className="cg-cw-col-label">Most valuable</div>
         <div className="cg-cw-row-list">
-          {data.mostValuable.map((card) => (
+          {/* Three, as this column has always shown — the hook returns up to 6
+              for the mobile Top tab, which has the vertical room for them. */}
+          {data.mostValuable.slice(0, DESKTOP_VALUABLE_LIMIT).map((card) => (
             <ValuableRow key={card.listKey} card={card} />
           ))}
         </div>

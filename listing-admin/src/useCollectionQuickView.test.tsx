@@ -240,6 +240,38 @@ describe("useCollectionQuickView mostCollectedSets", () => {
   });
 });
 
+// The desktop column slices this to 3 and the mobile "Top" tab renders all of
+// it, so the hook's own ceiling is what keeps the two in range of each other.
+describe("useCollectionQuickView mostValuable", () => {
+  it("returns at most 6 mode-scoped lines, valuation order preserved", async () => {
+    state.quantities = { "a1::Normal": 1 };
+    state.lines = Array.from({ length: 9 }, (_, i) => ({
+      cardId: `c${i}`,
+      cardType: "raw",
+      name: `Card ${i}`,
+      imageUrl: null,
+      cardSet: "Base Set",
+      cardNumber: `${i}`,
+      gradingCompany: null,
+      grade: null,
+      unitValueCents: 1_000 - i,
+      isSealed: i === 8, // one sealed line, filtered out in singles mode
+    }));
+    mockTables({
+      pokemon_card_images_with_market_activity: [ownedRow("a1", "Base Set")],
+      pokemon_card_images: setTotalRows({ "Base Set": 10 }),
+      user_collection_card_lots: [],
+    });
+    const { wrapper } = makeHarness();
+    const { result } = renderHook(() => useCollectionQuickView("user-1", "singles"), { wrapper });
+
+    await waitFor(() => expect(result.current.mostValuable).toHaveLength(6));
+    expect(result.current.mostValuable.map((c) => c.name)).toEqual([
+      "Card 0", "Card 1", "Card 2", "Card 3", "Card 4", "Card 5",
+    ]);
+  });
+});
+
 // "Recently added" is a desktop-only section since 2026-07-25, so its two
 // queries are opt-in — the mobile build must not pay for them.
 describe("useCollectionQuickView recently-added opt-in", () => {

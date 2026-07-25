@@ -74,6 +74,7 @@ export type CollectionQuickViewData = {
   changeCents30d: number | null;
   sparkline: number[];
   sparklineLabels: string[];
+  /** Top holdings by unit value, up to 6 — the desktop column renders only the first 3. */
   mostValuable: QuickViewCardRef[];
   /** Desktop-only section — empty unless `options.includeRecentlyAdded` is set. */
   recentlyAdded: QuickViewCardRef[];
@@ -147,6 +148,8 @@ function bucketRarity(rarity: string | null): "Holo Rare" | "Rare" | "Uncommon" 
 }
 
 const RECENT_LOTS_FETCH_LIMIT = 25;
+/** Rows returned in `mostValuable` — consumers slice further (desktop shows 3). */
+const MOST_VALUABLE_LIMIT = 6;
 const STATS_LOTS_WINDOW_DAYS = 30;
 
 export type CollectionQuickViewOptions = {
@@ -340,9 +343,12 @@ export function useCollectionQuickView(
       : [];
 
     // ── Most valuable (portfolio valuation lines are already sorted desc) ──
+    // Up to 6: the mobile "Top" tab shows all of them so its height sits closer
+    // to the Movers/Stats tabs, while the desktop column slices back to 3. The
+    // extra rows are free — `valuation.lines` is already in memory.
     const mostValuable: QuickViewCardRef[] = valuation.lines
       .filter((line) => line.isSealed === isSealedMode)
-      .slice(0, 3)
+      .slice(0, MOST_VALUABLE_LIMIT)
       .map((line) => ({
         id: line.cardId,
         listKey: `${line.cardId}::${line.cardType}::${line.gradingCompany ?? ""}::${line.grade ?? ""}`,
