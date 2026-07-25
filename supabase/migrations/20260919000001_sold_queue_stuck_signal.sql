@@ -670,9 +670,14 @@ revoke execute on function public.run_data_health_digest(boolean)
 -- is also "one short of the cap or beyond", which is what an item looks like
 -- while a ladder is failing to drain it.
 --
--- Column order matches the original view; the rest is unchanged from
--- 20260910000000. Same operator gating: no GROUP BY, so a non-operator sees a
--- single all-zeros row.
+-- The new column is APPENDED, not slotted in next to the other queue counts:
+-- create or replace view can only add columns at the end, and pins every
+-- existing one to its current name/type/position. Inserting it ahead of
+-- dead_letter_total reads to Postgres as renaming column 5, which fails with
+-- 42P16 rather than replacing the view. The rest is unchanged from
+-- 20260910000000, and every consumer selects by name (AdminPage.tsx does
+-- select("*")), so the trailing position costs nothing. Same operator gating:
+-- no GROUP BY, so a non-operator sees a single all-zeros row.
 create or replace view public.market_sold_queue_depth as
 select
   count(*)                                                          as queued_total,
@@ -685,15 +690,15 @@ select
   min(enqueued_at) filter (
     where lease_until is null or lease_until < now()
   )                                                                 as oldest_ready_enqueued_at,
-  count(*) filter (
-    where attempts >= 4
-      and enqueued_at < now() - interval '48 hours'
-  )                                                                 as stuck_at_attempt_cap,
   (
     select count(*)
       from public.market_sold_finish_dead_letter
      where (select public.is_operator())
-  )                                                                 as dead_letter_total
+  )                                                                 as dead_letter_total,
+  count(*) filter (
+    where attempts >= 4
+      and enqueued_at < now() - interval '48 hours'
+  )                                                                 as stuck_at_attempt_cap
 from public.market_sold_finish_queue
 where (select public.is_operator());
 
