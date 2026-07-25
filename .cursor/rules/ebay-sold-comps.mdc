@@ -78,10 +78,11 @@ Migrations of record:
   3. `market_sold_dequeue(MARKET_SOLD_COMPS_BATCH_SIZE, 2)` — returns 200 `{processed:0, reason:'queue_empty'}` if empty.
   4. Loads card rows in one DB round-trip for all dequeued `pokemon_card_image_id`s.
   5. For each item: `consume_sold_fetch_call(1)` → `processSoldFinish(card, finish, {recordSnapshots:true, refreshTier:'hot'})`.
-  6. On success: deletes queue row. On failure: increments `attempts`, sets exponential-backoff `lease_until`. After `MARKET_SOLD_COMPS_MAX_ATTEMPTS` failures: moves to `market_sold_finish_dead_letter`.
+  6. On success: deletes queue row (a `skippedReason` result — no sold source can serve the card — also deletes it, but counts as `skipped`, never `processed`). On failure: `classifySoldQueueFailure()` in `_shared/listing/sold_queue_failure_policy.ts` decides retry / plateau / dead-letter — increments `attempts` with an exponential-backoff `lease_until`; at `MARKET_SOLD_COMPS_MAX_ATTEMPTS`, priority `>= 76` items plateau on a 6 h lease **only within 72 h of `enqueued_at`** (an unbounded plateau kept 53 sealed products cycling for a week, 2026-07-17), otherwise the item moves to `market_sold_finish_dead_letter`.
+  6b. Sealed products never reach the queue at all: a `before insert` trigger on `market_sold_finish_queue` (migration `20260919000000`) drops rows failing `market_sold_source_available()`. Stall signals: `market_sold_queue_depth.stuck_at_attempt_cap` and the digest's `sold_queue_stuck` WARN.
   7. On `tokenBudgetExhausted`: clears remaining leases.
 - Env: `EBAY_APP_ID` (or `EBAY_CLIENT_ID`) required; `MARKET_SOLD_COMPS_BATCH_SIZE` default 6 clamped [1,20]; `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` default 0; `MARKET_SOLD_COMPS_MAX_ATTEMPTS` default 5.
-- Response: `{ ok, processed, budgetExhausted, itemsDequeued, errors[] }`.
+- Response: `{ ok, processed, skippedNoSource, budgetExhausted, timeBudgetExhausted, itemsDequeued, errors[] }`.
 
 ### Deleted in Phase 2 (DO NOT RECREATE)
 - `market-sold-comps-ingest` — replaced by queue worker + `market_sold_enqueue_due`.

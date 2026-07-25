@@ -37,19 +37,39 @@ async function main() {
 
   const { data: cards, error: cardsError } = await supabase
     .from("pokemon_card_images")
-    .select("id")
+    .select("id, card_number")
     .eq("card_set", cardSet);
   if (cardsError) throw cardsError;
   if (!cards || cards.length === 0) {
     console.error(`No cards found for card_set = ${JSON.stringify(cardSet)}`);
     process.exit(1);
   }
-  console.error(`Found ${cards.length} card(s) in "${cardSet}".`);
+
+  // Sealed products (null/blank card_number) can never be served by any sold
+  // source, so a BEFORE INSERT trigger on market_sold_finish_queue silently
+  // drops them (migration 20260919000000). Filtering here too is deliberate
+  // duplication of that predicate — without it this CLI would report
+  // queueRowsWritten: 14 having written 0, and an operator tool must not lie
+  // about what it did. Filtered client-side rather than in the query so the
+  // skipped count covers nulls and blanks alike (PostgREST can't express
+  // `btrim(...) <> ''` cleanly). Mirrors isSealedProduct() in
+  // supabase/functions/_shared/listing/market_comps.ts — not imported, since
+  // nothing under listing-pipeline/ reaches into the edge-function tree.
+  const servable = cards.filter((c) => (c.card_number ?? "").trim() !== "");
+  const sealedSkipped = cards.length - servable.length;
+  console.error(
+    `Found ${servable.length} card(s) in "${cardSet}"` +
+      (sealedSkipped > 0 ? ` (skipped ${sealedSkipped} sealed product(s)).` : "."),
+  );
+  if (servable.length === 0) {
+    console.error("Every matching row is a sealed product — nothing to enqueue.");
+    process.exit(1);
+  }
 
   const rows: { pokemon_card_image_id: string; card_type: string; priority: number; enqueued_at: string }[] = [];
   const now = new Date().toISOString();
 
-  for (const card of cards) {
+  for (const card of servable) {
     const { data: finishes, error: finishError } = await supabase.rpc(
       "tcgplayer_active_finishes",
       { p_card_id: card.id },
@@ -78,7 +98,13 @@ async function main() {
     written += batch.length;
   }
 
-  console.log(JSON.stringify({ ok: true, cards: cards.length, queueRowsWritten: written }, null, 2));
+  console.log(
+    JSON.stringify(
+      { ok: true, cards: servable.length, sealedSkipped, queueRowsWritten: written },
+      null,
+      2,
+    ),
+  );
 }
 
 main().catch((e) => {

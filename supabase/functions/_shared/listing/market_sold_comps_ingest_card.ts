@@ -38,6 +38,10 @@ import {
 } from "./tcg_finish_scope.ts";
 import { browseAskingEstimateCents, browseEstimateAcceptable } from "./browse_estimate_guard.ts";
 import { pptSoldAcceptable, type TcgFinishBaseline } from "./ppt_sold_guard.ts";
+import {
+  soldSourceUnavailableReason,
+  type SoldSourceUnavailableReason,
+} from "./sold_source_coverage.ts";
 import { nextSoldRefreshAtIso } from "./market_refresh.ts";
 import { lowValueExclusionFields } from "./low_value_guard.ts";
 import type { MarketCardType } from "./rss_market.ts";
@@ -76,6 +80,12 @@ export type ProcessSoldFinishResult = {
   upserted: boolean;
   /** True when the fetch was a verified clean empty (no sold items). */
   emptyResult?: boolean;
+  /**
+   * Set when no sold source could serve the card at all, so no fetch happened.
+   * Distinct from emptyResult ("we looked, there were no sales") — counted
+   * separately by the worker so a skip is never logged as a processed item.
+   */
+  skippedReason?: SoldSourceUnavailableReason;
   errors: string[];
 };
 
@@ -659,6 +669,23 @@ export async function processSoldFinish(
   // Sealed products have no finish variants — only a single "Normal" comp row.
   if (sealed && cardType !== "Normal") {
     return { upserted: false, errors };
+  }
+
+  // No source can serve this card, so there is nothing to fetch. Return without
+  // an error so the worker's success branch deletes the queue row instead of
+  // pushing no_sold_data_source_available and retrying forever — the 53-row
+  // 2026-07-17 stall (see sold_source_coverage.ts).
+  //
+  // Deliberately NOT synthesised as a verified-empty: sampleSize 0 is a
+  // load-bearing claim read by admin_sold_source_summary.empty_placeholders
+  // (20260914000000) and the digest's empty_placeholder_count (20260915000000)
+  // as "we looked and there were no sales". Sealed is "no source exists that
+  // can look". It would also miss the point: the dormancy high-value exemption
+  // (>= $50) means booster boxes never park dormant, so they would loop on the
+  // normal tier forever.
+  const unavailable = soldSourceUnavailableReason(card);
+  if (unavailable) {
+    return { upserted: false, skippedReason: unavailable, errors };
   }
 
   const q = sealed

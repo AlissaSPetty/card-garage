@@ -70,12 +70,12 @@ the value here and mirror it, don't let the copies drift.
 | Newest-set dedupe window | 12h if newest `>= today-30`, else 24h | SQL `20260818000000` |
 | Newest-set dormancy skip | skip cards with `next_sold_refresh_at > now+60d` — isolates the 365d dormant tier (3 straight clean empties) from every active tier (`<=30d`); NULL/`epoch` (never-processed) stay eligible; high-value (`>=$50`) never dormant so never skipped | SQL `market_sold_enqueue_newest_release_sets` `20260909000000` (**invariant #5**) |
 | **Sweep Part A** (observed) | priority 50; requires `sample_size>=3`, `most_recent_observed_at > now-30d`, `tcgplayer_price_cents >= 100`, servable finish, not dead-lettered, not hot | SQL `market_sold_sweep_background` `20260727000000` |
-| **Sweep Part B** (PPT tranche) | priority 35; primary finish only; `tcgplayer_price_cents >= 99` (**lowered from 300** `20260907000000`); sealed excluded (blank card_number); PPT singles-only | SQL `20260907000000` |
+| **Sweep Part B** (PPT tranche) | priority 35; primary finish only; `tcgplayer_price_cents >= 99` (**lowered from 300** `20260907000000`); sealed excluded (blank card_number — now redundant with the `20260919000000` table trigger, kept as a cheap pre-filter); PPT singles-only | SQL `20260907000000` |
 | Dequeue order | `priority desc, enqueued_at asc`, DISTINCT ON card; lease 5 min; `p_max_per_card=2` | SQL `market_sold_dequeue` / EDGE worker |
 | Worker priority→tier | `>=76` hot / `>=40` warm / else cold | EDGE queue-worker |
 | PPT bucket routing | `priority>=76` → `hot_mover` bucket else `sweep` | EDGE queue-worker |
 
-**Operator backlog visibility:** `market_sold_queue_depth` (`20260910000000`, operator-gated view — non-operator sees an all-zeros row) exposes live queue state — `queued_total` / `queued_ready` (no active lease) / `queued_leased` / `oldest_ready_enqueued_at` (backlog age) / `dead_letter_total` — feeding the Admin "Sold Comps Worker" backlog tiles alongside the throughput view `market_sold_fetch_health`.
+**Operator backlog visibility:** `market_sold_queue_depth` (`20260910000000`, operator-gated view — non-operator sees an all-zeros row) exposes live queue state — `queued_total` / `queued_ready` (no active lease) / `queued_leased` / `oldest_ready_enqueued_at` (backlog age) / `stuck_at_attempt_cap` (`20260919000001` — items at the attempt cap for >48 h; 0 in a healthy queue) / `dead_letter_total` — feeding the Admin "Sold Comps Worker" backlog tiles alongside the throughput view `market_sold_fetch_health`.
 
 ---
 
@@ -143,6 +143,8 @@ the value here and mirror it, don't let the copies drift.
 | Graded exclusion tokens | append `-PSA -CGC -BGS -SGC -BCCG -graded` (Browse/BIN only) | EDGE `market_comps.ts` |
 | Variant exclusion tokens | `-promo -special -prerelease -stamped`, each dropped if token in card's own name/set | EDGE `market_comps.ts` |
 | Sealed detection | blank `card_number` → sealed; name-only search, no card number | EDGE `market_comps.ts` `isSealedProduct()` |
+| Sealed never sold-queued | `before insert` trigger on `market_sold_finish_queue` drops rows failing `market_sold_source_available()` (blank `card_number`); worker also early-returns `skippedReason` before fetching | SQL `20260919000000` + EDGE `sold_source_coverage.ts` |
+| Sold-queue retry ladder | `<max` → backoff (2 min ×2, cap 24 h); priority `>=76` at cap → 6 h plateau **only within 72 h of `enqueued_at`**, then dead-letter with a 7 d refresh sink (30 d for unprotected); unparseable `enqueued_at` → plateau | EDGE `sold_queue_failure_policy.ts` |
 | Price/shipping ring size | keep last 5 entries | EDGE `rss_market.ts` `RING=5` |
 | BIN sample display | max 5 distinct-href per finish, sorted ascending by price | FE `binListing.ts` |
 
@@ -284,7 +286,7 @@ Source: SQL `run_data_health_digest()` (latest full restate `20260803000000`)
 
 **CRITICAL:** worker `runs_24h=0` · `processed_24h=0` while runs>0 · no `catalog-finalize` ok in 26h · any hard `cron_http_errors_24h>0`
 
-**WARN:** `errors_24h > processed_24h AND > 10` · `qty_delta_30d=0` (moat stalled) · `dead_active>50` · outliers delta `>5` · stale-ratio delta `>5` · `hot_stale>12` (hot movers no refresh 48h) · `failed_groups>0` · `finish_drift_stale>0` · `snapshot_gap>0` · `sealed_bin_7d=0` · `bin_newest < now-2d` · `graded_newest < now-3d` · `portfolio_snapshot_today=0` · `cron_http_timeouts_24h>0` · snapshot size `>400MB`
+**WARN:** `errors_24h > processed_24h AND > 10` · `qty_delta_30d=0` (moat stalled) · `dead_active>50` · `sold_queue_oldest_ready_hours>48` (`sold_queue_stuck`, `20260919000001`) · outliers delta `>5` · stale-ratio delta `>5` · `hot_stale>12` (hot movers no refresh 48h) · `failed_groups>0` · `finish_drift_stale>0` · `snapshot_gap>0` · `sealed_bin_7d=0` · `bin_newest < now-2d` · `graded_newest < now-3d` · `portfolio_snapshot_today=0` · `cron_http_timeouts_24h>0` · snapshot size `>400MB`
 
 **Windows:** stale ratio = priced rows (`average_price_cents not null`) with `coalesce(last_checked_at, updated_at) < now-21d` · hot-mover stale = no `coalesce(last_checked_at, updated_at)` in 48h — both recheck-aware since `20260915000000`, because a verified-empty recheck bumps `last_checked_at` only and an `updated_at` window would call empty placeholders stale forever · finish-drift = empty `created_at < now-2d` OR non-empty `updated_at < now-32d` · snapshot gap persisted `>2d` · `cron_post` pg_net timeout 150s
 

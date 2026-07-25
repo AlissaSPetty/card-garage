@@ -14,21 +14,15 @@ import { ebayFindingSearchQuery } from "../_shared/listing/market_comps.ts";
 import { prepareCardSoldFinishes, processSoldFinish } from "../_shared/listing/market_sold_comps_ingest_card.ts";
 import { serviceClient } from "../_shared/listing/supabase_admin.ts";
 import { maintenanceGate } from "../_shared/maintenance.ts";
+import {
+  clampMaxAttempts,
+  classifySoldQueueFailure,
+} from "../_shared/listing/sold_queue_failure_policy.ts";
 import type { MarketCardType } from "../_shared/listing/rss_market.ts";
 
 /** Max attempts before a queue item is moved to dead letter. */
 function maxAttempts(): number {
-  const raw = Deno.env.get("MARKET_SOLD_COMPS_MAX_ATTEMPTS")?.trim();
-  if (!raw) return 5;
-  const n = Number(raw);
-  return Math.min(20, Math.max(1, Number.isFinite(n) ? n : 5));
-}
-
-/** Exponential backoff for failed items: base 2 min, cap 24 h. */
-function failureLeaseSeconds(attempt: number): number {
-  const baseSeconds = 2 * 60;
-  const capSeconds = 24 * 60 * 60;
-  return Math.min(capSeconds, baseSeconds * 2 ** (attempt - 1));
+  return clampMaxAttempts(Deno.env.get("MARKET_SOLD_COMPS_MAX_ATTEMPTS"));
 }
 
 const cors = {
@@ -226,6 +220,11 @@ async function processQueue(
   let processed = 0;
   let attempted = 0;
   let emptyResults = 0;
+  // Items dropped because no sold source can serve the card. Counted apart from
+  // `processed` on purpose: rolling a skip into the success total converts a
+  // fake error into a fake success, which is how the sealed stall stayed
+  // invisible for a week.
+  let skipped = 0;
   let tokenBudgetExhausted = false;
   let timeBudgetExhausted = false;
   const errors: string[] = [];
@@ -317,8 +316,17 @@ async function processQueue(
           .delete()
           .eq("pokemon_card_image_id", item.pokemon_card_image_id)
           .eq("card_type", item.card_type);
-        processed++;
-        if (result.emptyResult) emptyResults++;
+        if (result.skippedReason) {
+          skipped++;
+          console.log("[sold_queue] skipped", JSON.stringify({
+            card: item.pokemon_card_image_id,
+            cardType: item.card_type,
+            reason: result.skippedReason,
+          }));
+        } else {
+          processed++;
+          if (result.emptyResult) emptyResults++;
+        }
       }
     } catch (e) {
       const msg = (e as Error).message;
@@ -353,6 +361,9 @@ async function processQueue(
   return json({
     ok: true,
     processed,
+    // Named apart from the lock-skip responses' `skipped: true` above so the
+    // two never read as the same field.
+    skippedNoSource: skipped,
     budgetExhausted: tokenBudgetExhausted,
     timeBudgetExhausted,
     itemsDequeued: items.length,
@@ -373,24 +384,34 @@ async function handleItemFailure(
   searchQuery: string | null,
   maxAttemptsCap: number,
 ): Promise<void> {
-  let newAttempts = item.attempts + 1;
+  const nowMs = Date.now();
+  const decision = classifySoldQueueFailure({
+    priority: item.priority,
+    attempts: item.attempts,
+    maxAttempts: maxAttemptsCap,
+    enqueuedAtIso: item.enqueued_at,
+    nowMs,
+  });
 
-  // Priority >= 76 items are never dead-lettered — this is the "hot" tier:
-  // dashboard_hot_movers (Hot 24, ranks 1-24 → priority 99-76) AND the
-  // newest-release-sets enqueue (market_sold_enqueue_newest_release_sets(),
-  // fixed priority 76 — a same-day set release has no price delta yet so it
-  // could never earn a Hot 24 slot on its own, but deserves the same
-  // freshness promise). Once attempts are exhausted these park on a long
-  // plateau lease (retried ~4x/day for rare Finding windows) instead of
-  // short-cycling, which would starve sweep items out of the small worker
-  // batch.
-  const isProtectedPriority = item.priority >= 76;
-  if (isProtectedPriority && newAttempts >= maxAttemptsCap) {
-    const plateauLeaseUntil = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
+  // Priority >= 76 is the "hot" tier: dashboard_hot_movers (Hot 24, ranks 1-24
+  // → priority 99-76) AND the newest-release-sets enqueue
+  // (market_sold_enqueue_newest_release_sets(), fixed priority 76 — a same-day
+  // set release has no price delta yet so it could never earn a Hot 24 slot on
+  // its own, but deserves the same freshness promise). Once attempts are
+  // exhausted these park on a long plateau lease instead of short-cycling,
+  // which would starve sweep items out of the small worker batch.
+  //
+  // The plateau EXPIRES after 72 h from enqueued_at (see
+  // sold_queue_failure_policy.ts). It used to be permanent — attempts were
+  // reset to maxAttempts - 1 so the next failure re-entered the same branch
+  // forever — and 53 sealed products rode that loop for a week burning ~212
+  // worker slots/day before anyone noticed.
+  if (decision.action === "plateau") {
+    const plateauLeaseUntil = new Date(nowMs + decision.leaseSeconds * 1000).toISOString();
     await admin
       .from("market_sold_finish_queue")
       .update({
-        attempts: Math.max(1, maxAttemptsCap - 1),
+        attempts: decision.resetAttemptsTo,
         last_error: errorMsg,
         lease_until: plateauLeaseUntil,
       })
@@ -399,16 +420,16 @@ async function handleItemFailure(
     return;
   }
 
-  if (newAttempts >= maxAttemptsCap) {
+  if (decision.action === "dead_letter") {
     // Move to dead letter; the daily requeue cron resurrects it with decay
     // (1d → 3d → 7d, max 3 times) via market_sold_requeue_dead_letters().
     await admin.from("market_sold_finish_dead_letter").insert({
       pokemon_card_image_id: item.pokemon_card_image_id,
       card_type: item.card_type,
-      attempts: newAttempts,
+      attempts: decision.attempts,
       last_error: errorMsg,
       search_query: searchQuery,
-      retry_after: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      retry_after: new Date(nowMs + decision.leaseSeconds * 1000).toISOString(),
       original_enqueued_at: item.enqueued_at,
     });
     await admin
@@ -421,23 +442,23 @@ async function handleItemFailure(
     // same unservable card monopolize the hourly PPT tranche forever
     // (2026-07-02 dead-letter loop). Resurrection stays on the requeue
     // ladder's own schedule regardless of this timestamp.
+    const sinkDays = decision.sinkRefreshDays ?? 30;
     await admin
       .from("pokemon_card_market_refresh")
       .update({
-        next_sold_refresh_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-        updated_at: new Date().toISOString(),
+        next_sold_refresh_at: new Date(nowMs + sinkDays * 24 * 60 * 60 * 1000).toISOString(),
+        updated_at: new Date(nowMs).toISOString(),
       })
       .eq("pokemon_card_image_id", item.pokemon_card_image_id);
     return;
   }
 
   // Retry with exponential backoff lease.
-  const leaseSeconds = failureLeaseSeconds(newAttempts);
-  const leaseUntil = new Date(Date.now() + leaseSeconds * 1000).toISOString();
+  const leaseUntil = new Date(nowMs + decision.leaseSeconds * 1000).toISOString();
   await admin
     .from("market_sold_finish_queue")
     .update({
-      attempts: newAttempts,
+      attempts: decision.attempts,
       last_error: errorMsg,
       lease_until: leaseUntil,
     })

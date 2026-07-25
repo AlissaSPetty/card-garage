@@ -44,6 +44,9 @@ type SoldQueueDepth = {
   queued_ready: number;
   queued_leased: number;
   oldest_ready_enqueued_at: string | null;
+  /** Absent until migration 20260919000001 lands — the view is selected with
+      `select("*")`, so an unmigrated DB simply omits the column. */
+  stuck_at_attempt_cap?: number | null;
   dead_letter_total: number;
 };
 
@@ -800,6 +803,14 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
                       : "—"}
                   </span>
                   <span className="admin-stat-label">oldest ready</span>
+                </div>
+                <div className="admin-stat">
+                  {/* Nonzero = items the retry ladder is not draining (the
+                      2026-07-17 sealed stall's fingerprint). Healthy queue: 0. */}
+                  <span className={`admin-stat-value ${(soldQueueDepth.stuck_at_attempt_cap ?? 0) > 0 ? "admin-stat-value--errors" : ""}`}>
+                    {soldQueueDepth.stuck_at_attempt_cap?.toLocaleString() ?? "—"}
+                  </span>
+                  <span className="admin-stat-label">stuck at cap</span>
                 </div>
                 <div className="admin-stat">
                   <span className={`admin-stat-value ${soldQueueDepth.dead_letter_total > 0 ? "admin-stat-value--errors" : ""}`}>
