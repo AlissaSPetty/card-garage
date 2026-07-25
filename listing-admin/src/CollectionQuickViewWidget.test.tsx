@@ -220,12 +220,26 @@ describe("CollectionQuickViewWidget summary column", () => {
     expect(screen.getByText("▲ +8%")).toBeInTheDocument();
   });
 
-  it("renders a compact 32px sparkline with no month labels", () => {
+  it("sets the sparkline beside the figure, with no month labels", () => {
     renderWidget();
-    const spark = document.querySelector(".cg-cw-sparkline");
-    expect(spark).toHaveAttribute("height", "32");
+    const split = document.querySelector(".cg-cw-value-split");
+    expect(split).not.toBeNull();
+    // Figure + 30d badge share one row; the graph is that row's sibling.
+    const row = split!.querySelector(".cg-cw-value-row")!;
+    expect(row).toHaveTextContent("$1,235");
+    expect(row).toHaveTextContent("▲ +8%");
+    expect(row).toHaveTextContent("30d");
+    expect(row.querySelector(".cg-cw-sparkline")).toBeNull();
+    expect(split!.querySelector(".cg-cw-value-graph .cg-cw-sparkline")).toHaveAttribute("height", "40");
     expect(document.querySelector(".cg-cw-sparkline-labels")).toBeNull();
     expect(document.querySelector(".cg-cw-value-fig")).toHaveClass("cg-cw-value-fig--compact");
+  });
+
+  it("drops the graph cell entirely when there is no sparkline", () => {
+    renderWidget(makeData({ sparkline: [], sparklineLabels: [] }));
+    expect(document.querySelector(".cg-cw-value-split")).not.toBeNull();
+    expect(document.querySelector(".cg-cw-value-graph")).toBeNull();
+    expect(screen.getByText("$1,235")).toBeInTheDocument();
   });
 
   it("omits the change badge and sparkline when there is no history", () => {
@@ -413,6 +427,15 @@ describe("CollectionQuickViewWidget desktop layout", () => {
     expect(screen.getByText("$1,235")).toBeInTheDocument();
     expect(screen.getByText("Biggest movers & drops")).toBeInTheDocument();
     expect(screen.getByText("Most valuable")).toBeInTheDocument();
+  });
+
+  it("keeps the stacked value block with its full-height sparkline and labels", () => {
+    renderDesktop();
+    // The mobile side-by-side split and compact figure are phone-only.
+    expect(document.querySelector(".cg-cw-value-split")).toBeNull();
+    expect(document.querySelector(".cg-cw-value-fig")).not.toHaveClass("cg-cw-value-fig--compact");
+    expect(document.querySelector(".cg-cw-sparkline")).toHaveAttribute("height", "44");
+    expect(document.querySelector(".cg-cw-sparkline-labels")).not.toBeNull();
   });
 
   it("renders the single most-collected-set tile with its owned/total line", () => {

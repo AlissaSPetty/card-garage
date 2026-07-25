@@ -4889,9 +4889,33 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   letter-spacing: -0.02em;
   line-height: 1;
 }
-/* Mobile build's value block (2026-07-25 height pass). */
+/* Mobile build's value block (2026-07-25 height pass): figure + 30d badge on
+   one line, sparkline beside them instead of below. `flex-wrap` is the escape
+   hatch — under ~110px of graph width the line drops to its own row rather
+   than compressing to an unreadable smear. */
 .cg-cw-value-fig--compact {
   font-size: 28px;
+}
+.cg-cw-value-split {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.cg-cw-value-figs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cg-cw-value-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.cg-cw-value-graph {
+  flex: 1 1 110px;
+  min-width: 110px;
 }
 .cg-cw-value-change-row {
   display: flex;

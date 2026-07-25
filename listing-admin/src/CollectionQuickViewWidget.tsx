@@ -284,34 +284,64 @@ function MoversPanel({ data }: { data: CollectionQuickViewData }) {
   );
 }
 
+function ChangeBadge({ changePct30d }: { changePct30d: number }) {
+  return (
+    <>
+      <span className={`cg-cw-change-badge${changePct30d < 0 ? " cg-cw-change-badge--down" : ""}`}>
+        {changePct30d < 0 ? "▼" : "▲"} {fmtSignedPct(changePct30d)}
+      </span>
+      <span className="cg-cw-value-change-window">30d</span>
+    </>
+  );
+}
+
 /**
  * Portfolio value + 30d badge + sparkline.
  *
- * `compact` is the mobile build's treatment (2026-07-25 height pass): smaller
- * figure, a 32px sparkline instead of 44px, and no month labels under it — the
- * "30d" badge already says what window the line covers.
+ * Desktop stacks them (label → 36px figure → badge row → 44px sparkline +
+ * month labels). `compact` is the mobile build's treatment: the figure and the
+ * badge share one line, and the sparkline sits BESIDE that text rather than
+ * under it (2026-07-25) — the line only needs its own row when there's width
+ * to spare. Month labels are dropped; the "30d" badge already names the
+ * window. The split wraps back to two rows below ~110px of graph width.
  */
 function ValueBlock({ data, compact = false }: { data: CollectionQuickViewData; compact?: boolean }) {
+  const hasSparkline = data.sparkline.length >= 2;
+
+  if (compact) {
+    return (
+      <div className="cg-cw-block cg-cw-value-split">
+        <div className="cg-cw-value-figs">
+          <div className="cg-cw-value-label">Portfolio value</div>
+          <div className="cg-cw-value-row">
+            <span className="cg-cw-value-fig cg-cw-value-fig--compact">
+              {fmtWholeDollars(data.totalValueCents)}
+            </span>
+            {data.changePct30d != null && <ChangeBadge changePct30d={data.changePct30d} />}
+          </div>
+        </div>
+        {hasSparkline && (
+          <div className="cg-cw-value-graph">
+            <Sparkline values={data.sparkline} height={40} />
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="cg-cw-block">
       <div className="cg-cw-value-label">Portfolio value</div>
-      <div className={`cg-cw-value-fig${compact ? " cg-cw-value-fig--compact" : ""}`}>
-        {fmtWholeDollars(data.totalValueCents)}
-      </div>
+      <div className="cg-cw-value-fig">{fmtWholeDollars(data.totalValueCents)}</div>
       {data.changePct30d != null && (
         <div className="cg-cw-value-change-row">
-          <span
-            className={`cg-cw-change-badge${data.changePct30d < 0 ? " cg-cw-change-badge--down" : ""}`}
-          >
-            {data.changePct30d < 0 ? "▼" : "▲"} {fmtSignedPct(data.changePct30d)}
-          </span>
-          <span className="cg-cw-value-change-window">30d</span>
+          <ChangeBadge changePct30d={data.changePct30d} />
         </div>
       )}
-      {data.sparkline.length >= 2 && (
+      {hasSparkline && (
         <>
-          <Sparkline values={data.sparkline} height={compact ? 32 : 44} />
-          {!compact && data.sparklineLabels.length === 3 && (
+          <Sparkline values={data.sparkline} height={44} />
+          {data.sparklineLabels.length === 3 && (
             <div className="cg-cw-sparkline-labels">
               <span>{data.sparklineLabels[0]}</span>
               <span>{data.sparklineLabels[1]}</span>
