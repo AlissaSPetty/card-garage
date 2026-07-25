@@ -5,9 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCollectionQuickView } from "./useCollectionQuickView";
 
 /**
- * Covers the 2026-07-24 restructure: `mostCollectedSets` (top-4 ranking, was a
- * single `mostCollectedSet`) and the removal of the "Recently added" feed plus
- * the two queries that only fed it.
+ * Covers the 2026-07-24 restructure — `mostCollectedSets` (top-4 ranking, was a
+ * single `mostCollectedSet`) — and the 2026-07-25 desktop restore, which made
+ * the "Recently added" feed and its two queries opt-in via
+ * `options.includeRecentlyAdded` (desktop build only).
  *
  * The composed hooks (collection quantities, valuation, history, alerts) are
  * mocked — they have their own tests. Only this hook's own supabase queries
@@ -239,31 +240,55 @@ describe("useCollectionQuickView mostCollectedSets", () => {
   });
 });
 
-describe("useCollectionQuickView recently-added removal", () => {
-  it("no longer exposes a recentlyAdded field", async () => {
-    seedSinglesCollection();
-    const { wrapper } = makeHarness();
-    const { result } = renderHook(() => useCollectionQuickView("user-1", "singles"), { wrapper });
-
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current).not.toHaveProperty("recentlyAdded");
-  });
-
-  it("fires no recent-lots / recent-cards queries", async () => {
+// "Recently added" is a desktop-only section since 2026-07-25, so its two
+// queries are opt-in — the mobile build must not pay for them.
+describe("useCollectionQuickView recently-added opt-in", () => {
+  it("stays empty and fetches nothing by default", async () => {
     seedSinglesCollection();
     const { queryClient, wrapper } = makeHarness();
     const { result } = renderHook(() => useCollectionQuickView("user-1", "singles"), { wrapper });
 
-    await waitFor(() => expect(result.current.stats.mostCollectedSets).toHaveLength(4));
-    const keys = queryClient
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.recentlyAdded).toEqual([]);
+
+    const fetched = queryClient
       .getQueryCache()
       .getAll()
+      .filter((q) => q.state.fetchStatus !== "idle" || q.state.data !== undefined)
       .map((q) => String(q.queryKey[0]));
-    expect(keys).not.toContain("quick-view-recent-lots");
-    expect(keys).not.toContain("quick-view-recent-cards");
-    // The queries the widget still needs are intact.
-    expect(keys).toContain("quick-view-owned-cards");
-    expect(keys).toContain("quick-view-set-totals");
-    expect(keys).toContain("quick-view-added-per-month-rows");
+    expect(fetched).not.toContain("quick-view-recent-lots");
+    expect(fetched).not.toContain("quick-view-recent-cards");
+    // The queries the widget always needs are intact.
+    expect(fetched).toContain("quick-view-owned-cards");
+    expect(fetched).toContain("quick-view-set-totals");
+    expect(fetched).toContain("quick-view-added-per-month-rows");
+  });
+
+  it("returns the newest distinct cards when opted in", async () => {
+    seedSinglesCollection();
+    mockTables({
+      pokemon_card_images_with_market_activity: [ownedRow("a1", "Base Set"), ownedRow("a2", "Base Set")],
+      user_collection_card_lots: [
+        { pokemon_card_image_id: "a1", quantity: 1, acquired_at: "2026-07-20T00:00:00Z", grading_company: null, grade: null },
+        // Same card again — deduped to one chip.
+        { pokemon_card_image_id: "a1", quantity: 2, acquired_at: "2026-07-19T00:00:00Z", grading_company: null, grade: null },
+        { pokemon_card_image_id: "a2", quantity: 1, acquired_at: "2026-07-18T00:00:00Z", grading_company: "PSA", grade: "10" },
+      ],
+      pokemon_card_images: [
+        { id: "a1", name: "Charizard", image_url: null, card_number: "4", card_set: "Base Set" },
+        { id: "a2", name: "Blastoise", image_url: null, card_number: "2", card_set: "Base Set" },
+      ],
+    });
+    const { wrapper } = makeHarness();
+    const { result } = renderHook(
+      () => useCollectionQuickView("user-1", "singles", { includeRecentlyAdded: true }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.recentlyAdded).toHaveLength(2));
+    expect(result.current.recentlyAdded.map((c) => c.name)).toEqual(["Charizard", "Blastoise"]);
+    // Graded lots label with the grade rather than the set/number.
+    expect(result.current.recentlyAdded[1]!.setLabel).toBe("PSA 10");
+    expect(result.current.recentlyAdded[1]!.isGraded).toBe(true);
   });
 });

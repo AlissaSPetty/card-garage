@@ -4677,6 +4677,8 @@ html[data-theme="dark"] .db-portfolio-stat-val {
    differ per placement; those stay on each class below. */
 .cg-cw-value-label,
 .cg-cw-col-label,
+.cg-cw-recent-label,
+.cg-cw-section-label,
 .cg-cw-toggle-label,
 .cg-cw-tile-label {
   /* Labels are Space Grotesk since the 2026-07-22 handoff — the widget root
@@ -4695,6 +4697,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
    per-class color/size overrides were removed so this rule is the single
    source of truth for the metadata treatment. */
 .cg-cw-value-change-window,
+.cg-cw-chip-sub,
 .cg-cw-row-sub,
 .cg-cw-empty-note,
 .cg-cw-tile-sub-lbl,
@@ -4738,13 +4741,121 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   letter-spacing: 0.04em;
 }
 
-/* Main split (2026-07-24): the summary (value + sparkline + most valuable +
-   recently added) sits on the left; the tabbed Stats/Movers insights panel
-   sits on the RIGHT rather than stacked below, so the widget stays compact
-   above the fold. Stacks to one column on mobile.
+/* ── Desktop build (`.cg-cw-body`, restored 2026-07-25) ───────────────────
+   The pre-2026-07-24 three-column layout: stats block on the left, value +
+   sparkline in the middle, most-valuable + recently-added on the right. The
+   widget renders THIS tree above 640px and the design-3a `.cg-cw-main` tree
+   at or below it (JS switch in CollectionQuickViewWidget.tsx) — the two rule
+   sets below are mutually exclusive by DOM, not by media query. */
+.cg-cw-body {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 0.9fr;
+  background: var(--cg-surface-2, #3d3d43);
+  align-items: stretch;
+}
+.cg-cw-movers-block {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--cg-border, #5e5e66);
+  min-width: 0;
+}
+.cg-cw-movers-block .cg-cw-stats-panel {
+  flex: 1;
+}
+/* The mobile stats panel is a tab body under the toggle bar, so it carries a
+   border-top; in the desktop column the "Collection stats" section label
+   already provides that divider. */
+.cg-cw-stats-panel--desktop {
+  border-top: none;
+}
+
+.cg-cw-value-col {
+  padding: 18px 18px 14px;
+  border-right: 1px solid var(--cg-border, #5e5e66);
+  min-width: 0;
+  overflow: hidden;
+}
+.cg-cw-value-col .cg-cw-block + .cg-cw-block { margin-top: 12px; }
+
+.cg-cw-section-label {
+  border-bottom: 1px solid var(--cg-border, #5e5e66);
+  padding: 10px 16px;
+}
+.cg-cw-recent-label {
+  margin-bottom: 8px;
+}
+.cg-cw-recent-chips { display: flex; gap: 8px; align-items: stretch; }
+.cg-cw-chip {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--cg-surface, #48484f);
+  border: 1px solid var(--cg-border, #5e5e66);
+  border-radius: 4px;
+  padding: 7px 7px 8px;
+  min-width: 0;
+  text-decoration: none;
+}
+.cg-cw-chip-body { min-width: 0; }
+.cg-cw-chip-name {
+  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-weight: 700;
+  font-size: 10px;
+  color: var(--cg-text, #f8f8f6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cg-cw-chip-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cg-cw-valuable-col { padding: 14px; min-width: 0; }
+.cg-cw-col-label--spaced { margin-top: 14px; }
+.cg-cw-movers-mini { margin-bottom: 4px; }
+
+.cg-cw-tile--wide { margin-bottom: 10px; }
+.cg-cw-tile-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.cg-cw-set-name {
+  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--cg-text, #f8f8f6);
+  margin-bottom: 5px;
+}
+.cg-cw-set-sub {
+  margin-top: 5px;
+}
+
+/* Two-column fallback for narrow desktops/tablets (641–900px), where three
+   columns get too cramped but the phone build hasn't taken over yet. */
+@media (max-width: 900px) {
+  .cg-cw-body {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "movers movers"
+      "value valuable";
+  }
+  .cg-cw-movers-block { grid-area: movers; border-right: none; border-bottom: 1px solid var(--cg-border, #5e5e66); }
+  .cg-cw-value-col { grid-area: value; }
+  .cg-cw-valuable-col { grid-area: valuable; }
+}
+
+/* ── Mobile build (`.cg-cw-main`, design 3a — 2026-07-24) ─────────────────
+   Summary (value + sparkline + most valuable) over the tabbed Stats/Movers
+   insights panel. Authored as a 2-column split; on the phone widths where it
+   actually renders it stacks to one column via the 640px block below.
    minmax(0, …) not a bare fr: a `1fr` track floors at min-content, so the
-   nowrap prices/mover deltas/recently-added chips would blow the column past
-   the viewport on a phone (right-edge clipping). minmax(0,…) lets it shrink. */
+   nowrap prices/mover deltas would blow the column past the viewport on a
+   phone (right-edge clipping). minmax(0,…) lets it shrink. */
 .cg-cw-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
@@ -4901,9 +5012,8 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   object-fit: cover;
   background: repeating-linear-gradient(135deg, #5e5e66, #5e5e66 3px, #54545b 3px, #54545b 6px);
 }
-/* Full card-rectangle thumbnail (standard TCG portrait ratio) — fills the chip
-   width and takes the card's natural rectangular height instead of a cropped
-   fixed 88px band. */
+/* Recently-added chip thumbnail (desktop build only). */
+.cg-cw-thumb--chip { width: 100%; height: 88px; }
 
 .cg-cw-empty-note {
   padding: 6px 0;

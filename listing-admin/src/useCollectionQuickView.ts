@@ -12,7 +12,13 @@ import { useUserAlerts } from "./useAlerts";
  * "Collection Widget Concepts", widget 3a). Composes the existing
  * portfolio/collection hooks rather than duplicating their queries, plus a
  * small amount of widget-only derived data (sparkline slice, movers/drops,
- * category/set-completion stats) that no existing hook computes.
+ * category/set-completion stats, recently-added feed) that no existing hook
+ * computes.
+ *
+ * Desktop/mobile split (2026-07-24): the widget's desktop build shows a
+ * "Recently added" strip and its mobile build doesn't, so the two queries that
+ * only feed it are opt-in via `options.includeRecentlyAdded` — phones skip two
+ * round-trips, `recentlyAdded` just stays empty.
  *
  * Mode-aware (2026-07-21): `catalogMode` scopes every section to singles or
  * sealed products, mirroring PokemonDashboard's catalog toggle. Sections
@@ -69,6 +75,8 @@ export type CollectionQuickViewData = {
   sparkline: number[];
   sparklineLabels: string[];
   mostValuable: QuickViewCardRef[];
+  /** Desktop-only section — empty unless `options.includeRecentlyAdded` is set. */
+  recentlyAdded: QuickViewCardRef[];
   biggestMovers: QuickViewMover[];
   biggestDrops: QuickViewMover[];
   alertCount: number;
@@ -88,6 +96,22 @@ type OwnedCardRow = {
   tcgplayer_price_cents: number | null;
   tcgplayer_card_max_abs_price_delta_cents: number | null;
   tcgplayer_card_price_delta_sign: number | null;
+};
+
+type RecentLotRow = {
+  pokemon_card_image_id: string;
+  quantity: number;
+  acquired_at: string;
+  grading_company: string | null;
+  grade: string | null;
+};
+
+type LotCardRow = {
+  id: string;
+  name: string;
+  image_url: string | null;
+  card_number: string | null;
+  card_set: string | null;
 };
 
 type SealedCategoryRow = {
@@ -122,12 +146,20 @@ function bucketRarity(rarity: string | null): "Holo Rare" | "Rare" | "Uncommon" 
   return "Rare";
 }
 
+const RECENT_LOTS_FETCH_LIMIT = 25;
 const STATS_LOTS_WINDOW_DAYS = 30;
+
+export type CollectionQuickViewOptions = {
+  /** Fetch + derive the desktop-only "Recently added" strip (two extra queries). */
+  includeRecentlyAdded?: boolean;
+};
 
 export function useCollectionQuickView(
   userId: string | undefined,
   catalogMode: QuickViewCatalogMode,
+  options: CollectionQuickViewOptions = {},
 ): CollectionQuickViewData {
+  const { includeRecentlyAdded = false } = options;
   const isSealedMode = catalogMode === "sealed";
   const quantities = useCollectionQuantities(userId);
   const gradedQuantities = useGradedCollectionQuantities(userId);
@@ -213,6 +245,40 @@ export function useCollectionQuickView(
     },
   });
 
+  const recentLotsQuery = useQuery({
+    queryKey: ["quick-view-recent-lots", userId ?? "anonymous"],
+    enabled: includeRecentlyAdded && Boolean(userId),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("user_collection_card_lots")
+        .select("pokemon_card_image_id, quantity, acquired_at, grading_company, grade")
+        .eq("user_id", userId as string)
+        .order("acquired_at", { ascending: false })
+        .limit(RECENT_LOTS_FETCH_LIMIT);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as RecentLotRow[];
+    },
+  });
+
+  const recentCardIds = useMemo(() => {
+    const seen = new Set<string>();
+    for (const lot of recentLotsQuery.data ?? []) seen.add(lot.pokemon_card_image_id);
+    return Array.from(seen);
+  }, [recentLotsQuery.data]);
+
+  const recentCardsQuery = useQuery({
+    queryKey: ["quick-view-recent-cards", recentCardIds.join(",")],
+    enabled: includeRecentlyAdded && recentCardIds.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("pokemon_card_images")
+        .select("id, name, image_url, card_number, card_set")
+        .in("id", recentCardIds);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as LotCardRow[];
+    },
+  });
+
   const addedPerMonthQuery = useQuery({
     // Renamed from "quick-view-added-per-month" (2026-07-21 mode split):
     // that key used to cache a plain number, and this shape (row array) is
@@ -288,6 +354,32 @@ export function useCollectionQuickView(
         priceCents: line.unitValueCents,
         isGraded: Boolean(line.gradingCompany),
       }));
+
+    // ── Recently added (dedupe lots to distinct cards, newest first) ──────
+    // Desktop-only; both source queries are disabled otherwise, so this loop
+    // runs over empty arrays and yields [].
+    const cardInfoById = new Map((recentCardsQuery.data ?? []).map((c) => [c.id, c]));
+    const recentlyAdded: QuickViewCardRef[] = [];
+    const seenRecent = new Set<string>();
+    for (const lot of recentLotsQuery.data ?? []) {
+      if (seenRecent.has(lot.pokemon_card_image_id)) continue;
+      const card = cardInfoById.get(lot.pokemon_card_image_id);
+      if (!card) continue;
+      if (isSealedRow(card) !== isSealedMode) continue;
+      seenRecent.add(lot.pokemon_card_image_id);
+      recentlyAdded.push({
+        id: card.id,
+        listKey: `${card.id}::${lot.grading_company ?? ""}::${lot.grade ?? ""}`,
+        name: card.name,
+        imageUrl: card.image_url,
+        setLabel: lot.grading_company && lot.grade
+          ? `${lot.grading_company} ${lot.grade}`
+          : [card.card_set, card.card_number].filter(Boolean).join(" · "),
+        priceCents: null,
+        isGraded: Boolean(lot.grading_company),
+      });
+      if (recentlyAdded.length >= 3) break;
+    }
 
     // ── Biggest movers / drops (nightly TCG price delta, mode-scoped) ─────
     const moversRaw: QuickViewMover[] = [];
@@ -421,6 +513,7 @@ export function useCollectionQuickView(
       sparkline,
       sparklineLabels,
       mostValuable,
+      recentlyAdded,
       biggestMovers,
       biggestDrops,
       alertCount: (alerts.data ?? []).length,
@@ -445,6 +538,8 @@ export function useCollectionQuickView(
     modeRows,
     setTotalsQuery.data,
     sealedCategoriesQuery.data,
+    recentLotsQuery.data,
+    recentCardsQuery.data,
     addedPerMonthQuery.data,
     alerts.data,
   ]);

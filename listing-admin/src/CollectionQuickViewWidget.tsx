@@ -3,10 +3,12 @@ import { Link } from "react-router-dom";
 import CardImage from "./CardImage";
 import {
   useCollectionQuickView,
+  type CollectionQuickViewData,
   type QuickViewCardRef,
   type QuickViewCatalogMode,
   type QuickViewMover,
 } from "./useCollectionQuickView";
+import { useIsNarrowViewport } from "./useIsNarrowViewport";
 import { formatRelativeAgo } from "./priceFormat";
 
 type Props = {
@@ -79,14 +81,15 @@ function Sparkline({ values }: { values: number[] }) {
   );
 }
 
-function CardThumb({ card }: { card: QuickViewCardRef }) {
+function CardThumb({ card, size = "row" }: { card: QuickViewCardRef; size?: "row" | "chip" }) {
+  const cls = size === "row" ? "cg-cw-thumb" : "cg-cw-thumb cg-cw-thumb--chip";
   return (
     <CardImage
       imageUrl={card.imageUrl}
       name={card.name}
       seed={card.id}
-      imgClassName="cg-cw-thumb"
-      wrapperClassName="cg-cw-thumb"
+      imgClassName={cls}
+      wrapperClassName={cls}
       showName={false}
     />
   );
@@ -145,7 +148,7 @@ function StatsPanel({
   data,
   isSealed,
 }: {
-  data: ReturnType<typeof useCollectionQuickView>;
+  data: CollectionQuickViewData;
   isSealed: boolean;
 }) {
   const maxRarityCount = Math.max(1, ...data.stats.rarity.map((r) => r.count));
@@ -232,7 +235,7 @@ function StatsPanel({
 }
 
 /** Movers/drops split (design 3a §5a) — the "Movers" tab's panel. */
-function MoversPanel({ data }: { data: ReturnType<typeof useCollectionQuickView> }) {
+function MoversPanel({ data }: { data: CollectionQuickViewData }) {
   return (
     <div className="cg-cw-movers-panel">
       <div className="cg-cw-movers-sub cg-cw-movers-sub--gain">
@@ -263,11 +266,240 @@ function MoversPanel({ data }: { data: ReturnType<typeof useCollectionQuickView>
   );
 }
 
+/** Portfolio value + 30d badge + sparkline — identical in both builds. */
+function ValueBlock({ data }: { data: CollectionQuickViewData }) {
+  return (
+    <div className="cg-cw-block">
+      <div className="cg-cw-value-label">Portfolio value</div>
+      <div className="cg-cw-value-fig">{fmtWholeDollars(data.totalValueCents)}</div>
+      {data.changePct30d != null && (
+        <div className="cg-cw-value-change-row">
+          <span
+            className={`cg-cw-change-badge${data.changePct30d < 0 ? " cg-cw-change-badge--down" : ""}`}
+          >
+            {data.changePct30d < 0 ? "▼" : "▲"} {fmtSignedPct(data.changePct30d)}
+          </span>
+          <span className="cg-cw-value-change-window">30d</span>
+        </div>
+      )}
+      {data.sparkline.length >= 2 && (
+        <>
+          <Sparkline values={data.sparkline} />
+          {data.sparklineLabels.length === 3 && (
+            <div className="cg-cw-sparkline-labels">
+              <span>{data.sparklineLabels[0]}</span>
+              <span>{data.sparklineLabels[1]}</span>
+              <span>{data.sparklineLabels[2]}</span>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 type ActiveTab = "movers" | "stats";
 
-export default function CollectionQuickViewWidget({ userId, catalogMode }: Props) {
-  const data = useCollectionQuickView(userId, catalogMode);
+/**
+ * Mobile build (design 3a) — alerts strip over a single vertical card: the
+ * summary column stacks above a toggle bar + one tabbed insights panel. This
+ * is the layout the 2026-07-24 restructure introduced; it stays phone-only.
+ */
+function MobileBody({ data, isSealed }: { data: CollectionQuickViewData; isSealed: boolean }) {
   const [activeTab, setActiveTab] = useState<ActiveTab>("stats");
+
+  return (
+    <div className="cg-cw-main">
+      <div className="cg-cw-summary">
+        <ValueBlock data={data} />
+
+        <div className="cg-cw-block">
+          <div className="cg-cw-col-label">Most valuable</div>
+          <div className="cg-cw-row-list">
+            {data.mostValuable.map((card) => (
+              <ValuableRow key={card.listKey} card={card} />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Toggle bar (design 3a §4) + the active tabbed panel (§5a/§5b) */}
+      <div className="cg-cw-insights">
+        <div className="cg-cw-toggle-bar">
+          <span className="cg-cw-toggle-label">{activeTab === "movers" ? "Biggest movers" : "Collection stats"}</span>
+          <div className="cg-cw-toggle" role="tablist" aria-label="Collection insights">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "stats"}
+              className={`cg-cw-toggle-btn${activeTab === "stats" ? " is-active" : ""}`}
+              onClick={() => setActiveTab("stats")}
+            >
+              Stats
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "movers"}
+              className={`cg-cw-toggle-btn${activeTab === "movers" ? " is-active" : ""}`}
+              onClick={() => setActiveTab("movers")}
+            >
+              Movers
+            </button>
+          </div>
+        </div>
+        {activeTab === "movers" ? <MoversPanel data={data} /> : <StatsPanel data={data} isSealed={isSealed} />}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Desktop build — the pre-2026-07-24 three-column body, restored on
+ * 2026-07-25: collection stats (left) · value + sparkline + a movers/drops
+ * mini-list (middle) · most valuable + recently added (right). Nothing is
+ * tabbed here; the width is there to show every section at once.
+ */
+function DesktopBody({ data, isSealed }: { data: CollectionQuickViewData; isSealed: boolean }) {
+  const maxRarityCount = Math.max(1, ...data.stats.rarity.map((r) => r.count));
+  // Single "most collected set" tile — the top entry of the ranked list the
+  // 2026-07-24 hook change produced (same ordering the old scalar field had).
+  const mostCollectedSet = data.stats.mostCollectedSets[0] ?? null;
+  const biggestMoves = [...data.biggestMovers, ...data.biggestDrops]
+    .sort((a, b) => Math.abs(b.deltaCents) - Math.abs(a.deltaCents))
+    .slice(0, 3);
+
+  return (
+    <div className="cg-cw-body">
+      <div className="cg-cw-movers-block">
+        <div className="cg-cw-section-label">Collection stats</div>
+        <div className="cg-cw-stats-panel cg-cw-stats-panel--desktop">
+          <div className="cg-cw-stats-tiles">
+            <div className="cg-cw-tile">
+              <div className="cg-cw-tile-label">{isSealed ? "Products owned" : "Cards owned"}</div>
+              <div className="cg-cw-tile-num">{data.stats.cardsTotal}</div>
+              <div className="cg-cw-tile-subrow">
+                {data.stats.cardsRaw != null && (
+                  <div className="cg-cw-tile-sub">
+                    <div className="cg-cw-tile-sub-lbl">Raw</div>
+                    <div className="cg-cw-tile-sub-val">{data.stats.cardsRaw}</div>
+                  </div>
+                )}
+                {data.stats.cardsGraded != null && (
+                  <div className="cg-cw-tile-sub">
+                    <div className="cg-cw-tile-sub-lbl">Graded</div>
+                    <div className="cg-cw-tile-sub-val cg-cw-tile-sub-val--violet">{data.stats.cardsGraded}</div>
+                  </div>
+                )}
+                <div className="cg-cw-tile-sub">
+                  <div className="cg-cw-tile-sub-lbl">Added / mo</div>
+                  <div className="cg-cw-tile-sub-val cg-cw-tile-sub-val--green">+{data.stats.addedPerMonth}</div>
+                </div>
+              </div>
+            </div>
+            <div className="cg-cw-tile">
+              <div className="cg-cw-tile-label">{isSealed ? "Categories tracked" : "Sets tracked"}</div>
+              <div className="cg-cw-tile-num">{data.stats.groupsTotal}</div>
+              {data.stats.groupsComplete != null && data.stats.groupsInProgress != null && (
+                <div className="cg-cw-tile-subrow">
+                  <div className="cg-cw-tile-sub">
+                    <div className="cg-cw-tile-sub-lbl">Complete</div>
+                    <div className="cg-cw-tile-sub-val cg-cw-tile-sub-val--green">{data.stats.groupsComplete}</div>
+                  </div>
+                  <div className="cg-cw-tile-sub">
+                    <div className="cg-cw-tile-sub-lbl">In progress</div>
+                    <div className="cg-cw-tile-sub-val">{data.stats.groupsInProgress}</div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {mostCollectedSet && (
+            <div className="cg-cw-tile cg-cw-tile--wide">
+              <div className="cg-cw-tile-header-row">
+                <div className="cg-cw-tile-label">Most collected set</div>
+                <div className="cg-cw-tile-pct">{mostCollectedSet.pct}%</div>
+              </div>
+              <div className="cg-cw-set-name">{mostCollectedSet.name}</div>
+              <StatBar pct={mostCollectedSet.pct} tone="accent" />
+              <div className="cg-cw-set-sub">
+                {mostCollectedSet.owned} of {mostCollectedSet.total} cards
+              </div>
+            </div>
+          )}
+
+          {data.stats.rarity.length > 0 && (
+            <div className="cg-cw-tile cg-cw-tile--wide">
+              <div className="cg-cw-tile-label" style={{ marginBottom: 8 }}>By rarity</div>
+              <div className="cg-cw-rarity-list">
+                {data.stats.rarity.map((r) => (
+                  <div key={r.label} className="cg-cw-rarity-row">
+                    <div className="cg-cw-rarity-label">{r.label}</div>
+                    <StatBar pct={(r.count / maxRarityCount) * 100} tone={r.label === "Holo Rare" ? "accent" : "muted"} />
+                    <div className="cg-cw-rarity-count">{r.count}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="cg-cw-value-col">
+        <ValueBlock data={data} />
+
+        {biggestMoves.length > 0 && (
+          <div className="cg-cw-block">
+            <div className="cg-cw-recent-label">Biggest movers &amp; drops</div>
+            <div className="cg-cw-row-list cg-cw-row-list--tight cg-cw-movers-mini">
+              {biggestMoves.map((card) => (
+                <MoverRow key={card.listKey} card={card} positive={card.deltaCents > 0} />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="cg-cw-valuable-col">
+        <div className="cg-cw-col-label">Most valuable</div>
+        <div className="cg-cw-row-list">
+          {data.mostValuable.map((card) => (
+            <ValuableRow key={card.listKey} card={card} />
+          ))}
+        </div>
+
+        <div className="cg-cw-col-label cg-cw-col-label--spaced">Recently added</div>
+        {data.recentlyAdded.length > 0 ? (
+          <div className="cg-cw-recent-chips">
+            {data.recentlyAdded.map((card) => (
+              <Link key={card.listKey} to={`/card/${card.id}`} className="cg-cw-chip" title={card.name}>
+                <CardThumb card={card} size="chip" />
+                <div className="cg-cw-chip-body">
+                  <div className="cg-cw-chip-name">{card.name}</div>
+                  <div className="cg-cw-chip-sub">{card.setLabel || "—"}</div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <div className="cg-cw-empty-note">No cards added yet.</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Desktop and mobile render genuinely different trees (three-column body vs.
+ * design-3a tabbed card), so the breakpoint is a JS switch rather than CSS —
+ * `useIsNarrowViewport` matches the same 640px boundary the widget's mobile
+ * CSS uses. Only the chosen tree mounts, so nothing is rendered twice.
+ */
+export default function CollectionQuickViewWidget({ userId, catalogMode }: Props) {
+  const isNarrow = useIsNarrowViewport(640);
+  // "Recently added" is desktop-only; skipping it saves phones two queries.
+  const data = useCollectionQuickView(userId, catalogMode, { includeRecentlyAdded: !isNarrow });
   const isSealed = catalogMode === "sealed";
 
   if (!userId) return null;
@@ -290,76 +522,7 @@ export default function CollectionQuickViewWidget({ userId, catalogMode }: Props
         </Link>
       )}
 
-      {/* Main split (2026-07-24): summary (value + most-valuable) on the left,
-          the tabbed insights panel on the right — side by side instead of
-          stacked, so the widget stays compact above the fold. */}
-      <div className="cg-cw-main">
-        <div className="cg-cw-summary">
-          <div className="cg-cw-block">
-            <div className="cg-cw-value-label">Portfolio value</div>
-            <div className="cg-cw-value-fig">{fmtWholeDollars(data.totalValueCents)}</div>
-            {data.changePct30d != null && (
-              <div className="cg-cw-value-change-row">
-                <span
-                  className={`cg-cw-change-badge${data.changePct30d < 0 ? " cg-cw-change-badge--down" : ""}`}
-                >
-                  {data.changePct30d < 0 ? "▼" : "▲"} {fmtSignedPct(data.changePct30d)}
-                </span>
-                <span className="cg-cw-value-change-window">30d</span>
-              </div>
-            )}
-            {data.sparkline.length >= 2 && (
-              <>
-                <Sparkline values={data.sparkline} />
-                {data.sparklineLabels.length === 3 && (
-                  <div className="cg-cw-sparkline-labels">
-                    <span>{data.sparklineLabels[0]}</span>
-                    <span>{data.sparklineLabels[1]}</span>
-                    <span>{data.sparklineLabels[2]}</span>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          <div className="cg-cw-block">
-            <div className="cg-cw-col-label">Most valuable</div>
-            <div className="cg-cw-row-list">
-              {data.mostValuable.map((card) => (
-                <ValuableRow key={card.listKey} card={card} />
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Right: toggle bar (design 3a §4) + the active tabbed panel (§5a/§5b) */}
-        <div className="cg-cw-insights">
-          <div className="cg-cw-toggle-bar">
-            <span className="cg-cw-toggle-label">{activeTab === "movers" ? "Biggest movers" : "Collection stats"}</span>
-            <div className="cg-cw-toggle" role="tablist" aria-label="Collection insights">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "stats"}
-                className={`cg-cw-toggle-btn${activeTab === "stats" ? " is-active" : ""}`}
-                onClick={() => setActiveTab("stats")}
-              >
-                Stats
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "movers"}
-                className={`cg-cw-toggle-btn${activeTab === "movers" ? " is-active" : ""}`}
-                onClick={() => setActiveTab("movers")}
-              >
-                Movers
-              </button>
-            </div>
-          </div>
-          {activeTab === "movers" ? <MoversPanel data={data} /> : <StatsPanel data={data} isSealed={isSealed} />}
-        </div>
-      </div>
+      {isNarrow ? <MobileBody data={data} isSealed={isSealed} /> : <DesktopBody data={data} isSealed={isSealed} />}
 
       {/* Footer */}
       <div className="cg-cw-footer">

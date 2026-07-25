@@ -1,7 +1,7 @@
 import { MemoryRouter } from "react-router-dom";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import CollectionQuickViewWidget from "./CollectionQuickViewWidget";
 import type {
   CollectionQuickViewData,
@@ -9,13 +9,37 @@ import type {
   QuickViewMover,
 } from "./useCollectionQuickView";
 
-// The widget is purely presentational — the hook is mocked so these tests
-// pin the 2026-07-24 design-3a layout (tabbed insights panel, no
-// "Recently added" section) rather than any query behavior.
+// The widget is purely presentational — the hook is mocked so these tests pin
+// layout, not query behavior. Since 2026-07-25 there are two layouts: the
+// restored three-column desktop body and the design-3a tabbed mobile card,
+// picked by `useIsNarrowViewport` (640px). jsdom has no matchMedia, so each
+// suite stubs it via `setViewport()`.
 const mockUseCollectionQuickView = vi.fn();
 vi.mock("./useCollectionQuickView", () => ({
   useCollectionQuickView: (...args: unknown[]) => mockUseCollectionQuickView(...args),
 }));
+
+function setViewport(kind: "mobile" | "desktop") {
+  const narrow = kind === "mobile";
+  vi.stubGlobal(
+    "matchMedia",
+    (query: string) =>
+      ({
+        matches: narrow && query.includes("max-width"),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as unknown as MediaQueryList,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function cardRef(over: Partial<QuickViewCardRef> = {}): QuickViewCardRef {
   return {
@@ -50,6 +74,7 @@ function makeData(over: Partial<CollectionQuickViewData> = {}): CollectionQuickV
     sparkline: [100, 200, 300],
     sparklineLabels: ["Jun", "Jul", "Jul 24"],
     mostValuable: [cardRef()],
+    recentlyAdded: [cardRef({ id: "card-3", listKey: "card-3::::", name: "Venusaur", priceCents: null })],
     biggestMovers: [mover()],
     biggestDrops: [mover({ id: "card-2", listKey: "card-2", name: "Blastoise", deltaCents: -800, deltaPct: -6 })],
     alertCount: 0,
@@ -70,12 +95,18 @@ function makeData(over: Partial<CollectionQuickViewData> = {}): CollectionQuickV
   };
 }
 
+/** Renders the mobile (design-3a) build unless `viewport: "desktop"`. */
 function renderWidget(
   data: CollectionQuickViewData = makeData(),
-  props: { loggedOut?: boolean; catalogMode?: "singles" | "sealed" } = {},
+  props: {
+    loggedOut?: boolean;
+    catalogMode?: "singles" | "sealed";
+    viewport?: "mobile" | "desktop";
+  } = {},
 ) {
   mockUseCollectionQuickView.mockReturnValue(data);
-  const { loggedOut = false, catalogMode = "singles" } = props;
+  const { loggedOut = false, catalogMode = "singles", viewport = "mobile" } = props;
+  setViewport(viewport);
   return render(
     <MemoryRouter>
       <CollectionQuickViewWidget userId={loggedOut ? undefined : "user-1"} catalogMode={catalogMode} />
@@ -271,7 +302,7 @@ describe("CollectionQuickViewWidget stats panel", () => {
   });
 });
 
-describe("CollectionQuickViewWidget layout regressions", () => {
+describe("CollectionQuickViewWidget mobile layout regressions", () => {
   it("has no Recently added section on either tab", async () => {
     const user = userEvent.setup();
     renderWidget();
@@ -289,8 +320,140 @@ describe("CollectionQuickViewWidget layout regressions", () => {
     expect(main).not.toBeNull();
     expect(main!.querySelector(".cg-cw-summary")).not.toBeNull();
     expect(main!.querySelector(".cg-cw-insights")).not.toBeNull();
-    // The pre-2026-07-24 three-column body is gone.
+    // The three-column desktop body never renders at phone widths.
     expect(document.querySelector(".cg-cw-body")).toBeNull();
     expect(document.querySelector(".cg-cw-valuable-col")).toBeNull();
+  });
+});
+
+// ── Desktop build (restored 2026-07-25) ────────────────────────────────────
+// Above 640px the widget renders the pre-2026-07-24 three-column body: stats
+// (left) · value + movers mini-list (middle) · most valuable + recently added
+// (right). No tabs — every section is visible at once.
+describe("CollectionQuickViewWidget desktop layout", () => {
+  const renderDesktop = (data: CollectionQuickViewData = makeData(), catalogMode?: "singles" | "sealed") =>
+    renderWidget(data, { viewport: "desktop", catalogMode });
+
+  it("renders the three-column body instead of the tabbed card", () => {
+    renderDesktop();
+    const body = document.querySelector(".cg-cw-body");
+    expect(body).not.toBeNull();
+    expect(body!.querySelector(".cg-cw-movers-block")).not.toBeNull();
+    expect(body!.querySelector(".cg-cw-value-col")).not.toBeNull();
+    expect(body!.querySelector(".cg-cw-valuable-col")).not.toBeNull();
+    // The mobile tabbed shell is absent.
+    expect(document.querySelector(".cg-cw-main")).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Stats" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Movers" })).not.toBeInTheDocument();
+  });
+
+  it("shows stats, value and movers simultaneously", () => {
+    renderDesktop();
+    expect(screen.getByText("Collection stats")).toBeInTheDocument();
+    expect(screen.getByText("Cards owned")).toBeInTheDocument();
+    expect(screen.getByText("Sets tracked")).toBeInTheDocument();
+    expect(screen.getByText("Portfolio value")).toBeInTheDocument();
+    expect(screen.getByText("$1,235")).toBeInTheDocument();
+    expect(screen.getByText("Biggest movers & drops")).toBeInTheDocument();
+    expect(screen.getByText("Most valuable")).toBeInTheDocument();
+  });
+
+  it("renders the single most-collected-set tile with its owned/total line", () => {
+    renderDesktop();
+    expect(screen.getByText("Most collected set")).toBeInTheDocument();
+    expect(screen.getByText("Base Set")).toBeInTheDocument();
+    expect(screen.getByText("49%")).toBeInTheDocument();
+    expect(screen.getByText("50 of 102 cards")).toBeInTheDocument();
+  });
+
+  it("takes the top-ranked set when the hook returns several", () => {
+    renderDesktop(
+      makeData({
+        stats: {
+          ...makeData().stats,
+          mostCollectedSets: [
+            { name: "Jungle", owned: 30, total: 64, pct: 47 },
+            { name: "Fossil", owned: 20, total: 62, pct: 32 },
+          ],
+        },
+      }),
+    );
+    expect(screen.getByText("Jungle")).toBeInTheDocument();
+    expect(screen.queryByText("Fossil")).not.toBeInTheDocument();
+  });
+
+  it("omits the most-collected-set tile when no set has a known total", () => {
+    renderDesktop(makeData({ stats: { ...makeData().stats, mostCollectedSets: [] } }));
+    expect(screen.queryByText("Most collected set")).not.toBeInTheDocument();
+  });
+
+  it("renders the Recently added chips", () => {
+    renderDesktop();
+    expect(screen.getByText("Recently added")).toBeInTheDocument();
+    const chip = document.querySelector(".cg-cw-chip");
+    expect(chip).not.toBeNull();
+    expect(chip).toHaveAttribute("href", "/card/card-3");
+    expect(within(chip as HTMLElement).getByText("Venusaur")).toBeInTheDocument();
+  });
+
+  it("falls back to an empty note with no recent additions", () => {
+    renderDesktop(makeData({ recentlyAdded: [] }));
+    expect(screen.getByText("No cards added yet.")).toBeInTheDocument();
+    expect(document.querySelector(".cg-cw-chip")).toBeNull();
+  });
+
+  it("merges movers and drops into one mini-list ordered by absolute delta", () => {
+    renderDesktop(
+      makeData({
+        biggestMovers: [mover({ id: "up", listKey: "up", name: "Pikachu", deltaCents: 500, deltaPct: 5 })],
+        biggestDrops: [mover({ id: "down", listKey: "down", name: "Blastoise", deltaCents: -9_000, deltaPct: -20 })],
+      }),
+    );
+    const rows = Array.from(document.querySelectorAll(".cg-cw-movers-mini .cg-cw-row"));
+    expect(rows.map((r) => r.textContent)).toHaveLength(2);
+    // Largest absolute move first, and each row signed by its own direction.
+    expect(rows[0]!.textContent).toContain("Blastoise");
+    expect(rows[0]!.textContent).toContain("▼ −$90");
+    expect(rows[1]!.textContent).toContain("Pikachu");
+    expect(rows[1]!.textContent).toContain("▲ +$5");
+  });
+
+  it("relabels tiles and omits singles-only sections in sealed mode", () => {
+    renderDesktop(
+      makeData({
+        stats: {
+          cardsTotal: 5,
+          cardsRaw: null,
+          cardsGraded: null,
+          addedPerMonth: 1,
+          groupsTotal: 2,
+          groupsComplete: null,
+          groupsInProgress: null,
+          mostCollectedSets: [],
+          rarity: [],
+        },
+      }),
+      "sealed",
+    );
+    expect(screen.getByText("Products owned")).toBeInTheDocument();
+    expect(screen.getByText("Categories tracked")).toBeInTheDocument();
+    expect(screen.queryByText("Most collected set")).not.toBeInTheDocument();
+    expect(screen.queryByText("By rarity")).not.toBeInTheDocument();
+  });
+
+  it("asks the hook for the desktop-only recently-added data", () => {
+    renderDesktop();
+    expect(mockUseCollectionQuickView).toHaveBeenCalledWith("user-1", "singles", {
+      includeRecentlyAdded: true,
+    });
+  });
+});
+
+describe("CollectionQuickViewWidget mobile data scope", () => {
+  it("skips the recently-added queries on phones", () => {
+    renderWidget();
+    expect(mockUseCollectionQuickView).toHaveBeenCalledWith("user-1", "singles", {
+      includeRecentlyAdded: false,
+    });
   });
 });
