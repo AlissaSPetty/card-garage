@@ -5256,6 +5256,32 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   .cg-cw-valuable-panel .cg-cw-row:last-child {
     border-bottom: none;
   }
+
+  /* Denser tab-panel lists (2026-07-25): the Movers tab ran ~396px — six rows
+     at ~49px plus 28px of padding per side. Trim the section chrome and the
+     row internals rather than dropping rows. Applied to the Top tab's rows
+     too, so row height doesn't jump when switching tabs. */
+  .cg-cw-movers-sub {
+    padding: 8px 14px 10px;
+  }
+  .cg-cw-movers-sub .cg-cw-col-label {
+    margin-bottom: 5px;
+  }
+  .cg-cw-valuable-panel {
+    padding: 6px 14px 8px;
+  }
+  .cg-cw-movers-panel .cg-cw-row,
+  .cg-cw-valuable-panel .cg-cw-row {
+    padding: 4px 0;
+  }
+  /* The two text lines drive row height here, not the 30px thumb — so the
+     price size and the inter-line margin are what actually pay out. */
+  .cg-cw-movers-panel .cg-cw-mover-price {
+    font-size: 14px;
+  }
+  .cg-cw-movers-panel .cg-cw-mover-bottom {
+    margin-top: 0;
+  }
   .cg-cw-movers-panel {
     grid-template-columns: minmax(0, 1fr);
   }
