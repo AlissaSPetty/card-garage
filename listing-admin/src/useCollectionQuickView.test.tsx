@@ -323,4 +323,74 @@ describe("useCollectionQuickView recently-added opt-in", () => {
     expect(result.current.recentlyAdded[1]!.setLabel).toBe("PSA 10");
     expect(result.current.recentlyAdded[1]!.isGraded).toBe(true);
   });
+
+  it("keeps only the 3 newest distinct cards", async () => {
+    seedSinglesCollection();
+    mockTables({
+      pokemon_card_images_with_market_activity: [ownedRow("a1", "Base Set")],
+      user_collection_card_lots: ["a1", "a2", "a3", "a4"].map((id, i) => ({
+        pokemon_card_image_id: id,
+        quantity: 1,
+        // Already newest-first, as the query's order() returns them.
+        acquired_at: `2026-07-2${4 - i}T00:00:00Z`,
+        grading_company: null,
+        grade: null,
+      })),
+      pokemon_card_images: ["a1", "a2", "a3", "a4"].map((id) => ({
+        id,
+        name: `Card ${id}`,
+        image_url: null,
+        card_number: "1",
+        card_set: "Base Set",
+      })),
+    });
+    const { wrapper } = makeHarness();
+    const { result } = renderHook(
+      () => useCollectionQuickView("user-1", "singles", { includeRecentlyAdded: true }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(result.current.recentlyAdded).toHaveLength(3));
+    expect(result.current.recentlyAdded.map((c) => c.name)).toEqual([
+      "Card a1", "Card a2", "Card a3",
+    ]);
+  });
+
+  // Sealed products are rows with no card_number. Without this filter the
+  // sealed-mode chip strip would show singles (and vice versa).
+  it("scopes the feed to the active catalog mode", async () => {
+    state.quantities = { "s1::Normal": 1 };
+    const lots = [
+      { pokemon_card_image_id: "s1", quantity: 1, acquired_at: "2026-07-24T00:00:00Z", grading_company: null, grade: null },
+      { pokemon_card_image_id: "a1", quantity: 1, acquired_at: "2026-07-23T00:00:00Z", grading_company: null, grade: null },
+    ];
+    const lotCards = [
+      { id: "s1", name: "SV Booster Box", image_url: null, card_number: null, card_set: "Scarlet & Violet" },
+      { id: "a1", name: "Charizard", image_url: null, card_number: "4", card_set: "Base Set" },
+    ];
+    mockTables({
+      pokemon_card_images_with_market_activity: [
+        ownedRow("s1", "Scarlet & Violet", { card_number: null }),
+      ],
+      pokemon_sealed_products_browse: [{ id: "s1", category: "Booster Box" }],
+      user_collection_card_lots: lots,
+      pokemon_card_images: lotCards,
+    });
+    const { wrapper } = makeHarness();
+    const sealed = renderHook(
+      () => useCollectionQuickView("user-1", "sealed", { includeRecentlyAdded: true }),
+      { wrapper },
+    );
+
+    await waitFor(() => expect(sealed.result.current.recentlyAdded).toHaveLength(1));
+    expect(sealed.result.current.recentlyAdded[0]!.name).toBe("SV Booster Box");
+
+    // The same lots in singles mode yield the other card, not both.
+    const singles = renderHook(
+      () => useCollectionQuickView("user-1", "singles", { includeRecentlyAdded: true }),
+      { wrapper },
+    );
+    await waitFor(() => expect(singles.result.current.recentlyAdded).toHaveLength(1));
+    expect(singles.result.current.recentlyAdded[0]!.name).toBe("Charizard");
+  });
 });

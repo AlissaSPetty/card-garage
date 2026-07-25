@@ -249,6 +249,27 @@ describe("CollectionQuickViewWidget summary column", () => {
     expect(document.querySelector(".cg-cw-value-fig")).toHaveClass("cg-cw-value-fig--compact");
   });
 
+  // A flat history makes max - min === 0; the geometry leans on a `|| 1` guard
+  // to avoid dividing by zero and emitting NaN coordinates (an invisible line).
+  it("draws a flat history without NaN coordinates", () => {
+    renderWidget(makeData({ sparkline: [500, 500, 500, 500] }));
+    const line = document.querySelector(".cg-cw-sparkline polyline")!;
+    const area = document.querySelector(".cg-cw-sparkline path")!;
+    expect(line.getAttribute("points")).not.toMatch(/NaN/);
+    expect(area.getAttribute("d")).not.toMatch(/NaN/);
+    // Flat data sits on one horizontal line at the top of the padded box.
+    const ys = line.getAttribute("points")!.split(" ").map((p) => p.split(",")[1]);
+    expect(new Set(ys).size).toBe(1);
+  });
+
+  it("draws the two-point minimum without NaN coordinates", () => {
+    renderWidget(makeData({ sparkline: [100, 900] }));
+    const line = document.querySelector(".cg-cw-sparkline polyline")!;
+    expect(line.getAttribute("points")).not.toMatch(/NaN/);
+    // First and last x pin the full 280-wide viewBox.
+    expect(line.getAttribute("points")).toMatch(/^0\.0,\S+ 280\.0,\S+$/);
+  });
+
   it("drops the graph cell entirely when there is no sparkline", () => {
     renderWidget(makeData({ sparkline: [], sparklineLabels: [] }));
     expect(document.querySelector(".cg-cw-value-split")).not.toBeNull();
