@@ -1,7 +1,16 @@
 # Data Structure Plan — Phase 3
 
 **Date:** 2026-07-02
-**Status:** Proposed
+**Status: all 7 items shipped — this is a decision record, not a work plan
+(restated 2026-07-25; the header read "Proposed" long after the work landed).**
+Verified in place: item 1 → `sold_comp_ratio_ok()` + the flagged read model;
+item 2 → `.github/workflows/schema-drift.yml`; item 3 → the structural checks in
+`run_data_health_digest()`; item 4 → the retention policy now maintained in
+`docs/DATABASE.md`; item 5 → `card_price_history`; item 6 →
+`20260702160000_tcgcsv_contract_parity_digest.sql`; item 7 → carried into
+`DATA_CONFIDENCE_PLAN.md`. `CLAUDE.md` + `docs/DATABASE.md` carry the living
+description of what was built; this file is kept for the paper trail its
+migrations cite.
 **Follows:** `SOLD_COMPS_RELIABILITY_PLAN.md` (Phases 0–4, shipped) and
 `DATA_CONFIDENCE_PLAN.md` (items 1–3 shipped; 4–6 open — item 6 lands with
 migration `20260702121000_data_health_digest.sql` in this change set).

@@ -68,14 +68,19 @@ tcgcard-research-price-app/
 │   └── src/
 │       ├── pages/card/[id]/[slug].astro ← server-rendered card price page (canonical slug 301, JSON-LD, CDN cache headers)
 │       ├── pages/sitemap.xml.ts       ← hot movers + top-5k priced cards
-│       ├── pages/terms.astro + privacy.astro ← legal docs rendered at build time from repo-root legal/*.md (single source of truth; audit #4, 2026-07-15) — linked from AuthPage's ToS checkbox
+│       ├── pages/terms.astro + privacy.astro ← legal docs rendered at build time from `docs/legal/*.md` (single source of truth; audit #4, 2026-07-15) — linked from AuthPage's ToS checkbox
 │       ├── lib/supabaseServer.ts      ← service-role server-only reads: card identity + TCG prices + sold comps ONLY
 │       └── middleware.ts              ← best-effort per-IP rate limit on /card/
 ├── listing-pipeline/                  ← Node tsx CLI scripts
 │   └── cli/                          ← operator scripts (ingest, enqueue, etc.)
 ├── __tests__/                         ← Jest tests for shared pipeline logic
 │   └── integration/                  ← DB-backed Jest tests (opt-in via RUN_DB_INTEGRATION_TESTS=1, own jest.integration.config.js, never runs under plain `npm test`/CI)
-├── Market Research/                   ← Business plan, competitors, user stories
+├── docs/                              ← the reference docs this file links to
+│   ├── DATA_FLOWS.md · DATABASE.md · BACKEND.md · FRONTEND.md · OPERATIONS.md · DEPLOYMENT.md
+│   ├── DESIGN_HANDOFF.md             ← paste-into-a-fresh-chat context for Artifact design work (moved from repo root 2026-07-25)
+│   ├── legal/                        ← ToS + Privacy Policy (**single source of truth** — `public-pages` imports these at build time) + PRE_LAUNCH_TODO.md; moved from repo root 2026-07-25. `listing-admin/public/legal/` is a separate dev-fallback copy, not the source.
+│   └── decisions/                    ← shipped/settled plan records kept for the paper trail their migrations cite (moved from repo root 2026-07-25) — see its README.md for the convention and per-file status; **history, not work queues — CLAUDE.md wins on any disagreement**
+├── market-research/                   ← Business plan, competitors, user stories
 │   ├── PLATFORM_OVERVIEW.md          ← product strategy + roadmap summary
 │   ├── BUSINESS_PLAN.md
 │   ├── competitors/
@@ -83,7 +88,7 @@ tcgcard-research-price-app/
 └── .cursor/rules/                     ← agent behavior rules (Cursor + Claude)
     ├── platform-agent-onboarding.mdc  ← always-on: read order + invariants
     ├── ebay-sold-comps.mdc            ← sold comps subsystem deep reference
-    ├── market-research-docs.mdc       ← doc conventions for Market Research/
+    ├── market-research-docs.mdc       ← doc conventions for market-research/
     └── claude-md-maintenance.mdc      ← rule: keep this file current
 ```
 
@@ -194,8 +199,8 @@ The full pg_cron job table (schedule · target · migration) and the environment
 | Portfolio history / gain-loss (POST-10) | `listing-admin/src/usePortfolioHistory.ts`, `PortfolioHistoryChart.tsx`, P&L additions in `usePortfolioValuation.ts`/`CollectionPage.tsx`; `supabase/functions/portfolio-snapshot/` (pagination + skip-and-log error handling, remediation Phase 9, migration `20260803000000_portfolio_snapshot_stalled_sentinel.sql` for the digest sentinel, `20260809000000_fix_portfolio_snapshot_sentinel_timing.sql` for its yesterday-or-later timing fix); migration `20260713000000_portfolio_value_snapshots.sql`. Regression coverage: `averageCostBasisUnitCentsByKey` Vitest cases in `usePortfolioValuation.test.ts`. No integration test of the Edge Function's pagination yet — see Testing note below. |
 | Public SEO price pages (POST-03) | `public-pages/` (Astro satellite — its README.md covers routes/env/deploy), shared `listing-admin/src/CardPricingPanel.tsx` (must stay free of Supabase/session/Realtime imports — the satellite's build depends on it) |
 | Graded card prices | `_shared/listing/pokemon_price_tracker.ts` (`extractPptGradedSold`), `persistPptGradedData()` in `_shared/listing/market_sold_comps_ingest_card.ts`, `listing-admin/src/gradedSummaries.ts` + graded table in `CardDetailPage.tsx`, migrations `20260724000000_graded_ppt_ingest.sql` + `20260724010000_graded_digest_metrics.sql`; Jest `pokemonPriceTracker.test.ts`, Vitest `gradedSummaries.test.ts` + `PriceHistoryChart.test.tsx` + `usePortfolioValuation.test.ts` graded cases, integration `gradedSoldIngest` / `gradedAlerts` / `gradedCollection` `.integration.test.ts`. Alerts: migration `20260725000000`; collection: `20260726000000` (`user_graded_cards` + `useGradedCollection.ts` + graded valuation/snapshot parity) |
-| Scanner | User stories in `Market Research/user-stories/` first |
-| Strategy / roadmap | `Market Research/PLATFORM_OVERVIEW.md` |
+| Scanner | User stories in `market-research/user-stories/` first |
+| Strategy / roadmap | `market-research/PLATFORM_OVERVIEW.md` |
 
 ---
 
@@ -211,7 +216,7 @@ For more detail on specific subsystems, read the relevant cursor rule after this
 
 - **Sold comps (Finding API, queue, pg_cron, Realtime):** `.cursor/rules/ebay-sold-comps.mdc`
 - **Market Research docs and user story conventions:** `.cursor/rules/market-research-docs.mdc`
-- **Platform invariants and built vs roadmap:** `Market Research/PLATFORM_OVERVIEW.md`
+- **Platform invariants and built vs roadmap:** `market-research/PLATFORM_OVERVIEW.md`
 
 ---
 

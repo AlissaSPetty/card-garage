@@ -15,10 +15,10 @@ alwaysApply: true
 
 1. [`CLAUDE.md`](../../CLAUDE.md) — **primary entry point**: architecture, tables, flows, invariants, env vars, quick-start
 2. [`.cursor/rules/ebay-sold-comps.mdc`](./ebay-sold-comps.mdc) — **only if** touching sold comps, queue, budget, or dashboard sold UI
-3. [`Market Research/user-stories/00-FOUNDATION-ALREADY-BUILT.md`](../../Market Research/user-stories/00-FOUNDATION-ALREADY-BUILT.md) — do not rebuild shipped pipeline
-4. Assigned story in [`Market Research/user-stories/`](../../Market Research/user-stories/README.md) — acceptance criteria + estimates
+3. [`market-research/user-stories/00-FOUNDATION-ALREADY-BUILT.md`](../../market-research/user-stories/00-FOUNDATION-ALREADY-BUILT.md) — do not rebuild shipped pipeline
+4. Assigned story in [`market-research/user-stories/`](../../market-research/user-stories/README.md) — acceptance criteria + estimates
 
-Competitive/strategy depth: [`Market Research/competitors/COMPETITIVE_MARKET_SYNTHESIS.md`](../../Market Research/competitors/COMPETITIVE_MARKET_SYNTHESIS.md). Business model §14–15: [`Market Research/BUSINESS_PLAN.md`](../../Market Research/BUSINESS_PLAN.md). Platform roadmap: [`Market Research/PLATFORM_OVERVIEW.md`](../../Market Research/PLATFORM_OVERVIEW.md).
+Competitive/strategy depth: [`market-research/competitors/COMPETITIVE_MARKET_SYNTHESIS.md`](../../market-research/competitors/COMPETITIVE_MARKET_SYNTHESIS.md). Business model §14–15: [`market-research/BUSINESS_PLAN.md`](../../market-research/BUSINESS_PLAN.md). Platform roadmap: [`market-research/PLATFORM_OVERVIEW.md`](../../market-research/PLATFORM_OVERVIEW.md).
 
 ## Product (one paragraph)
 
@@ -57,9 +57,9 @@ Do **not** recreate deleted sold paths: `market-sold-comps-ingest`, `market-sold
 | MVP auth/billing/UI | `listing-admin/src/`, migrations |
 | Sold / queue | `supabase/functions/market-sold-comps-queue-worker/`, `ebay-sold-comps.mdc` |
 | Catalog | `supabase/functions/pokemon-card-images-ingest/` |
-| BIN parity | `.cursor/plans/bin-comps-streamlining.plan.md` |
+| BIN / active comps | `supabase/functions/market-comps-card-fetch/`, `market-comps-ingest/`, `docs/DATA_FLOWS.md` §3. **BIN is deliberately *not* queue-ified like sold comps** — the on-demand card-detail fetch (cooldown + per-user rate limit) stays, and BIN rows are free product data (`20260811000000`) because they are the eBay Partner Network affiliate surface. The old `bin-comps-streamlining` plan proposed deleting that function; it was never started and was removed 2026-07-25 as superseded. |
 | Collection / alerts | user story + migrations + RLS on `auth.uid()` |
 
 ## Maintenance
 
-When shipping a roadmap phase or changing gap status vs competitors, update **`Market Research/PLATFORM_OVERVIEW.md`**, the relevant **user story**, and **`COMPETITIVE_MARKET_SYNTHESIS.md`** if capability rows change.
+When shipping a roadmap phase or changing gap status vs competitors, update **`market-research/PLATFORM_OVERVIEW.md`**, the relevant **user story**, and **`COMPETITIVE_MARKET_SYNTHESIS.md`** if capability rows change.

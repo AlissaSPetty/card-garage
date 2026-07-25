@@ -171,7 +171,7 @@ Trigger `on auth.users insert` → insert `profiles` row (service role or securi
 2. **Single app vs split marketing site?** MVP can keep auth in `listing-admin`; marketing landing (MVP-04) may later be separate origin.
 3. **Username vs email-only?** Default email-only display ("Signed in as {email}") matches current UI.
 4. **Waitlist mode?** If launch is invite-only briefly, add `profiles.invited_at` — product decision.
-5. **Terms of service checkbox on sign-up?** Resolved — checkbox is in scope (see AC-1a/1b). Legal documents are drafted at `legal/TERMS_OF_SERVICE.md` and `legal/PRIVACY_POLICY.md`; attorney review required before public launch.
+5. **Terms of service checkbox on sign-up?** Resolved — checkbox is in scope (see AC-1a/1b). Legal documents are drafted at `docs/legal/TERMS_OF_SERVICE.md` and `docs/legal/PRIVACY_POLICY.md`; attorney review required before public launch.
 
 ---
 

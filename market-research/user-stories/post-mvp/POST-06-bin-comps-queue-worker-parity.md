@@ -28,7 +28,7 @@
 | Asset | Path |
 |-------|------|
 | Sold queue architecture | `.cursor/rules/ebay-sold-comps.mdc`, migrations `20260512010000_sold_comps_queue.sql` |
-| BIN plan | `.cursor/plans/bin-comps-streamlining.plan.md` |
+| BIN architecture | `docs/DATA_FLOWS.md` §3 — **read this before starting: BIN is currently, deliberately, not queue-ified** |
 | On-demand BIN | `market-comps-card-fetch`, `CardDetailPage.tsx` |
 | Scheduled batch | `market-comps-scheduled-ingest` |
 | Shared ingest | `_shared/listing/market_comps_ingest_card.ts` |
@@ -66,7 +66,7 @@
 
 ## Technical Notes
 
-Read `.cursor/plans/bin-comps-streamlining.plan.md` fully before implementation. Expected new migration suite mirroring `20260512010000` + `20260512000000` patterns for Browse.
+**Blocked on an architecture re-decision (noted 2026-07-25).** The `bin-comps-streamlining` plan this story referenced was deleted as superseded: `market-comps-card-fetch` is now a deliberate demand-triggered path, and BIN rows are free product data (`20260811000000`) because they are the eBay Partner Network affiliate surface. Deleting that function — as this story assumes — would remove the affiliate surface. Re-decide that posture before implementing. Expected new migration suite mirroring `20260512010000` + `20260512000000` patterns for Browse.
 
 Update `.cursor/rules/` — add `ebay-bin-comps.mdc` per AGENTS.md maintenance policy.
 

@@ -1,10 +1,10 @@
 ---
 import PublicLayout from "../layouts/PublicLayout.astro";
-// Single source of truth: the repo-root legal/ documents. Rendered at build
+// Single source of truth: the docs/legal/ documents. Rendered at build
 // time — republish (redeploy) after editing the markdown. Bracketed
 // placeholders ([COMPANY NAME] etc.) are intentionally still present pending
-// entity formation + attorney review; see legal/PRE_LAUNCH_TODO.md.
-import { Content as Privacy } from "../../../legal/PRIVACY_POLICY.md";
+// entity formation + attorney review; see docs/legal/PRE_LAUNCH_TODO.md.
+import { Content as Privacy } from "../../../docs/legal/PRIVACY_POLICY.md";
 
 Astro.response.headers.set("Cache-Control", "public, max-age=3600, s-maxage=86400");
 ---

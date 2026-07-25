@@ -48,6 +48,21 @@ jobs:
       - run: npm ci
       - run: npm test
 
+      # The legal docs have TWO copies and only one source of truth (audit #4):
+      # docs/legal/*.md is what public-pages imports at build time to render
+      # /terms and /privacy; listing-admin/public/legal/*.md is a static dev
+      # fallback AuthPage links to when VITE_PUBLIC_SITE_URL is unset. Nothing
+      # generates the second from the first, so a one-sided edit silently ships
+      # stale terms to the fallback while the public site serves current ones.
+      # If this fails, copy docs/legal/ over listing-admin/public/legal/ —
+      # docs/legal/ is the source, never the other direction.
+      - name: Legal docs copies are in sync
+        run: |
+          for f in TERMS_OF_SERVICE PRIVACY_POLICY; do
+            diff -u "docs/legal/$f.md" "listing-admin/public/legal/$f.md" \
+              || { echo "::error::listing-admin/public/legal/$f.md has drifted from docs/legal/$f.md (docs/legal/ is the source)"; exit 1; }
+          done
+
   listing-admin:
     runs-on: ubuntu-latest
     steps:

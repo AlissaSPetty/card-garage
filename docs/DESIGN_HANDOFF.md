@@ -18,7 +18,7 @@ The product's core value prop: "don't just show TCGplayer's number — show what
 1. **Sellers/operators** — want fast scanning of price movement, sold comps, and bulk collection tools.
 2. **Collectors** — want portfolio valuation, alerts, and set-completion tracking.
 
-**Business model:** freemium. Free tier = full catalog browsing + sold/TCG prices always visible. Paid tier ("Seller Pro," $12/mo, 14-day trial) unlocks: active-listing (BIN) comps, price-history charts, and price alerts. This is a deliberate, currently-enforced gate — free users always see current prices, never a hard paywall on the catalog itself.
+**Business model:** freemium. Free tier = full catalog browsing + sold/TCG prices always visible, **plus active-listing (BIN) comps** — BIN rows are the eBay Partner Network affiliate surface, so every visitor (including logged-out) must see them. Paid tier ("Seller Pro," $12/mo, 14-day trial) unlocks: **graded (PSA/CGC) price data**, price-history charts, and price alerts. This is a deliberate, currently-enforced gate — free users always see current prices, never a hard paywall on the catalog itself.
 
 ---
 
@@ -27,7 +27,7 @@ The product's core value prop: "don't just show TCGplayer's number — show what
 | Page | Route | What's on it |
 |------|-------|---------------|
 | **Catalog dashboard** | `/` | Mode toggle: Singles vs Sealed Products. Singles: "Hot 24" movers widget, filter bar (name/series/set/card number/sort), card/compact/list grid views, sold-comp badges with trust meters, collection quantity steppers. Sealed: tabbed movers by category (booster box, ETB, bundle, tin, single pack), paginated browse, retail price row. |
-| **Card detail** | `/card/:id` | Market Overview table (per-finish TCG + sold prices), BIN/active-listings section (paid-gated), Graded Prices table (PSA/CGC/etc.), price history chart with finish + graded toggles, "In my collection" steppers, purchase-lot cost-basis entry, Price Alerts panel, set-completion sidebar. |
+| **Card detail** | `/card/:id` | Market Overview table (per-finish TCG + sold prices), BIN/active-listings section (free), Graded Prices table (PSA/CGC/etc. — paid-gated) + grading-ROI panel, price history chart with finish + graded toggles, "In my collection" steppers, purchase-lot cost-basis entry, Price Alerts panel, set-completion sidebar. |
 | **Set completion** | `/set?series=&set=` | Owned/total progress bar, per-rarity breakdown, filterable All/Owned/Missing grid. |
 | **Collection** | `/collection` | Full per-line portfolio valuation (owned cards + sealed + graded), unrealized P&L, 90-day portfolio value chart (paid-gated). |
 | **Alerts** | `/alerts` | List of the user's sold-threshold, hot-mover-entry, and graded-price alert subscriptions. |
@@ -100,7 +100,7 @@ token now resolves to). New tokens, all dark-mode only:
 ## Design Priorities / Known Friction (good starting points for new mockups)
 
 - The dashboard filter bar and Hot 24 widget are information-dense; a first-time visitor may not immediately grasp sold vs. TCG vs. BIN price distinctions.
-- The free→paid upgrade moment (BIN comps, alerts, price history all gated) currently uses inline lock CTAs — there's room to make the upside clearer/more compelling.
+- The free→paid upgrade moment (graded prices, alerts, price history all gated) currently uses inline lock CTAs — there's room to make the upside clearer/more compelling.
 - Mobile/responsive polish has not been a focus area historically — grid/table layouts are desktop-first.
 - The "trust meter" concept is unique to this product but may be under-explained to new users — a first-run explainer or a bolder legend could help.
 

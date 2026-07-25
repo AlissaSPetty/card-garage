@@ -1,12 +1,12 @@
 ---
 description: Conventions for Market Research docs, user stories, and competitor analyses
-globs: Market Research/**
+globs: market-research/**
 alwaysApply: false
 ---
 
 # Market Research documentation
 
-Applies when editing files under `Market Research/`.
+Applies when editing files under `market-research/`.
 
 ## Document roles
 

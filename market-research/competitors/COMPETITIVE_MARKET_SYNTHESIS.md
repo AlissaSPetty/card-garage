@@ -327,7 +327,7 @@ Each competitor file ends with an average **feature gap resolution difficulty** 
 - **Single-writer** pattern for `market_rss_active_observations` or equivalent BIN table.
 - Card detail: three rows per finish — TCGplayer | eBay sold | eBay BIN.
 
-Reference: `.cursor/plans/bin-comps-streamlining.plan.md` (if present).
+Reference: `docs/DATA_FLOWS.md` §3 (the `bin-comps-streamlining` plan was deleted 2026-07-25).
 
 ---
 

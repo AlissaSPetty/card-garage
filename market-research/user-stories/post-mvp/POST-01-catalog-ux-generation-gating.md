@@ -27,7 +27,7 @@
 
 - `listing_catalog_meta` + RPC `listing_catalog_status()`
 - Realtime channel on `listing_catalog_meta` in `PokemonDashboard.tsx`
-- Plan: `.cursor/plans/atomic_daily_catalog_ux_66a68f8b.plan.md`
+- Plan: shipped; the `atomic_daily_catalog_ux` plan was deleted 2026-07-25. Living description: `CLAUDE.md` + `docs/FRONTEND.md`.
 - TanStack Query persistence in `queryClient.ts`
 
 ---
@@ -59,7 +59,7 @@
 
 ## Technical Notes
 
-Read `.cursor/plans/atomic_daily_catalog_ux_66a68f8b.plan.md` first. Touch `PokemonDashboard.tsx`, `listingCatalogStatus.ts`, `queryClient.ts`.
+Read `docs/FRONTEND.md` first (the original plan file was deleted 2026-07-25 as shipped). Touch `PokemonDashboard.tsx`, `listingCatalogStatus.ts`, `queryClient.ts`.
 
 ---
 

@@ -374,7 +374,7 @@ Read these **before writing code**, in order:
 | MVP auth/billing/UI | `listing-admin/src/`, `supabase/migrations/` |
 | Sold comps / queue | `supabase/functions/market-sold-comps-queue-worker/`, migrations, `.cursor/rules/` |
 | Catalog ingest | `supabase/functions/pokemon-card-images-ingest/` |
-| BIN parity | `.cursor/plans/bin-comps-streamlining.plan.md`, mirror sold queue pattern |
+| BIN parity | `docs/DATA_FLOWS.md` §3 + `supabase/functions/market-comps-card-fetch/` — see POST-06; the old `bin-comps-streamlining` plan was deleted 2026-07-25 (never started, and BIN is deliberately not queue-ified) |
 | Collection / alerts | New migrations + `listing-admin/` routes per user story |
 | Ops / cron | `supabase/migrations/*_pg_cron_setup.sql`, Vault secrets |
 

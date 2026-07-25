@@ -1,8 +1,13 @@
 # `tcgplayer_price_snapshots` Retention Decision
 
 **Date:** 2026-07-14
-**Status:** Open — decision not yet made, digest now enforces a revisit trigger
-**Context:** Phase 4c of the production-readiness remediation plan (`TEMP.md`)
+**Status:** Open — decision not yet made, digest now enforces a revisit trigger.
+The 2026-07-24 sub-99¢ exclusion + purge (see the addendum at the bottom) bought
+substantial runway but is **not** the age cap this doc leaves open; the ≥99¢ tier
+still grows ~1.5–4 MB/day.
+**Context:** Phase 4c of the production-readiness remediation plan (that plan's
+working doc, `TEMP.md`, has since been deleted; its surviving decisions live in
+this file and in `docs/DATABASE.md`)
 
 ---
 

@@ -17,7 +17,7 @@ Things that must be completed before the platform goes live and accepts paying u
   - The governing law clause and its interaction with EU consumer protection law
   - Standard Contractual Clauses (SCCs) for US data transfers — obtain actual SCC documentation
   - CCPA "do not sell" position relative to Stripe and Supabase data flows
-- [x] Publish ToS and Privacy Policy at public URLs — **done 2026-07-15**: `public-pages` `/terms` + `/privacy` render `legal/*.md` at build time (live on the next public-pages deploy; placeholders intentionally still present pending the items above)
+- [x] Publish ToS and Privacy Policy at public URLs — **done 2026-07-15**: `public-pages` `/terms` + `/privacy` render `docs/legal/*.md` at build time (live on the next public-pages deploy; placeholders intentionally still present pending the items above)
 - [x] Wire those URLs into the sign-up form checkbox (MVP-01) — **done 2026-07-15**: `AuthPage.tsx` links to `<VITE_PUBLIC_SITE_URL>/terms|/privacy`, falling back to the raw markdown copies when that env var is unset (dev)
 
 ---
@@ -48,9 +48,10 @@ Things that must be completed before the platform goes live and accepts paying u
 - [ ] Register a production domain
 - [ ] Configure Supabase project for production (separate from dev/staging)
 - [ ] Set all Edge Function secrets in Supabase Vault for production
-- [x] ~~Railway proxy (`ebay-finding-proxy`) — decommissioned; eBay Finding API was shut down 2025-02-05. Remove the Railway service and delete `EBAY_FINDING_PROXY_URL` / `EBAY_FINDING_PROXY_SECRET` from Supabase secrets.~~
 - [ ] Verify all pg_cron jobs are active in production
-- [ ] Set up transactional email provider and configure Supabase SMTP settings
+- [ ] Transactional email — provider chosen (Resend, see Legal above). Remaining: create the
+      Resend account, verify the sending domain, set the `RESEND_API_KEY` / `ALERT_EMAIL_FROM`
+      edge secrets, and configure Supabase SMTP settings
 
 ---
 
