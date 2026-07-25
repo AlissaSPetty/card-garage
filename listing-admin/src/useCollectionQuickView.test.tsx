@@ -1,0 +1,269 @@
+import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useCollectionQuickView } from "./useCollectionQuickView";
+
+/**
+ * Covers the 2026-07-24 restructure: `mostCollectedSets` (top-4 ranking, was a
+ * single `mostCollectedSet`) and the removal of the "Recently added" feed plus
+ * the two queries that only fed it.
+ *
+ * The composed hooks (collection quantities, valuation, history, alerts) are
+ * mocked — they have their own tests. Only this hook's own supabase queries
+ * run against a mocked client.
+ */
+
+const state = vi.hoisted(() => ({
+  quantities: {} as Record<string, number>,
+  graded: {} as Record<string, number>,
+  history: [] as unknown[],
+  alerts: [] as unknown[],
+  lines: [] as unknown[],
+}));
+
+vi.mock("./useCollection", () => ({
+  useCollectionQuantities: () => ({ data: state.quantities, isLoading: false }),
+}));
+vi.mock("./useGradedCollection", () => ({
+  useGradedCollectionQuantities: () => ({ data: state.graded, isLoading: false }),
+}));
+vi.mock("./usePortfolioValuation", () => ({
+  usePortfolioValuation: () => ({
+    lines: state.lines,
+    totals: {
+      totalValueCents: 500_00,
+      singlesValueCents: 400_00,
+      sealedValueCents: 100_00,
+      gradedValueCents: 0,
+      unrealizedPnlCents: null,
+    },
+    isLoading: false,
+  }),
+}));
+vi.mock("./usePortfolioHistory", () => ({
+  usePortfolioHistory: () => ({ data: state.history }),
+}));
+vi.mock("./useAlerts", () => ({
+  useUserAlerts: () => ({ data: state.alerts }),
+}));
+
+const mockFrom = vi.fn();
+vi.mock("./supabaseClient", () => ({
+  supabase: { from: (...args: unknown[]) => mockFrom(...args) },
+  supabaseUrl: "http://localhost",
+  supabaseAnonKey: "anon",
+}));
+
+/** PostgREST-style builder: every method chains, awaiting resolves the result. */
+function chain(result: { data: unknown; error: { message: string } | null }) {
+  const settled = Promise.resolve(result);
+  const proxy: unknown = new Proxy(settled, {
+    get(target, prop) {
+      if (prop === "then" || prop === "catch" || prop === "finally") {
+        return (target as never as Record<string, () => void>)[prop as string]!.bind(target);
+      }
+      return () => proxy;
+    },
+  });
+  return proxy;
+}
+
+type OwnedRow = {
+  id: string;
+  card_set: string | null;
+  card_number: string | null;
+  rarity?: string | null;
+};
+
+function ownedRow(id: string, cardSet: string | null, over: Partial<OwnedRow> = {}): OwnedRow {
+  return {
+    id,
+    name: `Card ${id}`,
+    image_url: null,
+    card_number: "1",
+    card_set: cardSet,
+    series: null,
+    rarity: null,
+    tcgplayer_price_cents: 1_000,
+    tcgplayer_card_max_abs_price_delta_cents: null,
+    tcgplayer_card_price_delta_sign: null,
+    ...over,
+  } as OwnedRow;
+}
+
+/** One row per card in a set — the hook counts rows to get the set total. */
+function setTotalRows(totals: Record<string, number>) {
+  const rows: { card_set: string }[] = [];
+  for (const [setName, n] of Object.entries(totals)) {
+    for (let i = 0; i < n; i += 1) rows.push({ card_set: setName });
+  }
+  return rows;
+}
+
+function mockTables(tables: Record<string, unknown[]>) {
+  mockFrom.mockImplementation((table: string) =>
+    chain({ data: tables[table] ?? [], error: null }),
+  );
+}
+
+function makeHarness() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+  return { queryClient, wrapper };
+}
+
+beforeEach(() => {
+  mockFrom.mockReset();
+  state.quantities = {};
+  state.graded = {};
+  state.history = [];
+  state.alerts = [];
+  state.lines = [];
+});
+
+/** Owns: A×3, B×2, C×1, D×1, E×1, F×1. F has no catalog total. */
+function seedSinglesCollection() {
+  const owned = [
+    ownedRow("a1", "Base Set"),
+    ownedRow("a2", "Base Set"),
+    ownedRow("a3", "Base Set"),
+    ownedRow("b1", "Jungle"),
+    ownedRow("b2", "Jungle"),
+    ownedRow("c1", "Fossil"),
+    ownedRow("d1", "Team Rocket"),
+    ownedRow("e1", "Gym Heroes"),
+    ownedRow("f1", "Unknown Set"),
+  ];
+  state.quantities = Object.fromEntries(owned.map((r) => [`${r.id}::Normal`, 1]));
+  mockTables({
+    pokemon_card_images_with_market_activity: owned,
+    // "Unknown Set" deliberately absent → total 0.
+    pokemon_card_images: setTotalRows({
+      "Base Set": 3,
+      Jungle: 4,
+      Fossil: 2,
+      "Team Rocket": 10,
+      "Gym Heroes": 20,
+    }),
+    user_collection_card_lots: [],
+  });
+}
+
+describe("useCollectionQuickView mostCollectedSets", () => {
+  it("ranks sets by owned unique cards and keeps the top 4", async () => {
+    seedSinglesCollection();
+    const { wrapper } = makeHarness();
+    const { result } = renderHook(() => useCollectionQuickView("user-1", "singles"), { wrapper });
+
+    await waitFor(() => expect(result.current.stats.mostCollectedSets).toHaveLength(4));
+    expect(result.current.stats.mostCollectedSets).toEqual([
+      { name: "Base Set", owned: 3, total: 3, pct: 100 },
+      { name: "Jungle", owned: 2, total: 4, pct: 50 },
+      { name: "Fossil", owned: 1, total: 2, pct: 50 },
+      { name: "Team Rocket", owned: 1, total: 10, pct: 10 },
+    ]);
+  });
+
+  it("excludes sets with no known catalog total but still counts them as tracked", async () => {
+    seedSinglesCollection();
+    const { wrapper } = makeHarness();
+    const { result } = renderHook(() => useCollectionQuickView("user-1", "singles"), { wrapper });
+
+    await waitFor(() => expect(result.current.stats.groupsTotal).toBe(6));
+    // "Unknown Set" is owned (6 sets tracked) but unrankable (no total).
+    expect(result.current.stats.mostCollectedSets.map((s) => s.name)).not.toContain("Unknown Set");
+    // Base Set is owned 3-of-3 → the one complete set.
+    expect(result.current.stats.groupsComplete).toBe(1);
+    expect(result.current.stats.groupsInProgress).toBe(5);
+  });
+
+  it("rounds the completion percent", async () => {
+    state.quantities = { "x1::Normal": 1 };
+    mockTables({
+      pokemon_card_images_with_market_activity: [ownedRow("x1", "Base Set")],
+      pokemon_card_images: setTotalRows({ "Base Set": 3 }),
+      user_collection_card_lots: [],
+    });
+    const { wrapper } = makeHarness();
+    const { result } = renderHook(() => useCollectionQuickView("user-1", "singles"), { wrapper });
+
+    // 1/3 = 33.33% → 33
+    await waitFor(() => expect(result.current.stats.mostCollectedSets).toHaveLength(1));
+    expect(result.current.stats.mostCollectedSets[0]!.pct).toBe(33);
+  });
+
+  it("counts distinct cards, not units, when a card is owned in several finishes", async () => {
+    state.quantities = { "a1::Normal": 2, "a1::Holo": 3, "a2::Normal": 1 };
+    mockTables({
+      pokemon_card_images_with_market_activity: [ownedRow("a1", "Base Set"), ownedRow("a2", "Base Set")],
+      pokemon_card_images: setTotalRows({ "Base Set": 10 }),
+      user_collection_card_lots: [],
+    });
+    const { wrapper } = makeHarness();
+    const { result } = renderHook(() => useCollectionQuickView("user-1", "singles"), { wrapper });
+
+    await waitFor(() => expect(result.current.stats.mostCollectedSets).toHaveLength(1));
+    expect(result.current.stats.mostCollectedSets[0]).toEqual({
+      name: "Base Set",
+      owned: 2,
+      total: 10,
+      pct: 20,
+    });
+    // Unit totals still count every copy.
+    expect(result.current.stats.cardsTotal).toBe(6);
+  });
+
+  it("stays empty in sealed mode", async () => {
+    state.quantities = { "s1::Normal": 1 };
+    mockTables({
+      // Sealed products are rows with no card_number.
+      pokemon_card_images_with_market_activity: [
+        ownedRow("s1", "Scarlet & Violet", { card_number: null }),
+      ],
+      pokemon_sealed_products_browse: [{ id: "s1", category: "Booster Box" }],
+      user_collection_card_lots: [],
+    });
+    const { wrapper } = makeHarness();
+    const { result } = renderHook(() => useCollectionQuickView("user-1", "sealed"), { wrapper });
+
+    await waitFor(() => expect(result.current.stats.groupsTotal).toBe(1));
+    expect(result.current.stats.mostCollectedSets).toEqual([]);
+    expect(result.current.stats.rarity).toEqual([]);
+    expect(result.current.stats.groupsComplete).toBeNull();
+    expect(result.current.stats.cardsRaw).toBeNull();
+  });
+});
+
+describe("useCollectionQuickView recently-added removal", () => {
+  it("no longer exposes a recentlyAdded field", async () => {
+    seedSinglesCollection();
+    const { wrapper } = makeHarness();
+    const { result } = renderHook(() => useCollectionQuickView("user-1", "singles"), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current).not.toHaveProperty("recentlyAdded");
+  });
+
+  it("fires no recent-lots / recent-cards queries", async () => {
+    seedSinglesCollection();
+    const { queryClient, wrapper } = makeHarness();
+    const { result } = renderHook(() => useCollectionQuickView("user-1", "singles"), { wrapper });
+
+    await waitFor(() => expect(result.current.stats.mostCollectedSets).toHaveLength(4));
+    const keys = queryClient
+      .getQueryCache()
+      .getAll()
+      .map((q) => String(q.queryKey[0]));
+    expect(keys).not.toContain("quick-view-recent-lots");
+    expect(keys).not.toContain("quick-view-recent-cards");
+    // The queries the widget still needs are intact.
+    expect(keys).toContain("quick-view-owned-cards");
+    expect(keys).toContain("quick-view-set-totals");
+    expect(keys).toContain("quick-view-added-per-month-rows");
+  });
+});
