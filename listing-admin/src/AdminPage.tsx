@@ -4,6 +4,16 @@ import type { Session } from "@supabase/supabase-js";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { applyThemeToDocument, type Theme } from "./theme";
 import { supabase } from "./supabaseClient";
+import {
+  buildGuardRejectionNotes,
+  buildGuardVerdict,
+  oneInN,
+  withOtherBucket,
+  pctOf,
+  trendPct,
+  type GuardRejectionBreakdownRow,
+  type GuardRejectionSummary,
+} from "./guardRejectionNotes";
 
 type Props = {
   session: Session;
@@ -159,6 +169,57 @@ type GuardRejectionRow = {
   baseline_high_cents: number | null;
   rejected_at: string;
 };
+
+type GuardDailyRow = { day: string; count: number };
+
+/**
+ * Breakdown panels, in the order an operator should read them: what the guard
+ * rejected (band side) → where the value came from (source) → what kind of card
+ * (price, set) → finish. Each carries the note needed to read it correctly,
+ * because every one of these has a plausible wrong reading.
+ */
+/**
+ * Band-side colors, keyed by the SQL view's label — i.e. by meaning, never by
+ * rank. If the mix shifts and "too low" becomes the biggest slice, it keeps its
+ * own color instead of inheriting the leader's.
+ *
+ * Two hues + a neutral: the neutral is for "no usable baseline", which is an
+ * absence of data rather than a third finding, so it deliberately reads gray.
+ * The two real hues are validated for CVD separation and contrast in both
+ * themes — see the .guard-widget palette block in styles.css.
+ */
+const GUARD_BAND_COLORS: Record<string, string> = {
+  "above 400% of baseline": "var(--gw-series-1)",
+  "below 25% of baseline": "var(--gw-series-2)",
+  "no usable baseline": "var(--gw-neutral)",
+  "inside band": "var(--gw-neutral)",
+};
+
+/** 1,284 → "1,284"; 15,700 → "15.7K". Keeps big tile values from wrapping. */
+function compactNum(n: number): string {
+  if (n < 10_000) return n.toLocaleString();
+  if (n < 1_000_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}K`;
+  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+}
+
+const GUARD_DIMENSIONS: { key: string; title: string; note: string }[] = [
+  {
+    key: "baseline_price",
+    title: "Card value",
+    note: "Sub-$1 dominating is expected. Expensive cards here would not be.",
+  },
+  {
+    key: "source",
+    title: "Price source",
+    note: "Browse estimate reads asking prices, so it over-reads on cheap cards.",
+  },
+  {
+    key: "card_set",
+    title: "Set",
+    note: "Tracks whichever set the newest-release enqueuer is feeding.",
+  },
+  { key: "finish", title: "Finish", note: "Expect this to track catalog mix." },
+];
 
 function relativeTime(iso: string): string {
   const diff = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -449,18 +510,73 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
   });
 
   const { data: guardRejections } = useQuery({
-    queryKey: ["admin-guard-rejections"],
+    // -v3: the cached shape changed again (added summary/breakdown/daily). The
+    // IDB persister would otherwise rehydrate an older shape and crash the
+    // render. Bump this suffix on any future shape change here.
+    queryKey: ["admin-guard-rejections-v3"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("sold_comp_guard_rejections")
-        .select("id, pokemon_card_image_id, card_type, source, rejected_average_cents, sample_size, baseline_market_cents, baseline_low_cents, baseline_high_cents, rejected_at")
-        .order("rejected_at", { ascending: false })
-        .limit(20);
-      if (error) throw error;
-      return (data ?? []) as GuardRejectionRow[];
+      // All aggregation happens in Postgres. Doing it client-side would mean
+      // ~16 paginated round-trips (PostgREST caps a response at 1000 rows) and
+      // 15k+ rows over the wire on every /admin load.
+      const [summary, breakdown, daily, recent] = await Promise.all([
+        supabase.from("admin_sold_guard_rejection_summary").select("*").maybeSingle(),
+        supabase.from("admin_sold_guard_rejection_breakdown").select("dimension, label, count"),
+        supabase.from("admin_sold_guard_rejection_daily").select("day, count"),
+        supabase
+          .from("sold_comp_guard_rejections")
+          .select("id, pokemon_card_image_id, card_type, source, rejected_average_cents, sample_size, baseline_market_cents, baseline_low_cents, baseline_high_cents, rejected_at")
+          .order("rejected_at", { ascending: false })
+          .limit(20),
+      ]);
+      if (summary.error) throw summary.error;
+      if (breakdown.error) throw breakdown.error;
+      if (daily.error) throw daily.error;
+      if (recent.error) throw recent.error;
+      return {
+        summary: (summary.data ?? null) as GuardRejectionSummary | null,
+        breakdown: (breakdown.data ?? []) as GuardRejectionBreakdownRow[],
+        daily: (daily.data ?? []) as GuardDailyRow[],
+        rows: (recent.data ?? []) as GuardRejectionRow[],
+      };
     },
+    // Recalculated on every visit to /admin, per operator request — these are
+    // cheap aggregate views, not a 15k-row scan on the client.
+    staleTime: 0,
+    refetchOnMount: "always",
     refetchInterval: 120_000,
   });
+
+  const guardSummary = guardRejections?.summary ?? null;
+  const guardTrend = guardSummary
+    ? trendPct(guardSummary.total_7d, guardSummary.total_prev_7d)
+    : null;
+  const guardNotes = buildGuardRejectionNotes(
+    guardSummary,
+    guardRejections?.breakdown ?? [],
+  );
+  const guardVerdict = buildGuardVerdict(guardSummary, guardRejections?.breakdown ?? []);
+  // Whatever the verdict already said must not repeat as a finding below it.
+  const guardFindings = guardNotes.filter(
+    (n) => n.kind === "finding" && !guardVerdict.subsumes.includes(n.headline),
+  );
+
+  // Part-to-whole segments, ordered biggest-first so the dominant cause leads.
+  // Colors are assigned by MEANING, not rank, so a shifting mix never repaints
+  // a category (see GUARD_BAND_COLORS).
+  const guardBandRows = (guardRejections?.breakdown ?? [])
+    .filter((r) => r.dimension === "band_side")
+    .map((r) => ({ ...r, color: GUARD_BAND_COLORS[r.label] ?? "var(--gw-neutral)" }))
+    .sort((a, b) => b.count - a.count);
+
+  const guardDaily = [...(guardRejections?.daily ?? [])].sort((a, b) =>
+    a.day.localeCompare(b.day),
+  );
+  const guardDailyMax = Math.max(0, ...guardDaily.map((d) => d.count));
+  // A mean line turns "some bars are taller" into "this is above/below normal".
+  const guardRatePlain = oneInN(guardSummary?.rejection_rate_pct ?? null);
+  const guardDailyMean = guardDaily.length
+    ? guardDaily.reduce((sum, d) => sum + d.count, 0) / guardDaily.length
+    : 0;
 
   const { data: cronErrorsRaw } = useQuery({
     queryKey: ["admin-cron-errors"],
@@ -528,6 +644,312 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
           </button>
         </div>
       </header>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* Sold Write-Guard Rejections — lead widget                            */}
+      {/* ------------------------------------------------------------------ */}
+      <section className="guard-widget">
+        <header className="gw-head">
+          <div>
+            <h2 className="gw-title">Sold Write-Guard Rejections</h2>
+            <p className="gw-sub">
+              Sold values refused for falling outside 25%–400% of the TCG baseline.
+            </p>
+          </div>
+        </header>
+
+        {guardSummary && guardSummary.total_30d > 0 && (
+          <div className={`gw-verdict gw-verdict--${guardVerdict.tone}`}>
+            <span className="gw-verdict-chip">
+              <span className="gw-chip-dot" aria-hidden="true" />
+              {guardVerdict.headline}
+            </span>
+            <p className="gw-verdict-detail">{guardVerdict.detail}</p>
+            <p className="gw-verdict-action">{guardVerdict.action}</p>
+          </div>
+        )}
+
+        {!guardRejections ? (
+          <p className="text-muted text-sm">Loading…</p>
+        ) : !guardSummary || guardSummary.total_30d === 0 ? (
+          <p className="success text-sm">No guard rejections logged in the last 30 days.</p>
+        ) : (
+          <>
+            {/* ----- Hero + KPI tiles ----- */}
+            <div className="gw-hero-row">
+              <div className="gw-hero">
+                <span className="gw-hero-value">
+                  {guardSummary.rejection_rate_pct != null
+                    ? `${guardSummary.rejection_rate_pct.toFixed(1)}%`
+                    : compactNum(guardSummary.total_24h)}
+                </span>
+                <span className="gw-hero-label">
+                  {guardSummary.rejection_rate_pct != null
+                    ? `of ${compactNum(guardSummary.processed_24h)} finishes refused · last 24 h`
+                    : "rejections · last 24 h (no rate: worker idle)"}
+                </span>
+                {guardRatePlain && <span className="gw-hero-plain">{guardRatePlain}</span>}
+              </div>
+
+              <div className="gw-kpis">
+                <div className="gw-kpi">
+                  <span className="gw-kpi-value">{compactNum(guardSummary.total_24h)}</span>
+                  <span className="gw-kpi-label">24 hours</span>
+                </div>
+                <div className="gw-kpi">
+                  <span className="gw-kpi-value">
+                    {compactNum(guardSummary.total_7d)}
+                    {guardTrend !== null && (
+                      <span
+                        className={`gw-delta ${guardTrend > 0 ? "gw-delta--up" : "gw-delta--down"}`}
+                      >
+                        {guardTrend > 0 ? "▲" : "▼"}
+                        {Math.abs(guardTrend) >= 999
+                          ? "999+"
+                          : Math.abs(guardTrend).toFixed(0)}
+                        %
+                      </span>
+                    )}
+                  </span>
+                  <span className="gw-kpi-label">
+                    7 days{guardTrend !== null ? " vs prior" : ""}
+                  </span>
+                </div>
+                <div className="gw-kpi">
+                  <span className="gw-kpi-value">{compactNum(guardSummary.total_30d)}</span>
+                  <span className="gw-kpi-label">30 days</span>
+                </div>
+                <div className="gw-kpi">
+                  <span className="gw-kpi-value">
+                    {compactNum(guardSummary.distinct_cards_30d)}
+                  </span>
+                  <span className="gw-kpi-label">cards affected</span>
+                </div>
+                <div className="gw-kpi">
+                  <span className="gw-kpi-value">
+                    {guardSummary.ratio_p50 != null ? `${guardSummary.ratio_p50.toFixed(1)}×` : "—"}
+                  </span>
+                  <span
+                    className="gw-kpi-label"
+                    title={
+                      guardSummary.ratio_p90 != null
+                        ? `p90 ${guardSummary.ratio_p90.toFixed(1)}× · max ${guardSummary.ratio_max?.toFixed(0)}×`
+                        : undefined
+                    }
+                  >
+                    median vs baseline
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* ----- Findings ----- */}
+            <div className="gw-findings">
+              {guardFindings
+                .map((note, i) => (
+                  <p key={i} className={`gw-finding gw-finding--${note.tone}`}>
+                    <strong>{note.headline}.</strong> {note.body}
+                  </p>
+                ))}
+            </div>
+
+            {/* ----- Part-to-whole: why they were refused ----- */}
+            {guardBandRows.length > 0 && (
+              <div className="gw-block">
+                <h3 className="gw-block-title">Why they were refused</h3>
+                <div
+                  className="gw-stack"
+                  role="img"
+                  aria-label={guardBandRows
+                    .map((r) => `${r.label}: ${r.count.toLocaleString()}`)
+                    .join(", ")}
+                >
+                  {guardBandRows.map((r) => (
+                    <span
+                      key={r.label}
+                      className="gw-stack-seg"
+                      style={{
+                        width: `${pctOf(r.count, guardSummary.total_30d)}%`,
+                        background: r.color,
+                      }}
+                      title={`${r.label}: ${r.count.toLocaleString()} (${pctOf(r.count, guardSummary.total_30d).toFixed(1)}%)`}
+                    />
+                  ))}
+                </div>
+                <ul className="gw-legend">
+                  {guardBandRows.map((r) => (
+                    <li key={r.label} className="gw-legend-item">
+                      <span className="gw-swatch" style={{ background: r.color }} />
+                      <span className="gw-legend-label">{r.label}</span>
+                      <span className="gw-legend-value tabular-nums">
+                        {r.count.toLocaleString()}
+                        <span className="gw-legend-pct">
+                          {" "}
+                          {pctOf(r.count, guardSummary.total_30d).toFixed(1)}%
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* ----- Daily volume ----- */}
+            {guardDaily.length > 0 && (
+              <div className="gw-block">
+                <h3 className="gw-block-title">
+                  Daily volume <span className="gw-block-note">· 14 days, UTC</span>
+                </h3>
+                <div className="gw-cols">
+                  {guardDailyMax > 0 && (
+                    <span
+                      className="gw-mean"
+                      style={{ bottom: `${(guardDailyMean / guardDailyMax) * 100}%` }}
+                      aria-hidden="true"
+                    >
+                      <span className="gw-mean-tag">
+                        avg {compactNum(Math.round(guardDailyMean))}
+                      </span>
+                    </span>
+                  )}
+                  {guardDaily.map((d) => (
+                    <div
+                      key={d.day}
+                      className="gw-col"
+                      title={`${d.day}: ${d.count.toLocaleString()} rejections`}
+                    >
+                      <span className="gw-col-cap">
+                        {d.count === guardDailyMax && d.count > 0 ? compactNum(d.count) : " "}
+                      </span>
+                      {/* Below-average days recede, so a step change reads as
+                          shape rather than requiring the numbers. */}
+                      <span
+                        className={`gw-col-bar${d.count >= guardDailyMean ? "" : " gw-col-bar--dim"}`}
+                        style={{
+                          height: `${guardDailyMax ? Math.max(2, (d.count / guardDailyMax) * 100) : 2}%`,
+                        }}
+                      />
+                      <span className="gw-col-day">{d.day.slice(8)}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="gw-block-note gw-block-note--foot">
+                  A step change usually means the set population changed, not the guard.
+                </p>
+              </div>
+            )}
+
+            {/* ----- Breakdowns ----- */}
+            <div className="gw-grid">
+              {GUARD_DIMENSIONS.map(({ key, title, note }) => {
+                const rows = withOtherBucket(
+                  (guardRejections.breakdown ?? []).filter((r) => r.dimension === key),
+                  5,
+                );
+                if (rows.length === 0) return null;
+                const max = rows[0].count || 1;
+                return (
+                  <div key={key} className="gw-break">
+                    <h3 className="gw-block-title">{title}</h3>
+                    <p className="gw-block-note">{note}</p>
+                    {rows.map((r, i) => (
+                      <div key={r.label} className="gw-bar-row">
+                        <span className="gw-bar-label" title={r.label}>
+                          {key === "source" ? sourceLabel(r.label) : r.label}
+                        </span>
+                        <span className="gw-bar-track">
+                          {/* Emphasis: the leader carries the accent, the rest a
+                              lighter step of the same hue, so the dominant
+                              cause is legible without reading any numbers. */}
+                          <span
+                            className={`gw-bar-fill${i === 0 ? "" : " gw-bar-fill--dim"}`}
+                            style={{ width: `${Math.max(1.5, (r.count / max) * 100)}%` }}
+                          />
+                        </span>
+                        <span className="gw-bar-value tabular-nums">
+                          {compactNum(r.count)}
+                          <span className="gw-bar-pct">
+                            {" "}
+                            {pctOf(r.count, guardSummary.total_30d).toFixed(0)}%
+                          </span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* ----- Collapsed: caveats + raw sample ----- */}
+            <div className="gw-more">
+              {guardNotes.some((n) => n.kind === "reference") && (
+                <details className="gw-details">
+                  <summary>How to read this</summary>
+                  {guardNotes
+                    .filter((n) => n.kind === "reference")
+                    .map((note, i) => (
+                      <p key={i} className="gw-detail-note">
+                        <strong>{note.headline}.</strong> {note.body}
+                      </p>
+                    ))}
+                </details>
+              )}
+
+              <details className="gw-details">
+                <summary>20 most recent rejections</summary>
+                <div className="admin-table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Card</th>
+                        <th>Finish</th>
+                        <th>Source</th>
+                        <th title="Sample size">n</th>
+                        <th>Rejected value</th>
+                        <th title="TCG market (low–high)">Baseline</th>
+                        <th>When</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(guardRejections.rows ?? []).map((row) => (
+                        <tr key={row.id}>
+                          <td className="text-xs" title={row.pokemon_card_image_id}>
+                            <Link
+                              to={`/card/${row.pokemon_card_image_id}`}
+                              className="admin-nav-link"
+                            >
+                              {row.pokemon_card_image_id.slice(0, 8)}…
+                            </Link>
+                          </td>
+                          <td>{row.card_type}</td>
+                          <td className="text-xs">{sourceLabel(row.source)}</td>
+                          <td>{row.sample_size ?? "—"}</td>
+                          <td>
+                            {row.rejected_average_cents != null
+                              ? `$${(row.rejected_average_cents / 100).toFixed(2)}`
+                              : "—"}
+                          </td>
+                          <td className="text-xs">
+                            {row.baseline_market_cents != null
+                              ? `$${(row.baseline_market_cents / 100).toFixed(2)}`
+                              : "—"}
+                            {row.baseline_low_cents != null && row.baseline_high_cents != null
+                              ? ` ($${(row.baseline_low_cents / 100).toFixed(0)}–$${(row.baseline_high_cents / 100).toFixed(0)})`
+                              : ""}
+                          </td>
+                          <td className="admin-time-cell text-xs" title={row.rejected_at}>
+                            {relativeTime(row.rejected_at)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </div>
+          </>
+        )}
+      </section>
 
       {/* ------------------------------------------------------------------ */}
       {/* Sold Comp Outliers                                                   */}
@@ -1152,73 +1574,6 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
         )}
       </section>
 
-      {/* ------------------------------------------------------------------ */}
-      {/* Sold Write-Guard Rejections                                          */}
-      {/* ------------------------------------------------------------------ */}
-      <section>
-        <h2>
-          Sold Write-Guard Rejections (last 20)
-          {guardRejections && guardRejections.length > 0 && (
-            <span className="admin-status" style={{ marginLeft: "0.6em" }}>
-              {guardRejections.length}
-            </span>
-          )}
-        </h2>
-        <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
-          Values the observed/PPT/browse write guards refused to store (outside 25%–400% of a self-consistent TCG baseline). Spot-check that nothing correct is being rejected — a refused value is invisible to users. Log only; pruned to 30 days.
-        </p>
-        {!guardRejections ? (
-          <p className="text-muted text-sm">Loading…</p>
-        ) : guardRejections.length === 0 ? (
-          <p className="success text-sm">No guard rejections logged.</p>
-        ) : (
-          <div className="admin-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Card</th>
-                  <th>Finish</th>
-                  <th>Source</th>
-                  <th title="Sample size">n</th>
-                  <th>Rejected value</th>
-                  <th title="TCG market (low–high)">Baseline</th>
-                  <th>When</th>
-                </tr>
-              </thead>
-              <tbody>
-                {guardRejections.map((row) => (
-                  <tr key={row.id}>
-                    <td className="text-xs" title={row.pokemon_card_image_id}>
-                      <Link to={`/card/${row.pokemon_card_image_id}`} className="admin-nav-link">
-                        {row.pokemon_card_image_id.slice(0, 8)}…
-                      </Link>
-                    </td>
-                    <td>{row.card_type}</td>
-                    <td className="text-xs">{sourceLabel(row.source)}</td>
-                    <td>{row.sample_size ?? "—"}</td>
-                    <td>
-                      {row.rejected_average_cents != null
-                        ? `$${(row.rejected_average_cents / 100).toFixed(2)}`
-                        : "—"}
-                    </td>
-                    <td className="text-xs">
-                      {row.baseline_market_cents != null
-                        ? `$${(row.baseline_market_cents / 100).toFixed(2)}`
-                        : "—"}
-                      {row.baseline_low_cents != null && row.baseline_high_cents != null
-                        ? ` ($${(row.baseline_low_cents / 100).toFixed(0)}–$${(row.baseline_high_cents / 100).toFixed(0)})`
-                        : ""}
-                    </td>
-                    <td className="admin-time-cell text-xs" title={row.rejected_at}>
-                      {relativeTime(row.rejected_at)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
 
       {/* ------------------------------------------------------------------ */}
       {/* Cron HTTP Errors                                                     */}
