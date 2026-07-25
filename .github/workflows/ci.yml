@@ -87,7 +87,21 @@ jobs:
           # Pinned to match schema-drift.yml; bump both deliberately.
           version: 2.109.1
 
+      # Retried because bundling resolves every remote import over the network:
+      # a single registry/CDN hiccup (2026-07-24: esm.sh returned 522 on
+      # @supabase/supabase-js and failed the whole deploy) is transient, not a
+      # code problem. Three attempts with backoff; deploy is idempotent —
+      # unchanged bundles are skipped with "No change found".
       - name: Deploy edge functions
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-        run: supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF"
+        run: |
+          for attempt in 1 2 3; do
+            if supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF"; then
+              exit 0
+            fi
+            echo "::warning::functions deploy attempt $attempt failed"
+            sleep $((attempt * 20))
+          done
+          echo "::error::functions deploy failed after 3 attempts"
+          exit 1

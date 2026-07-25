@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import { ebayClientCredentialsToken } from "../_shared/listing/ebay_market.ts";
 import type { PokemonCardCompSource } from "../_shared/listing/market_comps.ts";
 import { ingestOneCardMarketComps } from "../_shared/listing/market_comps_ingest_card.ts";

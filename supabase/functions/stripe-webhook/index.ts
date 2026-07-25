@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import Stripe from "https://esm.sh/stripe@17?target=deno";
+import Stripe from "npm:stripe@17.7.0";
 import { serviceClient } from "../_shared/listing/supabase_admin.ts";
 import { maintenanceGate } from "../_shared/maintenance.ts";
 
@@ -68,7 +68,9 @@ Deno.serve(async (req) => {
   // version would null period tracking silently (no type error) — verify that field
   // still exists on the raw event payload before ever changing this string.
   const stripe = new Stripe(stripeKey, {
-    apiVersion: "2024-06-20",
+    // The pinned SDK only types its own default version literal; the cast keeps the
+    // runtime version string exactly as-is (see the note above).
+    apiVersion: "2024-06-20" as Stripe.LatestApiVersion,
     httpClient: Stripe.createFetchHttpClient(),
   });
 

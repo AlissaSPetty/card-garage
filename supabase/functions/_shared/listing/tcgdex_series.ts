@@ -2,7 +2,7 @@
  * TCGdex series list → `pokemon_series_display` enrichment.
  * @see https://tcgdex.dev/ — REST e.g. GET /v2/en/series
  */
-import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.1";
 
 export type TcgdexSerieBrief = { id: string; name: string };
 
