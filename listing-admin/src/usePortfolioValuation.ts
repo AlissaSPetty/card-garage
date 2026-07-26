@@ -9,6 +9,7 @@ import {
 } from "./useGradedCollection";
 import { gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummaries";
 import { primaryPriceCentsForFinish, type TcgFinish } from "./tcgFinishScope";
+import { chunkedIn } from "./idChunks";
 
 /**
  * POST-08 portfolio valuation — blends TCGplayer market price with the eBay
@@ -30,14 +31,22 @@ type OwnedCardRow = {
   card_number: string | null;
   card_set: string | null;
   series: string | null;
+  rarity: string | null;
   tcgplayer_price_cents: number | null;
   tcgplayer_prices_by_finish: Record<string, unknown> | null;
+  tcgplayer_card_max_abs_price_delta_cents: number | null;
+  tcgplayer_card_price_delta_sign: number | null;
 };
 
 type SoldCompRow = {
   pokemon_card_image_id: string | null;
   card_type: string;
   average_price_cents: number | null;
+  source: string | null;
+  source_confidence: number | null;
+  sample_size: number;
+  updated_at: string;
+  last_checked_at: string | null;
 };
 
 type LotRow = {
@@ -52,6 +61,24 @@ type LotRow = {
 
 const LOTS_PAGE_SIZE = 1000;
 
+/**
+ * Raw trust inputs carried per holding so consumers can call
+ * `soldTrustAssessment()` without re-querying `market_sold_comps`.
+ * `checkedAt` is `coalesce(last_checked_at, updated_at)` — the only correct
+ * freshness clock for sold comps (a verified-empty recheck bumps
+ * last_checked_at alone, so an updated_at-only window reports empty
+ * placeholders as stale forever).
+ */
+export type SoldTrustInputs = {
+  source: string | null;
+  confidence: number | null;
+  sampleSize: number;
+  /** Last time the stored VALUE changed. */
+  updatedAt: string;
+  /** coalesce(last_checked_at, updated_at) — last time we looked at all. */
+  checkedAt: string;
+};
+
 export type PortfolioLine = {
   cardId: string;
   cardType: string;
@@ -61,12 +88,21 @@ export type PortfolioLine = {
   cardNumber: string | null;
   cardSet: string | null;
   series: string | null;
+  rarity: string | null;
   isSealed: boolean;
   tcgUnitCents: number | null;
   soldUnitCents: number | null;
   unitValueCents: number | null;
   lineTotalCents: number;
   soldMissing: boolean;
+  /**
+   * Materialized 24h TCGplayer move for the card (magnitude + sign), the same
+   * pair the catalog grid and Hot 24 read. Card-level, not per-finish — the
+   * collection page's "movers today" module labels it as such.
+   */
+  deltaCents: number | null;
+  /** Trust inputs for this holding's sold comp; null when there is no comp row. */
+  soldTrust: SoldTrustInputs | null;
   /** Average cost basis per unit from user_collection_card_lots; null when the card+finish has no logged lots (POST-10 AC #1). */
   costBasisUnitCents: number | null;
   /** costBasisUnitCents * quantity; null when costBasisUnitCents is null. */
@@ -108,6 +144,35 @@ export function gradedUnitValueCents(
   return {
     cents: combineUnitValueCents(rawTcgCents, rawSoldCents),
     basis: "raw_estimate",
+  };
+}
+
+/**
+ * The card's 24h move as one signed number. The catalog stores magnitude and
+ * sign in separate materialized columns (`tcgplayer_card_max_abs_price_delta_cents`
+ * / `_sign`); every consumer wants them recombined. Null when the card has no
+ * recorded move, which is NOT the same as a move of zero.
+ */
+export function signedDeltaCents(card: {
+  tcgplayer_card_max_abs_price_delta_cents?: number | null;
+  tcgplayer_card_price_delta_sign?: number | null;
+}): number | null {
+  const magnitude = card.tcgplayer_card_max_abs_price_delta_cents;
+  if (magnitude == null || magnitude === 0) return null;
+  const sign = card.tcgplayer_card_price_delta_sign ?? 0;
+  if (sign === 0) return null;
+  return sign < 0 ? -magnitude : magnitude;
+}
+
+/** Narrows a sold-comp row to the trust inputs carried on a PortfolioLine. */
+function soldTrustInputsFrom(row: SoldCompRow | undefined): SoldTrustInputs | null {
+  if (!row) return null;
+  return {
+    source: row.source,
+    confidence: row.source_confidence,
+    sampleSize: row.sample_size ?? 0,
+    updatedAt: row.updated_at,
+    checkedAt: row.last_checked_at ?? row.updated_at,
   };
 }
 
@@ -168,7 +233,17 @@ export function averageCostBasisUnitCentsByKey(
 }
 
 const OWNED_CARDS_SELECT =
-  "id, name, image_url, card_number, card_set, series, tcgplayer_price_cents, tcgplayer_prices_by_finish";
+  "id, name, image_url, card_number, card_set, series, rarity, tcgplayer_price_cents, tcgplayer_prices_by_finish, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign";
+
+/**
+ * Sold-comp columns. The trust columns (source/confidence/sample/freshness)
+ * ride along on the query the page already makes so the collection page's
+ * value-confidence banner and per-row trust glyph cost no extra round trip.
+ * Freshness reads `coalesce(last_checked_at, updated_at)` per the repo-wide
+ * rule — a verified-empty recheck bumps only last_checked_at.
+ */
+const SOLD_COMPS_SELECT =
+  "pokemon_card_image_id, card_type, average_price_cents, source, source_confidence, sample_size, updated_at, last_checked_at";
 
 export function usePortfolioValuation(userId: string | undefined) {
   const queryClient = useQueryClient();
@@ -192,28 +267,35 @@ export function usePortfolioValuation(userId: string | undefined) {
   const cardsQuery = useQuery({
     queryKey: cardsQueryKey,
     enabled: Boolean(userId) && ownedCardIds.length > 0,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("pokemon_card_images")
-        .select(OWNED_CARDS_SELECT)
-        .in("id", ownedCardIds);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as OwnedCardRow[];
-    },
+    queryFn: async () =>
+      chunkedIn<OwnedCardRow>(ownedCardIds, async (chunk, from, to) => {
+        const { data, error } = await supabase
+          .from("pokemon_card_images")
+          .select(OWNED_CARDS_SELECT)
+          .in("id", chunk)
+          .order("id", { ascending: true })
+          .range(from, to);
+        if (error) throw new Error(error.message);
+        return (data ?? []) as OwnedCardRow[];
+      }),
   });
 
   const soldQueryKey = ["portfolio-valuation-sold", userId ?? "anonymous", ownedCardIds.join(",")] as const;
   const soldQuery = useQuery({
     queryKey: soldQueryKey,
     enabled: Boolean(userId) && ownedCardIds.length > 0,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("market_sold_comps")
-        .select("pokemon_card_image_id, card_type, average_price_cents")
-        .in("pokemon_card_image_id", ownedCardIds);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as SoldCompRow[];
-    },
+    queryFn: async () =>
+      chunkedIn<SoldCompRow>(ownedCardIds, async (chunk, from, to) => {
+        const { data, error } = await supabase
+          .from("market_sold_comps")
+          .select(SOLD_COMPS_SELECT)
+          .in("pokemon_card_image_id", chunk)
+          .order("pokemon_card_image_id", { ascending: true })
+          .order("card_type", { ascending: true })
+          .range(from, to);
+        if (error) throw new Error(error.message);
+        return (data ?? []) as SoldCompRow[];
+      }),
   });
 
   const lotsQueryKey = ["portfolio-valuation-lots", userId ?? "anonymous"] as const;
@@ -250,16 +332,24 @@ export function usePortfolioValuation(userId: string | undefined) {
   const gradedSummariesQuery = useQuery({
     queryKey: gradedSummariesQueryKey,
     enabled: Boolean(userId) && gradedOwnedCardIds.length > 0,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("graded_card_sold_summaries")
-        .select(
-          "pokemon_card_image_id, grading_company, grade, sale_count, average_price_cents, median_price_cents, min_price_cents, max_price_cents, smart_price_cents, smart_price_confidence, market_trend, updated_at",
-        )
-        .in("pokemon_card_image_id", gradedOwnedCardIds);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as (GradedSummaryRow & { pokemon_card_image_id: string })[];
-    },
+    queryFn: async () =>
+      chunkedIn<GradedSummaryRow & { pokemon_card_image_id: string }>(
+        gradedOwnedCardIds,
+        async (chunk, from, to) => {
+          const { data, error } = await supabase
+            .from("graded_card_sold_summaries")
+            .select(
+              "pokemon_card_image_id, grading_company, grade, sale_count, average_price_cents, median_price_cents, min_price_cents, max_price_cents, smart_price_cents, smart_price_confidence, market_trend, updated_at",
+            )
+            .in("pokemon_card_image_id", chunk)
+            .order("pokemon_card_image_id", { ascending: true })
+            .order("grading_company", { ascending: true })
+            .order("grade", { ascending: true })
+            .range(from, to);
+          if (error) throw new Error(error.message);
+          return (data ?? []) as (GradedSummaryRow & { pokemon_card_image_id: string })[];
+        },
+      ),
   });
 
   // Realtime: a sold-comp change for an owned card should update the
@@ -333,12 +423,15 @@ export function usePortfolioValuation(userId: string | undefined) {
         cardNumber: card.card_number,
         cardSet: card.card_set,
         series: card.series,
+        rarity: card.rarity,
         isSealed,
         tcgUnitCents,
         soldUnitCents,
         unitValueCents,
         lineTotalCents,
         soldMissing: soldUnitCents == null,
+        deltaCents: signedDeltaCents(card),
+        soldTrust: soldTrustInputsFrom(soldRow),
         costBasisUnitCents: costBasisUnitCents == null ? null : Math.round(costBasisUnitCents),
         costBasisTotalCents,
         unrealizedPnlCents: costBasisTotalCents == null ? null : lineTotalCents - costBasisTotalCents,
@@ -387,12 +480,17 @@ export function usePortfolioValuation(userId: string | undefined) {
         cardNumber: card.card_number,
         cardSet: card.card_set,
         series: card.series,
+        rarity: card.rarity,
         isSealed: false,
         tcgUnitCents: card.tcgplayer_price_cents,
         soldUnitCents: summary ? gradedDisplayPriceCents(summary) : null,
         unitValueCents,
         lineTotalCents,
         soldMissing: summary == null,
+        deltaCents: signedDeltaCents(card),
+        // A graded holding is priced off graded_card_sold_summaries, not
+        // market_sold_comps — the raw comp's trust says nothing about it.
+        soldTrust: null,
         costBasisUnitCents: costBasisUnitCents == null ? null : Math.round(costBasisUnitCents),
         costBasisTotalCents,
         unrealizedPnlCents: costBasisTotalCents == null ? null : lineTotalCents - costBasisTotalCents,
