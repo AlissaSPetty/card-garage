@@ -226,7 +226,11 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
           scope={scope}
           onScopeChange={setScope}
           onImportClick={openImport}
-          onExportClick={tierAllowsCollectionExport(tier) ? handleExport : undefined}
+          // Hidden with nothing to export — the button otherwise downloads a
+          // header-and-footer-only file, which reads as a broken export.
+          onExportClick={
+            tierAllowsCollectionExport(tier) && lines.length > 0 ? handleExport : undefined
+          }
           exportNote={exportNote}
           hasSealed={hasSealed}
         />

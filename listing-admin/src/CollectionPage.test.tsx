@@ -248,6 +248,15 @@ describe("CollectionPage", () => {
       expect(screen.getByRole("button", { name: "Export" })).toBeInTheDocument();
     });
 
+    it("omits export when there is nothing to export", () => {
+      // Found in the browser: an empty collection still offered Export, which
+      // downloaded a header-and-footer-only file.
+      tier = "collector_pro";
+      lines = [];
+      renderPage();
+      expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+    });
+
     it("omits export on the free tier", () => {
       tier = "free";
       lines = [line({ cardId: "a", name: "Umbreon ex" })];

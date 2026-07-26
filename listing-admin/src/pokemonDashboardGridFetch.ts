@@ -569,10 +569,16 @@ export function fetchPokemonDashboardGrid(args: {
 
   // ── Not-owned filter, list too long for one URL ──────────────────────────
   // The exclusion is dropped from the query and applied to the page in the
-  // client. Deliberately NOT re-filled from the next rows: taking a fixed 30
-  // after filtering would shift every subsequent page's offset and duplicate
-  // rows across pages. A page just renders a few tiles short instead, which
-  // is invisible next to `total` already being an estimate.
+  // client. Deliberately NOT re-filled from the next rows: taking a fixed
+  // POKEMON_CARDS_PAGE_SIZE after filtering would shift every subsequent
+  // page's offset and duplicate rows across pages.
+  //
+  // The cost is that a page renders short by however many of its rows the user
+  // owns — and that is NOT always marginal. Measured 2026-07-26 against a
+  // 431-holding fixture whose filtered view was mostly owned: 7 tiles on a
+  // 30-row page. It degrades rather than fails (the unchunked query 400'd
+  // outright past ~250 ids), but the proper fix is a grid RPC doing the
+  // anti-join server-side, where the id list never enters the URL at all.
   if (filters.owned === "not_owned" && !ownedIdsFitInUrl) {
     const ownedSet = new Set(ownedCardIds);
     return buildQuery(null)

@@ -15,6 +15,45 @@ RUN_DB_INTEGRATION_TESTS=1 SUPABASE_SERVICE_ROLE_KEY=<local key> npm run test:in
 
 ---
 
+## 0. Pass log
+
+**2026-07-26 — first browser run.** Driven through headless Chromium against local
+Supabase seeded with a synthetic collection (34 holdings incl. 3 sealed products and 3 PSA
+slabs, ~40 cards over 3 sets, sold comps at mixed source/confidence, BIN on ~60%, 90 d of
+snapshots with the oldest 20 left `graded_value_cents` NULL, priced and unpriced lots), plus
+free-tier and empty-collection accounts. Result: **paid 22/22 automated checks**; the free and
+empty accounts' remaining "failures" are modules correctly absent. Re-run at **431 holdings** —
+past the measured ~250-id URL ceiling — still 22/22 with zero console errors.
+
+Two defects found and fixed:
+
+1. **The secondary-route header was completely unstyled.** `.app-header-left` /
+   `.app-header-right` / `.app-title-link` / `.header-nav-link` are used by `/collection`,
+   `/alerts`, `/billing`, `/deals` and `/settings` and had **no CSS anywhere in the repo**, so
+   the nav rendered as browser-default underlined links butted together — literally
+   "CollectionAlertsBilling" — and the brand as a blue hyperlink. Pre-existing and app-wide,
+   not introduced by the rebuild; caught only because this was the first time anyone loaded
+   the page. Rules added to `styles.css`.
+2. **Export was offered on an empty collection**, downloading a header-and-footer-only file.
+   Now hidden when there is nothing to export.
+
+Confirmed working in-browser: the hero total and its `total − sealed` agreement with the
+homepage widget; chart paths finite across every range; the donut closing at 100%; set
+completion `12 of 44` with the base/art toggle and no fraction over 100%; `(est.)` basis
+labels; sealed rows carrying no finish tag; the sealed scope dropping the completion panel;
+CSV export round-tripping with `price_paid` empty exactly where `estimated_cost_basis` is set;
+free tier locking history/alerts/grading visibly with a disabled range selector and no export;
+the empty state; no refresh control; no horizontal overflow at 1440/900/390; both themes.
+
+**Still not verified by anything:** every claim in §1 that needs a human eye rather than an
+assertion — visual polish, chart smoothness, hover tracking, colour/contrast judgement — and
+all of the above against **production data**, where card names, finishes and comp coverage are
+messier than any fixture. §1.7's "check a set whose real counts you know" in particular is
+still open: the seeded denominators were correct, but that proves the arithmetic, not the
+catalog.
+
+---
+
 ## 1. Manual pass
 
 Tick each box. Where a step says *expected*, that is the pass condition — anything else is a

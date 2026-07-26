@@ -158,6 +158,66 @@ body {
   gap: 0.75rem 1rem;
 }
 
+/* Secondary-route header (Collection / Alerts / Billing / Deals / Settings).
+   These five pages have always shipped this markup with NO matching rules, so
+   the nav rendered as browser-default underlined links butted together —
+   "CollectionAlertsBilling" — and the brand rendered as a blue hyperlink.
+   Found 2026-07-26 running the /collection manual pass in a browser. */
+.app-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.app-header-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 0.75rem;
+}
+
+.app-title-link {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--cg-text, inherit);
+  text-decoration: none;
+}
+
+.app-title-link:hover {
+  color: var(--pk-purple-600);
+}
+
+.header-nav-link {
+  padding: 0.35rem 0.7rem;
+  border-radius: 7px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--cg-text-muted, inherit);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.header-nav-link:hover {
+  background: oklch(62% 0.18 300 / 0.1);
+  color: var(--pk-purple-600);
+}
+
+/* The active route is marked with weight + a tint, never colour alone. */
+.header-nav-link--active {
+  background: oklch(62% 0.18 300 / 0.14);
+  color: var(--pk-purple-600);
+  font-weight: 700;
+}
+
+html[data-theme="dark"] .header-nav-link:hover,
+html[data-theme="dark"] .header-nav-link--active {
+  background: rgba(184, 184, 184, 0.18);
+  color: inherit;
+}
+
 .auth-toolbar {
   display: flex;
   justify-content: flex-end;
