@@ -22,14 +22,59 @@
 -- direction anyway. Revisit only if the sealed catalog grows an order of
 -- magnitude.
 --
--- `create or replace` (not drop/create): the new column is appended last, and
--- pci.* has not drifted from the stored expansion, so grants and dependents
--- survive untouched.
+-- `create or replace` (not drop/create): the new column is appended last, so
+-- grants and dependents survive untouched.
+--
+-- The column list is written out rather than `pci.*` — deliberately, and it must
+-- stay that way. `create or replace view` requires the leading columns to match
+-- the stored view's by name AND position, and `pci.*` expands in the table's
+-- PHYSICAL column order, which is not the same on prod as on a database built by
+-- replaying these migrations. 20260716000000 expanded this exact list for that
+-- reason ("so the view definition can never depend on the physical column order
+-- of pokemon_card_images"); an earlier revision of this migration reverted it to
+-- `pci.*`, which applied cleanly to prod (whose physical order happens to match
+-- the list it was written from) but failed on every fresh replay with:
+--
+--   ERROR: cannot change name of view column "tcgplayer_product_id"
+--          to "tcgplayer_price_cents" (SQLSTATE 42P16)
+--
+-- That broke `supabase db reset`, shadow-DB builds, and the schema-drift check —
+-- the same check that caught 20260918000000. Corrected 2026-07-26; prod was
+-- unaffected either way, since this migration was already applied there.
+--
+-- If a column is ever added to pokemon_card_images, add it to this list too (at
+-- the end of the pci block, before `category`) or the view silently stops
+-- exposing it.
 
 create or replace view public.pokemon_sealed_products_browse
 with (security_invoker = true) as
 select
-  pci.*,
+  pci.id,
+  pci.name,
+  pci.image_url,
+  pci.holo_image_url,
+  pci.reverse_holo_image_url,
+  pci.card_set,
+  pci.details,
+  pci.rarity,
+  pci.evolves_from,
+  pci.artist,
+  pci.card_number,
+  pci.created_at,
+  pci.updated_at,
+  pci.series,
+  pci.set_release_date,
+  pci.tcgplayer_product_id,
+  pci.tcgplayer_price_cents,
+  pci.tcgplayer_prices_by_finish,
+  pci.tcgplayer_delta_normal_cents,
+  pci.tcgplayer_delta_holo_cents,
+  pci.tcgplayer_delta_reverse_holo_cents,
+  pci.tcgplayer_card_max_abs_price_delta_cents,
+  pci.tcgplayer_card_price_delta_sign,
+  pci.last_sold_comp_at,
+  pci.last_market_comp_at,
+  pci.retail_price_cents,
   public.sealed_product_category(pci.name) as category,
   (pci.set_release_date > current_date) as is_unreleased
 from public.pokemon_card_images pci

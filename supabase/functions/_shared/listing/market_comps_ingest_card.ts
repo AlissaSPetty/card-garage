@@ -29,7 +29,6 @@ import {
   shippingHistoryFromJson,
   shippingHistoryToJson,
   type MarketCardType,
-  type ShippingEntry,
 } from "./rss_market.ts";
 import { serviceClient } from "./supabase_admin.ts";
 
@@ -48,11 +47,6 @@ type DbMarketRow = {
   listed_date: string | null;
   card_name: string | null;
 };
-
-function shippingEntryToJson(ship: ShippingEntry): Record<string, unknown> {
-  if (ship === "free" || ship === "unknown") return { kind: ship };
-  return { kind: "paid", cents: ship };
-}
 
 export type IngestOneCardOptions = {
   browseLimit: number;
@@ -140,7 +134,6 @@ export async function ingestBrowseListingsForFinish(
     ebay_item_id: string;
     observed_at: string;
     price_cents: number;
-    shipping: Record<string, unknown>;
   }[] = [];
 
   for (const listing of listings) {
@@ -194,7 +187,6 @@ export async function ingestBrowseListingsForFinish(
           ebay_item_id: listing.itemId,
           observed_at: nowIso,
           price_cents: price,
-          shipping: shippingEntryToJson(ship),
         });
       }
       continue;
@@ -233,7 +225,6 @@ export async function ingestBrowseListingsForFinish(
             ebay_item_id: listing.itemId,
             observed_at: nowIso,
             price_cents: price,
-            shipping: shippingEntryToJson(ship),
           });
         }
       }
@@ -293,7 +284,6 @@ export async function ingestBrowseListingsForFinish(
           ebay_item_id: listing.itemId,
           observed_at: nowIso,
           price_cents: price,
-          shipping: shippingEntryToJson(ship),
         });
       }
     }
