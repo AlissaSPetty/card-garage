@@ -1,0 +1,224 @@
+import { MemoryRouter } from "react-router-dom";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import HoldingsList from "./HoldingsList";
+import type { PortfolioLine } from "../usePortfolioValuation";
+
+/**
+ * The holdings list is the page's most stateful component: search, grouping,
+ * sorting, the bulk filter, LOAD MORE paging and the quantity steppers all
+ * interact. The collection mutation hooks are mocked so these tests pin that
+ * behaviour rather than Supabase wiring.
+ */
+
+const rawAdjust = vi.fn();
+const gradedAdjust = vi.fn();
+
+vi.mock("../useCollection", () => ({
+  useCollectionAdjust: () => ({ mutate: rawAdjust }),
+  collectionKey: (cardId: string, cardType: string) => `${cardId}::${cardType}`,
+}));
+
+vi.mock("../useGradedCollection", () => ({
+  useGradedCollectionAdjust: () => ({ mutate: gradedAdjust }),
+}));
+
+function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
+  return {
+    cardId: "card-1",
+    cardType: "Holo",
+    quantity: 1,
+    name: "Charizard",
+    imageUrl: null,
+    cardNumber: "004/102",
+    cardSet: "Base Set",
+    series: "Base",
+    rarity: "Holo Rare",
+    isSealed: false,
+    tcgUnitCents: 10_000,
+    soldUnitCents: 12_000,
+    unitValueCents: 12_000,
+    lineTotalCents: 12_000,
+    soldMissing: false,
+    deltaCents: null,
+    soldTrust: null,
+    costBasisUnitCents: null,
+    costBasisTotalCents: null,
+    unrealizedPnlCents: null,
+    costBasisEstimated: false,
+    ...over,
+  };
+}
+
+function renderList(lines: PortfolioLine[], props: Partial<Parameters<typeof HoldingsList>[0]> = {}) {
+  return render(
+    <MemoryRouter>
+      <HoldingsList
+        userId="user-1"
+        lines={lines}
+        isLoading={false}
+        sparklineByCard={new Map()}
+        onImportClick={() => {}}
+        {...props}
+      />
+    </MemoryRouter>,
+  );
+}
+
+describe("HoldingsList", () => {
+  it("groups holdings by set and prints each group's total", () => {
+    renderList([
+      line({ cardId: "a", name: "Umbreon ex", cardSet: "Prismatic Evolutions", lineTotalCents: 40_000 }),
+      line({ cardId: "b", name: "Pikachu ex", cardSet: "Surging Sparks", lineTotalCents: 7_400 }),
+    ]);
+
+    const groups = screen.getAllByRole("button", { expanded: true });
+    expect(within(groups[0]!).getByText("Prismatic Evolutions")).toBeInTheDocument();
+    expect(within(groups[0]!).getByText("$400")).toBeInTheDocument();
+    expect(within(groups[1]!).getByText("Surging Sparks")).toBeInTheDocument();
+  });
+
+  it("filters across name and set as the user searches", async () => {
+    const user = userEvent.setup();
+    renderList([
+      line({ cardId: "a", name: "Umbreon ex", cardSet: "Prismatic Evolutions" }),
+      line({ cardId: "b", name: "Pikachu ex", cardSet: "Surging Sparks" }),
+    ]);
+
+    await user.type(screen.getByLabelText("Search your collection"), "surging");
+
+    expect(screen.queryByText("Umbreon ex")).not.toBeInTheDocument();
+    expect(screen.getByText("Pikachu ex")).toBeInTheDocument();
+  });
+
+  it("collapses a group without removing it from the count", async () => {
+    const user = userEvent.setup();
+    renderList([line({ cardId: "a", name: "Umbreon ex", cardSet: "Prismatic Evolutions" })]);
+
+    await user.click(screen.getByRole("button", { expanded: true }));
+
+    expect(screen.queryByText("Umbreon ex")).not.toBeInTheDocument();
+    expect(screen.getByText(/Showing 1 of 1 holding/)).toBeInTheDocument();
+  });
+
+  it("offers the bulk filter only when there is bulk to hide, and hides it on demand", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderList([line({ cardId: "a", unitValueCents: 12_000 })]);
+    expect(screen.queryByRole("button", { name: "Hide bulk" })).not.toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <HoldingsList
+          userId="user-1"
+          lines={[
+            line({ cardId: "a", name: "Charizard", unitValueCents: 12_000 }),
+            line({ cardId: "b", name: "Pawmot", unitValueCents: 50, lineTotalCents: 50 }),
+          ]}
+          isLoading={false}
+          sparklineByCard={new Map()}
+          onImportClick={() => {}}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Hide bulk" }));
+    expect(screen.queryByText("Pawmot")).not.toBeInTheDocument();
+    expect(screen.getByText("Charizard")).toBeInTheDocument();
+  });
+
+  it("pages with LOAD MORE rather than rendering a thousand rows at once", async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 30 }, (_, i) =>
+      line({ cardId: `c${i}`, name: `Card ${i}`, lineTotalCents: (30 - i) * 100 }),
+    );
+    renderList(many);
+
+    expect(screen.getByText(/Showing 25 of 30 holdings/)).toBeInTheDocument();
+    expect(screen.queryByText("Card 29")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Load more ↓" }));
+
+    expect(screen.getByText("Card 29")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more ↓" })).not.toBeInTheDocument();
+  });
+
+  it("increments through the raw collection hook", async () => {
+    const user = userEvent.setup();
+    rawAdjust.mockClear();
+    renderList([line({ cardId: "a", cardType: "Holo", name: "Umbreon ex", quantity: 2 })]);
+
+    await user.click(screen.getByRole("button", { name: "Add one Umbreon ex Holo" }));
+
+    expect(rawAdjust).toHaveBeenCalledWith({ cardId: "a", cardType: "Holo", delta: 1 });
+  });
+
+  it("routes a graded holding's stepper to the graded hook", async () => {
+    const user = userEvent.setup();
+    gradedAdjust.mockClear();
+    renderList([
+      line({
+        cardId: "a",
+        cardType: "PSA 10",
+        name: "Sylveon ex",
+        quantity: 2,
+        gradingCompany: "PSA",
+        grade: "10",
+      }),
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Add one Sylveon ex PSA 10" }));
+
+    expect(gradedAdjust).toHaveBeenCalledWith({
+      cardId: "a",
+      company: "PSA",
+      grade: "10",
+      delta: 1,
+    });
+  });
+
+  it("confirms before removing the last copy, and does not write until confirmed", async () => {
+    const user = userEvent.setup();
+    rawAdjust.mockClear();
+    renderList([line({ cardId: "a", cardType: "Holo", name: "Umbreon ex", quantity: 1 })]);
+
+    await user.click(screen.getByRole("button", { name: "Remove one Umbreon ex Holo" }));
+
+    expect(rawAdjust).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Remove your last copy");
+
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    expect(rawAdjust).toHaveBeenCalledWith({ cardId: "a", cardType: "Holo", delta: -1 });
+  });
+
+  it("decrements without confirmation when other copies remain", async () => {
+    const user = userEvent.setup();
+    rawAdjust.mockClear();
+    renderList([line({ cardId: "a", cardType: "Holo", name: "Umbreon ex", quantity: 3 })]);
+
+    await user.click(screen.getByRole("button", { name: "Remove one Umbreon ex Holo" }));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(rawAdjust).toHaveBeenCalledWith({ cardId: "a", cardType: "Holo", delta: -1 });
+  });
+
+  it("distinguishes an empty collection from an over-filtered one", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderList([]);
+    expect(screen.getByText("Nothing in your collection yet.")).toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <HoldingsList
+          userId="user-1"
+          lines={[line({ cardId: "a", name: "Umbreon ex" })]}
+          isLoading={false}
+          sparklineByCard={new Map()}
+          onImportClick={() => {}}
+        />
+      </MemoryRouter>,
+    );
+    await user.type(screen.getByLabelText("Search your collection"), "zzzz");
+    expect(screen.getByText("No holdings match those filters.")).toBeInTheDocument();
+  });
+});

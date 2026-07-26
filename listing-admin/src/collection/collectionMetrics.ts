@@ -1,0 +1,827 @@
+/**
+ * collectionMetrics.ts — pure derivations behind the `/collection` detail page
+ * (the "Ledger" direction of the 2026-07-26 design handoff).
+ *
+ * Everything here is a function of data the page already fetches:
+ * `PortfolioLine[]` from usePortfolioValuation, snapshot points from
+ * usePortfolioHistory, and the enrichment rows from useCollectionInsights.
+ * No queries, no React — so every number on the page is unit-testable.
+ *
+ * Naming: `*Cents` is always an integer count of cents; percentages are 0–100
+ * numbers, never 0–1 fractions.
+ */
+
+import type { PortfolioLine } from "../usePortfolioValuation";
+import { soldTrustAssessment, type SoldTrustTier } from "../soldCompSource";
+
+// ---------------------------------------------------------------------------
+// Formatting
+// ---------------------------------------------------------------------------
+
+/**
+ * Whole-dollar money, the page's default. The hero, every breakdown value and
+ * every group total use this — a 400-row collection reads as noise when every
+ * figure carries cents, and the design's Space Mono figures are sized for
+ * `$7,412`, not `$7,412.00`. Per-unit prices keep cents via `fmtCents`.
+ */
+export function fmtDollars(cents: number | null | undefined): string {
+  if (cents == null) return "—";
+  const sign = cents < 0 ? "−" : "";
+  return `${sign}$${Math.round(Math.abs(cents) / 100).toLocaleString("en-US")}`;
+}
+
+/** Signed whole-dollar delta: `+$612`, `−$41`, `$0`. */
+export function fmtDeltaDollars(cents: number | null | undefined): string {
+  if (cents == null) return "—";
+  if (cents === 0) return "$0";
+  const sign = cents > 0 ? "+" : "−";
+  return `${sign}$${Math.round(Math.abs(cents) / 100).toLocaleString("en-US")}`;
+}
+
+/** Signed percentage to one decimal: `+9.0%`, `−13.2%`. */
+export function fmtPct(pct: number | null | undefined, decimals = 1): string {
+  if (pct == null || !Number.isFinite(pct)) return "—";
+  const sign = pct > 0 ? "+" : pct < 0 ? "−" : "";
+  return `${sign}${Math.abs(pct).toFixed(decimals)}%`;
+}
+
+/** Directional class suffix for a signed number: gain / loss / flat. */
+export type Direction = "up" | "down" | "flat";
+
+export function directionOf(value: number | null | undefined): Direction {
+  if (value == null || value === 0) return "flat";
+  return value > 0 ? "up" : "down";
+}
+
+/** Percent change from `from` to `to`; null when `from` is 0 or missing. */
+export function pctChange(from: number | null, to: number | null): number | null {
+  if (from == null || to == null || from === 0) return null;
+  return ((to - from) / Math.abs(from)) * 100;
+}
+
+// ---------------------------------------------------------------------------
+// Holding identity
+// ---------------------------------------------------------------------------
+
+/**
+ * Stable key for one holding. A card owned in several finishes AND several
+ * grades is several holdings — the same identity the valuation hook keys on,
+ * repeated here so list state (expanded rows, optimistic quantities) agrees.
+ */
+export function holdingKey(line: PortfolioLine): string {
+  return `${line.cardId}::${line.cardType}`;
+}
+
+/** True for a graded slab holding (as opposed to a raw finish). */
+export function isGraded(line: PortfolioLine): boolean {
+  return line.gradingCompany != null;
+}
+
+/**
+ * The short tag chip beside a holding's name: the grade for a slab, the finish
+ * for a raw single, nothing for sealed product (which has no finish concept).
+ */
+export function holdingTag(line: PortfolioLine): string | null {
+  if (isGraded(line)) return line.cardType;
+  if (line.isSealed) return null;
+  return line.cardType === "Reverse Holo" ? "Reverse" : line.cardType;
+}
+
+/** `161 · Scarlet & Violet` style subtitle, skipping the parts that are absent. */
+export function holdingSubtitle(line: PortfolioLine): string {
+  const parts: string[] = [];
+  if (line.cardNumber && line.cardNumber.trim()) parts.push(line.cardNumber.trim());
+  if (line.cardSet) parts.push(line.cardSet);
+  else if (line.isSealed) parts.push("Sealed product");
+  if (line.series && line.series !== line.cardSet) parts.push(line.series);
+  return parts.join(" · ");
+}
+
+// ---------------------------------------------------------------------------
+// Portfolio shape
+// ---------------------------------------------------------------------------
+
+export type RawGradedSplit = {
+  rawValueCents: number;
+  gradedValueCents: number;
+  rawUnits: number;
+  gradedUnits: number;
+  /** Graded share of value, 0–100. */
+  gradedValuePct: number;
+  /** Graded share of unit count, 0–100. */
+  gradedUnitPct: number;
+};
+
+/**
+ * Raw vs graded split by both value and unit count. The design prints the
+ * juxtaposition as a sentence ("4% of your cards hold 22% of your value"),
+ * which only lands because these are two different denominators.
+ */
+export function rawGradedSplit(lines: readonly PortfolioLine[]): RawGradedSplit {
+  let rawValueCents = 0;
+  let gradedValueCents = 0;
+  let rawUnits = 0;
+  let gradedUnits = 0;
+  for (const line of lines) {
+    if (isGraded(line)) {
+      gradedValueCents += line.lineTotalCents;
+      gradedUnits += line.quantity;
+    } else {
+      rawValueCents += line.lineTotalCents;
+      rawUnits += line.quantity;
+    }
+  }
+  const totalValue = rawValueCents + gradedValueCents;
+  const totalUnits = rawUnits + gradedUnits;
+  return {
+    rawValueCents,
+    gradedValueCents,
+    rawUnits,
+    gradedUnits,
+    gradedValuePct: totalValue > 0 ? (gradedValueCents / totalValue) * 100 : 0,
+    gradedUnitPct: totalUnits > 0 ? (gradedUnits / totalUnits) * 100 : 0,
+  };
+}
+
+/**
+ * The "4% of your cards hold 22% of your value" line. Returns null when the
+ * comparison would be vacuous (no graded holdings, or graded is not actually
+ * punching above its weight) rather than printing a limp truism.
+ */
+export function rawGradedInsight(split: RawGradedSplit): string | null {
+  if (split.gradedUnits === 0 || split.gradedValueCents === 0) return null;
+  if (split.gradedValuePct <= split.gradedUnitPct) return null;
+  return `${Math.round(split.gradedUnitPct)}% of your cards hold ${Math.round(
+    split.gradedValuePct,
+  )}% of your value.`;
+}
+
+/** Total owned units across every holding (not the number of holdings). */
+export function totalUnits(lines: readonly PortfolioLine[]): number {
+  return lines.reduce((sum, line) => sum + line.quantity, 0);
+}
+
+// ---------------------------------------------------------------------------
+// Where value sits — donut + ranked breakdowns
+// ---------------------------------------------------------------------------
+
+export type GroupingMode = "series" | "set" | "card";
+
+export type ValueSlice = {
+  key: string;
+  name: string;
+  valueCents: number;
+  /** Share of total portfolio value, 0–100. */
+  pct: number;
+  /** Distinct cards (not units) behind the slice. */
+  cardCount: number;
+  /** Distinct sets behind the slice — only meaningful when grouping by series. */
+  setCount: number;
+};
+
+const UNGROUPED_LABEL = "Unattributed";
+
+function groupLabel(line: PortfolioLine, mode: GroupingMode): string {
+  if (mode === "series") return line.series ?? (line.isSealed ? "Sealed" : UNGROUPED_LABEL);
+  if (mode === "set") return line.cardSet ?? (line.isSealed ? "Sealed" : UNGROUPED_LABEL);
+  return line.name;
+}
+
+/**
+ * Portfolio value grouped by series / set / card, richest first.
+ *
+ * `card` mode collapses every finish and grade of one card into a single row —
+ * the question "which card holds the most of my money" is about the card, not
+ * about one of its printings. Series and set modes key on the label, so two
+ * sets sharing a name would merge; the catalog's set names are unique in
+ * practice and the alternative (keying on an id we don't carry per line) would
+ * need another fetch.
+ */
+export function valueByGroup(
+  lines: readonly PortfolioLine[],
+  mode: GroupingMode,
+): ValueSlice[] {
+  const totalCents = lines.reduce((sum, line) => sum + line.lineTotalCents, 0);
+  const buckets = new Map<
+    string,
+    { name: string; valueCents: number; cards: Set<string>; sets: Set<string> }
+  >();
+
+  for (const line of lines) {
+    const name = groupLabel(line, mode);
+    const key = mode === "card" ? line.cardId : name;
+    const bucket = buckets.get(key) ?? {
+      name,
+      valueCents: 0,
+      cards: new Set<string>(),
+      sets: new Set<string>(),
+    };
+    bucket.valueCents += line.lineTotalCents;
+    bucket.cards.add(line.cardId);
+    if (line.cardSet) bucket.sets.add(line.cardSet);
+    buckets.set(key, bucket);
+  }
+
+  return Array.from(buckets, ([key, bucket]) => ({
+    key,
+    name: bucket.name,
+    valueCents: bucket.valueCents,
+    pct: totalCents > 0 ? (bucket.valueCents / totalCents) * 100 : 0,
+    cardCount: bucket.cards.size,
+    setCount: bucket.sets.size,
+  })).sort((a, b) => b.valueCents - a.valueCents);
+}
+
+/**
+ * Collapse a ranked list to `keep` slices plus one aggregated remainder, the
+ * way the donut needs it. The remainder is explicit ("XY + 3 more") rather
+ * than a silent truncation — the segments must always sum to the total, or the
+ * donut is lying about concentration.
+ */
+export function withRemainder(slices: readonly ValueSlice[], keep: number): ValueSlice[] {
+  if (slices.length <= keep) return slices.slice();
+  const head = slices.slice(0, keep - 1);
+  const tail = slices.slice(keep - 1);
+  const tailValue = tail.reduce((sum, s) => sum + s.valueCents, 0);
+  const tailPct = tail.reduce((sum, s) => sum + s.pct, 0);
+  const cardCount = tail.reduce((sum, s) => sum + s.cardCount, 0);
+  const setCount = tail.reduce((sum, s) => sum + s.setCount, 0);
+  return [
+    ...head,
+    {
+      key: "__remainder__",
+      name: `${tail[0]!.name} + ${tail.length - 1} more`,
+      valueCents: tailValue,
+      pct: tailPct,
+      cardCount,
+      setCount,
+    },
+  ];
+}
+
+/**
+ * Concentration copy for the donut footer: how much of the portfolio sits in
+ * the single biggest card and in the top ten. Null for a collection too small
+ * for the statement to mean anything.
+ */
+export function concentrationNote(lines: readonly PortfolioLine[]): string | null {
+  const byCard = valueByGroup(lines, "card");
+  if (byCard.length < 3) return null;
+  const top = byCard[0]!.pct;
+  const top10 = byCard.slice(0, 10).reduce((sum, s) => sum + s.pct, 0);
+  return `Top card is ${Math.round(top)}% of value · top 10 are ${Math.round(top10)}%`;
+}
+
+/** Bar width as a percentage OF THE LEADER (not of the total) — ranked bars. */
+export function barPctOfLeader(valueCents: number, leaderCents: number): number {
+  if (leaderCents <= 0) return 0;
+  return Math.max(0, Math.min(100, (valueCents / leaderCents) * 100));
+}
+
+// ---------------------------------------------------------------------------
+// Value confidence
+// ---------------------------------------------------------------------------
+
+export type ConfidenceBand = "real" | "estimated" | "stale";
+
+export type ValueConfidence = {
+  realCents: number;
+  estimatedCents: number;
+  staleCents: number;
+  totalCents: number;
+  /** Real share of total value, 0–100 — the banner's headline number. */
+  realPct: number;
+  estimatedPct: number;
+  stalePct: number;
+};
+
+/** Sold values older than this are reported as stale by the banner. */
+export const CONFIDENCE_STALE_DAYS = 14;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Which confidence band one holding's value falls in.
+ *
+ * - `real` — a high-trust sold comp we stand behind.
+ * - `estimated` — no sold data, a low-trust source (asking prices, third-party
+ *   aggregates), or a graded holding priced at its raw floor.
+ * - `stale` — trustworthy in kind but too old to assert today.
+ *
+ * Staleness is measured off `checkedAt` (`coalesce(last_checked_at,
+ * updated_at)`), never `updated_at` alone: a verified-empty recheck bumps only
+ * last_checked_at, so an updated_at window reports rechecked rows as stale
+ * forever. Stale is checked BEFORE trust tier so an old high-trust comp reads
+ * as stale rather than real — the banner's promise is about today.
+ */
+export function confidenceBandFor(line: PortfolioLine, now = Date.now()): ConfidenceBand {
+  if (line.valueBasis === "raw_estimate") return "estimated";
+  const trust = line.soldTrust;
+  if (trust == null) return "estimated";
+
+  const checkedMs = new Date(trust.checkedAt).getTime();
+  if (!Number.isFinite(checkedMs)) return "stale";
+  if (now - checkedMs > CONFIDENCE_STALE_DAYS * DAY_MS) return "stale";
+
+  const tier: SoldTrustTier = soldTrustAssessment({
+    source: trust.source,
+    confidence: trust.confidence,
+    sampleSize: trust.sampleSize,
+    updatedAt: trust.updatedAt,
+    // Plausibility is judged per-finish against the TCG baseline by the
+    // caller-facing helpers; a holding whose comp lost the guard would not
+    // have been stored, so nothing to re-flag here.
+    flagged: false,
+  }).tier;
+  return tier === "high" ? "real" : "estimated";
+}
+
+/** Portfolio value split across the three confidence bands. */
+export function valueConfidence(
+  lines: readonly PortfolioLine[],
+  now = Date.now(),
+): ValueConfidence {
+  let realCents = 0;
+  let estimatedCents = 0;
+  let staleCents = 0;
+  for (const line of lines) {
+    const band = confidenceBandFor(line, now);
+    if (band === "real") realCents += line.lineTotalCents;
+    else if (band === "stale") staleCents += line.lineTotalCents;
+    else estimatedCents += line.lineTotalCents;
+  }
+  const totalCents = realCents + estimatedCents + staleCents;
+  const share = (part: number) => (totalCents > 0 ? (part / totalCents) * 100 : 0);
+  return {
+    realCents,
+    estimatedCents,
+    staleCents,
+    totalCents,
+    realPct: share(realCents),
+    estimatedPct: share(estimatedCents),
+    stalePct: share(staleCents),
+  };
+}
+
+/**
+ * Per-row trust glyph level, 1–3 filled bars. Mirrors the composite tier the
+ * rest of the app already shows on the grid and card detail, so a holding
+ * cannot read "strong" here and "low" one click away.
+ */
+export function trustLevelFor(line: PortfolioLine): { level: 1 | 2 | 3; label: string } {
+  const band = confidenceBandFor(line);
+  if (band === "real") return { level: 3, label: "strong" };
+  if (band === "stale") return { level: 1, label: "stale" };
+  const trust = line.soldTrust;
+  if (trust == null) return { level: 1, label: "thin" };
+  const tier = soldTrustAssessment({
+    source: trust.source,
+    confidence: trust.confidence,
+    sampleSize: trust.sampleSize,
+    updatedAt: trust.updatedAt,
+    flagged: false,
+  }).tier;
+  return tier === "medium" ? { level: 2, label: "fair" } : { level: 1, label: "thin" };
+}
+
+// ---------------------------------------------------------------------------
+// Hero: range windows and the value series
+// ---------------------------------------------------------------------------
+
+export type RangeKey = "7D" | "30D" | "90D" | "1Y" | "ALL";
+
+export const RANGE_KEYS: readonly RangeKey[] = ["7D", "30D", "90D", "1Y", "ALL"];
+
+/** Days of history a range covers; null for ALL (everything retained). */
+export function rangeDays(range: RangeKey): number | null {
+  switch (range) {
+    case "7D":
+      return 7;
+    case "30D":
+      return 30;
+    case "90D":
+      return 90;
+    case "1Y":
+      return 365;
+    case "ALL":
+      return null;
+  }
+}
+
+export type ValuePoint = {
+  date: string;
+  totalCents: number;
+  rawCents: number;
+  gradedCents: number;
+};
+
+/** Slice a snapshot series to the selected range (inclusive of today). */
+export function sliceToRange(
+  points: readonly ValuePoint[],
+  range: RangeKey,
+  now = Date.now(),
+): ValuePoint[] {
+  const days = rangeDays(range);
+  if (days == null) return points.slice();
+  const cutoff = now - days * DAY_MS;
+  return points.filter((p) => {
+    const ms = new Date(`${p.date}T00:00:00Z`).getTime();
+    return Number.isFinite(ms) && ms >= cutoff;
+  });
+}
+
+export type HeroSummary = {
+  currentCents: number;
+  /** Change across the selected range; null when the range has < 2 points. */
+  changeCents: number | null;
+  changePct: number | null;
+  allTimeHighCents: number | null;
+  /** How far below the all-time high we sit now, 0–100; null when at peak. */
+  offPeakPct: number | null;
+  /** Most recent day-over-day move; null with < 2 points. */
+  netTodayCents: number | null;
+};
+
+/**
+ * The four figures the hero prints, derived from the sliced series plus the
+ * live current value.
+ *
+ * `currentCents` comes from usePortfolioValuation (a live join), not from the
+ * last snapshot — snapshots are written once a day, so trusting the series for
+ * "what is it worth now" would show a stale number next to a live one
+ * elsewhere on the page. The all-time high is taken over the FULL series, not
+ * the slice, because "all-time" means all time regardless of the zoom.
+ */
+export function heroSummary(
+  currentCents: number,
+  sliced: readonly ValuePoint[],
+  fullSeries: readonly ValuePoint[],
+): HeroSummary {
+  const first = sliced[0];
+  const changeCents = first == null || sliced.length < 2 ? null : currentCents - first.totalCents;
+  const peak = fullSeries.reduce<number | null>(
+    (max, p) => (max == null || p.totalCents > max ? p.totalCents : max),
+    null,
+  );
+  const allTimeHighCents = peak == null ? null : Math.max(peak, currentCents);
+  const prior = sliced.length >= 2 ? sliced[sliced.length - 2]!.totalCents : null;
+
+  return {
+    currentCents,
+    changeCents,
+    changePct: first == null || sliced.length < 2 ? null : pctChange(first.totalCents, currentCents),
+    allTimeHighCents,
+    offPeakPct:
+      allTimeHighCents == null || allTimeHighCents <= 0 || currentCents >= allTimeHighCents
+        ? null
+        : ((allTimeHighCents - currentCents) / allTimeHighCents) * 100,
+    netTodayCents: prior == null ? null : currentCents - prior,
+  };
+}
+
+/**
+ * Portfolio-wide "growth since added": current value against the cost basis of
+ * every holding that has one. Only holdings WITH a basis contribute to either
+ * side, so the percentage is never diluted by units we can't price historically.
+ * Null when no holding has a basis at all.
+ */
+export function growthSinceAdded(lines: readonly PortfolioLine[]): number | null {
+  let basisCents = 0;
+  let nowCents = 0;
+  for (const line of lines) {
+    if (line.costBasisTotalCents == null) continue;
+    basisCents += line.costBasisTotalCents;
+    nowCents += line.lineTotalCents;
+  }
+  if (basisCents <= 0) return null;
+  return pctChange(basisCents, nowCents);
+}
+
+/** Per-holding growth since it entered the collection; null without a basis. */
+export function holdingGrowthPct(line: PortfolioLine): number | null {
+  if (line.costBasisUnitCents == null || line.unitValueCents == null) return null;
+  return pctChange(line.costBasisUnitCents, line.unitValueCents);
+}
+
+// ---------------------------------------------------------------------------
+// SVG path geometry (charts and sparklines)
+// ---------------------------------------------------------------------------
+
+export type ChartGeometry = {
+  /** `x,y x,y …` for a <polyline>. */
+  line: string;
+  /** Closed `M … Z` path for the area fill beneath the line. */
+  area: string;
+};
+
+/**
+ * Project a value series into an SVG viewBox. `min`/`max` are supplied by the
+ * caller so several series can share one scale — the hero draws raw and total
+ * on the same axes, and independently-scaled lines would cross misleadingly.
+ */
+export function chartGeometry(
+  values: readonly number[],
+  width: number,
+  height: number,
+  min: number,
+  max: number,
+): ChartGeometry {
+  if (values.length === 0) return { line: "", area: "" };
+  const span = max - min || 1;
+  const x = (i: number) => (values.length === 1 ? width : (i / (values.length - 1)) * width);
+  const y = (v: number) => height - ((v - min) / span) * height;
+  const points = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+  return {
+    line: points.join(" "),
+    area: `M 0,${height} L ${points.join(" L ")} L ${width.toFixed(1)},${height} Z`,
+  };
+}
+
+/**
+ * Sparkline points auto-scaled to their own extent, with 2px of vertical
+ * breathing room so a flat series doesn't render as a line clipped to the edge.
+ */
+export function sparklinePoints(
+  values: readonly number[],
+  width: number,
+  height: number,
+): string {
+  if (values.length === 0) return "";
+  if (values.length === 1) return `0,${(height / 2).toFixed(1)} ${width},${(height / 2).toFixed(1)}`;
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const span = hi - lo || 1;
+  return values
+    .map((v, i) => {
+      const x = (i / (values.length - 1)) * width;
+      const y = height - 2 - ((v - lo) / span) * (height - 4);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+}
+
+/** "Nice" gridline values inside [min, max] for the hero chart's y-axis. */
+export function gridlineValues(min: number, max: number, count = 4): number[] {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return [];
+  const rawStep = (max - min) / (count + 1);
+  const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const step = [1, 2, 2.5, 5, 10]
+    .map((m) => m * magnitude)
+    .find((s) => s >= rawStep) ?? 10 * magnitude;
+  const out: number[] = [];
+  for (let v = Math.ceil(min / step) * step; v < max; v += step) {
+    if (v > min) out.push(Math.round(v));
+  }
+  return out.reverse();
+}
+
+/** Compact axis money: `$8k`, `$750`, `$1.2k`. */
+export function fmtAxisDollars(cents: number): string {
+  const dollars = cents / 100;
+  if (Math.abs(dollars) >= 1000) {
+    const k = dollars / 1000;
+    return `$${k >= 10 ? Math.round(k) : k.toFixed(1).replace(/\.0$/, "")}k`;
+  }
+  return `$${Math.round(dollars)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Set completion
+// ---------------------------------------------------------------------------
+
+export type CompletionMode = "base" | "art";
+
+/**
+ * Whether a card number belongs to the *base* numbered set rather than the
+ * art/secret rares printed above the set total.
+ *
+ * Derived from the printed fraction the catalog stores in `card_number`
+ * ("238/191" → numerator 238 above a 191-card set → a secret). When the number
+ * carries no denominator there is nothing to compare against, so the card
+ * counts as base — under-counting secrets is the safer error here, since the
+ * alternative silently shrinks the denominator and inflates every completion
+ * percentage on the page.
+ */
+export function isBaseSetNumber(cardNumber: string | null | undefined): boolean {
+  if (cardNumber == null) return true;
+  const match = cardNumber.trim().match(/^(\d{1,5})\s*\/\s*(\d{1,5})$/);
+  if (!match) return true;
+  const numerator = Number(match[1]);
+  const denominator = Number(match[2]);
+  if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || denominator <= 0) {
+    return true;
+  }
+  return numerator <= denominator;
+}
+
+export type SetCompletionRow = {
+  setName: string;
+  owned: number;
+  total: number;
+  /** 0–100. */
+  pct: number;
+  remaining: number;
+};
+
+export type SetCatalogCard = { cardNumber: string | null };
+
+/**
+ * Completion for one set under the selected keying.
+ *
+ * `base` counts only the numbered base set on both sides of the fraction;
+ * `art` counts everything. The toggle is page-level by design — flipping it
+ * must move the denominator and the owned count together, or the percentage
+ * becomes incoherent.
+ */
+export function setCompletion(
+  setName: string,
+  catalog: readonly SetCatalogCard[],
+  ownedCardNumbers: ReadonlySet<string>,
+  mode: CompletionMode,
+): SetCompletionRow {
+  const inScope = catalog.filter(
+    (c) => mode === "art" || isBaseSetNumber(c.cardNumber),
+  );
+  const total = inScope.length;
+  const owned = inScope.filter(
+    (c) => c.cardNumber != null && ownedCardNumbers.has(c.cardNumber),
+  ).length;
+  return {
+    setName,
+    owned,
+    total,
+    pct: total > 0 ? (owned / total) * 100 : 0,
+    remaining: Math.max(0, total - owned),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Holdings list: grouping, sorting, filtering
+// ---------------------------------------------------------------------------
+
+export type HoldingsGrouping = "set" | "series" | "none";
+export type HoldingsSort = "value" | "name" | "quantity" | "recent";
+
+/** Sub-$0.99 unit value — the same bulk threshold the ingest guard uses. */
+export const BULK_UNIT_CENTS = 99;
+
+export type HoldingsFilter = {
+  /** Free-text match against name, set, number and grade. */
+  query: string;
+  /** Drop holdings whose unit value is under BULK_UNIT_CENTS. */
+  hideBulk: boolean;
+};
+
+export function matchesQuery(line: PortfolioLine, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const haystack = [line.name, line.cardSet, line.series, line.cardNumber, line.cardType]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return haystack.includes(q);
+}
+
+export function filterHoldings(
+  lines: readonly PortfolioLine[],
+  filter: HoldingsFilter,
+): PortfolioLine[] {
+  return lines.filter((line) => {
+    if (!matchesQuery(line, filter.query)) return false;
+    if (filter.hideBulk && (line.unitValueCents ?? 0) < BULK_UNIT_CENTS) return false;
+    return true;
+  });
+}
+
+export function sortHoldings(
+  lines: readonly PortfolioLine[],
+  sort: HoldingsSort,
+): PortfolioLine[] {
+  const out = lines.slice();
+  switch (sort) {
+    case "name":
+      return out.sort((a, b) => a.name.localeCompare(b.name));
+    case "quantity":
+      return out.sort((a, b) => b.quantity - a.quantity || b.lineTotalCents - a.lineTotalCents);
+    case "recent":
+      // The valuation hook carries no acquisition date, so "recent" ranks by
+      // the 24h move — the closest honest proxy for "what changed lately".
+      // Holdings with no recorded move sort last rather than as zero.
+      return out.sort((a, b) => {
+        const av = a.deltaCents == null ? -Infinity : Math.abs(a.deltaCents);
+        const bv = b.deltaCents == null ? -Infinity : Math.abs(b.deltaCents);
+        return bv - av;
+      });
+    case "value":
+    default:
+      return out.sort((a, b) => b.lineTotalCents - a.lineTotalCents);
+  }
+}
+
+export type HoldingsGroup = {
+  key: string;
+  name: string;
+  lines: PortfolioLine[];
+  totalCents: number;
+  /** Summed 24h move across the group; null when no member has one. */
+  deltaCents: number | null;
+};
+
+/**
+ * Bucket holdings for the list. `none` returns a single unnamed group so the
+ * renderer has one shape to handle rather than two.
+ */
+export function groupHoldings(
+  lines: readonly PortfolioLine[],
+  grouping: HoldingsGrouping,
+): HoldingsGroup[] {
+  if (grouping === "none") {
+    return lines.length === 0
+      ? []
+      : [
+          {
+            key: "__all__",
+            name: "",
+            lines: lines.slice(),
+            totalCents: lines.reduce((sum, l) => sum + l.lineTotalCents, 0),
+            deltaCents: sumDeltas(lines),
+          },
+        ];
+  }
+
+  const buckets = new Map<string, PortfolioLine[]>();
+  for (const line of lines) {
+    const name =
+      (grouping === "set" ? line.cardSet : line.series) ??
+      (line.isSealed ? "Sealed product" : UNGROUPED_LABEL);
+    const bucket = buckets.get(name) ?? [];
+    bucket.push(line);
+    buckets.set(name, bucket);
+  }
+
+  return Array.from(buckets, ([name, groupLines]) => ({
+    key: name,
+    name,
+    lines: groupLines,
+    totalCents: groupLines.reduce((sum, l) => sum + l.lineTotalCents, 0),
+    deltaCents: sumDeltas(groupLines),
+  })).sort((a, b) => b.totalCents - a.totalCents);
+}
+
+/**
+ * Summed 24h move. Deliberately counts each CARD once even when it is held in
+ * several finishes or grades: the delta column is card-level, so adding it per
+ * holding would multiply one card's move by its number of printings.
+ */
+function sumDeltas(lines: readonly PortfolioLine[]): number | null {
+  const seen = new Set<string>();
+  let sum = 0;
+  let any = false;
+  for (const line of lines) {
+    if (line.deltaCents == null || seen.has(line.cardId)) continue;
+    seen.add(line.cardId);
+    sum += line.deltaCents * line.quantity;
+    any = true;
+  }
+  return any ? sum : null;
+}
+
+/** Portfolio-wide net move today, same card-once rule as group totals. */
+export function netTodayCents(lines: readonly PortfolioLine[]): number | null {
+  return sumDeltas(lines);
+}
+
+export type Mover = {
+  line: PortfolioLine;
+  deltaCents: number;
+  /** Move as a share of the holding's current unit value, 0–100. */
+  deltaPct: number | null;
+};
+
+/**
+ * Biggest 24h movers among owned cards, largest absolute move first, one entry
+ * per card. Gains and drops are interleaved deliberately: the module answers
+ * "what moved", and splitting it into two lists buries a big drop under a
+ * heading most people scroll past.
+ */
+export function topMovers(lines: readonly PortfolioLine[], limit: number): Mover[] {
+  const byCard = new Map<string, PortfolioLine>();
+  for (const line of lines) {
+    if (line.deltaCents == null || line.deltaCents === 0) continue;
+    const existing = byCard.get(line.cardId);
+    if (existing == null || line.lineTotalCents > existing.lineTotalCents) {
+      byCard.set(line.cardId, line);
+    }
+  }
+  return Array.from(byCard.values())
+    .map((line) => ({
+      line,
+      deltaCents: line.deltaCents as number,
+      deltaPct:
+        line.unitValueCents && line.unitValueCents > 0
+          ? ((line.deltaCents as number) / line.unitValueCents) * 100
+          : null,
+    }))
+    .sort((a, b) => Math.abs(b.deltaCents) - Math.abs(a.deltaCents))
+    .slice(0, limit);
+}

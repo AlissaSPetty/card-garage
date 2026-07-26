@@ -1,18 +1,67 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, lazy, useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import ThemeToggle from "./ThemeToggle";
-import { usePortfolioValuation } from "./usePortfolioValuation";
+import { usePortfolioValuation, type PortfolioLine } from "./usePortfolioValuation";
+import { usePortfolioHistory } from "./usePortfolioHistory";
 import { useSubscriptionTier } from "./useSubscriptionTier";
-import { isPaidTier, tierAllowsCollectionExport } from "./tierConfig";
+import { useIsOperator } from "./useIsOperator";
+import { useUserAlerts } from "./useAlerts";
+import { useWatchlist } from "./useWatchlist";
+import {
+  isPaidTier,
+  tierAllowsAlerts,
+  tierAllowsCollectionExport,
+  tierAllowsGradedPrices,
+} from "./tierConfig";
 import {
   collectionCsvFilename,
   exportRowCapForTier,
   serializeCollectionCsv,
 } from "./csvExport/collectionCsv";
-// Lazy: keeps Recharts out of this route's eager chunk — the chart is paid-only.
-const PortfolioHistoryChart = lazy(() => import("./PortfolioHistoryChart"));
+import { CollectionHeader, MobileBottomNav, type ScopeMode } from "./collection/CollectionChrome";
+import PortfolioHero from "./collection/PortfolioHero";
+import ValueConfidenceBanner from "./collection/ValueConfidenceBanner";
+import WhereValueSits from "./collection/WhereValueSits";
+import ValueBreakdowns from "./collection/ValueBreakdowns";
+import MoversToday from "./collection/MoversToday";
+import SellOrGrade, { type RankMode } from "./collection/SellOrGrade";
+import AlertsWatchlist from "./collection/AlertsWatchlist";
+import SetCompletionPanel from "./collection/SetCompletionPanel";
+import HoldingsList from "./collection/HoldingsList";
+import { useCollectionInsights } from "./collection/useCollectionInsights";
+import {
+  fmtDollars,
+  valueConfidence,
+  type CompletionMode,
+  type GroupingMode,
+  type RangeKey,
+  type ValuePoint,
+} from "./collection/collectionMetrics";
+
+const CollectionCsvImportModal = lazy(() => import("./CollectionCsvImportModal"));
+
+/**
+ * CollectionPage.tsx — the `/collection` detail page, built to the "Ledger"
+ * direction of the 2026-07-26 design handoff.
+ *
+ * One long scrolling document: hero and confidence at the top, analysis
+ * modules stacked below, the inventory at the bottom. No navigation model to
+ * learn, and the same structure reflows to one column on a phone rather than
+ * becoming a different product.
+ *
+ * The page owns the state that is genuinely page-level — notably the set
+ * completion keying, which re-keys the denominator everywhere it appears and
+ * would be incoherent if two modules disagreed about how big a set is.
+ * Anything local to one module (a VIEW ALL expander, the holdings filters)
+ * stays inside that module.
+ *
+ * Free-tier posture: locked features render as visible, explained panels with
+ * an upgrade path, never as absences. The server is the actual gate — graded
+ * prices and price history are RLS/tier enforced — so these flags only keep
+ * the UI from rendering a surface the server would return empty.
+ */
 
 type Props = {
   session: Session;
@@ -21,56 +70,136 @@ type Props = {
   onSignOut: () => void;
 };
 
-function fmtCents(cents: number | null): string {
-  if (cents == null) return "—";
-  return `$${(cents / 100).toFixed(2)}`;
-}
-
-function fmtPnl(cents: number | null): string {
-  if (cents == null) return "—";
-  const sign = cents > 0 ? "+" : cents < 0 ? "−" : "";
-  return `${sign}$${(Math.abs(cents) / 100).toFixed(2)}`;
-}
-
-function pnlColor(cents: number | null): string | undefined {
-  if (cents == null || cents === 0) return undefined;
-  return cents > 0 ? "var(--pk-green-700, oklch(52% 0.14 160))" : "var(--pk-red-700, #fb7185)";
-}
-
 export default function CollectionPage({ session, theme, setTheme, onSignOut }: Props) {
   const userId = session.user.id;
+
   const { lines, totals, isLoading } = usePortfolioValuation(userId);
-  // POST-10: history + P&L are Collector Pro+ only; Free sees POST-08's current
-  // value and an upgrade CTA in place of the chart.
+  const historyQuery = usePortfolioHistory(userId);
   const { tier } = useSubscriptionTier(userId);
-  const hasHistoryAccess = isPaidTier(tier);
+  const { isOperator } = useIsOperator(userId);
+  const alertsQuery = useUserAlerts(userId);
+  const watchlistQuery = useWatchlist(userId);
+
+  const hasHistoryAccess = isPaidTier(tier) || isOperator;
+  const hasGradedAccess = tierAllowsGradedPrices(tier) || isOperator;
+  const hasAlertsAccess = tierAllowsAlerts(tier) || isOperator;
+
+  // Page-level state (the design's documented set).
+  const [range, setRange] = useState<RangeKey>("90D");
+  const [grouping, setGrouping] = useState<GroupingMode>("series");
+  const [completionMode, setCompletionMode] = useState<CompletionMode>("base");
+  const [rankMode, setRankMode] = useState<RankMode>("value");
+  const [scope, setScope] = useState<ScopeMode>("all");
+  const [visibleCardIds, setVisibleCardIds] = useState<string[]>([]);
+  const [showImport, setShowImport] = useState(false);
   const [exportNote, setExportNote] = useState<string | null>(null);
 
-  function handleExport() {
+  const hasSealed = useMemo(() => lines.some((line) => line.isSealed), [lines]);
+
+  /**
+   * Every module below reads this, not `lines`. Scoping at the top means the
+   * hero, the donut and the inventory can never disagree about what is being
+   * counted — a "Sealed" view whose total still included singles would be
+   * worse than no scope switch at all.
+   */
+  const scopedLines = useMemo<PortfolioLine[]>(() => {
+    if (scope === "all") return lines.slice();
+    return lines.filter((line) => (scope === "sealed" ? line.isSealed : !line.isSealed));
+  }, [lines, scope]);
+
+  const scopedTotalCents = useMemo(
+    () => scopedLines.reduce((sum, line) => sum + line.lineTotalCents, 0),
+    [scopedLines],
+  );
+
+  const watchedCardIds = useMemo(
+    () => Array.from(watchlistQuery.data ?? []),
+    [watchlistQuery.data],
+  );
+
+  const insights = useCollectionInsights(scopedLines, {
+    watchedCardIds,
+    hasPaidData: hasGradedAccess,
+    visibleCardIds,
+  });
+
+  const confidence = useMemo(() => valueConfidence(scopedLines), [scopedLines]);
+  const unbackedCount = useMemo(
+    () => scopedLines.filter((line) => line.soldMissing).length,
+    [scopedLines],
+  );
+
+  /**
+   * Chart bands. `graded_value_cents` is read straight off the snapshot rather
+   * than derived as `total - (singles + sealed)`: the writer rounds each band
+   * independently, so the subtraction absorbed every rounding difference into
+   * the graded band and could go negative on an all-raw collection.
+   *
+   * The subtraction survives only as the fallback for pre-Phase-4 rows, where
+   * the column is null. Raw is always taken as `total - graded` so the two
+   * plotted bands sum to the plotted total no matter which branch ran.
+   */
+  const history = useMemo<ValuePoint[]>(() => {
+    const points = historyQuery.data ?? [];
+    return points.map((point) => {
+      const derived = point.totalValueCents - (point.singlesValueCents + point.sealedValueCents);
+      const gradedCents = Math.max(0, point.gradedValueCents ?? derived);
+      return {
+        date: point.snapshotDate,
+        totalCents: point.totalValueCents,
+        rawCents: Math.max(0, point.totalValueCents - gradedCents),
+        gradedCents,
+      };
+    });
+  }, [historyQuery.data]);
+
+  const lastUpdatedIso = useMemo(() => {
+    let newest: string | null = null;
+    for (const line of scopedLines) {
+      const checked = line.soldTrust?.checkedAt;
+      if (checked != null && (newest == null || checked > newest)) newest = checked;
+    }
+    return newest;
+  }, [scopedLines]);
+
+  const handleVisibleCards = useCallback((ids: string[]) => setVisibleCardIds(ids), []);
+  const openImport = useCallback(() => setShowImport(true), []);
+
+  /**
+   * POST-13 export. Exports `lines`, not `scopedLines` — the scope switch is a
+   * reading lens over the page, and silently shipping a partial file because a
+   * filter chip happened to be set is the kind of surprise that costs trust in
+   * the export. Everything is rendered client-side from rows the valuation hook
+   * already fetched, all owner-scoped by RLS, so the tier cap is a plan limit
+   * and not a security boundary.
+   */
+  const handleExport = useCallback(() => {
     const { csv, rowCount, omittedCount } = serializeCollectionCsv(lines, {
       cap: exportRowCapForTier(tier),
     });
-    // Object URL is revoked on the next tick — Safari cancels the download if
-    // it is revoked synchronously after click().
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = collectionCsvFilename();
     a.click();
+    // Revoked on the next tick — Safari cancels the download if the object URL
+    // is revoked synchronously after click().
     setTimeout(() => URL.revokeObjectURL(url), 0);
     setExportNote(
       omittedCount > 0
         ? `Exported ${rowCount} rows — ${omittedCount} omitted (plan limit).`
         : `Exported ${rowCount} rows.`,
     );
-  }
+  }, [lines, tier]);
+
+  const isEmpty = !isLoading && lines.length === 0;
 
   return (
-    <div className="app-shell">
+    <div className="app-shell cg-cd">
       <header className="app-header">
         <div className="app-header-left">
           <Link to="/" className="app-title-link">
-            Pokemon Cards
+            Card Garage
           </Link>
         </div>
         <nav className="app-header-right">
@@ -90,142 +219,135 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
         </nav>
       </header>
 
-      <main className="billing-page">
-        <h1 className="billing-page-title">My Collection</h1>
-        <p className="text-muted">
-          Value blends the eBay sold average with the TCGplayer market price (whichever is
-          higher) for the same finish you own, falling back to TCGplayer alone when a sold
-          average isn&apos;t available yet. Estimates for informational purposes.
-        </p>
+      <main className="cg-cd-main">
+        <CollectionHeader
+          holdingCount={scopedLines.length}
+          lastUpdatedIso={lastUpdatedIso}
+          scope={scope}
+          onScopeChange={setScope}
+          onImportClick={openImport}
+          onExportClick={tierAllowsCollectionExport(tier) ? handleExport : undefined}
+          exportNote={exportNote}
+          hasSealed={hasSealed}
+        />
 
-        {isLoading ? (
-          <p className="text-muted">Loading…</p>
-        ) : lines.length === 0 ? (
-          <p className="text-muted">
-            Nothing in your collection yet — add cards from the catalog grid or a card&apos;s
-            detail page.
-          </p>
+        {isEmpty ? (
+          <EmptyCollection onImportClick={openImport} />
         ) : (
-          <>
-            <div className="db-portfolio-stats" style={{ marginBottom: "1rem" }}>
-              <div className="db-portfolio-stat">
-                <div className="db-portfolio-stat-val">{fmtCents(totals.totalValueCents)}</div>
-                <div className="db-portfolio-stat-lbl">Total Portfolio Value</div>
-              </div>
-              <div className="db-portfolio-stat">
-                <div className="db-portfolio-stat-val">{fmtCents(totals.singlesValueCents)}</div>
-                <div className="db-portfolio-stat-lbl">Single Cards</div>
-              </div>
-              <div className="db-portfolio-stat">
-                <div className="db-portfolio-stat-val">{fmtCents(totals.sealedValueCents)}</div>
-                <div className="db-portfolio-stat-lbl">Sealed Products</div>
-              </div>
-              {totals.gradedValueCents > 0 && (
-                <div className="db-portfolio-stat">
-                  <div className="db-portfolio-stat-val">{fmtCents(totals.gradedValueCents)}</div>
-                  <div className="db-portfolio-stat-lbl">Graded Cards</div>
-                </div>
-              )}
-              <div className="db-portfolio-stat">
-                <div
-                  className="db-portfolio-stat-val"
-                  style={{ color: pnlColor(totals.unrealizedPnlCents) }}
-                >
-                  {fmtPnl(totals.unrealizedPnlCents)}
-                  {totals.unrealizedPnlEstimated && (
-                    <span
-                      className="cd-lot-est-tag"
-                      title="Some copies have no logged purchase price — those use the card's market value when it was added as an estimated cost basis."
-                    >
-                      est.
-                    </span>
-                  )}
-                </div>
-                <div className="db-portfolio-stat-lbl">Unrealized P&amp;L</div>
-              </div>
+          <div className="cg-cd-body">
+            <div className="cg-cd-topband">
+              <PortfolioHero
+                currentValueCents={scopedTotalCents}
+                lines={scopedLines}
+                history={history}
+                historyLoading={historyQuery.isLoading}
+                hasHistoryAccess={hasHistoryAccess}
+                range={range}
+                onRangeChange={setRange}
+              />
+              <WhereValueSits
+                lines={scopedLines}
+                totalValueCents={scopedTotalCents}
+                grouping={grouping}
+                onGroupingChange={setGrouping}
+              />
             </div>
 
-            {tierAllowsCollectionExport(tier) && (
-              <div className="cd-export-row">
-                <button className="header-nav-link" onClick={handleExport}>
-                  Export CSV
-                </button>
-                {exportNote && (
-                  <span className="text-muted text-sm" role="status">
-                    {exportNote}
-                  </span>
-                )}
-              </div>
+            <ValueConfidenceBanner confidence={confidence} unbackedCount={unbackedCount} />
+
+            <ValueBreakdowns lines={scopedLines} />
+
+            <div className="cg-cd-pair">
+              <MoversToday
+                lines={scopedLines}
+                sparklineByCard={insights.sparklineByCard}
+              />
+              <AlertsWatchlist
+                alerts={alertsQuery.data ?? []}
+                lines={scopedLines}
+                watchedById={insights.watchedById}
+                watchedCardIds={watchedCardIds}
+                hasAlertsAccess={hasAlertsAccess}
+              />
+            </div>
+
+            <SellOrGrade
+              lines={scopedLines}
+              binByHolding={insights.binByHolding}
+              salesByCard={insights.salesByCard}
+              gradedByCard={insights.gradedByCard}
+              hasGradedAccess={hasGradedAccess}
+              mode={rankMode}
+              onModeChange={setRankMode}
+            />
+
+            {/* Sealed product has no set checklist, so the module is omitted
+                rather than shown empty when the page is scoped to it. */}
+            {scope !== "sealed" && (
+              <SetCompletionPanel
+                lines={scopedLines}
+                catalogBySet={insights.catalogBySet}
+                isLoading={insights.isLoading}
+                mode={completionMode}
+                onModeChange={setCompletionMode}
+              />
             )}
 
-            {hasHistoryAccess ? (
-              <Suspense fallback={null}>
-                <PortfolioHistoryChart userId={userId} />
-              </Suspense>
-            ) : (
-              <div className="cd-section" style={{ padding: "1rem", textAlign: "center" }}>
-                <p className="text-muted" style={{ marginBottom: "0.5rem" }}>
-                  Value history and gain/loss tracking are a Collector Pro feature.
-                </p>
-                <Link to="/billing" className="header-nav-link">
-                  Upgrade →
-                </Link>
-              </div>
-            )}
+            <HoldingsList
+              userId={userId}
+              lines={scopedLines}
+              isLoading={isLoading}
+              sparklineByCard={insights.sparklineByCard}
+              onVisibleCardsChange={handleVisibleCards}
+              onImportClick={openImport}
+            />
 
-            <ul className="cd-collection-list">
-              {lines.map((line) => (
-                <li key={`${line.cardId}::${line.cardType}`} className="cd-lot-row">
-                  <Link to={`/card/${line.cardId}`}>{line.name}</Link>
-                  {line.gradingCompany != null ? (
-                    <span className={`cd-grader-badge cd-grader-badge--${line.gradingCompany.toLowerCase()}`}>
-                      {line.cardType}
-                    </span>
-                  ) : !line.isSealed && (
-                    <span className="cd-collection-finish">
-                      {line.cardType === "Reverse Holo" ? "Rev. Holo" : line.cardType}
-                    </span>
-                  )}
-                  <span className="text-muted text-sm">×{line.quantity}</span>
-                  <span>{fmtCents(line.unitValueCents)} / ea</span>
-                  {line.valueBasis === "raw_estimate" && (
-                    <span
-                      className="text-muted text-sm"
-                      title="No graded sold data for this grade yet — valued at the raw-card estimate as a floor"
-                    >
-                      raw est.
-                    </span>
-                  )}
-                  {line.gradingCompany == null && line.soldMissing && line.tcgUnitCents != null && (
-                    <span className="text-muted text-sm" title="No eBay sold data yet — showing TCGplayer market price">
-                      Sold N/A
-                    </span>
-                  )}
-                  {hasHistoryAccess && (
-                    <span
-                      className="text-sm"
-                      style={{ color: pnlColor(line.unrealizedPnlCents) }}
-                      title={
-                        line.costBasisUnitCents == null
-                          ? "Log a purchase price on the card detail page to track gain/loss"
-                          : line.costBasisEstimated
-                            ? `Estimated cost basis: ${fmtCents(line.costBasisUnitCents)} / ea — from the card's market value when it was added, since no purchase price is logged for every copy`
-                            : `Cost basis: ${fmtCents(line.costBasisUnitCents)} / ea`
-                      }
-                    >
-                      {fmtPnl(line.unrealizedPnlCents)}
-                      {line.costBasisEstimated && <span className="cd-lot-est-tag">est.</span>}
-                    </span>
-                  )}
-                  <span>
-                    <strong>{fmtCents(line.lineTotalCents || null)}</strong>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
+            <p className="cg-cd-page-note">
+              Portfolio value {fmtDollars(totals.totalValueCents)} across everything you own.
+              Figures are estimates for information only — prices update on their own as new
+              sales come in.
+            </p>
+          </div>
         )}
       </main>
+
+      <MobileBottomNav />
+
+      {showImport && (
+        <Suspense fallback={null}>
+          <CollectionCsvImportModal
+            userId={userId}
+            defaultMode="singles"
+            onClose={() => setShowImport(false)}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
+/**
+ * First-run state. Names the two ways in rather than describing the absence —
+ * a new collector's first question is "how do I get my cards in here", not
+ * "why is this empty".
+ */
+function EmptyCollection({ onImportClick }: { onImportClick: () => void }) {
+  return (
+    <div className="cg-cd-empty-state">
+      <h2 className="cg-cd-empty-title">Nothing in your collection yet</h2>
+      <p className="cg-cd-empty-copy">
+        Add cards from the catalog or a card&apos;s detail page and this becomes a running
+        valuation of everything you own — what it&apos;s worth, what moved, and how much of
+        that number is backed by real sold data.
+      </p>
+      <div className="cg-cd-empty-actions">
+        <Link to="/" className="cg-cd-btn cg-cd-btn--primary">
+          Browse the catalog →
+        </Link>
+        <button type="button" className="cg-cd-btn cg-cd-btn--ghost" onClick={onImportClick}>
+          Import a CSV
+        </button>
+      </div>
     </div>
   );
 }

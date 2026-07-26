@@ -1,0 +1,497 @@
+import { describe, expect, it } from "vitest";
+import type { PortfolioLine } from "../usePortfolioValuation";
+import {
+  BULK_UNIT_CENTS,
+  CONFIDENCE_STALE_DAYS,
+  chartGeometry,
+  concentrationNote,
+  confidenceBandFor,
+  filterHoldings,
+  fmtAxisDollars,
+  fmtDeltaDollars,
+  fmtDollars,
+  fmtPct,
+  gridlineValues,
+  groupHoldings,
+  growthSinceAdded,
+  heroSummary,
+  holdingSubtitle,
+  holdingTag,
+  isBaseSetNumber,
+  netTodayCents,
+  rawGradedInsight,
+  rawGradedSplit,
+  setCompletion,
+  sliceToRange,
+  sortHoldings,
+  sparklinePoints,
+  topMovers,
+  trustLevelFor,
+  valueByGroup,
+  valueConfidence,
+  withRemainder,
+  type ValuePoint,
+} from "./collectionMetrics";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = Date.parse("2026-07-26T12:00:00Z");
+
+function iso(daysAgo: number): string {
+  return new Date(NOW - daysAgo * DAY_MS).toISOString();
+}
+
+function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
+  return {
+    cardId: "card-1",
+    cardType: "Holo",
+    quantity: 1,
+    name: "Charizard",
+    imageUrl: null,
+    cardNumber: "004/102",
+    cardSet: "Base Set",
+    series: "Base",
+    rarity: "Holo Rare",
+    isSealed: false,
+    tcgUnitCents: 10000,
+    soldUnitCents: 12000,
+    unitValueCents: 12000,
+    lineTotalCents: 12000,
+    soldMissing: false,
+    deltaCents: null,
+    soldTrust: null,
+    costBasisUnitCents: null,
+    costBasisTotalCents: null,
+    unrealizedPnlCents: null,
+    costBasisEstimated: false,
+    ...over,
+  };
+}
+
+/** A high-trust, freshly-checked sold comp — the "real" confidence band. */
+function realTrust(over: Partial<NonNullable<PortfolioLine["soldTrust"]>> = {}) {
+  return {
+    source: "observed",
+    confidence: 0.95,
+    sampleSize: 12,
+    updatedAt: iso(1),
+    checkedAt: iso(1),
+    ...over,
+  };
+}
+
+describe("formatting", () => {
+  it("renders whole dollars with thousands separators and a minus glyph", () => {
+    expect(fmtDollars(741_200)).toBe("$7,412");
+    expect(fmtDollars(-4_100)).toBe("−$41");
+    expect(fmtDollars(null)).toBe("—");
+  });
+
+  it("distinguishes a zero delta from a missing one", () => {
+    expect(fmtDeltaDollars(0)).toBe("$0");
+    expect(fmtDeltaDollars(null)).toBe("—");
+    expect(fmtDeltaDollars(61_200)).toBe("+$612");
+    expect(fmtDeltaDollars(-1_100)).toBe("−$11");
+  });
+
+  it("formats percentages with an explicit sign", () => {
+    expect(fmtPct(9)).toBe("+9.0%");
+    expect(fmtPct(-13.24)).toBe("−13.2%");
+    expect(fmtPct(0)).toBe("0.0%");
+    expect(fmtPct(null)).toBe("—");
+  });
+
+  it("abbreviates axis money above $1000", () => {
+    expect(fmtAxisDollars(800_000)).toBe("$8k");
+    expect(fmtAxisDollars(120_000)).toBe("$1.2k");
+    expect(fmtAxisDollars(75_000)).toBe("$750");
+  });
+});
+
+describe("holding identity", () => {
+  it("tags a slab with its grade and a raw single with its finish", () => {
+    expect(holdingTag(line({ cardType: "PSA 10", gradingCompany: "PSA", grade: "10" }))).toBe(
+      "PSA 10",
+    );
+    expect(holdingTag(line({ cardType: "Reverse Holo" }))).toBe("Reverse");
+  });
+
+  it("gives sealed product no finish tag, because it has no finish", () => {
+    expect(holdingTag(line({ isSealed: true, cardType: "Normal" }))).toBeNull();
+  });
+
+  it("omits the series from the subtitle when it duplicates the set", () => {
+    expect(holdingSubtitle(line({ cardSet: "Base Set", series: "Base Set" }))).toBe(
+      "004/102 · Base Set",
+    );
+  });
+});
+
+describe("rawGradedSplit", () => {
+  const lines = [
+    line({ cardId: "a", quantity: 9, lineTotalCents: 100_00 }),
+    line({
+      cardId: "b",
+      cardType: "PSA 10",
+      gradingCompany: "PSA",
+      grade: "10",
+      quantity: 1,
+      lineTotalCents: 900_00,
+    }),
+  ];
+
+  it("splits value and units on different denominators", () => {
+    const split = rawGradedSplit(lines);
+    expect(split.rawUnits).toBe(9);
+    expect(split.gradedUnits).toBe(1);
+    expect(split.gradedValuePct).toBeCloseTo(90);
+    expect(split.gradedUnitPct).toBeCloseTo(10);
+  });
+
+  it("states the disparity only when graded punches above its weight", () => {
+    expect(rawGradedInsight(rawGradedSplit(lines))).toBe(
+      "10% of your cards hold 90% of your value.",
+    );
+    expect(rawGradedInsight(rawGradedSplit([line()]))).toBeNull();
+  });
+});
+
+describe("valueByGroup", () => {
+  const lines = [
+    line({ cardId: "a", cardSet: "Base Set", series: "Base", lineTotalCents: 500_00 }),
+    line({ cardId: "a", cardType: "PSA 9", gradingCompany: "PSA", grade: "9", cardSet: "Base Set", series: "Base", lineTotalCents: 300_00 }),
+    line({ cardId: "b", cardSet: "Evolving Skies", series: "Sword & Shield", lineTotalCents: 200_00 }),
+  ];
+
+  it("collapses every finish and grade of one card in card mode", () => {
+    const byCard = valueByGroup(lines, "card");
+    expect(byCard).toHaveLength(2);
+    expect(byCard[0]!.valueCents).toBe(800_00);
+    expect(byCard[0]!.pct).toBeCloseTo(80);
+  });
+
+  it("counts distinct cards, not units, behind a series", () => {
+    const bySeries = valueByGroup(lines, "series");
+    expect(bySeries[0]!.name).toBe("Base");
+    expect(bySeries[0]!.cardCount).toBe(1);
+    expect(bySeries[0]!.setCount).toBe(1);
+  });
+
+  it("labels sealed product rather than dropping it into Unattributed", () => {
+    const [slice] = valueByGroup([line({ isSealed: true, series: null, cardSet: null })], "series");
+    expect(slice!.name).toBe("Sealed");
+  });
+});
+
+describe("withRemainder", () => {
+  const slices = valueByGroup(
+    Array.from({ length: 8 }, (_, i) =>
+      line({ cardId: `c${i}`, series: `S${i}`, lineTotalCents: (8 - i) * 100_00 }),
+    ),
+    "series",
+  );
+
+  it("preserves the total when folding the tail", () => {
+    const kept = withRemainder(slices, 5);
+    const before = slices.reduce((s, x) => s + x.valueCents, 0);
+    const after = kept.reduce((s, x) => s + x.valueCents, 0);
+    expect(kept).toHaveLength(5);
+    expect(after).toBe(before);
+  });
+
+  it("names the remainder explicitly instead of truncating silently", () => {
+    expect(withRemainder(slices, 5)[4]!.name).toBe("S4 + 3 more");
+  });
+
+  it("is a no-op when the list already fits", () => {
+    expect(withRemainder(slices.slice(0, 3), 5)).toHaveLength(3);
+  });
+});
+
+describe("concentrationNote", () => {
+  it("reports top-card and top-10 share", () => {
+    const lines = Array.from({ length: 4 }, (_, i) =>
+      line({ cardId: `c${i}`, lineTotalCents: [500_00, 300_00, 150_00, 50_00][i]! }),
+    );
+    expect(concentrationNote(lines)).toBe("Top card is 50% of value · top 10 are 100%");
+  });
+
+  it("stays silent for a collection too small to concentrate", () => {
+    expect(concentrationNote([line()])).toBeNull();
+  });
+});
+
+describe("value confidence", () => {
+  it("counts a fresh high-trust comp as real", () => {
+    expect(confidenceBandFor(line({ soldTrust: realTrust() }), NOW)).toBe("real");
+  });
+
+  it("counts a holding with no sold comp as estimated", () => {
+    expect(confidenceBandFor(line({ soldTrust: null }), NOW)).toBe("estimated");
+  });
+
+  it("counts asking-price data as estimated even when fresh", () => {
+    const trust = realTrust({ source: "browse_estimate", confidence: null });
+    expect(confidenceBandFor(line({ soldTrust: trust }), NOW)).toBe("estimated");
+  });
+
+  it("counts a graded holding valued at its raw floor as estimated", () => {
+    const graded = line({
+      gradingCompany: "PSA",
+      grade: "10",
+      valueBasis: "raw_estimate",
+      soldTrust: realTrust(),
+    });
+    expect(confidenceBandFor(graded, NOW)).toBe("estimated");
+  });
+
+  it("calls an old high-trust comp stale, not real", () => {
+    const old = realTrust({
+      updatedAt: iso(CONFIDENCE_STALE_DAYS + 5),
+      checkedAt: iso(CONFIDENCE_STALE_DAYS + 5),
+    });
+    expect(confidenceBandFor(line({ soldTrust: old }), NOW)).toBe("stale");
+  });
+
+  it("measures freshness off checkedAt, so a verified-empty recheck is not stale", () => {
+    // The value is old but we looked yesterday — the repo-wide freshness rule.
+    const rechecked = realTrust({ updatedAt: iso(60), checkedAt: iso(1) });
+    expect(confidenceBandFor(line({ soldTrust: rechecked }), NOW)).not.toBe("stale");
+  });
+
+  it("splits portfolio value across the three bands and sums to the total", () => {
+    const lines = [
+      line({ cardId: "a", lineTotalCents: 600_00, soldTrust: realTrust() }),
+      line({ cardId: "b", lineTotalCents: 300_00, soldTrust: null }),
+      line({
+        cardId: "c",
+        lineTotalCents: 100_00,
+        soldTrust: realTrust({ updatedAt: iso(40), checkedAt: iso(40) }),
+      }),
+    ];
+    const c = valueConfidence(lines, NOW);
+    expect(c.realCents).toBe(600_00);
+    expect(c.estimatedCents).toBe(300_00);
+    expect(c.staleCents).toBe(100_00);
+    expect(c.realCents + c.estimatedCents + c.staleCents).toBe(c.totalCents);
+    expect(c.realPct).toBeCloseTo(60);
+  });
+
+  it("maps bands onto a 1-3 bar trust glyph", () => {
+    expect(trustLevelFor(line({ soldTrust: realTrust() })).level).toBe(3);
+    expect(
+      trustLevelFor(line({ soldTrust: realTrust({ source: "pokemonpricetracker", confidence: null }) }))
+        .level,
+    ).toBe(2);
+    expect(trustLevelFor(line({ soldTrust: null })).level).toBe(1);
+  });
+});
+
+describe("hero series", () => {
+  const points: ValuePoint[] = Array.from({ length: 120 }, (_, i) => ({
+    date: new Date(NOW - (119 - i) * DAY_MS).toISOString().slice(0, 10),
+    totalCents: 600_000 + i * 1_000,
+    rawCents: 500_000 + i * 800,
+    gradedCents: 100_000 + i * 200,
+  }));
+
+  it("slices to the selected window and returns everything for ALL", () => {
+    expect(sliceToRange(points, "7D", NOW).length).toBeLessThanOrEqual(8);
+    expect(sliceToRange(points, "30D", NOW).length).toBeLessThanOrEqual(31);
+    expect(sliceToRange(points, "ALL", NOW)).toHaveLength(120);
+  });
+
+  it("takes the current value live, not from the last snapshot", () => {
+    const sliced = sliceToRange(points, "30D", NOW);
+    const summary = heroSummary(800_000, sliced, points);
+    expect(summary.currentCents).toBe(800_000);
+    expect(summary.changeCents).toBe(800_000 - sliced[0]!.totalCents);
+  });
+
+  it("takes the all-time high over the full series, not the visible slice", () => {
+    const sliced = sliceToRange(points, "7D", NOW);
+    const summary = heroSummary(600_000, sliced, points);
+    expect(summary.allTimeHighCents).toBe(719_000);
+    expect(summary.offPeakPct).toBeCloseTo(((719_000 - 600_000) / 719_000) * 100);
+  });
+
+  it("reports no off-peak gap when today is the peak", () => {
+    expect(heroSummary(900_000, points, points).offPeakPct).toBeNull();
+  });
+
+  it("returns nulls rather than a fake zero when there is no history", () => {
+    const summary = heroSummary(500_00, [], []);
+    expect(summary.changeCents).toBeNull();
+    expect(summary.changePct).toBeNull();
+    expect(summary.netTodayCents).toBeNull();
+  });
+});
+
+describe("growthSinceAdded", () => {
+  it("counts only holdings that have a cost basis on both sides", () => {
+    const lines = [
+      line({ cardId: "a", lineTotalCents: 200_00, costBasisTotalCents: 100_00 }),
+      line({ cardId: "b", lineTotalCents: 900_00, costBasisTotalCents: null }),
+    ];
+    expect(growthSinceAdded(lines)).toBeCloseTo(100);
+  });
+
+  it("is null when nothing has a basis", () => {
+    expect(growthSinceAdded([line()])).toBeNull();
+  });
+});
+
+describe("chart geometry", () => {
+  it("shares one scale across series so lines cannot cross misleadingly", () => {
+    const a = chartGeometry([0, 50, 100], 700, 200, 0, 100);
+    const b = chartGeometry([0, 25, 50], 700, 200, 0, 100);
+    expect(a.line).toBe("0.0,200.0 350.0,100.0 700.0,0.0");
+    expect(b.line).toBe("0.0,200.0 350.0,150.0 700.0,100.0");
+  });
+
+  it("closes the area path back to the baseline", () => {
+    const { area } = chartGeometry([10, 20], 100, 50, 0, 20);
+    expect(area.startsWith("M 0,50 L")).toBe(true);
+    expect(area.endsWith("L 100.0,50 Z")).toBe(true);
+  });
+
+  it("returns empty geometry for an empty series instead of NaN", () => {
+    expect(chartGeometry([], 700, 200, 0, 1)).toEqual({ line: "", area: "" });
+  });
+
+  it("draws a flat sparkline inside the box rather than clipped to its edge", () => {
+    const points = sparklinePoints([5, 5, 5], 78, 22).split(" ");
+    expect(points).toHaveLength(3);
+    for (const p of points) expect(Number(p.split(",")[1])).toBeLessThan(22);
+  });
+
+  it("picks gridlines strictly inside the range", () => {
+    const values = gridlineValues(0, 840_000);
+    expect(values.length).toBeGreaterThan(0);
+    for (const v of values) {
+      expect(v).toBeGreaterThan(0);
+      expect(v).toBeLessThan(840_000);
+    }
+    expect(values[0]).toBeGreaterThan(values[values.length - 1]!);
+  });
+});
+
+describe("isBaseSetNumber", () => {
+  it("reads the printed fraction to separate secrets from the base set", () => {
+    expect(isBaseSetNumber("132/191")).toBe(true);
+    expect(isBaseSetNumber("238/191")).toBe(false);
+    expect(isBaseSetNumber("191/191")).toBe(true);
+  });
+
+  it("treats an un-denominated number as base rather than shrinking the set", () => {
+    expect(isBaseSetNumber("161")).toBe(true);
+    expect(isBaseSetNumber("SWSH284")).toBe(true);
+    expect(isBaseSetNumber(null)).toBe(true);
+  });
+});
+
+describe("setCompletion", () => {
+  const catalog = [
+    { cardNumber: "001/191" },
+    { cardNumber: "100/191" },
+    { cardNumber: "191/191" },
+    { cardNumber: "238/191" },
+    { cardNumber: "245/191" },
+  ];
+
+  it("moves numerator and denominator together when the mode flips", () => {
+    const owned = new Set(["001/191", "238/191"]);
+    const base = setCompletion("Surging Sparks", catalog, owned, "base");
+    const art = setCompletion("Surging Sparks", catalog, owned, "art");
+    expect(base.owned).toBe(1);
+    expect(base.total).toBe(3);
+    expect(art.owned).toBe(2);
+    expect(art.total).toBe(5);
+    expect(art.remaining).toBe(3);
+  });
+
+  it("does not divide by zero on an empty catalog", () => {
+    expect(setCompletion("X", [], new Set(), "base").pct).toBe(0);
+  });
+});
+
+describe("holdings list", () => {
+  const lines = [
+    line({ cardId: "a", name: "Umbreon ex", cardSet: "Prismatic Evolutions", lineTotalCents: 400_00, unitValueCents: 200_00, quantity: 2 }),
+    line({ cardId: "b", name: "Pikachu ex", cardSet: "Surging Sparks", lineTotalCents: 74_00, unitValueCents: 74_00 }),
+    line({ cardId: "c", name: "Bulk Pawmot", cardSet: "Surging Sparks", lineTotalCents: 50, unitValueCents: 50 }),
+  ];
+
+  it("matches the search across name, set and number", () => {
+    expect(filterHoldings(lines, { query: "surging", hideBulk: false })).toHaveLength(2);
+    expect(filterHoldings(lines, { query: "umbreon", hideBulk: false })).toHaveLength(1);
+    expect(filterHoldings(lines, { query: "  ", hideBulk: false })).toHaveLength(3);
+  });
+
+  it("hides sub-99c holdings under the bulk filter", () => {
+    const kept = filterHoldings(lines, { query: "", hideBulk: true });
+    expect(kept).toHaveLength(2);
+    expect(kept.every((l) => (l.unitValueCents ?? 0) >= BULK_UNIT_CENTS)).toBe(true);
+  });
+
+  it("sorts by line total, name and quantity", () => {
+    expect(sortHoldings(lines, "value")[0]!.name).toBe("Umbreon ex");
+    expect(sortHoldings(lines, "name")[0]!.name).toBe("Bulk Pawmot");
+    expect(sortHoldings(lines, "quantity")[0]!.quantity).toBe(2);
+  });
+
+  it("sorts holdings with no recorded move last, not as zero", () => {
+    const withMoves = [
+      line({ cardId: "x", deltaCents: null, lineTotalCents: 999_00 }),
+      line({ cardId: "y", deltaCents: -500, lineTotalCents: 1_00 }),
+    ];
+    expect(sortHoldings(withMoves, "recent")[0]!.cardId).toBe("y");
+  });
+
+  it("groups by set, richest group first", () => {
+    const groups = groupHoldings(lines, "set");
+    expect(groups.map((g) => g.name)).toEqual(["Prismatic Evolutions", "Surging Sparks"]);
+    expect(groups[0]!.totalCents).toBe(400_00);
+  });
+
+  it("returns one anonymous group when grouping is off", () => {
+    const groups = groupHoldings(lines, "none");
+    expect(groups).toHaveLength(1);
+    expect(groups[0]!.lines).toHaveLength(3);
+  });
+
+  it("returns no groups for an empty collection", () => {
+    expect(groupHoldings([], "none")).toEqual([]);
+  });
+});
+
+describe("movers", () => {
+  it("counts a card's 24h move once even when held in several finishes", () => {
+    const lines = [
+      line({ cardId: "a", cardType: "Holo", deltaCents: 1_000, quantity: 1, lineTotalCents: 200_00 }),
+      line({ cardId: "a", cardType: "Reverse Holo", deltaCents: 1_000, quantity: 1, lineTotalCents: 50_00 }),
+    ];
+    expect(netTodayCents(lines)).toBe(1_000);
+    expect(topMovers(lines, 10)).toHaveLength(1);
+  });
+
+  it("interleaves gains and drops by absolute size", () => {
+    const lines = [
+      line({ cardId: "a", deltaCents: 500, unitValueCents: 10_000 }),
+      line({ cardId: "b", deltaCents: -1_800, unitValueCents: 10_000 }),
+      line({ cardId: "c", deltaCents: 900, unitValueCents: 10_000 }),
+    ];
+    expect(topMovers(lines, 10).map((m) => m.line.cardId)).toEqual(["b", "c", "a"]);
+  });
+
+  it("skips cards with no recorded move rather than showing them as flat", () => {
+    expect(topMovers([line({ deltaCents: null }), line({ cardId: "z", deltaCents: 0 })], 10)).toEqual(
+      [],
+    );
+    expect(netTodayCents([line({ deltaCents: null })])).toBeNull();
+  });
+
+  it("expresses the move as a share of unit value", () => {
+    const [mover] = topMovers([line({ deltaCents: 1_000, unitValueCents: 10_000 })], 1);
+    expect(mover!.deltaPct).toBeCloseTo(10);
+  });
+});
