@@ -1,7 +1,7 @@
 import { MemoryRouter } from "react-router-dom";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@supabase/supabase-js";
 import CollectionPage from "./CollectionPage";
 import type { PortfolioLine } from "./usePortfolioValuation";
@@ -16,6 +16,8 @@ import type { SubscriptionTier } from "./tierConfig";
 
 let tier: SubscriptionTier = "collector_pro";
 let lines: PortfolioLine[] = [];
+let valuationError: Error | null = null;
+let valuationPartialError: Error | null = null;
 
 vi.mock("./usePortfolioValuation", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./usePortfolioValuation")>();
@@ -32,6 +34,8 @@ vi.mock("./usePortfolioValuation", async (importOriginal) => {
         unrealizedPnlEstimated: false,
       },
       isLoading: false,
+      error: valuationError,
+      partialError: valuationPartialError,
     }),
   };
 });
@@ -64,6 +68,13 @@ vi.mock("./useCollection", () => ({
 
 vi.mock("./useGradedCollection", () => ({
   useGradedCollectionAdjust: () => ({ mutate: vi.fn() }),
+}));
+
+// HoldingsList renders for real here; its quick-add search issues a query, and
+// this file deliberately has no QueryClient. Covered in its own suites.
+vi.mock("./collection/useQuickAddSearch", () => ({
+  useQuickAddSearch: () => ({ candidates: [], isSearching: false, enabled: false }),
+  useQuickAdd: () => ({ mutate: vi.fn(), isPending: false, error: null }),
 }));
 
 vi.mock("./collection/useCollectionInsights", async (importOriginal) => {
@@ -294,6 +305,50 @@ describe("CollectionPage", () => {
 
       clicked.mockRestore();
       vi.unstubAllGlobals();
+    });
+  });
+
+  /**
+   * The bundle lists error states under "Not yet designed". They were shipped
+   * because the alternative was worse: a failed read produces zero lines, so
+   * the page told a collector with a full collection that they owned nothing.
+   */
+  describe("load failures", () => {
+    afterEach(() => {
+      valuationError = null;
+      valuationPartialError = null;
+    });
+
+    it("says the read failed instead of showing the first-run empty state", () => {
+      lines = [];
+      valuationError = new Error("URI too long");
+      renderPage();
+
+      expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load your collection");
+      // The distinction that matters: this must never read as data loss.
+      expect(screen.queryByText("Nothing in your collection yet")).not.toBeInTheDocument();
+      expect(screen.getByText(/URI too long/)).toBeInTheDocument();
+    });
+
+    it("still shows the first-run empty state when the read simply found nothing", () => {
+      lines = [];
+      valuationError = null;
+      renderPage();
+
+      expect(screen.getByText("Nothing in your collection yet")).toBeInTheDocument();
+      expect(screen.queryByText("Couldn't load your collection")).not.toBeInTheDocument();
+    });
+
+    it("flags incomplete totals when only the pricing inputs failed", () => {
+      lines = [line({ cardId: "a", name: "Umbreon ex" })];
+      valuationPartialError = new Error("sold comps unavailable");
+      renderPage();
+
+      // The holdings still render — only the figures are degraded. Scoped to
+      // the inventory: the name also appears in the ranked breakdowns.
+      const holdings = screen.getByRole("region", { name: "Holdings" });
+      expect(within(holdings).getByText("Umbreon ex")).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("totals below are incomplete");
     });
   });
 });

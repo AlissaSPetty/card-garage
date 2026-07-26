@@ -8910,6 +8910,114 @@ html[data-theme="dark"] .cg-cd {
   overflow: hidden;
 }
 
+/* Error states (the design bundle lists these under "Not yet designed", so
+   they reuse the empty state's shell rather than inventing new chrome). */
+.cg-cd-error-detail {
+  margin: 0 0 14px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--cd-muted);
+  word-break: break-word;
+}
+
+.cg-cd-partial-error {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--cd-border);
+  border-left: 3px solid var(--cd-negative);
+  border-radius: var(--cd-radius-sm);
+  background: var(--cd-surface);
+  font-size: 12px;
+  color: var(--cd-text-2);
+}
+
+/* Quick-add results under the holdings search (design handoff: "Search field
+   doubles as quick-add"). Sits directly beneath the sticky bar and reads as an
+   extension of it, not as another module — it is a search affordance, and
+   giving it module chrome would make an empty collection look like it had a
+   section the collector didn't ask for. */
+.cg-cd-quickadd {
+  padding: 12px 18px 14px;
+  background: var(--cd-sunken);
+  border-bottom: 1px solid var(--cd-border);
+}
+
+.cg-cd-quickadd-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.cg-cd-quickadd-status {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--cd-muted);
+}
+
+.cg-cd-quickadd-error {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  color: var(--cd-negative);
+}
+
+.cg-cd-quickadd-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cg-cd-quickadd-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--cd-fill);
+}
+
+.cg-cd-quickadd-row:last-child {
+  border-bottom: none;
+}
+
+/* min-width:0 so the name ellipsises instead of pushing the price off the row. */
+.cg-cd-quickadd-id {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.cg-cd-quickadd-price {
+  flex: none;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.cg-cd-quickadd-actions {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  /* The finish buttons need the full width once the row stacks, or they wrap
+     into a column of 44px targets that dwarfs the row itself. */
+  .cg-cd-quickadd-row {
+    flex-wrap: wrap;
+  }
+
+  .cg-cd-quickadd-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
 .cg-cd-holdings-bar {
   position: sticky;
   top: 0;

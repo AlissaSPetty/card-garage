@@ -1,0 +1,155 @@
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "../supabaseClient";
+import { ilikeContainsPattern } from "../pokemonDashboardGridFetch";
+import { addCollectionLot } from "../useCollectionLots";
+import { userCollectionQueryKey } from "../useCollection";
+import { userGradedCollectionQueryKey } from "../useGradedCollection";
+import { tcgplayerActiveFinishes, type TcgFinish } from "../tcgFinishScope";
+
+/**
+ * The holdings search doubles as quick-add: typing a card the collector does
+ * NOT own offers to add it (design handoff, "Interactions & behavior").
+ *
+ * The search box is the only text input on the page, so a collector who types
+ * a card they've just pulled expects it to end up in the collection — before
+ * this, the list simply went empty and the way in was the catalog on another
+ * route.
+ *
+ * Deliberately narrow: it searches by name only, caps at a handful of results,
+ * and never shows a card that is already a holding — a quick-add that offers
+ * something you own reads as a bug and invites double-counting.
+ */
+
+/** Minimum characters before searching — shorter prefixes match half the catalog. */
+export const QUICK_ADD_MIN_CHARS = 3;
+
+/** Results offered. Small on purpose: this is an accelerator, not a catalog. */
+export const QUICK_ADD_LIMIT = 5;
+
+const SEARCH_DEBOUNCE_MS = 350;
+
+export type QuickAddCandidate = {
+  id: string;
+  name: string;
+  cardNumber: string | null;
+  cardSet: string | null;
+  series: string | null;
+  imageUrl: string | null;
+  priceCents: number | null;
+  /** Finishes this card actually prints in — the add needs one. */
+  finishes: TcgFinish[];
+  isSealed: boolean;
+};
+
+type CardRow = {
+  id: string;
+  name: string;
+  card_number: string | null;
+  card_set: string | null;
+  series: string | null;
+  image_url: string | null;
+  tcgplayer_price_cents: number | null;
+  tcgplayer_prices_by_finish: Record<string, unknown> | null;
+};
+
+const SELECT =
+  "id, name, card_number, card_set, series, image_url, tcgplayer_price_cents, tcgplayer_prices_by_finish";
+
+export function useDebounced<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(t);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+/**
+ * Catalog matches for `query` that are not already owned.
+ *
+ * `ownedCardIds` filters in the CLIENT, not with a `not.in` filter: an owned-id
+ * list is unbounded and would blow the URL length limit exactly the way the
+ * catalog grid's owned filter did (see `idChunks.ts`). Over-fetching a few rows
+ * and dropping them here costs nothing at this result size.
+ */
+export function useQuickAddSearch(query: string, ownedCardIds: ReadonlySet<string>) {
+  const debouncedQuery = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
+  const pattern = ilikeContainsPattern(debouncedQuery);
+  const enabled = debouncedQuery.length >= QUICK_ADD_MIN_CHARS && pattern != null;
+
+  const result = useQuery({
+    queryKey: ["collection-quick-add", debouncedQuery],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: async (): Promise<CardRow[]> => {
+      const { data, error } = await supabase
+        .from("pokemon_card_images")
+        .select(SELECT)
+        // Over-fetch: some of these are filtered out as already-owned below.
+        .ilike("name", pattern as string)
+        .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
+        .limit(QUICK_ADD_LIMIT * 4);
+      if (error) throw new Error(error.message);
+      return (data ?? []) as CardRow[];
+    },
+  });
+
+  const candidates: QuickAddCandidate[] = (result.data ?? [])
+    .filter((row) => !ownedCardIds.has(row.id))
+    .slice(0, QUICK_ADD_LIMIT)
+    .map((row) => {
+      const isSealed = row.card_number == null || row.card_number.trim() === "";
+      const finishes = tcgplayerActiveFinishes(row);
+      return {
+        id: row.id,
+        name: row.name,
+        cardNumber: row.card_number,
+        cardSet: row.card_set,
+        series: row.series,
+        imageUrl: row.image_url,
+        priceCents: row.tcgplayer_price_cents,
+        // Sealed product has no finish; the collection stores it as "Normal".
+        finishes: isSealed ? ["Normal"] : finishes.length > 0 ? finishes : ["Normal"],
+        isSealed,
+      };
+    });
+
+  return { candidates, isSearching: enabled && result.isFetching, enabled };
+}
+
+export type QuickAddVars = { cardId: string; cardType: TcgFinish };
+
+/**
+ * Adds one copy through `collection_add_lot()`.
+ *
+ * NOT `collection_adjust_quantity()`: a bare quantity bump creates no lot row,
+ * which is the exact divergence `collection_backfill_unlotted_lots()` exists to
+ * repair. `price_cents` is null because a quick-add records no purchase price —
+ * the table trigger then stamps the market value at add, so the holding still
+ * yields a cost basis, labelled "(est.)".
+ */
+export function useQuickAdd(userId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation<void, Error, QuickAddVars>({
+    mutationFn: async ({ cardId, cardType }) => {
+      await addCollectionLot(userId ?? "", cardId, {
+        card_type: cardType,
+        quantity: 1,
+        price_cents: null,
+        acquired_at: new Date().toISOString().slice(0, 10),
+      });
+    },
+    onSuccess: () => {
+      if (!userId) return;
+      void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
+      void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId) });
+      // The lots query too, or the new holding renders with no cost basis
+      // until a reload: quantities come from the collection key, but the
+      // captured market-value-at-add that produces the "(est.)" basis lives in
+      // the lots read, which nothing else here invalidates. Caught in the
+      // browser — the row appeared instantly but its basis was blank.
+      void qc.invalidateQueries({ queryKey: ["portfolio-valuation-lots", userId] });
+    },
+  });
+}

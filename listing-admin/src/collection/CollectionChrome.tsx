@@ -26,7 +26,9 @@ const SCOPE_OPTIONS: readonly { value: ScopeMode; label: string }[] = [
 ];
 
 export type CollectionHeaderProps = {
-  holdingCount: number;
+  /** Null when the collection could not be read. The count is then unknown,
+   *  and "0 holdings · Live" above a load error implies the data is gone. */
+  holdingCount: number | null;
   lastUpdatedIso: string | null;
   scope: ScopeMode;
   onScopeChange: (next: ScopeMode) => void;
@@ -58,16 +60,23 @@ export function CollectionHeader({
       <div className="cg-cd-header-id">
         <div className="cg-cd-header-title-row">
           <h1 className="cg-cd-title">My Collection</h1>
-          <span className="cg-cd-updated">
-            <i className="cg-cd-dot" aria-hidden="true" />
-            {lastUpdatedIso == null
-              ? "Live"
-              : `Updated ${formatRelativeAgo(lastUpdatedIso)}`}
-          </span>
+          {holdingCount != null && (
+            <span className="cg-cd-updated">
+              <i className="cg-cd-dot" aria-hidden="true" />
+              {lastUpdatedIso == null
+                ? "Live"
+                : `Updated ${formatRelativeAgo(lastUpdatedIso)}`}
+            </span>
+          )}
         </div>
         <p className="cg-cd-methodology">
-          {holdingCount.toLocaleString("en-US")}{" "}
-          {holdingCount === 1 ? "holding" : "holdings"} · values blend the eBay sold average
+          {holdingCount != null && (
+            <>
+              {holdingCount.toLocaleString("en-US")}{" "}
+              {holdingCount === 1 ? "holding" : "holdings"} ·{" "}
+            </>
+          )}
+          values blend the eBay sold average
           with the TCGplayer market price — whichever is higher, for the same finish you own.{" "}
           <a
             className="cg-cd-methodology-link"

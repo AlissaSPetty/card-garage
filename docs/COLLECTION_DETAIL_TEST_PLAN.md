@@ -25,6 +25,31 @@ free-tier and empty-collection accounts. Result: **paid 22/22 automated checks**
 empty accounts' remaining "failures" are modules correctly absent. Re-run at **431 holdings** —
 past the measured ~250-id URL ceiling — still 22/22 with zero console errors.
 
+**2026-07-26 — bundle audit + second browser run.** The design bundle was extracted to
+`docs/design/collection-detail-bundle/` (it had existed only inside a zip; the hi-fi file is the
+design source of truth). Auditing the shipped page against it turned up one unbuilt interaction
+and one acknowledged gap, both now closed:
+
+- **Quick-add.** "Search field doubles as quick-add — typing an unowned card offers to add it"
+  was never built; the field only filtered. Now offers up to five unowned catalog matches with a
+  button per finish (guessing the finish would mis-value the holding), writing through
+  `collection_add_lot()`. Verified in-browser: a 2-character prefix offers nothing, an owned card
+  is never offered, sealed shows "+ Add" with no finish, and the added row carries its "(est.)"
+  basis. That last one failed on the first run — the mutation invalidated the quantity keys but
+  not `portfolio-valuation-lots`, so the row appeared instantly with a blank basis.
+- **Error states** (listed under the bundle's "Not yet designed"). `usePortfolioValuation`
+  swallowed every query error, so a failed read produced zero lines and the page showed the
+  first-run empty state — telling a collector with a full collection that they owned nothing.
+  Verified by aborting the cards request in a fresh browser context: the page now says the read
+  failed, offers a retry, and suppresses the header's holding count and freshness chip. A
+  partial failure (pricing inputs only) still paints, with an inline "totals are incomplete"
+  notice.
+
+**Open against the bundle:** the Export button contradicts its "Deliberate omissions — export
+buttons"; it was restored on the instruction in CLAUDE.md, and that conflict is the operator's to
+settle. Empty states, loading skeletons and free-tier lock treatment also ship with invented
+treatments the bundle says to check with design first.
+
 Two defects found and fixed:
 
 1. **The secondary-route header was completely unstyled.** `.app-header-left` /

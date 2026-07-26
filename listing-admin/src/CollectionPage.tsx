@@ -73,7 +73,7 @@ type Props = {
 export default function CollectionPage({ session, theme, setTheme, onSignOut }: Props) {
   const userId = session.user.id;
 
-  const { lines, totals, isLoading } = usePortfolioValuation(userId);
+  const { lines, totals, isLoading, error, partialError } = usePortfolioValuation(userId);
   const historyQuery = usePortfolioHistory(userId);
   const { tier } = useSubscriptionTier(userId);
   const { isOperator } = useIsOperator(userId);
@@ -192,7 +192,11 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
     );
   }, [lines, tier]);
 
-  const isEmpty = !isLoading && lines.length === 0;
+  // "Failed" is checked BEFORE "empty": a failed read also yields zero lines,
+  // and showing the first-run empty state to someone with a full collection
+  // reads as data loss.
+  const isFailed = !isLoading && error != null;
+  const isEmpty = !isLoading && !isFailed && lines.length === 0;
 
   return (
     <div className="app-shell cg-cd">
@@ -221,7 +225,7 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
 
       <main className="cg-cd-main">
         <CollectionHeader
-          holdingCount={scopedLines.length}
+          holdingCount={isFailed ? null : scopedLines.length}
           lastUpdatedIso={lastUpdatedIso}
           scope={scope}
           onScopeChange={setScope}
@@ -235,10 +239,22 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
           hasSealed={hasSealed}
         />
 
-        {isEmpty ? (
+        {isFailed ? (
+          <CollectionLoadError message={error!.message} />
+        ) : isEmpty ? (
           <EmptyCollection onImportClick={openImport} />
         ) : (
           <div className="cg-cd-body">
+            {/* Partial failure: the holdings loaded but a valuation input did
+                not, so the figures below are incomplete. The page still paints
+                — silently showing an understated total as if it were final is
+                the failure mode worth avoiding here. */}
+            {partialError != null && (
+              <p className="cg-cd-partial-error" role="alert">
+                Some prices couldn&apos;t be loaded, so the totals below are incomplete.
+                Reload to try again.
+              </p>
+            )}
             <div className="cg-cd-topband">
               <PortfolioHero
                 currentValueCents={scopedTotalCents}
@@ -335,6 +351,38 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
  * a new collector's first question is "how do I get my cards in here", not
  * "why is this empty".
  */
+/**
+ * The collection itself could not be read.
+ *
+ * This case used to fall through to `EmptyCollection`, because a failed query
+ * and an empty collection both produce zero lines — so a transient failure told
+ * a collector with 400 cards that they owned nothing. Whatever else this state
+ * does, it must never imply the data is gone: it says the read failed, offers a
+ * retry, and shows the underlying message so a support conversation has
+ * something to go on.
+ */
+function CollectionLoadError({ message }: { message: string }) {
+  return (
+    <div className="cg-cd-empty-state" role="alert">
+      <h2 className="cg-cd-empty-title">Couldn&apos;t load your collection</h2>
+      <p className="cg-cd-empty-copy">
+        Your cards are safe — this is a problem reading them, not a change to what you own.
+        Try again in a moment.
+      </p>
+      <p className="cg-cd-error-detail">{message}</p>
+      <div className="cg-cd-empty-actions">
+        <button
+          type="button"
+          className="cg-cd-btn cg-cd-btn--primary"
+          onClick={() => window.location.reload()}
+        >
+          Try again
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function EmptyCollection({ onImportClick }: { onImportClick: () => void }) {
   return (
     <div className="cg-cd-empty-state">

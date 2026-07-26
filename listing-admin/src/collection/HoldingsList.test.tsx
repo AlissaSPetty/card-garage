@@ -1,7 +1,7 @@
 import { MemoryRouter } from "react-router-dom";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import HoldingsList from "./HoldingsList";
 import type { PortfolioLine } from "../usePortfolioValuation";
 
@@ -22,6 +22,24 @@ vi.mock("../useCollection", () => ({
 
 vi.mock("../useGradedCollection", () => ({
   useGradedCollectionAdjust: () => ({ mutate: gradedAdjust }),
+}));
+
+/**
+ * Quick-add is mocked so these cases stay about the list. The panel's own
+ * rendering and wiring are exercised in the "quick-add" block below by driving
+ * this mock; the hook's search/filter logic is covered separately in
+ * useQuickAddSearch.test.ts.
+ */
+const quickAddMutate = vi.fn();
+const quickAddState = vi.hoisted(() => ({
+  candidates: [] as unknown[],
+  isSearching: false,
+  enabled: false,
+}));
+
+vi.mock("./useQuickAddSearch", () => ({
+  useQuickAddSearch: () => quickAddState,
+  useQuickAdd: () => ({ mutate: quickAddMutate, isPending: false, error: null }),
 }));
 
 function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
@@ -220,5 +238,68 @@ describe("HoldingsList", () => {
     );
     await user.type(screen.getByLabelText("Search your collection"), "zzzz");
     expect(screen.getByText("No holdings match those filters.")).toBeInTheDocument();
+  });
+
+  /**
+   * The design's "search doubles as quick-add": typing a card the collector
+   * does not own offers to add it. Before this, a search that matched nothing
+   * owned just emptied the list and the only way in was another route.
+   */
+  describe("quick-add", () => {
+    const candidate = {
+      id: "new-card",
+      name: "Umbreon ex",
+      cardNumber: "161/131",
+      cardSet: "Prismatic Evolutions",
+      series: "Scarlet & Violet",
+      imageUrl: null,
+      priceCents: 40_000,
+      finishes: ["Normal", "Holo"],
+      isSealed: false,
+    };
+
+    beforeEach(() => {
+      quickAddState.candidates = [];
+      quickAddState.isSearching = false;
+      quickAddState.enabled = false;
+      quickAddMutate.mockClear();
+    });
+
+    it("stays hidden while the collector is only filtering their own holdings", () => {
+      renderList([line({ cardId: "a", name: "Charizard" })]);
+      expect(screen.queryByText("Not in your collection")).not.toBeInTheDocument();
+    });
+
+    it("offers an unowned match, with a button per finish", () => {
+      quickAddState.enabled = true;
+      quickAddState.candidates = [candidate];
+      renderList([line({ cardId: "a", name: "Charizard" })]);
+
+      expect(screen.getByText("Not in your collection")).toBeInTheDocument();
+      // A finish is never guessed — the whole valuation blend is per-finish.
+      expect(screen.getByRole("button", { name: "+ Normal" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "+ Holo" })).toBeInTheDocument();
+    });
+
+    it("adds the finish that was clicked", async () => {
+      const user = userEvent.setup();
+      quickAddState.enabled = true;
+      quickAddState.candidates = [candidate];
+      renderList([]);
+
+      await user.click(screen.getByRole("button", { name: "+ Holo" }));
+      expect(quickAddMutate).toHaveBeenCalledTimes(1);
+      expect(quickAddMutate.mock.calls[0][0]).toEqual({ cardId: "new-card", cardType: "Holo" });
+    });
+
+    it("labels a sealed product without a finish", () => {
+      quickAddState.enabled = true;
+      quickAddState.candidates = [
+        { ...candidate, id: "box", name: "Booster Box", isSealed: true, finishes: ["Normal"] },
+      ];
+      renderList([]);
+      expect(screen.getByRole("button", { name: "+ Add" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "+ Normal" })).not.toBeInTheDocument();
+    });
   });
 });

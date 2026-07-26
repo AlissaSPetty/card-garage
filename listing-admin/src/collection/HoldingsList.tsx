@@ -3,8 +3,11 @@ import { Link } from "react-router-dom";
 import type { PortfolioLine } from "../usePortfolioValuation";
 import { useCollectionAdjust } from "../useCollection";
 import { useGradedCollectionAdjust } from "../useGradedCollection";
+import { useQuickAdd, useQuickAddSearch, type QuickAddCandidate } from "./useQuickAddSearch";
 import { fmtCents } from "../priceFormat";
+import type { TcgFinish } from "../tcgFinishScope";
 import {
+  CardRowLink,
   DeltaValue,
   EmptyNote,
   HoldingArt,
@@ -144,6 +147,15 @@ export default function HoldingsList({
     [lines],
   );
 
+  // Quick-add: the search doubles as a way in for a card not owned yet.
+  const ownedCardIds = useMemo(() => new Set(lines.map((line) => line.cardId)), [lines]);
+  const { candidates, isSearching, enabled: quickAddActive } = useQuickAddSearch(
+    query,
+    ownedCardIds,
+  );
+  const quickAdd = useQuickAdd(userId);
+  const [justAdded, setJustAdded] = useState<string | null>(null);
+
   return (
     <section className="cg-cd-holdings" aria-label="Holdings">
       <div className="cg-cd-holdings-bar">
@@ -160,6 +172,7 @@ export default function HoldingsList({
             onChange={(event) => {
               setQuery(event.target.value);
               setPage(1);
+              setJustAdded(null);
             }}
           />
         </div>
@@ -208,6 +221,22 @@ export default function HoldingsList({
           Import CSV
         </button>
       </div>
+
+      {quickAddActive && (candidates.length > 0 || isSearching || justAdded) && (
+        <QuickAddPanel
+          candidates={candidates}
+          isSearching={isSearching}
+          justAdded={justAdded}
+          isAdding={quickAdd.isPending}
+          error={quickAdd.error?.message ?? null}
+          onAdd={(candidate, finish) => {
+            quickAdd.mutate(
+              { cardId: candidate.id, cardType: finish },
+              { onSuccess: () => setJustAdded(candidate.name) },
+            );
+          }}
+        />
+      )}
 
       {isLoading && lines.length === 0 ? (
         <SkeletonRows count={5} />
@@ -433,4 +462,92 @@ function trustTitle(line: PortfolioLine, label: string): string {
   return `Confidence: ${label} — ${sample}, last checked ${new Date(
     trust.checkedAt,
   ).toLocaleDateString()}.`;
+}
+
+/**
+ * Quick-add results under the search box.
+ *
+ * Only rendered when the query is long enough AND matches something unowned,
+ * so a collector filtering their own holdings never sees it. Each row adds ONE
+ * copy — a quick-add is for "I just pulled this", and anything more deliberate
+ * (quantity, purchase price, grade) belongs on the card's own detail page,
+ * which the name still links to.
+ *
+ * A card printing in more than one finish gets a button per finish rather than
+ * a default: guessing the finish silently mis-values the holding, since the
+ * whole valuation blend is per-finish.
+ */
+function QuickAddPanel({
+  candidates,
+  isSearching,
+  justAdded,
+  isAdding,
+  error,
+  onAdd,
+}: {
+  candidates: readonly QuickAddCandidate[];
+  isSearching: boolean;
+  justAdded: string | null;
+  isAdding: boolean;
+  error: string | null;
+  onAdd: (candidate: QuickAddCandidate, finish: TcgFinish) => void;
+}) {
+  return (
+    <div className="cg-cd-quickadd">
+      <div className="cg-cd-quickadd-head">
+        <span className="cg-cd-eyebrow cg-cd-eyebrow--sm">Not in your collection</span>
+        {isSearching && <span className="cg-cd-quickadd-status">Searching…</span>}
+      </div>
+
+      {error && (
+        <p className="cg-cd-quickadd-error" role="alert">
+          Could not add that card: {error}
+        </p>
+      )}
+      {justAdded && !error && (
+        <p className="cg-cd-quickadd-status" role="status">
+          Added {justAdded}. Set the quantity or what you paid on its card page.
+        </p>
+      )}
+
+      {candidates.length > 0 && (
+        <ul className="cg-cd-quickadd-list">
+          {candidates.map((candidate) => (
+            <li key={candidate.id} className="cg-cd-quickadd-row">
+              <HoldingArt
+                cardId={candidate.id}
+                name={candidate.name}
+                imageUrl={candidate.imageUrl}
+              />
+              <div className="cg-cd-quickadd-id">
+                <CardRowLink cardId={candidate.id}>{candidate.name}</CardRowLink>
+                <span className="cg-cd-row-sub">
+                  {[candidate.cardNumber, candidate.cardSet, candidate.series]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </div>
+              <span className="cg-cd-quickadd-price">
+                {candidate.priceCents == null ? "—" : fmtDollars(candidate.priceCents)}
+              </span>
+              <div className="cg-cd-quickadd-actions">
+                {candidate.finishes.map((finish) => (
+                  <button
+                    key={finish}
+                    type="button"
+                    className="cg-cd-chip-btn"
+                    disabled={isAdding}
+                    onClick={() => onAdd(candidate, finish)}
+                  >
+                    {/* Sealed has no finish, so the label is just "Add". */}
+                    {candidate.isSealed ? "+ Add" : `+ ${finish}`}
+                  </button>
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }

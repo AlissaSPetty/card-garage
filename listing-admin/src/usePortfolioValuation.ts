@@ -533,11 +533,26 @@ export function usePortfolioValuation(userId: string | undefined) {
     };
   }, [lines]);
 
+  // Errors must surface, not be swallowed. Without this the page could not
+  // tell "you own nothing" from "the query failed", and rendered the first-run
+  // empty state to someone with a full collection — which reads as data loss.
+  // The two queries that CAN'T degrade are the ones that produce the lines at
+  // all; a failed sold/lot/graded read only costs enrichment, so it is reported
+  // separately and the page still paints.
+  const fatalError =
+    quantities.error ?? gradedQuantities.error ?? cardsQuery.error ?? null;
+  const partialError =
+    soldQuery.error ?? lotsQuery.error ?? gradedSummariesQuery.error ?? null;
+
   return {
     lines,
     totals,
     isLoading:
       quantities.isLoading || gradedQuantities.isLoading || cardsQuery.isLoading ||
       soldQuery.isLoading || lotsQuery.isLoading || gradedSummariesQuery.isLoading,
+    /** Set when the collection itself could not be read — the page has no data. */
+    error: (fatalError as Error | null) ?? null,
+    /** Set when only the valuation inputs failed — lines render, values degrade. */
+    partialError: (partialError as Error | null) ?? null,
   };
 }
