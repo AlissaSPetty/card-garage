@@ -257,6 +257,83 @@ export function sealedMsrpPremium(
 }
 
 // ---------------------------------------------------------------------------
+// Per-row comps basis
+// ---------------------------------------------------------------------------
+
+export type SealedCompsBasis = {
+  /** Short label printed on the row. */
+  label: string;
+  /** Longer explanation for the row's title attribute. */
+  title: string;
+  /** False when nothing sold-shaped backs the number at all. */
+  hasComps: boolean;
+  /** True when the figure is an ASKING price, not a sale. */
+  isAsking: boolean;
+};
+
+/**
+ * What actually backs a sealed holding's price, stated per row.
+ *
+ * Two rules from the handoff, both non-negotiable:
+ *
+ * 1. **Zero-comp products must say so** rather than showing a confident number.
+ * 2. **Never silently substitute an asking price for a sold price.** A
+ *    `browse_estimate` is the median asking price of live listings; presenting
+ *    it as a comp would overstate every thin sealed market on the page.
+ *
+ * Sealed sold-comp coverage is young — sealed only entered the sold queue on
+ * 2026-07-25, at a priority below the hot-mover and newest-set bands — so the
+ * thin and asking-only cases are the common ones for now. Copy is written for
+ * that, not for a world where real solds are typical.
+ */
+export function sealedCompsBasis(line: PortfolioLine): SealedCompsBasis {
+  const trust = line.soldTrust;
+  if (trust == null || trust.sampleSize <= 0) {
+    return {
+      label: "no sold comps yet",
+      title:
+        "No eBay sales recorded for this product yet — the value shown is the TCGplayer market price alone.",
+      hasComps: false,
+      isAsking: false,
+    };
+  }
+  if (trust.source === "browse_estimate") {
+    return {
+      label: "asking prices only",
+      title:
+        "Priced from the median ASKING price of live eBay listings, not from sales. Sellers ask more than buyers pay.",
+      hasComps: false,
+      isAsking: true,
+    };
+  }
+
+  const n = trust.sampleSize;
+  const plural = `${n} sold ${n === 1 ? "comp" : "comps"}`;
+  if (trust.source === "observed" && (trust.confidence ?? 0) >= 0.9) {
+    return {
+      label: `${n} real ${n === 1 ? "sold" : "solds"}`,
+      title: "Sales confirmed by watching eBay listing quantities fall.",
+      hasComps: true,
+      isAsking: false,
+    };
+  }
+  if (n < 3) {
+    return {
+      label: "thin market",
+      title: `${plural} — too few to be confident. Treat the price as indicative.`,
+      hasComps: true,
+      isAsking: false,
+    };
+  }
+  return {
+    label: plural,
+    title: `Priced from ${plural} over the last 30 days.`,
+    hasComps: true,
+    isAsking: false,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Holdings grouping
 // ---------------------------------------------------------------------------
 
