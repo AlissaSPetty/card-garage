@@ -56,8 +56,8 @@ Two findings, both **pre-existing and outside this feature**:
    operator request. Not introduced by this feature. **Nothing enforces it**, and two related
    strings were left as deliberate brand decisions — `index.html`'s `<title>` is still "TCG
    Card Research — Price", and `DESIGN_TOKENS.md` still documents the two themes as two
-   brands. Both are carried in the new **Design** section of
-   `docs/legal/PRE_LAUNCH_TODO.md`, which uses this drift as its worked example.
+   brands. Both are carried in the "Open — take a deeper dive into the design rules" section
+   of `docs/design/DESIGN_TOKENS.md`, which uses this drift as its worked example.
 
 Chrome checks that did pass: `/settings` and `/billing` render with the frame/card CSS this
 feature added (both were browser-default before); light and dark on `/auth`,

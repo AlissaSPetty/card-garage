@@ -55,41 +55,6 @@ Things that must be completed before the platform goes live and accepts paying u
 
 ---
 
-## Design
-
-- [ ] **Take a deeper dive into the app's design rules.** The system is documented in pieces —
-      `docs/design/DESIGN_TOKENS.md` (fonts/colors index over `styles.css`),
-      `docs/DESIGN_HANDOFF.md` (product context for mockup work),
-      `docs/design/COLLECTION_DETAIL_HANDOFF.md` (the "Ledger" direction), the
-      `docs/brand-guidelines-extracted/` exports, and invariant #10 in `CLAUDE.md` — but
-      nothing states the rules that apply to *every* surface, so drift is only ever caught by
-      someone happening to look at a page. Worth settling: the product name and where it may
-      appear, page-chrome anatomy (header/brand/nav) and whether it should be one shared
-      component instead of copy-pasted per page, `<title>` and other browser-surfaced strings,
-      empty/loading/error treatments (the `/collection` rebuild shipped four of these marked
-      "Not yet designed" — see `docs/COLLECTION_DETAIL_TEST_PLAN.md`), and which decisions are
-      brand-level (needing sign-off) vs. component-level.
-
-      **The example this item came from — brand-name drift, found 2026-07-27** during the
-      magic-link password browser pass. Five routes (`/settings`, `/billing`, `/alerts`,
-      `/deals`, set-completion) and both loading gates (`App.tsx`, `PersistHydrationGate.tsx`)
-      rendered the brand as **"Pokemon Cards"**, while the dashboard, auth pages and
-      `/collection` rendered **"Card Garage"** — from *identical* markup
-      (`<Link to="/" className="app-title-link">`), so it was a stale string, not a styling
-      difference. The user saw one name on the dashboard and a different one after a single
-      click. All seven were changed to "Card Garage" the same day; nothing enforces it, which
-      is the actual gap. Two related strings were deliberately left alone as brand decisions
-      rather than bug fixes, and belong in this pass:
-
-      - `listing-admin/index.html` `<title>` is still **"TCG Card Research — Price"**, so every
-        browser tab and bookmark shows a third name.
-      - `docs/design/DESIGN_TOKENS.md` describes light mode as the *"original Inter/Nunito
-        'Pokémon dashboard' look"* and dark mode as the *"Card Garage brand refresh"* — i.e.
-        the two themes are documented as two different brands, which is worth resolving
-        deliberately rather than by attrition.
-
----
-
 ## Business
 
 - [ ] Open a business bank account once entity is formed
