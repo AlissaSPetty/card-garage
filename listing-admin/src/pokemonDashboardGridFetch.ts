@@ -1,4 +1,5 @@
 import { supabase } from "./supabaseClient";
+import { ID_CHUNK, chunkedIn } from "./idChunks";
 
 export const POKEMON_CARDS_PAGE_SIZE = 30;
 
@@ -162,9 +163,10 @@ export type SealedSortOption =
 export type SealedGridFilters = {
   name: string;
   category: string;
-  // Series/Set dropdowns (2026-07-17): independent eq filters — unlike the
-  // singles filters, the set is NOT scoped to the series (options come from
-  // list_distinct_sealed_series() / list_distinct_sealed_card_sets()).
+  // Series/Set dropdowns: both applied as eq filters here. Option scoping is
+  // one-way (2026-07-25) — list_distinct_sealed_card_sets(p_series) narrows
+  // the set list to the selected series; list_distinct_sealed_series() is
+  // never narrowed by the selected set.
   series: string;
   card_set: string;
   sort: SealedSortOption;
@@ -173,17 +175,25 @@ export type SealedGridFilters = {
 // Sort → primary order column. `name` gets a secondary name tiebreak skipped;
 // every sort ends with a unique `id` tiebreak (see fetchSealedDashboardGrid).
 // Index note: the sealed indexes (20260708000000) are (set_release_date DESC
-// NULLS LAST, name, id), so release_new walks the index while release_old
-// (ASC NULLS LAST) matches neither scan direction and sorts in memory —
-// acceptable at sealed-catalog size; add an ASC index only if "Release ↑"
-// sees real use.
-const SEALED_SORT_ORDER: Record<SealedSortOption, { column: string; ascending: boolean }> = {
+// NULLS LAST, name, id); neither release sort walks them any more (both lead
+// with `is_unreleased` since 20260924000000), so both sort in memory —
+// acceptable at sealed-catalog size (~4.4k rows).
+//
+// `unreleasedLast` prepends `is_unreleased asc nullslast` (false → true →
+// null), keeping preorder/announced products at the END of the grid instead
+// of at the top of release_new. Do not drop it without also reverting the
+// view column — the grid is server-paginated, so a client-side reorder would
+// only reorder the current page.
+const SEALED_SORT_ORDER: Record<
+  SealedSortOption,
+  { column: string; ascending: boolean; unreleasedLast?: boolean }
+> = {
   name_asc: { column: "name", ascending: true },
   name_desc: { column: "name", ascending: false },
   price_low: { column: "tcgplayer_price_cents", ascending: true },
   price_high: { column: "tcgplayer_price_cents", ascending: false },
-  release_new: { column: "set_release_date", ascending: false },
-  release_old: { column: "set_release_date", ascending: true },
+  release_new: { column: "set_release_date", ascending: false, unreleasedLast: true },
+  release_old: { column: "set_release_date", ascending: true, unreleasedLast: true },
 };
 
 const SEALED_GRID_SELECT = `${SEALED_PRODUCTS_BROWSE_SELECT}, category`;
@@ -217,7 +227,11 @@ export function fetchSealedDashboardGrid(args: {
   if (filters.series.trim()) q = q.eq("series", filters.series.trim());
   if (filters.card_set.trim()) q = q.eq("card_set", filters.card_set.trim());
   const ord = SEALED_SORT_ORDER[filters.sort] ?? SEALED_SORT_ORDER.name_asc;
-  let ordered = q.order(ord.column, { ascending: ord.ascending, nullsFirst: false });
+  let ordered = ord.unreleasedLast
+    ? q
+        .order("is_unreleased", { ascending: true, nullsFirst: false })
+        .order(ord.column, { ascending: ord.ascending, nullsFirst: false })
+    : q.order(ord.column, { ascending: ord.ascending, nullsFirst: false });
   if (ord.column !== "name") ordered = ordered.order("name", { ascending: true });
   // Trailing unique tiebreak: rows with identical sort keys (same release date
   // + name) otherwise have no stable order across paginated range() fetches.
@@ -362,6 +376,69 @@ export function fetchCardsForSet(args: {
     }) as Promise<SetCompletionCardRow[]>;
 }
 
+/**
+ * Postgres orders these columns NULLS LAST in every chain below — ascending and
+ * descending alike, because each `.order()` passes `nullsFirst: false`.
+ *
+ * `dir` is applied to the value comparison ONLY. Negating the whole result
+ * would flip nulls to the front on every descending sort, which is exactly the
+ * kind of divergence this mirror exists to prevent.
+ */
+function cmpNullsLast<T>(
+  a: T | null | undefined,
+  b: T | null | undefined,
+  compare: (x: T, y: T) => number,
+  dir: 1 | -1 = 1,
+): number {
+  const aNull = a == null;
+  const bNull = b == null;
+  if (aNull && bNull) return 0;
+  if (aNull) return 1;
+  if (bNull) return -1;
+  return dir * compare(a as T, b as T);
+}
+
+const cmpText = (x: string, y: string) => x.localeCompare(y);
+const cmpNum = (x: number, y: number) => x - y;
+
+/**
+ * Client-side mirror of the `.order()` chains applied below. Only used by the
+ * chunked "owned" path, which has to merge several server responses and can no
+ * longer rely on a single server-side sort. Any change to the chains must be
+ * mirrored here or the owned filter's page order silently diverges from every
+ * other filter's.
+ */
+export function gridRowComparator(
+  sort: string,
+  setPick: string,
+): (a: PokemonCardImageRow, b: PokemonCardImageRow) => number {
+  const byCardNumber = (a: PokemonCardImageRow, b: PokemonCardImageRow) =>
+    cmpNullsLast(a.card_number_sort_primary, b.card_number_sort_primary, cmpNum) ||
+    cmpNullsLast(a.card_number_sort_secondary, b.card_number_sort_secondary, cmpNum);
+
+  if (sort === "name_asc" || sort === "name_desc") {
+    const dir = sort === "name_asc" ? 1 : -1;
+    return (a, b) => cmpNullsLast(a.name, b.name, cmpText, dir) || byCardNumber(a, b);
+  }
+  if (sort === "price_high" || sort === "price_low") {
+    const dir = sort === "price_low" ? 1 : -1;
+    return (a, b) =>
+      cmpNullsLast(a.tcgplayer_price_cents, b.tcgplayer_price_cents, cmpNum, dir) ||
+      byCardNumber(a, b) ||
+      cmpNullsLast(a.name, b.name, cmpText);
+  }
+  if (setPick) {
+    return (a, b) => byCardNumber(a, b) || cmpNullsLast(a.name, b.name, cmpText);
+  }
+  return (a, b) =>
+    cmpNullsLast(
+      a.tcgplayer_card_max_abs_price_delta_cents,
+      b.tcgplayer_card_max_abs_price_delta_cents,
+      cmpNum,
+      -1,
+    ) || cmpNullsLast(a.name, b.name, cmpText);
+}
+
 export function fetchPokemonDashboardGrid(args: {
   page: number;
   filters: PokemonCardFilters;
@@ -376,93 +453,149 @@ export function fetchPokemonDashboardGrid(args: {
   if (filters.owned === "owned" && ownedCardIds.length === 0) {
     return Promise.resolve({ rows: [], total: 0 });
   }
+  // An owned-id list past this size can't ride in the URL — see idChunks.ts.
+  // Both branches below fall back to a client-side path in that case.
+  const ownedIdsFitInUrl = ownedCardIds.length <= ID_CHUNK;
   const from = (page - 1) * POKEMON_CARDS_PAGE_SIZE;
   const to = from + POKEMON_CARDS_PAGE_SIZE - 1;
-  let q = supabase
-    .from("pokemon_card_images_with_market_activity")
-    .select(
-      "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, created_at, updated_at, last_market_comp_at, last_sold_comp_at, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign, tcgplayer_delta_normal_cents, tcgplayer_delta_holo_cents, tcgplayer_delta_reverse_holo_cents, card_number_sort_primary, card_number_sort_secondary",
-      // count: "estimated", NOT "exact" — an exact count makes Postgres evaluate
-      // the ENTIRE filtered row set (up to all ~250k rows on broad filters/name
-      // search) just to produce `total`, which routinely blew the API roles'
-      // statement_timeout (~3s anon / ~8s authenticated) and surfaced as
-      // "canceling statement due to statement timeout" while the grid loaded.
-      // Estimated = exact below PostgREST's max-rows cap (typical set-scoped
-      // grids stay exact), planner estimate above it (only pagination/"N cards"
-      // display precision is affected on broad queries).
-      { count: "estimated" },
-    );
-  q = q.not("card_number", "is", null).neq("card_number", "");
-  const addIlike = (
-    column: keyof Pick<PokemonCardImageRow, "name" | "card_number">,
-    value: string,
-  ) => {
-    const pat = ilikeContainsPattern(value);
-    if (pat) q = q.ilike(column, pat);
-  };
-  addIlike("name", filters.name);
   const seriesPick = filters.series.trim();
   const setPick = filters.card_set.trim();
-  if (seriesPick === SUN_AND_MOON_DISPLAY) {
-    if (setPick) {
-      q = q.eq("card_set", setPick);
-    } else {
-      q = q.in("series", SUN_AND_MOON_SERIES_VALUES as unknown as string[]);
-    }
-  } else if (seriesPick === XY_DISPLAY) {
-    if (setPick) {
-      q = q.eq("card_set", setPick);
-    } else {
-      q = q.in("series", XY_SERIES_VALUES as unknown as string[]);
-    }
-  } else if (setPick && SUBSUMED_PROMO_CARD_SETS.has(setPick)) {
-    // Promo set displayed under a parent series — its real series differs from the parent,
-    // so filter by card_set alone.
-    q = q.eq("card_set", setPick);
-  } else {
-    if (seriesPick) q = q.eq("series", seriesPick);
-    if (setPick) q = q.eq("card_set", setPick);
-  }
-  addIlike("card_number", filters.card_number);
-  if (filters.owned === "owned" && ownedCardIds.length > 0) {
-    q = q.in("id", ownedCardIds);
-  } else if (filters.owned === "not_owned" && ownedCardIds.length > 0) {
-    q = q.not("id", "in", `(${ownedCardIds.join(",")})`);
-  }
-  const unfiltered = isUnfilteredGridQuery(filters);
-  if (unfiltered && hotIds.length > 0) {
-    q = q.not("id", "in", `(${hotIds.join(",")})`);
-  }
   const sort = filters.sort ?? "card_number";
-  let ordered = q;
-  if (sort === "name_asc" || sort === "name_desc") {
-    ordered = q
-      .order("name", { ascending: sort === "name_asc" })
-      .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
-      .order("card_number_sort_secondary", { ascending: true, nullsFirst: false });
-  } else if (sort === "price_high" || sort === "price_low") {
-    ordered = q
-      .order("tcgplayer_price_cents", { ascending: sort === "price_low", nullsFirst: false })
-      .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
-      .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
-      .order("name", { ascending: true });
-  } else if (setPick) {
-    ordered = q
-      .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
-      .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
-      .order("name", { ascending: true });
-  } else {
-    ordered = q
-      .order("tcgplayer_card_max_abs_price_delta_cents", {
-        ascending: false,
-        nullsFirst: false,
-      })
-      .order("name", { ascending: true });
+  const unfiltered = isUnfilteredGridQuery(filters);
+
+  /**
+   * Builds the fully filtered + ordered query. `ownedIn` is the owned-id
+   * filter, passed per chunk by the chunked path below and as the whole list
+   * when it fits in the URL.
+   */
+  const buildQuery = (ownedIn: string[] | null) => {
+    let q = supabase
+      .from("pokemon_card_images_with_market_activity")
+      .select(
+        "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, created_at, updated_at, last_market_comp_at, last_sold_comp_at, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign, tcgplayer_delta_normal_cents, tcgplayer_delta_holo_cents, tcgplayer_delta_reverse_holo_cents, card_number_sort_primary, card_number_sort_secondary",
+        // count: "estimated", NOT "exact" — an exact count makes Postgres evaluate
+        // the ENTIRE filtered row set (up to all ~250k rows on broad filters/name
+        // search) just to produce `total`, which routinely blew the API roles'
+        // statement_timeout (~3s anon / ~8s authenticated) and surfaced as
+        // "canceling statement due to statement timeout" while the grid loaded.
+        // Estimated = exact below PostgREST's max-rows cap (typical set-scoped
+        // grids stay exact), planner estimate above it (only pagination/"N cards"
+        // display precision is affected on broad queries).
+        { count: "estimated" },
+      );
+    q = q.not("card_number", "is", null).neq("card_number", "");
+    const addIlike = (
+      column: keyof Pick<PokemonCardImageRow, "name" | "card_number">,
+      value: string,
+    ) => {
+      const pat = ilikeContainsPattern(value);
+      if (pat) q = q.ilike(column, pat);
+    };
+    addIlike("name", filters.name);
+    if (seriesPick === SUN_AND_MOON_DISPLAY) {
+      if (setPick) {
+        q = q.eq("card_set", setPick);
+      } else {
+        q = q.in("series", SUN_AND_MOON_SERIES_VALUES as unknown as string[]);
+      }
+    } else if (seriesPick === XY_DISPLAY) {
+      if (setPick) {
+        q = q.eq("card_set", setPick);
+      } else {
+        q = q.in("series", XY_SERIES_VALUES as unknown as string[]);
+      }
+    } else if (setPick && SUBSUMED_PROMO_CARD_SETS.has(setPick)) {
+      // Promo set displayed under a parent series — its real series differs from the parent,
+      // so filter by card_set alone.
+      q = q.eq("card_set", setPick);
+    } else {
+      if (seriesPick) q = q.eq("series", seriesPick);
+      if (setPick) q = q.eq("card_set", setPick);
+    }
+    addIlike("card_number", filters.card_number);
+    if (ownedIn) {
+      q = q.in("id", ownedIn);
+    } else if (filters.owned === "not_owned" && ownedCardIds.length > 0 && ownedIdsFitInUrl) {
+      q = q.not("id", "in", `(${ownedCardIds.join(",")})`);
+    }
+    if (unfiltered && hotIds.length > 0) {
+      q = q.not("id", "in", `(${hotIds.join(",")})`);
+    }
+    let ordered = q;
+    if (sort === "name_asc" || sort === "name_desc") {
+      ordered = q
+        .order("name", { ascending: sort === "name_asc" })
+        .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
+        .order("card_number_sort_secondary", { ascending: true, nullsFirst: false });
+    } else if (sort === "price_high" || sort === "price_low") {
+      ordered = q
+        .order("tcgplayer_price_cents", { ascending: sort === "price_low", nullsFirst: false })
+        .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
+        .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
+        .order("name", { ascending: true });
+    } else if (setPick) {
+      ordered = q
+        .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
+        .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
+        .order("name", { ascending: true });
+    } else {
+      ordered = q
+        .order("tcgplayer_card_max_abs_price_delta_cents", {
+          ascending: false,
+          nullsFirst: false,
+        })
+        .order("name", { ascending: true });
+    }
+    // typeof guard: duck-typed test mocks of the builder don't implement abortSignal.
+    if (signal && typeof ordered.abortSignal === "function") ordered = ordered.abortSignal(signal);
+    return ordered;
+  };
+
+  // ── Owned filter, list too long for one URL ──────────────────────────────
+  // Fetch every matching owned row a chunk at a time, then sort and paginate
+  // in the client. Bounded by the collection's size, and `total` comes out
+  // exact rather than estimated. A chunk holds at most ID_CHUNK rows, so the
+  // per-chunk paging never needs a second request.
+  if (filters.owned === "owned" && !ownedIdsFitInUrl) {
+    return chunkedIn<PokemonCardImageRow>(ownedCardIds, async (chunk, cFrom, cTo) => {
+      const { data, error: e } = await buildQuery(chunk).range(cFrom, cTo);
+      if (e) throw e;
+      return (data ?? []) as PokemonCardImageRow[];
+    }).then((all) => {
+      all.sort(gridRowComparator(sort, setPick));
+      return { rows: all.slice(from, to + 1), total: all.length };
+    });
   }
-  // typeof guard: duck-typed test mocks of the builder don't implement abortSignal.
-  if (signal && typeof ordered.abortSignal === "function") ordered = ordered.abortSignal(signal);
-  return ordered.range(from, to).then(({ data, error: e, count }) => {
-    if (e) throw e;
-    return { rows: (data ?? []) as PokemonCardImageRow[], total: count ?? 0 };
-  }) as Promise<DashboardGridQueryResult>;
+
+  // ── Not-owned filter, list too long for one URL ──────────────────────────
+  // The exclusion is dropped from the query and applied to the page in the
+  // client. Deliberately NOT re-filled from the next rows: taking a fixed
+  // POKEMON_CARDS_PAGE_SIZE after filtering would shift every subsequent
+  // page's offset and duplicate rows across pages.
+  //
+  // The cost is that a page renders short by however many of its rows the user
+  // owns — and that is NOT always marginal. Measured 2026-07-26 against a
+  // 431-holding fixture whose filtered view was mostly owned: 7 tiles on a
+  // 30-row page. It degrades rather than fails (the unchunked query 400'd
+  // outright past ~250 ids), but the proper fix is a grid RPC doing the
+  // anti-join server-side, where the id list never enters the URL at all.
+  if (filters.owned === "not_owned" && !ownedIdsFitInUrl) {
+    const ownedSet = new Set(ownedCardIds);
+    return buildQuery(null)
+      .range(from, to)
+      .then(({ data, error: e, count }) => {
+        if (e) throw e;
+        const rows = ((data ?? []) as PokemonCardImageRow[]).filter((r) => !ownedSet.has(r.id));
+        return { rows, total: count ?? 0 };
+      }) as Promise<DashboardGridQueryResult>;
+  }
+
+  const ownedIn =
+    filters.owned === "owned" && ownedCardIds.length > 0 ? ownedCardIds : null;
+  return buildQuery(ownedIn)
+    .range(from, to)
+    .then(({ data, error: e, count }) => {
+      if (e) throw e;
+      return { rows: (data ?? []) as PokemonCardImageRow[], total: count ?? 0 };
+    }) as Promise<DashboardGridQueryResult>;
 }

@@ -9,6 +9,7 @@ import {
 } from "./useGradedCollection";
 import { gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummaries";
 import { primaryPriceCentsForFinish, type TcgFinish } from "./tcgFinishScope";
+import { chunkedIn } from "./idChunks";
 
 /**
  * POST-08 portfolio valuation — blends TCGplayer market price with the eBay
@@ -30,14 +31,22 @@ type OwnedCardRow = {
   card_number: string | null;
   card_set: string | null;
   series: string | null;
+  rarity: string | null;
   tcgplayer_price_cents: number | null;
   tcgplayer_prices_by_finish: Record<string, unknown> | null;
+  tcgplayer_card_max_abs_price_delta_cents: number | null;
+  tcgplayer_card_price_delta_sign: number | null;
 };
 
 type SoldCompRow = {
   pokemon_card_image_id: string | null;
   card_type: string;
   average_price_cents: number | null;
+  source: string | null;
+  source_confidence: number | null;
+  sample_size: number;
+  updated_at: string;
+  last_checked_at: string | null;
 };
 
 type LotRow = {
@@ -45,11 +54,30 @@ type LotRow = {
   card_type: string;
   quantity: number;
   price_cents: number | null;
+  market_value_at_add_cents: number | null;
   grading_company: string | null;
   grade: string | null;
 };
 
 const LOTS_PAGE_SIZE = 1000;
+
+/**
+ * Raw trust inputs carried per holding so consumers can call
+ * `soldTrustAssessment()` without re-querying `market_sold_comps`.
+ * `checkedAt` is `coalesce(last_checked_at, updated_at)` — the only correct
+ * freshness clock for sold comps (a verified-empty recheck bumps
+ * last_checked_at alone, so an updated_at-only window reports empty
+ * placeholders as stale forever).
+ */
+export type SoldTrustInputs = {
+  source: string | null;
+  confidence: number | null;
+  sampleSize: number;
+  /** Last time the stored VALUE changed. */
+  updatedAt: string;
+  /** coalesce(last_checked_at, updated_at) — last time we looked at all. */
+  checkedAt: string;
+};
 
 export type PortfolioLine = {
   cardId: string;
@@ -60,18 +88,29 @@ export type PortfolioLine = {
   cardNumber: string | null;
   cardSet: string | null;
   series: string | null;
+  rarity: string | null;
   isSealed: boolean;
   tcgUnitCents: number | null;
   soldUnitCents: number | null;
   unitValueCents: number | null;
   lineTotalCents: number;
   soldMissing: boolean;
+  /**
+   * Materialized 24h TCGplayer move for the card (magnitude + sign), the same
+   * pair the catalog grid and Hot 24 read. Card-level, not per-finish — the
+   * collection page's "movers today" module labels it as such.
+   */
+  deltaCents: number | null;
+  /** Trust inputs for this holding's sold comp; null when there is no comp row. */
+  soldTrust: SoldTrustInputs | null;
   /** Average cost basis per unit from user_collection_card_lots; null when the card+finish has no logged lots (POST-10 AC #1). */
   costBasisUnitCents: number | null;
   /** costBasisUnitCents * quantity; null when costBasisUnitCents is null. */
   costBasisTotalCents: number | null;
   /** lineTotalCents - costBasisTotalCents; null when costBasisTotalCents is null. */
   unrealizedPnlCents: number | null;
+  /** True when the basis draws on a market value captured at add rather than a logged purchase price — must be surfaced as estimated. */
+  costBasisEstimated: boolean;
   /** Set on graded lines (graded-cards Phase 4): the holding's grade identity. */
   gradingCompany?: string;
   grade?: string;
@@ -109,11 +148,52 @@ export function gradedUnitValueCents(
 }
 
 /**
+ * The card's 24h move as one signed number. The catalog stores magnitude and
+ * sign in separate materialized columns (`tcgplayer_card_max_abs_price_delta_cents`
+ * / `_sign`); every consumer wants them recombined. Null when the card has no
+ * recorded move, which is NOT the same as a move of zero.
+ */
+export function signedDeltaCents(card: {
+  tcgplayer_card_max_abs_price_delta_cents?: number | null;
+  tcgplayer_card_price_delta_sign?: number | null;
+}): number | null {
+  const magnitude = card.tcgplayer_card_max_abs_price_delta_cents;
+  if (magnitude == null || magnitude === 0) return null;
+  const sign = card.tcgplayer_card_price_delta_sign ?? 0;
+  if (sign === 0) return null;
+  return sign < 0 ? -magnitude : magnitude;
+}
+
+/** Narrows a sold-comp row to the trust inputs carried on a PortfolioLine. */
+function soldTrustInputsFrom(row: SoldCompRow | undefined): SoldTrustInputs | null {
+  if (!row) return null;
+  return {
+    source: row.source,
+    confidence: row.source_confidence,
+    sampleSize: row.sample_size ?? 0,
+    updatedAt: row.updated_at,
+    checkedAt: row.last_checked_at ?? row.updated_at,
+  };
+}
+
+export type CostBasis = {
+  unitCents: number;
+  /** True when any contributing unit's basis came from market_value_at_add_cents rather than a logged purchase price. */
+  estimated: boolean;
+};
+
+/**
  * Average cost basis per unit (cents), keyed by collectionKey(cardId, cardType).
  * Lots are supplementary (a stepper decrement doesn't delete lots — see
  * useCollectionLots.ts), so averaging over logged lots is the simplest basis
- * that doesn't assume FIFO/LIFO disposal. A card+finish with no logged lots
- * is absent from the returned map (POST-10 AC #1: value only, P&L "—").
+ * that doesn't assume FIFO/LIFO disposal.
+ *
+ * Per-unit basis is the logged purchase price when there is one, else the
+ * market value captured at add (migration 20260923000000) — so a quick-added
+ * copy still gets a P&L number instead of "—". A key whose average draws on
+ * any captured value is flagged `estimated` and must be labelled as such
+ * wherever it is shown. A card+finish with neither is absent from the map
+ * (POST-10 AC #1: value only, P&L "—").
  */
 export function averageCostBasisUnitCentsByKey(
   lots: readonly {
@@ -121,35 +201,49 @@ export function averageCostBasisUnitCentsByKey(
     card_type: string;
     quantity: number;
     price_cents: number | null;
+    market_value_at_add_cents?: number | null;
     grading_company?: string | null;
     grade?: string | null;
   }[],
-): Map<string, number> {
-  const totals = new Map<string, { qty: number; costCents: number }>();
+): Map<string, CostBasis> {
+  const totals = new Map<string, { qty: number; costCents: number; estimated: boolean }>();
   for (const lot of lots) {
-    // Unpriced quick-add rows (CardDetailPage's plain stepper +/-, see
-    // useQuickAdjustLot) have no cost basis — they'd otherwise dilute the
-    // average toward zero for units that were never actually priced.
-    if (lot.price_cents == null) continue;
+    const paid = lot.price_cents;
+    const basis = paid ?? lot.market_value_at_add_cents ?? null;
+    // Pre-20260923000000 unpriced rows (and cards with no price data anywhere)
+    // still carry no basis — skip them rather than diluting the average
+    // toward zero for units that were never priced or valued.
+    if (basis == null) continue;
     // Graded lots (grading_company set — Phase 4) key to the graded holding,
     // never to the raw card_type line.
     const key = lot.grading_company != null && lot.grade != null
       ? gradedKey(lot.pokemon_card_image_id, lot.grading_company, lot.grade)
       : collectionKey(lot.pokemon_card_image_id, lot.card_type);
-    const t = totals.get(key) ?? { qty: 0, costCents: 0 };
+    const t = totals.get(key) ?? { qty: 0, costCents: 0, estimated: false };
     t.qty += lot.quantity;
-    t.costCents += lot.quantity * lot.price_cents;
+    t.costCents += lot.quantity * basis;
+    if (paid == null) t.estimated = true;
     totals.set(key, t);
   }
-  const out = new Map<string, number>();
+  const out = new Map<string, CostBasis>();
   for (const [key, t] of totals) {
-    if (t.qty > 0) out.set(key, t.costCents / t.qty);
+    if (t.qty > 0) out.set(key, { unitCents: t.costCents / t.qty, estimated: t.estimated });
   }
   return out;
 }
 
 const OWNED_CARDS_SELECT =
-  "id, name, image_url, card_number, card_set, series, tcgplayer_price_cents, tcgplayer_prices_by_finish";
+  "id, name, image_url, card_number, card_set, series, rarity, tcgplayer_price_cents, tcgplayer_prices_by_finish, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign";
+
+/**
+ * Sold-comp columns. The trust columns (source/confidence/sample/freshness)
+ * ride along on the query the page already makes so the collection page's
+ * value-confidence banner and per-row trust glyph cost no extra round trip.
+ * Freshness reads `coalesce(last_checked_at, updated_at)` per the repo-wide
+ * rule — a verified-empty recheck bumps only last_checked_at.
+ */
+const SOLD_COMPS_SELECT =
+  "pokemon_card_image_id, card_type, average_price_cents, source, source_confidence, sample_size, updated_at, last_checked_at";
 
 export function usePortfolioValuation(userId: string | undefined) {
   const queryClient = useQueryClient();
@@ -173,28 +267,35 @@ export function usePortfolioValuation(userId: string | undefined) {
   const cardsQuery = useQuery({
     queryKey: cardsQueryKey,
     enabled: Boolean(userId) && ownedCardIds.length > 0,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("pokemon_card_images")
-        .select(OWNED_CARDS_SELECT)
-        .in("id", ownedCardIds);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as OwnedCardRow[];
-    },
+    queryFn: async () =>
+      chunkedIn<OwnedCardRow>(ownedCardIds, async (chunk, from, to) => {
+        const { data, error } = await supabase
+          .from("pokemon_card_images")
+          .select(OWNED_CARDS_SELECT)
+          .in("id", chunk)
+          .order("id", { ascending: true })
+          .range(from, to);
+        if (error) throw new Error(error.message);
+        return (data ?? []) as OwnedCardRow[];
+      }),
   });
 
   const soldQueryKey = ["portfolio-valuation-sold", userId ?? "anonymous", ownedCardIds.join(",")] as const;
   const soldQuery = useQuery({
     queryKey: soldQueryKey,
     enabled: Boolean(userId) && ownedCardIds.length > 0,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("market_sold_comps")
-        .select("pokemon_card_image_id, card_type, average_price_cents")
-        .in("pokemon_card_image_id", ownedCardIds);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as SoldCompRow[];
-    },
+    queryFn: async () =>
+      chunkedIn<SoldCompRow>(ownedCardIds, async (chunk, from, to) => {
+        const { data, error } = await supabase
+          .from("market_sold_comps")
+          .select(SOLD_COMPS_SELECT)
+          .in("pokemon_card_image_id", chunk)
+          .order("pokemon_card_image_id", { ascending: true })
+          .order("card_type", { ascending: true })
+          .range(from, to);
+        if (error) throw new Error(error.message);
+        return (data ?? []) as SoldCompRow[];
+      }),
   });
 
   const lotsQueryKey = ["portfolio-valuation-lots", userId ?? "anonymous"] as const;
@@ -207,7 +308,9 @@ export function usePortfolioValuation(userId: string | undefined) {
       for (let from = 0; ; from += LOTS_PAGE_SIZE) {
         const { data, error } = await supabase
           .from("user_collection_card_lots")
-          .select("pokemon_card_image_id, card_type, quantity, price_cents, grading_company, grade")
+          .select(
+            "pokemon_card_image_id, card_type, quantity, price_cents, market_value_at_add_cents, grading_company, grade",
+          )
           .eq("user_id", userId as string)
           .order("id", { ascending: true })
           .range(from, from + LOTS_PAGE_SIZE - 1);
@@ -229,16 +332,24 @@ export function usePortfolioValuation(userId: string | undefined) {
   const gradedSummariesQuery = useQuery({
     queryKey: gradedSummariesQueryKey,
     enabled: Boolean(userId) && gradedOwnedCardIds.length > 0,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("graded_card_sold_summaries")
-        .select(
-          "pokemon_card_image_id, grading_company, grade, sale_count, average_price_cents, median_price_cents, min_price_cents, max_price_cents, smart_price_cents, smart_price_confidence, market_trend, updated_at",
-        )
-        .in("pokemon_card_image_id", gradedOwnedCardIds);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as (GradedSummaryRow & { pokemon_card_image_id: string })[];
-    },
+    queryFn: async () =>
+      chunkedIn<GradedSummaryRow & { pokemon_card_image_id: string }>(
+        gradedOwnedCardIds,
+        async (chunk, from, to) => {
+          const { data, error } = await supabase
+            .from("graded_card_sold_summaries")
+            .select(
+              "pokemon_card_image_id, grading_company, grade, sale_count, average_price_cents, median_price_cents, min_price_cents, max_price_cents, smart_price_cents, smart_price_confidence, market_trend, updated_at",
+            )
+            .in("pokemon_card_image_id", chunk)
+            .order("pokemon_card_image_id", { ascending: true })
+            .order("grading_company", { ascending: true })
+            .order("grade", { ascending: true })
+            .range(from, to);
+          if (error) throw new Error(error.message);
+          return (data ?? []) as (GradedSummaryRow & { pokemon_card_image_id: string })[];
+        },
+      ),
   });
 
   // Realtime: a sold-comp change for an owned card should update the
@@ -299,7 +410,8 @@ export function usePortfolioValuation(userId: string | undefined) {
       const soldUnitCents = soldRow?.average_price_cents ?? null;
       const unitValueCents = combineUnitValueCents(tcgUnitCents, soldUnitCents);
       const lineTotalCents = (unitValueCents ?? 0) * quantity;
-      const costBasisUnitCents = costBasisUnitByKey.get(key) ?? null;
+      const basis = costBasisUnitByKey.get(key) ?? null;
+      const costBasisUnitCents = basis?.unitCents ?? null;
       const costBasisTotalCents =
         costBasisUnitCents == null ? null : Math.round(costBasisUnitCents * quantity);
       out.push({
@@ -311,15 +423,19 @@ export function usePortfolioValuation(userId: string | undefined) {
         cardNumber: card.card_number,
         cardSet: card.card_set,
         series: card.series,
+        rarity: card.rarity,
         isSealed,
         tcgUnitCents,
         soldUnitCents,
         unitValueCents,
         lineTotalCents,
         soldMissing: soldUnitCents == null,
+        deltaCents: signedDeltaCents(card),
+        soldTrust: soldTrustInputsFrom(soldRow),
         costBasisUnitCents: costBasisUnitCents == null ? null : Math.round(costBasisUnitCents),
         costBasisTotalCents,
         unrealizedPnlCents: costBasisTotalCents == null ? null : lineTotalCents - costBasisTotalCents,
+        costBasisEstimated: basis?.estimated ?? false,
       });
     }
     // Graded holdings (graded-cards Phase 4): valued off the grade's summary
@@ -351,7 +467,8 @@ export function usePortfolioValuation(userId: string | undefined) {
         maxSoldByCard.get(parsed.cardId) ?? null,
       );
       const lineTotalCents = (unitValueCents ?? 0) * quantity;
-      const costBasisUnitCents = costBasisUnitByKey.get(key) ?? null;
+      const costBasis = costBasisUnitByKey.get(key) ?? null;
+      const costBasisUnitCents = costBasis?.unitCents ?? null;
       const costBasisTotalCents =
         costBasisUnitCents == null ? null : Math.round(costBasisUnitCents * quantity);
       out.push({
@@ -363,15 +480,21 @@ export function usePortfolioValuation(userId: string | undefined) {
         cardNumber: card.card_number,
         cardSet: card.card_set,
         series: card.series,
+        rarity: card.rarity,
         isSealed: false,
         tcgUnitCents: card.tcgplayer_price_cents,
         soldUnitCents: summary ? gradedDisplayPriceCents(summary) : null,
         unitValueCents,
         lineTotalCents,
         soldMissing: summary == null,
+        deltaCents: signedDeltaCents(card),
+        // A graded holding is priced off graded_card_sold_summaries, not
+        // market_sold_comps — the raw comp's trust says nothing about it.
+        soldTrust: null,
         costBasisUnitCents: costBasisUnitCents == null ? null : Math.round(costBasisUnitCents),
         costBasisTotalCents,
         unrealizedPnlCents: costBasisTotalCents == null ? null : lineTotalCents - costBasisTotalCents,
+        costBasisEstimated: costBasis?.estimated ?? false,
         gradingCompany: parsed.company,
         grade: parsed.grade,
         valueBasis: basis,
@@ -387,6 +510,9 @@ export function usePortfolioValuation(userId: string | undefined) {
     let sealedValueCents = 0;
     let gradedValueCents = 0;
     let unrealizedPnlCents: number | null = null;
+    // True when ANY contributing line's basis is a captured market value — the
+    // portfolio P&L figure then has to be labelled estimated too.
+    let unrealizedPnlEstimated = false;
     for (const line of lines) {
       totalValueCents += line.lineTotalCents;
       if (line.gradingCompany != null) gradedValueCents += line.lineTotalCents;
@@ -394,10 +520,29 @@ export function usePortfolioValuation(userId: string | undefined) {
       else singlesValueCents += line.lineTotalCents;
       if (line.unrealizedPnlCents != null) {
         unrealizedPnlCents = (unrealizedPnlCents ?? 0) + line.unrealizedPnlCents;
+        if (line.costBasisEstimated) unrealizedPnlEstimated = true;
       }
     }
-    return { totalValueCents, singlesValueCents, sealedValueCents, gradedValueCents, unrealizedPnlCents };
+    return {
+      totalValueCents,
+      singlesValueCents,
+      sealedValueCents,
+      gradedValueCents,
+      unrealizedPnlCents,
+      unrealizedPnlEstimated,
+    };
   }, [lines]);
+
+  // Errors must surface, not be swallowed. Without this the page could not
+  // tell "you own nothing" from "the query failed", and rendered the first-run
+  // empty state to someone with a full collection — which reads as data loss.
+  // The two queries that CAN'T degrade are the ones that produce the lines at
+  // all; a failed sold/lot/graded read only costs enrichment, so it is reported
+  // separately and the page still paints.
+  const fatalError =
+    quantities.error ?? gradedQuantities.error ?? cardsQuery.error ?? null;
+  const partialError =
+    soldQuery.error ?? lotsQuery.error ?? gradedSummariesQuery.error ?? null;
 
   return {
     lines,
@@ -405,5 +550,9 @@ export function usePortfolioValuation(userId: string | undefined) {
     isLoading:
       quantities.isLoading || gradedQuantities.isLoading || cardsQuery.isLoading ||
       soldQuery.isLoading || lotsQuery.isLoading || gradedSummariesQuery.isLoading,
+    /** Set when the collection itself could not be read — the page has no data. */
+    error: (fatalError as Error | null) ?? null,
+    /** Set when only the valuation inputs failed — lines render, values degrade. */
+    partialError: (partialError as Error | null) ?? null,
   };
 }

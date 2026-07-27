@@ -328,12 +328,16 @@ describe("CardDetailPage — sealed products", () => {
     expect(screen.getAllByText("Sealed Product").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("shows 'Not tracked (sealed)' in the market overview sold column", async () => {
+  // Sealed became sold-comp-eligible 2026-07-25 (20260923010000): a sealed
+  // product with no comp row is awaiting its first sweep, NOT permanently
+  // untracked. The old copy here was "Not tracked (sealed)".
+  it("shows 'Not checked yet' in the market overview sold column", async () => {
     mockFrom.mockImplementation(buildFromMock({ card: SEALED_CARD, soldComps: [] }));
     renderPage();
     await waitFor(() => {
-      expect(screen.getByText(/Not tracked \(sealed\)/)).toBeInTheDocument();
+      expect(screen.getByText(/Not checked yet/)).toBeInTheDocument();
     });
+    expect(screen.queryByText(/Not tracked \(sealed\)/)).toBeNull();
   });
 
   it("shows the real eBay sold price once observed data exists for a sealed product", async () => {

@@ -6,6 +6,7 @@ import { useGradedCollectionQuantities } from "./useGradedCollection";
 import { usePortfolioValuation } from "./usePortfolioValuation";
 import { usePortfolioHistory } from "./usePortfolioHistory";
 import { useUserAlerts } from "./useAlerts";
+import { chunkedIn } from "./idChunks";
 
 /**
  * Dashboard "Collection Quick View" widget data (2026-07-21 design handoff:
@@ -182,14 +183,20 @@ export function useCollectionQuickView(
   const ownedRowsQuery = useQuery({
     queryKey: ["quick-view-owned-cards", userId ?? "anonymous", ownedCardIds.join(",")],
     enabled: Boolean(userId) && ownedCardIds.length > 0,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("pokemon_card_images_with_market_activity")
-        .select(OWNED_CARDS_SELECT)
-        .in("id", ownedCardIds);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as OwnedCardRow[];
-    },
+    // Chunked: an unchunked `.in()` over a few hundred owned ids exceeds the
+    // gateway's URI limit and fails outright, taking the whole widget down —
+    // see idChunks.ts for the measured ceiling.
+    queryFn: async () =>
+      chunkedIn<OwnedCardRow>(ownedCardIds, async (chunk, from, to) => {
+        const { data, error } = await supabase
+          .from("pokemon_card_images_with_market_activity")
+          .select(OWNED_CARDS_SELECT)
+          .in("id", chunk)
+          .order("id", { ascending: true })
+          .range(from, to);
+        if (error) throw new Error(error.message);
+        return (data ?? []) as OwnedCardRow[];
+      }),
   });
 
   const modeRows = useMemo(
@@ -210,17 +217,29 @@ export function useCollectionQuickView(
     queryKey: ["quick-view-set-totals", ownedSetNames.join(",")],
     enabled: !isSealedMode && ownedSetNames.length > 0,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("pokemon_card_images")
-        .select("card_set")
-        .in("card_set", ownedSetNames)
-        .not("card_number", "is", null);
-      if (error) throw new Error(error.message);
+      // Chunked + paged for two reasons: a collector spanning a few hundred
+      // sets overflows the URL, and one set's cards alone can exceed
+      // PostgREST's 1000-row response cap — an unpaged read silently
+      // undercounted every set total past the first thousand rows.
+      const data = await chunkedIn<{ card_set: string | null }>(
+        ownedSetNames,
+        async (chunk, from, to) => {
+          const { data: page, error } = await supabase
+            .from("pokemon_card_images")
+            .select("id, card_set")
+            .in("card_set", chunk)
+            .not("card_number", "is", null)
+            .order("id", { ascending: true })
+            .range(from, to);
+          if (error) throw new Error(error.message);
+          return (page ?? []) as { card_set: string | null }[];
+        },
+      );
       // Plain object, not a Map — the query client persists this to IndexedDB
       // (queryClient.ts), and a Map rehydrates as a plain object with no
       // .get()/.set() methods, breaking on the next page load.
       const counts: Record<string, number> = {};
-      for (const row of (data ?? []) as { card_set: string | null }[]) {
+      for (const row of data) {
         if (!row.card_set) continue;
         counts[row.card_set] = (counts[row.card_set] ?? 0) + 1;
       }
@@ -238,14 +257,17 @@ export function useCollectionQuickView(
   const sealedCategoriesQuery = useQuery({
     queryKey: ["quick-view-sealed-categories", sealedOwnedIds.join(",")],
     enabled: isSealedMode && sealedOwnedIds.length > 0,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("pokemon_sealed_products_browse")
-        .select("id, category")
-        .in("id", sealedOwnedIds);
-      if (error) throw new Error(error.message);
-      return (data ?? []) as SealedCategoryRow[];
-    },
+    queryFn: async () =>
+      chunkedIn<SealedCategoryRow>(sealedOwnedIds, async (chunk, from, to) => {
+        const { data, error } = await supabase
+          .from("pokemon_sealed_products_browse")
+          .select("id, category")
+          .in("id", chunk)
+          .order("id", { ascending: true })
+          .range(from, to);
+        if (error) throw new Error(error.message);
+        return (data ?? []) as SealedCategoryRow[];
+      }),
   });
 
   const recentLotsQuery = useQuery({

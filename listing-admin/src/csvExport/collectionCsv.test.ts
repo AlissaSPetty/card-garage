@@ -17,7 +17,10 @@ function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
     cardNumber: "004/102",
     cardSet: "Base Set",
     series: "Base",
+    rarity: "Holo Rare",
     isSealed: false,
+    deltaCents: null,
+    soldTrust: null,
     tcgUnitCents: 12000,
     soldUnitCents: 15000,
     unitValueCents: 15000,
@@ -26,6 +29,7 @@ function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
     costBasisUnitCents: 9000,
     costBasisTotalCents: 18000,
     unrealizedPnlCents: 12000,
+    costBasisEstimated: false,
     ...over,
   };
 }

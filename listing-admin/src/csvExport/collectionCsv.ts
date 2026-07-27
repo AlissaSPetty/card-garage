@@ -50,6 +50,7 @@ const HEADERS = [
   "unit_value",
   "line_total",
   "price_paid",
+  "estimated_cost_basis",
   "unrealized_pnl",
   "value_basis",
 ] as const;
@@ -82,7 +83,13 @@ export function collectionCsvRows(lines: readonly PortfolioLine[]): CollectionCs
     ebay_sold_avg: dollars(line.soldUnitCents),
     unit_value: dollars(line.unitValueCents),
     line_total: dollars(line.lineTotalCents),
-    price_paid: dollars(line.costBasisUnitCents),
+    // `price_paid` is a ROUND-TRIP column: the importer reads it back as a real
+    // purchase price. An estimated basis (market value captured at add,
+    // 20260923000000) must therefore never be written here — re-importing would
+    // launder the estimate into a price the user never paid. It goes to its own
+    // non-round-tripping column instead.
+    price_paid: line.costBasisEstimated ? "" : dollars(line.costBasisUnitCents),
+    estimated_cost_basis: line.costBasisEstimated ? dollars(line.costBasisUnitCents) : "",
     unrealized_pnl: dollars(line.unrealizedPnlCents),
     value_basis: line.valueBasis ?? (line.soldMissing ? "tcgplayer_only" : "blended"),
   }));
@@ -120,6 +127,7 @@ export function serializeCollectionCsv(
   const footer = [
     `# Exported from Card Garage on ${stamp}`,
     "# Prices blend eBay sold averages with TCGplayer market prices. Estimates, not appraisals.",
+    "# estimated_cost_basis = market value when the copy was added, used where no purchase price was logged.",
     omittedCount > 0
       ? `# ${omittedCount} row(s) omitted — export is capped at ${cap} rows on your plan.`
       : null,

@@ -1,5 +1,6 @@
 import { fmtCents } from "./priceFormat";
 import type { CollectionLot } from "./useCollectionLots";
+import { valueAtAddNote } from "./lotValueAtAdd";
 import { ReduceLotButton, EditLotPriceButton, EditLotDateButton } from "./CollectionQuantityStepper";
 
 export function fmtShortDate(iso: string | null | undefined): string {
@@ -83,7 +84,21 @@ export default function LotLineList({
             onSave={(priceCents) => onSetPrice(lot.id, priceCents)}
           >
             {lot.price_cents == null ? (
-              <span className="cd-lot-price-wrap text-muted">no price logged</span>
+              // No purchase price logged: show the market value captured when
+              // the copy was added (20260923000000) as an explicitly estimated
+              // basis, never styled like a real paid price. Still click-to-edit,
+              // so logging the real price replaces it.
+              lot.market_value_at_add_cents == null ? (
+                <span className="cd-lot-price-wrap text-muted">no price logged</span>
+              ) : (
+                <span className="cd-lot-price-wrap cd-lot-price-est" title={valueAtAddNote(lot)}>
+                  <span className="cd-lot-price-sym">~$</span>
+                  <span className="cd-lot-price">
+                    {(lot.market_value_at_add_cents / 100).toFixed(2)}
+                  </span>
+                  <span className="cd-lot-est-tag">est.</span>
+                </span>
+              )
             ) : (
               <span className="cd-lot-price-wrap">
                 <span className="cd-lot-price-sym">$</span>

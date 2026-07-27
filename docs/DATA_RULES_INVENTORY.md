@@ -156,7 +156,7 @@ the value here and mirror it, don't let the copies drift.
 |-------|--------|---------------|
 | `tcgplayer_price_snapshots` | keep all `<48h`; older → 1 row/(product,finish,day); sub-$0.99 cards never snapshotted (`< 99` skip in insert fn) | `50 */6 * * *` `20260606120000` + `20260913000000` |
 | snapshot size WARN | `> 400 MB` | `20260731000000` |
-| `market_rss_active_observations` | delete `>30 days` | `20260607041448` |
+| `market_rss_active_observations` | delete `>16 days` (**floor 14** — detector pair window) | `20260607041448` + `20260925020000` |
 | `market_listing_qty_observations` | delete `>90 days` | `35 1 * * *` |
 | `market_sold_fetch_log` | delete `>30 days` | `20260610140000` |
 | `cron.job_run_details` | delete `>7 days` | `20260629000000` |
