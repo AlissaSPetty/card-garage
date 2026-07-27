@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+<style>
+body{margin:0;background:#f4f4f1}
+a{color:#6d28d9;text-decoration:none;border-bottom:1px solid rgba(109,40,217,.35)}
+a:hover{color:#4c1d95;border-bottom-color:#4c1d95}
+</style>
+</helmet>
+
+<div style="max-width:940px;margin:0 auto;padding:56px 48px 96px;background:#fff;font:400 15px/1.65 'Space Grotesk',sans-serif;color:#26262a;text-wrap:pretty">
+
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:16px;border-bottom:2px solid #26262a;padding-bottom:14px">
+<h1 style="margin:0;font:700 30px/1.15 'Space Grotesk';letter-spacing:-.02em">Card Garage — Sealed Products</h1>
+<span style="font:700 11px 'Space Mono';letter-spacing:.1em;color:#6b6b74">BUILD HANDOFF · JUL 2026</span>
+</div>
+
+<p style="font:400 17px/1.6 'Space Grotesk';color:#3d3d43;margin:22px 0 0">The <strong>Sealed</strong> tab of the collection detail page. A collector opens it to see what their factory-sealed inventory is worth, which product lines carry that value, what moved today, and how long they have been holding. Sealed is priced <em>per product</em>, not per card: finish, rarity, grading and set completion do not exist here, and the modules that serve them on Singles are <strong>replaced, not greyed out</strong>. A product owned in several copies is one row with a quantity.</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:26px">
+<div style="border:1px solid #d8d8d2;border-radius:10px;padding:14px 16px;background:#faf9f6">
+<div style="font:700 10px 'Space Mono';letter-spacing:.1em;color:#6b6b74">SOURCE OF TRUTH</div>
+<div style="font:600 14px 'Space Grotesk';margin-top:5px">Collection Detail Hi-fi.dc.html — turn 5</div>
+<div style="font:400 13px/1.5 'Space Grotesk';color:#5b5b63;margin-top:4px"><strong>5a</strong> desktop 1440 · <strong>5b</strong> mobile 390. Design reference, not production code — rebuild in the target codebase's component library, styling approach and data layer. <code style="font:400 12px 'Space Mono'">support.js</code> must sit beside the file to open it.</div>
+</div>
+<div style="border:1px solid #d8d8d2;border-radius:10px;padding:14px 16px;background:#faf9f6">
+<div style="font:700 10px 'Space Mono';letter-spacing:.1em;color:#6b6b74">ALL DATA IS SYNTHETIC</div>
+<div style="font:400 13px/1.5 'Space Grotesk';color:#5b5b63;margin-top:9px">Every value ($2,940 sealed total, 31 products, product names, sparklines) comes from a seeded pseudo-random function in the prototype. Read it for the shape and formatting of each field, never as real numbers.</div>
+</div>
+</div>
+
+<p style="margin:20px 0 0;padding:12px 14px;background:#f4f2fb;border-left:3px solid #6d28d9;border-radius:0 6px 6px 0"><strong>Frame dependency.</strong> Sealed is drawn inside the <em>Ledger</em> frame — one long scrolling document, hero first, holdings last — which is the direction the Singles tab uses in 3a/4a. If the team instead ships the <em>Cockpit</em> frame (persistent left lens rail), Sealed becomes a lens rather than a tab; the modules below are unchanged either way.</p>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">1 · DESIGN TOKENS</h2>
+
+<h3 style="font:700 15px 'Space Grotesk';margin:0 0 10px">Color</h3>
+<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px 20px">
+<sc-for list="{{ colors }}" as="c" hint-placeholder-count="18">
+<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #ecece6">
+<span style="{{ c.swatch }}"></span>
+<span style="flex:1;min-width:0;font:600 13px 'Space Grotesk'">{{ c.name }}</span>
+<span style="font:400 11px 'Space Mono';color:#6b6b74">{{ c.value }}</span>
+</div>
+</sc-for>
+</div>
+<p style="margin:14px 0 0;font:400 14px/1.6 'Space Grotesk';color:#3d3d43">Semantics to preserve on Sealed: <strong>violet = booster boxes in every chart, and primary action</strong>; <strong>green = Elite Trainer Boxes, positive change, and real-sold evidence</strong>; <strong>greys = the descending remainder of any breakdown</strong>. Never use green for something that is not a gain, real-sold evidence, or the ETB series. Maximum two background surfaces per view.</p>
+
+<h3 style="font:700 15px 'Space Grotesk';margin:26px 0 10px">Type</h3>
+<p style="margin:0 0 10px">Two families: <strong>Space Grotesk</strong> (400/500/600/700) for prose, labels, product names and buttons; <strong>Space Mono</strong> (400/700) for every number, currency value and uppercase micro-label. Numbers never render in Space Grotesk.</p>
+<sc-for list="{{ typeRows }}" as="t" hint-placeholder-count="9">
+<div style="display:grid;grid-template-columns:210px 1fr;gap:16px;padding:6px 0;border-bottom:1px solid #ecece6">
+<span style="font:600 13px 'Space Grotesk'">{{ t.role }}</span>
+<span style="font:400 12px 'Space Mono';color:#5b5b63">{{ t.spec }}</span>
+</div>
+</sc-for>
+
+<h3 style="font:700 15px 'Space Grotesk';margin:26px 0 10px">Spacing, radius, layout</h3>
+<ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">
+<li>Module padding 16px mobile, 20–24px desktop. List rows 5–11px vertical padding, separated by a 1px <code style="font:400 12px 'Space Mono'">#48484f</code> rule.</li>
+<li>Radius: 4–6px pills and chips · 6–8px buttons, inputs, toggle tracks · 10–12px panels · 50% donut.</li>
+<li>Borders: <code style="font:400 12px 'Space Mono'">1px solid #5e5e66</code> for structure, <code style="font:400 12px 'Space Mono'">1px solid #48484f</code> for in-list dividers. No shadows except the chart tooltip.</li>
+<li>Canvases: desktop 1440, mobile 390. Mobile tap targets 44×44 minimum (quantity steppers are exactly 44×44).</li>
+</ul>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">2 · MODULES</h2>
+
+<p style="margin:0 0 18px">Desktop order: header → two-column band (hero + stats + highest-value products | value history) → donut and product-line bars → confidence strip → movers and held longest → holdings table. Mobile collapses to one column in the same order, with the donut following the bars.</p>
+
+<sc-for list="{{ sealed }}" as="m" hint-placeholder-count="9">
+<div style="margin-bottom:18px">
+<div style="display:flex;align-items:baseline;gap:10px"><span style="font:700 12px 'Space Mono';color:#6d28d9">{{ m.n }}</span><h3 style="margin:0;font:700 16px 'Space Grotesk'">{{ m.title }}</h3></div>
+<div style="font:400 14px/1.6 'Space Grotesk';color:#3d3d43;margin-top:5px">{{ m.body }}</div>
+</div>
+</sc-for>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">3 · OWNED / ALL SEALED SCOPE TOGGLE</h2>
+
+<p style="margin:0 0 12px">A page-level viewing preference, surfaced in the holdings-table toolbar as a segmented control: <code style="font:700 11px 'Space Mono';background:#f0efe9;padding:2px 6px;border-radius:4px">OWNED</code> / <code style="font:700 11px 'Space Mono';background:#f0efe9;padding:2px 6px;border-radius:4px">ALL SEALED</code>. Mobile uses a full-width two-button control directly under the search bar.</p>
+<ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">
+<li><strong>OWNED</strong> (default) — only products with quantity ≥ 1.</li>
+<li><strong>ALL SEALED</strong> — appends tracked catalog products the collector does not own, for price context. Ghost rows carry a <code style="font:700 11px 'Space Mono'">NOT OWNED</code> chip, quantity 0, an em-dash for total / since-added / months held, and "never owned" where cost basis would be. The stepper stays live: stepping up from 0 <em>is</em> the add action.</li>
+<li>Every count in the region follows the toggle — group metas ("7 products · 2 not owned") and the table footer ("Showing 11 of 214 tracked products").</li>
+<li>Panels that are not toggleable (Movers today, Held longest) show a read-only <code style="font:700 11px 'Space Mono'">OWNED ONLY</code> / <code style="font:700 11px 'Space Mono'">ALL TRACKED</code> chip so their scope is never ambiguous.</li>
+<li>Persist per user. It is a viewing mode, not a filter chip, and it survives the Singles ↔ Sealed tab switch.</li>
+</ul>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">4 · INTERACTIONS</h2>
+
+<sc-for list="{{ interactions }}" as="i" hint-placeholder-count="9">
+<div style="display:grid;grid-template-columns:230px 1fr;gap:16px;padding:9px 0;border-bottom:1px solid #ecece6">
+<span style="font:600 13px 'Space Grotesk'">{{ i.control }}</span>
+<span style="font:400 13.5px/1.55 'Space Grotesk';color:#3d3d43">{{ i.behavior }}</span>
+</div>
+</sc-for>
+<p style="margin:14px 0 0;font:400 14px/1.6 'Space Grotesk';color:#3d3d43">Transitions are short and mechanical: 120–160ms ease on hover and toggle fills. No springs, no entrance animation on data. Charts may animate their draw on first paint only.</p>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">5 · STATE</h2>
+
+<pre style="margin:0;padding:16px 18px;background:#26262a;color:#f8f8f6;border-radius:10px;font:400 12.5px/1.75 'Space Mono';overflow-x:auto">tab            'singles' | 'sealed'                     this doc covers 'sealed'
+scope          'owned' | 'all'                          default 'owned'  (page-level, persisted)
+range          '7D' | '30D' | '90D' | '1Y' | 'ALL'      default '90D'
+grouping       'line' | 'type'                          donut / bars keying
+expanded       Record&lt;listId, boolean&gt;                  VIEW ALL, per list
+collapsed      Record&lt;productLine, boolean&gt;             holdings group carets
+qty            Record&lt;productId, number&gt;                optimistic overlay
+holdingsPage   number                                   LOAD MORE cursor</pre>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">6 · DATA REQUIREMENTS</h2>
+
+<p style="margin:0 0 12px">Group the fetches so the hero paints before the analysis modules. Every endpoint takes the scope (<code style="font:400 12px 'Space Mono'">owned</code> / <code style="font:400 12px 'Space Mono'">all</code>).</p>
+<ol style="margin:0;padding-left:22px;display:flex;flex-direction:column;gap:7px">
+<sc-for list="{{ data }}" as="d" hint-placeholder-count="6">
+<li><strong>{{ d.name }}</strong> — {{ d.body }}</li>
+</sc-for>
+</ol>
+<p style="margin:14px 0 0;padding:12px 14px;background:#f4f2fb;border-left:3px solid #6d28d9;border-radius:0 6px 6px 0"><strong>Valuation rule.</strong> A sealed product's value blends the eBay sold average with the TCGplayer market price for the same product, factory-sealed only. Stale or missing prices must be <strong>visible, not hidden</strong> — that is what the confidence strip and the per-row comps basis exist for. Never silently substitute an asking price for a sold price, and never show a confident number for a product with zero comps.</p>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">7 · CONSTRAINTS AND OMISSIONS</h2>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+<div>
+<div style="font:700 13px 'Space Grotesk';margin-bottom:8px">Deliberately absent — do not reintroduce</div>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font:400 13.5px/1.5 'Space Grotesk';color:#3d3d43">
+<li>Product thumbnails. Every list is text-first; the product name plus its subtitle is the identifier. Removed on purpose — do not add an image column back.</li>
+<li>Grading, finish, rarity and set-completion modules. They have no meaning for sealed product.</li>
+<li>A second legend for the donut — the product-line bars are its legend.</li>
+<li>Confidence as a per-row column (it is a banner plus per-row comps evidence).</li>
+<li>Export buttons, pricing-setup nagging, cost-basis prompts, profit/loss guilt copy.</li>
+</ul>
+</div>
+<div>
+<div style="font:700 13px 'Space Grotesk';margin-bottom:8px">Not yet designed — ask before inventing</div>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font:400 13.5px/1.5 'Space Grotesk';color:#3d3d43">
+<li>Empty states: no sealed holdings at all, no movers today, a product line with only unowned rows.</li>
+<li>Loading skeletons per module (the prototype's placeholder counts, 3–5 rows per list, indicate the intended shape).</li>
+<li>Free-tier gating: which modules lock and how.</li>
+<li>Error states: failed price fetch, partial data, product removed from the catalog.</li>
+<li>Add-product flow beyond the search field's affordance; opened/broken-seal handling.</li>
+</ul>
+</div>
+</div>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">8 · LONG TEXT AND TRUNCATION</h2>
+<p style="margin:0">Sealed product names are the longest strings in the product ("151 Ultra Premium Collection", "Prismatic Evolutions Booster Bundle"). Every name and subtitle in a list truncates with <code style="font:400 12px 'Space Mono'">overflow:hidden; text-overflow:ellipsis; white-space:nowrap</code> inside a <code style="font:400 12px 'Space Mono'">flex:1; min-width:0</code> container. Values never truncate — they are <code style="font:400 12px 'Space Mono'">flex:none</code> and right-aligned. Test every table at the narrowest supported width with the longest real name, not with the sample data.</p>
+
+<div style="margin-top:44px;padding-top:16px;border-top:2px solid #26262a;font:400 13px/1.6 'Space Grotesk';color:#5b5b63">
+<strong style="color:#26262a">Files in this handoff.</strong> <code style="font:400 12px 'Space Mono'">Sealed Handoff.dc.html</code> (this document) and <code style="font:400 12px 'Space Mono'">SEALED_HANDOFF.md</code> (the same spec in plain markdown, for an agent). <code style="font:400 12px 'Space Mono'">Collection Detail Hi-fi.dc.html</code> turn 5 is the visual source of truth; where an earlier wireframe file conflicts with it, the hi-fi file wins. No image assets. Fonts are Space Grotesk and Space Mono from Google Fonts — substitute the codebase's own grotesk + mono pairing if it has one. All icons are text glyphs (▾ ▲ ▼ ⌕ → ↓ + −); replace them with the codebase's icon set.
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1040,&quot;height&quot;:1400}}">
+class Component extends DCLogic {
+  renderVals() {
+    const colors = [
+      ['Canvas', '#26262a'], ['Surface', '#2e2e33'], ['Surface raised', '#38383e'], ['Surface sunken', '#3d3d43'],
+      ['Fill', '#48484f'], ['Border', '#5e5e66'], ['Text primary', '#f8f8f6'], ['Text secondary', '#bdbdc2'],
+      ['Text muted', 'oklch(62% .08 240)'], ['Label / eyebrow', 'oklch(70% .1 240)'],
+      ['Accent (violet) · booster boxes', 'oklch(72% .18 300)'], ['Accent on-color', 'oklch(18% .1 300)'],
+      ['Positive (green) · ETBs', 'oklch(74% .14 160)'], ['Positive surface', 'oklch(18% .07 160)'],
+      ['Negative', '#fb7185'], ['Chart neutral 2', '#8a8a94'], ['Chart neutral 3', '#6e6e78'], ['Axis label', '#7c7c86']
+    ].map(([name, value]) => ({ name, value, swatch: `display:block;width:22px;height:22px;border-radius:5px;flex:none;border:1px solid rgba(0,0,0,.18);background:${value}` }));
+
+    const typeRows = [
+      ['Hero value, desktop', "Space Mono 700 · 42–52px · tracking −.03em"],
+      ['Hero value, mobile', "Space Mono 700 · 30–38px · tracking −.03em"],
+      ['Page title', "Space Grotesk 700 · 17–27px"],
+      ['Section eyebrow', "Space Grotesk 700 · 10–11px · uppercase · tracking .12em · oklch(70% .1 240)"],
+      ['Product name', "Space Grotesk 600 · 12–13px"],
+      ['Row metadata', "Space Grotesk 500 · 10–11px · muted"],
+      ['Row value', "Space Mono 700 · 12–14px"],
+      ['Delta / change', "Space Mono 700 · 12px · green or #fb7185"],
+      ['Button / toggle label', "Space Mono 700 · 10px · uppercase"],
+      ['Stepper glyph', "Space Mono 700 · 16px desktop / 20px mobile"]
+    ].map(([role, spec]) => ({ role, spec }));
+
+    const sealed = [
+      ['2.1', 'Header', 'Title, freshness stamp ("Updated 2 minutes ago" with a green dot), the SINGLES / SEALED segmented tab switch with SEALED active, IMPORT, and a violet + ADD PRODUCT button. The subtitle states the valuation rule verbatim — sealed values blend the eBay sold average with the TCGplayer market price for the same product, factory-sealed only — with a dotted-underline Methodology link.'],
+      ['2.2', 'Sealed value hero', 'Eyebrow SEALED VALUE, the sealed total in mono, and a green 30-day gain pill (▲ +$310 +12%). Then a compact stat stack: Cost basis · Unrealized gain · Since added · Avg. hold time · Share of collection. Counts the donut already shows (products owned, product lines) are deliberately not repeated here.'],
+      ['2.3', 'Highest-value products', 'Directly under the hero stats, same column. Four ranked rows: mono rank, product name, a metadata line ("2 owned · $482 each"), right-aligned total held value. VIEW ALL expands in place.'],
+      ['2.4', 'Sealed value history', 'Stacked area by product line — booster boxes violet, Elite Trainer Boxes green, everything else #8a8a94 — with the same range selector as Singles (7D · 30D · 90D · 1Y · ALL, default 90D). The SVG stretches to fill its column (viewBox 0 0 700 158, preserveAspectRatio="none", height 100%) so the %-positioned axis labels stay pinned to their gridlines. Desktop adds a hover marker and tooltip. The legend doubles as the callout line: "Booster boxes drove +$210 of the last 30 days".'],
+      ['2.5', 'Split by product type (donut)', 'Right column, above the bars. 112px conic-gradient ring with a 66px hole showing the sealed total and the product count. Six segments in descending order: violet, green, #8a8a94, #6e6e78, #5e5e66, #48484f. The Value by product line bars beneath act as its legend — do not draw a second legend.'],
+      ['2.6', 'Value by product line', 'One labelled bar per line (Booster boxes, Elite Trainer Boxes, Booster bundles, Premium collections, Tins, Blisters): name and value on a shared baseline, 6px track, right-aligned "9 · 26%" (products · share of sealed value). Footer rows add Premium over MSRP and Out of print counts.'],
+      ['2.7', 'Value confidence', 'Full-width band, never a table column. Three-bar ascending trust glyph, the headline percentage in mono ("62%") followed by "backed by real sold data", an 8–10px stacked bar (green real / #8a8a94 estimated / #5e5e66 stale >30d) with dollar labels, and a RECEIPTS → link in accent. Sealed markets are thinner than singles, so this strip matters more here.'],
+      ['2.8', 'Movers today · Held longest', 'Side by side under the confidence strip; stacked on mobile. Movers: product name + line, sparkline (stroke 1.5–2, green up / #fb7185 down), right-aligned price and delta, with the net change in the header. Held longest is the sealed-specific module — sealed is a hold-time story: product, months held, since-added change, with the median hold called out beneath. Both carry the read-only scope chip.'],
+      ['2.9', 'Sealed holdings table', 'Sticky toolbar: search doubling as quick-add, the OWNED / ALL SEALED scope toggle, group, sort, density. Grouped by product line — group header has a caret, line name, meta ("7 products · 2 not owned"), right-aligned group total and delta. Row columns: product (with a TOP GROWER tag where since-added ≥ 25%), sparkline, unit price ("per box"), since-added over price paid, comps / 30d with its basis ("real solds", "3 sold comps", "thin market", "asking prices only"), 44×44 quantity stepper, total with months held beneath. Zero-comp products must say so rather than showing a confident number. Footer: scope-aware count and LOAD MORE ↓.']
+    ].map(([n, title, body]) => ({ n, title, body }));
+
+    const interactions = [
+      ['Range selector', 'Re-slices the sealed value history series. Default 90D. Does not affect the holdings table.'],
+      ['Scope toggle (Owned / All sealed)', 'Page-level. Appends or removes ghost catalog rows and re-counts every group meta and footer in the region.'],
+      ['Quantity stepper', 'Optimistic increment/decrement clamped at 0, debounced write. Stepping a NOT OWNED row up from 0 adds the product. Removing the last copy confirms before deleting the holding.'],
+      ['Group caret', 'Collapses a product line in place; group total stays visible in the header.'],
+      ['VIEW ALL', 'Expands that list in place, per-list state; the label flips to a collapse affordance. It never navigates.'],
+      ['LOAD MORE ↓', 'Appends the next page; the caption reflects loaded of total under the current scope.'],
+      ['Search field', 'Doubles as quick-add — typing a product that is not owned offers to add it.'],
+      ['Row hover (desktop)', 'Row background lifts one surface step; the stepper and row actions reveal.'],
+      ['RECEIPTS →', 'Opens the valuation-sources detail behind the confidence strip.'],
+      ['Tab switch to Singles', 'Swaps the analysis modules entirely. Scope, range and expanded-list state persist across the switch.']
+    ].map(([control, behavior]) => ({ control, behavior }));
+
+    const data = [
+      ['Sealed summary', 'current sealed value, change over the selected range, since-added %, cost basis, unrealized gain, share of total collection, average and median hold time, products owned, product-line count.'],
+      ['Value series', 'dated points split by product line, for the selected range.'],
+      ['Confidence', 'overall %, the real / estimated / stale dollar split, and a receipts payload behind it.'],
+      ['Breakdowns', 'value by product line and by product type, each with value, share and product-count metadata; top N first, paginated.'],
+      ['Movers', 'product, price, absolute and % delta, and an intraday point series for the sparkline.'],
+      ['Held longest', 'product, months held, since-added change; plus the median hold across the sealed holdings.'],
+      ['Holdings', 'paginated and grouped by product line, with quantity, unit price, growth since added, price paid, comps count and basis in the last 30 days, hold duration, out-of-print and premium-over-MSRP flags, and — when scope is "all" — the unowned tracked catalog rows for the same grouping.']
+    ].map(([name, body]) => ({ name, body }));
+
+    return { colors, typeRows, sealed, interactions, data };
+  }
+}
+</script>
+</body>
+</html>
