@@ -3,6 +3,7 @@ import {
   averageCostBasisUnitCentsByKey,
   combineUnitValueCents,
   gradedUnitValueCents,
+  weightedAcquiredAtByKey,
 } from "./usePortfolioValuation";
 import { collectionKey } from "./useCollection";
 import { gradedKey, parseGradedKey } from "./useGradedCollection";
@@ -181,5 +182,53 @@ describe("gradedKey", () => {
       grade: "8.5",
     });
     expect(parseGradedKey(collectionKey("card-1", "Holo"))).toBeNull();
+  });
+});
+
+describe("weightedAcquiredAtByKey", () => {
+  const raw = (over: Record<string, unknown> = {}) => ({
+    pokemon_card_image_id: "card-1",
+    card_type: "Normal",
+    quantity: 1,
+    acquired_at: "2026-01-01",
+    ...over,
+  });
+
+  it("weights the mean by quantity, not by lot count", () => {
+    // 1 copy in 2026-01-01 and 9 in 2026-07-01: the aggregate hold is recent.
+    const out = weightedAcquiredAtByKey([
+      raw({ quantity: 1, acquired_at: "2026-01-01" }),
+      raw({ quantity: 9, acquired_at: "2026-07-01" }),
+    ]);
+    const mean = Date.parse(out.get(collectionKey("card-1", "Normal"))!);
+    const jan = Date.parse("2026-01-01");
+    const jul = Date.parse("2026-07-01");
+    expect(mean).toBeCloseTo(jan + (jul - jan) * 0.9, -7);
+  });
+
+  it("keys graded lots to the graded holding, never the raw line", () => {
+    const out = weightedAcquiredAtByKey([
+      raw({ grading_company: "PSA", grade: "10", acquired_at: "2026-03-04" }),
+    ]);
+    expect(out.has(collectionKey("card-1", "Normal"))).toBe(false);
+    expect(out.get(gradedKey("card-1", "PSA", "10"))).toBe(
+      new Date(Date.parse("2026-03-04")).toISOString(),
+    );
+  });
+
+  it("omits a holding with no usable date rather than dating it today", () => {
+    expect(weightedAcquiredAtByKey([raw({ acquired_at: null })]).size).toBe(0);
+    expect(weightedAcquiredAtByKey([raw({ acquired_at: "not-a-date" })]).size).toBe(0);
+    expect(weightedAcquiredAtByKey([]).size).toBe(0);
+  });
+
+  it("ignores a zero-quantity lot without discarding the holding's other lots", () => {
+    const out = weightedAcquiredAtByKey([
+      raw({ quantity: 0, acquired_at: "2020-01-01" }),
+      raw({ quantity: 2, acquired_at: "2026-05-05" }),
+    ]);
+    expect(out.get(collectionKey("card-1", "Normal"))).toBe(
+      new Date(Date.parse("2026-05-05")).toISOString(),
+    );
   });
 });

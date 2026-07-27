@@ -57,6 +57,7 @@ type LotRow = {
   market_value_at_add_cents: number | null;
   grading_company: string | null;
   grade: string | null;
+  acquired_at: string | null;
 };
 
 const LOTS_PAGE_SIZE = 1000;
@@ -111,6 +112,14 @@ export type PortfolioLine = {
   unrealizedPnlCents: number | null;
   /** True when the basis draws on a market value captured at add rather than a logged purchase price — must be surfaced as estimated. */
   costBasisEstimated: boolean;
+  /**
+   * Quantity-weighted mean acquisition date across the holding's lots; null
+   * when the holding has no lot rows (or none carry a date). Sealed is a
+   * hold-time story — the sealed hero's average hold and the "Held longest"
+   * module both read this — so it rides on the query the page already makes
+   * rather than costing a second fetch.
+   */
+  acquiredAt: string | null;
   /** Set on graded lines (graded-cards Phase 4): the holding's grade identity. */
   gradingCompany?: string;
   grade?: string;
@@ -232,6 +241,49 @@ export function averageCostBasisUnitCentsByKey(
   return out;
 }
 
+/**
+ * Quantity-weighted mean acquisition date per holding, keyed exactly as
+ * `averageCostBasisUnitCentsByKey()` keys (gradedKey for graded lots, else
+ * collectionKey) so the two maps address the same holdings.
+ *
+ * Weighted rather than earliest-or-latest: a collector who bought one box in
+ * 2023 and nine in 2026 has, in aggregate, been holding for months not years,
+ * and "held longest" should say so. A key with no dated lots is absent from
+ * the map — that is "unknown", not "acquired today".
+ */
+export function weightedAcquiredAtByKey(
+  lots: readonly {
+    pokemon_card_image_id: string;
+    card_type: string;
+    quantity: number;
+    acquired_at?: string | null;
+    grading_company?: string | null;
+    grade?: string | null;
+  }[],
+): Map<string, string> {
+  const totals = new Map<string, { qty: number; msWeighted: number }>();
+  for (const lot of lots) {
+    if (lot.acquired_at == null) continue;
+    const ms = Date.parse(lot.acquired_at);
+    if (!Number.isFinite(ms)) continue;
+    // A zero/negative-quantity lot carries no weight but must not make the
+    // whole holding read as undated, so it is skipped rather than counted.
+    if (lot.quantity <= 0) continue;
+    const key = lot.grading_company != null && lot.grade != null
+      ? gradedKey(lot.pokemon_card_image_id, lot.grading_company, lot.grade)
+      : collectionKey(lot.pokemon_card_image_id, lot.card_type);
+    const t = totals.get(key) ?? { qty: 0, msWeighted: 0 };
+    t.qty += lot.quantity;
+    t.msWeighted += lot.quantity * ms;
+    totals.set(key, t);
+  }
+  const out = new Map<string, string>();
+  for (const [key, t] of totals) {
+    if (t.qty > 0) out.set(key, new Date(Math.round(t.msWeighted / t.qty)).toISOString());
+  }
+  return out;
+}
+
 const OWNED_CARDS_SELECT =
   "id, name, image_url, card_number, card_set, series, rarity, tcgplayer_price_cents, tcgplayer_prices_by_finish, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign";
 
@@ -309,7 +361,7 @@ export function usePortfolioValuation(userId: string | undefined) {
         const { data, error } = await supabase
           .from("user_collection_card_lots")
           .select(
-            "pokemon_card_image_id, card_type, quantity, price_cents, market_value_at_add_cents, grading_company, grade",
+            "pokemon_card_image_id, card_type, quantity, price_cents, market_value_at_add_cents, grading_company, grade, acquired_at",
           )
           .eq("user_id", userId as string)
           .order("id", { ascending: true })
@@ -389,6 +441,11 @@ export function usePortfolioValuation(userId: string | undefined) {
     [lotsQuery.data],
   );
 
+  const acquiredAtByKey = useMemo(
+    () => weightedAcquiredAtByKey(lotsQuery.data ?? []),
+    [lotsQuery.data],
+  );
+
   const lines = useMemo<PortfolioLine[]>(() => {
     const qty = quantities.data ?? {};
     const cardById = new Map((cardsQuery.data ?? []).map((c) => [c.id, c]));
@@ -436,6 +493,7 @@ export function usePortfolioValuation(userId: string | undefined) {
         costBasisTotalCents,
         unrealizedPnlCents: costBasisTotalCents == null ? null : lineTotalCents - costBasisTotalCents,
         costBasisEstimated: basis?.estimated ?? false,
+        acquiredAt: acquiredAtByKey.get(key) ?? null,
       });
     }
     // Graded holdings (graded-cards Phase 4): valued off the grade's summary
@@ -495,6 +553,7 @@ export function usePortfolioValuation(userId: string | undefined) {
         costBasisTotalCents,
         unrealizedPnlCents: costBasisTotalCents == null ? null : lineTotalCents - costBasisTotalCents,
         costBasisEstimated: costBasis?.estimated ?? false,
+        acquiredAt: acquiredAtByKey.get(key) ?? null,
         gradingCompany: parsed.company,
         grade: parsed.grade,
         valueBasis: basis,
@@ -502,7 +561,7 @@ export function usePortfolioValuation(userId: string | undefined) {
     }
     out.sort((a, b) => b.lineTotalCents - a.lineTotalCents);
     return out;
-  }, [quantities.data, gradedQuantities.data, cardsQuery.data, soldQuery.data, gradedSummariesQuery.data, costBasisUnitByKey]);
+  }, [quantities.data, gradedQuantities.data, cardsQuery.data, soldQuery.data, gradedSummariesQuery.data, costBasisUnitByKey, acquiredAtByKey]);
 
   const totals = useMemo(() => {
     let totalValueCents = 0;
