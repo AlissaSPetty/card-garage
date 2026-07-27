@@ -47,12 +47,17 @@ Two findings, both **pre-existing and outside this feature**:
    true only in the sense that *nobody knows it*. A comment in the integration test that said
    the column is left empty has been corrected; do not try to detect passwordlessness by
    reading that column.
-2. **Brand string is inconsistent app-wide.** `/settings`, `/billing`, `/alerts`, `/deals`,
-   set-completion and both loading gates render **"Pokemon Cards"**, while the dashboard and
-   auth pages render **"Card Garage"**. Seven files (`SettingsPage.tsx`, `BillingPage.tsx`,
-   `AlertsPage.tsx`, `DealsPage.tsx`, `SetCompletionPage.tsx`, `App.tsx`,
-   `PersistHydrationGate.tsx`). Not introduced by this feature and not fixed here — it is a
-   branding decision, not a bug fix.
+2. **Brand string was inconsistent app-wide — fixed 2026-07-27.** `/settings`, `/billing`,
+   `/alerts`, `/deals`, set-completion and both loading gates rendered **"Pokemon Cards"**,
+   while the dashboard, auth pages and `/collection` rendered **"Card Garage"** — from
+   *identical* markup, so it was a stale string rather than a styling difference. All seven
+   files (`SettingsPage.tsx`, `BillingPage.tsx`, `AlertsPage.tsx`, `DealsPage.tsx`,
+   `SetCompletionPage.tsx`, `App.tsx`, `PersistHydrationGate.tsx`) now say "Card Garage" at
+   operator request. Not introduced by this feature. **Nothing enforces it**, and two related
+   strings were left as deliberate brand decisions — `index.html`'s `<title>` is still "TCG
+   Card Research — Price", and `DESIGN_TOKENS.md` still documents the two themes as two
+   brands. Both are carried in the new **Design** section of
+   `docs/legal/PRE_LAUNCH_TODO.md`, which uses this drift as its worked example.
 
 Chrome checks that did pass: `/settings` and `/billing` render with the frame/card CSS this
 feature added (both were browser-default before); light and dark on `/auth`,

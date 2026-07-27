@@ -128,7 +128,7 @@ export default function App() {
         </div>
         <div className="app-loading-inner">
           <div className="app-loading-spinner" aria-hidden />
-          <p className="app-loading-title">Pokemon Cards</p>
+          <p className="app-loading-title">Card Garage</p>
           <p className="app-loading-sub">Loading…</p>
         </div>
       </div>

@@ -108,7 +108,7 @@ export default function BillingPage({ session, theme, setTheme, onSignOut }: Pro
       <header className="app-header">
         <div className="app-header-left">
           <Link to="/" className="app-title-link">
-            Pokemon Cards
+            Card Garage
           </Link>
         </div>
         <nav className="app-header-right">
