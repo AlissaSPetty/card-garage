@@ -9,17 +9,7 @@ import { useSubscriptionTier } from "./useSubscriptionTier";
 import { useIsOperator } from "./useIsOperator";
 import { useUserAlerts } from "./useAlerts";
 import { useWatchlist } from "./useWatchlist";
-import {
-  isPaidTier,
-  tierAllowsAlerts,
-  tierAllowsCollectionExport,
-  tierAllowsGradedPrices,
-} from "./tierConfig";
-import {
-  collectionCsvFilename,
-  exportRowCapForTier,
-  serializeCollectionCsv,
-} from "./csvExport/collectionCsv";
+import { isPaidTier, tierAllowsAlerts, tierAllowsGradedPrices } from "./tierConfig";
 import { CollectionHeader, MobileBottomNav, type ScopeMode } from "./collection/CollectionChrome";
 import PortfolioHero from "./collection/PortfolioHero";
 import ValueConfidenceBanner from "./collection/ValueConfidenceBanner";
@@ -92,7 +82,6 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
   const [scope, setScope] = useState<ScopeMode>("all");
   const [visibleCardIds, setVisibleCardIds] = useState<string[]>([]);
   const [showImport, setShowImport] = useState(false);
-  const [exportNote, setExportNote] = useState<string | null>(null);
 
   const hasSealed = useMemo(() => lines.some((line) => line.isSealed), [lines]);
 
@@ -165,32 +154,13 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
   const handleVisibleCards = useCallback((ids: string[]) => setVisibleCardIds(ids), []);
   const openImport = useCallback(() => setShowImport(true), []);
 
-  /**
-   * POST-13 export. Exports `lines`, not `scopedLines` — the scope switch is a
-   * reading lens over the page, and silently shipping a partial file because a
-   * filter chip happened to be set is the kind of surprise that costs trust in
-   * the export. Everything is rendered client-side from rows the valuation hook
-   * already fetched, all owner-scoped by RLS, so the tier cap is a plan limit
-   * and not a security boundary.
+  /*
+   * POST-13 CSV export has no UI on this page by design decision (2026-07-27):
+   * the Ledger bundle lists export buttons under "Deliberate omissions", and
+   * that ruling stands over the earlier restore. `csvExport/collectionCsv.ts`
+   * and its tests are kept intact so re-mounting it is a placement decision,
+   * not a rebuild — but until then the feature has no caller on any route.
    */
-  const handleExport = useCallback(() => {
-    const { csv, rowCount, omittedCount } = serializeCollectionCsv(lines, {
-      cap: exportRowCapForTier(tier),
-    });
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = collectionCsvFilename();
-    a.click();
-    // Revoked on the next tick — Safari cancels the download if the object URL
-    // is revoked synchronously after click().
-    setTimeout(() => URL.revokeObjectURL(url), 0);
-    setExportNote(
-      omittedCount > 0
-        ? `Exported ${rowCount} rows — ${omittedCount} omitted (plan limit).`
-        : `Exported ${rowCount} rows.`,
-    );
-  }, [lines, tier]);
 
   // "Failed" is checked BEFORE "empty": a failed read also yields zero lines,
   // and showing the first-run empty state to someone with a full collection
@@ -230,12 +200,6 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
           scope={scope}
           onScopeChange={setScope}
           onImportClick={openImport}
-          // Hidden with nothing to export — the button otherwise downloads a
-          // header-and-footer-only file, which reads as a broken export.
-          onExportClick={
-            tierAllowsCollectionExport(tier) && lines.length > 0 ? handleExport : undefined
-          }
-          exportNote={exportNote}
           hasSealed={hasSealed}
         />
 

@@ -7946,16 +7946,6 @@ html[data-theme="dark"] .cg-cd {
   max-width: 78ch;
 }
 
-/* POST-13 export result line. `.cg-cd-header` is a wrapping flex row, so a
-   full-width basis drops this onto its own line under both the identity block
-   and the action buttons instead of squeezing in beside them. */
-.cg-cd-export-note {
-  flex: 0 0 100%;
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: var(--cd-muted);
-}
-
 .cg-cd-methodology-link {
   color: var(--cd-accent);
   border-bottom: 1px dotted currentColor;

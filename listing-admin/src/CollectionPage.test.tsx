@@ -246,66 +246,16 @@ describe("CollectionPage", () => {
   });
 
   /**
-   * POST-13. The Ledger rebuild dropped the Export CSV button, which left the
-   * feature with no UI on any route — its module stayed unit-tested and
-   * unreachable. These pin that it has a home again, and that the home is
-   * tier-correct.
+   * POST-13 CSV export is deliberately absent from this page (2026-07-27): the
+   * Ledger bundle lists export buttons under "Deliberate omissions". Pinned as
+   * a test because the button was briefly restored here and then removed by
+   * operator decision, so a future re-add should be a conscious one.
    */
-  describe("CSV export", () => {
-    it("offers export to a paying collector", () => {
-      tier = "collector_pro";
-      lines = [line({ cardId: "a", name: "Umbreon ex" })];
-      renderPage();
-      expect(screen.getByRole("button", { name: "Export" })).toBeInTheDocument();
-    });
-
-    it("omits export when there is nothing to export", () => {
-      // Found in the browser: an empty collection still offered Export, which
-      // downloaded a header-and-footer-only file.
-      tier = "collector_pro";
-      lines = [];
-      renderPage();
-      expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
-    });
-
-    it("omits export on the free tier", () => {
-      tier = "free";
-      lines = [line({ cardId: "a", name: "Umbreon ex" })];
-      renderPage();
-      expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
-    });
-
-    it("exports the whole collection, not just the active scope", async () => {
-      const user = userEvent.setup();
-      tier = "collector_pro";
-      lines = [
-        line({ cardId: "a", name: "Umbreon ex", lineTotalCents: 40_000 }),
-        line({ cardId: "b", name: "Booster Box", isSealed: true, cardNumber: null }),
-      ];
-
-      const createObjectURL = vi.fn((_blob: Blob) => "blob:mock");
-      const revokeObjectURL = vi.fn();
-      vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL });
-      const clicked = vi
-        .spyOn(HTMLAnchorElement.prototype, "click")
-        .mockImplementation(() => {});
-
-      renderPage();
-      // Narrow the page to sealed first: a scoped export would silently ship a
-      // one-row file because a filter chip happened to be set.
-      await user.click(screen.getByRole("button", { name: "Sealed" }));
-      await user.click(screen.getByRole("button", { name: "Export" }));
-
-      expect(clicked).toHaveBeenCalled();
-      const blob = createObjectURL.mock.calls[0]![0];
-      const csv = await blob.text();
-      expect(csv).toContain("Umbreon ex");
-      expect(csv).toContain("Booster Box");
-      expect(screen.getByRole("status").textContent).toMatch(/Exported 2 rows/);
-
-      clicked.mockRestore();
-      vi.unstubAllGlobals();
-    });
+  it("does not offer CSV export, even to a paying collector", () => {
+    tier = "collector_pro";
+    lines = [line({ cardId: "a", name: "Umbreon ex" })];
+    renderPage();
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
   });
 
   /**

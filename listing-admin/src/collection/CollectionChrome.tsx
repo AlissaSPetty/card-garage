@@ -33,14 +33,6 @@ export type CollectionHeaderProps = {
   scope: ScopeMode;
   onScopeChange: (next: ScopeMode) => void;
   onImportClick: () => void;
-  /**
-   * POST-13 export. Omitted (not disabled) on tiers without export — the
-   * design has no room for a locked control here, and the upgrade path is
-   * already surfaced by the modules that do lock.
-   */
-  onExportClick?: () => void;
-  /** Result line from the last export; announced politely, not as an alert. */
-  exportNote?: string | null;
   /** True when the user owns at least one sealed product. */
   hasSealed: boolean;
 };
@@ -51,8 +43,6 @@ export function CollectionHeader({
   scope,
   onScopeChange,
   onImportClick,
-  onExportClick,
-  exportNote,
   hasSealed,
 }: CollectionHeaderProps) {
   return (
@@ -110,24 +100,14 @@ export function CollectionHeader({
         <button type="button" className="cg-cd-btn cg-cd-btn--ghost" onClick={onImportClick}>
           Import
         </button>
-        {/* The Ledger design omitted export, which left POST-13 with no UI on
-            any route. Restored as a quiet ghost control beside Import rather
-            than a primary action — it round-trips through the import modal's
-            own headers, so the pair belongs together. */}
-        {onExportClick && (
-          <button type="button" className="cg-cd-btn cg-cd-btn--ghost" onClick={onExportClick}>
-            Export
-          </button>
-        )}
+        {/* No Export control here: the Ledger design lists export buttons under
+            "Deliberate omissions" and that ruling stands (2026-07-27). The
+            POST-13 serializer is still built and tested — it simply has no
+            caller until design gives export a home. */}
         <NavLink to="/" className="cg-cd-btn cg-cd-btn--primary">
           + Add cards
         </NavLink>
       </div>
-      {exportNote && (
-        <p className="cg-cd-export-note" role="status">
-          {exportNote}
-        </p>
-      )}
     </header>
   );
 }

@@ -45,10 +45,12 @@ and one acknowledged gap, both now closed:
   partial failure (pricing inputs only) still paints, with an inline "totals are incomplete"
   notice.
 
-**Open against the bundle:** the Export button contradicts its "Deliberate omissions — export
-buttons"; it was restored on the instruction in CLAUDE.md, and that conflict is the operator's to
-settle. Empty states, loading skeletons and free-tier lock treatment also ship with invented
-treatments the bundle says to check with design first.
+**Settled against the bundle (2026-07-27, operator decision):** the Export button contradicted
+its "Deliberate omissions — export buttons" and has been **removed** — the design's omission wins
+over the earlier CLAUDE.md instruction, and POST-13's serializer is now uncalled on every route.
+Empty states, loading skeletons, free-tier lock treatment and error states ship as built, **flagged
+pending design review** rather than reverted; the page is usable now and each is a leaf component
+design can restyle without structural change.
 
 Two defects found and fixed:
 
@@ -183,18 +185,15 @@ finding worth writing down with the account and card involved.
       finish-label mismatch shows "—" rather than a wrong number — but *too* often "—" is itself
       the finding.
 
-### 1.8b CSV export (POST-13, re-mounted 2026-07-26)
+### 1.8b CSV export (POST-13 — removed from this page 2026-07-27)
 
-- [ ] The `Export` button sits beside `Import` in the header on a paid account, and is **absent**
-      (not disabled) on free.
-- [ ] The file downloads and opens; the status line reports the row count.
-- [ ] **Set the scope to Sealed, then export — the file must still contain the whole collection.**
-      Export deliberately reads `lines`, not `scopedLines`.
-- [ ] Round-trip: feed the exported file back through `CollectionCsvImportModal`. It must match
-      (the columns are POST-12's import headers on purpose).
-- [ ] An estimated cost basis lands in `estimated_cost_basis`, and `price_paid` stays **empty** —
-      the importer reads `price_paid` back as a real purchase price.
-- [ ] Pro caps at 500 rows and the `#` footer says how many were omitted.
+- [ ] There is **no** `Export` control in the header on any tier. The Ledger bundle lists export
+      buttons under "Deliberate omissions" and that ruling is settled; `csvExport/collectionCsv.ts`
+      is built and unit-tested but has no caller on any route.
+- [ ] If export is ever re-mounted, restore the checks that were retired with it: whole-collection
+      (`lines`, never `scopedLines`) even under a Sealed scope, round-trip back through
+      `CollectionCsvImportModal`, an estimated basis landing in `estimated_cost_basis` with
+      `price_paid` left empty, and the Pro 500-row cap reporting omissions in the `#` footer.
 
 ### 1.9 Scope filter
 
