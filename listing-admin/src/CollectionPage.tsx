@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
@@ -16,8 +16,13 @@ import ValueConfidenceBanner from "./collection/ValueConfidenceBanner";
 import CollectionSkeleton from "./collection/CollectionSkeleton";
 import WhereValueSits from "./collection/WhereValueSits";
 import HighestValueCards from "./collection/HighestValueCards";
-import ValueBreakdowns from "./collection/ValueBreakdowns";
+import ValueBreakdowns, { RankedBars } from "./collection/ValueBreakdowns";
 import MoversToday from "./collection/MoversToday";
+import SealedHero from "./collection/SealedHero";
+import HeldLongest from "./collection/HeldLongest";
+import SealedHoldingsList from "./collection/SealedHoldingsList";
+import { useSealedInsights } from "./collection/useSealedInsights";
+import { sealedMsrpPremium, sealedValueByLine } from "./collection/sealedMetrics";
 import SellOrGrade, { type RankMode } from "./collection/SellOrGrade";
 import AlertsWatchlist from "./collection/AlertsWatchlist";
 import SetCompletionPanel from "./collection/SetCompletionPanel";
@@ -26,9 +31,12 @@ import { useCollectionInsights } from "./collection/useCollectionInsights";
 import {
   fmtDollars,
   historyForScope,
+  parseOwnershipMode,
   valueConfidence,
+  OWNERSHIP_STORAGE_KEY,
   type CompletionMode,
   type GroupingMode,
+  type OwnershipMode,
   type RangeKey,
   type ValuePoint,
 } from "./collection/collectionMetrics";
@@ -85,7 +93,22 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
   const [scope, setScope] = useState<ScopeMode>("all");
   const [visibleCardIds, setVisibleCardIds] = useState<string[]>([]);
   const [showImport, setShowImport] = useState(false);
+  const [ghostPage, setGhostPage] = useState(1);
 
+  /**
+   * OWNED / ALL SEALED. Persisted because the handoff requires it survive the
+   * Singles ↔ Sealed switch — it is a viewing preference, not a filter chip.
+   * Same lazy-init + validating-narrow + write-on-change shape as the
+   * dashboard's view mode in `PokemonDashboard.tsx`.
+   */
+  const [ownership, setOwnership] = useState<OwnershipMode>(() =>
+    parseOwnershipMode(localStorage.getItem(OWNERSHIP_STORAGE_KEY)),
+  );
+  useEffect(() => {
+    localStorage.setItem(OWNERSHIP_STORAGE_KEY, ownership);
+  }, [ownership]);
+
+  const isSealedScope = scope === "sealed";
   const hasSealed = useMemo(() => lines.some((line) => line.isSealed), [lines]);
 
   /**
@@ -114,6 +137,30 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
     hasPaidData: hasGradedAccess,
     visibleCardIds,
   });
+
+  const sealedInsights = useSealedInsights(scopedLines, {
+    enabled: isSealedScope,
+    ownership,
+    page: ghostPage,
+  });
+
+  const sealedSlices = useMemo(
+    () => sealedValueByLine(scopedLines, sealedInsights.metaByCardId),
+    [scopedLines, sealedInsights.metaByCardId],
+  );
+
+  /**
+   * Premium-over-MSRP, rendered only when some holding actually has an MSRP.
+   * `retail_price_cents` is hand-entered with no ingest writer, so this is
+   * expected to be absent in practice — a zero-filled row would read as a
+   * finding rather than as no data.
+   */
+  const msrpPremiumNote = useMemo(() => {
+    if (!isSealedScope) return undefined;
+    const premium = sealedMsrpPremium(scopedLines, sealedInsights.metaByCardId);
+    if (premium == null) return undefined;
+    return `${premium.aboveMsrpCount} of ${premium.withMsrpCount} priced products are above MSRP.`;
+  }, [isSealedScope, scopedLines, sealedInsights.metaByCardId]);
 
   const confidence = useMemo(() => valueConfidence(scopedLines), [scopedLines]);
   const unbackedCount = useMemo(
@@ -187,7 +234,7 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
         />
 
         {isInitialLoading ? (
-          <CollectionSkeleton />
+          <CollectionSkeleton scope={scope} />
         ) : isFailed ? (
           <CollectionLoadError message={error!.message} />
         ) : isEmpty ? (
@@ -205,18 +252,39 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
               </p>
             )}
             <div className="cg-cd-topband">
-              <PortfolioHero
-                currentValueCents={scopedTotalCents}
-                lines={scopedLines}
-                history={history}
-                historyLoading={historyQuery.isLoading}
-                hasHistoryAccess={hasHistoryAccess}
-                range={range}
-                onRangeChange={setRange}
-              />
+              {isSealedScope ? (
+                <SealedHero
+                  currentValueCents={scopedTotalCents}
+                  lines={scopedLines}
+                  collectionTotalCents={totals.totalValueCents}
+                  history={history}
+                  historyLoading={historyQuery.isLoading}
+                  hasHistoryAccess={hasHistoryAccess}
+                  range={range}
+                  onRangeChange={setRange}
+                />
+              ) : (
+                <PortfolioHero
+                  currentValueCents={scopedTotalCents}
+                  lines={scopedLines}
+                  history={history}
+                  historyLoading={historyQuery.isLoading}
+                  hasHistoryAccess={hasHistoryAccess}
+                  range={range}
+                  onRangeChange={setRange}
+                />
+              )}
             </div>
 
-            <ValueConfidenceBanner confidence={confidence} unbackedCount={unbackedCount} />
+            <ValueConfidenceBanner
+              confidence={confidence}
+              unbackedCount={unbackedCount}
+              matchClause={
+                isSealedScope
+                  ? "always for the same factory-sealed product"
+                  : undefined
+              }
+            />
 
             <div className="cg-cd-pair">
               <WhereValueSits
@@ -224,17 +292,77 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
                 totalValueCents={scopedTotalCents}
                 grouping={grouping}
                 onGroupingChange={setGrouping}
+                slices={isSealedScope ? sealedSlices : undefined}
+                nounFor={
+                  isSealedScope
+                    ? (n) => (n === 1 ? "product line" : "product lines")
+                    : undefined
+                }
+                showGroupingControl={!isSealedScope}
+                summaryNoun={isSealedScope ? "product line" : undefined}
+                // Sealed's concentration note would say "top card", which is
+                // the wrong noun for a product; the bars below carry the
+                // breakdown, so no footer is the honest option.
+                footerNote={isSealedScope ? null : undefined}
               />
-              <HighestValueCards lines={scopedLines} />
+              <HighestValueCards
+                lines={scopedLines}
+                title={isSealedScope ? "Highest-value products" : undefined}
+                noun={isSealedScope ? "products" : undefined}
+                showArt={!isSealedScope}
+                limit={isSealedScope ? 4 : undefined}
+                subtitleFor={isSealedScope ? sealedRankSubtitle : undefined}
+              />
             </div>
 
-            <ValueBreakdowns lines={scopedLines} />
+            {isSealedScope ? (
+              <div className="cg-cd-breakdowns">
+                <RankedBars
+                  title="Value by product line"
+                  slices={sealedSlices}
+                  meta={(slice) => `${slice.cardCount} · ${Math.round(slice.pct)}%`}
+                  tone="accent"
+                  emptyNote="No sealed product to break down yet."
+                  footerNote={msrpPremiumNote}
+                />
+              </div>
+            ) : (
+              <ValueBreakdowns lines={scopedLines} />
+            )}
 
             <div className="cg-cd-pair">
               <MoversToday
                 lines={scopedLines}
                 sparklineByCard={insights.sparklineByCard}
+                showArt={!isSealedScope}
+                scopeChip={isSealedScope ? "OWNED ONLY" : null}
+                emptyNote={
+                  isSealedScope
+                    ? "No sealed product in your collection moved today. Prices refresh nightly from TCGplayer."
+                    : undefined
+                }
               />
+              {/* Held longest is the sealed-specific partner to Movers;
+                  Alerts takes its place under the other scopes. */}
+              {isSealedScope ? (
+                <HeldLongest lines={scopedLines} scopeChip="OWNED ONLY" />
+              ) : (
+                <AlertsWatchlist
+                  alerts={alertsQuery.data ?? []}
+                  lines={scopedLines}
+                  watchedById={insights.watchedById}
+                  watchedCardIds={watchedCardIds}
+                  hasAlertsAccess={hasAlertsAccess}
+                  isLoading={
+                    alertsQuery.isLoading || watchlistQuery.isLoading || insights.isLoading
+                  }
+                />
+              )}
+            </div>
+
+            {/* Alerts work on sealed product, so the module stays — it just
+                moves out of the pair that Held longest now occupies. */}
+            {isSealedScope && (
               <AlertsWatchlist
                 alerts={alertsQuery.data ?? []}
                 lines={scopedLines}
@@ -245,22 +373,26 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
                   alertsQuery.isLoading || watchlistQuery.isLoading || insights.isLoading
                 }
               />
-            </div>
+            )}
 
-            <SellOrGrade
-              lines={scopedLines}
-              binByHolding={insights.binByHolding}
-              salesByCard={insights.salesByCard}
-              gradedByCard={insights.gradedByCard}
-              hasGradedAccess={hasGradedAccess}
-              isLoading={insights.isLoading}
-              mode={rankMode}
-              onModeChange={setRankMode}
-            />
+            {/* Sealed product cannot be graded, so a grading-ROI ranking over
+                it would price a transaction that does not exist. */}
+            {!isSealedScope && (
+              <SellOrGrade
+                lines={scopedLines}
+                binByHolding={insights.binByHolding}
+                salesByCard={insights.salesByCard}
+                gradedByCard={insights.gradedByCard}
+                hasGradedAccess={hasGradedAccess}
+                isLoading={insights.isLoading}
+                mode={rankMode}
+                onModeChange={setRankMode}
+              />
+            )}
 
             {/* Sealed product has no set checklist, so the module is omitted
                 rather than shown empty when the page is scoped to it. */}
-            {scope !== "sealed" && (
+            {!isSealedScope && (
               <SetCompletionPanel
                 lines={scopedLines}
                 catalogBySet={insights.catalogBySet}
@@ -270,14 +402,29 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
               />
             )}
 
-            <HoldingsList
-              userId={userId}
-              lines={scopedLines}
-              isLoading={isLoading}
-              sparklineByCard={insights.sparklineByCard}
-              onVisibleCardsChange={handleVisibleCards}
-              onImportClick={openImport}
-            />
+            {isSealedScope ? (
+              <SealedHoldingsList
+                userId={userId}
+                lines={scopedLines}
+                metaByCardId={sealedInsights.metaByCardId}
+                ghostRows={sealedInsights.ghostRows}
+                ghostTotal={sealedInsights.ghostTotal}
+                isLoading={isLoading || sealedInsights.isLoading}
+                ownership={ownership}
+                onOwnershipChange={setOwnership}
+                page={ghostPage}
+                onPageChange={setGhostPage}
+              />
+            ) : (
+              <HoldingsList
+                userId={userId}
+                lines={scopedLines}
+                isLoading={isLoading}
+                sparklineByCard={insights.sparklineByCard}
+                onVisibleCardsChange={handleVisibleCards}
+                onImportClick={openImport}
+              />
+            )}
 
             <p className="cg-cd-page-note">
               Portfolio value {fmtDollars(totals.totalValueCents)} across everything you own.
@@ -301,6 +448,17 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
       )}
     </div>
   );
+}
+
+/**
+ * "2 owned · $482 each" — the sealed ranking's metadata line. Sealed has no
+ * set or card number, so the singles subtitle would be empty here.
+ */
+function sealedRankSubtitle(line: PortfolioLine | undefined): string | null {
+  if (line == null) return null;
+  const owned = `${line.quantity} owned`;
+  if (line.unitValueCents == null) return owned;
+  return `${owned} · ${fmtDollars(line.unitValueCents)} each`;
 }
 
 /**

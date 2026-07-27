@@ -1,5 +1,5 @@
 import { MemoryRouter } from "react-router-dom";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@supabase/supabase-js";
@@ -19,6 +19,7 @@ let lines: PortfolioLine[] = [];
 let valuationLoading = false;
 let valuationError: Error | null = null;
 let valuationPartialError: Error | null = null;
+let sealedMeta = new Map<string, { category: string | null; retailPriceCents: number | null }>();
 
 vi.mock("./usePortfolioValuation", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./usePortfolioValuation")>();
@@ -76,6 +77,15 @@ vi.mock("./useGradedCollection", () => ({
 vi.mock("./collection/useQuickAddSearch", () => ({
   useQuickAddSearch: () => ({ candidates: [], isSearching: false, enabled: false }),
   useQuickAdd: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+}));
+
+vi.mock("./collection/useSealedInsights", () => ({
+  useSealedInsights: () => ({
+    metaByCardId: sealedMeta,
+    ghostRows: [],
+    ghostTotal: 0,
+    isLoading: false,
+  }),
 }));
 
 vi.mock("./collection/useCollectionInsights", async (importOriginal) => {
@@ -313,4 +323,102 @@ describe("CollectionPage", () => {
       expect(screen.getByRole("alert")).toHaveTextContent("totals below are incomplete");
     });
   });
+
+describe("sealed scope", () => {
+  const sealed = (over = {}) =>
+    line({
+      isSealed: true,
+      cardType: "Normal",
+      cardNumber: null,
+      cardSet: null,
+      series: null,
+      ...over,
+    });
+
+  async function switchTo(label: string) {
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: label }));
+    return user;
+  }
+
+  beforeEach(() => {
+    lines = [
+      line({ cardId: "a", name: "Umbreon ex", lineTotalCents: 40_000 }),
+      sealed({ cardId: "s1", name: "Prismatic Evolutions Booster Box", lineTotalCents: 60_000 }),
+    ];
+    sealedMeta = new Map([["s1", { category: "booster_box", retailPriceCents: null }]]);
+    localStorage.clear();
+  });
+
+  it("swaps in the sealed module set", async () => {
+    renderPage();
+    await switchTo("Sealed");
+
+    for (const title of ["Sealed value", "Sealed value history", "Value by product line", "Held longest"]) {
+      expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
+    }
+    expect(screen.getByRole("region", { name: "Sealed holdings" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Highest-value products" })).toBeInTheDocument();
+  });
+
+  it("hides the modules that have no meaning for sealed product", async () => {
+    renderPage();
+    await switchTo("Sealed");
+
+    // Grading ROI would price a transaction that cannot happen; a set
+    // checklist has no denominator for product.
+    expect(screen.queryByRole("heading", { name: "Sell or grade" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Set completion" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Highest-value series" })).not.toBeInTheDocument();
+  });
+
+  it("keeps alerts — they work on sealed product", async () => {
+    renderPage();
+    await switchTo("Sealed");
+    expect(screen.getByRole("heading", { name: "Alerts & watchlist" })).toBeInTheDocument();
+  });
+
+  it("scopes the total to the sealed holdings", async () => {
+    renderPage();
+    expect(heroFigure()).toBe("$1,000");
+    await switchTo("Sealed");
+    expect(heroFigure()).toBe("$600");
+  });
+
+  it("states the sealed valuation rule verbatim", async () => {
+    renderPage();
+    await switchTo("Sealed");
+    expect(screen.getByText(/factory-sealed only/)).toBeInTheDocument();
+  });
+
+  it("persists the ownership toggle across a Singles switch and a reload", async () => {
+    renderPage();
+    const user = await switchTo("Sealed");
+
+    await user.click(screen.getByRole("button", { name: "All sealed" }));
+    expect(localStorage.getItem("listing-admin-collection-ownership")).toBe("all");
+
+    await user.click(screen.getByRole("button", { name: "Singles" }));
+    await user.click(screen.getByRole("button", { name: "Sealed" }));
+    expect(screen.getByRole("button", { name: "All sealed" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // A fresh mount reads it back — this is the "survives a reload" case.
+    cleanup();
+    renderPage();
+    await switchTo("Sealed");
+    expect(screen.getByRole("button", { name: "All sealed" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("offers the scope switch only once the collector owns sealed product", () => {
+    lines = [line({ cardId: "a" })];
+    renderPage();
+    expect(screen.queryByRole("button", { name: "Sealed" })).not.toBeInTheDocument();
+  });
+});
 });

@@ -9330,6 +9330,80 @@ html[data-theme="dark"] .cg-cd {
 
 .cg-cd-bottomnav { display: none; }
 
+/* ═══ Sealed scope ═════════════════════════════════════════════════════════
+   The Sealed tab's own pieces. Everything else on that view reuses the
+   modules above with different props, so this group stays small.
+
+   No new tokens: the --cd-* set declared on .cg-cd for both themes already
+   covers it. Note the ramp constraint documented at the top of this block —
+   the ordinal greys sit close enough in contrast that colour alone must not
+   carry a reading, which is why every sealed row prints its own basis label
+   rather than relying on a tint.                                            */
+
+/* Read-only scope marker on panels that are not themselves toggleable
+   (Movers today, Held longest), so their scope is never ambiguous. */
+.cg-cd-scope-chip {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--cd-border);
+  color: var(--cd-muted);
+  white-space: nowrap;
+}
+
+/* A standing note under a ranked list — the median hold, the MSRP premium. */
+.cg-cd-bar-footnote {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--cd-muted);
+}
+
+/* The plain change statement under the sealed chart. Never an attribution:
+   the snapshot has no per-product-line split to attribute to. */
+.cg-cd-chart-callout {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--cd-text-2);
+}
+
+/* Sealed rows carry no art, so the row grid loses its thumbnail column and
+   gains the comps-basis column in its place. */
+.cg-cd-holding--sealed .cg-cd-holding-main {
+  grid-template-columns: minmax(0, 1.7fr) 96px 118px 96px 104px;
+}
+
+/* What backs the price on this row. Always visible, never a hover-only
+   affordance: a thin or asking-only market has to be legible at a glance. */
+.cg-cd-sealed-basis {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 10.5px;
+  color: var(--cd-text-2);
+  text-align: right;
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cg-cd-sealed-basis.is-unbacked {
+  color: var(--cd-muted);
+  font-style: italic;
+}
+
+/* A tracked product the collector does not own. Recessed, but not disabled —
+   its stepper is live, and stepping up from 0 is the add. */
+.cg-cd-holding.is-ghost .cg-cd-holding-main {
+  opacity: 0.72;
+}
+.cg-cd-holding.is-ghost:hover .cg-cd-holding-main {
+  opacity: 1;
+}
+
 /* ═══ Tablet ═══════════════════════════════════════════════════════════════ */
 
 @media (max-width: 900px) {
@@ -9341,6 +9415,12 @@ html[data-theme="dark"] .cg-cd {
   /* Sparkline and unit-price column are the first to go — the total and the
      stepper are what the row is for. */
   .cg-cd-holding-main .cg-cd-spark { display: none; }
+  /* Sealed keeps the basis label — it is the row's honesty, not decoration —
+     and drops the growth column instead. */
+  .cg-cd-holding--sealed .cg-cd-holding-main {
+    grid-template-columns: minmax(0, 1fr) 84px 110px 84px;
+  }
+  .cg-cd-holding--sealed .cg-cd-holding-growth { display: none; }
 }
 
 /* ═══ Mobile (390px reference canvas) ══════════════════════════════════════ */
@@ -9403,6 +9483,20 @@ html[data-theme="dark"] .cg-cd {
     gap: 6px;
   }
   .cg-cd-holding-unit-label { display: none; }
+
+  /* Sealed has no art column, so its rows are identity above, figures below.
+     The basis label survives the collapse: dropping it would leave a bare
+     price with nothing saying how thin the market behind it is. */
+  .cg-cd-holding--sealed .cg-cd-holding-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "id";
+  }
+  .cg-cd-holding--sealed .cg-cd-holding-main > .cg-cd-row-id { grid-area: id; }
+  .cg-cd-holding--sealed .cg-cd-sealed-basis {
+    grid-area: id;
+    align-self: end;
+    justify-self: start;
+  }
 
   /* 44x44 tap targets, the design's mobile minimum. */
   .cg-cd-step-btn {
