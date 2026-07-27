@@ -23,6 +23,21 @@ import { PRICE_METHODOLOGY_URL } from "../SoldTrustMeter";
 export type { ScopeMode } from "./collectionMetrics";
 import type { ScopeMode } from "./collectionMetrics";
 
+/**
+ * The valuation rule, stated per scope.
+ *
+ * Not optional copy: every figure on the page is an estimate, and the rule that
+ * produces it has to stay discoverable. The sealed sentence is the handoff's,
+ * verbatim — "factory-sealed only" is the part that matters, since a sold comp
+ * for an opened box would value the holding as something it is not.
+ */
+function methodologyFor(scope: ScopeMode): string {
+  if (scope === "sealed") {
+    return "a sealed product's value blends the eBay sold average with the TCGplayer market price for the same product, factory-sealed only.";
+  }
+  return "values blend the eBay sold average with the TCGplayer market price — whichever is higher, for the same finish you own.";
+}
+
 const SCOPE_OPTIONS: readonly { value: ScopeMode; label: string }[] = [
   { value: "all", label: "All" },
   { value: "singles", label: "Singles" },
@@ -70,8 +85,7 @@ export function CollectionHeader({
               {holdingCount === 1 ? "holding" : "holdings"} ·{" "}
             </>
           )}
-          values blend the eBay sold average
-          with the TCGplayer market price — whichever is higher, for the same finish you own.{" "}
+          {methodologyFor(scope)}{" "}
           <a
             className="cg-cd-methodology-link"
             href={PRICE_METHODOLOGY_URL}

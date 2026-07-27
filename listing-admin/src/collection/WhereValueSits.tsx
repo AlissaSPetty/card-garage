@@ -42,6 +42,23 @@ export type WhereValueSitsProps = {
   totalValueCents: number;
   grouping: GroupingMode;
   onGroupingChange: (next: GroupingMode) => void;
+  /**
+   * Precomputed slices, bypassing `valueByGroup`. The Sealed scope groups by
+   * product line, a taxonomy that comes from the catalog rather than from a
+   * PortfolioLine field — so it supplies its own slices and fixes the grouping
+   * control off. Sealed can produce seven groups against five tone slots; the
+   * tail folds into the shipped explicit remainder rather than gaining a sixth
+   * token, because the ordinal ramp is bound to rank.
+   */
+  slices?: readonly ValueSlice[];
+  /** Noun under the donut total. Receives the group count for pluralisation. */
+  nounFor?: (count: number) => string;
+  /** Hidden under Sealed, where the grouping has only one meaning. */
+  showGroupingControl?: boolean;
+  /** `undefined` computes the concentration note; `null` renders no footer. */
+  footerNote?: string | null;
+  /** What the grouping is called, for the donut's accessible summary. */
+  summaryNoun?: string;
 };
 
 export default function WhereValueSits({
@@ -49,22 +66,31 @@ export default function WhereValueSits({
   totalValueCents,
   grouping,
   onGroupingChange,
+  slices: slicesOverride,
+  nounFor,
+  showGroupingControl = true,
+  footerNote,
+  summaryNoun,
 }: WhereValueSitsProps) {
-  const allSlices = useMemo(() => valueByGroup(lines, grouping), [lines, grouping]);
+  const computed = useMemo(() => valueByGroup(lines, grouping), [lines, grouping]);
+  const allSlices = slicesOverride ?? computed;
   const slices = useMemo(() => withRemainder(allSlices, DONUT_SEGMENTS), [allSlices]);
-  const note = useMemo(() => concentrationNote(lines), [lines]);
+  const computedNote = useMemo(() => concentrationNote(lines), [lines]);
+  const note = footerNote === undefined ? computedNote : footerNote;
 
   return (
     <Section
       title="Where value sits"
       control={
-        <SegmentedToggle
-          options={GROUPING_OPTIONS}
-          value={grouping}
-          onChange={onGroupingChange}
-          ariaLabel="Group value by"
-          size="sm"
-        />
+        showGroupingControl ? (
+          <SegmentedToggle
+            options={GROUPING_OPTIONS}
+            value={grouping}
+            onChange={onGroupingChange}
+            ariaLabel="Group value by"
+            size="sm"
+          />
+        ) : undefined
       }
       footer={note}
       className="cg-cd-donut-section"
@@ -77,12 +103,15 @@ export default function WhereValueSits({
             className="cg-cd-donut"
             style={{ background: conicGradient(slices) }}
             role="img"
-            aria-label={donutSummary(slices, grouping)}
+            aria-label={donutSummary(slices, summaryNoun ?? grouping)}
           >
             <span className="cg-cd-donut-hole">
               <span className="cg-cd-donut-total">{fmtDollars(totalValueCents)}</span>
               <span className="cg-cd-donut-caption">
-                {allSlices.length} {groupingNoun(grouping, allSlices.length)}
+                {allSlices.length}{" "}
+                {nounFor
+                  ? nounFor(allSlices.length)
+                  : groupingNoun(grouping, allSlices.length)}
               </span>
             </span>
           </div>
@@ -92,7 +121,12 @@ export default function WhereValueSits({
               <li key={slice.key} className="cg-cd-donut-legend-row">
                 <i className={`cg-cd-swatch cg-cd-swatch--${SEGMENT_TONES[index]}`} />
                 <span className="cg-cd-donut-legend-name">
-                  {grouping === "card" && slice.key !== "__remainder__" ? (
+                  {/* Only card-grouped keys are card ids. A supplied slice list
+                      is keyed by something else entirely (product-line ids),
+                      so it must never be linked as a card. */}
+                  {slicesOverride == null &&
+                  grouping === "card" &&
+                  slice.key !== "__remainder__" ? (
                     <Link to={`/card/${slice.key}`}>{slice.name}</Link>
                   ) : (
                     slice.name
@@ -132,7 +166,7 @@ function groupingNoun(grouping: GroupingMode, count: number): string {
   return count === 1 ? "card" : "cards";
 }
 
-function donutSummary(slices: readonly ValueSlice[], grouping: GroupingMode): string {
+function donutSummary(slices: readonly ValueSlice[], noun: string): string {
   const parts = slices.map((s) => `${s.name} ${Math.round(s.pct)}%`);
-  return `Value by ${grouping}: ${parts.join(", ")}`;
+  return `Value by ${noun}: ${parts.join(", ")}`;
 }

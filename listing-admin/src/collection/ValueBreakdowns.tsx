@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { PortfolioLine } from "../usePortfolioValuation";
 import { EmptyNote, MeterBar, Section, ViewAllButton } from "./CollectionPrimitives";
 import { barPctOfLeader, fmtDollars, valueByGroup, type ValueSlice } from "./collectionMetrics";
@@ -54,17 +54,30 @@ export default function ValueBreakdowns({ lines }: ValueBreakdownsProps) {
  * A ranked bar list with an in-place VIEW ALL. Expansion is capped at
  * EXPANDED_ROWS — a collector with 200 sets does not want 200 bars, and the
  * donut's remainder segment already accounts for the tail's value.
+ *
+ * Exported so the Sealed scope can render its single "Value by product line"
+ * panel from the same component rather than a near-copy.
  */
-function RankedBars({
+export function RankedBars({
   title,
   slices,
   meta,
   tone,
+  emptyNote = "Nothing here yet.",
+  footerNote,
 }: {
   title: string;
   slices: readonly ValueSlice[];
   meta: (slice: ValueSlice) => string;
   tone: "accent" | "neutral";
+  emptyNote?: string;
+  /**
+   * An extra line under the VIEW ALL — the sealed panel's premium-over-MSRP
+   * count. Renders only when supplied, because MSRP coverage is effectively
+   * nil (`retail_price_cents` is hand-entered with no ingest writer) and a
+   * zero-filled row would read as a finding rather than as no data.
+   */
+  footerNote?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   const leader = slices[0]?.valueCents ?? 0;
@@ -77,16 +90,19 @@ function RankedBars({
       title={title}
       tone="raised"
       footer={
-        <ViewAllButton
-          expanded={expanded}
-          hiddenCount={hidden}
-          onToggle={() => setExpanded((open) => !open)}
-          labelWhenCollapsed={`View all ${slices.length} →`}
-        />
+        <>
+          <ViewAllButton
+            expanded={expanded}
+            hiddenCount={hidden}
+            onToggle={() => setExpanded((open) => !open)}
+            labelWhenCollapsed={`View all ${slices.length} →`}
+          />
+          {footerNote != null && <span className="cg-cd-bar-footnote">{footerNote}</span>}
+        </>
       }
     >
       {slices.length === 0 ? (
-        <EmptyNote>Nothing here yet.</EmptyNote>
+        <EmptyNote>{emptyNote}</EmptyNote>
       ) : (
         <ul className="cg-cd-bar-list">
           {visible.map((slice, index) => (

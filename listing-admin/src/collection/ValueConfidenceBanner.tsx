@@ -19,11 +19,18 @@ export type ValueConfidenceBannerProps = {
   confidence: ValueConfidence;
   /** Holdings with no sold data at all — the receipts panel names the gap. */
   unbackedCount: number;
+  /**
+   * Overrides the receipts note's matching clause. Sealed product has no
+   * finish, so "for the same finish you own" is meaningless there and the rule
+   * is stated per product instead.
+   */
+  matchClause?: string;
 };
 
 export default function ValueConfidenceBanner({
   confidence,
   unbackedCount,
+  matchClause = "always for the same finish you own",
 }: ValueConfidenceBannerProps) {
   const [showReceipts, setShowReceipts] = useState(false);
 
@@ -125,7 +132,7 @@ export default function ValueConfidenceBanner({
           </dl>
           <p className="cg-cd-receipts-note">
             Values blend the eBay sold average with the TCGplayer market price — whichever is
-            higher, always for the same finish you own. Estimates, for information only.{" "}
+            higher, {matchClause}. Estimates, for information only.{" "}
             <a href={PRICE_METHODOLOGY_URL} target="_blank" rel="noreferrer">
               How we calculate prices →
             </a>

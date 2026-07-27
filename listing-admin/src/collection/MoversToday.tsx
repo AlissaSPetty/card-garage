@@ -43,9 +43,24 @@ const EXPANDED_ROWS = 15;
 export type MoversTodayProps = {
   lines: readonly PortfolioLine[];
   sparklineByCard: ReadonlyMap<string, number[]>;
+  /** Sealed is text-first by design — do not add an image column back. */
+  showArt?: boolean;
+  /**
+   * A read-only scope chip (OWNED ONLY / ALL TRACKED). The module is not
+   * itself toggleable, so the handoff requires it state its scope rather than
+   * leave the reader to infer it from a control elsewhere on the page.
+   */
+  scopeChip?: string | null;
+  emptyNote?: string;
 };
 
-export default function MoversToday({ lines, sparklineByCard }: MoversTodayProps) {
+export default function MoversToday({
+  lines,
+  sparklineByCard,
+  showArt = true,
+  scopeChip = null,
+  emptyNote = "Nothing in your collection moved today. Prices refresh nightly from TCGplayer.",
+}: MoversTodayProps) {
   const [expanded, setExpanded] = useState(false);
   const movers = useMemo(() => topMovers(lines, EXPANDED_ROWS), [lines]);
   const net = useMemo(() => netTodayCents(lines), [lines]);
@@ -56,11 +71,14 @@ export default function MoversToday({ lines, sparklineByCard }: MoversTodayProps
       title="Movers today"
       tone="raised"
       meta={
-        net == null ? null : (
-          <>
-            net <DeltaValue value={net}>{fmtDeltaDollars(net)}</DeltaValue>
-          </>
-        )
+        <>
+          {scopeChip && <span className="cg-cd-scope-chip">{scopeChip}</span>}
+          {net != null && (
+            <>
+              net <DeltaValue value={net}>{fmtDeltaDollars(net)}</DeltaValue>
+            </>
+          )}
+        </>
       }
       footer={
         <ViewAllButton
@@ -71,9 +89,7 @@ export default function MoversToday({ lines, sparklineByCard }: MoversTodayProps
       }
     >
       {movers.length === 0 ? (
-        <EmptyNote>
-          Nothing in your collection moved today. Prices refresh nightly from TCGplayer.
-        </EmptyNote>
+        <EmptyNote>{emptyNote}</EmptyNote>
       ) : (
         <ul className="cg-cd-mover-list">
           {visible.map((mover) => {
@@ -82,12 +98,14 @@ export default function MoversToday({ lines, sparklineByCard }: MoversTodayProps
             return (
               <li key={mover.line.cardId}>
                 <CardRowLink cardId={mover.line.cardId} className="cg-cd-mover-row">
-                  <HoldingArt
-                    imageUrl={mover.line.imageUrl}
-                    name={mover.line.name}
-                    cardId={mover.line.cardId}
-                    size="xs"
-                  />
+                  {showArt && (
+                    <HoldingArt
+                      imageUrl={mover.line.imageUrl}
+                      name={mover.line.name}
+                      cardId={mover.line.cardId}
+                      size="xs"
+                    />
+                  )}
                   <RowIdentity
                     name={mover.line.name}
                     subtitle={holdingSubtitle(mover.line)}
