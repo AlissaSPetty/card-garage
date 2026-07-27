@@ -207,6 +207,12 @@ The suite creates and deletes every account it uses (verified: no residue in `au
 
 ## 3. Not covered by anything
 
+> **These are launch blockers, not footnotes.** Items 1–5 are all things only production can
+> settle, and they are tracked as a checklist in **`docs/legal/PRE_LAUNCH_TODO.md` → "Password
+> setup and reset — production verification"**. Everything in this plan was verified against
+> local Supabase; the feature depends more on hosted dashboard configuration than on code, and
+> the worst failure mode — an unallow-listed `redirectTo` — is **silent**.
+
 1. **The reauthentication-nonce branch.** `AccountPasswordSection`'s escalation is unit-tested
    against a mocked `reauthentication_needed`, but no test provokes the real one — every
    session the integration suite can build is freshly authenticated, which is precisely the
