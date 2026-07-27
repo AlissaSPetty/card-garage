@@ -162,6 +162,33 @@ export function totalUnits(lines: readonly PortfolioLine[]): number {
 }
 
 // ---------------------------------------------------------------------------
+// Ownership mode — the sealed view's OWNED / ALL SEALED preference
+// ---------------------------------------------------------------------------
+
+/**
+ * Which products the sealed view counts.
+ *
+ * Deliberately NOT called `scope`: the page already has a `ScopeMode`
+ * (`all | singles | sealed`) that decides *which module set renders*, and the
+ * sealed handoff calls this second, unrelated switch "scope" too. One name for
+ * both is a guaranteed bug, so the handoff's `scope` is `ownership` here.
+ *
+ * - `owned` (default) — only products with quantity ≥ 1.
+ * - `all` — appends tracked catalog products the collector does not own, as
+ *   price context. Every count in the region follows this: group metas and the
+ *   holdings footer both re-count.
+ */
+export type OwnershipMode = "owned" | "all";
+
+/** Persisted per user, because it is a viewing mode and must survive a Singles ↔ Sealed switch. */
+export const OWNERSHIP_STORAGE_KEY = "listing-admin-collection-ownership";
+
+/** Narrow an unvalidated localStorage read; anything unrecognised falls back to `owned`. */
+export function parseOwnershipMode(stored: string | null): OwnershipMode {
+  return stored === "all" ? "all" : "owned";
+}
+
+// ---------------------------------------------------------------------------
 // Where value sits — donut + ranked breakdowns
 // ---------------------------------------------------------------------------
 

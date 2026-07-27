@@ -19,6 +19,7 @@ import {
   holdingTag,
   isBaseSetNumber,
   netTodayCents,
+  parseOwnershipMode,
   rawGradedInsight,
   rawGradedSplit,
   setCompletion,
@@ -493,5 +494,18 @@ describe("movers", () => {
   it("expresses the move as a share of unit value", () => {
     const [mover] = topMovers([line({ deltaCents: 1_000, unitValueCents: 10_000 })], 1);
     expect(mover!.deltaPct).toBeCloseTo(10);
+  });
+});
+
+describe("parseOwnershipMode", () => {
+  it("defaults to owned, including for an absent or corrupt stored value", () => {
+    expect(parseOwnershipMode(null)).toBe("owned");
+    expect(parseOwnershipMode("")).toBe("owned");
+    expect(parseOwnershipMode("ALL")).toBe("owned");
+    expect(parseOwnershipMode("sealed")).toBe("owned");
+  });
+
+  it("round-trips the only non-default value", () => {
+    expect(parseOwnershipMode("all")).toBe("all");
   });
 });
