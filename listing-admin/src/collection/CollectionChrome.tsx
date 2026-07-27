@@ -17,7 +17,11 @@ import { PRICE_METHODOLOGY_URL } from "../SoldTrustMeter";
  * "updated N ago" is the honest affordance and a refresh icon would be a lie.
  */
 
-export type ScopeMode = "singles" | "sealed" | "all";
+// Declared alongside OwnershipMode in collectionMetrics.ts (the two view modes
+// live together, and the pure derivations key off both); re-exported here
+// because this is where every consumer already imports it from.
+export type { ScopeMode } from "./collectionMetrics";
+import type { ScopeMode } from "./collectionMetrics";
 
 const SCOPE_OPTIONS: readonly { value: ScopeMode; label: string }[] = [
   { value: "all", label: "All" },

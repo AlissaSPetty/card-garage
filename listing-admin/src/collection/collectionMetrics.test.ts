@@ -15,6 +15,7 @@ import {
   groupHoldings,
   growthSinceAdded,
   heroSummary,
+  historyForScope,
   holdingSubtitle,
   holdingTag,
   isBaseSetNumber,
@@ -508,5 +509,70 @@ describe("parseOwnershipMode", () => {
 
   it("round-trips the only non-default value", () => {
     expect(parseOwnershipMode("all")).toBe("all");
+  });
+});
+
+describe("historyForScope", () => {
+  // total = singles + sealed + graded
+  const snap = (over: Record<string, unknown> = {}) => ({
+    snapshotDate: "2026-07-01",
+    totalValueCents: 1_000_00,
+    singlesValueCents: 400_00,
+    sealedValueCents: 250_00,
+    gradedValueCents: 350_00,
+    ...over,
+  });
+
+  it("plots the whole portfolio under All, split raw/graded", () => {
+    const [p] = historyForScope([snap()], "all");
+    expect(p).toEqual({
+      date: "2026-07-01",
+      totalCents: 1_000_00,
+      rawCents: 650_00,
+      gradedCents: 350_00,
+    });
+  });
+
+  it("drops the sealed band under Singles, so the chart matches the total above it", () => {
+    const [p] = historyForScope([snap()], "singles");
+    expect(p!.totalCents).toBe(750_00);
+    expect(p!.gradedCents).toBe(350_00);
+    expect(p!.rawCents).toBe(400_00);
+  });
+
+  it("plots one band under Sealed — snapshots carry no per-product-line split", () => {
+    const [p] = historyForScope([snap()], "sealed");
+    expect(p).toEqual({
+      date: "2026-07-01",
+      totalCents: 250_00,
+      rawCents: 250_00,
+      gradedCents: 0,
+    });
+  });
+
+  it("falls back to the subtraction only for pre-Phase-4 rows", () => {
+    const [p] = historyForScope([snap({ gradedValueCents: null })], "all");
+    expect(p!.gradedCents).toBe(350_00);
+  });
+
+  it("never plots a negative or over-total band on a rounded pre-Phase-4 row", () => {
+    const rounded = snap({
+      gradedValueCents: null,
+      singlesValueCents: 900_00,
+      sealedValueCents: 200_00, // singles + sealed exceeds total
+    });
+    for (const scope of ["all", "singles", "sealed"] as const) {
+      const [p] = historyForScope([rounded], scope);
+      expect(p!.rawCents).toBeGreaterThanOrEqual(0);
+      expect(p!.gradedCents).toBeGreaterThanOrEqual(0);
+      expect(p!.rawCents + p!.gradedCents).toBe(p!.totalCents);
+    }
+  });
+
+  it("keeps the two bands summing to the plotted total in every scope", () => {
+    for (const scope of ["all", "singles", "sealed"] as const) {
+      const [p] = historyForScope([snap()], scope);
+      expect(p!.rawCents + p!.gradedCents).toBe(p!.totalCents);
+    }
   });
 });

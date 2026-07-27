@@ -25,6 +25,7 @@ import HoldingsList from "./collection/HoldingsList";
 import { useCollectionInsights } from "./collection/useCollectionInsights";
 import {
   fmtDollars,
+  historyForScope,
   valueConfidence,
   type CompletionMode,
   type GroupingMode,
@@ -120,29 +121,12 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
     [scopedLines],
   );
 
-  /**
-   * Chart bands. `graded_value_cents` is read straight off the snapshot rather
-   * than derived as `total - (singles + sealed)`: the writer rounds each band
-   * independently, so the subtraction absorbed every rounding difference into
-   * the graded band and could go negative on an all-raw collection.
-   *
-   * The subtraction survives only as the fallback for pre-Phase-4 rows, where
-   * the column is null. Raw is always taken as `total - graded` so the two
-   * plotted bands sum to the plotted total no matter which branch ran.
-   */
-  const history = useMemo<ValuePoint[]>(() => {
-    const points = historyQuery.data ?? [];
-    return points.map((point) => {
-      const derived = point.totalValueCents - (point.singlesValueCents + point.sealedValueCents);
-      const gradedCents = Math.max(0, point.gradedValueCents ?? derived);
-      return {
-        date: point.snapshotDate,
-        totalCents: point.totalValueCents,
-        rawCents: Math.max(0, point.totalValueCents - gradedCents),
-        gradedCents,
-      };
-    });
-  }, [historyQuery.data]);
+  // Chart bands, scoped like everything else on the page — see
+  // `historyForScope` for why the chart must not outrun the total above it.
+  const history = useMemo<ValuePoint[]>(
+    () => historyForScope(historyQuery.data ?? [], scope),
+    [historyQuery.data, scope],
+  );
 
   const lastUpdatedIso = useMemo(() => {
     let newest: string | null = null;

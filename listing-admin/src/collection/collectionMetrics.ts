@@ -162,6 +162,13 @@ export function totalUnits(lines: readonly PortfolioLine[]): number {
 }
 
 // ---------------------------------------------------------------------------
+// View modes
+// ---------------------------------------------------------------------------
+
+/** Which module set the page renders. Re-exported from CollectionChrome. */
+export type ScopeMode = "singles" | "sealed" | "all";
+
+// ---------------------------------------------------------------------------
 // Ownership mode — the sealed view's OWNED / ALL SEALED preference
 // ---------------------------------------------------------------------------
 
@@ -441,6 +448,60 @@ export type ValuePoint = {
   rawCents: number;
   gradedCents: number;
 };
+
+/**
+ * Snapshot rows → plotted bands, for the scope the page is showing.
+ *
+ * The chart has to describe the same collection as the total printed above it.
+ * Plotting the whole portfolio under a Singles or Sealed scope is not a smaller
+ * bug than a wrong number — the reader takes the line as the history of the
+ * figure it sits under.
+ *
+ * `graded_value_cents` is read straight off the snapshot rather than derived as
+ * `total - (singles + sealed)`: the writer rounds each band independently, so
+ * the subtraction absorbed every rounding difference into the graded band and
+ * could go negative on an all-raw collection. The subtraction survives only as
+ * the fallback for pre-Phase-4 rows, where the column is null.
+ *
+ * Bands by scope:
+ * - `all` — raw + graded over the whole portfolio.
+ * - `singles` — everything that is not sealed, split raw/graded. (Graded is
+ *   singles by construction: sealed product cannot be slabbed.)
+ * - `sealed` — one band. Snapshots store a single aggregate `sealed_value_cents`
+ *   with no per-product-line split, so a stacked-by-line series is not
+ *   available; one honest band beats a fabricated legend.
+ */
+export function historyForScope(
+  points: readonly {
+    snapshotDate: string;
+    totalValueCents: number;
+    singlesValueCents: number;
+    sealedValueCents: number;
+    gradedValueCents: number | null;
+  }[],
+  scope: ScopeMode,
+): ValuePoint[] {
+  return points.map((point) => {
+    if (scope === "sealed") {
+      const sealed = Math.max(0, point.sealedValueCents);
+      return { date: point.snapshotDate, totalCents: sealed, rawCents: sealed, gradedCents: 0 };
+    }
+    const derived = point.totalValueCents - (point.singlesValueCents + point.sealedValueCents);
+    const gradedCents = Math.max(0, point.gradedValueCents ?? derived);
+    const totalCents =
+      scope === "singles"
+        ? Math.max(0, point.totalValueCents - point.sealedValueCents)
+        : point.totalValueCents;
+    return {
+      date: point.snapshotDate,
+      totalCents,
+      // Clamped: on a pre-Phase-4 row the derived graded band can exceed the
+      // scoped total, and a negative raw band would render as an inverted area.
+      rawCents: Math.max(0, totalCents - gradedCents),
+      gradedCents: Math.min(gradedCents, totalCents),
+    };
+  });
+}
 
 /** Slice a snapshot series to the selected range (inclusive of today). */
 export function sliceToRange(
