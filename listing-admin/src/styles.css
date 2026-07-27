@@ -347,6 +347,90 @@ html[data-theme="dark"] .auth-method-toggle button.active {
   align-self: flex-start;
 }
 
+/* The generic hint under a failed password sign-in (2026-07-27). It offers both
+   escape hatches — reset link, magic link — and deliberately makes NO claim
+   about whether the account exists or has a password. */
+.auth-password-help {
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--neutral-50);
+}
+
+.auth-password-help p {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.auth-password-help .auth-switch-mode {
+  margin-top: 0.5rem;
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+/* —— Billing / Settings pages ——
+   These class names shipped with BillingPage.tsx and SettingsPage.tsx but had
+   no rules at all until 2026-07-27 — both pages rendered with browser defaults.
+   Only the page frame and the card surface are styled here; the ~11 remaining
+   billing-* modifiers (badges, plan rows, action buttons) are still unstyled. */
+.billing-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 1.5rem 0 3rem;
+}
+
+.billing-page-title {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  margin: 0;
+}
+
+.billing-page > .text-muted {
+  margin: -0.5rem 0 0;
+  font-size: 0.9rem;
+}
+
+.billing-card {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  padding: 1.25rem 1.4rem;
+}
+
+.billing-card h2 {
+  margin: 0 0 0.4rem;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+}
+
+.billing-card > p {
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+}
+
+.billing-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: 22rem;
+}
+
+.billing-card form button {
+  margin-top: 0.6rem;
+  align-self: flex-start;
+}
+
+.billing-card .error,
+.billing-card .success {
+  margin: 0.75rem 0 0;
+}
+
 .app-title {
   font-family: var(--font-display);
   font-weight: 800;

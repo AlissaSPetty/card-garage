@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import ThemeToggle from "./ThemeToggle";
+import AccountPasswordSection from "./AccountPasswordSection";
 
 type Props = {
   session: Session;
@@ -11,10 +12,9 @@ type Props = {
 };
 
 /**
- * `/settings` — placeholder. Account-level settings (login email, password,
- * notification email, etc.) don't exist yet as a dedicated panel; this page
- * is the landing spot every "manage your account" link points to so those
- * links don't need to change again once the real panel ships.
+ * `/settings` — the landing spot every "manage your account" link points to.
+ * Carries the password section (2026-07-27); login email and notification
+ * preferences are still to come.
  */
 export default function SettingsPage({ session, theme, setTheme, onSignOut }: Props) {
   return (
@@ -45,8 +45,13 @@ export default function SettingsPage({ session, theme, setTheme, onSignOut }: Pr
       <main className="billing-page">
         <h1 className="billing-page-title">Settings</h1>
         <p className="text-muted">{session.user.email}</p>
+        <AccountPasswordSection />
+
         <div className="billing-card">
-          <p>Account settings — login email, password, notification preferences — are coming soon.</p>
+          <p className="text-muted">
+            More account settings — login email, notification preferences — are coming
+            soon.
+          </p>
         </div>
       </main>
     </div>

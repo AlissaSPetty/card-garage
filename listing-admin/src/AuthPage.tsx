@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "./supabaseClient";
 import { sanitizeNextPath } from "./authRedirect";
+import { friendlyError } from "./authErrors";
 import { type Theme } from "./theme";
 import ThemeToggle from "./ThemeToggle";
 
@@ -22,26 +23,6 @@ interface Props {
 const PUBLIC_SITE = (import.meta.env.VITE_PUBLIC_SITE_URL ?? "").replace(/\/+$/, "");
 const TERMS_URL = PUBLIC_SITE ? `${PUBLIC_SITE}/terms` : "/legal/TERMS_OF_SERVICE.md";
 const PRIVACY_URL = PUBLIC_SITE ? `${PUBLIC_SITE}/privacy` : "/legal/PRIVACY_POLICY.md";
-
-const ERROR_MAP: Record<string, string> = {
-  "For security purposes, you can only request this after":
-    "You requested a link recently — please wait a minute before trying again.",
-  "Unable to validate email address: invalid format":
-    "Please enter a valid email address.",
-  "Signups not allowed for otp":
-    "Sign-ups are not available right now. Please contact support.",
-  "Invalid login credentials":
-    "Incorrect email or password.",
-  "User already registered":
-    "An account with this email already exists — try signing in instead.",
-};
-
-function friendlyError(raw: string): string {
-  for (const [key, msg] of Object.entries(ERROR_MAP)) {
-    if (raw.includes(key)) return msg;
-  }
-  return raw;
-}
 
 export default function AuthPage({ theme, setTheme }: Props) {
   // Mounted at /auth (public routing shell, 2026-07-16). ?next= is where the
@@ -68,16 +49,27 @@ export default function AuthPage({ theme, setTheme }: Props) {
   const [tosError, setTosError] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Shown after ANY failed password sign-in — never the result of asking the
+  // server whether this email has a password. Keeping it unconditional is what
+  // preserves GoTrue's property that wrong-password and no-password-set are
+  // indistinguishable from outside.
+  const [showPasswordHelp, setShowPasswordHelp] = useState(false);
+
+  /** Clear both error surfaces on any mode/method transition. */
+  function clearErrors() {
+    setError(null);
+    setShowPasswordHelp(false);
+  }
 
   function switchAuthMethod(next: AuthMethod) {
     setAuthMethod(next);
-    setError(null);
+    clearErrors();
     setTosError(false);
   }
 
   async function requestLink(ev: React.FormEvent) {
     ev.preventDefault();
-    setError(null);
+    clearErrors();
 
     if (!email.trim()) {
       setError("Please enter your email address.");
@@ -97,7 +89,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
       });
 
       if (authError) {
-        setError(friendlyError(authError.message));
+        setError(friendlyError(authError.message, (authError as { code?: string }).code));
       } else {
         setMagicLinkMode("check-email");
       }
@@ -108,7 +100,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
 
   async function requestPasswordReset(ev: React.FormEvent) {
     ev.preventDefault();
-    setError(null);
+    clearErrors();
 
     if (!email.trim()) {
       setError("Please enter your email address.");
@@ -122,7 +114,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
       });
 
       if (authError) {
-        setError(friendlyError(authError.message));
+        setError(friendlyError(authError.message, (authError as { code?: string }).code));
       } else {
         setPasswordMode("reset-link-sent");
       }
@@ -133,7 +125,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
 
   async function submitPassword(ev: React.FormEvent) {
     ev.preventDefault();
-    setError(null);
+    clearErrors();
 
     if (!email.trim()) {
       setError("Please enter your email address.");
@@ -163,7 +155,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
         });
 
         if (authError) {
-          setError(friendlyError(authError.message));
+          setError(friendlyError(authError.message, (authError as { code?: string }).code));
         } else {
           setPasswordMode("check-email");
         }
@@ -181,7 +173,11 @@ export default function AuthPage({ theme, setTheme }: Props) {
       });
 
       if (authError) {
-        setError(friendlyError(authError.message));
+        setError(friendlyError(authError.message, (authError as { code?: string }).code));
+        // Unconditional — see showPasswordHelp's declaration. A magic-link-only
+        // account and a mistyped password produce the identical response here,
+        // and the hint must not distinguish them.
+        setShowPasswordHelp(true);
       }
       // On success, App.tsx's onAuthStateChange picks up the new session.
     } finally {
@@ -286,7 +282,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
             className="secondary"
             onClick={() => {
               setMagicLinkMode("request-link");
-              setError(null);
+              clearErrors();
             }}
           >
             Send a new link
@@ -319,14 +315,16 @@ export default function AuthPage({ theme, setTheme }: Props) {
               autoComplete={passwordMode === "sign-up" ? "new-password" : "current-password"}
             />
 
-            {passwordMode === "sign-in" && (
+            {/* Suppressed while the post-failure hint is up — that panel carries
+                its own "Forgot password?" and two of them on screen is noise. */}
+            {passwordMode === "sign-in" && !showPasswordHelp && (
               <p className="auth-switch-mode">
                 <button
                   type="button"
                   className="link-button"
                   onClick={() => {
                     setPasswordMode("forgot-password");
-                    setError(null);
+                    clearErrors();
                   }}
                 >
                   Forgot password?
@@ -382,7 +380,39 @@ export default function AuthPage({ theme, setTheme }: Props) {
             </button>
           </form>
 
-          {error && <p className="error">{error}</p>}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+
+          {showPasswordHelp && passwordMode === "sign-in" && (
+            <div className="auth-password-help">
+              <p className="text-muted">
+                Signed up with a magic link? You may not have a password yet — set one
+                with <strong>Forgot password?</strong>, or sign in with a link instead.
+              </p>
+              <p className="auth-switch-mode">
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    setPasswordMode("forgot-password");
+                    clearErrors();
+                  }}
+                >
+                  Forgot password?
+                </button>{" "}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => switchAuthMethod("magic-link")}
+                >
+                  Email me a sign-in link
+                </button>
+              </p>
+            </div>
+          )}
 
           <p className="auth-switch-mode">
             {passwordMode === "sign-up" ? (
@@ -393,7 +423,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
                   className="link-button"
                   onClick={() => {
                     setPasswordMode("sign-in");
-                    setError(null);
+                    clearErrors();
                     setTosError(false);
                   }}
                 >
@@ -408,7 +438,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
                   className="link-button"
                   onClick={() => {
                     setPasswordMode("sign-up");
-                    setError(null);
+                    clearErrors();
                     setTosError(false);
                   }}
                 >
@@ -448,7 +478,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
               className="link-button"
               onClick={() => {
                 setPasswordMode("sign-in");
-                setError(null);
+                clearErrors();
               }}
             >
               Back to sign in
@@ -471,7 +501,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
             className="secondary"
             onClick={() => {
               setPasswordMode("sign-in");
-              setError(null);
+              clearErrors();
             }}
           >
             Back to sign in
@@ -491,7 +521,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
             className="secondary"
             onClick={() => {
               setPasswordMode("sign-in");
-              setError(null);
+              clearErrors();
             }}
           >
             Back to sign in
