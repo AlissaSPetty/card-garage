@@ -7,14 +7,12 @@ import {
   MeterBar,
   SkeletonRows,
 } from "./CollectionPrimitives";
+import ValueChart from "./ValueChart";
 import {
   RANGE_KEYS,
-  chartGeometry,
-  fmtAxisDollars,
   fmtDeltaDollars,
   fmtDollars,
   fmtPct,
-  gridlineValues,
   growthSinceAdded,
   heroSummary,
   netTodayCents,
@@ -31,15 +29,9 @@ import {
  * came for, its trajectory, and the shape of what backs it.
  *
  * Three columns on desktop (value + stats · chart · handed off to the donut
- * beside it), stacking to one on mobile. The chart is hand-drawn SVG rather
- * than Recharts: it is two smooth area series with no axes interaction beyond
- * a hover marker, and the route already pays for Recharts lazily on the card
- * detail page — adding it to this page's critical path to draw two paths would
- * be the more expensive choice.
+ * beside it), stacking to one on mobile. The chart itself lives in
+ * `ValueChart.tsx`, shared with the sealed hero.
  */
-
-const CHART_WIDTH = 700;
-const CHART_HEIGHT = 212;
 
 export type PortfolioHeroProps = {
   currentValueCents: number;
@@ -210,7 +202,8 @@ function rangeCaption(range: RangeKey): string {
   }
 }
 
-function HeroStat({
+/** One figure in the hero's stat stack. Shared with the sealed hero. */
+export function HeroStat({
   label,
   value,
   delta,
@@ -250,190 +243,5 @@ function SplitBar({
       </div>
       <MeterBar pct={pct} tone={tone} size="sm" />
     </div>
-  );
-}
-
-/**
- * The stacked area chart. Total (graded-inclusive) is drawn behind the raw
- * series so the gap between the two lines reads as the graded contribution;
- * both share one y-scale, or the gap would be meaningless.
- */
-function ValueChart({
-  points,
-  gradientId,
-  hoverIndex,
-  onHoverIndex,
-  allTimeHighCents,
-  offPeakPct,
-}: {
-  points: readonly ValuePoint[];
-  gradientId: string;
-  hoverIndex: number | null;
-  onHoverIndex: (index: number | null) => void;
-  allTimeHighCents: number | null;
-  offPeakPct: number | null;
-}) {
-  const totals = points.map((p) => p.totalCents);
-  const raws = points.map((p) => p.rawCents);
-
-  // Scale from zero: a portfolio chart with a truncated baseline exaggerates
-  // every wobble into a crash, which is exactly the misreading this page
-  // cannot afford.
-  const max = Math.max(...totals) * 1.08;
-  const totalGeo = chartGeometry(totals, CHART_WIDTH, CHART_HEIGHT, 0, max);
-  const rawGeo = chartGeometry(raws, CHART_WIDTH, CHART_HEIGHT, 0, max);
-  const gridlines = gridlineValues(0, max);
-
-  const hovered = hoverIndex == null ? null : points[hoverIndex];
-  const markerX =
-    hoverIndex == null || points.length < 2
-      ? null
-      : (hoverIndex / (points.length - 1)) * CHART_WIDTH;
-  const markerY =
-    hovered == null ? null : CHART_HEIGHT - (hovered.totalCents / max) * CHART_HEIGHT;
-
-  return (
-    <>
-      <div
-        className="cg-cd-chart-wrap"
-        onMouseLeave={() => onHoverIndex(null)}
-        onMouseMove={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          if (rect.width <= 0) return;
-          const ratio = (event.clientX - rect.left) / rect.width;
-          const index = Math.round(ratio * (points.length - 1));
-          onHoverIndex(Math.max(0, Math.min(points.length - 1, index)));
-        }}
-      >
-        <svg
-          className="cg-cd-chart"
-          viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
-          preserveAspectRatio="none"
-          role="img"
-          aria-label={`Portfolio value over ${points.length} days, currently ${fmtDollars(
-            totals[totals.length - 1] ?? null,
-          )}`}
-        >
-          <defs>
-            <linearGradient id={`${gradientId}-raw`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" className="cg-cd-fill-raw-top" />
-              <stop offset="100%" className="cg-cd-fill-raw-bottom" />
-            </linearGradient>
-            <linearGradient id={`${gradientId}-total`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" className="cg-cd-fill-total-top" />
-              <stop offset="100%" className="cg-cd-fill-total-bottom" />
-            </linearGradient>
-          </defs>
-
-          {gridlines.map((value) => {
-            const y = CHART_HEIGHT - (value / max) * CHART_HEIGHT;
-            return (
-              <line
-                key={value}
-                className="cg-cd-chart-grid"
-                x1="0"
-                x2={CHART_WIDTH}
-                y1={y}
-                y2={y}
-              />
-            );
-          })}
-
-          <path d={totalGeo.area} fill={`url(#${gradientId}-total)`} />
-          <path d={rawGeo.area} fill={`url(#${gradientId}-raw)`} />
-          <polyline className="cg-cd-chart-line-total" points={totalGeo.line} fill="none" />
-          <polyline className="cg-cd-chart-line-raw" points={rawGeo.line} fill="none" />
-
-          {markerX != null && markerY != null && (
-            <>
-              <line
-                className="cg-cd-chart-marker"
-                x1={markerX}
-                x2={markerX}
-                y1="0"
-                y2={CHART_HEIGHT}
-              />
-              <circle className="cg-cd-chart-dot" cx={markerX} cy={markerY} r="4" />
-            </>
-          )}
-        </svg>
-
-        <div className="cg-cd-chart-axis" aria-hidden="true">
-          {gridlines.map((value) => (
-            <span
-              key={value}
-              className="cg-cd-chart-axis-label"
-              style={{ top: `${(1 - value / max) * 100}%` }}
-            >
-              {fmtAxisDollars(value)}
-            </span>
-          ))}
-        </div>
-
-        {hovered && markerX != null && (
-          <div
-            className="cg-cd-chart-tip"
-            style={{ left: `${(markerX / CHART_WIDTH) * 100}%` }}
-          >
-            <span className="cg-cd-chart-tip-date">{formatChartDate(hovered.date)}</span>
-            <span className="cg-cd-chart-tip-total">{fmtDollars(hovered.totalCents)}</span>
-            <span className="cg-cd-chart-tip-split">
-              <span className="cg-cd-legend-raw">Raw {fmtDollars(hovered.rawCents)}</span>
-              <span className="cg-cd-legend-graded">
-                Graded {fmtDollars(hovered.gradedCents)}
-              </span>
-            </span>
-          </div>
-        )}
-      </div>
-
-      <div className="cg-cd-chart-xaxis" aria-hidden="true">
-        {xAxisLabels(points).map((label, i) => (
-          <span key={`${label}-${i}`}>{label}</span>
-        ))}
-      </div>
-
-      <div className="cg-cd-chart-legend">
-        <span className="cg-cd-legend-item cg-cd-legend-raw">
-          <i className="cg-cd-swatch cg-cd-swatch--accent" />
-          Raw
-        </span>
-        <span className="cg-cd-legend-item cg-cd-legend-graded">
-          <i className="cg-cd-swatch cg-cd-swatch--positive" />
-          Graded
-        </span>
-        {allTimeHighCents != null && (
-          <span className="cg-cd-chart-peak">
-            All-time high <strong>{fmtDollars(allTimeHighCents)}</strong>
-            {offPeakPct != null && ` · ${offPeakPct.toFixed(1)}% off peak`}
-          </span>
-        )}
-      </div>
-
-      <p className="sr-only">
-        Portfolio value from {formatChartDate(points[0]!.date)} to{" "}
-        {formatChartDate(points[points.length - 1]!.date)}, ending at{" "}
-        {fmtDollars(points[points.length - 1]!.totalCents)}.
-      </p>
-    </>
-  );
-}
-
-function formatChartDate(date: string): string {
-  const ms = Date.parse(`${date}T00:00:00Z`);
-  if (!Number.isFinite(ms)) return date;
-  return new Date(ms).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-/** Five evenly-spaced date labels, or fewer when the series is short. */
-function xAxisLabels(points: readonly ValuePoint[]): string[] {
-  const count = Math.min(5, points.length);
-  if (count < 2) return points.map((p) => formatChartDate(p.date));
-  return Array.from({ length: count }, (_, i) =>
-    formatChartDate(points[Math.round((i / (count - 1)) * (points.length - 1))]!.date),
   );
 }
