@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import CardImage from "../CardImage";
 import { directionOf, type Direction } from "./collectionMetrics";
@@ -438,6 +438,151 @@ export function LockedPanel({
       <Link to="/billing" className="cg-cd-locked-cta">
         {cta}
       </Link>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Quantity stepper
+// ---------------------------------------------------------------------------
+
+/**
+ * The −/count/+ control on a holding row, with its own last-copy confirmation.
+ *
+ * Removing the last copy drops the holding off the page entirely — destructive
+ * enough to deserve a confirm, and cheap enough to undo by pressing + again if
+ * it were not. The confirm lives here rather than in the row so both the
+ * singles and sealed lists get it without either owning the state.
+ *
+ * Rendered outside the row's link by every caller, so a quantity change never
+ * navigates. Buttons are 44×44 by stylesheet (the design's mobile tap target).
+ */
+export function QuantityStepper({
+  quantity,
+  label,
+  onAdjust,
+  confirmCopy,
+}: {
+  quantity: number;
+  /** Names the thing being stepped, for the aria-labels and the confirm copy. */
+  label: string;
+  onAdjust: (delta: 1 | -1) => void;
+  /** Overrides the last-copy confirm question. */
+  confirmCopy?: string;
+}) {
+  const [confirming, setConfirming] = useState(false);
+
+  function handleDecrement() {
+    if (quantity <= 1 && !confirming) {
+      setConfirming(true);
+      return;
+    }
+    setConfirming(false);
+    onAdjust(-1);
+  }
+
+  return (
+    <>
+      <div className="cg-cd-stepper">
+        <button
+          type="button"
+          className="cg-cd-step-btn"
+          aria-label={`Remove one ${label}`}
+          disabled={quantity <= 0}
+          onClick={handleDecrement}
+        >
+          −
+        </button>
+        <span className="cg-cd-step-count" aria-live="polite">
+          {quantity}
+        </span>
+        <button
+          type="button"
+          className="cg-cd-step-btn"
+          aria-label={`Add one ${label}`}
+          onClick={() => {
+            setConfirming(false);
+            onAdjust(1);
+          }}
+        >
+          +
+        </button>
+      </div>
+
+      {confirming && (
+        <p className="cg-cd-confirm" role="alert">
+          {confirmCopy ?? `Remove your last copy of ${label}?`}
+          <button type="button" className="cg-cd-confirm-yes" onClick={handleDecrement}>
+            Remove
+          </button>
+          <button
+            type="button"
+            className="cg-cd-confirm-no"
+            onClick={() => setConfirming(false)}
+          >
+            Keep
+          </button>
+        </p>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Holdings group shell
+// ---------------------------------------------------------------------------
+
+/**
+ * A collapsible holdings group: caret, name, meta, total and optional move.
+ *
+ * The group total stays in the header when collapsed — a set or product line
+ * should be judgeable without expanding it, which was the fix for the old
+ * page's flat 400-row wall. An unnamed group (grouping turned off) renders its
+ * rows with no header rather than an empty bar.
+ */
+export function HoldingsGroupShell({
+  name,
+  meta,
+  totalLabel,
+  deltaCents,
+  deltaLabel,
+  collapsed,
+  onToggle,
+  children,
+}: {
+  name: string;
+  /** "12 holdings" / "7 products · 2 not owned" — the caller counts. */
+  meta: string;
+  totalLabel: string;
+  deltaCents: number | null;
+  deltaLabel: string | null;
+  collapsed: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  if (!name) return <>{children}</>;
+  return (
+    <div className="cg-cd-group">
+      <button
+        type="button"
+        className="cg-cd-group-head"
+        aria-expanded={!collapsed}
+        onClick={onToggle}
+      >
+        <span className="cg-cd-group-caret" aria-hidden="true">
+          {collapsed ? "▸" : "▾"}
+        </span>
+        <span className="cg-cd-group-name">{name}</span>
+        <span className="cg-cd-group-count">{meta}</span>
+        <span className="cg-cd-group-total">{totalLabel}</span>
+        {deltaCents != null && deltaLabel != null && (
+          <DeltaValue value={deltaCents} className="cg-cd-group-delta">
+            {deltaLabel}
+          </DeltaValue>
+        )}
+      </button>
+
+      {!collapsed && children}
     </div>
   );
 }

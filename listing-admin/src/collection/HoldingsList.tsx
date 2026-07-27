@@ -3,14 +3,15 @@ import { Link } from "react-router-dom";
 import type { PortfolioLine } from "../usePortfolioValuation";
 import { useCollectionAdjust } from "../useCollection";
 import { useGradedCollectionAdjust } from "../useGradedCollection";
-import { useQuickAdd, useQuickAddSearch, type QuickAddCandidate } from "./useQuickAddSearch";
+import { useQuickAdd, useQuickAddSearch } from "./useQuickAddSearch";
 import { fmtCents } from "../priceFormat";
-import type { TcgFinish } from "../tcgFinishScope";
+import { HoldingsToolbar, QuickAddPanel } from "./HoldingsToolbar";
 import {
-  CardRowLink,
   DeltaValue,
   EmptyNote,
   HoldingArt,
+  HoldingsGroupShell,
+  QuantityStepper,
   RowIdentity,
   SkeletonRows,
   Sparkline,
@@ -164,25 +165,16 @@ export default function HoldingsList({
 
   return (
     <section className="cg-cd-holdings" aria-label="Holdings">
-      <div className="cg-cd-holdings-bar">
-        <div className="cg-cd-search">
-          <span className="cg-cd-search-glyph" aria-hidden="true">
-            ⌕
-          </span>
-          <input
-            type="search"
-            className="cg-cd-search-input"
-            placeholder="Search your collection…"
-            value={query}
-            aria-label="Search your collection"
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setPage(1);
-              setJustAdded(null);
-            }}
-          />
-        </div>
-
+      <HoldingsToolbar
+        query={query}
+        placeholder="Search your collection…"
+        searchLabel="Search your collection"
+        onQueryChange={(next) => {
+          setQuery(next);
+          setPage(1);
+          setJustAdded(null);
+        }}
+      >
         <label className="cg-cd-select">
           <span className="sr-only">Group by</span>
           <select
@@ -240,7 +232,7 @@ export default function HoldingsList({
         <button type="button" className="cg-cd-chip-btn" onClick={onImportClick}>
           Import CSV
         </button>
-      </div>
+      </HoldingsToolbar>
 
       {quickAddActive && (candidates.length > 0 || isSearching || justAdded) && (
         <QuickAddPanel
@@ -270,45 +262,29 @@ export default function HoldingsList({
         groups.map((group) => {
           const isCollapsed = collapsed[group.key] === true;
           return (
-            <div key={group.key} className="cg-cd-group">
-              {group.name && (
-                <button
-                  type="button"
-                  className="cg-cd-group-head"
-                  aria-expanded={!isCollapsed}
-                  onClick={() =>
-                    setCollapsed((state) => ({ ...state, [group.key]: !isCollapsed }))
-                  }
-                >
-                  <span className="cg-cd-group-caret" aria-hidden="true">
-                    {isCollapsed ? "▸" : "▾"}
-                  </span>
-                  <span className="cg-cd-group-name">{group.name}</span>
-                  <span className="cg-cd-group-count">
-                    {group.lines.length} {group.lines.length === 1 ? "holding" : "holdings"}
-                  </span>
-                  <span className="cg-cd-group-total">{fmtDollars(group.totalCents)}</span>
-                  {group.deltaCents != null && (
-                    <DeltaValue value={group.deltaCents} className="cg-cd-group-delta">
-                      {fmtDeltaDollars(group.deltaCents)}
-                    </DeltaValue>
-                  )}
-                </button>
-              )}
-
-              {!isCollapsed && (
-                <ul className="cg-cd-holding-rows">
-                  {group.lines.map((line) => (
-                    <HoldingRow
-                      key={holdingKey(line)}
-                      line={line}
-                      onAdjust={adjustHolding}
-                      sparkValues={sparklineByCard.get(line.cardId)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </div>
+            <HoldingsGroupShell
+              key={group.key}
+              name={group.name}
+              meta={`${group.lines.length} ${group.lines.length === 1 ? "holding" : "holdings"}`}
+              totalLabel={fmtDollars(group.totalCents)}
+              deltaCents={group.deltaCents}
+              deltaLabel={group.deltaCents == null ? null : fmtDeltaDollars(group.deltaCents)}
+              collapsed={isCollapsed}
+              onToggle={() =>
+                setCollapsed((state) => ({ ...state, [group.key]: !isCollapsed }))
+              }
+            >
+              <ul className="cg-cd-holding-rows">
+                {group.lines.map((line) => (
+                  <HoldingRow
+                    key={holdingKey(line)}
+                    line={line}
+                    onAdjust={adjustHolding}
+                    sparkValues={sparklineByCard.get(line.cardId)}
+                  />
+                ))}
+              </ul>
+            </HoldingsGroupShell>
           );
         })
       )}
@@ -348,24 +324,10 @@ function HoldingRow({
   onAdjust: (line: PortfolioLine, delta: 1 | -1) => void;
   sparkValues: number[] | undefined;
 }) {
-  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
-
   const graded = isGraded(line);
   const trust = trustLevelFor(line);
   const growth = holdingGrowthPct(line);
   const label = `${line.name} ${line.cardType}`;
-
-  function handleDecrement() {
-    // Removing the last copy drops the holding off the page entirely — that is
-    // destructive enough to deserve a confirm, and cheap enough to undo by
-    // pressing + again if it were not.
-    if (line.quantity <= 1 && !confirmingRemoval) {
-      setConfirmingRemoval(true);
-      return;
-    }
-    setConfirmingRemoval(false);
-    onAdjust(line, -1);
-  }
 
   return (
     <li className="cg-cd-holding">
@@ -422,47 +384,11 @@ function HoldingRow({
         </span>
       </Link>
 
-      <div className="cg-cd-stepper">
-        <button
-          type="button"
-          className="cg-cd-step-btn"
-          aria-label={`Remove one ${label}`}
-          disabled={line.quantity <= 0}
-          onClick={handleDecrement}
-        >
-          −
-        </button>
-        <span className="cg-cd-step-count" aria-live="polite">
-          {line.quantity}
-        </span>
-        <button
-          type="button"
-          className="cg-cd-step-btn"
-          aria-label={`Add one ${label}`}
-          onClick={() => {
-            setConfirmingRemoval(false);
-            onAdjust(line, 1);
-          }}
-        >
-          +
-        </button>
-      </div>
-
-      {confirmingRemoval && (
-        <p className="cg-cd-confirm" role="alert">
-          Remove your last copy of {label}?
-          <button type="button" className="cg-cd-confirm-yes" onClick={handleDecrement}>
-            Remove
-          </button>
-          <button
-            type="button"
-            className="cg-cd-confirm-no"
-            onClick={() => setConfirmingRemoval(false)}
-          >
-            Keep
-          </button>
-        </p>
-      )}
+      <QuantityStepper
+        quantity={line.quantity}
+        label={label}
+        onAdjust={(delta) => onAdjust(line, delta)}
+      />
     </li>
   );
 }
@@ -482,92 +408,4 @@ function trustTitle(line: PortfolioLine, label: string): string {
   return `Confidence: ${label} — ${sample}, last checked ${new Date(
     trust.checkedAt,
   ).toLocaleDateString()}.`;
-}
-
-/**
- * Quick-add results under the search box.
- *
- * Only rendered when the query is long enough AND matches something unowned,
- * so a collector filtering their own holdings never sees it. Each row adds ONE
- * copy — a quick-add is for "I just pulled this", and anything more deliberate
- * (quantity, purchase price, grade) belongs on the card's own detail page,
- * which the name still links to.
- *
- * A card printing in more than one finish gets a button per finish rather than
- * a default: guessing the finish silently mis-values the holding, since the
- * whole valuation blend is per-finish.
- */
-function QuickAddPanel({
-  candidates,
-  isSearching,
-  justAdded,
-  isAdding,
-  error,
-  onAdd,
-}: {
-  candidates: readonly QuickAddCandidate[];
-  isSearching: boolean;
-  justAdded: string | null;
-  isAdding: boolean;
-  error: string | null;
-  onAdd: (candidate: QuickAddCandidate, finish: TcgFinish) => void;
-}) {
-  return (
-    <div className="cg-cd-quickadd">
-      <div className="cg-cd-quickadd-head">
-        <span className="cg-cd-eyebrow cg-cd-eyebrow--sm">Not in your collection</span>
-        {isSearching && <span className="cg-cd-quickadd-status">Searching…</span>}
-      </div>
-
-      {error && (
-        <p className="cg-cd-quickadd-error" role="alert">
-          Could not add that card: {error}
-        </p>
-      )}
-      {justAdded && !error && (
-        <p className="cg-cd-quickadd-status" role="status">
-          Added {justAdded}. Set the quantity or what you paid on its card page.
-        </p>
-      )}
-
-      {candidates.length > 0 && (
-        <ul className="cg-cd-quickadd-list">
-          {candidates.map((candidate) => (
-            <li key={candidate.id} className="cg-cd-quickadd-row">
-              <HoldingArt
-                cardId={candidate.id}
-                name={candidate.name}
-                imageUrl={candidate.imageUrl}
-              />
-              <div className="cg-cd-quickadd-id">
-                <CardRowLink cardId={candidate.id}>{candidate.name}</CardRowLink>
-                <span className="cg-cd-row-sub">
-                  {[candidate.cardNumber, candidate.cardSet, candidate.series]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </div>
-              <span className="cg-cd-quickadd-price">
-                {candidate.priceCents == null ? "—" : fmtDollars(candidate.priceCents)}
-              </span>
-              <div className="cg-cd-quickadd-actions">
-                {candidate.finishes.map((finish) => (
-                  <button
-                    key={finish}
-                    type="button"
-                    className="cg-cd-chip-btn"
-                    disabled={isAdding}
-                    onClick={() => onAdd(candidate, finish)}
-                  >
-                    {/* Sealed has no finish, so the label is just "Add". */}
-                    {candidate.isSealed ? "+ Add" : `+ ${finish}`}
-                  </button>
-                ))}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
 }
