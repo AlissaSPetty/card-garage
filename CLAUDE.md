@@ -79,7 +79,8 @@ tcgcard-research-price-app/
 │   ├── DATA_FLOWS.md · DATABASE.md · BACKEND.md · FRONTEND.md · OPERATIONS.md · DEPLOYMENT.md
 │   ├── DESIGN_HANDOFF.md             ← paste-into-a-fresh-chat context for Artifact design work (moved from repo root 2026-07-25)
 │   ├── COLLECTION_DETAIL_TEST_PLAN.md ← **live work queue** — the manual/browser QA pass for the rebuilt `/collection`; unchecked boxes are outstanding. Retire it (delete, or move to `decisions/` if something ends up citing it) once the pass is done.
-│   ├── MAGIC_LINK_PASSWORD_TEST_PLAN.md ← **live work queue** — browser QA pass for magic-link password setup; §2 lists the automated coverage, §3 what nothing covers. Retire once §1 is run.
+│   ├── COMPLETED_FEATURES.md         ← running record of shipped features: what each does, when it landed, how it was verified, and **what is not verified**. Newest first; add an entry in the same change that ships a feature. "Completed" means built/merged/tested, NOT live — entries link to the pre-launch items still open.
+│   ├── MAGIC_LINK_PASSWORD_TEST_PLAN.md ← **live work queue** — browser QA pass for magic-link password setup; §1 run 2026-07-27 (26/28, zero defects), §3 is now launch blockers tracked in `legal/PRE_LAUNCH_TODO.md`. Retire once the two open boxes are closed.
 │   ├── DATA_RULES_INVENTORY.md · catalog-and-market-spine-sketch.sql ← older reference material; neither is cited by code or migrations
 │   ├── design/                       ← `COLLECTION_DETAIL_HANDOFF.md` (the "Ledger" direction the `/collection` rebuild was built to — cited by docs/FRONTEND.md), `DESIGN_TOKENS.md`, `collection-detail-bundle/` + `collection-widget-snapshot.html` (extracted design exports). **Keep bundles extracted — do not commit `.zip` archives here** (one was removed 2026-07-27; a root-level one the same week).
 │   ├── brand-guidelines-extracted/   ← brand + card-detail design handoff exports (HTML)
