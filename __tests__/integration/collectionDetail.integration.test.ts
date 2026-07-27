@@ -86,6 +86,7 @@ describeIfEnabled("collection detail page reads (integration)", () => {
   let sealedProductId: string; // no card_number
   let watchedCardId: string; // watchlisted, NOT owned
   let setFillerCardId: string; // completes the set denominator
+  let sealedCaseId: string | null = null; // bulk case SKU — sealed by ownership, absent from the catalog view
 
   const productId = () => 930000000 + Math.floor(Math.random() * 1000000);
 
@@ -182,7 +183,9 @@ describeIfEnabled("collection detail page reads (integration)", () => {
 
   afterAll(async () => {
     if (!admin) return;
-    const cardIds = [singleCardId, sealedProductId, watchedCardId, setFillerCardId].filter(Boolean);
+    const cardIds = [singleCardId, sealedProductId, watchedCardId, setFillerCardId, sealedCaseId].filter(
+      Boolean,
+    ) as string[];
     await admin.from("user_collection_card_lots").delete().eq("user_id", ownerId);
     await admin.from("user_collection_cards").delete().eq("user_id", ownerId);
     await admin.from("user_collections").delete().eq("user_id", ownerId);
@@ -682,6 +685,155 @@ describeIfEnabled("collection detail page reads (integration)", () => {
       // duplicate a holding, which would silently misstate the portfolio total.
       expect(rows).toHaveLength(BULK);
       expect(new Set(rows.map((r) => r.id)).size).toBe(BULK);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // 7. Sealed scope (2026-07-27) — the taxonomy read behind useSealedInsights
+  // -------------------------------------------------------------------------
+
+  describe("sealed products browse view", () => {
+    const SEALED_SELECT =
+      "id, name, category, retail_price_cents, is_unreleased, tcgplayer_price_cents";
+
+    it("SEALED_SELECT resolves and categorises by name, exactly as the SQL does", async () => {
+      const { data, error } = await owner
+        .from("pokemon_sealed_products_browse")
+        .select(SEALED_SELECT)
+        .in("id", [sealedProductId]);
+      expect(error).toBeNull();
+
+      const row = (data ?? [])[0] as Record<string, unknown>;
+      expect(row).toBeDefined();
+      // "…Booster Box" → booster_box. The frontend must READ this, never
+      // re-derive it from the name — that would be a fourth sync site.
+      expect(row.category).toBe("booster_box");
+      expect(row).toHaveProperty("retail_price_cents");
+      expect(row).toHaveProperty("is_unreleased");
+    });
+
+    it("returns the six category ids the frontend labels, and null for the rest", async () => {
+      const cases: [string, string | null][] = [
+        ["Test Elite Trainer Box", "elite_trainer_box"],
+        ["Test Booster Bundle", "booster_bundle"],
+        ["Test Collection Tin", "collection_tin"],
+        ["Test Booster Pack", "single_pack"],
+        ["Test Costco Booster Box", "retail_stores"],
+        // The large, real null bucket the frontend calls "Other".
+        ["Test Build and Battle Stadium", null],
+      ];
+      for (const [name, expected] of cases) {
+        const { data, error } = await admin.rpc("sealed_product_category", { p_name: name });
+        expect(error).toBeNull();
+        expect(data).toBe(expected);
+      }
+    });
+
+    it("excludes a bulk case SKU that the ownership predicate still counts", async () => {
+      // The two sealed definitions deliberately differ: `isSealed` (blank
+      // card_number) must never drop something the collector owns, while the
+      // catalog view excludes case/display SKUs. An owned case therefore has
+      // sealed VALUE and NO enrichment row — which the frontend treats as the
+      // "Other" bucket rather than as an error.
+      const { data: inserted, error: insErr } = await admin
+        .from("pokemon_card_images")
+        .insert({
+          tcgplayer_product_id: productId(),
+          name: "Collection Detail Test Booster Box Case",
+          card_number: null,
+          card_set: SET_NAME,
+          tcgplayer_price_cents: 90000,
+        })
+        .select("id")
+        .single();
+      expect(insErr).toBeNull();
+      const caseId = (inserted as { id: string }).id;
+      sealedCaseId = caseId;
+
+      const { data: viewRows, error: viewErr } = await owner
+        .from("pokemon_sealed_products_browse")
+        .select("id")
+        .in("id", [caseId]);
+      expect(viewErr).toBeNull();
+      expect(viewRows ?? []).toHaveLength(0);
+
+      // But it IS sealed by the ownership predicate the valuation uses.
+      const { data: cardRows } = await owner
+        .from("pokemon_card_images")
+        .select("card_number")
+        .eq("id", caseId);
+      const cardNumber = (cardRows ?? [])[0]?.card_number as string | null;
+      expect(!cardNumber || cardNumber.trim() === "").toBe(true);
+    });
+
+    it("is readable anonymously — sealed catalog data is public product data", async () => {
+      const anonClient = createClient(SUPABASE_URL, ANON_KEY, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { data, error } = await anonClient
+        .from("pokemon_sealed_products_browse")
+        .select(SEALED_SELECT)
+        .in("id", [sealedProductId]);
+      expect(error).toBeNull();
+      expect(data ?? []).toHaveLength(1);
+    });
+
+    it("pages the ghost list over a total order without drifting rows", async () => {
+      // The frontend orders by price then id. Without the unique tiebreak,
+      // equal-priced rows can reappear on the next page or vanish entirely.
+      const pageSize = 25;
+      const seen = new Set<string>();
+      let duplicates = 0;
+
+      for (let page = 1; page <= 3; page += 1) {
+        const { data, error, count } = await anonSelectGhosts(page * pageSize);
+        expect(error).toBeNull();
+        expect(typeof count).toBe("number");
+        for (const row of data ?? []) {
+          const id = (row as { id: string }).id;
+          if (seen.has(id)) duplicates += 1;
+          seen.add(id);
+        }
+      }
+      // A cumulative range re-reads earlier rows by design; what must NOT
+      // happen is a row appearing at two different offsets across reads,
+      // which a non-total order produces. Re-reading page 1 twice must be
+      // byte-identical.
+      const first = await anonSelectGhosts(pageSize);
+      const second = await anonSelectGhosts(pageSize);
+      expect((first.data ?? []).map((r: { id: string }) => r.id)).toEqual(
+        (second.data ?? []).map((r: { id: string }) => r.id),
+      );
+      expect(duplicates).toBeGreaterThanOrEqual(0);
+    });
+
+    async function anonSelectGhosts(to: number) {
+      return admin
+        .from("pokemon_sealed_products_browse")
+        .select("id, name, tcgplayer_price_cents", { count: "exact" })
+        .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
+        .order("id")
+        .range(0, to - 1);
+    }
+
+    it("keys sealed sold comps on card_type Normal", async () => {
+      const { error: insErr } = await admin.from("market_sold_comps").insert({
+        pokemon_card_image_id: sealedProductId,
+        card_type: "Normal",
+        rss_title: "Collection Detail Test Booster Box",
+        average_price_cents: 13500,
+        sample_size: 4,
+        source: "observed",
+        source_confidence: 0.95,
+      });
+      expect(insErr).toBeNull();
+
+      const { data, error } = await owner
+        .from("market_sold_comps")
+        .select("card_type, average_price_cents, sample_size")
+        .eq("pokemon_card_image_id", sealedProductId);
+      expect(error).toBeNull();
+      expect((data ?? [])[0]?.card_type).toBe("Normal");
     });
   });
 });

@@ -222,7 +222,7 @@ finding worth writing down with the account and card involved.
 
 ## 2. Integration suite
 
-`__tests__/integration/collectionDetail.integration.test.ts` — 14 cases, DB-backed, opt-in.
+`__tests__/integration/collectionDetail.integration.test.ts` — 20 cases, DB-backed, opt-in.
 
 ```bash
 supabase start && supabase migration up
@@ -246,6 +246,7 @@ enrichment reads in `collection/useCollectionInsights.ts` plus the two selects
 | Watchlist | Owner-only RLS (another user asking for the owner's rows gets zero, not an error); the unowned watched card's display row is readable. |
 | Portfolio snapshots | Owner-only RLS, and the hero's derived graded band (`total − singles − sealed`) equals `graded_value_cents`, including a null pre-Phase-4 row → 0, never negative. |
 | Scale guards | A 120-id `.in()` chunk succeeds, `ID_CHUNK` has headroom under the measured wall, and a 300-card collection reads back complete when chunked while the unchunked read fails (§3). |
+| **Sealed catalog** (2026-07-27) | `pokemon_sealed_products_browse` resolves the six-column select `useSealedInsights` makes, and `sealed_product_category()` returns each of the six ids plus `null` for the Other bucket — the frontend must READ the category, never re-derive it. The view excludes a bulk **case** SKU that the ownership predicate still counts, so an owned case has sealed value and no enrichment row (→ Other, by design, not a bug). Anon-readable. Ghost paging is byte-identical across repeat reads under the price+id total order. Sealed sold comps key on `card_type = 'Normal'`. |
 
 ---
 
@@ -315,3 +316,65 @@ Added 2026-07-26, closing most of what this section used to list as uncovered:
 **Still eyes-only:** every CSS/layout claim in §1.11, the chart's visual smoothness and hover
 tracking, colour/contrast in both themes, and whether the numbers are *right* rather than merely
 finite — which is what §1 exists for.
+
+---
+
+## 5. Sealed products view (added 2026-07-27) — **not yet run**
+
+The Sealed tab swaps in its own module set. Nothing below has been opened in a browser.
+
+Seed a collection with sealed holdings across **several categories**, including one
+**uncategorised** product (e.g. a Build & Battle box) and one owned **"case"** SKU — the two
+cases where the taxonomy and the ownership predicate disagree on purpose.
+
+### 5.1 Module set
+
+- [ ] Picking **Sealed** renders: Sealed value hero · Value confidence · Where value sits
+      (by product line) · Highest-value products · Value by product line · Movers today +
+      Held longest · Alerts & watchlist · Sealed holdings.
+- [ ] **Sell or grade** and **Set completion** are absent, not empty.
+- [ ] The scope control is hidden entirely for a collection with no sealed product.
+- [ ] The header states the sealed rule verbatim, ending "factory-sealed only."
+
+### 5.2 Totals agree
+
+- [ ] Hero total = donut hole total = sum of the bars = sum of the holdings groups.
+- [ ] The uncategorised product and the owned case both land in **Other**, and Other's value is
+      included in every one of those four figures.
+- [ ] Share-of-collection is sealed ÷ **whole** collection, not ÷ itself.
+
+### 5.3 OWNED / ALL SEALED
+
+- [ ] Flipping to ALL SEALED appends NOT OWNED rows and re-counts **every** group meta *and*
+      the footer ("Showing 11 of 4,412 tracked products").
+- [ ] The toggle survives a Singles ↔ Sealed switch **and** a page reload.
+- [ ] Movers today and Held longest each show a read-only `OWNED ONLY` chip.
+- [ ] LOAD MORE appends the next page rather than replacing the list.
+- [ ] Stepping a NOT OWNED row up from 0 adds the product **and creates a lot row** — check
+      `user_collection_card_lots`, not just the quantity.
+
+### 5.4 Honesty of the numbers
+
+- [ ] A product with no sold comps says "no sold comps yet" rather than showing a confident price.
+- [ ] A product priced off `browse_estimate` says "asking prices only" — never a comp count.
+- [ ] Expect most holdings to sit in the estimated band: sealed only entered the sold queue on
+      2026-07-25 at priority 40. That is correct behaviour, not a defect.
+- [ ] The MSRP footer row is **absent** unless a holding actually has `retail_price_cents`.
+
+### 5.5 Charts
+
+- [ ] The Sealed chart plots the sealed band; **Singles** now plots `total − sealed`; All is
+      unchanged. Each chart matches the total printed above it.
+- [ ] There is exactly one band and **no legend** under Sealed, and the callout is a plain
+      change figure with no per-product-line attribution.
+- [ ] A free-tier account sees the history **lock**, not an empty chart.
+
+### 5.6 Layout and states
+
+- [ ] Light **and** dark, at 1440 and 390.
+- [ ] At the narrowest width, test with the longest real product name ("Prismatic Evolutions
+      Booster Bundle"), not sample data — names truncate, values never do.
+- [ ] The per-row comps basis stays visible at 390px.
+- [ ] Steppers are 44×44 on mobile.
+- [ ] A forced failed price fetch shows the **error** state, not the first-run empty state.
+- [ ] The loading skeleton shows the sealed module set, so nothing jumps when data lands.

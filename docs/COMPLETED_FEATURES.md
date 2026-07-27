@@ -21,6 +21,88 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Sealed Products view for `/collection`
+
+**Completed 2026-07-27.** Merged to `main` the same day, no PR. Branch
+`feature/sealed-product-detail-page`.
+
+### What it does
+
+`/collection` already had an `All / Singles / Sealed` control, but "Sealed" only *filtered* the
+holdings and hid the set-completion panel. Every other module was still the singles module: the
+donut grouped by series so all sealed collapsed into one slice, the breakdowns said
+"Highest-value series/sets", the rankings said "cards", and Sell or grade offered grading ROI on
+product that cannot be graded.
+
+Sealed is priced **per product, not per card** — finish, rarity, grading and set completion have
+no meaning for it. Picking "Sealed" now swaps in its own module set:
+
+- **Sealed value hero** — cost basis, unrealized gain, since added, average hold, share of
+  collection, over a single-band value history. No raw/graded split (sealed cannot be slabbed)
+  and no product counts (the donut beside it shows those).
+- **Where value sits / Value by product line** — grouped by the six product-line categories plus
+  "Other", read from `pokemon_sealed_products_browse.category`.
+- **Highest-value products** — text-first, "2 owned · $482 each".
+- **Movers today · Held longest** — hold time is the sealed-specific story; both carry a
+  read-only scope chip.
+- **Sealed holdings** — grouped by product line, with an OWNED / ALL SEALED toggle that appends
+  tracked catalog products the collector does not own. A ghost row's stepper is live: stepping
+  up from 0 *is* the add.
+
+It also fixes a live bug in the shipped page: the value-history chart plotted the whole portfolio
+regardless of the scope switch, so under Singles or Sealed the line described a different
+collection than the total printed above it.
+
+### Surfaces
+
+New: `collection/sealedMetrics.ts` · `useSealedInsights.ts` · `SealedHero.tsx` ·
+`HeldLongest.tsx` · `SealedHoldingsList.tsx` · `HoldingsToolbar.tsx` · `ValueChart.tsx`
+(extracted from `PortfolioHero`) — plus five test files.
+
+Modified: `CollectionPage.tsx`, `collectionMetrics.ts`, `CollectionChrome.tsx`,
+`CollectionPrimitives.tsx`, `HoldingsList.tsx`, `WhereValueSits.tsx`, `ValueBreakdowns.tsx`,
+`HighestValueCards.tsx`, `MoversToday.tsx`, `ValueConfidenceBanner.tsx`,
+`CollectionSkeleton.tsx`, `PortfolioHero.tsx`, `usePortfolioValuation.ts`, `styles.css`.
+
+**No migration and no Edge Function.** Every read hits tables and views that already existed with
+the right RLS posture.
+
+### How it was verified
+
+- **580 Vitest cases green** (up from 494), `npx tsc --noEmit` clean, `npm run build` clean —
+  the collection route is 82 kB and still pulls no Recharts.
+- New coverage: 26 `sealedMetrics` cases, 14 `useSealedInsights` hook cases, 15 `SealedHero` /
+  `HeldLongest` cases, 18 `SealedHoldingsList` cases, 7 sealed `CollectionPage` cases, plus
+  `historyForScope` and `weightedAcquiredAtByKey`.
+- `HoldingsList`'s 15 existing cases and `PortfolioHero`'s 9 were run before and after the two
+  extractions and stayed green — they are the regression net for those refactors.
+- 6 new DB-integration cases written in `collectionDetail.integration.test.ts` (20 total).
+
+### What is **not** verified
+
+- **The browser pass has not been run.** `docs/COLLECTION_DETAIL_TEST_PLAN.md` §5 is the
+  checklist and every box in it is open.
+- **The DB-integration cases have not been executed** — they compile and register, but no local
+  Supabase run has happened.
+- **Per-product-line value history is impossible, not deferred.** `portfolio_value_snapshots`
+  stores one aggregate `sealed_value_cents`. The handoff asks for a stacked-by-line area chart;
+  the data cannot produce one, so the module ships a single band with no legend and the callout
+  is a plain change figure rather than "booster boxes drove +$210".
+- **MSRP coverage is effectively nil.** `retail_price_cents` is hand-entered with no ingest
+  writer and no backfill, so the premium-over-MSRP footer is expected to be invisible in
+  practice. It is built conditional and returns `null` at zero coverage.
+- **The handoff's "Out of print" footer row was dropped** — no data source exists for it.
+- **Deliberate deviation from the handoff:** the tab strip stays the shipped **three-way**
+  `All / Singles / Sealed`. The handoff asks for a two-way SINGLES/SEALED; dropping "All" would
+  regress a shipped feature for a cosmetic match.
+- **Sealed sold-comp coverage is young.** Sealed only entered the sold queue on 2026-07-25 at
+  priority 40, below the hot-mover and newest-set bands, so most sealed holdings will sit in the
+  `estimated` confidence band for a while. The per-row basis copy is written for that.
+- **Empty, loading, error and free-tier states remain flagged pending design review**, mirroring
+  the singles treatments — the design bundle marks all four "Not yet designed".
+
+---
+
 ## Magic-link password setup
 
 **Completed 2026-07-27.** Merged to `main` the same day, no PR.
