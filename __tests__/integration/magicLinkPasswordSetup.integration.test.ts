@@ -80,9 +80,19 @@ describeIfEnabled("magic-link password setup (integration)", () => {
   }
 
   /**
-   * Create an account the way a magic-link sign-up does: confirmed email, and
-   * critically NO password. `createUser` without a `password` leaves
-   * `encrypted_password` empty, which is the state this whole feature exists for.
+   * Create an account in the state a magic-link sign-up leaves behind: email
+   * confirmed, and no password the user could possibly know.
+   *
+   * Note what GoTrue actually does, since it is not what "no password" suggests:
+   * `createUser` without a `password` still writes a 60-char bcrypt hash to
+   * `auth.users.encrypted_password` — of an unguessable value, not of the empty
+   * string (verified in-browser 2026-07-27: the column is non-empty, `crypt('',
+   * hash)` does not match, and signing in with an empty password is refused).
+   * The app's own magic-link path (`signInWithOtp` in AuthPage) produces exactly
+   * the same shape, so this fixture is faithful — but any test that tries to
+   * assert passwordlessness by inspecting that column will be misled. The only
+   * observable signal is the one asserted below: every password fails with
+   * `invalid_credentials`.
    */
   async function createPasswordlessUser(label: string): Promise<string> {
     const email = `mlpw-${label}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;

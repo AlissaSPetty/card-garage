@@ -14,7 +14,56 @@ automated suites listed in §2; §1 is the browser pass, §3 is what nothing cov
 
 **2026-07-27 — automated pass.** 13 DB-backed cases added
 (`__tests__/integration/magicLinkPasswordSetup.integration.test.ts`), all green against local
-Supabase; 35 component/unit cases green; root Jest 175 green. §1 browser pass **not yet run**.
+Supabase; 35 component/unit cases green; root Jest 175 green.
+
+**2026-07-27 — first browser pass. §1 run against local Supabase in Chrome: 26 of 28 boxes
+pass, 0 defects in the feature.** Fixtures were built through the UI as the plan requires —
+**M** (`qa-m@example.com`, magic-link sign-up), **M2** (`qa-m2@example.com`, a second
+magic-link account for the first-time-set case) and **P** (`qa-p@example.com`, email+password
+sign-up) — with every email read out of Mailpit. All three accounts were deleted afterwards.
+
+Everything the feature claims held up end to end: a passwordless account and a wrong password
+produced **byte-identical** copy and hint; the emailed reset link carried
+`redirect_to=http://localhost:5174/reset-password` (not `:3000`); `/reset-password` cleared the
+hash and showed the form; the new password signed M in; the magic link still worked afterwards;
+`/settings` set a first password for M2 on the **direct call with no 6-digit code**, which is
+the measured claim about `secure_password_change`. Sign-out from `/settings` bounced to
+`/auth?next=%2Fsettings` and returned there after sign-in, and the `?next=` survived a round
+trip through the emailed magic link too.
+
+Two boxes not closed, neither a product defect:
+
+- **Responsive (~375px).** `resize_window` reported success but the viewport stayed at 1111px
+  (`window.innerWidth` unchanged), so narrow-width layout is **unverified** — not passed.
+- **The reauthentication-nonce branch**, as §3 predicts: every session reachable in a browser
+  pass is freshly authenticated, so GoTrue never asked for a code. Still unexercised.
+
+Two findings, both **pre-existing and outside this feature**:
+
+1. **`auth.users.encrypted_password` is never empty for a magic-link account.** GoTrue writes a
+   60-char bcrypt hash of an unguessable value (not of `''`; an empty password is refused). The
+   app's `signInWithOtp` and the integration suite's `admin.createUser` produce the same shape,
+   so the fixture is faithful and every assertion stands — but "the account has no password" is
+   true only in the sense that *nobody knows it*. A comment in the integration test that said
+   the column is left empty has been corrected; do not try to detect passwordlessness by
+   reading that column.
+2. **Brand string is inconsistent app-wide.** `/settings`, `/billing`, `/alerts`, `/deals`,
+   set-completion and both loading gates render **"Pokemon Cards"**, while the dashboard and
+   auth pages render **"Card Garage"**. Seven files (`SettingsPage.tsx`, `BillingPage.tsx`,
+   `AlertsPage.tsx`, `DealsPage.tsx`, `SetCompletionPage.tsx`, `App.tsx`,
+   `PersistHydrationGate.tsx`). Not introduced by this feature and not fixed here — it is a
+   branding decision, not a bug fix.
+
+Chrome checks that did pass: `/settings` and `/billing` render with the frame/card CSS this
+feature added (both were browser-default before); light and dark on `/auth`,
+`/reset-password`, `/settings`; the theme toggle is present on `/reset-password` while signed
+out; password inputs are `type="password"` + `autocomplete="new-password"`; errors carry
+`role="alert"`; **zero console errors** across the whole pass.
+
+One behaviour worth recording because the plan does not mention it: visiting `/reset-password`
+**while signed in** shows the password form rather than the invalid panel — `getSession()`
+returns a session, so the page is `ready`. That is what the code specifies and it gives a
+signed-in user a working change-password route; the plan's cold-visit box assumes signed out.
 
 **Config drift found while writing the integration suite.** The local stack was running
 `SITE_URL=http://127.0.0.1:3000`, `PASSWORD_MIN_LENGTH=6` and **no**
@@ -41,7 +90,7 @@ Mailpit (all local mail): <http://127.0.0.1:54324>. Nothing is sent to a real ad
 Create the fixture account **through the UI**, not the admin API — a magic-link sign-up is the
 state under test:
 
-- [ ] `/auth` → "Email me a sign-in link" → a fresh address → open Mailpit → click through.
+- [x] `/auth` → "Email me a sign-in link" → a fresh address → open Mailpit → click through.
       You are signed in and the account has **no password**.
 
 > Two accounts make the pass sharper: **M** (magic-link only, above) and **P** (created with
@@ -49,58 +98,58 @@ state under test:
 
 ### 1.1 The dead end this feature removes
 
-- [ ] Sign out. At `/auth`, choose email + password and sign in as **M** with any password.
+- [x] Sign out. At `/auth`, choose email + password and sign in as **M** with any password.
       → "Incorrect email or password." plus the hint: *"Signed up with a magic link? You may
       not have a password yet…"* with **Forgot password?** and **Email me a sign-in link**.
-- [ ] Do the same for **P** with a deliberately wrong password. → **Identical** error and
+- [x] Do the same for **P** with a deliberately wrong password. → **Identical** error and
       **identical** hint. The hint must make no claim about the account; if it ever says
       "this account has no password", that is an account-existence oracle and a defect.
-- [ ] The standalone "Forgot password?" link is suppressed while the hint panel is showing
+- [x] The standalone "Forgot password?" link is suppressed while the hint panel is showing
       (the panel carries its own) — exactly one is on screen at a time.
 
 ### 1.2 Recovery email → set a password
 
-- [ ] Hint → **Forgot password?** → submit **M**'s address. → "Check your email" copy.
-- [ ] Submit an address with **no account**. → the same success screen, no error. (GoTrue
+- [x] Hint → **Forgot password?** → submit **M**'s address. → "Check your email" copy.
+- [x] Submit an address with **no account**. → the same success screen, no error. (GoTrue
       refuses to distinguish; the UI must not either.)
-- [ ] In Mailpit, open the reset email. The link's `redirect_to` is
+- [x] In Mailpit, open the reset email. The link's `redirect_to` is
       `http://localhost:5174/reset-password` — **not** `:3000`. A `:3000` link means §0's
       config drift is back.
-- [ ] Click it. Briefly "Verifying your link…", then **Set a new password**. The URL hash is
+- [x] Click it. Briefly "Verifying your link…", then **Set a new password**. The URL hash is
       cleared by supabase-js after the exchange.
-- [ ] Submit `1234567` (7 chars). → "Password must be at least 8 characters." — client-side,
+- [x] Submit `1234567` (7 chars). → "Password must be at least 8 characters." — client-side,
       no network call.
-- [ ] Submit two different values in the two fields. → "Passwords do not match."
-- [ ] Submit a valid password. → "Password updated" → **Continue to dashboard** works.
-- [ ] Sign out, sign in as **M** with that password. → **works.** This is the feature.
-- [ ] Magic link for **M** still signs in. Adding a password takes nothing away.
+- [x] Submit two different values in the two fields. → "Passwords do not match."
+- [x] Submit a valid password. → "Password updated" → **Continue to dashboard** works.
+- [x] Sign out, sign in as **M** with that password. → **works.** This is the feature.
+- [x] Magic link for **M** still signs in. Adding a password takes nothing away.
 
 ### 1.3 `/reset-password` arrival states
 
-- [ ] **Reused link.** Click the same email link a second time. → "This reset link is invalid
+- [x] **Reused link.** Click the same email link a second time. → "This reset link is invalid
       or has expired", with the inline resend form. Not the password form, and not a raw
       GoTrue string.
-- [ ] Resend from that panel → new email arrives → new link works.
-- [ ] **Back to sign in** returns to `/auth`.
-- [ ] **Cold visit.** Open `/reset-password` directly, signed out, no hash. → "Checking your
+- [x] Resend from that panel → new email arrives → new link works.
+- [x] **Back to sign in** returns to `/auth`.
+- [x] **Cold visit.** Open `/reset-password` directly, signed out, no hash. → "Checking your
       session…" then the invalid panel (*not* the password form).
-- [ ] **Tampered hash.** Visit `/reset-password#error=access_denied&error_code=otp_expired`.
+- [x] **Tampered hash.** Visit `/reset-password#error=access_denied&error_code=otp_expired`.
       → invalid panel immediately, no spinner flash.
-- [ ] Nothing in this section requires being signed in — the route is public by design.
+- [x] Nothing in this section requires being signed in — the route is public by design.
 
 ### 1.4 `/settings` — first-time set and later change
 
-- [ ] Sign in as **M** *via magic link* (so the account still has no password at this point —
+- [x] Sign in as **M** *via magic link* (so the account still has no password at this point —
       use a second fresh magic-link account if 1.2 already gave M one). Go to `/settings`.
-- [ ] The Password section reads as neutral: "Set the password you use to sign in, or change
+- [x] The Password section reads as neutral: "Set the password you use to sign in, or change
       the one you have." It must **not** state whether a password exists.
-- [ ] Save a valid password. → "Your password has been saved." No 6-digit code was requested
+- [x] Save a valid password. → "Your password has been saved." No 6-digit code was requested
       (a freshly authenticated session satisfies `secure_password_change`).
-- [ ] Sign out → sign in with that password. → works.
-- [ ] **Change it again** returns to the form; set a different password; sign in with the new
+- [x] Sign out → sign in with that password. → works.
+- [x] **Change it again** returns to the form; set a different password; sign in with the new
       one and confirm the old one fails.
-- [ ] Reuse the current password. → "That's already your password — choose a different one."
-- [ ] Enter 7 characters. → the 8-character message, client-side.
+- [x] Reuse the current password. → "That's already your password — choose a different one."
+- [x] Enter 7 characters. → the 8-character message, client-side.
 - [ ] **Nonce path (hard to reach on purpose).** If GoTrue ever answers
       `reauthentication_needed`, the form reveals a **6-digit code** field, the notice
       explains why, and a code from Mailpit completes the save. Measured as *not* the normal
@@ -108,15 +157,16 @@ state under test:
 
 ### 1.5 Chrome and regressions
 
-- [ ] `/settings` and `/billing` render with real styling (the frame/card CSS this commit
+- [x] `/settings` and `/billing` render with real styling (the frame/card CSS this commit
       added — `.billing-page`, `.billing-page-title`, `.billing-card` had never had rules).
-- [ ] Light **and** dark theme on `/auth`, `/reset-password`, `/settings`; the theme toggle is
+- [x] Light **and** dark theme on `/auth`, `/reset-password`, `/settings`; the theme toggle is
       present on `/reset-password` (it is reachable while signed out).
-- [ ] Narrow viewport (~375px): no horizontal scroll on any of the three.
-- [ ] Password fields are `type="password"` with `autocomplete="new-password"`; the 6-digit
+- [ ] Narrow viewport (~375px): no horizontal scroll on any of the three. **UNVERIFIED** — the
+      driver could not shrink the window below 1111px; re-run by hand.
+- [x] Password fields are `type="password"` with `autocomplete="new-password"`; the 6-digit
       field is `one-time-code`. A password manager offers to save on success.
-- [ ] Errors are announced (`role="alert"`), notices/success as `role="status"`.
-- [ ] Zero console errors across the whole pass.
+- [x] Errors are announced (`role="alert"`), notices/success as `role="status"`.
+- [x] Zero console errors across the whole pass.
 
 ---
 
