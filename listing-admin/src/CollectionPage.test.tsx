@@ -16,6 +16,7 @@ import type { SubscriptionTier } from "./tierConfig";
 
 let tier: SubscriptionTier = "collector_pro";
 let lines: PortfolioLine[] = [];
+let valuationLoading = false;
 let valuationError: Error | null = null;
 let valuationPartialError: Error | null = null;
 
@@ -33,7 +34,7 @@ vi.mock("./usePortfolioValuation", async (importOriginal) => {
         unrealizedPnlCents: null,
         unrealizedPnlEstimated: false,
       },
-      isLoading: false,
+      isLoading: valuationLoading,
       error: valuationError,
       partialError: valuationPartialError,
     }),
@@ -145,6 +146,7 @@ function renderPage() {
 
 beforeEach(() => {
   tier = "collector_pro";
+  valuationLoading = false;
   lines = [
     line({ cardId: "a", name: "Umbreon ex", cardSet: "Prismatic Evolutions", lineTotalCents: 40_000 }),
     line({ cardId: "b", name: "Pikachu ex", cardSet: "Surging Sparks", lineTotalCents: 7_400 }),
@@ -180,6 +182,28 @@ describe("CollectionPage", () => {
   it("offers no refresh control — the app is read-only for sold comps", () => {
     renderPage();
     expect(screen.queryByRole("button", { name: /refresh/i })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Loading must not be mistaken for empty. Every module is derived from the
+   * valuation, so a first read still in flight used to paint a $0 hero and a
+   * row of "nothing here yet" panels — confident claims about a collection
+   * nobody had read.
+   */
+  it("skeletons every module until the first read lands", () => {
+    valuationLoading = true;
+    lines = [];
+    const { container } = renderPage();
+
+    expect(container.querySelector(".cg-cd-skeleton-row")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing in your collection yet")).not.toBeInTheDocument();
+    expect(heroFigure()).toBe("");
+    // The panels are named while they load, so it's clear what is still coming.
+    for (const title of ["Where value sits", "Sell or grade", "Holdings"]) {
+      expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
+    }
+    // ...and no module claims a figure it cannot know yet.
+    expect(screen.queryByText("Nothing to break down yet.")).not.toBeInTheDocument();
   });
 
   it("shows a first-run state that names the ways in", () => {
@@ -243,19 +267,6 @@ describe("CollectionPage", () => {
     expect(screen.queryByText("Umbreon ex")).not.toBeInTheDocument();
     // Sealed product has no set checklist, so that module drops out entirely.
     expect(screen.queryByRole("heading", { name: "Set completion" })).not.toBeInTheDocument();
-  });
-
-  /**
-   * POST-13 CSV export is deliberately absent from this page (2026-07-27): the
-   * Ledger bundle lists export buttons under "Deliberate omissions". Pinned as
-   * a test because the button was briefly restored here and then removed by
-   * operator decision, so a future re-add should be a conscious one.
-   */
-  it("does not offer CSV export, even to a paying collector", () => {
-    tier = "collector_pro";
-    lines = [line({ cardId: "a", name: "Umbreon ex" })];
-    renderPage();
-    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
   });
 
   /**

@@ -13,7 +13,9 @@ import { isPaidTier, tierAllowsAlerts, tierAllowsGradedPrices } from "./tierConf
 import { CollectionHeader, MobileBottomNav, type ScopeMode } from "./collection/CollectionChrome";
 import PortfolioHero from "./collection/PortfolioHero";
 import ValueConfidenceBanner from "./collection/ValueConfidenceBanner";
+import CollectionSkeleton from "./collection/CollectionSkeleton";
 import WhereValueSits from "./collection/WhereValueSits";
+import HighestValueCards from "./collection/HighestValueCards";
 import ValueBreakdowns from "./collection/ValueBreakdowns";
 import MoversToday from "./collection/MoversToday";
 import SellOrGrade, { type RankMode } from "./collection/SellOrGrade";
@@ -154,19 +156,16 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
   const handleVisibleCards = useCallback((ids: string[]) => setVisibleCardIds(ids), []);
   const openImport = useCallback(() => setShowImport(true), []);
 
-  /*
-   * POST-13 CSV export has no UI on this page by design decision (2026-07-27):
-   * the Ledger bundle lists export buttons under "Deliberate omissions", and
-   * that ruling stands over the earlier restore. `csvExport/collectionCsv.ts`
-   * and its tests are kept intact so re-mounting it is a placement decision,
-   * not a rebuild — but until then the feature has no caller on any route.
-   */
-
   // "Failed" is checked BEFORE "empty": a failed read also yields zero lines,
   // and showing the first-run empty state to someone with a full collection
   // reads as data loss.
   const isFailed = !isLoading && error != null;
   const isEmpty = !isLoading && !isFailed && lines.length === 0;
+  // Every module below is derived from `lines`, so until the first read lands
+  // none of them can say anything true — they would render $0 totals and
+  // "nothing here yet" empty states over a collection nobody has read. A cached
+  // page (lines already in hand) keeps painting and refreshes in place.
+  const isInitialLoading = isLoading && lines.length === 0;
 
   return (
     <div className="app-shell cg-cd">
@@ -195,7 +194,7 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
 
       <main className="cg-cd-main">
         <CollectionHeader
-          holdingCount={isFailed ? null : scopedLines.length}
+          holdingCount={isFailed || isInitialLoading ? null : scopedLines.length}
           lastUpdatedIso={lastUpdatedIso}
           scope={scope}
           onScopeChange={setScope}
@@ -203,7 +202,9 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
           hasSealed={hasSealed}
         />
 
-        {isFailed ? (
+        {isInitialLoading ? (
+          <CollectionSkeleton />
+        ) : isFailed ? (
           <CollectionLoadError message={error!.message} />
         ) : isEmpty ? (
           <EmptyCollection onImportClick={openImport} />
@@ -229,15 +230,19 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
                 range={range}
                 onRangeChange={setRange}
               />
+            </div>
+
+            <ValueConfidenceBanner confidence={confidence} unbackedCount={unbackedCount} />
+
+            <div className="cg-cd-pair">
               <WhereValueSits
                 lines={scopedLines}
                 totalValueCents={scopedTotalCents}
                 grouping={grouping}
                 onGroupingChange={setGrouping}
               />
+              <HighestValueCards lines={scopedLines} />
             </div>
-
-            <ValueConfidenceBanner confidence={confidence} unbackedCount={unbackedCount} />
 
             <ValueBreakdowns lines={scopedLines} />
 
@@ -252,6 +257,9 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
                 watchedById={insights.watchedById}
                 watchedCardIds={watchedCardIds}
                 hasAlertsAccess={hasAlertsAccess}
+                isLoading={
+                  alertsQuery.isLoading || watchlistQuery.isLoading || insights.isLoading
+                }
               />
             </div>
 
@@ -261,6 +269,7 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
               salesByCard={insights.salesByCard}
               gradedByCard={insights.gradedByCard}
               hasGradedAccess={hasGradedAccess}
+              isLoading={insights.isLoading}
               mode={rankMode}
               onModeChange={setRankMode}
             />

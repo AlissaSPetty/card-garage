@@ -45,14 +45,13 @@ and one acknowledged gap, both now closed:
   partial failure (pricing inputs only) still paints, with an inline "totals are incomplete"
   notice.
 
-**Settled against the bundle (2026-07-27, operator decision):** the Export button contradicted
-its "Deliberate omissions — export buttons" and has been **removed** — the design's omission wins
-over the earlier CLAUDE.md instruction, and POST-13's serializer is now uncalled on every route.
-Empty states, loading skeletons, free-tier lock treatment and error states ship as built, **flagged
+**Settled against the bundle (2026-07-27, operator decision):** collection CSV export has been
+**removed from the app entirely** — button, serializer and tests — matching the bundle's
+"Deliberate omissions". Empty states, loading skeletons, free-tier lock treatment and error states ship as built, **flagged
 pending design review** rather than reverted; the page is usable now and each is a leaf component
 design can restyle without structural change.
 
-Two defects found and fixed:
+Defect found and fixed:
 
 1. **The secondary-route header was completely unstyled.** `.app-header-left` /
    `.app-header-right` / `.app-title-link` / `.header-nav-link` are used by `/collection`,
@@ -61,15 +60,11 @@ Two defects found and fixed:
    "CollectionAlertsBilling" — and the brand as a blue hyperlink. Pre-existing and app-wide,
    not introduced by the rebuild; caught only because this was the first time anyone loaded
    the page. Rules added to `styles.css`.
-2. **Export was offered on an empty collection**, downloading a header-and-footer-only file.
-   Now hidden when there is nothing to export.
-
 Confirmed working in-browser: the hero total and its `total − sealed` agreement with the
 homepage widget; chart paths finite across every range; the donut closing at 100%; set
 completion `12 of 44` with the base/art toggle and no fraction over 100%; `(est.)` basis
 labels; sealed rows carrying no finish tag; the sealed scope dropping the completion panel;
-CSV export round-tripping with `price_paid` empty exactly where `estimated_cost_basis` is set;
-free tier locking history/alerts/grading visibly with a disabled range selector and no export;
+free tier locking history/alerts/grading visibly with a disabled range selector;
 the empty state; no refresh control; no horizontal overflow at 1440/900/390; both themes.
 
 **Still not verified by anything:** every claim in §1 that needs a human eye rather than an
@@ -184,16 +179,6 @@ finding worth writing down with the account and card involved.
 - [ ] Lowest BIN column: check how often it reads "—". BIN is matched on `cardId::cardType`, so a
       finish-label mismatch shows "—" rather than a wrong number — but *too* often "—" is itself
       the finding.
-
-### 1.8b CSV export (POST-13 — removed from this page 2026-07-27)
-
-- [ ] There is **no** `Export` control in the header on any tier. The Ledger bundle lists export
-      buttons under "Deliberate omissions" and that ruling is settled; `csvExport/collectionCsv.ts`
-      is built and unit-tested but has no caller on any route.
-- [ ] If export is ever re-mounted, restore the checks that were retired with it: whole-collection
-      (`lines`, never `scopedLines`) even under a Sealed scope, round-trip back through
-      `CollectionCsvImportModal`, an estimated basis landing in `estimated_cost_basis` with
-      `price_paid` left empty, and the Pro 500-row cap reporting omissions in the `#` footer.
 
 ### 1.9 Scope filter
 

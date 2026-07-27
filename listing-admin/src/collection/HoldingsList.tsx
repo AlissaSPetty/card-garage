@@ -91,6 +91,10 @@ export default function HoldingsList({
 }: HoldingsListProps) {
   const [query, setQuery] = useState("");
   const [hideBulk, setHideBulk] = useState(false);
+  // Off by default: the search reaching the whole catalog is the shipped
+  // quick-add behaviour, and turning it off silently would hide the only way
+  // into an unowned card from this page.
+  const [ownedOnly, setOwnedOnly] = useState(false);
   const [grouping, setGrouping] = useState<HoldingsGrouping>("set");
   const [sort, setSort] = useState<HoldingsSort>("value");
   const [page, setPage] = useState(1);
@@ -147,11 +151,13 @@ export default function HoldingsList({
     [lines],
   );
 
-  // Quick-add: the search doubles as a way in for a card not owned yet.
+  // Quick-add: the search doubles as a way in for a card not owned yet, unless
+  // OWNED ONLY is on — then the search stays inside the collection.
   const ownedCardIds = useMemo(() => new Set(lines.map((line) => line.cardId)), [lines]);
   const { candidates, isSearching, enabled: quickAddActive } = useQuickAddSearch(
     query,
     ownedCardIds,
+    ownedOnly,
   );
   const quickAdd = useQuickAdd(userId);
   const [justAdded, setJustAdded] = useState<string | null>(null);
@@ -201,6 +207,20 @@ export default function HoldingsList({
             ))}
           </select>
         </label>
+
+        <button
+          type="button"
+          className={`cg-cd-chip-btn${ownedOnly ? " is-active" : ""}`}
+          aria-pressed={ownedOnly}
+          title={
+            ownedOnly
+              ? "Searching your collection only — turn off to search every card in the app"
+              : "Search reaches every card in the app so you can add one you don't own yet"
+          }
+          onClick={() => setOwnedOnly((on) => !on)}
+        >
+          OWNED ONLY
+        </button>
 
         {bulkCount > 0 && (
           <button

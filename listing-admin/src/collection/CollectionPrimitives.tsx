@@ -389,6 +389,38 @@ export function SkeletonRows({ count = 4 }: { count?: number }) {
 }
 
 /**
+ * A whole module in its not-yet-loaded state: the panel shell with its title
+ * showing, rows shimmering.
+ *
+ * The title is real text, not a grey bar. A collector waiting on the page can
+ * see WHICH panel is still coming — and the layout below the fold doesn't jump
+ * when a heading appears out of nowhere.
+ */
+export function SkeletonSection({
+  title,
+  rows = 4,
+  tone = "flat",
+  className,
+}: {
+  title: string;
+  rows?: number;
+  tone?: "flat" | "raised";
+  className?: string;
+}) {
+  return (
+    <section
+      className={`cg-cd-section cg-cd-section--${tone}${className ? ` ${className}` : ""}`}
+      aria-busy="true"
+    >
+      <div className="cg-cd-section-head">
+        <h2 className="cg-cd-eyebrow">{title}</h2>
+      </div>
+      <SkeletonRows count={rows} />
+    </section>
+  );
+}
+
+/**
  * The locked state for a paid module. Free users see that the feature exists
  * and what it would tell them — the design rule is visible-but-locked, never
  * hidden, so nobody has to guess what they are missing.

@@ -10,6 +10,7 @@ import {
   LockedPanel,
   RowIdentity,
   Section,
+  SkeletonRows,
   ViewAllButton,
 } from "./CollectionPrimitives";
 import { fmtDollars } from "./collectionMetrics";
@@ -40,6 +41,8 @@ export type AlertsWatchlistProps = {
   /** Watchlist card ids, owned or not. */
   watchedCardIds: readonly string[];
   hasAlertsAccess: boolean;
+  /** The alert and watchlist reads are still in flight. */
+  isLoading?: boolean;
 };
 
 type AlertRow = {
@@ -61,8 +64,10 @@ export default function AlertsWatchlist({
   watchedById,
   watchedCardIds,
   hasAlertsAccess,
+  isLoading = false,
 }: AlertsWatchlistProps) {
   const [expanded, setExpanded] = useState(false);
+  const [ownedOnly, setOwnedOnly] = useState(false);
 
   const rows = useMemo<AlertRow[]>(() => {
     const lineByCard = new Map<string, PortfolioLine>();
@@ -132,18 +137,43 @@ export default function AlertsWatchlist({
 
   const activeAlerts = alerts.length;
   const watchedCount = watchedCardIds.length;
-  const visible = expanded ? rows.slice(0, EXPANDED_ROWS) : rows.slice(0, COLLAPSED_ROWS);
+  // This list deliberately spans cards the collector does not own, so it gets
+  // the same OWNED ONLY escape hatch as the holdings search. Off by default —
+  // an unowned watched card is the whole point of a watchlist.
+  const unownedCount = useMemo(() => rows.filter((row) => !row.owned).length, [rows]);
+  const shownRows = useMemo(
+    () => (ownedOnly ? rows.filter((row) => row.owned) : rows),
+    [rows, ownedOnly],
+  );
+  const visible = expanded
+    ? shownRows.slice(0, EXPANDED_ROWS)
+    : shownRows.slice(0, COLLAPSED_ROWS);
 
   return (
     <Section
       title="Alerts & watchlist"
       tone="raised"
       meta={`${activeAlerts} active · ${watchedCount} watched`}
+      control={
+        unownedCount > 0 ? (
+          <button
+            type="button"
+            className={`cg-cd-chip-btn${ownedOnly ? " is-active" : ""}`}
+            aria-pressed={ownedOnly}
+            title={`${unownedCount} of these ${
+              unownedCount === 1 ? "cards is" : "cards are"
+            } watched but not owned`}
+            onClick={() => setOwnedOnly((on) => !on)}
+          >
+            OWNED ONLY
+          </button>
+        ) : null
+      }
       footer={
         <>
           <ViewAllButton
             expanded={expanded}
-            hiddenCount={Math.min(rows.length, EXPANDED_ROWS) - COLLAPSED_ROWS}
+            hiddenCount={Math.min(shownRows.length, EXPANDED_ROWS) - COLLAPSED_ROWS}
             onToggle={() => setExpanded((open) => !open)}
           />
           <span className="cg-cd-foot-links">
@@ -160,10 +190,15 @@ export default function AlertsWatchlist({
           Price alerts email you when a card you follow crosses a threshold you set. They are a
           Collector Pro feature.
         </LockedPanel>
-      ) : rows.length === 0 ? (
+      ) : isLoading && shownRows.length === 0 ? (
+        // Not the empty note: "no alerts or watched cards yet" is a claim, and
+        // it must not be made about a list nobody has read yet.
+        <SkeletonRows count={4} />
+      ) : shownRows.length === 0 ? (
         <EmptyNote>
-          No alerts or watched cards yet. Set a threshold from any card&apos;s detail page and
-          it will show up here.
+          {ownedOnly
+            ? "Every card you're watching is one you don't own yet. Turn off OWNED ONLY to see them."
+            : "No alerts or watched cards yet. Set a threshold from any card's detail page and it will show up here."}
         </EmptyNote>
       ) : (
         <div className="cg-cd-table-scroll">

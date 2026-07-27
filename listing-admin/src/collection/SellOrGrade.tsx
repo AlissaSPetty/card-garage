@@ -9,6 +9,7 @@ import {
   RowIdentity,
   SegmentedToggle,
   Section,
+  SkeletonRows,
   ViewAllButton,
 } from "./CollectionPrimitives";
 import {
@@ -66,6 +67,8 @@ export type SellOrGradeProps = {
   salesByCard: ReadonlyMap<string, number>;
   gradedByCard: ReadonlyMap<string, GradedSummaryWithCard[]>;
   hasGradedAccess: boolean;
+  /** The enrichment reads (BIN, 30 d sales, graded summaries) are still in flight. */
+  isLoading?: boolean;
   mode: RankMode;
   onModeChange: (next: RankMode) => void;
 };
@@ -88,6 +91,7 @@ export default function SellOrGrade({
   salesByCard,
   gradedByCard,
   hasGradedAccess,
+  isLoading = false,
   mode,
   onModeChange,
 }: SellOrGradeProps) {
@@ -163,6 +167,13 @@ export default function SellOrGrade({
 
   const visible = expanded ? ranked : ranked.slice(0, COLLAPSED_ROWS);
 
+  // Every column past the comp — BIN, liquidity, grading ROI — comes from the
+  // enrichment reads. Until the FIRST of them lands the table would be a wall
+  // of dashes, which reads as "no data exists" rather than "not here yet". A
+  // refetch over data already in hand keeps the table up.
+  const pendingEnrichment =
+    isLoading && binByHolding.size === 0 && salesByCard.size === 0 && gradedByCard.size === 0;
+
   return (
     <Section
       title="Sell or grade"
@@ -200,7 +211,9 @@ export default function SellOrGrade({
         </>
       }
     >
-      {ranked.length === 0 ? (
+      {pendingEnrichment ? (
+        <SkeletonRows count={5} />
+      ) : ranked.length === 0 ? (
         <EmptyNote>Add a card to your collection to see what it&apos;s worth doing.</EmptyNote>
       ) : (
         <div className="cg-cd-table-scroll">

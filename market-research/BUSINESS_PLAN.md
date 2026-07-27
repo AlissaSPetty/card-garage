@@ -116,7 +116,6 @@ Focus on **serious resellers and shop owners** — people spending real time on 
 ### Medium-term roadmap (2027)
 
 6. **eBay listing prep integration** — Re-enable the listing pipeline for subscribers on a higher tier: auto-generate eBay draft listings pre-filled with comp-based pricing.
-7. **Bulk pricing export** — CSV/JSON export for a filtered card set; useful for shop buylists and inventory management tools.
 8. **Buylist / trade-in calculator** — Compare a scanned or entered card list against comp data in bulk; target card shops.
 9. **Mobile app** — PWA or React Native; card show and LGS use case.
 10. **Multi-TCG expansion** — MTG, One Piece, Lorcana follow the same architecture; the data model is largely generic.
@@ -130,8 +129,8 @@ Focus on **serious resellers and shop owners** — people spending real time on 
 | Tier | Price | Target user | Key limits |
 |------|-------|-------------|------------|
 | **Free** | $0 | Casual collectors | Top 100 cards by activity; current prices only (no price history); no BIN comps |
-| **Pro** | $12/mo | Active sellers | Full catalog; 90-day price history; BIN comps; CSV export |
-| **Shop** | $25/mo | Card shops / power sellers | Everything in Pro; bulk pricing export; watch lists; buylist calculator (roadmap); priority support |
+| **Pro** | $12/mo | Active sellers | Full catalog; 90-day price history; BIN comps |
+| **Shop** | $25/mo | Card shops / power sellers | Everything in Pro; watch lists; buylist calculator (roadmap); priority support |
 | **Enterprise** | Custom | Multi-location shops, tools vendors | API access; white-label; custom data feeds |
 
 ### Why these price points work

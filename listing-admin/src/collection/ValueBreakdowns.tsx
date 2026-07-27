@@ -1,25 +1,12 @@
 import { useMemo, useState } from "react";
 import type { PortfolioLine } from "../usePortfolioValuation";
-import {
-  CardRowLink,
-  EmptyNote,
-  HoldingArt,
-  MeterBar,
-  RowIdentity,
-  Section,
-  ViewAllButton,
-} from "./CollectionPrimitives";
-import {
-  barPctOfLeader,
-  fmtDollars,
-  holdingSubtitle,
-  valueByGroup,
-  type ValueSlice,
-} from "./collectionMetrics";
+import { EmptyNote, MeterBar, Section, ViewAllButton } from "./CollectionPrimitives";
+import { barPctOfLeader, fmtDollars, valueByGroup, type ValueSlice } from "./collectionMetrics";
 
 /**
- * ValueBreakdowns.tsx — module 5 of the Ledger design: the three ranked
- * "where is my money" lists.
+ * ValueBreakdowns.tsx — module 5 of the Ledger design: the ranked
+ * "where is my money" lists. The card-level ranking lives in
+ * `HighestValueCards.tsx`, beside the donut.
  *
  * Series and sets render as labelled magnitude bars sized as a share OF THE
  * LEADER, not of the portfolio: the question these answer is "how do my sets
@@ -34,7 +21,6 @@ import {
 
 const COLLAPSED_ROWS = 6;
 const EXPANDED_ROWS = 20;
-const TOP_CARDS = 10;
 
 export type ValueBreakdownsProps = {
   lines: readonly PortfolioLine[];
@@ -43,20 +29,6 @@ export type ValueBreakdownsProps = {
 export default function ValueBreakdowns({ lines }: ValueBreakdownsProps) {
   const series = useMemo(() => valueByGroup(lines, "series"), [lines]);
   const sets = useMemo(() => valueByGroup(lines, "set"), [lines]);
-  const cards = useMemo(() => valueByGroup(lines, "card"), [lines]);
-
-  // One representative holding per card, so the ranked card list can show art
-  // and a subtitle without another lookup structure.
-  const lineByCardId = useMemo(() => {
-    const map = new Map<string, PortfolioLine>();
-    for (const line of lines) {
-      const existing = map.get(line.cardId);
-      if (existing == null || line.lineTotalCents > existing.lineTotalCents) {
-        map.set(line.cardId, line);
-      }
-    }
-    return map;
-  }, [lines]);
 
   return (
     <div className="cg-cd-breakdowns">
@@ -74,36 +46,6 @@ export default function ValueBreakdowns({ lines }: ValueBreakdownsProps) {
         meta={(slice) => `${slice.cardCount} ${slice.cardCount === 1 ? "card" : "cards"}`}
         tone="neutral"
       />
-
-      <Section title="Highest-value cards" meta={`top ${TOP_CARDS}`}>
-        {cards.length === 0 ? (
-          <EmptyNote>No cards to rank yet.</EmptyNote>
-        ) : (
-          <ol className="cg-cd-rank-list">
-            {cards.slice(0, TOP_CARDS).map((slice, index) => {
-              const line = lineByCardId.get(slice.key);
-              return (
-                <li key={slice.key}>
-                  <CardRowLink cardId={slice.key} className="cg-cd-rank-row">
-                    <span className="cg-cd-rank-num">{index + 1}</span>
-                    <HoldingArt
-                      imageUrl={line?.imageUrl ?? null}
-                      name={slice.name}
-                      cardId={slice.key}
-                      size="xs"
-                    />
-                    <RowIdentity
-                      name={slice.name}
-                      subtitle={line ? holdingSubtitle(line) : null}
-                    />
-                    <span className="cg-cd-rank-value">{fmtDollars(slice.valueCents)}</span>
-                  </CardRowLink>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-      </Section>
     </div>
   );
 }

@@ -36,7 +36,7 @@
 | PriceCharting Pro | ~$6/mo | Collector Pro **$8/mo** (post-MVP bundle) |
 | Collectr premium | ~$8/mo | Collector Pro parity |
 
-**MVP minimum:** Free + **Seller Pro** ($12/mo). Collector Pro and Shop tiers can be **Stripe products created but not marketed** until POST-07/POST-13.
+**MVP minimum:** Free + **Seller Pro** ($12/mo). Collector Pro and Shop tiers can be **Stripe products created but not marketed** until POST-07.
 
 ---
 
@@ -171,7 +171,7 @@ Register in `supabase/config.toml`; webhook `verify_jwt = false`.
 ## Questions & Follow-ups
 
 1. **Free trial?** 7-day Seller Pro trial increases conversion but complicates gates — recommend 14-day trial via Stripe `trial_period_days`.
-2. **Bundle SKU timing?** Create Stripe prices for Collector+Seller ($18) and Shop ($25) now or at POST-07/POST-13?
+2. **Bundle SKU timing?** Create Stripe prices for Collector+Seller ($18) and Shop ($25) now or at POST-07?
 3. **Grandfather internal operators?** Seed `billing_subscriptions.tier = seller_pro` for team emails?
 4. **Stripe mode:** Separate test/live Price IDs in env — document in `.env.example`.
 5. **Abuse:** One account per email; consider blocking disposable email domains later.

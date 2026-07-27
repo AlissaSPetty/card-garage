@@ -79,7 +79,6 @@ Estimates assume **1 senior full-stack engineer** familiar with this repo, inclu
 | 18 | [POST-10 Collector history & P&L](./post-mvp/POST-10-collector-history-gain-loss.md) | M (2–3w) | 5.5 | PriceCharting |
 | 19 | [POST-11 Collector alerts & queue boost](./post-mvp/POST-11-collector-alerts-queue-priority-boost.md) | M (2–3w) | 5.0 | TCGDex |
 | 20 | [POST-12 Collector CSV import](./post-mvp/POST-12-collector-csv-import.md) | M (2w) | 6.0 | Pokellector migration |
-| 21 | [POST-13 Shop bulk CSV export](./post-mvp/POST-13-shop-tier-bulk-csv-export.md) | M (2w) | 5.6 | Sortly, COMC |
 | 22 | [POST-14 Shop buylist calculator](./post-mvp/POST-14-shop-tier-buylist-calculator.md) | L (3–4w) | 6.0 | Sortly |
 | 23 | [POST-15 Shop orgs multi-user](./post-mvp/POST-15-shop-tier-organizations-multi-user.md) | XL (6–8w) | 7.0 | Enterprise shops |
 | 24 | [POST-16 Scanner manual inventory (S1)](./post-mvp/POST-16-scanner-manual-inventory-foundation.md) | M (2–3w) | 5.5 | DittoDex prep |
@@ -137,9 +136,7 @@ flowchart TD
   POST04 --> POST11[POST-11 Collection alerts]
   POST07 --> POST12[POST-12 CSV import]
   POST07 --> POST16[POST-16 Manual inventory]
-  MVP --> POST13[POST-13 CSV export]
-  POST07 --> POST13
-  POST13 --> POST14[POST-14 Buylist]
+  POST07 --> POST14[POST-14 Buylist]
   POST14 --> POST15[POST-15 Orgs]
   POST16 --> POST17[POST-17 Barcode]
   POST17 --> POST18[POST-18 OCR]
@@ -156,8 +153,8 @@ flowchart TD
 |------|-------|-----------|
 | Free | $0 | Limited catalog browse; 7d history; no BIN |
 | Collector Pro | $8/mo | Unlimited collection; alerts; 90d history |
-| Seller Pro | $12/mo | Full research dashboard; BIN; export |
+| Seller Pro | $12/mo | Full research dashboard; BIN |
 | Collector + Seller | $18/mo | Bundle |
-| Shop | $25/mo | Buylist; bulk export; batch scan (later) |
+| Shop | $25/mo | Buylist; batch scan (later) |
 
 Exact limits are defined per story in MVP-03 and MVP-08.

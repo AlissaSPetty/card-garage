@@ -38,7 +38,9 @@ const quickAddState = vi.hoisted(() => ({
 }));
 
 vi.mock("./useQuickAddSearch", () => ({
-  useQuickAddSearch: () => quickAddState,
+  // Mirrors the real hook's OWNED ONLY branch: with it on, nothing is searched.
+  useQuickAddSearch: (_query: string, _owned: ReadonlySet<string>, ownedOnly = false) =>
+    ownedOnly ? { candidates: [], isSearching: false, enabled: false } : quickAddState,
   useQuickAdd: () => ({ mutate: quickAddMutate, isPending: false, error: null }),
 }));
 
@@ -279,6 +281,21 @@ describe("HoldingsList", () => {
       // A finish is never guessed — the whole valuation blend is per-finish.
       expect(screen.getByRole("button", { name: "+ Normal" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "+ Holo" })).toBeInTheDocument();
+    });
+
+    it("OWNED ONLY keeps the search inside the collection", async () => {
+      const user = userEvent.setup();
+      quickAddState.enabled = true;
+      quickAddState.candidates = [candidate];
+      renderList([line({ cardId: "a", name: "Charizard" })]);
+      expect(screen.getByText("Not in your collection")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "OWNED ONLY" }));
+      expect(screen.queryByText("Not in your collection")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "OWNED ONLY" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
     });
 
     it("adds the finish that was clicked", async () => {

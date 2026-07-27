@@ -47,7 +47,6 @@ Business plan Free tier: "Top 100 cards by activity; 7-day history; no BIN comps
 
 - Free tier grid: when not filtering, show **Hot 24 + top N by tcgplayer activity** (N=100 configurable)
 - Free tier search: allow search but cap **unique card detail views** per UTC day (default 5)
-- Free tier: block export (POST-13 until then, hide UI)
 - Upgrade modal when limit hit with Stripe Checkout link
 - Seller Pro: remove all caps in fetch paths
 

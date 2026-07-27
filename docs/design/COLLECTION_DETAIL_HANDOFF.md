@@ -675,11 +675,9 @@ Deliberately bare — it was built as a data page and never designed. Current co
 1. `<h1>My Collection</h1>` plus a paragraph of methodology fine print.
 2. A row of stat blocks: **Total Portfolio Value · Single Cards · Sealed Products ·
    Graded Cards** (hidden when zero) **· Unrealized P&L**.
-3. An **Export CSV** button (Pro/Shop only), with a "Exported N rows — M omitted (plan limit)"
-   status line.
-4. The **90-day portfolio value chart** (Recharts) — or, for free users, a centered
+3. The **90-day portfolio value chart** (Recharts) — or, for free users, a centered
    "Value history and gain/loss tracking are a Collector Pro feature" box with an Upgrade link.
-5. A flat `<ul>` of every holding, sorted by line total descending. Each row is one line of
+4. A flat `<ul>` of every holding, sorted by line total descending. Each row is one line of
    text: name link · finish or grade badge · ×qty · unit value · optional "raw est." /
    "Sold N/A" caveat · P&L (paid only) · line total.
 
@@ -807,7 +805,6 @@ price alert, toggle watchlist, jump to card detail or to the set-completion page
      estimate and show "raw est." Designing a rich graded section means designing its locked
      state too.
    - get **no price-history charts** (portfolio history included) and **no alerts** (cap 0).
-   - get **no CSV export** (Pro 500 rows / Shop unlimited).
    - BIN / active-listing data is **free**, deliberately — it's the affiliate surface.
    Locked features render as **visible-but-locked panels with an inline upgrade CTA**, never
    hidden. Free users should always see that a thing exists.

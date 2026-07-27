@@ -70,17 +70,6 @@ export function alertCapForTier(tier: SubscriptionTier): number {
   return ALERT_CAP_BY_TIER[tier] ?? 0;
 }
 
-/**
- * POST-13 collection CSV export. Paid-only; the per-run row cap lives in
- * `EXPORT_ROW_CAP_BY_TIER` (csvExport/collectionCsv.ts) — 500 for Pro tiers,
- * unlimited for Shop. Unlike the alert cap there is no server-side trigger to
- * mirror: the export is rendered client-side from rows RLS already scoped to
- * the owner, so the cap is a plan limit, not a security boundary.
- */
-export function tierAllowsCollectionExport(tier: SubscriptionTier): boolean {
-  return isPaidTier(tier);
-}
-
 /** PriceHistoryChart on the card detail page (free = current price only). */
 export function tierAllowsPriceHistory(tier: SubscriptionTier): boolean {
   return isPaidTier(tier);

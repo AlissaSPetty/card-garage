@@ -73,10 +73,21 @@ export function useDebounced<T>(value: T, delayMs: number): T {
  * catalog grid's owned filter did (see `idChunks.ts`). Over-fetching a few rows
  * and dropping them here costs nothing at this result size.
  */
-export function useQuickAddSearch(query: string, ownedCardIds: ReadonlySet<string>) {
+/**
+ * `ownedOnly` is the holdings bar's OWNED ONLY toggle: with it on, the search
+ * is scoped to the collection and the catalog is never queried at all — the
+ * point of the toggle is to stop app-wide cards appearing, so suppressing the
+ * fetch (not just the render) is the honest implementation.
+ */
+export function useQuickAddSearch(
+  query: string,
+  ownedCardIds: ReadonlySet<string>,
+  ownedOnly = false,
+) {
   const debouncedQuery = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
   const pattern = ilikeContainsPattern(debouncedQuery);
-  const enabled = debouncedQuery.length >= QUICK_ADD_MIN_CHARS && pattern != null;
+  const enabled =
+    !ownedOnly && debouncedQuery.length >= QUICK_ADD_MIN_CHARS && pattern != null;
 
   const result = useQuery({
     queryKey: ["collection-quick-add", debouncedQuery],

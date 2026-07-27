@@ -6,7 +6,7 @@
 | **Priority** | Post-MVP #14 |
 | **Estimate** | **L — 3–4 engineering weeks** |
 | **Difficulty** | 6.0 / 10 |
-| **Depends on** | POST-13, POST-07 or manual entry list |
+| **Depends on** | POST-07 or manual entry list |
 | **Displaces** | **Sortly** counter workflow + manual 130point |
 
 ---

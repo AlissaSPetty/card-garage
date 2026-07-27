@@ -100,10 +100,6 @@ export function CollectionHeader({
         <button type="button" className="cg-cd-btn cg-cd-btn--ghost" onClick={onImportClick}>
           Import
         </button>
-        {/* No Export control here: the Ledger design lists export buttons under
-            "Deliberate omissions" and that ruling stands (2026-07-27). The
-            POST-13 serializer is still built and tested — it simply has no
-            caller until design gives export a home. */}
         <NavLink to="/" className="cg-cd-btn cg-cd-btn--primary">
           + Add cards
         </NavLink>

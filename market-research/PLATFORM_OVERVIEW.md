@@ -384,9 +384,9 @@ Read these **before writing code**, in order:
 |------|-------|-----------|
 | Free | $0 | Hot 24 + limited catalog |
 | Collector Pro | $8/mo | Portfolio + alerts + history |
-| Seller Pro | $12/mo | Full research + BIN + export |
+| Seller Pro | $12/mo | Full research + BIN |
 | Collector + Seller | $18/mo | Bundle |
-| Shop | $25/mo | Buylist + bulk export + batch scan |
+| Shop | $25/mo | Buylist + batch scan |
 
 **Value proof:** One avoided mis-price per month (RH vs Normal) pays for Pro.
 

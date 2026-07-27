@@ -6,7 +6,7 @@
 | **Priority** | P0 |
 | **Estimate** | **S — 3–5 engineering days** |
 | **Depends on** | MVP-02 (`billing_subscriptions.tier`) |
-| **Blocks** | MVP-08, POST-03, POST-13 |
+| **Blocks** | MVP-08, POST-03 |
 | **Displaces** | Terapeak paywall, 130point premium limits |
 
 ---
@@ -55,7 +55,6 @@ Free tier must be **generous enough for SEO/demo** (POST-03 funnel) but **limite
 | eBay BIN comps | ❌ Hidden / locked | ✅ |
 | TCGplayer finish rows | ✅ | ✅ |
 | Price history charts | ❌ Current price only (no history) | ✅ 90d when shipped |
-| CSV export | ❌ | ✅ Basic (POST-13 expands) |
 | Realtime sold updates | ✅ | ✅ |
 | Collection (unlimited items) | ✅ Current prices only | ✅ (until POST-07) |
 | Collection price history + portfolio chart | ❌ | ❌ until POST-10 (Collector Pro) |
@@ -72,11 +71,10 @@ Free tier must be **generous enough for SEO/demo** (POST-03 funnel) but **limite
 - UI: lock icons, upgrade CTAs on gated sections (BIN block, search limit banner)
 - Server enforcement: RLS policies or RPC wrappers that check tier for sensitive reads (BIN table, export)
 - Hook: `useSubscriptionTier()` in React
-- Edge functions: verify tier header/JWT claim for export endpoints (future)
 
 ### Out of scope
 
-- Collector/Shop tier gates (add rows when POST-07/POST-13 ship)
+- Collector/Shop tier gates (add rows when POST-07 ships)
 - Per-user API rate limits on reads (Postgres can handle MVP scale)
 - Feature flags service (LaunchDarkly) — overkill for MVP
 

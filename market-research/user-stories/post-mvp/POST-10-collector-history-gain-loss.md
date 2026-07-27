@@ -21,7 +21,7 @@
 
 ## Scope
 
-**In:** P&L = (current unit value - purchase_price_cents) × qty; portfolio history chart from daily `portfolio_snapshots` job; optional CSV export of P&L; tier: full history Collector Pro only — Free users see current portfolio value (POST-08) but no history chart or P&L view.
+**In:** P&L = (current unit value - purchase_price_cents) × qty; portfolio history chart from daily `portfolio_snapshots` job; tier: full history Collector Pro only — Free users see current portfolio value (POST-08) but no history chart or P&L view.
 
 **Out:** Realized gains on sold items (need disposal workflow); tax lots.
 

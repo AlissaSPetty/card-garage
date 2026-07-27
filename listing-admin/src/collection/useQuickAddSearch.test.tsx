@@ -79,6 +79,16 @@ describe("useQuickAddSearch", () => {
     expect("um".length).toBeLessThan(QUICK_ADD_MIN_CHARS);
   });
 
+  it("queries nothing when OWNED ONLY is on", async () => {
+    state.rows = [card("a", "Umbreon ex")];
+    const { result } = renderHook(() => useQuickAddSearch("umbreon", new Set(), true), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.enabled).toBe(false));
+    expect(state.calls).toHaveLength(0);
+    expect(result.current.candidates).toHaveLength(0);
+  });
+
   it("returns unowned matches", async () => {
     state.rows = [card("a", "Umbreon ex"), card("b", "Umbreon VMAX")];
     const { result } = renderHook(() => useQuickAddSearch("umbreon", new Set()), { wrapper });
