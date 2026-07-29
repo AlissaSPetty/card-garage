@@ -19,6 +19,7 @@
 | `market-comps-weekly-ingest` | `0 3 * * 0` (Sundays) | `market-comps-scheduled-ingest` | `20260512020000_pg_cron_setup.sql` |
 | `tcgplayer-snapshots-prune` | `50 */6 * * *` | `prune_tcgplayer_price_snapshots(48)` | `20260606120000_prune_tcgplayer_price_snapshots.sql` |
 | `market-rss-observations-prune` | `15 1 * * *` (daily) | `prune_market_rss_active_observations(16)` — **do not go below 14**, see `20260925020000` | `20260607041448_prune_market_rss_active_observations.sql`, window cut 30 → 16 d by `20260925020000_observations_slim_and_retention.sql` |
+| `market-rss-observations-prune-excluded` | `5 1 * * *` (daily, ahead of the retention prune) | `prune_market_rss_excluded_card_observations()` — drops observations for cards excluded from every crawl path by `low_value_excluded_at`. They can never pair in `market_observed_detect_disappearances()` (no future pass), so they are inert; leaving them lets the price-recovery clear-trigger manufacture false sales. Was 57% of the table at install | `20260927000000_prune_excluded_card_observations.sql` |
 | `market_comps_ingest_every_minute` | `*/10 * * * *` | `market-comps-ingest` (BIN crawl) | `20260607040920_reduce_market_comps_ingest_frequency.sql` |
 | `sold-comps-requeue-dead-letters` | `40 4 * * *` (daily) | `market_sold_requeue_dead_letters(200)` | `20260610130000_sold_comps_dead_letter_recovery.sql` |
 | `market-sold-fetch-log-prune` | `25 1 * * *` (daily) | prune `market_sold_fetch_log` to 30 days | `20260610140000_sold_comps_schema_adoption_fetch_log.sql` |
