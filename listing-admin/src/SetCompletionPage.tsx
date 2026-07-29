@@ -78,7 +78,10 @@ export default function SetCompletionPage({ session, theme, setTheme, onSignOut 
 
   const cardsQuery = useQuery({
     queryKey: ["set-completion-cards", series, cardSet],
-    queryFn: () => fetchCardsForSet({ series, card_set: cardSet }),
+    // No series argument: card_set identifies a set on its own (see
+    // pokemonDashboardGridFetch.ts). `series` stays in the URL and in the query
+    // key — it is still displayed under the heading, and existing links carry it.
+    queryFn: () => fetchCardsForSet({ card_set: cardSet }),
     enabled: Boolean(cardSet),
     staleTime: 1000 * 60 * 5,
   });

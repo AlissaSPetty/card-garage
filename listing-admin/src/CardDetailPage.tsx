@@ -571,7 +571,7 @@ export default function CardDetailPage({
   const setValueRankQuery = useQuery({
     queryKey: ["card-detail-set-rank-rows", card?.series ?? "", card?.card_set ?? ""],
     queryFn: () =>
-      fetchSetValueRankRows({ series: card!.series ?? "", card_set: (card!.card_set ?? "").trim() }),
+      fetchSetValueRankRows({ card_set: (card!.card_set ?? "").trim() }),
     enabled: !cardLoading && !!card && !!card.card_set?.trim(),
     staleTime: 1000 * 60 * 5,
   });

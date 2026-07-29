@@ -21,6 +21,83 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Series dropdown split: mainline eras vs. promos & specials
+
+**Completed 2026-07-29**, on `main`, no PR.
+
+### What it does
+
+The catalog's Series dropdown listed all 137 raw `series` values in one date-sorted list, so
+finding a set meant scrolling past promo collections that receive cards with every release and
+therefore always sorted to the top — and past ~100 legacy entries where every individual old set
+(`FOSSIL`, `EX EMERALD`, `XY - FLASHFIRE`) was its own "series".
+
+It is now two dropdowns. **Series** keeps its place at the head of the filter row and holds the
+16 mainline eras, newest first (Mega Evolution, Scarlet & Violet, Sword & Shield, … Base).
+**Promos & specials** — 25 collections, alphabetical (Burger King Promos, Jumbo Cards, Trainer
+Kits, McDonald's Collections, …) — sits at the END of the row, after Card #: it is the rarer
+errand, and keeping it out of the way leaves the common Series → Set → Card # path unbroken.
+Picking an era lists that era's sets, so `EX` is one entry whose Set dropdown holds its sixteen
+sets. Both dropdowns drive one filter, so exactly one can be active.
+
+### How it's built
+
+A hand-curated table, `pokemon_series_group` (migration `20260929000000`), mapping each raw
+series value to a display group and a tier. It was seeded from TCGdex series membership plus
+era-prefix rules and then hand-corrected; the seed is committed as readable SQL.
+
+Three pattern-based discriminators were measured against live data first, and all three fail on
+their own: tcgcsv's own `isSupplemental` group flag covers only 14 of 217 Pokémon groups (it
+misses Nintendo Promos, POP Series, Jumbo Cards, World Championship Decks); the set-code regex in
+`newest_release_card_sets()` classifies every pre-SWSH mainline set as secondary; TCGdex exact
+name-matching covers 51 of 137. An unmapped series (a new era arriving from tcgcsv) resolves to a
+secondary group of its own name and is listed by the operator-only `admin_unclassified_series`.
+
+The table also **replaced three hardcoded frontend constants** — `SUN_AND_MOON_SERIES_VALUES`,
+`XY_SERIES_VALUES` and `PROMO_PARENT_SERIES`/`SUBSUMED_PROMO_CARD_SETS` — which were the same
+"collapse raw series into a display era" job solved twice by hand, along with the three-branch
+set-options loader they required. Set-identity queries (`fetchCardsForSet`,
+`fetchSetValueRankRows`) now key on `card_set` alone, which is safe structurally: `card_set` is
+the tcgcsv group name, unique catalog-wide.
+
+Surfaces: `supabase/migrations/20260929000000_series_groups.sql`,
+`listing-admin/src/seriesGroups.ts` (new), `PokemonDashboard.tsx`,
+`pokemonDashboardGridFetch.ts`, `SetCompletionPage.tsx`, `CardDetailPage.tsx`, `index.html`.
+
+### Verified
+
+- `seriesGroups.test.ts` (14), `pokemonDashboardGridSeriesFilter.test.ts` (4) and two new
+  `PokemonDashboard.test.tsx` cases (the split renders; one active pick across both selects).
+  Full frontend suite green: 45 files / 600 tests. Root Jest: 175. `tsc --noEmit` and
+  `npm run build` clean.
+- `__tests__/integration/seriesGroups.integration.test.ts` (9) against local Supabase: member
+  series collapse into one group row, an unmapped series falls back to secondary and shows up in
+  `admin_unclassified_series`, group set-lists resolve in SQL, the cold-load default lands on the
+  newest main group's newest *released* set (not the future-dated one, not the promo collection),
+  anon can read it all, and the seed's group keys are internally consistent.
+- The seed was generated and reviewed against **production** series data (137 values, read
+  2026-07-29).
+
+### Not verified
+
+- **Not run against production.** The migration has only been applied to a local database; no
+  browser pass has been done on the real catalog.
+- **Deploy order matters:** `supabase db push` must land before (or with) the frontend deploy.
+  The frontend calls `newest_default_grid_group_filters()` and `list_pokemon_series_groups()`; if
+  it ships first, both 404 and the dashboard opens on an unfiltered grid until the migration is
+  pushed. It degrades rather than breaking, but it is visible.
+- The main/secondary calls are **editorial**. Judgment calls a seller might disagree with:
+  Detective Pikachu, Dragon Majesty, Hidden Fates and Shining Legends sit under Sun & Moon (per
+  TCGdex); Celebrations, Champion's Path, Shining Fates and Pokémon GO under Sword & Shield;
+  Trading Card Game Classic, Battle Academy and World Championship Decks are secondary. Changing
+  any of them is one UPDATE on `pokemon_series_group`, no code change.
+- **No digest WARN for unclassified series.** `run_data_health_digest()` is redefined by copying
+  its whole ~600-line body forward, and drifting a live digest for an advisory metric wasn't
+  worth it — `admin_unclassified_series` is queryable but nothing surfaces it yet.
+- Sealed mode's Series dropdown is untouched: it still lists raw sealed series values.
+
+---
+
 ## Sealed Products view for `/collection`
 
 **Completed 2026-07-27**, merged to `main` 2026-07-28, no PR. Built on branch

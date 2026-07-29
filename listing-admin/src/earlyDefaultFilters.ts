@@ -1,5 +1,5 @@
 // Early-boot default-filter fetch (2026-07-19). An inline classic <script> in
-// index.html starts the newest_default_grid_filters RPC the moment HTML
+// index.html starts the newest_default_grid_group_filters RPC the moment HTML
 // arrives — overlapping the ~350ms round trip with JS download/parse/React
 // mount — and stashes the promise on window.__earlyDefaultFilters. The
 // promise resolves to the RPC's JSON rows, or null on ANY failure (non-2xx,

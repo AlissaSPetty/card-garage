@@ -17,14 +17,6 @@ import {
   fetchSealedDashboardGrid,
   fetchSetValueRankIds,
   SEALED_PRODUCTS_PAGE_SIZE,
-  SUN_AND_MOON_DISPLAY,
-  SUN_AND_MOON_SERIES_VALUES,
-  stripSmPrefix,
-  XY_DISPLAY,
-  XY_SERIES_VALUES,
-  stripXyPrefix,
-  PROMO_PARENT_SERIES,
-  PARENT_PROMO_SERIES,
   type PokemonCardImageRow,
   type PokemonCardFilters,
   type DashboardGridQueryResult,
@@ -34,6 +26,13 @@ import {
   type OwnedFilterOption,
 } from "./pokemonDashboardGridFetch";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
+import {
+  fetchSeriesGroups,
+  seriesGroupsByTier,
+  seriesValuesForGroup,
+  setLabelForGroup,
+  type SeriesGroup,
+} from "./seriesGroups";
 import { takeEarlyDefaultFilters } from "./earlyDefaultFilters";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
@@ -498,8 +497,12 @@ export type PokemonDashboardProps = {
 // NOTE: this is NOT user-filter persistence (deliberately removed 2026-07-18)
 // — only the computed newest-set DEFAULT is cached, so the dashboard still
 // always opens on the default view.
-const DEFAULT_FILTERS_CACHE_KEY = "listing-admin-dashboard-default-filters-v1";
+// v2 (2026-07-29): `series` now holds a series GROUP key, not a raw series
+// value. The key bump is load-bearing — a v1 cache would apply "SV" (a raw
+// series) as a group key on mount and the grid would open on nothing.
+const DEFAULT_FILTERS_CACHE_KEY = "listing-admin-dashboard-default-filters-v2";
 
+/** `series` is a series GROUP key (pokemon_series_group.group_key). */
 type CachedDefaultFilters = { series: string; card_set: string };
 
 function readCachedDefaultFilters(): CachedDefaultFilters | null {
@@ -633,81 +636,33 @@ export default function PokemonDashboard({
 
   const [, setCompsTimeTick] = useState(0);
 
-  const loadCardSetsForSeries = useCallback(
-    async (series: string): Promise<{ names: string[]; released: string | null } | null> => {
-      const t = series.trim();
+  /**
+   * Set-dropdown options for a series GROUP. One RPC per branch since
+   * 2026-07-29 — the group's member series are resolved in SQL
+   * (list_distinct_pokemon_card_sets_for_series_group), replacing the old
+   * three-branch loader: whole-catalog RPC / per-series RPC plus a
+   * PARENT_PROMO_SERIES append / a direct pokemon_card_images scan for the
+   * virtual SM & XY groups.
+   */
+  const loadCardSetsForSeriesGroup = useCallback(
+    async (groupKey: string): Promise<{ names: string[]; released: string | null } | null> => {
+      const t = groupKey.trim();
       setCardSetOptionsLoading(true);
       setCardSetOptions([]);
 
-      if (!t) {
-        // No series selected — the Set dropdown offers every set in the catalog.
-        const { data, error: e } = await supabase.rpc("list_distinct_pokemon_card_sets");
-        if (e) { setError(e.message); setCardSetOptionsLoading(false); return null; }
-        const names = filterOptionsByReleaseDate(data, "card_set");
-        setCardSetOptions(names);
-        setCardSetOptionsLoading(false);
-        return { names, released: null };
-      }
-
-      if (t === SUN_AND_MOON_DISPLAY || t === XY_DISPLAY) {
-        const virtualValues = (t === SUN_AND_MOON_DISPLAY ? SUN_AND_MOON_SERIES_VALUES : XY_SERIES_VALUES) as unknown as string[];
-        const { data, error: e } = await supabase
-          .from("pokemon_card_images")
-          .select("card_set, set_release_date")
-          .in("series", virtualValues)
-          .not("card_set", "is", null);
-        if (e) { setError(e.message); setCardSetOptionsLoading(false); return null; }
-        type Row = { card_set: string | null; set_release_date: string | null };
-        const setDateMap = new Map<string, string | null>();
-        for (const row of (data ?? []) as Row[]) {
-          if (!row.card_set) continue;
-          const prev = setDateMap.get(row.card_set);
-          if (prev === undefined || (row.set_release_date && (!prev || row.set_release_date > prev))) {
-            setDateMap.set(row.card_set, row.set_release_date ?? null);
-          }
-        }
-        const today = new Date().toISOString().slice(0, 10);
-        const sorted = [...setDateMap.entries()].sort(([aSet, aDate], [bSet, bDate]) => {
-          if (!aDate && !bDate) return aSet.localeCompare(bSet);
-          if (!aDate) return 1;
-          if (!bDate) return -1;
-          return bDate > aDate ? 1 : bDate < aDate ? -1 : 0;
-        });
-        const names = sorted.map(([card_set]) => card_set);
-        const released = sorted.find(([, date]) => date != null && date <= today)?.[0] ?? names[0] ?? null;
-        setCardSetOptions(names);
-        setCardSetOptionsLoading(false);
-        return { names, released };
-      }
-
-      const { data, error: e } = await supabase.rpc("list_distinct_pokemon_card_sets_for_series", {
-        p_series: t,
-      });
+      const { data, error: e } = t
+        ? await supabase.rpc("list_distinct_pokemon_card_sets_for_series_group", {
+            p_group_key: t,
+          } as never)
+        : // No group selected — the Set dropdown offers every set in the catalog.
+          await supabase.rpc("list_distinct_pokemon_card_sets");
       if (e) {
         setError(e.message);
         setCardSetOptionsLoading(false);
         return null;
       }
       const names = filterOptionsByReleaseDate(data, "card_set");
-      const released = pickNewestReleasedName(data, "card_set");
-
-      const promoSeriesValues = PARENT_PROMO_SERIES[t.toUpperCase()] ?? [];
-      if (promoSeriesValues.length > 0) {
-        const { data: promoData } = await supabase
-          .from("pokemon_card_images")
-          .select("card_set, set_release_date")
-          .in("series", promoSeriesValues)
-          .not("card_set", "is", null);
-        type Row = { card_set: string | null; set_release_date: string | null };
-        const seen = new Set(names);
-        for (const row of (promoData ?? []) as Row[]) {
-          if (row.card_set && !seen.has(row.card_set)) {
-            seen.add(row.card_set);
-            names.push(row.card_set);
-          }
-        }
-      }
-
+      const released = t ? pickNewestReleasedName(data, "card_set") : null;
       setCardSetOptions(names);
       setCardSetOptionsLoading(false);
       return { names, released };
@@ -720,7 +675,7 @@ export default function PokemonDashboard({
       if (key === "name") {
         // Name search resets series/set — refresh the Set dropdown to the
         // all-sets list (skip when it already holds it).
-        if (pokemonCardFiltersRef.current.series.trim()) void loadCardSetsForSeries("");
+        if (pokemonCardFiltersRef.current.series.trim()) void loadCardSetsForSeriesGroup("");
         setPokemonCardFilters((prev) => ({
           ...EMPTY_POKEMON_CARD_FILTERS,
           sort: prev.sort,
@@ -734,7 +689,7 @@ export default function PokemonDashboard({
       }
       setPokemonCardsPage(1);
     },
-    [loadCardSetsForSeries],
+    [loadCardSetsForSeriesGroup],
   );
 
   const updatePokemonSortFilter = useCallback((value: CardSortOption) => {
@@ -747,9 +702,9 @@ export default function PokemonDashboard({
       hasAutoSelectedNewestRef.current = true;
       setPokemonCardFilters((prev) => ({ ...prev, series: value, card_set: "", sort: "price_high" }));
       setPokemonCardsPage(1);
-      void loadCardSetsForSeries(value);
+      void loadCardSetsForSeriesGroup(value);
     },
-    [loadCardSetsForSeries],
+    [loadCardSetsForSeriesGroup],
   );
 
   // A series with exactly one set has nothing to choose — auto-apply it so
@@ -823,51 +778,48 @@ export default function PokemonDashboard({
   const catalogGeneration = catalogStatusQuery.data?.generation ?? null;
   const ingestRunning = catalogStatusQuery.data?.ingest_running ?? false;
 
-  const seriesQuery = useQuery({
-    queryKey: ["pokemon-dashboard-series-options"],
+  // Series GROUPS (2026-07-29) — one row per display group, pre-split into the
+  // two dropdowns by tier. Replaces the old list_distinct_pokemon_series query
+  // plus the client-side re-grouping that injected virtual "Sun and Moon"/"XY"
+  // entries and hid the three subsumed promo series; that grouping now lives in
+  // pokemon_series_group (see seriesGroups.ts).
+  const seriesGroupsQuery = useQuery({
+    queryKey: ["pokemon-dashboard-series-groups"],
     staleTime: 1000 * 60 * 30,
-    queryFn: async () => {
-      const { data, error: e } = await supabase.rpc("list_distinct_pokemon_series");
-      if (e) throw e;
-      return seriesFilterRowsFromRpc(data);
-    },
+    queryFn: fetchSeriesGroups,
   });
 
-  const seriesFilterRows = useMemo(() => {
-    const raw = seriesQuery.data ?? [];
-    const smSet = new Set(SUN_AND_MOON_SERIES_VALUES as unknown as string[]);
-    const xySet = new Set(XY_SERIES_VALUES as unknown as string[]);
+  const seriesGroups = useMemo<SeriesGroup[]>(() => seriesGroupsQuery.data ?? [], [seriesGroupsQuery.data]);
+  const mainSeriesGroups = useMemo(() => seriesGroupsByTier(seriesGroups, "main"), [seriesGroups]);
+  const secondarySeriesGroups = useMemo(() => seriesGroupsByTier(seriesGroups, "secondary"), [seriesGroups]);
+  const selectedSeriesGroupKey = pokemonCardFilters.series.trim();
+  const selectedSeriesValues = useMemo(
+    () => seriesValuesForGroup(seriesGroups, selectedSeriesGroupKey),
+    [seriesGroups, selectedSeriesGroupKey],
+  );
+  // One filter, two selects: whichever list doesn't hold the active pick shows
+  // its placeholder. Computed rather than left to the browser's "value matches
+  // no option" behaviour, which differs across engines.
+  const mainGroupSelectValue = mainSeriesGroups.some((g) => g.groupKey === selectedSeriesGroupKey)
+    ? selectedSeriesGroupKey
+    : "";
+  const secondaryGroupSelectValue = secondarySeriesGroups.some(
+    (g) => g.groupKey === selectedSeriesGroupKey,
+  )
+    ? selectedSeriesGroupKey
+    : "";
 
-    const isSmSeries = (s: string) => smSet.has(s) || s.toUpperCase().startsWith("SM");
-    const isXySeries = (s: string) => xySet.has(s) || s.toUpperCase().startsWith("XY");
-    const isSubsumedPromo = (s: string) => s.toUpperCase() in PROMO_PARENT_SERIES;
-
-    const firstSmIdx = raw.findIndex((r) => isSmSeries(r.series));
-    const firstXyIdx = raw.findIndex((r) => isXySeries(r.series));
-
-    const cleaned = raw.filter((r) => !isSmSeries(r.series) && !isXySeries(r.series) && !isSubsumedPromo(r.series));
-
-    const injections: Array<{ idx: number; entry: { series: string; label: string } }> = [];
-    if (firstSmIdx !== -1) injections.push({ idx: firstSmIdx, entry: { series: SUN_AND_MOON_DISPLAY, label: SUN_AND_MOON_DISPLAY } });
-    if (firstXyIdx !== -1) injections.push({ idx: firstXyIdx, entry: { series: XY_DISPLAY, label: XY_DISPLAY } });
-    injections.sort((a, b) => b.idx - a.idx);
-
-    const result = [...cleaned];
-    for (const { idx, entry } of injections) {
-      result.splice(Math.min(idx, result.length), 0, entry);
-    }
-    return result;
-  }, [seriesQuery.data]);
-
-  const pokemonFilterBootstrapped = seriesQuery.isFetched;
+  const pokemonFilterBootstrapped = seriesGroupsQuery.isFetched;
 
   const resetToDefaultFilters = useCallback(async () => {
     // Trend is a client-side chip outside pokemonCardFilters — reset it here
     // too so "Clear" really returns the grid to its default view.
     setTrendFilter("all");
-    if (seriesFilterRows.length === 0) return;
-    const newestSeries = seriesFilterRows[0]!.series;
-    const result = await loadCardSetsForSeries(newestSeries);
+    // Newest MAIN group (the list is newest-first) — never a promo collection,
+    // whose max release date is perpetually today.
+    if (mainSeriesGroups.length === 0) return;
+    const newestSeries = mainSeriesGroups[0]!.groupKey;
+    const result = await loadCardSetsForSeriesGroup(newestSeries);
     const newestSet = result?.released ?? result?.names[0] ?? "";
     writeCachedDefaultFilters({ series: newestSeries, card_set: newestSet });
     setPokemonCardFilters((prev) => ({
@@ -880,11 +832,12 @@ export default function PokemonDashboard({
       owned: "all",
     }));
     setPokemonCardsPage(1);
-  }, [seriesFilterRows, loadCardSetsForSeries]);
+  }, [mainSeriesGroups, loadCardSetsForSeriesGroup]);
 
   // ── Default-filter resolution: ONE round trip (2026-07-19 follow-up) ──────
-  // newest_default_grid_filters() (migration 20260827000000) returns the
-  // newest series + its newest released set in a single RPC, replacing the
+  // newest_default_grid_group_filters() (migration 20260929000000, the
+  // group-aware twin of newest_default_grid_filters()) returns the newest
+  // main-tier series GROUP + its newest released set in one RPC, replacing the
   // sequential list_distinct_pokemon_series → list_distinct_pokemon_card_
   // sets_for_series chain that used to gate filtersReady (and therefore the
   // grid query) on a cache-less cold load. The dropdown-option RPCs still run,
@@ -899,7 +852,7 @@ export default function PokemonDashboard({
       // (overlaps the RPC with JS boot); null on any failure → normal RPC.
       let data: unknown = await takeEarlyDefaultFilters();
       if (data == null) {
-        const res = await supabase.rpc("newest_default_grid_filters");
+        const res = await supabase.rpc("newest_default_grid_group_filters");
         if (cancelled) return;
         if (res.error) {
           setDefaultFilterRpcFailed(true);
@@ -909,9 +862,10 @@ export default function PokemonDashboard({
       }
       if (cancelled) return;
       const row = Array.isArray(data)
-        ? (data[0] as { series?: unknown; card_set?: unknown } | undefined)
+        ? (data[0] as { series_group?: unknown; card_set?: unknown } | undefined)
         : undefined;
-      const newestSeries = typeof row?.series === "string" ? row.series.trim() : "";
+      const newestSeries =
+        typeof row?.series_group === "string" ? row.series_group.trim() : "";
       const newestSet = typeof row?.card_set === "string" ? row.card_set.trim() : "";
       if (!newestSeries) {
         // Empty catalog — nothing to default to; unblock the grid query.
@@ -943,28 +897,30 @@ export default function PokemonDashboard({
       setFiltersReady(true);
       // Populate the Set dropdown for the default series (options only —
       // this no longer gates the grid).
-      void loadCardSetsForSeries(newestSeries);
+      void loadCardSetsForSeriesGroup(newestSeries);
     })();
     return () => {
       cancelled = true;
     };
-  }, [cachedDefaultFilters, loadCardSetsForSeries]);
+  }, [cachedDefaultFilters, loadCardSetsForSeriesGroup]);
 
-  // Legacy fallback (pre-20260827000000 resolution) — runs only when the
-  // single-RPC path above failed.
+  // Legacy fallback — runs only when the single-RPC path above failed (e.g.
+  // this frontend deployed before migration 20260929000000 was pushed).
+  // Resolves the default from the group list instead, which costs the
+  // sequential round trip the RPC exists to avoid.
   useEffect(() => {
     if (!defaultFilterRpcFailed) return;
-    if (seriesFilterRows.length === 0) {
+    if (mainSeriesGroups.length === 0) {
       if (pokemonFilterBootstrapped) setFiltersReady(true);
       return;
     }
-    void loadCardSetsForSeries(seriesFilterRows[0]!.series).then((result) => {
+    void loadCardSetsForSeriesGroup(mainSeriesGroups[0]!.groupKey).then((result) => {
       if (hasAutoSelectedNewestRef.current) {
         setFiltersReady(true);
         return;
       }
       hasAutoSelectedNewestRef.current = true;
-      const newestSeries = seriesFilterRows[0]!.series;
+      const newestSeries = mainSeriesGroups[0]!.groupKey;
       const newestSet = result?.released ?? result?.names[0] ?? "";
       writeCachedDefaultFilters({ series: newestSeries, card_set: newestSet });
       // Reconcile with the cache-applied default: only touch filters (and
@@ -984,7 +940,7 @@ export default function PokemonDashboard({
       }
       setFiltersReady(true);
     });
-  }, [defaultFilterRpcFailed, seriesFilterRows, loadCardSetsForSeries, pokemonFilterBootstrapped, cachedDefaultFilters]);
+  }, [defaultFilterRpcFailed, mainSeriesGroups, loadCardSetsForSeriesGroup, pokemonFilterBootstrapped, cachedDefaultFilters]);
 
   const hotIdsQuery = useQuery({
     queryKey: ["pokemon-dashboard-hot-ids"],
@@ -1184,15 +1140,30 @@ export default function PokemonDashboard({
 
   const gridQueryUnfiltered = isUnfilteredGridQuery(pokemonCardFilters);
 
+  // A group filter with no set can only be applied once the group's raw series
+  // values are known — without them the query would fall back to matching the
+  // group key against the raw column and come back empty. Set-scoped and
+  // unfiltered views don't need them (card_set identifies a set on its own), so
+  // this never delays the cold load, whose default carries both group and set.
+  const seriesValuesResolved =
+    !selectedSeriesGroupKey ||
+    Boolean(pokemonCardFilters.card_set.trim()) ||
+    selectedSeriesValues.length > 0;
+
   const gridQuery = useQuery({
     queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters, ownedCardIds, hotIds),
-    enabled: filtersReady && gridSearchSettled && (!gridQueryUnfiltered || hotIdsQuery.isFetched),
+    enabled:
+      filtersReady &&
+      gridSearchSettled &&
+      seriesValuesResolved &&
+      (!gridQueryUnfiltered || hotIdsQuery.isFetched),
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
       fetchPokemonDashboardGrid({
         page: pokemonCardsPage,
         filters: pokemonCardFilters,
+        seriesValues: selectedSeriesValues,
         hotIds,
         ownedCardIds,
         signal,
@@ -1203,18 +1174,10 @@ export default function PokemonDashboard({
     frozenGridSnapshot !== null ? frozenGridSnapshot : (gridQuery.data ?? undefined);
 
   const setValueRankQuery = useQuery({
-    queryKey: [
-      "pokemon-dashboard-set-value-ranks",
-      pokemonCardFilters.series.trim(),
-      pokemonCardFilters.card_set.trim(),
-    ],
+    queryKey: ["pokemon-dashboard-set-value-ranks", pokemonCardFilters.card_set.trim()],
     enabled: Boolean(pokemonCardFilters.card_set.trim()),
     staleTime: 1000 * 60 * 5,
-    queryFn: () =>
-      fetchSetValueRankIds({
-        series: pokemonCardFilters.series,
-        card_set: pokemonCardFilters.card_set.trim(),
-      }),
+    queryFn: () => fetchSetValueRankIds({ card_set: pokemonCardFilters.card_set.trim() }),
   });
 
   const setValueRankById = useMemo(() => {
@@ -1428,8 +1391,8 @@ export default function PokemonDashboard({
   }, [pokemonCardsPage, pokemonCardFilters, queryClient]);
 
   useEffect(() => {
-    if (seriesQuery.error) setError((seriesQuery.error as Error).message);
-  }, [seriesQuery.error]);
+    if (seriesGroupsQuery.error) setError((seriesGroupsQuery.error as Error).message);
+  }, [seriesGroupsQuery.error]);
 
   useEffect(() => {
     const id = window.setInterval(() => setCompsTimeTick((n) => n + 1), 30_000);
@@ -1453,7 +1416,7 @@ export default function PokemonDashboard({
   // disable while a fetch is in flight.
   const gridIsLoading = frozenGridSnapshot === null && gridQuery.isPending;
   const catalogAwaitingFirstPaint = gridIsLoading;
-  const filterOptionsLoading = seriesQuery.isPending;
+  const filterOptionsLoading = seriesGroupsQuery.isPending;
 
   useEffect(() => {
     let debounce: ReturnType<typeof setTimeout> | null = null;
@@ -1649,7 +1612,7 @@ export default function PokemonDashboard({
       void queryClient.invalidateQueries({ queryKey: ["pokemon-dashboard-grid"] });
       void queryClient.invalidateQueries({ queryKey: ["pokemon-dashboard-hot-ids"] });
       void queryClient.invalidateQueries({ queryKey: ["pokemon-dashboard-sealed-grid"] });
-      void loadCardSetsForSeries(pokemonCardFiltersRef.current.series);
+      void loadCardSetsForSeriesGroup(pokemonCardFiltersRef.current.series);
       void loadPokemonCards();
     } finally {
       setPokemonIngestBusy(false);
@@ -1991,19 +1954,26 @@ export default function PokemonDashboard({
                 autoComplete="off"
               />
             </div>
+            {/* Two dropdowns over ONE filter (2026-07-29): Series holds the
+                mainline eras, and the promo/special collections that used to be
+                interleaved with them sit at the far end of the row, after Card #
+                — they are the rarer errand, and burying them keeps the common
+                Series → Set → Card # path unbroken. Both write the SAME
+                pokemonCardFilters.series, so exactly one can be active; each
+                shows its placeholder when the pick lives in the other. */}
             <div className="db-filter-field">
               <div className="db-filter-label">Series</div>
               <select
-                value={pokemonCardFilters.series}
+                value={mainGroupSelectValue}
                 disabled={!pokemonFilterBootstrapped}
                 onChange={(e) => updatePokemonSeriesFilter(e.target.value)}
                 aria-label="Series"
               >
-                <option value="" disabled>
-                  {seriesFilterRows.length === 0 ? "Loading series…" : "Select a series"}
+                <option value="">
+                  {mainSeriesGroups.length === 0 ? "Loading series…" : "Select a series"}
                 </option>
-                {seriesFilterRows.map((r) => (
-                  <option key={r.series} value={r.series}>{r.label}</option>
+                {mainSeriesGroups.map((g) => (
+                  <option key={g.groupKey} value={g.groupKey}>{g.displayName}</option>
                 ))}
               </select>
             </div>
@@ -2011,11 +1981,7 @@ export default function PokemonDashboard({
               <div className="db-filter-label">Set</div>
               {pokemonFilterBootstrapped && pokemonCardFilters.series.trim() && !cardSetOptionsLoading && cardSetOptions.length === 1 ? (
                 <div className="db-filter-readonly" aria-label="Set" title={cardSetOptions[0]}>
-                  {pokemonCardFilters.series === SUN_AND_MOON_DISPLAY
-                    ? stripSmPrefix(cardSetOptions[0])
-                    : pokemonCardFilters.series === XY_DISPLAY
-                      ? stripXyPrefix(cardSetOptions[0])
-                      : cardSetOptions[0]}
+                  {setLabelForGroup(selectedSeriesGroupKey, cardSetOptions[0])}
                 </div>
               ) : (
                 <select
@@ -2029,11 +1995,7 @@ export default function PokemonDashboard({
                   </option>
                   {cardSetOptions.map((s) => (
                     <option key={s} value={s}>
-                      {pokemonCardFilters.series === SUN_AND_MOON_DISPLAY
-                        ? stripSmPrefix(s)
-                        : pokemonCardFilters.series === XY_DISPLAY
-                          ? stripXyPrefix(s)
-                          : s}
+                      {setLabelForGroup(selectedSeriesGroupKey, s)}
                     </option>
                   ))}
                 </select>
@@ -2047,6 +2009,22 @@ export default function PokemonDashboard({
                 placeholder="e.g. 4, 102/88"
                 autoComplete="off"
               />
+            </div>
+            <div className="db-filter-field">
+              <div className="db-filter-label">Promos &amp; specials</div>
+              <select
+                value={secondaryGroupSelectValue}
+                disabled={!pokemonFilterBootstrapped}
+                onChange={(e) => updatePokemonSeriesFilter(e.target.value)}
+                aria-label="Promos and specials"
+              >
+                <option value="">
+                  {secondarySeriesGroups.length === 0 ? "Loading…" : "Select a collection"}
+                </option>
+                {secondarySeriesGroups.map((g) => (
+                  <option key={g.groupKey} value={g.groupKey}>{g.displayName}</option>
+                ))}
+              </select>
             </div>
             <div className="db-filter-spacer" />
             <div>

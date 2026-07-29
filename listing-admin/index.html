@@ -16,7 +16,7 @@
       // app falls back to its own supabase.rpc call. The anon key is public
       // by design (it ships in the JS bundle already).
       window.__earlyDefaultFilters = fetch(
-        "%VITE_SUPABASE_URL%/rest/v1/rpc/newest_default_grid_filters",
+        "%VITE_SUPABASE_URL%/rest/v1/rpc/newest_default_grid_group_filters",
         {
           method: "POST",
           headers: {

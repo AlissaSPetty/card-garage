@@ -3,86 +3,18 @@ import { ID_CHUNK, chunkedIn } from "./idChunks";
 
 export const POKEMON_CARDS_PAGE_SIZE = 30;
 
-export const SUN_AND_MOON_DISPLAY = "Sun and Moon";
-
-// Real series values stored in the DB for Sun & Moon era cards.
-export const SUN_AND_MOON_SERIES_VALUES = [
-  "SM - BURNING SHADOWS",
-  "SM - CELESTIAL STORM",
-  "SM - COSMIC ECLIPSE",
-  "SM - CRIMSON INVASION",
-  "SM - FORBIDDEN LIGHT",
-  "SM - GUARDIANS RISING",
-  "SM - LOST THUNDER",
-  "SM - TEAM UP",
-  "SM - ULTRA PRISM",
-  "SM - UNBROKEN BONDS",
-  "SM - UNIFIED MINDS",
-  "SM BASE SET",
-  "SM PROMOS",
-  "SM TRAINER KIT",
-] as const;
-
-/** Strips the "SM - " / "SM " prefix from a set display name. */
-export function stripSmPrefix(name: string): string {
-  return name.replace(/^SM\s*-\s*/i, "").replace(/^SM\s+/i, "").trim();
-}
-
-export const XY_DISPLAY = "XY";
-
-// Real series values stored in the DB for XY era cards.
-export const XY_SERIES_VALUES = [
-  "XY - ANCIENT ORIGINS",
-  "XY - BREAKPOINT",
-  "XY - BREAKTHROUGH",
-  "XY - EVOLUTIONS",
-  "XY - FATES COLLIDE",
-  "XY - FLASHFIRE",
-  "XY - FURIOUS FISTS",
-  "XY - PHANTOM FORCES",
-  "XY - PRIMAL CLASH",
-  "XY - ROARING SKIES",
-  "XY - STEAM SIEGE",
-  "XY BASE SET",
-  "XY PROMOS",
-  "XY TRAINER KIT",
-] as const;
-
-/** Strips the "XY - " / "XY " prefix from a set display name. */
-export function stripXyPrefix(name: string): string {
-  return name.replace(/^XY\s*-\s*/i, "").replace(/^XY\s+/i, "").trim();
-}
-
-// Promo series that live under a parent series in the UI.
-// Key = promo DB series value, value = parent DB series value.
-export const PROMO_PARENT_SERIES: Record<string, string> = {
-  "BLACK AND WHITE PROMOS": "BLACK AND WHITE",
-  "DIAMOND AND PEARL PROMOS": "DIAMOND AND PEARL",
-  "HGSS PROMOS": "HEARTGOLD SOULSILVER",
-};
-
-// Inverse: parent DB series value → promo DB series values to append as sets.
-export const PARENT_PROMO_SERIES: Record<string, string[]> = {
-  "BLACK AND WHITE": ["BLACK AND WHITE PROMOS"],
-  "DIAMOND AND PEARL": ["DIAMOND AND PEARL PROMOS"],
-  "HEARTGOLD SOULSILVER": ["HGSS PROMOS"],
-};
-
-// card_set values (exact) that belong to a subsumed promo series.
-// When one of these is the active set filter, the parent series filter must be skipped —
-// promo cards have a different `series` column value than their display parent.
-export const SUBSUMED_PROMO_CARD_SETS = new Set([
-  "Black and White Promos",
-  "Diamond and Pearl Promos",
-  "HGSS Promos",
-]);
-
 export type CardSortOption = "card_number" | "price_high" | "price_low" | "name_asc" | "name_desc";
 export type OwnedFilterOption = "all" | "owned" | "not_owned";
 export type TrendFilterOption = "all" | "up" | "down";
 
 export type PokemonCardFilters = {
   name: string;
+  /**
+   * Series GROUP key (pokemon_series_group.group_key — "sv", "sm",
+   * "burger-king-promos"), NOT a raw pokemon_card_images.series value, since
+   * 2026-07-29. The raw values a group covers come from seriesGroups.ts and
+   * are passed to the grid fetch as `seriesValues`.
+   */
   series: string;
   card_set: string;
   card_number: string;
@@ -254,21 +186,17 @@ export function ilikeContainsPattern(raw: string): string | null {
 }
 
 /**
- * Whether `series` should also filter a `card_set` query — false for the
- * virtual Sun & Moon / XY groupings and subsumed promo sets, where card_set
- * alone identifies the set (its real `series` DB value differs/doesn't apply).
- * Shared by fetchSetValueRankIds and fetchCardsForSet so the two "cards in
- * this set" queries can never disagree on set identity.
+ * `card_set` alone identifies a set, so the "cards in this set" queries below
+ * take no series argument (2026-07-29). That is structural, not luck:
+ * card_set is written verbatim from the tcgcsv GROUP NAME
+ * (tcgcsv_product.ts), and group names are unique per category — verified
+ * against production, where all 211 card_set values are distinct.
+ *
+ * Before series groups shipped, these queries also filtered by series and
+ * needed a two-branch exception for the virtual Sun & Moon / XY groupings and
+ * the subsumed promo sets, whose display parent differs from their DB series.
+ * Dropping the redundant filter removes that class of disagreement entirely.
  */
-function setIdentityUsesSeriesFilter(series: string, card_set: string): boolean {
-  const seriesTrim = series.trim();
-  return (
-    Boolean(seriesTrim) &&
-    seriesTrim !== SUN_AND_MOON_DISPLAY &&
-    seriesTrim !== XY_DISPLAY &&
-    !SUBSUMED_PROMO_CARD_SETS.has(card_set)
-  );
-}
 
 /** Builds the path to the set-completion page for a card's series + card_set. */
 export function buildSetCompletionPath(series: string | null | undefined, card_set: string): string {
@@ -283,10 +211,7 @@ export function buildSetCompletionPath(series: string | null | undefined, card_s
  * same tie-breaks the grid uses for its price_high sort. Powers the set value
  * rank badge so the rank stays stable regardless of the active sort.
  */
-export function fetchSetValueRankIds(args: {
-  series: string;
-  card_set: string;
-}): Promise<string[]> {
+export function fetchSetValueRankIds(args: { card_set: string }): Promise<string[]> {
   return fetchSetValueRankRows(args).then((rows) => rows.map((r) => r.id));
 }
 
@@ -308,19 +233,14 @@ export type SetValueRankRow = {
  * ordered price-high-to-low, so the first 3 rows double as the "top 3 most
  * valuable cards in this set" teaser without a second query.
  */
-export function fetchSetValueRankRows(args: {
-  series: string;
-  card_set: string;
-}): Promise<SetValueRankRow[]> {
-  const { series, card_set } = args;
-  let q = supabase
+export function fetchSetValueRankRows(args: { card_set: string }): Promise<SetValueRankRow[]> {
+  const { card_set } = args;
+  return supabase
     .from("pokemon_card_images_with_market_activity")
     .select("id, rarity, name, image_url, card_number, tcgplayer_price_cents")
     .not("card_number", "is", null)
     .neq("card_number", "")
-    .eq("card_set", card_set);
-  if (setIdentityUsesSeriesFilter(series, card_set)) q = q.eq("series", series.trim());
-  return q
+    .eq("card_set", card_set)
     .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
     .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
     .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
@@ -349,23 +269,18 @@ const SET_COMPLETION_CARD_SELECT =
  * standalone set-completion page (SetCompletionPage.tsx). Distinct from
  * fetchSetValueRankIds, which returns only ids in price-rank order.
  */
-export function fetchCardsForSet(args: {
-  series: string;
-  card_set: string;
-}): Promise<SetCompletionCardRow[]> {
-  const { series, card_set } = args;
+export function fetchCardsForSet(args: { card_set: string }): Promise<SetCompletionCardRow[]> {
+  const { card_set } = args;
   // Queries the view, not the base table — pokemon_card_images has no
   // card_number_sort_primary/_secondary columns (view-only, materialized by
   // refresh_tcgplayer_price_deltas()); ordering by them against the base
   // table 400s. Same table fetchSetValueRankIds already uses.
-  let q = supabase
+  return supabase
     .from("pokemon_card_images_with_market_activity")
     .select(SET_COMPLETION_CARD_SELECT)
     .not("card_number", "is", null)
     .neq("card_number", "")
-    .eq("card_set", card_set);
-  if (setIdentityUsesSeriesFilter(series, card_set)) q = q.eq("series", series.trim());
-  return q
+    .eq("card_set", card_set)
     .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
     .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
     .order("name", { ascending: true })
@@ -442,12 +357,17 @@ export function gridRowComparator(
 export function fetchPokemonDashboardGrid(args: {
   page: number;
   filters: PokemonCardFilters;
+  /**
+   * Raw `series` values covered by `filters.series` (a GROUP key since
+   * 2026-07-29) — from seriesValuesForGroup() in seriesGroups.ts.
+   */
+  seriesValues?: string[];
   hotIds: string[];
   ownedCardIds?: string[];
   /** See fetchSealedDashboardGrid — cancels the server-side query on abort. */
   signal?: AbortSignal;
 }): Promise<DashboardGridQueryResult> {
-  const { page, filters, hotIds, ownedCardIds = [], signal } = args;
+  const { page, filters, seriesValues = [], hotIds, ownedCardIds = [], signal } = args;
 
   // Short-circuit: "owned" filter with no owned cards → always empty.
   if (filters.owned === "owned" && ownedCardIds.length === 0) {
@@ -492,25 +412,25 @@ export function fetchPokemonDashboardGrid(args: {
       if (pat) q = q.ilike(column, pat);
     };
     addIlike("name", filters.name);
-    if (seriesPick === SUN_AND_MOON_DISPLAY) {
-      if (setPick) {
-        q = q.eq("card_set", setPick);
-      } else {
-        q = q.in("series", SUN_AND_MOON_SERIES_VALUES as unknown as string[]);
-      }
-    } else if (seriesPick === XY_DISPLAY) {
-      if (setPick) {
-        q = q.eq("card_set", setPick);
-      } else {
-        q = q.in("series", XY_SERIES_VALUES as unknown as string[]);
-      }
-    } else if (setPick && SUBSUMED_PROMO_CARD_SETS.has(setPick)) {
-      // Promo set displayed under a parent series — its real series differs from the parent,
-      // so filter by card_set alone.
+    // Set beats group: card_set identifies a set on its own (see the note
+    // above fetchSetValueRankRows), and a set always lives in exactly one
+    // group, so adding the group's `series in (…)` alongside it only costs
+    // planner work. With no set picked, the group expands to the raw series
+    // values it covers — the shape the hardcoded Sun & Moon / XY groupings
+    // used, which the (series, …) indexes serve.
+    if (setPick) {
       q = q.eq("card_set", setPick);
-    } else {
-      if (seriesPick) q = q.eq("series", seriesPick);
-      if (setPick) q = q.eq("card_set", setPick);
+    } else if (seriesPick) {
+      if (seriesValues.length > 0) {
+        q = q.in("series", seriesValues);
+      } else {
+        // Group list not loaded / unknown key. Callers gate on this (see
+        // gridQueryEnabled in PokemonDashboard), so it should be unreachable;
+        // matching the key against the raw column is the narrow fallback —
+        // it is correct for an unmapped series, whose group key IS its raw
+        // value, and never silently widens to the whole catalog.
+        q = q.eq("series", seriesPick);
+      }
     }
     addIlike("card_number", filters.card_number);
     if (ownedIn) {

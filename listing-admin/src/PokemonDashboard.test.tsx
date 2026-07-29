@@ -30,6 +30,32 @@ vi.mock("./supabaseClient", () => ({
   supabaseAnonKey: "anon",
 }));
 
+// Shape of list_pokemon_series_groups() (migration 20260929000000): rows
+// arrive pre-ordered — main tier newest-first, then secondary alphabetical.
+const SERIES_GROUP_ROWS = [
+  {
+    group_key: "me",
+    display_name: "Mega Evolution",
+    tier: "main",
+    sort_newest: "2026-09-16",
+    series_values: ["ME", "MEE"],
+  },
+  {
+    group_key: "sm",
+    display_name: "Sun & Moon",
+    tier: "main",
+    sort_newest: "2019-11-01",
+    series_values: ["SM - LOST THUNDER", "SM PROMOS"],
+  },
+  {
+    group_key: "burger-king-promos",
+    display_name: "Burger King Promos",
+    tier: "secondary",
+    sort_newest: "2026-07-28",
+    series_values: ["BURGER KING PROMOS"],
+  },
+];
+
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
@@ -47,8 +73,20 @@ beforeEach(() => {
         error: null,
       });
     }
-    if (name === "list_distinct_pokemon_series") {
-      return Promise.resolve({ data: [], error: null });
+    if (name === "list_pokemon_series_groups") {
+      return Promise.resolve({ data: SERIES_GROUP_ROWS, error: null });
+    }
+    if (name === "newest_default_grid_group_filters") {
+      return Promise.resolve({
+        data: [{ series_group: "me", card_set: "ME05: Pitch Black" }],
+        error: null,
+      });
+    }
+    if (name === "list_distinct_pokemon_card_sets_for_series_group") {
+      return Promise.resolve({
+        data: [{ card_set: "ME05: Pitch Black", sort_newest: "2026-07-17" }],
+        error: null,
+      });
     }
     return Promise.resolve({ data: null, error: null });
   });
@@ -163,6 +201,58 @@ describe("PokemonDashboard", () => {
       "/auth",
     );
     expect(screen.queryByText(/Import collection from CSV/)).not.toBeInTheDocument();
+  });
+
+  it("splits the series filter into a Series dropdown and a promos dropdown", async () => {
+    render(
+      harness(
+        <PokemonDashboard
+          session={null}
+          theme="light"
+          setTheme={() => {}}
+          onSignOut={() => {}}
+        />,
+      ),
+    );
+
+    const main = (await screen.findByLabelText("Series")) as HTMLSelectElement;
+    const secondary = screen.getByLabelText("Promos and specials") as HTMLSelectElement;
+
+    const optionText = (el: HTMLSelectElement) =>
+      Array.from(el.options).map((o) => o.textContent);
+    expect(optionText(main)).toEqual(["Select a series", "Mega Evolution", "Sun & Moon"]);
+    expect(optionText(secondary)).toEqual(["Select a collection", "Burger King Promos"]);
+    // Promo collections are gone from the main list — the whole point of the
+    // split, since their release date is perpetually today and they sorted top.
+    expect(optionText(main)).not.toContain("Burger King Promos");
+  });
+
+  it("keeps one active pick across the two dropdowns", async () => {
+    render(
+      harness(
+        <PokemonDashboard
+          session={null}
+          theme="light"
+          setTheme={() => {}}
+          onSignOut={() => {}}
+        />,
+      ),
+    );
+
+    const main = (await screen.findByLabelText("Series")) as HTMLSelectElement;
+    const secondary = screen.getByLabelText("Promos and specials") as HTMLSelectElement;
+
+    // The cold-load default lands on the newest main group.
+    await waitFor(() => expect(main.value).toBe("me"));
+    expect(secondary.value).toBe("");
+
+    fireEvent.change(secondary, { target: { value: "burger-king-promos" } });
+    await waitFor(() => expect(secondary.value).toBe("burger-king-promos"));
+    expect(main.value).toBe("");
+
+    fireEvent.change(main, { target: { value: "sm" } });
+    await waitFor(() => expect(main.value).toBe("sm"));
+    expect(secondary.value).toBe("");
   });
 
   it("renders a collection stepper on grid tiles", async () => {
