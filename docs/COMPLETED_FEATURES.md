@@ -23,8 +23,8 @@ records kept for the paper trail their migrations cite).
 
 ## Sealed Products view for `/collection`
 
-**Completed 2026-07-27.** Merged to `main` the same day, no PR. Branch
-`feature/sealed-product-detail-page`.
+**Completed 2026-07-27**, merged to `main` 2026-07-28, no PR. Built on branch
+`feature/sealed-product-detail-page` over 12 commits.
 
 ### What it does
 
