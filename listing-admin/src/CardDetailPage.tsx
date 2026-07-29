@@ -12,6 +12,7 @@ const PriceHistoryChart = lazy(() => import("./PriceHistoryChart"));
 import { useSubscriptionTier } from "./useSubscriptionTier";
 import { useIsOperator } from "./useIsOperator";
 import { signInPath, useSignInRedirect } from "./authRedirect";
+import { hasAppHistory } from "./navBack";
 import { alertCapForTier, tierAllowsAlerts, tierAllowsGradedPrices, tierAllowsPriceHistory } from "./tierConfig";
 import CardPricingPanel, {
   fmtCents,
@@ -770,7 +771,12 @@ export default function CardDetailPage({
           <button
             type="button"
             className="cd-back secondary"
-            onClick={() => navigate(-1)}
+            onClick={() => {
+              // Direct arrivals (shared link, SEO page) have no in-app history
+              // to pop — land them on the catalog instead of going nowhere.
+              if (hasAppHistory()) navigate(-1);
+              else navigate("/");
+            }}
           >
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="15 18 9 12 15 6" />
