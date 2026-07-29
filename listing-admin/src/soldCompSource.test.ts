@@ -84,8 +84,10 @@ describe("soldSourceTooltip", () => {
     expect(soldSourceTooltip("observed", 0.92, 14)).toBe(
       "Sales confirmed via eBay quantity deltas Confidence score: 92%. Based on 14 sales.",
     );
-    expect(soldSourceTooltip("observed", 0.6, 5)).toBe(
-      "Sales inferred from listing disappearances — probabilistic, not confirmed Confidence score: 60%. Based on 5 sales.",
+    // Confidence no longer splits the label: qty_delta is the only observed
+    // method since 20260928000000, so every observed row is a confirmed sale.
+    expect(soldSourceTooltip("observed", 0.98, 5)).toBe(
+      "Sales confirmed via eBay quantity deltas Confidence score: 98%. Based on 5 sales.",
     );
   });
 
@@ -130,13 +132,14 @@ describe("soldTrustAssessment", () => {
     }
   });
 
-  it("splits observed on its confidence score", () => {
-    expect(soldTrustAssessment({ ...base, source: "observed", confidence: 0.95 }).tier).toBe("high");
-    expect(soldTrustAssessment({ ...base, source: "observed", confidence: 0.9 }).tier).toBe("high");
-    expect(soldTrustAssessment({ ...base, source: "observed", confidence: 0.75 }).tier).toBe("medium");
-    expect(soldTrustAssessment({ ...base, source: "observed", confidence: 0.6 }).tier).toBe("low");
-    // Pre-tracking observed rows have no score — treated as an inference.
-    expect(soldTrustAssessment({ ...base, source: "observed", confidence: null }).tier).toBe("medium");
+  it("rates observed high regardless of confidence — qty_delta is the only method", () => {
+    // The disappearance leg (0.5-0.9 confidence) was removed in 20260928000000
+    // after its precision measured under 1%; a DB check constraint now rejects
+    // any method but qty_delta, whose confidence is 0.98-1.0 by construction.
+    // Low/absent scores can only be legacy rows, and they are not inferences.
+    expect(soldTrustAssessment({ ...base, source: "observed", confidence: 1.0 }).tier).toBe("high");
+    expect(soldTrustAssessment({ ...base, source: "observed", confidence: 0.98 }).tier).toBe("high");
+    expect(soldTrustAssessment({ ...base, source: "observed", confidence: null }).tier).toBe("high");
   });
 
   it("caps third-party and asking-price sources", () => {

@@ -128,10 +128,15 @@ async function logGuardRejection(
 const DORMANT_EMPTY_STREAK = 3;
 
 /**
- * Observed-sales fallback (Phase 3): our own sold events inferred from the
- * Browse observation log (qty deltas + disappearance inference). Per-finish,
+ * Observed-sales fallback (Phase 3): our own sold events, now exclusively
+ * qty_delta — a quantity we watched decrease on a known eBay listing. Per-finish,
  * unlike PPT, so it applies to every queue item. Requires a meaningful recent
  * sample: >= 3 events with the most recent inside 30 days.
+ *
+ * This leg used to be dominated by disappearance inference, which was removed
+ * in 20260928000000 after sampling measured its precision below 1%. qty_delta
+ * only fires on multi-quantity listings, so this leg is now RARE (86 lifetime
+ * events at removal) — expect most cards to fall straight through to PPT.
  */
 async function tryObservedSoldFallback(
   admin: ServiceAdmin,
@@ -167,7 +172,8 @@ async function tryObservedSoldFallback(
   // truer number, so those are accepted and stay visible in the outliers
   // panel), but the two with trustworthy baselines (Gengar (16) at 0.18x,
   // Rattata 071/109 at 0.05x) were genuinely implausible — wrong-card /
-  // damaged-copy contamination of the disappearance inference.
+  // damaged-copy contamination of what was then the disappearance inference
+  // (removed 20260928000000; the guard stays, it is source-agnostic).
   // Returning null falls through to PPT/Browse, which carry their own guards.
   //
   // Sealed used to be blanket-exempt here ("observed is their ONLY sold source,
@@ -547,7 +553,8 @@ async function tryBrowseSoldFallback(
   if (error && items.length === 0) return null;
 
   // Write BIN data as side effect regardless of whether there are items (even a
-  // confirmed empty refreshes the BIN observation so disappearance detection works).
+  // confirmed empty refreshes the BIN observation, which is what keeps a listing
+  // eligible as a qty-poll target — see market_observed_qty_poll_targets()).
   if (items.length > 0) {
     const binResult = await ingestBrowseListingsForFinish(
       admin,

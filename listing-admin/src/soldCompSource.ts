@@ -23,15 +23,10 @@ const SOLD_SOURCE_META: Record<string, SoldSourceMeta> = {
     title: "Average of real eBay sold listings (Finding API)",
     variant: "sold",
   },
-  observed_confirmed: {
+  observed: {
     label: "Observed",
     title: "Sales confirmed via eBay quantity deltas",
     variant: "observed",
-  },
-  observed_inferred: {
-    label: "Observed (est)",
-    title: "Sales inferred from listing disappearances — probabilistic, not confirmed",
-    variant: "estimate",
   },
   pokemonpricetracker: {
     label: "Est.",
@@ -64,15 +59,17 @@ const SOLD_SOURCE_META: Record<string, SoldSourceMeta> = {
   },
 };
 
+/**
+ * `confidence` is accepted but no longer splits `observed` into confirmed vs
+ * inferred: since 20260928000000 the only observed method is qty_delta, whose
+ * confidence is 0.98–1.0 by construction. The parameter stays because callers
+ * pass it and `soldSourceTooltip` still surfaces the score.
+ */
 export function soldSourceMeta(
   source: string | null | undefined,
-  confidence?: number | null,
+  _confidence?: number | null,
 ): SoldSourceMeta | null {
   if (!source) return SOLD_SOURCE_META["legacy"] ?? null;
-  if (source === "observed") {
-    const key = confidence != null && confidence >= 0.9 ? "observed_confirmed" : "observed_inferred";
-    return SOLD_SOURCE_META[key] ?? null;
-  }
   return SOLD_SOURCE_META[source] ?? SOLD_SOURCE_META["legacy"] ?? null;
 }
 
@@ -136,24 +133,19 @@ function degrade(tier: SoldTrustTier): SoldTrustTier {
   return tier === "high" ? "medium" : "low";
 }
 
-/** Base tier + explanation from the source alone (confidence splits observed). */
+/** Base tier + explanation from the source alone. */
 function soldTrustBase(
   source: string | null | undefined,
-  confidence: number | null | undefined,
 ): { tier: SoldTrustTier; reason: string } {
   switch (source) {
     // legacy rows only — no new writes (Finding API decommissioned 2025-02-05).
     case "finding_api":
     case "marketplace_insights":
       return { tier: "high", reason: "real eBay sold history" };
+    // qty_delta only since 20260928000000 — a quantity we watched decrease on
+    // a known listing, so there is no inference to degrade for.
     case "observed":
-      if (confidence != null && confidence >= 0.9) {
-        return { tier: "high", reason: "sales confirmed via eBay quantity tracking" };
-      }
-      if (confidence == null || confidence >= 0.7) {
-        return { tier: "medium", reason: "sales inferred from listing disappearances" };
-      }
-      return { tier: "low", reason: "low-confidence sale inference" };
+      return { tier: "high", reason: "sales confirmed via eBay quantity tracking" };
     case "pokemonpricetracker":
     case "pokemonpricetracker_history":
       return { tier: "medium", reason: "third-party sold aggregate (PokemonPriceTracker)" };
@@ -168,11 +160,9 @@ function soldTrustBase(
  * Composite trust tier for a sold comp. Pure — callers supply the plausibility
  * flag (already computed per-finish via `soldCompFlaggedForFinish`).
  *
- * Rules: base tier from the source (observed splits on its real 0–1 confidence
- * score — thresholds informed by the observed_confidence_calibration views:
- * ≥0.9 confirmed, 0.7–0.9 usable inference, <0.7 unreliable); degrade one tier
- * for a thin sample (< THIN_SAMPLE_MIN) and one for a stale value (> 21 days);
- * a plausibility-flagged value is ALWAYS low — flagged can never look confident.
+ * Rules: base tier from the source; degrade one tier for a thin sample
+ * (< THIN_SAMPLE_MIN) and one for a stale value (> 21 days); a
+ * plausibility-flagged value is ALWAYS low — flagged can never look confident.
  */
 export function soldTrustAssessment(input: {
   source: string | null | undefined;
@@ -181,7 +171,7 @@ export function soldTrustAssessment(input: {
   updatedAt: string | null | undefined;
   flagged: boolean;
 }): SoldTrustAssessment {
-  const base = soldTrustBase(input.source, input.confidence);
+  const base = soldTrustBase(input.source);
   let tier = base.tier;
   const reasons = [base.reason];
   if (input.sampleSize != null && input.sampleSize > 0 && input.sampleSize < THIN_SAMPLE_MIN) {

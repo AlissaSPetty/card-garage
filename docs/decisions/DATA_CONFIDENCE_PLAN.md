@@ -3,11 +3,18 @@
 > **Status (2026-07-13): all six items shipped — this is now a decision
 > record, not a work plan.** Cited by migrations `20260628140000`,
 > `20260702121000`, `20260702180000`; kept for that paper trail. The only
-> live content is: **item 5's second-read note** (pending observed-confidence
-> recalibration, triggers when calibration bands hold at n ≥ 30) and the
-> **Reconciliation note at the bottom** (Phase 3 candidates — source mix,
+> live content is the **Reconciliation note at the bottom** (Phase 3 candidates — source mix,
 > ratio-band tuning, PPT calibration watch). Everything else is history;
 > `CLAUDE.md` carries the living description of what was built.
+
+> **Item 5 is CLOSED, not pending (2026-07-29).** Its subject — the
+> disappearance-confidence formula and the `observed_confidence_calibration`
+> views it was to be recalibrated against — was deleted by
+> `20260928000000` after a getItem sample found 149 of 150 disappearance
+> "sales" still live on eBay, with a survivor control returning the identical
+> 149/150. There was no signal to calibrate. Anything below about
+> disappearance inference describes a subsystem that no longer exists; see
+> `DISAPPEARANCE_DETECTION_REMOVAL.md`.
 
 Follow-on to `FIXES.md` (Fixes 1–5, shipped 2026-06-28). That round delivered
 **observability** — you can now *see* freshness, sources, dead letters, budgets,

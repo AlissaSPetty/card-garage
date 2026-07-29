@@ -47,10 +47,9 @@ Agents must **reuse** this foundation when implementing MVP and post-MVP stories
 
 | Asset | Location | Behavior |
 |-------|----------|----------|
-| Observed sales | `public.market_observed_sales` | Permanent append-only: `qty_delta` (real sales, confidence 1.0) + `disappearance` (probabilistic, 0.5–0.9) |
+| Observed sales | `public.market_observed_sales` | Permanent append-only, **`qty_delta` only** (real sales, confidence 0.98–1.0; check-constrained). The `disappearance` method was deleted 2026-07-29 — see `docs/decisions/DISAPPEARANCE_DETECTION_REMOVAL.md` |
 | Qty observations | `public.market_listing_qty_observations` | `estimatedSoldQuantity` time series per listing; pruned to 90 days |
 | Browse getItem budget | `public.browse_getitem_budget` | Daily cap (400/day) on Browse getItem polling |
-| Disappearance detector | `market_observed_detect_disappearances()` pg_cron `*/30 * * * *` | Turns vanished single-qty BIN listings into probabilistic sale events |
 | Qty poller | `supabase/functions/market-observed-qty-poll/` | Browse getItem `estimatedSoldQuantity` deltas; 2×/day |
 | Browse qty parser | `supabase/functions/_shared/listing/browse_item_qty.ts` | Pure parser; Jest-tested |
 
@@ -119,7 +118,6 @@ All recurring jobs defined via migrations in `supabase/migrations/`:
 | `market_comps_ingest_every_minute` | `*/10 * * * *` | `market-comps-ingest` (BIN crawl) |
 | `sold-comps-requeue-dead-letters` | `40 4 * * *` | `market_sold_requeue_dead_letters(200)` |
 | `market-sold-fetch-log-prune` | `25 1 * * *` | prune `market_sold_fetch_log` to 30 days |
-| `market-observed-detect-disappearances` | `*/30 * * * *` | `market_observed_detect_disappearances()` |
 | `market-observed-qty-poll` | `15 7,19 * * *` | `market-observed-qty-poll` (Browse getItem) |
 | `market-listing-qty-obs-prune` | `35 1 * * *` | prune qty observations to 90 days |
 | `sold-comps-background-sweep` | `*/30 * * * *` | `market_sold_sweep_background(10, 0)` — observed-servable cards |
@@ -144,7 +142,7 @@ Secrets: Vault `listing_cron_secret`, `supabase_functions_base_url`.
 | Catalog-linked research | 12/18 | ✅ |
 | Per-card price history chart | 14/18 | ✅ |
 | Collection / owned quantities | 13/18 | ✅ |
-| Observed sales inference (disappearance + qty delta) | 18/18 | ✅ |
+| Observed sales (qty delta; disappearance removed 2026-07-29) | 18/18 | ✅ |
 
 ---
 

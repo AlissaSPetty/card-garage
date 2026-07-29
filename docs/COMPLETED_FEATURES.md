@@ -21,6 +21,73 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Removed disappearance-based sold-sale detection
+
+**Completed 2026-07-29**, on `main`, no PR. Migration `20260928000000_remove_disappearance_detection.sql`.
+
+### What it does
+
+Removes a price source that was inventing sales. The app inferred that a card had sold whenever
+an eBay listing appeared in one crawl of a card and not the next. That inference was wrong
+almost every time, and it was setting the displayed price on about 1 in 10 priced cards.
+
+For a user, the visible change is that ~763 cards stop showing a "sold" price derived from a
+sale that never happened, and fall back to the same sources every other card already uses
+(PokemonPriceTracker, then eBay asking prices). No card gains a wrong number; some lose a
+number they should never have had.
+
+### How it was measured
+
+150 listings the system had recorded as sold were checked against eBay's Browse `getItem`:
+**149 were still live** — in stock, positive quantity, no end date. A control group of 150
+listings that had *survived* into the latest crawl returned the identical 149/150, so the two
+groups were statistically indistinguishable and the signal separated nothing. Deliberately
+bogus item ids returned 404 in the same run, confirming the probe could detect an ended
+listing and simply never found one.
+
+The cause is not tunable: eBay's Browse **search** does not return a stable result set across
+passes. Truncation (the 25-listing-per-card cap) was insufficient on its own — cards under the
+cap still "disappeared" at 48.6% — and a relisting hypothesis was tested and rejected when its
+price fingerprints inverted against their control.
+
+### Surfaces
+
+- **DB:** dropped `market_observed_detect_disappearances()`, its cron job, `market_observed_detect_state`,
+  and both `observed_confidence_calibration` views; deleted 17,134 inferred sale events and
+  narrowed the `method` check constraint to `qty_delta` so the method cannot return; deleted 763
+  unsupported `source='observed'` sold comps and their snapshot rows; restated
+  `market_observed_sold_summary`, `admin_observed_coverage` and `run_data_health_digest()`
+  (which loses the `observed_calibration_ready` WARN and the `disappearance_30d` metric);
+  observation retention cut 16 d → 9 d.
+- **Edge:** comment-only changes in `market-observed-qty-poll` and `market_sold_comps_ingest_card.ts`.
+- **Frontend:** `soldCompSource.ts` (no more "Observed (est)" badge or confidence split),
+  `AdminPage.tsx` (disappearance stat + calibration line removed).
+- **Deleted:** `listing-pipeline/cli/sample-disappearance-precision.ts` (the measurement tool;
+  its finding is preserved in the decision record).
+- **Docs:** `docs/decisions/DISAPPEARANCE_DETECTION_REMOVAL.md` (new, full record), plus
+  `CLAUDE.md`, `DATABASE.md`, `DATA_FLOWS.md`, `OPERATIONS.md`, `FRONTEND.md`,
+  `DATA_RULES_INVENTORY.md`, `ebay-sold-comps.mdc`, `00-FOUNDATION-ALREADY-BUILT.md`.
+
+### Verified
+
+- The eBay measurement above, run against the production Browse API.
+- Migration dry-run applied against production inside a rolled-back transaction: detector,
+  cron job and calibration views gone; 86 `qty_delta` events and 19 supported comps retained;
+  39,784 observations pruned by the retention change; `run_data_health_digest()` still executes.
+- Full suites green: 600 Vitest, 175 Jest, `tsc --noEmit` clean, `listing-admin` builds.
+
+### Not verified
+
+- **Not yet applied to production** — needs `supabase db push`.
+- The 763 affected cards have not been re-priced yet; that happens as the background sweep
+  re-enqueues them over the following days. Their intermediate state is no sold comp at all.
+- `qty_delta` accuracy was **not** independently measured here. It is sound by construction (a
+  watched quantity decrease on a known listing) but the claim rests on that reasoning, not on a
+  sample.
+- Whether widening `market_observed_qty_poll_targets()` would meaningfully grow qty_delta volume
+  is untested — the poll has budget headroom (~20% utilization), but the multi-quantity listing
+  supply that limits it has not been counted.
+
 ## Series dropdown split: mainline eras vs. promos & specials
 
 **Completed 2026-07-29**, on `main`, no PR.

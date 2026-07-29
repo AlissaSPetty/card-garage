@@ -1,6 +1,11 @@
 /**
  * market-observed-qty-poll — observed-sales qty-delta detection.
  *
+ * Since 20260928000000 this is the ONLY producer of market_observed_sales: the
+ * disappearance detector was removed after a getItem sample measured 149 of 150
+ * of its "sales" still live on eBay. This path infers nothing — it reads a
+ * quantity off a known listing and records the decrease.
+ *
  * Polls Browse getItem for hot-mover listings (selected by
  * market_observed_qty_poll_targets) and records estimatedSoldQuantity into
  * market_listing_qty_observations. When a listing's sold quantity increases
@@ -124,7 +129,9 @@ Deno.serve(async (req) => {
     polled++;
 
     if (res.status === 404 || res.status === 410) {
-      // Listing ended — the disappearance detector owns that signal.
+      // Listing ended. Counted but NOT recorded as a sale: getItem cannot say
+      // whether it sold, expired or was cancelled. Inferring a sale from an
+      // ending is exactly what 20260928000000 removed.
       await res.body?.cancel();
       ended++;
       continue;

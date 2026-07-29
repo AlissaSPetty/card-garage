@@ -25,7 +25,7 @@ the value here and mirror it, don't let the copies drift.
 | Sold-comp ratio band | `[0.25, 4.0]` (25%–400%) | §1 | SQL `sold_comp_ratio_ok()` (`20260702130000`) · EDGE `browse_estimate_guard.ts` + `ppt_sold_guard.ts` · FE `soldCompSource.ts` `soldCompFlagged()` — **invariant #4** |
 | Low-value floor | `>= 99` (¢, $0.99) | §5, §6 | SQL `20260905000000` (trigger + enqueue fns) + `20260906000000` (outliers view) + `20260913000000` (catalog snapshot skip) · EDGE `low_value_guard.ts` `LOW_VALUE_PRICE_THRESHOLD_CENTS` |
 | Finish tri-sync | 3 finishes: Normal / Holo / Reverse Holo | inv. #4 | SQL `tcgplayer_active_finishes()` · EDGE `_shared/.../tcg_finish_scope.ts` · FE `tcgFinishScope.ts` — **invariant #4** |
-| Observed confidence bands | `>=0.9` confirmed / `0.7–0.9` inferred / `<0.7` unreliable | §3 | SQL `observed_confidence_calibration` views · FE `soldCompSource.ts` |
+| Observed confidence bands | **Retired 2026-07-29** — the bands existed to grade disappearance inference, which was deleted (`20260928000000`). `qty_delta` is the only observed method and is always high-trust. | §3 | FE `soldCompSource.ts` |
 | Tier gating | graded/alerts/price-history = paid-only | §11 | SQL `20260807000000` + `20260811000000` · FE `tierConfig.ts` |
 | Alert caps | free 0 / pro 25 / shop 100 | §10 | SQL `alert_subscription_cap_for_tier` (`20260807000000`, authoritative) · FE `ALERT_CAP_BY_TIER` in `tierConfig.ts` (usage-meter mirror, 2026-07-23) |
 | Sealed search bracket-strip | `stripBracketQualifiers()` | §6 | EDGE `market_comps.ts` · FE `ebaySoldSearchUrl.ts` |
