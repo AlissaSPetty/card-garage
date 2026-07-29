@@ -223,6 +223,8 @@ finding worth writing down with the account and card involved.
 ## 2. Integration suite
 
 `__tests__/integration/collectionDetail.integration.test.ts` — 20 cases, DB-backed, opt-in.
+**Last run 2026-07-28 against local Supabase at migration `20260925020000`: 20/20 pass** (whole
+integration project: 8 suites / 82 cases, all passing).
 
 ```bash
 supabase start && supabase migration up

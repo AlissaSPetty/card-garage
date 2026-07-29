@@ -76,14 +76,14 @@ the right RLS posture.
   `historyForScope` and `weightedAcquiredAtByKey`.
 - `HoldingsList`'s 15 existing cases and `PortfolioHero`'s 9 were run before and after the two
   extractions and stayed green — they are the regression net for those refactors.
-- 6 new DB-integration cases written in `collectionDetail.integration.test.ts` (20 total).
+- 6 new DB-integration cases in `collectionDetail.integration.test.ts` — **run 2026-07-28 against local
+  Supabase at migration `20260925020000`: 20/20 pass**, and the whole opt-in integration project
+  (8 suites, 82 cases) passes alongside them.
 
 ### What is **not** verified
 
 - **The browser pass has not been run.** `docs/COLLECTION_DETAIL_TEST_PLAN.md` §5 is the
   checklist and every box in it is open.
-- **The DB-integration cases have not been executed** — they compile and register, but no local
-  Supabase run has happened.
 - **Per-product-line value history is impossible, not deferred.** `portfolio_value_snapshots`
   stores one aggregate `sealed_value_cents`. The handoff asks for a stacked-by-line area chart;
   the data cannot produce one, so the module ships a single band with no legend and the callout
