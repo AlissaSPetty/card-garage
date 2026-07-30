@@ -8,6 +8,7 @@ import CardPricingPanel, {
   type SoldCompDisplayRow,
 } from "@listing-admin/CardPricingPanel";
 import { tcgplayerActiveFinishes } from "@listing-admin/tcgFinishScope";
+import { soldMetaDescriptionPhrase } from "@listing-admin/soldCompSource";
 import { getServiceClient, siteUrl } from "../../../lib/supabaseServer";
 import { cardPath, cardSlug, isUuid } from "../../../lib/slug";
 
@@ -85,9 +86,17 @@ const subtitle = [card.series, card.card_set, sealed ? "Sealed Product" : card.c
 const primarySold = activeFinishes.length > 0 ? soldByFinish[activeFinishes[0]] : undefined;
 const descParts = [`${card.name} (${subtitle}) Pokémon TCG prices.`];
 if (lowCents != null) descParts.push(`TCGplayer market ${fmtCents(lowCents)}.`);
-if (primarySold?.average_price_cents != null && primarySold.sample_size > 0) {
-  descParts.push(`eBay sold average ${fmtCents(primarySold.average_price_cents)}.`);
-}
+// Source-aware: a browse_estimate is a median ASKING price, and this string
+// lands in the meta description AND the JSON-LD, where the on-page source
+// badge's context is unavailable. soldMetaDescriptionPhrase() returns null
+// when there is nothing honest to say — do not substitute a generic phrase.
+const soldPhrase = soldMetaDescriptionPhrase(
+  primarySold?.source,
+  primarySold?.average_price_cents,
+  primarySold?.sample_size,
+  fmtCents,
+);
+if (soldPhrase) descParts.push(soldPhrase);
 descParts.push("Updated daily.");
 const description = descParts.join(" ");
 const title = `${card.name} — ${subtitle} | Pokémon Card Price`;

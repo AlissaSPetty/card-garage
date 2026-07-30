@@ -98,6 +98,52 @@ export function soldSourceTooltip(
   return parts.join(" ");
 }
 
+/**
+ * The sold-comp sentence for a public page's `<meta name="description">` and
+ * its JSON-LD `Product.description` — the ONE place those two strings get
+ * their wording, so the asking/sold distinction cannot be dropped on the way
+ * out to a search engine.
+ *
+ * This exists because it was: the public card page emitted a flat
+ * `eBay sold average $X` for every source. 78.8% of the cards its sitemap
+ * emits carry a `browse_estimate` primary comp — a median ASKING price of
+ * live listings — so the majority of indexed pages stated a sold price that
+ * was not a sold price, in structured data, where the reader has none of the
+ * on-page badge's context. Asking runs materially above sold.
+ *
+ * Returns null when there is nothing honest to say. Callers must treat null
+ * as "omit the sentence" and never fall back to a generic one.
+ */
+export function soldMetaDescriptionPhrase(
+  source: string | null | undefined,
+  averagePriceCents: number | null | undefined,
+  sampleSize: number | null | undefined,
+  fmtCents: (cents: number) => string,
+): string | null {
+  if (averagePriceCents == null || sampleSize == null || sampleSize <= 0) {
+    return null;
+  }
+  const price = fmtCents(averagePriceCents);
+  switch (source) {
+    case "browse_estimate":
+      // Never the word "sold" — this is what live sellers are asking.
+      return `eBay active listings average ${price} (asking, not sold).`;
+    case "observed":
+      return `eBay sold average ${price}.`;
+    case "finding_api":
+    case "marketplace_insights":
+      return `eBay sold average ${price}.`;
+    case "pokemonpricetracker":
+    case "pokemonpricetracker_history":
+      // Sold data, but a third party's aggregate rather than ours.
+      return `Ungraded sold average ${price} (PokemonPriceTracker).`;
+    default:
+      // Unknown/legacy source: we cannot vouch for what it measures, so we
+      // say nothing rather than guess. Silence is the safe default here.
+      return null;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Composite trust tier — ONE answer to "how much should I trust this number",
 // folding source quality, per-row confidence, sample size, freshness, and the

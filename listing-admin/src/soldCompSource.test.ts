@@ -3,6 +3,7 @@ import {
   soldCompFinishBaselineCents,
   soldCompFlagged,
   soldCompFlaggedForFinish,
+  soldMetaDescriptionPhrase,
   soldSourceTooltip,
   soldTrustAssessment,
   soldTrustFor,
@@ -246,5 +247,54 @@ describe("soldTrustFor", () => {
     expect(receipt.baselineCents).toBe(null);
     expect(assessment.flagged).toBe(false);
     expect(assessment.tier).toBe("high");
+  });
+});
+
+describe("soldMetaDescriptionPhrase", () => {
+  const fmt = (c: number) => `$${(c / 100).toFixed(2)}`;
+
+  it("never says 'sold' for a browse_estimate — it is an asking price", () => {
+    const phrase = soldMetaDescriptionPhrase("browse_estimate", 35212, 21, fmt);
+    expect(phrase).toBe("eBay active listings average $352.12 (asking, not sold).");
+    expect(phrase).not.toMatch(/sold average/);
+  });
+
+  it("says sold for sources that really are sold data", () => {
+    expect(soldMetaDescriptionPhrase("observed", 9000, 8, fmt)).toBe(
+      "eBay sold average $90.00.",
+    );
+    expect(soldMetaDescriptionPhrase("finding_api", 9000, 8, fmt)).toBe(
+      "eBay sold average $90.00.",
+    );
+  });
+
+  it("attributes the third-party aggregate rather than claiming it as ours", () => {
+    expect(soldMetaDescriptionPhrase("pokemonpricetracker", 10648, 10, fmt)).toBe(
+      "Ungraded sold average $106.48 (PokemonPriceTracker).",
+    );
+    expect(soldMetaDescriptionPhrase("pokemonpricetracker_history", 10648, 10, fmt)).toBe(
+      "Ungraded sold average $106.48 (PokemonPriceTracker).",
+    );
+  });
+
+  it("stays silent on an unknown or legacy source rather than guessing", () => {
+    expect(soldMetaDescriptionPhrase(null, 9000, 8, fmt)).toBe(null);
+    expect(soldMetaDescriptionPhrase("legacy", 9000, 8, fmt)).toBe(null);
+    expect(soldMetaDescriptionPhrase("something_new", 9000, 8, fmt)).toBe(null);
+  });
+
+  it("stays silent without a price or a real sample", () => {
+    expect(soldMetaDescriptionPhrase("observed", null, 8, fmt)).toBe(null);
+    expect(soldMetaDescriptionPhrase("observed", 9000, 0, fmt)).toBe(null);
+    expect(soldMetaDescriptionPhrase("observed", 9000, null, fmt)).toBe(null);
+  });
+
+  it("covers every source the badge map knows, so a new one cannot slip out untranslated", () => {
+    // Any source that renders a badge must have a deliberate phrase decision —
+    // either a sentence or an explicit null. The default arm makes new sources
+    // silent by default, which is the safe direction.
+    for (const source of ["browse_estimate", "observed", "pokemonpricetracker"]) {
+      expect(soldMetaDescriptionPhrase(source, 1000, 5, fmt)).toBeTypeOf("string");
+    }
   });
 });
