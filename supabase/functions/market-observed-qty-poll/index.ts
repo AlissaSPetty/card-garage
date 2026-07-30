@@ -132,8 +132,24 @@ Deno.serve(async (req) => {
       // Listing ended. Counted but NOT recorded as a sale: getItem cannot say
       // whether it sold, expired or was cancelled. Inferring a sale from an
       // ending is exactly what 20260928000000 removed.
+      //
+      // It IS recorded as ended so we stop paying for it (20260930010000). A
+      // 404 inserts no qty observation, so the listing's newest reading keeps
+      // its old observed_at, keeps clearing the 12 h cooldown, and would be
+      // re-selected every tick until it aged out of the 14-day window.
       await res.body?.cancel();
       ended++;
+      const { error: endErr } = await admin
+        .from("market_listing_qty_ended")
+        .upsert(
+          {
+            ebay_item_id: target.ebay_item_id,
+            ended_at: new Date().toISOString(),
+            http_status: res.status,
+          },
+          { onConflict: "ebay_item_id" },
+        );
+      if (endErr) errors.push(`${target.ebay_item_id} ended: ${endErr.message}`);
       continue;
     }
     if (!res.ok) {

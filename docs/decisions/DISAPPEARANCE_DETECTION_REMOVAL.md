@@ -85,12 +85,37 @@ and reads `estimatedSoldQuantity` off it several times a day. When that number
 goes up, a unit sold. No search, no list comparison, nothing for eBay's ranking
 to perturb. Confidence 0.98–1.0, and earned.
 
-It is rare — **86 lifetime events** at removal — and that is structural, not a
-bug to fix. A quantity-1 listing (most Pokémon singles) goes 1 → 0 and vanishes,
-leaving no delta to read. `qty_delta` can only ever see multi-quantity sellers.
-The poll runs at roughly 20% of its daily `getItem` budget, so there is genuine
-headroom to widen its target selection; that is the one available way to grow
-first-party sold data and is worth doing on its own merits.
+It is rare — **86 lifetime events** at removal.
+
+> **Followed up 2026-07-30 (migration `20260930010000`), and two claims in the
+> paragraph that used to sit here were wrong.** They are kept below, struck
+> through, because they are the kind of plausible-sounding assumption this
+> whole document exists to warn about.
+>
+> ~~"The poll runs at roughly 20% of its daily `getItem` budget."~~ It runs at
+> **240/400 (60%)** and is the budget's only consumer. Headroom is 160
+> calls/day, not ~320. Budget was never the constraint.
+>
+> ~~"`qty_delta` can only ever see multi-quantity sellers."~~ **70 of the 89
+> productive listings on record were single-quantity by their last reading.**
+> Multi-quantity listings were 21.3% of productive listings against a 24.0%
+> base rate — no association at all. The mechanism: `available_quantity` is
+> *remaining* quantity, so a listing that started at 5 and sold down to 1 reads
+> as single-quantity. The target ordering had been sorting multi-quantity
+> first on the strength of this belief, systematically demoting the sellers who
+> had sold the most.
+>
+> The real constraint was Tier R supply — a 68-listing eligible pool, because
+> the tier required BIN-crawl presence within 7 days while the crawl takes ~12
+> days per pass. **1,320 of the 1,590 listings it excluded (83%) were excluded
+> only because their card had not been re-crawled**, which says nothing about
+> the listing; the remaining 17% rested on absence-from-a-crawl-pass, i.e. the
+> very inference this document exists to reject. Liveness now comes from
+> getItem's own 404/410 (`market_listing_qty_ended`). Pool 68 → 1,658.
+>
+> Note the shape of the error: a proxy signal was trusted because it was
+> cheap and sounded mechanical, and nobody measured what it actually excluded.
+> That is the same failure as the detector itself, at 1/100th the cost.
 
 **Do not "restore coverage" by reviving disappearance.** The 17,134 events it
 produced were volume, not data.

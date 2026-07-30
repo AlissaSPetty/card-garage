@@ -25,6 +25,7 @@
 | `market-sold-fetch-log-prune` | `25 1 * * *` (daily) | prune `market_sold_fetch_log` to 30 days | `20260610140000_sold_comps_schema_adoption_fetch_log.sql` |
 | `market-observed-qty-poll` | `15 3,7,11,15,19,23 * * *` (6x/day, every 4 h) | `market-observed-qty-poll` (Browse getItem; 240 calls/day worst case vs 400 cap) | `20260813000000_qty_poll_launch_cadence.sql` (was 2x/day, `20260610160000`) |
 | `market-listing-qty-obs-prune` | `35 1 * * *` (daily) | prune qty observations to 90 days | `20260610160000_observed_sales.sql` |
+| `market-listing-qty-ended-prune` | `40 1 * * *` (daily) | prune `market_listing_qty_ended` to 90 days | `20260930010000_qty_poll_widen_targets.sql` |
 | `sold-comps-background-sweep` | `*/30 * * * *` | `market_sold_sweep_background(10, 0)` — observed-servable cards | `20260610180000_ppt_miss_cache_and_tranche_cadence.sql` |
 | `sold-comps-ppt-tranche` | `45 * * * *` (hourly) | `market_sold_sweep_background(0, 20)` — PPT tranche, primary finish | `20260610180000_ppt_miss_cache_and_tranche_cadence.sql`, batch raised `20260723000000` |
 | `catalog-ingest-lock-watchdog` | `10 * * * *` (hourly) | `reset_stale_catalog_ingest_lock(120)` — clears `tcgcsv_ingest_running` if stuck > 2 h | `20260614000000_catalog_ingest_lock_watchdog.sql` |
