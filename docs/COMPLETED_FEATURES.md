@@ -21,6 +21,84 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Catalog search omnibox, recency ranking, and zero-result logging
+
+**Completed 2026-07-30**, on branch `worktree-card-lookup-search` — **not yet merged to `main`
+and not deployed**, so this entry is ahead of the doc's own bar. Migration
+`20261002000000_search_zero_result_log.sql` (applied to local Supabase only; `supabase db push`
+is still manual).
+
+### What it does
+
+Makes it possible to look up a card you are holding without knowing which set it came from.
+
+Before this, finding a card meant working the Series and Set dropdowns first — which asks for
+the one fact a person holding a card usually does not have. The set is a small symbol on the
+card, not a word. The collector number and the name, on the other hand, are printed right there.
+
+The search box now takes both at once. "Charizard 199/165", "199/165", "charizard 4" and
+"Zacian SWSH284" all work, and the box shows how it read the query underneath ("Searching
+"Charizard", card 199/165") so the rewrite is never silent. The Series and Set dropdowns are
+unchanged and still work as a browse path.
+
+Search results are ordered newest set first rather than by price movement. A popular Pokémon has
+dozens of printings across 25 years, and someone who just opened a pack is holding a recent one.
+
+Third piece, invisible to users: a search that returns nothing now records itself, so a query the
+parser mishandles reaches an operator instead of dying in someone's browser.
+
+### Surfaces
+
+`listing-admin/src/cardSearchQuery.ts` (new, pure), `searchTelemetry.ts` (new),
+`pokemonDashboardGridFetch.ts` (number terms + the `relevance` sort), `PokemonDashboard.tsx`
+(omnibox, parse hint, sort transition, logging effect), `styles.css`, and the migration.
+
+### How it was verified
+
+Automated: 642 Vitest, 175 root Jest, 114 Jest DB-integration — all passing. Two new integration
+suites carry the load. `cardSearchOmnibox` pins the one assumption the number matching rests on,
+against real Postgres: the derived sort columns normalize `004/102` → `(4, 102)`, `4` →
+`(4, null)`, `TG12/TG30` → `(12, 30)`, so an exact match works across sets that print numbers
+differently and "4" does not also return 14 and 142. `searchZeroResultLog` is mostly adversarial,
+because the log is the app's only anon-reachable write path: anon can write, but anon and
+signed-in non-operators cannot read the table or the admin view, nor insert, update or delete
+directly.
+
+Manual: driven in real Chrome against local Supabase over a 23-row fixture spanning the awkward
+card-number formats (`199/165`, `4`, `004/165`, `TG12/TG30`, `SWSH284`, undated set).
+
+**The browser pass is what earned its keep — it caught three defects the tests did not:**
+
+1. **The recency ranking never fired.** It gated on `sort === "card_number"`
+   (`EMPTY_POKEMON_CARD_FILTERS.sort`), but the dashboard lands on `price_high` and keeps it
+   while the user types. Every unit test passed against a feature that did nothing, because the
+   tests built filters from the default in the *type* rather than the default in the *app*.
+   Fixed with an explicit `relevance` sort.
+2. **The parse hint was truncated** to "Searching "Charizard", …" — the card number, the useful
+   half, ellipsised away by a CSS rule clamping it to the input's width.
+3. **Slow typing logged every prefix.** At the grid's 300 ms debounce, one "Blastoise 999/165"
+   typed at 700 ms/char produced 7 log rows, 6 of them prefixes. Fixed with a 2000 ms settle
+   delay for logging; re-measured at 1 row.
+
+### What is NOT verified
+
+- **Nothing has run against production data.** The card-number format distribution is inferred
+  from the view's `split_part(…, '/', …)` derivation and confirmed only against a fixture. Promo
+  sets and Trainer Gallery cards deserve a spot-check on real rows.
+- **The performance guard is unmeasured.** There is no singles index on `set_release_date` (the
+  existing one is partial on blank `card_number`, i.e. sealed), so the ranked path sorts its
+  match set. The sub-3-character guard keeps the broad-scan case off it, but whether that is
+  sufficient at 250k rows has not been observed — a partial index is the follow-up if it shows
+  up in timeouts.
+- **Only card view was inspected.** The parse hint was not checked in dark mode, at narrow
+  viewports, or in the compact and list layouts.
+- **The migration has not been pushed** to hosted Supabase, so the log table and its cron job do
+  not exist in production.
+- Known collision, documented rather than fixed: the derived columns strip letters, so a bare
+  `4` also returns `TG04/TG30`. It is a superset and every tile prints its own number and set.
+
+---
+
 ## Removed disappearance-based sold-sale detection
 
 **Completed 2026-07-29**, on `main`, no PR. Migration `20260928000000_remove_disappearance_detection.sql`.
