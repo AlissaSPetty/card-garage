@@ -8,10 +8,15 @@
  * TCGplayer's price recovers — cleared automatically by
  * `trg_pokemon_card_images_clear_low_value_exclusion`.
  *
- * This threshold MUST stay in sync with the `>= 99` boundary hard-coded in
- * that migration's SQL (the AFTER UPDATE trigger's WHEN clause and the
- * enqueue/crawl-cursor functions). Pure module, no Deno deps — Jest-tested
- * in __tests__/listingPipeline/lowValueGuard.test.ts.
+ * This threshold MUST stay in sync with `public.low_value_price_threshold_cents()`
+ * (migration 20260930000000), which is the SINGLE definition on the SQL side —
+ * the snapshot writer, the PPT sweep floor, the outlier view and the deal-finder
+ * view all call it rather than repeating the number. Deno cannot read a SQL
+ * function, so this constant is the one remaining hand-synced copy; change both
+ * or neither. Do NOT reintroduce a bare `99` into a migration.
+ *
+ * Pure module, no Deno deps — Jest-tested in
+ * __tests__/listingPipeline/lowValueGuard.test.ts.
  */
 
 export const LOW_VALUE_PRICE_THRESHOLD_CENTS = 99;
