@@ -304,6 +304,53 @@ describe("tcgcsvGroupPricePlausibility", () => {
     const incoming = new Map<number, number | null>([[9, 500], [10, null]]);
     expect(tcgcsvGroupPricePlausibility(new Map(), incoming).kind).toBe("ok");
   });
+
+  // The absolute floor. Ratio alone has no resolution on a small group — see
+  // the "Kids WB Promos" case in the function's doc comment.
+  it("accepts a small group where over 40% dropped out but fewer than 4 did", () => {
+    // Kids WB Promos, 2026-07-30: 6 priced products, 3 absent from /prices
+    // because they have no active listings. 50% by ratio, but only 3 rows.
+    const kidsWb = new Map<number, number>([
+      [162268, 199999], [162269, 45900], [162270, 180133],
+      [162271, 190000], [162272, 48000], [162279, 3000000],
+    ]);
+    const incoming = new Map<number, number | null>([
+      [162268, null], [162269, null], [162272, null], // no listings
+      [162270, 200000], [162271, 171000], [162279, 3000000], // healthy drift
+    ]);
+    expect(tcgcsvGroupPricePlausibility(kidsWb, incoming)).toEqual({
+      kind: "ok",
+      checked: 6,
+      implausible: 3,
+    });
+  });
+
+  it("still fails closed on a small group when the floor is reached", () => {
+    // Same six-card set, but four gone — a payload bug looks like this, a
+    // set going quiet on TCGplayer generally does not.
+    const incoming = new Map<number, number | null>([
+      [1, null], [2, null], [3, null], [4, null], [5, 1200], [6, 75],
+    ]);
+    const v = tcgcsvGroupPricePlausibility(existing, incoming);
+    expect(v.kind).toBe("implausible");
+    expect((v as { reason: string }).reason).toContain("nulled (4)");
+  });
+
+  it("keeps the ratio binding on a large group past the floor", () => {
+    // 20 products, 5 nulled: clears minImplausible (4) but only 25% — the
+    // floor must not become the sole gate.
+    const many = new Map<number, number>(
+      Array.from({ length: 20 }, (_, i) => [i + 1, 100 * (i + 1)]),
+    );
+    const incoming = new Map<number, number | null>(
+      [...many].map(([pid, cents]) => [pid, pid <= 5 ? null : cents]),
+    );
+    expect(tcgcsvGroupPricePlausibility(many, incoming)).toEqual({
+      kind: "ok",
+      checked: 20,
+      implausible: 5,
+    });
+  });
 });
 
 describe("parseUsdToCents bounds (via tcgplayerPriceCentsFrom)", () => {

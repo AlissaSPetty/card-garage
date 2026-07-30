@@ -311,6 +311,20 @@ export type TcgcsvPlausibilityResult =
  * delta would fail healthy groups closed. Nulling always counts. A unit-shift
  * bug (100x) or an all-null run trips the gate either way.
  *
+ * BOTH the ratio and an absolute floor (minImplausible) must be exceeded.
+ * The ratio alone has no resolution on a small group: at six priced products
+ * each dropout moves it ~17 points, so three genuinely-unlisted cards read as
+ * a 50% failure. That is exactly what happened to "Kids WB Promos" (group
+ * 2214) on 2026-07-26 — a six-card set of $460–$2000 grails where three
+ * products left tcgcsv's `/prices` feed because they had no active TCGplayer
+ * listings. Unpriced is a normal state (4.3% of the catalog carries a null
+ * price), so the group sat refused for five days, freezing all six cards on
+ * prices up to 26 days old and — worse — parking a permanent
+ * `catalog_failed_groups` WARN that would mask the next real catalog failure.
+ * The floor keeps the gate's protection where it works: a genuine payload bug
+ * in a small group nulls or shifts ALL of it (6/6 ≥ 4, still refused), and a
+ * large group clears 4 long before it clears 40%.
+ *
  * @param existingCents productId → stored non-null price cents
  * @param incomingCents productId → new primary price cents (null = would clear)
  */
@@ -321,11 +335,13 @@ export function tcgcsvGroupPricePlausibility(
     maxImplausibleRatio?: number;
     relChangeThreshold?: number;
     minSample?: number;
+    minImplausible?: number;
   },
 ): TcgcsvPlausibilityResult {
   const maxRatio = opts?.maxImplausibleRatio ?? 0.4;
   const relThreshold = opts?.relChangeThreshold ?? 0.5;
   const minSample = opts?.minSample ?? 5;
+  const minImplausible = opts?.minImplausible ?? 4;
 
   let checked = 0;
   let nulled = 0;
@@ -342,7 +358,11 @@ export function tcgcsvGroupPricePlausibility(
   }
 
   const implausible = nulled + shifted;
-  if (checked < minSample || implausible / checked <= maxRatio) {
+  if (
+    checked < minSample ||
+    implausible < minImplausible ||
+    implausible / checked <= maxRatio
+  ) {
     return { kind: "ok", checked, implausible };
   }
   return {
