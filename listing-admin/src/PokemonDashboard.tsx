@@ -14,6 +14,7 @@ import {
   EMPTY_POKEMON_CARD_FILTERS,
   fetchPokemonDashboardGrid,
   isUnfilteredGridQuery,
+  usesSearchRelevanceOrder,
   fetchSealedDashboardGrid,
   fetchSetValueRankIds,
   SEALED_PRODUCTS_PAGE_SIZE,
@@ -34,6 +35,8 @@ import {
   type SeriesGroup,
 } from "./seriesGroups";
 import { takeEarlyDefaultFilters } from "./earlyDefaultFilters";
+import { describeCardSearch, parseCardSearchQuery } from "./cardSearchQuery";
+import { logZeroResultSearch } from "./searchTelemetry";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
@@ -128,6 +131,7 @@ const SEALED_DEFAULT_SORT: SealedSortOption = "release_new";
 // is a compile error.
 const SORT_LABELS: Record<CardSortOption | SealedSortOption, string> = {
   card_number: "set number",
+  relevance: "best match — newest set first",
   name_asc: "name A → Z",
   name_desc: "name Z → A",
   price_low: "price low → high",
@@ -589,6 +593,13 @@ export default function PokemonDashboard({
   // disabled while either text input is ahead of its debounced copy —
   // keepPreviousData keeps the old rows on screen until the settled fetch.
   const debouncedGridName = useDebouncedValue(pokemonCardFilters.name, SEARCH_DEBOUNCE_MS);
+  // Much longer than the grid's own debounce, and deliberately so: at 300 ms a
+  // typist slower than ~3 chars/sec settles on EVERY PREFIX, and a single
+  // "Blastoise 999/165" logged seven rows — six of them prefixes — in a
+  // browser run on 2026-07-30. A prefix is only a real failed lookup if the
+  // user actually stopped on it and read the empty grid.
+  const ZERO_RESULT_LOG_SETTLE_MS = 2000;
+  const loggableGridName = useDebouncedValue(pokemonCardFilters.name, ZERO_RESULT_LOG_SETTLE_MS);
   const debouncedGridCardNumber = useDebouncedValue(pokemonCardFilters.card_number, SEARCH_DEBOUNCE_MS);
   const gridSearchSettled =
     debouncedGridName.trim() === pokemonCardFilters.name.trim() &&
@@ -676,14 +687,30 @@ export default function PokemonDashboard({
         // Name search resets series/set — refresh the Set dropdown to the
         // all-sets list (skip when it already holds it).
         if (pokemonCardFiltersRef.current.series.trim()) void loadCardSetsForSeriesGroup("");
-        setPokemonCardFilters((prev) => ({
-          ...EMPTY_POKEMON_CARD_FILTERS,
-          sort: prev.sort,
-          name: value,
-        }));
+        setPokemonCardFilters((prev) => {
+          // Search results rank by set recency, so entering a search switches
+          // to the relevance sort and clearing it goes back to the grid's
+          // price default. Only on the empty↔non-empty TRANSITION: mid-query
+          // keystrokes must not stomp a sort the user picked while searching.
+          const wasSearching = prev.name.trim() !== "";
+          const isSearching = value.trim() !== "";
+          const sort =
+            wasSearching === isSearching ? prev.sort : isSearching ? "relevance" : "price_high";
+          return { ...EMPTY_POKEMON_CARD_FILTERS, sort, name: value };
+        });
       } else if (key === "card_set") {
         hasAutoSelectedNewestRef.current = true;
         setPokemonCardFilters((prev) => ({ ...prev, [key]: value, sort: "price_high" }));
+      } else if (key === "card_number") {
+        // The dedicated Card # field is a lookup too — same sort transition as
+        // the search box, or a number-only lookup would still rank by price.
+        setPokemonCardFilters((prev) => {
+          const wasSearching = prev.card_number.trim() !== "" || prev.name.trim() !== "";
+          const isSearching = value.trim() !== "" || prev.name.trim() !== "";
+          const sort =
+            wasSearching === isSearching ? prev.sort : isSearching ? "relevance" : "price_high";
+          return { ...prev, card_number: value, sort };
+        });
       } else {
         setPokemonCardFilters((prev) => ({ ...prev, [key]: value }));
       }
@@ -1518,6 +1545,11 @@ export default function PokemonDashboard({
     [pokemonCardFilters],
   );
 
+  const cardSearchHint = useMemo(
+    () => describeCardSearch(parseCardSearchQuery(pokemonCardFilters.name)),
+    [pokemonCardFilters.name],
+  );
+
   const pokemonCardsTotalPages = useMemo(() => {
     const uncapped = Math.max(1, Math.ceil(pokemonCardsTotal / POKEMON_CARDS_PAGE_SIZE));
     if (pokemonFiltersActive) return uncapped;
@@ -1527,15 +1559,55 @@ export default function PokemonDashboard({
   const pokemonCardsPageSafe = Math.min(pokemonCardsPage, pokemonCardsTotalPages);
 
   const gridHasSettledData = gridQuery.isSuccess && !gridQuery.isPlaceholderData;
+
   useEffect(() => {
     if (!gridHasSettledData) return;
     setPokemonCardsPage((p) => Math.min(p, pokemonCardsTotalPages));
   }, [pokemonCardsTotalPages, gridHasSettledData]);
 
-  const sortLabel = SORT_LABELS[pokemonCardFilters.sort];
+  // The relevance sort drops back to the default ordering for a query too short
+  // to rank (see usesSearchRelevanceOrder), so the caption must not keep
+  // promising "newest set first" when the query didn't take that path.
+  const sortLabel =
+    pokemonCardFilters.sort === "relevance" && !usesSearchRelevanceOrder(pokemonCardFilters)
+      ? "best match"
+      : SORT_LABELS[pokemonCardFilters.sort];
 
   // ── Inventory Grid redesign: unify singles/sealed into one grid render ──
   const isSealedMode = catalogMode === "sealed";
+
+  // A search that found nothing reports itself (migration 20261002000000).
+  // Gated on a SETTLED, SUCCESSFUL, non-placeholder result for the debounced
+  // query: logging mid-typing would record every prefix of a query that
+  // eventually worked, and logging a failed fetch would record a network error
+  // as a catalog gap. Both would drown the signal this exists to produce.
+  useEffect(() => {
+    if (isSealedMode) return;
+    if (!gridHasSettledData || !gridSearchSettled) return;
+    if (gridQuery.isFetching) return;
+    if ((gridQuery.data?.total ?? 0) > 0) return;
+    const query = loggableGridName.trim();
+    // Only report a query the user has come to rest on, and only when the grid
+    // on screen is showing THAT query's (empty) result.
+    if (!query || query !== pokemonCardFilters.name.trim()) return;
+    void logZeroResultSearch({
+      query,
+      hadSeriesFilter: pokemonCardFilters.series.trim() !== "",
+      hadSetFilter: pokemonCardFilters.card_set.trim() !== "",
+      catalogMode: "singles",
+    });
+  }, [
+    isSealedMode,
+    gridHasSettledData,
+    gridSearchSettled,
+    gridQuery.isFetching,
+    gridQuery.data?.total,
+    loggableGridName,
+    pokemonCardFilters.name,
+    pokemonCardFilters.series,
+    pokemonCardFilters.card_set,
+  ]);
+
   const sealedSortLabel = SORT_LABELS[sealedSort];
   const gridDataDefined = isSealedMode ? sealedGridQuery.data !== undefined : visibleGridData !== undefined;
   const gridLoadingUnified = isSealedMode
@@ -1945,14 +2017,26 @@ export default function PokemonDashboard({
         {/* ── Filter bar ───────────────────────────────────────────────────── */}
         <div className="db-filter-bar">
           <div className="db-filter-row">
+            {/* Omnibox (2026-07-30): takes the name AND the collector number in
+                one string, because that is what is printed on the card someone
+                just pulled — the set is a symbol they usually cannot name, so
+                requiring the Series/Set dropdowns first asked for the one fact
+                they don't have. parseCardSearchQuery() does the splitting; the
+                hint under the input keeps the rewrite visible. */}
             <div className="db-filter-field db-filter-field--name">
-              <div className="db-filter-label">Name</div>
+              <div className="db-filter-label">Search</div>
               <input
                 value={pokemonCardFilters.name}
                 onChange={(e) => updatePokemonCardFilter("name", e.target.value)}
-                placeholder="Search cards…"
+                placeholder="Name or number — Charizard 199/165"
                 autoComplete="off"
+                aria-describedby={cardSearchHint ? "db-card-search-hint" : undefined}
               />
+              {cardSearchHint && (
+                <div className="db-filter-hint" id="db-card-search-hint" role="status">
+                  {cardSearchHint}
+                </div>
+              )}
             </div>
             {/* Two dropdowns over ONE filter (2026-07-29): Series holds the
                 mainline eras, and the promo/special collections that used to be

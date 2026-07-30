@@ -5932,7 +5932,29 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 
 .db-filter-field--name {
   flex: 1;
-  max-width: 210px;
+  /* Wider than the other fields since 2026-07-30: it is the primary lookup
+     path now, and has to hold "Charizard 199/165" without scrolling. */
+  max-width: 280px;
+  position: relative;
+}
+
+/* Echo of how the omnibox parsed the query ("Searching “Charizard”, card
+   199/165"). Absolutely positioned so appearing/disappearing does not reflow
+   the filter row — every other field is bottom-aligned to this one. */
+.db-filter-hint {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  /* Sized to its content, NOT to the input: clamping it to the field width
+     ellipsised away the card number — the half of the echo worth reading. */
+  right: auto;
+  width: max-content;
+  max-width: min(60vw, 520px);
+  margin-top: 3px;
+  font-size: 0.68rem;
+  line-height: 1.25;
+  color: var(--cg-text-muted);
+  pointer-events: none;
 }
 
 .db-filter-label {

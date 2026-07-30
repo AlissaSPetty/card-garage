@@ -255,6 +255,52 @@ describe("PokemonDashboard", () => {
     expect(secondary.value).toBe("");
   });
 
+  it("switches to the relevance sort when a search is entered, and back when cleared", async () => {
+    // The layer the 2026-07-30 browser pass caught: the grid lands on
+    // price_high and preserves it while typing, so the omnibox has to select
+    // the relevance sort itself. The query-side unit tests all passed while
+    // this was broken, because they built filters from the empty-filter
+    // default rather than from what the dashboard actually holds.
+    render(
+      harness(
+        <PokemonDashboard session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />,
+      ),
+    );
+
+    const search = (await screen.findByPlaceholderText(/Name or number/i)) as HTMLInputElement;
+
+    fireEvent.change(search, { target: { value: "Charizard" } });
+    await waitFor(() =>
+      expect(screen.getByText("best match — newest set first")).toBeInTheDocument(),
+    );
+
+    // A mid-query keystroke must not re-stomp the sort back to relevance if the
+    // user changed it — only the empty↔non-empty transition moves it.
+    fireEvent.change(search, { target: { value: "" } });
+    await waitFor(() =>
+      expect(screen.queryByText("best match — newest set first")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("echoes how the omnibox parsed a query", async () => {
+    render(
+      harness(
+        <PokemonDashboard session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />,
+      ),
+    );
+
+    const search = (await screen.findByPlaceholderText(/Name or number/i)) as HTMLInputElement;
+    fireEvent.change(search, { target: { value: "Charizard 199/165" } });
+
+    await waitFor(() =>
+      expect(screen.getByText("Searching “Charizard”, card 199/165")).toBeInTheDocument(),
+    );
+
+    // A plain name has nothing to explain, so no hint is shown.
+    fireEvent.change(search, { target: { value: "Charizard" } });
+    await waitFor(() => expect(screen.queryByText(/^Searching/)).not.toBeInTheDocument());
+  });
+
   it("renders a collection stepper on grid tiles", async () => {
     const cardRow = {
       id: "card-1",

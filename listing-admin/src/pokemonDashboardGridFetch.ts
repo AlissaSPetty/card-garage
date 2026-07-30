@@ -1,9 +1,23 @@
 import { supabase } from "./supabaseClient";
 import { ID_CHUNK, chunkedIn } from "./idChunks";
+import { hasNumberTerm, parseCardSearchQuery } from "./cardSearchQuery";
 
 export const POKEMON_CARDS_PAGE_SIZE = 30;
 
-export type CardSortOption = "card_number" | "price_high" | "price_low" | "name_asc" | "name_desc";
+/**
+ * `relevance` is the search-results default (2026-07-30): newest set first,
+ * because someone looking up a card they just pulled is holding a recent
+ * printing. It has no sort chip — like `card_number` it is an implicit default,
+ * selected by typing in the search box and left behind as soon as the user
+ * picks a real sort.
+ */
+export type CardSortOption =
+  | "card_number"
+  | "relevance"
+  | "price_high"
+  | "price_low"
+  | "name_asc"
+  | "name_desc";
 export type OwnedFilterOption = "all" | "owned" | "not_owned";
 export type TrendFilterOption = "all" | "up" | "down";
 
@@ -30,6 +44,36 @@ export const EMPTY_POKEMON_CARD_FILTERS: PokemonCardFilters = {
   sort: "card_number",
   owned: "all",
 };
+
+/**
+ * Below this length a name term is not worth reordering for — and, more to the
+ * point, `pg_trgm` needs three characters to serve an `ilike '%…%'` at all
+ * (20260824000000), so a one- or two-character query is the pathological broad
+ * scan. Those keep the existing price-movement ordering, which has a btree
+ * index the planner can walk instead of sorting the whole match set.
+ */
+const MIN_RELEVANCE_NAME_LENGTH = 3;
+
+/**
+ * True when the grid should rank by set recency rather than by price movement:
+ * the user is looking up a specific card, and the newest printing is the one
+ * they just pulled. Only ever applies to the DEFAULT sort — an explicit
+ * price/name sort is the user overriding this, and wins.
+ */
+export function usesSearchRelevanceOrder(filters: PokemonCardFilters): boolean {
+  // Must be the relevance sort specifically. Checking "is this the default"
+  // instead was the bug the 2026-07-30 browser pass caught: the dashboard lands
+  // on price_high and keeps it while the user types, so a check against
+  // EMPTY_POKEMON_CARD_FILTERS.sort ("card_number") passed every unit test and
+  // never once fired in the running app.
+  if (filters.sort !== "relevance") return false;
+  // A picked set has exactly one release date, so recency cannot order it;
+  // card-number order is what someone browsing a set wants.
+  if (filters.card_set.trim()) return false;
+  const parsed = parseCardSearchQuery(filters.name);
+  if (hasNumberTerm(parsed) || filters.card_number.trim()) return true;
+  return parsed.name.length >= MIN_RELEVANCE_NAME_LENGTH;
+}
 
 /** True when no filter narrows the grid — the query then excludes hot movers (see below). */
 export function isUnfilteredGridQuery(filters: PokemonCardFilters): boolean {
@@ -326,6 +370,7 @@ const cmpNum = (x: number, y: number) => x - y;
 export function gridRowComparator(
   sort: string,
   setPick: string,
+  relevanceOrder = false,
 ): (a: PokemonCardImageRow, b: PokemonCardImageRow) => number {
   const byCardNumber = (a: PokemonCardImageRow, b: PokemonCardImageRow) =>
     cmpNullsLast(a.card_number_sort_primary, b.card_number_sort_primary, cmpNum) ||
@@ -344,6 +389,12 @@ export function gridRowComparator(
   }
   if (setPick) {
     return (a, b) => byCardNumber(a, b) || cmpNullsLast(a.name, b.name, cmpText);
+  }
+  if (relevanceOrder) {
+    return (a, b) =>
+      cmpNullsLast(a.set_release_date, b.set_release_date, cmpText, -1) ||
+      byCardNumber(a, b) ||
+      cmpNullsLast(a.name, b.name, cmpText);
   }
   return (a, b) =>
     cmpNullsLast(
@@ -382,6 +433,7 @@ export function fetchPokemonDashboardGrid(args: {
   const setPick = filters.card_set.trim();
   const sort = filters.sort ?? "card_number";
   const unfiltered = isUnfilteredGridQuery(filters);
+  const relevanceOrder = usesSearchRelevanceOrder(filters);
 
   /**
    * Builds the fully filtered + ordered query. `ownedIn` is the owned-id
@@ -392,7 +444,7 @@ export function fetchPokemonDashboardGrid(args: {
     let q = supabase
       .from("pokemon_card_images_with_market_activity")
       .select(
-        "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, created_at, updated_at, last_market_comp_at, last_sold_comp_at, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign, tcgplayer_delta_normal_cents, tcgplayer_delta_holo_cents, tcgplayer_delta_reverse_holo_cents, card_number_sort_primary, card_number_sort_secondary",
+        "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, created_at, updated_at, last_market_comp_at, last_sold_comp_at, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign, tcgplayer_delta_normal_cents, tcgplayer_delta_holo_cents, tcgplayer_delta_reverse_holo_cents, card_number_sort_primary, card_number_sort_secondary, set_release_date",
         // count: "estimated", NOT "exact" — an exact count makes Postgres evaluate
         // the ENTIRE filtered row set (up to all ~250k rows on broad filters/name
         // search) just to produce `total`, which routinely blew the API roles'
@@ -411,7 +463,19 @@ export function fetchPokemonDashboardGrid(args: {
       const pat = ilikeContainsPattern(value);
       if (pat) q = q.ilike(column, pat);
     };
-    addIlike("name", filters.name);
+    // The search box is an omnibox: "Charizard 199/165" carries a name AND a
+    // collector number, because that is what is printed on the card in the
+    // user's hand. parseCardSearchQuery() splits them; the dedicated Card #
+    // field below still ANDs on top, so an explicit entry there always narrows.
+    const parsed = parseCardSearchQuery(filters.name);
+    addIlike("name", parsed.name);
+    // Exact match on the numeric sort columns, not a substring on the printed
+    // string: "4" means card 4, never 4 / 14 / 142. The columns are derived
+    // from card_number either side of the "/" (see the view definition), so
+    // this matches whether the set prints "4" or "004/102".
+    if (parsed.number != null) q = q.eq("card_number_sort_primary", parsed.number);
+    if (parsed.setTotal != null) q = q.eq("card_number_sort_secondary", parsed.setTotal);
+    if (parsed.numberText != null) addIlike("card_number", parsed.numberText);
     // Set beats group: card_set identifies a set on its own (see the note
     // above fetchSetValueRankRows), and a set always lives in exactly one
     // group, so adding the group's `series in (…)` alongside it only costs
@@ -458,6 +522,16 @@ export function fetchPokemonDashboardGrid(args: {
         .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
         .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
         .order("name", { ascending: true });
+    } else if (relevanceOrder) {
+      // Search results, newest set first. Someone looking up a card they just
+      // pulled is almost always holding a recent printing, and a popular
+      // Pokémon has dozens of printings spread over 25 years — card-number or
+      // price-movement order buries the likely answer pages deep.
+      ordered = q
+        .order("set_release_date", { ascending: false, nullsFirst: false })
+        .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
+        .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
+        .order("name", { ascending: true });
     } else {
       ordered = q
         .order("tcgplayer_card_max_abs_price_delta_cents", {
@@ -482,7 +556,7 @@ export function fetchPokemonDashboardGrid(args: {
       if (e) throw e;
       return (data ?? []) as PokemonCardImageRow[];
     }).then((all) => {
-      all.sort(gridRowComparator(sort, setPick));
+      all.sort(gridRowComparator(sort, setPick, relevanceOrder));
       return { rows: all.slice(from, to + 1), total: all.length };
     });
   }
