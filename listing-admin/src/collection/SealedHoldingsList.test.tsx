@@ -55,7 +55,8 @@ function product(over: Partial<PortfolioLine> = {}): PortfolioLine {
     costBasisUnitCents: null,
     costBasisTotalCents: null,
     unrealizedPnlCents: null,
-    costBasisEstimated: false,
+    valueAtAddUnitCents: null,
+    valueAtAddQuantity: 0,
     acquiredAt: null,
     ...over,
   } as PortfolioLine;
@@ -207,7 +208,8 @@ describe("owned rows", () => {
     renderList({
       lines: [
         product({
-          costBasisUnitCents: 4_000,
+          valueAtAddUnitCents: 4_000,
+          valueAtAddQuantity: 1,
           unitValueCents: 6_000,
           acquiredAt: new Date(NOW - 14 * MONTH_MS).toISOString(),
         }),

@@ -21,6 +21,109 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Value at add stops being a cost basis; sealed catalog cleanup
+
+**Completed 2026-07-30.** Migrations `20261003000000_sealed_exclude_code_cards.sql`,
+`20261003010000_value_at_add_is_not_cost_basis.sql` and
+`20261003020000_sealed_exclude_singles.sql` — applied to local Supabase only
+(`supabase db push` is still manual), so this is built and tested, not live.
+
+### What it does
+
+Two operator calls, unrelated except that both are about a number claiming to be something it
+is not.
+
+**A card's market price when you added it is no longer treated as what it cost you.** Adding a
+copy without typing a purchase price used to fill in the day's market value and call it cost
+basis, so the app reported a profit of roughly nothing on every holding whose real cost it did
+not know. Most cards are not acquired at market — they come out of packs, out of trades, out of
+a good deal — so that number was fiction dressed as accounting. Cost basis now means a price the
+user actually logged; a holding without one shows "—" for cost and profit, honestly.
+
+The captured value did not go away, because it answers a genuinely useful question: what has
+this card done since it entered the collection. It now drives the "since added" figures on the
+collection page and its two heroes, and gets its own cell on each lot row on the card detail
+page ("+20% since added"), where it used to sit inside the price cell wearing an "est." tag.
+Every lot now records it, not just unpriced ones — a card bought for $40 that was worth $52 that
+day has a since-added story too.
+
+One limit, stated on the page rather than papered over: the figure only counts copies whose
+value was recorded *when they were added*. Cards added before the app captured anything, cards
+whose value was backfilled later, and cards logged with a backdated acquisition date all
+contribute nothing, because today's price says nothing about a hold that started two years ago.
+Rows say how many copies they cover when it is not all of them.
+
+**Sealed products sort by release date, with no alphabetical option.** Release-descending was
+already the default; the Name sort is gone. Sealed product names are long, near-identical strings
+that all begin with their set, so ordering them alphabetically produces something that looks like
+a grouping by set but is not one — the products within each set land in arbitrary order. Release
+and price are the two orders a sealed buyer actually shops in.
+
+**Singles get the same "Reset all filters & sort" button sealed has.** The old "Clear" button sat
+at the end of the dropdown row, where it looked like it cleared the dropdowns beside it — it also
+reset the sort. The replacement lives after every control it resets and carries a count of how far
+the grid has been moved from its default view.
+
+**Single cards are out of the sealed catalog.** "No collector number" was how the app decided
+something was sealed, which is true of every sealed product and also of a long tail of unnumbered
+*cards*: code cards (the slip inside a pack that redeems a digital one), World Championship deck
+cards, League promos, jumbo cards, Battle Academy stamped cards, and 379 unnumbered energy cards —
+which sorted straight to the top of the sealed grid on price-ascending, because they cost a dime.
+None of them are sealed products.
+
+The rule is a card's `rarity`, checked against production rather than guessed: 592 of the 3,123
+sealed rows carry one and every sampled one is a card, while none of the 982 rows across the six
+real sealed categories do — not one of 131 booster boxes. It also splits the sets where both live:
+"World Championship Decks" loses its 236 cards and keeps its 36 physical decks. The two genuine
+"energy" products, the Basic Energy Boxes, survive.
+
+### Surfaces
+
+`usePortfolioValuation.ts` (cost basis is priced-lots-only; new
+`averageValueAtAddUnitCentsByKey()`; `PortfolioLine.valueAtAddUnitCents`/`valueAtAddQuantity`
+replace `costBasisEstimated`), `lotValueAtAdd.ts`, `collection/collectionMetrics.ts`
+(`growthSinceAdded`, `holdingGrowthPct`, `holdingGrowthPartial`, `growthSinceAddedTitle`),
+`collection/HoldingsList.tsx`, `collection/SealedHoldingsList.tsx`, `collection/PortfolioHero.tsx`,
+`collection/SealedHero.tsx`, `LotLineList.tsx`, `MyCollectionPanel.tsx`, `CardDetailPage.tsx`
+(grading-ROI basis), `useCollectionLots.ts`, `csvImport/importCollectionRows.ts`, `styles.css`,
+and both migrations. Sealed sorting: `pokemonDashboardGridFetch.ts` (the `SealedSortOption` union,
+`SEALED_DEFAULT_SORT` moved here) and `PokemonDashboard.tsx` (the chip row, the singles reset
+button, and `defaultViewFilters`/`singlesActiveFilterCount`), `styles.css` (`.db-filter-clear`
+removed).
+
+### How it was verified
+
+Automated: 669 Vitest, 356 root Jest, and the `atomicLotWrites` DB-integration suite (17) — all
+passing. New cases cover the two maps, the acquisition-time-only rule, the partial-coverage
+label, the tooltip copy that must never read as profit, and — at the component layer, where the
+last search bug hid — that the holdings row's percentage comes from the value at add and not
+from a cost basis that would imply a different number. A dashboard test asserts the sealed grid
+lands on Release-descending with no interaction and offers no Name chip — the default was already
+correct, so that case exists to keep it that way. Another asserts singles shows the reset button
+and no Clear, and that it stays disabled on an untouched load — the trap that a naive
+"any filter set" check falls into, since the singles grid opens already narrowed.
+
+Both migrations were applied to the running local Supabase and exercised directly: the sealed
+helper classifies code cards, cases and displays correctly while sparing "Detective Pikachu Case
+File", and inserting a priced and an unpriced lot now stamps `market_value_at_add_cents` on both
+at acquisition time.
+
+### What is not verified
+
+No browser pass. The reworked `/collection` "since added" figures, the sealed hero stats and the
+new per-lot cell on card detail have not been looked at in a running app, and the collection
+page's manual checklist (`docs/COLLECTION_DETAIL_TEST_PLAN.md`) has not been re-run against this
+change. Neither migration has been pushed to production, so nothing here is live, and the
+practical effect on real data is unmeasured: on a production collection nearly every existing
+holding will show "—" for since-added at first, since only lots added from now on carry an
+acquisition-time value. Sealed row counts before/after the code-card exclusion were not measured
+(the local catalog is empty) — **measured against production instead: 1,252 of 4,375 sealed rows
+are code cards (28.6% of the sealed catalog, every one named "Code Card - …") and a further 592 are
+single cards.** What is not verified there: `rarity` is trusted to stay null on sealed product, and
+nothing alarms if that changes — the failure mode would be sealed SKUs quietly disappearing.
+
+---
+
 ## Catalog search omnibox, recency ranking, and zero-result logging
 
 **Completed 2026-07-30**, on branch `worktree-card-lookup-search` — **not yet merged to `main`

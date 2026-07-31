@@ -404,6 +404,76 @@ describe("PokemonDashboard", () => {
     });
   });
 
+  it("gives singles the same Reset all filters & sort button as sealed, not a Clear", async () => {
+    const session = { user: { id: "u1", email: "a@b.com" } } as Session;
+    render(
+      harness(
+        <PokemonDashboard
+          session={session}
+          theme="light"
+          setTheme={() => {}}
+          onSignOut={() => {}}
+        />,
+      ),
+    );
+
+    const reset = await screen.findByRole("button", { name: /Reset all filters/ });
+    expect(reset).toBeInTheDocument();
+    // The old control promised less than it did — it sat among the dropdowns
+    // but reset the sort as well.
+    expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
+    // Nothing touched yet: the singles grid OPENS narrowed to the newest
+    // series+set, so a reset button that measured "any filter set" would badge
+    // a pristine load. It measures distance from the default view instead.
+    expect(reset).toBeDisabled();
+
+    // Typing a name is one filter away from the default view, so the button
+    // wakes up and says how far from default the grid is.
+    fireEvent.change(screen.getByPlaceholderText(/Charizard/i), {
+      target: { value: "Pikachu" },
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Reset all filters/ })).not.toBeDisabled();
+    });
+  });
+
+  it("sorts sealed products by release date by default and offers no name sort", async () => {
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "pokemon_sealed_products_browse") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          order: vi.fn().mockReturnThis(),
+          range: vi.fn().mockResolvedValue({ data: [], error: null, count: 0 }),
+        };
+      }
+      return { select: vi.fn().mockResolvedValue({ data: [], error: null }) };
+    });
+
+    const session = { user: { id: "u1", email: "a@b.com" } } as Session;
+    render(
+      harness(
+        <PokemonDashboard
+          session={session}
+          theme="light"
+          setTheme={() => {}}
+          onSignOut={() => {}}
+        />,
+      ),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Sealed Products" }));
+
+    // Release is the active sort with no interaction — descending, so a
+    // just-released set leads the grid.
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Release ↓" })).toBeInTheDocument();
+    });
+    expect(screen.getByText("release newest → oldest")).toBeInTheDocument();
+    // Sealed names lead with their set, so alphabetical is a fake grouping —
+    // the chip is gone, and so is the sort value behind it.
+    expect(screen.queryByRole("button", { name: /^Name/ })).not.toBeInTheDocument();
+  });
+
   it("renders the All Sealed Products section with no sold-comp row", async () => {
     const sealedRow = {
       id: "sealed-1",

@@ -24,6 +24,8 @@ import {
   fmtDollars,
   fmtPct,
   groupHoldings,
+  growthSinceAddedTitle,
+  holdingGrowthPartial,
   holdingGrowthPct,
   holdingKey,
   holdingSubtitle,
@@ -368,14 +370,14 @@ function HoldingRow({
           />
         </span>
 
-        <span className="cg-cd-holding-growth">
+        <span className="cg-cd-holding-growth" title={growthSinceAddedTitle(line)}>
           {growth == null ? (
             <span className="cg-cd-muted">—</span>
           ) : (
             <DeltaValue value={growth}>{fmtPct(growth, 0)}</DeltaValue>
           )}
           <span className="cg-cd-holding-unit-label">
-            since added{line.costBasisEstimated ? " (est.)" : ""}
+            since added{holdingGrowthPartial(line) ? ` (${line.valueAtAddQuantity} of ${line.quantity})` : ""}
           </span>
         </span>
 

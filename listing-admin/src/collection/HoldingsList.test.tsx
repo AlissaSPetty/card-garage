@@ -66,7 +66,8 @@ function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
     costBasisUnitCents: null,
     costBasisTotalCents: null,
     unrealizedPnlCents: null,
-    costBasisEstimated: false,
+    valueAtAddUnitCents: null,
+    valueAtAddQuantity: 0,
     acquiredAt: null,
     ...over,
   };
@@ -98,6 +99,29 @@ describe("HoldingsList", () => {
     expect(within(groups[0]!).getByText("Prismatic Evolutions")).toBeInTheDocument();
     expect(within(groups[0]!).getByText("$400")).toBeInTheDocument();
     expect(within(groups[1]!).getByText("Surging Sparks")).toBeInTheDocument();
+  });
+
+  it("prints since-added from the value at add, not from what was paid", () => {
+    renderList([
+      line({
+        quantity: 1,
+        unitValueCents: 12_000,
+        // A cost basis that would imply +200% if it were still driving this cell.
+        costBasisUnitCents: 4_000,
+        costBasisTotalCents: 4_000,
+        valueAtAddUnitCents: 10_000,
+        valueAtAddQuantity: 1,
+      }),
+    ]);
+    expect(screen.getByText("+20%")).toBeInTheDocument();
+    expect(screen.getByText("since added")).toBeInTheDocument();
+  });
+
+  it("says how many copies a partial since-added figure covers", () => {
+    renderList([
+      line({ quantity: 4, unitValueCents: 12_000, valueAtAddUnitCents: 10_000, valueAtAddQuantity: 1 }),
+    ]);
+    expect(screen.getByText("since added (1 of 4)")).toBeInTheDocument();
   });
 
   it("filters across name and set as the user searches", async () => {

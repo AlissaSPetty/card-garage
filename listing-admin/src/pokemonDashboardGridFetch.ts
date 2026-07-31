@@ -130,9 +130,9 @@ const SEALED_PRODUCTS_BROWSE_SELECT =
 
 // Sealed grid sorts: no set-number concept, but release date applies (the old
 // tabbed sealed browser's "newest" sort, restored 2026-07-17).
+// No name sort: sealed names are long strings that lead with their set, so
+// alphabetical is a fake grouping (see SEALED_SORT_CHIPS in PokemonDashboard).
 export type SealedSortOption =
-  | "name_asc"
-  | "name_desc"
   | "price_high"
   | "price_low"
   | "release_new"
@@ -162,12 +162,18 @@ export type SealedGridFilters = {
 // of at the top of release_new. Do not drop it without also reverting the
 // view column — the grid is server-paginated, so a client-side reorder would
 // only reorder the current page.
+/**
+ * Sealed products are shopped newest-first — a just-released set is the thing
+ * buyers and sellers care about. Also the cheapest sealed sort. This is the
+ * value "Reset all filters & sort" returns to, and the fallback for an
+ * unrecognized sort.
+ */
+export const SEALED_DEFAULT_SORT: SealedSortOption = "release_new";
+
 const SEALED_SORT_ORDER: Record<
   SealedSortOption,
   { column: string; ascending: boolean; unreleasedLast?: boolean }
 > = {
-  name_asc: { column: "name", ascending: true },
-  name_desc: { column: "name", ascending: false },
   price_low: { column: "tcgplayer_price_cents", ascending: true },
   price_high: { column: "tcgplayer_price_cents", ascending: false },
   release_new: { column: "set_release_date", ascending: false, unreleasedLast: true },
@@ -180,8 +186,8 @@ const SEALED_GRID_SELECT = `${SEALED_PRODUCTS_BROWSE_SELECT}, category`;
  * Unified sealed-product grid, mirroring fetchPokemonDashboardGrid's shape
  * (Inventory Grid redesign, 2026-07) — sealed mode now shares the same
  * Cards/Compact/List rendering as singles instead of the old tabbed "hot
- * movers per category" carousel. Sorts by name, price, or set release date
- * (no set-number concept for sealed products); category is the `pokemon_sealed_products_browse`
+ * movers per category" carousel. Sorts by set release date (the default) or
+ * price — no set-number concept for sealed products, and no name sort; category is the `pokemon_sealed_products_browse`
  * view's own computed column (see `sealed_product_category()` in CLAUDE.md).
  */
 export function fetchSealedDashboardGrid(args: {
@@ -204,13 +210,15 @@ export function fetchSealedDashboardGrid(args: {
   if (filters.category && filters.category !== "all") q = q.eq("category", filters.category);
   if (filters.series.trim()) q = q.eq("series", filters.series.trim());
   if (filters.card_set.trim()) q = q.eq("card_set", filters.card_set.trim());
-  const ord = SEALED_SORT_ORDER[filters.sort] ?? SEALED_SORT_ORDER.name_asc;
+  const ord = SEALED_SORT_ORDER[filters.sort] ?? SEALED_SORT_ORDER[SEALED_DEFAULT_SORT];
   let ordered = ord.unreleasedLast
     ? q
         .order("is_unreleased", { ascending: true, nullsFirst: false })
         .order(ord.column, { ascending: ord.ascending, nullsFirst: false })
     : q.order(ord.column, { ascending: ord.ascending, nullsFirst: false });
-  if (ord.column !== "name") ordered = ordered.order("name", { ascending: true });
+  // Secondary name order under every sealed sort — no sealed sort leads with
+  // name (there is no name sort), so this never doubles up on the primary key.
+  ordered = ordered.order("name", { ascending: true });
   // Trailing unique tiebreak: rows with identical sort keys (same release date
   // + name) otherwise have no stable order across paginated range() fetches.
   // The sealed indexes already end in `id`, so this is free for indexed sorts.

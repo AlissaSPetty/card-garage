@@ -31,16 +31,18 @@ export type CollectionLot = {
   grading_company: string | null;
   grade: string | null;
   /**
-   * Market value captured when the lot was created, ONLY for unpriced lots
-   * (migration 20260923000000's before-insert trigger). Serves as an
-   * *estimated* cost basis so an unpriced holding still gets a P&L number —
-   * always labelled as estimated, never conflated with price_cents.
+   * Market value when the lot was created, captured for every lot by the
+   * before-insert trigger (20260923000000, widened by 20261003010000). It is
+   * NOT a cost basis — a copy is usually not acquired at market — and exists
+   * only to express what the holding has done since it was added.
    */
   market_value_at_add_cents: number | null;
   market_value_at_add_source: "blend" | "graded" | "raw_estimate" | null;
   /**
    * When that value was measured. Later than acquired_at on rows stamped by
-   * the migration's one-time backfill, which could only read today's price.
+   * 20260923000000's one-time backfill (which could only read today's price)
+   * and on lots added with a backdated acquired_at; in both cases the value
+   * describes when it was recorded, so no since-added figure follows from it.
    */
   market_value_at_add_captured_at: string | null;
 };

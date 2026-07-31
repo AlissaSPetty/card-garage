@@ -22,6 +22,7 @@ import {
   type PokemonCardFilters,
   type DashboardGridQueryResult,
   type CardSortOption,
+  SEALED_DEFAULT_SORT,
   type SealedSortOption,
   type TrendFilterOption,
   type OwnedFilterOption,
@@ -118,14 +119,10 @@ type SortChip<T extends string> = {
   first?: "asc" | "desc";
 };
 
-const SHARED_SORT_CHIPS: SortChip<CardSortOption & SealedSortOption>[] = [
-  { key: "name", label: "Name", asc: "name_asc", desc: "name_desc" },
-  { key: "price", label: "Price", asc: "price_low", desc: "price_high" },
-];
-
 // Singles only — sealed products have no collector number.
 const SINGLES_SORT_CHIPS: SortChip<CardSortOption>[] = [
-  ...SHARED_SORT_CHIPS,
+  { key: "name", label: "Name", asc: "name_asc", desc: "name_desc" },
+  { key: "price", label: "Price", asc: "price_low", desc: "price_high" },
   {
     key: "card_number",
     label: "Card #",
@@ -135,18 +132,23 @@ const SINGLES_SORT_CHIPS: SortChip<CardSortOption>[] = [
   },
 ];
 
+// Release leads, because it is the default and the chip row reads left-to-right
+// as "what this grid is doing". **No Name chip, by operator decision
+// 2026-07-30:** sealed product names are long, near-identical strings that all
+// begin with their set ("Surging Sparks Booster Box", "…Booster Bundle",
+// "…Elite Trainer Box"), so alphabetical order is set order with the products
+// of a set shuffled — it looks like a grouping and is not one. Release and
+// price are the two orders a sealed buyer actually shops in. Removed from
+// SealedSortOption entirely rather than just hidden, so nothing can select it.
 const SEALED_SORT_CHIPS: SortChip<SealedSortOption>[] = [
-  ...SHARED_SORT_CHIPS,
   { key: "release", label: "Release", asc: "release_old", desc: "release_new" },
+  { key: "price", label: "Price", asc: "price_low", desc: "price_high" },
 ];
 
-// Sealed products are shopped newest-first (a just-released set is the thing
-// buyers/sellers care about), so the sealed grid defaults to release date
-// descending rather than name. Also the cheapest sealed sort: release_new
-// matches the sealed indexes' (set_release_date DESC NULLS LAST, name, id)
-// scan direction, so it walks the index instead of sorting in memory.
-// This is the value "Reset all filters & sort" returns to.
-const SEALED_DEFAULT_SORT: SealedSortOption = "release_new";
+// The singles grid opens on price-descending within the newest series+set —
+// its default VIEW is a narrowed one, unlike sealed's. Named so the reset
+// button can tell "the default" from "the user picked this".
+const SINGLES_DEFAULT_SORT: CardSortOption = "price_high";
 
 // Exhaustive over both sort unions — adding a sort value without a caption
 // is a compile error.
@@ -611,13 +613,25 @@ export default function PokemonDashboard({
   // synchronously and mark filters ready so the grid query fires on first
   // render instead of waiting for the series/set RPCs.
   const [cachedDefaultFilters] = useState(readCachedDefaultFilters);
+  // The resolved default VIEW (newest main series group + its newest released
+  // set). Tracked in state as well as localStorage because the reset button
+  // has to know what "default" currently means: unlike sealed, the singles
+  // grid's default is a NARROWED view, so "series is set" is not evidence the
+  // user filtered anything. Null until the cache or the RPC resolves one.
+  const [defaultViewFilters, setDefaultViewFilters] = useState<CachedDefaultFilters | null>(
+    () => readCachedDefaultFilters(),
+  );
+  const rememberDefaultFilters = useCallback((v: CachedDefaultFilters) => {
+    writeCachedDefaultFilters(v);
+    setDefaultViewFilters(v);
+  }, []);
   const [pokemonCardFilters, setPokemonCardFilters] = useState<PokemonCardFilters>(() =>
     cachedDefaultFilters
       ? {
           ...EMPTY_POKEMON_CARD_FILTERS,
           series: cachedDefaultFilters.series,
           card_set: cachedDefaultFilters.card_set,
-          sort: "price_high",
+          sort: SINGLES_DEFAULT_SORT,
         }
       : { ...EMPTY_POKEMON_CARD_FILTERS },
   );
@@ -879,18 +893,18 @@ export default function PokemonDashboard({
     const newestSeries = mainSeriesGroups[0]!.groupKey;
     const result = await loadCardSetsForSeriesGroup(newestSeries);
     const newestSet = result?.released ?? result?.names[0] ?? "";
-    writeCachedDefaultFilters({ series: newestSeries, card_set: newestSet });
+    rememberDefaultFilters({ series: newestSeries, card_set: newestSet });
     setPokemonCardFilters((prev) => ({
       ...prev,
       name: "",
       card_number: "",
       series: newestSeries,
       card_set: newestSet,
-      sort: "price_high",
+      sort: SINGLES_DEFAULT_SORT,
       owned: "all",
     }));
     setPokemonCardsPage(1);
-  }, [mainSeriesGroups, loadCardSetsForSeriesGroup]);
+  }, [mainSeriesGroups, loadCardSetsForSeriesGroup, rememberDefaultFilters]);
 
   // ── Default-filter resolution: ONE round trip (2026-07-19 follow-up) ──────
   // newest_default_grid_group_filters() (migration 20260929000000, the
@@ -936,7 +950,7 @@ export default function PokemonDashboard({
         return;
       }
       hasAutoSelectedNewestRef.current = true;
-      writeCachedDefaultFilters({ series: newestSeries, card_set: newestSet });
+      rememberDefaultFilters({ series: newestSeries, card_set: newestSet });
       // Reconcile with the cache-applied default: only touch filters (and
       // trigger a grid refetch) when the freshly-resolved newest set actually
       // differs from what the cache already applied at mount.
@@ -948,7 +962,7 @@ export default function PokemonDashboard({
           ...prev,
           series: newestSeries,
           card_set: newestSet,
-          sort: "price_high",
+          sort: SINGLES_DEFAULT_SORT,
         }));
         setPokemonCardsPage(1);
       }
@@ -980,7 +994,7 @@ export default function PokemonDashboard({
       hasAutoSelectedNewestRef.current = true;
       const newestSeries = mainSeriesGroups[0]!.groupKey;
       const newestSet = result?.released ?? result?.names[0] ?? "";
-      writeCachedDefaultFilters({ series: newestSeries, card_set: newestSet });
+      rememberDefaultFilters({ series: newestSeries, card_set: newestSet });
       // Reconcile with the cache-applied default: only touch filters (and
       // trigger a grid refetch) when the freshly-resolved newest set actually
       // differs from what the cache already applied at mount.
@@ -992,7 +1006,7 @@ export default function PokemonDashboard({
           ...prev,
           series: newestSeries,
           card_set: newestSet,
-          sort: "price_high",
+          sort: SINGLES_DEFAULT_SORT,
         }));
         setPokemonCardsPage(1);
       }
@@ -1554,6 +1568,31 @@ export default function PokemonDashboard({
       pokemonCardFilters.owned !== "all",
     [pokemonCardFilters],
   );
+
+  // Counted against the DEFAULT VIEW, not against an empty filter set — the
+  // singles grid opens already narrowed to the newest series+set, so
+  // pokemonFiltersActive (which measures "anything set at all") is true on a
+  // pristine load and cannot drive a reset button. Series/set only count once
+  // the default has resolved; before that they are not yet comparable, and
+  // guessing would badge a grid nobody has touched.
+  //
+  // `relevance` is excluded deliberately: entering a search term selects it
+  // automatically (see cardSearchQuery.ts), so counting it would charge the
+  // user twice for one action.
+  const singlesActiveFilterCount = useMemo(() => {
+    const f = pokemonCardFilters;
+    const d = defaultViewFilters;
+    return (
+      (f.name.trim() !== "" ? 1 : 0) +
+      (f.card_number.trim() !== "" ? 1 : 0) +
+      (d != null && f.series.trim() !== d.series ? 1 : 0) +
+      (d != null && f.card_set.trim() !== d.card_set ? 1 : 0) +
+      (f.owned !== "all" ? 1 : 0) +
+      (trendFilter !== "all" ? 1 : 0) +
+      (d != null && f.sort !== SINGLES_DEFAULT_SORT && f.sort !== "relevance" ? 1 : 0)
+    );
+  }, [pokemonCardFilters, defaultViewFilters, trendFilter]);
+  const singlesFiltersActive = singlesActiveFilterCount > 0;
 
   const cardSearchHint = useMemo(
     () => describeCardSearch(parseCardSearchQuery(pokemonCardFilters.name)),
@@ -2129,21 +2168,12 @@ export default function PokemonDashboard({
                 ))}
               </select>
             </div>
+            {/* No reset control here: singles used to carry a "Clear" button
+                at the end of this row, which read as clearing only the
+                dropdowns beside it. It is now the same "Reset all filters &
+                sort" button sealed uses, at the END of the chip row below —
+                after every control it actually resets. */}
             <div className="db-filter-spacer" />
-            {/* Pushed right by the spacer, but centered against the controls
-                rather than bottom-aligned to them — it acts on the whole row,
-                so it does not belong on any one field's baseline. No ghost
-                label needed now that it isn't aligning to one. */}
-            <div className="db-filter-clear">
-              <button
-                type="button"
-                className="secondary"
-                disabled={!pokemonFiltersActive && trendFilter === "all"}
-                onClick={() => void resetToDefaultFilters()}
-              >
-                Clear
-              </button>
-            </div>
           </div>
         </div>
 
@@ -2237,25 +2267,34 @@ export default function PokemonDashboard({
           {/* Reset lives at the END of the last filter surface (after the
               Owned/Trend/Sort chips), not up in the toolbar — placed there it
               reads as resetting only the dropdowns beside it, when it in fact
-              resets every filter AND the sort. */}
-          {isSealedMode && (
-            <>
-              <div className="db-chip-row-spacer" />
-              <button
-                type="button"
-                className="db-reset-filters"
-                disabled={!sealedFiltersActive}
-                onClick={clearSealedFilters}
-                title="Reset every filter and the sort back to their defaults"
-              >
-                <span className="db-reset-filters-icon" aria-hidden>↺</span>
-                Reset all filters &amp; sort
-                {sealedFiltersActive && (
-                  <span className="db-reset-filters-count">{sealedActiveFilterCount}</span>
-                )}
-              </button>
-            </>
-          )}
+              resets every filter AND the sort. Both modes carry it as of
+              2026-07-30: singles had a "Clear" button parked among the
+              dropdowns, which made exactly that wrong promise. The two modes
+              differ only in what "default" means — sealed resets to nothing
+              selected, singles to the newest series+set. */}
+          <div className="db-chip-row-spacer" />
+          <button
+            type="button"
+            className="db-reset-filters"
+            disabled={isSealedMode ? !sealedFiltersActive : !singlesFiltersActive}
+            onClick={() => {
+              if (isSealedMode) clearSealedFilters();
+              else void resetToDefaultFilters();
+            }}
+            title={
+              isSealedMode
+                ? "Reset every filter and the sort back to their defaults"
+                : "Reset every filter and the sort back to the default view — the newest set, priced high to low"
+            }
+          >
+            <span className="db-reset-filters-icon" aria-hidden>↺</span>
+            Reset all filters &amp; sort
+            {(isSealedMode ? sealedFiltersActive : singlesFiltersActive) && (
+              <span className="db-reset-filters-count">
+                {isSealedMode ? sealedActiveFilterCount : singlesActiveFilterCount}
+              </span>
+            )}
+          </button>
         </div>
 
         {/* ── Loading state ────────────────────────────────────────────────── */}

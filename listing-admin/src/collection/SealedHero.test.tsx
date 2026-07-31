@@ -46,7 +46,8 @@ function product(over: Partial<PortfolioLine> = {}): PortfolioLine {
     costBasisUnitCents: null,
     costBasisTotalCents: null,
     unrealizedPnlCents: null,
-    costBasisEstimated: false,
+    valueAtAddUnitCents: null,
+    valueAtAddQuantity: 0,
     acquiredAt: null,
     ...over,
   } as PortfolioLine;
@@ -147,11 +148,33 @@ describe("SealedHero content", () => {
     expect(gain.textContent).toContain("+$10");
   });
 
-  it("flags an estimated basis rather than passing it off as what was paid", () => {
+  it("counts only logged purchase prices as cost basis, never a market value at add", () => {
     renderHero({
-      lines: [product({ costBasisTotalCents: 4_000, costBasisEstimated: true })],
+      lines: [
+        product({ costBasisTotalCents: 4_000 }),
+        // Unpriced: valued at add, but nothing was paid that we know of.
+        product({ costBasisTotalCents: null, valueAtAddUnitCents: 9_000, valueAtAddQuantity: 1 }),
+      ],
     });
-    expect(screen.getByText(/Cost basis \(est\.\)/)).toBeTruthy();
+    const basis = screen.getByText("Cost basis").parentElement!;
+    expect(basis.textContent).toContain("$40");
+    expect(basis.textContent).not.toContain("est.");
+  });
+
+  it("measures since-added against the value at add, not the cost basis", () => {
+    renderHero({
+      lines: [
+        product({
+          quantity: 1,
+          unitValueCents: 12_000,
+          costBasisTotalCents: 4_000,
+          valueAtAddUnitCents: 10_000,
+          valueAtAddQuantity: 1,
+        }),
+      ],
+    });
+    const since = screen.getByText("Since added").parentElement!;
+    expect(since.textContent).toContain("20");
   });
 
   it("locks history for a free viewer instead of drawing an empty chart", () => {

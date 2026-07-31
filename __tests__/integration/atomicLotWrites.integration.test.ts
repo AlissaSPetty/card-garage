@@ -136,6 +136,35 @@ describeIfEnabled("atomic lot writes (integration)", () => {
       expect(holding?.quantity).toBe(2);
     });
 
+    it("captures the market value at add on a PRICED lot too (20261003010000)", async () => {
+      // The capture used to be conditional on price_cents being null, when it
+      // stood in as an estimated cost basis. It is now a since-added figure,
+      // which a copy with a known purchase price has just as much as one
+      // without — and price_cents must stay untouched either way.
+      const { data: lotId, error } = await userA.rpc("collection_add_lot", {
+        p_card_id: testCardId,
+        p_card_type: "Normal",
+        p_quantity: 1,
+        p_price_cents: 500,
+        p_acquired_at: new Date().toISOString().slice(0, 10),
+      });
+      expect(error).toBeNull();
+
+      const { data: lot } = await userA
+        .from("user_collection_card_lots")
+        .select(
+          "price_cents, acquired_at, market_value_at_add_cents, market_value_at_add_source, market_value_at_add_captured_at",
+        )
+        .eq("id", lotId)
+        .single();
+      expect(lot?.price_cents).toBe(500);
+      expect(lot?.market_value_at_add_cents).toBeGreaterThan(0);
+      expect(lot?.market_value_at_add_source).toBe("blend");
+      // Captured at acquisition, which is what makes it usable as a baseline:
+      // a value stamped later describes when it was recorded, not the hold.
+      expect(lot?.market_value_at_add_captured_at?.slice(0, 10)).toBe(lot?.acquired_at);
+    });
+
     it("inserts a graded lot and bumps the graded holding instead of the raw one", async () => {
       const { data: lotId, error } = await userA.rpc("collection_add_lot", {
         p_card_id: testCardId,

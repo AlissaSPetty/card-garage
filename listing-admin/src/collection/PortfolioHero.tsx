@@ -97,8 +97,8 @@ export default function PortfolioHero({
             delta={sinceAdded}
             title={
               sinceAdded == null
-                ? "Shown once a holding has a cost basis — either a logged purchase price or the market value captured when it was added."
-                : "Current value against the cost basis of holdings that have one."
+                ? "Shown once a holding has a market value recorded at the time it was added."
+                : "Today's value against what the same copies were worth when you added them. Market movement — not profit, which depends on what you paid."
             }
           />
           <HeroStat

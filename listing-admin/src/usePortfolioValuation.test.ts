@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   averageCostBasisUnitCentsByKey,
+  averageValueAtAddUnitCentsByKey,
   combineUnitValueCents,
   gradedUnitValueCents,
   weightedAcquiredAtByKey,
@@ -31,7 +32,7 @@ describe("averageCostBasisUnitCentsByKey", () => {
       { pokemon_card_image_id: "card-1", card_type: "Holo", quantity: 1, price_cents: 400 },
     ]);
     // (2*1000 + 1*400) / 3 = 800
-    expect(out.get("card-1::Holo")).toEqual({ unitCents: 800, estimated: false });
+    expect(out.get("card-1::Holo")).toBe(800);
   });
 
   it("keeps different finishes of the same card separate", () => {
@@ -39,8 +40,8 @@ describe("averageCostBasisUnitCentsByKey", () => {
       { pokemon_card_image_id: "card-1", card_type: "Holo", quantity: 1, price_cents: 1000 },
       { pokemon_card_image_id: "card-1", card_type: "Normal", quantity: 1, price_cents: 200 },
     ]);
-    expect(out.get("card-1::Holo")).toEqual({ unitCents: 1000, estimated: false });
-    expect(out.get("card-1::Normal")).toEqual({ unitCents: 200, estimated: false });
+    expect(out.get("card-1::Holo")).toBe(1000);
+    expect(out.get("card-1::Normal")).toBe(200);
   });
 
   it("omits card+finishes with no logged lots", () => {
@@ -71,8 +72,8 @@ describe("averageCostBasisUnitCentsByKey — graded lots (Phase 4)", () => {
       { pokemon_card_image_id: "card-1", card_type: "Normal", quantity: 1, price_cents: 200 },
       { pokemon_card_image_id: "card-1", card_type: "Normal", quantity: 1, price_cents: 50000, grading_company: "PSA", grade: "10" },
     ]);
-    expect(out.get("card-1::Normal")).toEqual({ unitCents: 200, estimated: false });
-    expect(out.get(gradedKey("card-1", "PSA", "10"))).toEqual({ unitCents: 50000, estimated: false });
+    expect(out.get("card-1::Normal")).toBe(200);
+    expect(out.get(gradedKey("card-1", "PSA", "10"))).toBe(50000);
   });
 
   it("averages multiple graded lots of the same holding", () => {
@@ -80,94 +81,82 @@ describe("averageCostBasisUnitCentsByKey — graded lots (Phase 4)", () => {
       { pokemon_card_image_id: "card-1", card_type: "Normal", quantity: 1, price_cents: 40000, grading_company: "PSA", grade: "10" },
       { pokemon_card_image_id: "card-1", card_type: "Normal", quantity: 1, price_cents: 60000, grading_company: "PSA", grade: "10" },
     ]);
-    expect(out.get(gradedKey("card-1", "PSA", "10"))).toEqual({ unitCents: 50000, estimated: false });
+    expect(out.get(gradedKey("card-1", "PSA", "10"))).toBe(50000);
   });
 });
 
-describe("averageCostBasisUnitCentsByKey — market value captured at add (20260923000000)", () => {
-  it("uses the captured value as basis when no purchase price was logged, and flags it estimated", () => {
+describe("averageCostBasisUnitCentsByKey — cost is what was paid (20261003010000)", () => {
+  it("omits an unpriced lot rather than substituting the market value captured at add", () => {
     const out = averageCostBasisUnitCentsByKey([
       {
         pokemon_card_image_id: "card-1",
         card_type: "Holo",
         quantity: 2,
         price_cents: null,
-        market_value_at_add_cents: 750,
-      },
-    ]);
-    expect(out.get("card-1::Holo")).toEqual({ unitCents: 750, estimated: true });
-  });
-
-  it("prefers a logged purchase price over the captured value on the same lot", () => {
-    const out = averageCostBasisUnitCentsByKey([
-      {
-        pokemon_card_image_id: "card-1",
-        card_type: "Holo",
-        quantity: 1,
-        price_cents: 300,
-        market_value_at_add_cents: 900,
-      },
-    ]);
-    expect(out.get("card-1::Holo")).toEqual({ unitCents: 300, estimated: false });
-  });
-
-  it("blends priced and captured lots, flagging the whole key estimated", () => {
-    const out = averageCostBasisUnitCentsByKey([
-      { pokemon_card_image_id: "card-1", card_type: "Holo", quantity: 1, price_cents: 1000 },
-      {
-        pokemon_card_image_id: "card-1",
-        card_type: "Holo",
-        quantity: 1,
-        price_cents: null,
-        market_value_at_add_cents: 400,
-      },
-    ]);
-    expect(out.get("card-1::Holo")).toEqual({ unitCents: 700, estimated: true });
-  });
-
-  it("still omits lots with neither a price nor a captured value (pre-migration rows)", () => {
-    const out = averageCostBasisUnitCentsByKey([
-      {
-        pokemon_card_image_id: "card-1",
-        card_type: "Holo",
-        quantity: 1,
-        price_cents: null,
-        market_value_at_add_cents: null,
       },
     ]);
     expect(out.has("card-1::Holo")).toBe(false);
   });
 
-  it("does not let an unvalued lot dilute a priced average toward zero", () => {
+  it("does not let an unpriced lot dilute a priced average toward zero", () => {
     const out = averageCostBasisUnitCentsByKey([
       { pokemon_card_image_id: "card-1", card_type: "Holo", quantity: 1, price_cents: 1000 },
-      {
-        pokemon_card_image_id: "card-1",
-        card_type: "Holo",
-        quantity: 3,
-        price_cents: null,
-        market_value_at_add_cents: null,
-      },
+      { pokemon_card_image_id: "card-1", card_type: "Holo", quantity: 3, price_cents: null },
     ]);
-    expect(out.get("card-1::Holo")).toEqual({ unitCents: 1000, estimated: false });
+    expect(out.get("card-1::Holo")).toBe(1000);
   });
 
-  it("applies to graded holdings on their own key", () => {
+  it("keeps a legitimate $0.00 purchase price rather than treating it as unpriced", () => {
     const out = averageCostBasisUnitCentsByKey([
-      {
-        pokemon_card_image_id: "card-1",
-        card_type: "Normal",
-        quantity: 1,
-        price_cents: null,
-        market_value_at_add_cents: 48000,
-        grading_company: "PSA",
-        grade: "10",
-      },
+      { pokemon_card_image_id: "card-1", card_type: "Holo", quantity: 1, price_cents: 0 },
     ]);
-    expect(out.get(gradedKey("card-1", "PSA", "10"))).toEqual({
-      unitCents: 48000,
-      estimated: true,
-    });
+    expect(out.get("card-1::Holo")).toBe(0);
+  });
+});
+
+describe("averageValueAtAddUnitCentsByKey", () => {
+  const lot = (over: Record<string, unknown> = {}) => ({
+    pokemon_card_image_id: "card-1",
+    card_type: "Holo",
+    quantity: 1,
+    acquired_at: "2026-07-25",
+    market_value_at_add_cents: 900,
+    market_value_at_add_captured_at: "2026-07-25T18:04:11.000Z",
+    ...over,
+  });
+
+  it("averages the captured value across a holding's units", () => {
+    const out = averageValueAtAddUnitCentsByKey([
+      lot({ quantity: 1, market_value_at_add_cents: 1000 }),
+      lot({ quantity: 3, market_value_at_add_cents: 600 }),
+    ]);
+    expect(out.get("card-1::Holo")).toEqual({ unitCents: 700, quantity: 4 });
+  });
+
+  it("counts priced lots too — value at add is independent of what was paid", () => {
+    const out = averageValueAtAddUnitCentsByKey([lot({ price_cents: 400 })]);
+    expect(out.get("card-1::Holo")).toEqual({ unitCents: 900, quantity: 1 });
+  });
+
+  it("excludes a value recorded after the copy was added (backfill, backdated add)", () => {
+    const out = averageValueAtAddUnitCentsByKey([lot({ acquired_at: "2024-01-04" })]);
+    expect(out.has("card-1::Holo")).toBe(false);
+  });
+
+  it("reports partial coverage rather than averaging over units it cannot value", () => {
+    const out = averageValueAtAddUnitCentsByKey([
+      lot({ quantity: 1, market_value_at_add_cents: 1000 }),
+      lot({ quantity: 5, market_value_at_add_cents: null }),
+    ]);
+    expect(out.get("card-1::Holo")).toEqual({ unitCents: 1000, quantity: 1 });
+  });
+
+  it("keys graded lots to the grade, never the raw line", () => {
+    const out = averageValueAtAddUnitCentsByKey([
+      lot({ market_value_at_add_cents: 48000, grading_company: "PSA", grade: "10" }),
+    ]);
+    expect(out.has("card-1::Holo")).toBe(false);
+    expect(out.get(gradedKey("card-1", "PSA", "10"))).toEqual({ unitCents: 48000, quantity: 1 });
   });
 });
 

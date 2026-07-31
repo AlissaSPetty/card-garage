@@ -14,6 +14,9 @@ import {
   gridlineValues,
   groupHoldings,
   growthSinceAdded,
+  growthSinceAddedTitle,
+  holdingGrowthPartial,
+  holdingGrowthPct,
   heroSummary,
   historyForScope,
   holdingSubtitle,
@@ -64,7 +67,8 @@ function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
     costBasisUnitCents: null,
     costBasisTotalCents: null,
     unrealizedPnlCents: null,
-    costBasisEstimated: false,
+    valueAtAddUnitCents: null,
+    valueAtAddQuantity: 0,
     acquiredAt: null,
     ...over,
   };
@@ -330,16 +334,97 @@ describe("hero series", () => {
 });
 
 describe("growthSinceAdded", () => {
-  it("counts only holdings that have a cost basis on both sides", () => {
+  it("measures today's value against the value at add, over the units that have one", () => {
     const lines = [
-      line({ cardId: "a", lineTotalCents: 200_00, costBasisTotalCents: 100_00 }),
-      line({ cardId: "b", lineTotalCents: 900_00, costBasisTotalCents: null }),
+      line({
+        cardId: "a",
+        quantity: 1,
+        unitValueCents: 200_00,
+        valueAtAddUnitCents: 100_00,
+        valueAtAddQuantity: 1,
+      }),
+      line({ cardId: "b", quantity: 1, unitValueCents: 900_00 }),
     ];
     expect(growthSinceAdded(lines)).toBeCloseTo(100);
   });
 
-  it("is null when nothing has a basis", () => {
+  it("ignores cost basis entirely — what was paid is a different question", () => {
+    const lines = [
+      line({
+        quantity: 1,
+        unitValueCents: 150_00,
+        costBasisTotalCents: 10_00,
+        valueAtAddUnitCents: 100_00,
+        valueAtAddQuantity: 1,
+      }),
+    ];
+    expect(growthSinceAdded(lines)).toBeCloseTo(50);
+  });
+
+  it("weights a partially covered holding by the units it can measure", () => {
+    const lines = [
+      line({
+        quantity: 10,
+        unitValueCents: 200_00,
+        valueAtAddUnitCents: 100_00,
+        valueAtAddQuantity: 2,
+      }),
+      line({ cardId: "b", quantity: 1, unitValueCents: 100_00, valueAtAddUnitCents: 100_00, valueAtAddQuantity: 1 }),
+    ];
+    // 2 units doubled + 1 unit flat: (400_00 + 100_00) vs (200_00 + 100_00).
+    expect(growthSinceAdded(lines)).toBeCloseTo(66.6667, 3);
+  });
+
+  it("is null when no holding has a value at add", () => {
     expect(growthSinceAdded([line()])).toBeNull();
+  });
+});
+
+describe("holdingGrowthPct / holdingGrowthPartial", () => {
+  it("measures the unit value against the unit value at add", () => {
+    expect(
+      holdingGrowthPct(
+        line({ quantity: 1, unitValueCents: 1_250, valueAtAddUnitCents: 1_000, valueAtAddQuantity: 1 }),
+      ),
+    ).toBeCloseTo(25);
+  });
+
+  it("is null without a value at add, whatever the cost basis says", () => {
+    expect(
+      holdingGrowthPct(line({ unitValueCents: 1_250, costBasisUnitCents: 400 })),
+    ).toBeNull();
+  });
+
+  it("flags a holding only some of whose copies carry a value at add", () => {
+    expect(
+      holdingGrowthPartial(line({ quantity: 4, valueAtAddUnitCents: 900, valueAtAddQuantity: 1 })),
+    ).toBe(true);
+    expect(
+      holdingGrowthPartial(line({ quantity: 4, valueAtAddUnitCents: 900, valueAtAddQuantity: 4 })),
+    ).toBe(false);
+    expect(holdingGrowthPartial(line({ quantity: 4 }))).toBe(false);
+  });
+});
+
+describe("growthSinceAddedTitle", () => {
+  it("says what is missing when there is no figure, rather than leaving a bare dash", () => {
+    expect(growthSinceAddedTitle(line())).toContain("No market value was recorded");
+  });
+
+  it("never lets the figure read as profit", () => {
+    const title = growthSinceAddedTitle(
+      line({ quantity: 1, unitValueCents: 1_250, valueAtAddUnitCents: 1_000, valueAtAddQuantity: 1 }),
+    );
+    expect(title).toContain("$10");
+    expect(title).toContain("Market movement, not profit");
+  });
+
+  it("states the covered share when only some copies have a value", () => {
+    expect(
+      growthSinceAddedTitle(
+        line({ quantity: 4, unitValueCents: 1_250, valueAtAddUnitCents: 1_000, valueAtAddQuantity: 1 }),
+      ),
+    ).toContain("1 of 4 copies");
   });
 });
 

@@ -568,27 +568,64 @@ export function heroSummary(
 }
 
 /**
- * Portfolio-wide "growth since added": current value against the cost basis of
- * every holding that has one. Only holdings WITH a basis contribute to either
- * side, so the percentage is never diluted by units we can't price historically.
- * Null when no holding has a basis at all.
+ * Portfolio-wide "growth since added": today's market value against what the
+ * same copies were worth on the day they were added (20260923000000's captured
+ * value, widened by 20261003010000).
+ *
+ * **A market question, not a money one.** It deliberately does not touch cost
+ * basis — how much the collector paid is a separate story told by unrealized
+ * gain. Both sides are weighted by `valueAtAddQuantity`, the units that
+ * actually carry a captured value, so a holding contributes at the size it can
+ * be measured at rather than its full quantity. Null when nothing does.
  */
 export function growthSinceAdded(lines: readonly PortfolioLine[]): number | null {
-  let basisCents = 0;
+  let thenCents = 0;
   let nowCents = 0;
   for (const line of lines) {
-    if (line.costBasisTotalCents == null) continue;
-    basisCents += line.costBasisTotalCents;
-    nowCents += line.lineTotalCents;
+    if (line.valueAtAddUnitCents == null || line.unitValueCents == null) continue;
+    if (line.valueAtAddQuantity <= 0) continue;
+    thenCents += line.valueAtAddUnitCents * line.valueAtAddQuantity;
+    nowCents += line.unitValueCents * line.valueAtAddQuantity;
   }
-  if (basisCents <= 0) return null;
-  return pctChange(basisCents, nowCents);
+  if (thenCents <= 0) return null;
+  return pctChange(thenCents, nowCents);
 }
 
-/** Per-holding growth since it entered the collection; null without a basis. */
+/**
+ * Per-holding change since it entered the collection: today's unit value
+ * against its unit value at add. Null when the holding has no acquisition-time
+ * value — copies added before capture existed, or whose value was recorded
+ * after the fact, which says nothing about the period held.
+ */
 export function holdingGrowthPct(line: PortfolioLine): number | null {
-  if (line.costBasisUnitCents == null || line.unitValueCents == null) return null;
-  return pctChange(line.costBasisUnitCents, line.unitValueCents);
+  if (line.valueAtAddUnitCents == null || line.unitValueCents == null) return null;
+  if (line.valueAtAddUnitCents <= 0) return null;
+  return pctChange(line.valueAtAddUnitCents, line.unitValueCents);
+}
+
+/**
+ * True when only some of a holding's copies carry an acquisition-time value —
+ * the change figure is real but describes part of the holding, which the row
+ * has to say rather than imply.
+ */
+export function holdingGrowthPartial(line: PortfolioLine): boolean {
+  return line.valueAtAddQuantity > 0 && line.valueAtAddQuantity < line.quantity;
+}
+
+/**
+ * Hover copy for a since-added figure. The "—" case has to explain itself:
+ * a blank cell next to a card the collector has held for a year reads as a bug
+ * unless it says what is missing.
+ */
+export function growthSinceAddedTitle(line: PortfolioLine): string {
+  if (line.valueAtAddUnitCents == null) {
+    return "No market value was recorded when this was added, so there is nothing to measure today's price against.";
+  }
+  const then = fmtDollars(line.valueAtAddUnitCents);
+  const scope = holdingGrowthPartial(line)
+    ? ` Covers ${line.valueAtAddQuantity} of ${line.quantity} copies — the rest were added without a recorded value.`
+    : "";
+  return `Worth ${then} each when added, against today's ${fmtDollars(line.unitValueCents ?? 0)}. Market movement, not profit — it ignores what you paid.${scope}`;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 import { fmtCents } from "./priceFormat";
 import type { CollectionLot } from "./useCollectionLots";
-import { valueAtAddNote } from "./lotValueAtAdd";
+import { valueAtAddNote, valueAtAddSummary } from "./lotValueAtAdd";
 import { ReduceLotButton, EditLotPriceButton, EditLotDateButton } from "./CollectionQuantityStepper";
 
 export function fmtShortDate(iso: string | null | undefined): string {
@@ -21,6 +21,13 @@ export type LotLineListProps = {
   unloggedItemLabel: string;
   /** Raw finishes show the avg-paid summary line; graded holdings don't. */
   showAvgPaid?: boolean;
+  /**
+   * Today's unit value for this finish/holding, used to turn each lot's
+   * captured value-at-add into a "since added" percentage. Omitted (graded
+   * holdings, where this panel has no grade price) falls back to printing the
+   * captured amount alone.
+   */
+  currentUnitCents?: number | null;
   onSetPrice: (lotId: string, priceCents: number) => void;
   onSetDate: (lotId: string, acquiredAt: string) => void;
   onReduceLot: (lotId: string, amount: number) => void;
@@ -45,6 +52,7 @@ export default function LotLineList({
   itemLabel,
   unloggedItemLabel,
   showAvgPaid = false,
+  currentUnitCents,
   onSetPrice,
   onSetDate,
   onReduceLot,
@@ -84,21 +92,11 @@ export default function LotLineList({
             onSave={(priceCents) => onSetPrice(lot.id, priceCents)}
           >
             {lot.price_cents == null ? (
-              // No purchase price logged: show the market value captured when
-              // the copy was added (20260923000000) as an explicitly estimated
-              // basis, never styled like a real paid price. Still click-to-edit,
-              // so logging the real price replaces it.
-              lot.market_value_at_add_cents == null ? (
-                <span className="cd-lot-price-wrap text-muted">no price logged</span>
-              ) : (
-                <span className="cd-lot-price-wrap cd-lot-price-est" title={valueAtAddNote(lot)}>
-                  <span className="cd-lot-price-sym">~$</span>
-                  <span className="cd-lot-price">
-                    {(lot.market_value_at_add_cents / 100).toFixed(2)}
-                  </span>
-                  <span className="cd-lot-est-tag">est.</span>
-                </span>
-              )
+              // The price cell is what the user PAID and nothing else. The
+              // market value captured at add used to stand in here as an
+              // "est." basis; it is not a cost, so it moved to the
+              // since-added cell below (20261003010000).
+              <span className="cd-lot-price-wrap text-muted">no price logged</span>
             ) : (
               <span className="cd-lot-price-wrap">
                 <span className="cd-lot-price-sym">$</span>
@@ -113,6 +111,21 @@ export default function LotLineList({
           >
             <span className="cd-lot-date">{fmtShortDate(lot.acquired_at)}</span>
           </EditLotDateButton>
+          {(() => {
+            // What the copy has done since it entered the collection — the
+            // captured market value's only job. Never a cost, so it is never
+            // styled or placed like the price cell.
+            const since = valueAtAddSummary(lot, currentUnitCents);
+            if (!since) return null;
+            return (
+              <span
+                className={`cd-lot-since cd-lot-since--${since.direction}`}
+                title={valueAtAddNote(lot)}
+              >
+                {since.text}
+              </span>
+            );
+          })()}
           {lot.price_cents == null ? (
             <ReduceLotButton
               quantity={lot.quantity}

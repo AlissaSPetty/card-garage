@@ -99,7 +99,6 @@ export default function SealedHero({
     return any ? gain : null;
   }, [lines]);
 
-  const estimatedBasis = lines.some((line) => line.costBasisEstimated);
   const sharePct =
     collectionTotalCents > 0 ? (currentValueCents / collectionTotalCents) * 100 : null;
 
@@ -128,13 +127,9 @@ export default function SealedHero({
 
         <dl className="cg-cd-hero-stats">
           <HeroStat
-            label={`Cost basis${estimatedBasis ? " (est.)" : ""}`}
+            label="Cost basis"
             value={costBasisCents == null ? "—" : fmtDollars(costBasisCents)}
-            title={
-              estimatedBasis
-                ? "Some copies have no logged purchase price, so their basis is the market value captured when they were added."
-                : "What you paid for the sealed product you have logged a price for."
-            }
+            title="What you paid for the sealed product you have logged a price for. Copies added without a price are not counted."
           />
           <HeroStat
             label="Unrealized gain"
@@ -146,7 +141,7 @@ export default function SealedHero({
             label="Since added"
             value={sinceAdded == null ? "—" : fmtPct(sinceAdded)}
             delta={sinceAdded}
-            title="Current value against the cost basis of holdings that have one."
+            title="Today's value against what the same product was worth when you added it. Market movement — not profit, which depends on what you paid."
           />
           <HeroStat
             label="Avg. hold"

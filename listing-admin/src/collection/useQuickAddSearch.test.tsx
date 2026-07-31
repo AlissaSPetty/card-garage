@@ -146,7 +146,7 @@ describe("useQuickAdd", () => {
     expect(args.p_price_cents).toBeNull();
   });
 
-  it("invalidates the lots read too, so the new row shows its estimated basis", async () => {
+  it("invalidates the lots read too, so the new row shows its captured value at add", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const invalidated: unknown[] = [];
     vi.spyOn(client, "invalidateQueries").mockImplementation((filters) => {

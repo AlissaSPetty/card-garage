@@ -33,7 +33,6 @@ vi.mock("./usePortfolioValuation", async (importOriginal) => {
         sealedValueCents: 0,
         gradedValueCents: 0,
         unrealizedPnlCents: null,
-        unrealizedPnlEstimated: false,
       },
       isLoading: valuationLoading,
       error: valuationError,
@@ -126,7 +125,8 @@ function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
     costBasisUnitCents: null,
     costBasisTotalCents: null,
     unrealizedPnlCents: null,
-    costBasisEstimated: false,
+    valueAtAddUnitCents: null,
+    valueAtAddQuantity: 0,
     acquiredAt: null,
     ...over,
   };

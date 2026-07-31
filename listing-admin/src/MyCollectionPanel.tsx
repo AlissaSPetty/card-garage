@@ -112,6 +112,14 @@ export default function MyCollectionPanel({
   const lots = collectionLots ?? [];
   const rawLots = lots.filter((l) => l.grading_company == null);
 
+  /** Today's TCGplayer unit price for a finish — the same figure the P&L block
+   *  below sums, reused per lot row to express change since it was added. */
+  const finishUnitCents = (finish: string): number | null => {
+    const tcgRaw = card?.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
+    const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish as TcgFinish);
+    return tcgPrimaryCents(tcgDetail) ?? card?.tcgplayer_price_cents ?? null;
+  };
+
   return (
     <div className="cd-collection-panel">
       <CollectionHeading />
@@ -126,9 +134,7 @@ export default function MyCollectionPanel({
           const finishLots = rawLots.filter((l) => l.card_type === finish);
           const qty = finishLots.reduce((s2, l) => s2 + l.quantity, 0);
           if (qty === 0) return s;
-          const tcgRaw = card?.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
-          const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish as TcgFinish);
-          const cents = tcgPrimaryCents(tcgDetail) ?? card?.tcgplayer_price_cents ?? null;
+          const cents = finishUnitCents(finish);
           return cents != null ? s + cents * qty : s;
         }, 0);
         const plCents = mktValueCents - costBasisCents;
@@ -288,6 +294,7 @@ export default function MyCollectionPanel({
                       lots={finishLots}
                       unloggedQty={unloggedQty}
                       showAvgPaid
+                      currentUnitCents={finishUnitCents(finish)}
                       itemLabel={(lot) => `${finish} added ${fmtShortDate(lot.acquired_at)}`}
                       unloggedItemLabel={`${finish} (no purchase details)`}
                       onSetPrice={(lotId, priceCents) => setLotPrice.mutate({ id: lotId, priceCents })}

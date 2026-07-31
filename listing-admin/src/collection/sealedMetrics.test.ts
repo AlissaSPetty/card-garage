@@ -47,7 +47,8 @@ function product(over: Partial<PortfolioLine> = {}): PortfolioLine {
     costBasisUnitCents: null,
     costBasisTotalCents: null,
     unrealizedPnlCents: null,
-    costBasisEstimated: false,
+    valueAtAddUnitCents: null,
+    valueAtAddQuantity: 0,
     acquiredAt: null,
     ...over,
   };
@@ -211,12 +212,13 @@ describe("heldLongest", () => {
     expect(ranked[0]!.months).toBe(19);
   });
 
-  it("carries since-added growth, null without a cost basis", () => {
+  it("carries since-added growth, null without a value at add", () => {
     const lines = [
       product({
         cardId: "a",
         acquiredAt: monthsAgo(4),
-        costBasisUnitCents: 4_000,
+        valueAtAddUnitCents: 4_000,
+        valueAtAddQuantity: 1,
         unitValueCents: 5_000,
       }),
       product({ cardId: "b", acquiredAt: monthsAgo(2) }),

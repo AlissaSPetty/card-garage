@@ -6073,14 +6073,6 @@ html[data-theme="dark"] .db-filter-tabs button:hover:not(.active) {
   flex: 1;
 }
 
-/* Vertically centered against the row's controls. The 0.75rem top margin
-   offsets the bottom margin every input/select carries, so "centered" lands on
-   the visible controls rather than on their taller layout boxes. */
-.db-filter-clear {
-  align-self: center;
-  margin-top: 0.75rem;
-}
-
 /* ── Catalog mode toggle (Singles / Sealed Products) ──────────────────────── */
 
 .db-catalog-mode-row {
@@ -6916,24 +6908,24 @@ html[data-theme="dark"] .cd-lot-price {
   color: var(--neutral-900);
 }
 
-/* An unpriced lot showing the market value captured when it was added
-   (20260923000000). Deliberately quieter than a real logged price — this is an
-   estimated cost basis, not something the user told us they paid. */
-.cd-lot-price-est .cd-lot-price,
-.cd-lot-price-est .cd-lot-price-sym {
-  font-weight: 500;
+/* Change since the copy was added, from the market value captured at add
+   (20260923000000, widened by 20261003010000). Deliberately unlike the price
+   cell in weight and placement — it is market movement, never a cost. */
+.cd-lot-since {
+  margin-left: auto;
+  font-size: 0.65rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   color: var(--cg-text-muted);
 }
 
-/* "est." qualifier next to any estimated money figure. Small muted copy, so it
-   uses --cg-text-muted per invariant #10 rather than a dimmer neutral. */
-.cd-lot-est-tag {
-  margin-left: 0.25rem;
-  font-size: 0.65rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: lowercase;
-  color: var(--cg-text-muted);
+.cd-lot-since--up {
+  color: var(--pk-green-700);
+}
+
+.cd-lot-since--down {
+  color: var(--pk-red-700);
 }
 
 .cd-lot-price-edit-btn {
