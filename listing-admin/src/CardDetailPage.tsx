@@ -998,7 +998,10 @@ export default function CardDetailPage({
                   </p>
                 )}
                 <div className="cd-tags">
-                  {card.series && <span className="cd-tag">{card.series}</span>}
+                  {/* No raw series chip: it printed the bare era code ("ME"),
+                      which reads as noise beside the set name. The series is
+                      spelled out in the release-order tag below and again in
+                      the SERIES meta box. */}
                   {card.card_set && (
                     <Link
                       to={buildSetCompletionPath(card.series, card.card_set)}
@@ -1014,9 +1017,15 @@ export default function CardDetailPage({
                     card.card_number && <span className="cd-tag">{formatCardNumberDisplay(card.card_number)}</span>
                   )}
                   {(() => {
+                    // The ordinal comes off the set CODE's numeric suffix
+                    // (ME05 -> 5), which counts sets within a series — so the
+                    // tag names the series, not "in set".
                     const releaseOrdinal = parseSetReleaseOrdinal(card.card_set);
-                    return releaseOrdinal != null ? (
-                      <span className="cd-tag">{ordinal(releaseOrdinal)} release in set</span>
+                    const seriesName = expandSeriesCode(card.series);
+                    return releaseOrdinal != null && seriesName ? (
+                      <span className="cd-tag">
+                        {ordinal(releaseOrdinal)} release in {seriesName}
+                      </span>
                     ) : null;
                   })()}
                 </div>

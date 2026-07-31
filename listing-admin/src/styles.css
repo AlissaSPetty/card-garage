@@ -1376,10 +1376,6 @@ html[data-theme="dark"] .app-header {
    weren't already covered by the --pk-blue-* variable remap above. */
 html[data-theme="dark"] .auth-method-toggle button.active,
 html[data-theme="dark"] .db-filter-tabs button.active,
-html[data-theme="dark"] .db-catalog-mode-toggle button.active {
-  background: rgba(184, 184, 184, 0.22);
-}
-
 html[data-theme="dark"] .db-view-toggle button.active {
   background: rgba(184, 184, 184, 0.18);
   border-color: rgba(184, 184, 184, 0.35);
@@ -1398,10 +1394,6 @@ html[data-theme="dark"] .db-filter-bar {
 html[data-theme="dark"] .db-owned-badge-sm {
   background: rgba(184, 184, 184, 0.14);
   border-color: rgba(184, 184, 184, 0.28);
-}
-
-html[data-theme="dark"] .db-compact-tile:hover {
-  border-color: rgba(184, 184, 184, 0.45);
 }
 
 html[data-theme="dark"] .db-list-row:hover {
@@ -5022,7 +5014,6 @@ html[data-theme="dark"] .db-hot-sort-option--active {
   line-height: 1;
 }
 
-.db-grad-art-ini--sm { font-size: 1.5rem; }
 .db-grad-art-ini--xs { font-size: 1.1rem; }
 
 .db-grad-art-name {
@@ -5314,7 +5305,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 }
 
 .cg-cw-alert-strip {
-  padding: 7px 18px;
+  padding: 9px 18px;
   background: oklch(15% 0.08 300);
   border-bottom: 1px solid oklch(28% 0.13 300);
   display: flex;
@@ -5327,18 +5318,18 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 9px;
+  font-size: 12px;
   color: var(--cg-accent, oklch(72% 0.18 300));
 }
 .cg-cw-alert-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--cg-accent, oklch(72% 0.18 300));
   flex: none;
 }
 .cg-cw-alert-view {
-  font-size: 9px;
+  font-size: 12px;
   color: var(--cg-accent, oklch(72% 0.18 300));
   letter-spacing: 0.04em;
 }
@@ -5926,16 +5917,58 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   flex-wrap: wrap;
 }
 
+/* The omnibox owns the first row of the bar; the narrowing controls sit on
+   the second. */
+.db-filter-row--search {
+  margin-bottom: 4px;
+}
+
+/* Only when the parse hint is showing: it hangs out of flow below the search
+   field, so the row below it needs room or the hint lands on that row's
+   labels. */
+.db-filter-row--hinted {
+  row-gap: 28px;
+  margin-bottom: 22px;
+}
+
 .db-filter-field {
   min-width: 130px;
 }
 
+/* The omnibox is the fastest path to a card, so it is sized and weighted as
+   the primary control of the bar rather than as the first of five equal
+   fields. `flex: 1` alone lost that argument: the dropdowns size to their
+   content (basis auto) while this one grew from basis 0, so it ended up the
+   NARROWEST field in the row — hence the explicit basis + a floor. */
 .db-filter-field--name {
-  flex: 1;
-  /* Wider than the other fields since 2026-07-30: it is the primary lookup
-     path now, and has to hold "Charizard 199/165" without scrolling. */
-  max-width: 280px;
+  flex: 1 1 100%;
+  min-width: 240px;
+  max-width: none;
   position: relative;
+}
+
+.db-filter-field--name .db-filter-label {
+  font-size: 0.64rem;
+  color: var(--pk-blue-700);
+}
+
+.db-filter-field--name input {
+  max-width: none;
+  height: 48px;
+  font-size: 1rem;
+  font-weight: 500;
+  /* Room for the magnifier below. */
+  padding: 0 0.85rem 0 40px;
+  border-width: 2px;
+  border-radius: var(--radius-md, 10px);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e99' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-4.2-4.2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 12px center;
+  background-size: 18px 18px;
+}
+
+.db-filter-field--name input::placeholder {
+  font-size: 0.9rem;
 }
 
 /* Echo of how the omnibox parsed the query ("Searching “Charizard”, card
@@ -6040,6 +6073,14 @@ html[data-theme="dark"] .db-filter-tabs button:hover:not(.active) {
   flex: 1;
 }
 
+/* Vertically centered against the row's controls. The 0.75rem top margin
+   offsets the bottom margin every input/select carries, so "centered" lands on
+   the visible controls rather than on their taller layout boxes. */
+.db-filter-clear {
+  align-self: center;
+  margin-top: 0.75rem;
+}
+
 /* ── Catalog mode toggle (Singles / Sealed Products) ──────────────────────── */
 
 .db-catalog-mode-row {
@@ -6050,13 +6091,19 @@ html[data-theme="dark"] .db-filter-tabs button:hover:not(.active) {
   gap: 10px;
 }
 
+/* This is the catalog's top-level content switch — the whole grid, filter bar
+   and dashboards below it change identity. It was styled like a minor view
+   preference (40px, 0.82rem, a translucent tint that read as barely-on in dark
+   mode) and got missed. Sized and coloured as a primary tab strip: filled
+   accent on the selected tab, legible muted text on the other. */
 .db-catalog-mode-toggle {
   display: inline-flex;
+  gap: 4px;
+  padding: 4px;
   background: var(--neutral-100);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md, 10px);
-  overflow: hidden;
-  height: 40px;
+  height: 48px;
   margin-bottom: 1rem;
 }
 
@@ -6067,27 +6114,34 @@ html[data-theme="dark"] .db-catalog-mode-toggle {
 .db-catalog-mode-toggle button {
   background: transparent;
   border: none;
-  color: var(--neutral-500);
-  padding: 0 18px;
-  font-size: 0.82rem;
+  border-radius: 7px;
+  color: var(--cg-text-muted, var(--neutral-600));
+  padding: 0 24px;
+  font-size: 0.98rem;
+  letter-spacing: 0.01em;
   cursor: pointer;
   font-family: inherit;
-  font-weight: 600;
+  font-weight: 700;
   transition: all 0.15s;
   white-space: nowrap;
 }
 
+/* Filled, not tinted: at a tint the selected tab was the same weight as the
+   unselected one and the strip read as decoration. */
 .db-catalog-mode-toggle button.active {
-  background: rgba(59, 130, 246, 0.18);
-  color: var(--pk-blue-700);
+  background: var(--pk-blue-700);
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
 }
 
 html[data-theme="dark"] .db-catalog-mode-toggle button.active {
-  color: var(--cg-accent-gray);
+  background: var(--cg-accent, oklch(72% 0.18 300));
+  color: #14141c;
 }
 
 .db-catalog-mode-toggle button:hover:not(.active) {
   color: var(--neutral-800);
+  background: rgba(128, 128, 128, 0.12);
 }
 
 html[data-theme="dark"] .db-catalog-mode-toggle button:hover:not(.active) {
@@ -6611,116 +6665,6 @@ html[data-theme="dark"] .hot-mover-stepper-row {
 .db-delta-chip.tcgplayer-delta-down { color: var(--pk-red-700);   background: rgba(239, 68, 68, 0.13); }
 .db-delta-chip.tcgplayer-delta-flat { color: var(--neutral-500);  background: rgba(100, 116, 139, 0.12); }
 .db-delta-chip.tcgplayer-delta-na   { color: var(--neutral-400);  background: rgba(100, 116, 139, 0.08); }
-.db-delta-chip--sm { font-size: 0.57rem; padding: 1px 5px; }
-
-/* ── Compact tile (compact view) ──────────────────────────────────────────── */
-
-/* Each row (checkbox + tile + steppers) needs the full row width to lay
-   out its own content — a multi-column grid here squeezes all three into
-   one narrow cell and the row wraps/overlaps. Stack rows instead. */
-.db-compact-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.db-compact-tile {
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm, 8px);
-  padding: 8px;
-  text-decoration: none;
-  color: inherit;
-  display: block;
-  transition: border-color 0.15s ease, transform 0.15s ease;
-}
-
-.db-compact-tile:hover {
-  border-color: rgba(59, 130, 246, 0.4);
-  transform: translateY(-1px);
-}
-
-.db-compact-tile--up   { border-color: rgba(34, 197, 94, 0.2); }
-.db-compact-tile--down { border-color: rgba(239, 68, 68, 0.2); }
-
-.db-compact-tile {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-}
-
-.db-compact-art {
-  width: 44px;
-  height: 62px;
-  border-radius: 4px;
-  flex-shrink: 0;
-  overflow: hidden;
-  position: relative;
-  box-shadow: var(--shadow-sm);
-}
-
-.db-compact-art img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.db-compact-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.db-compact-name-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 1px;
-}
-
-.db-compact-name {
-  font-weight: 600;
-  font-size: 0.73rem;
-  color: var(--neutral-900);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex: 1;
-  min-width: 0;
-}
-
-html[data-theme="dark"] .db-compact-name {
-  color: var(--neutral-900);
-}
-
-.db-compact-sub {
-  font-size: 0.6rem;
-  color: var(--neutral-500);
-  margin-bottom: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.db-compact-price-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px;
-}
-
-.db-compact-price {
-  font-family: var(--font-display);
-  font-size: 0.9rem;
-  font-weight: 800;
-  color: var(--neutral-900);
-  letter-spacing: -0.02em;
-}
-
-html[data-theme="dark"] .db-compact-price {
-  color: var(--neutral-900);
-}
-
 
 /* ── List view ────────────────────────────────────────────────────────────── */
 
@@ -6731,12 +6675,23 @@ html[data-theme="dark"] .db-compact-price {
   overflow: hidden;
 }
 
-.db-list-header,
+.db-list-header-main,
 .db-list-row {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 7px 14px;
+}
+
+/* The header itself is the wrap (cf. .db-list-row-wrap), not the row. */
+.db-list-header {
+  display: flex;
+  align-items: center;
+}
+
+.db-list-header-main {
+  flex: 1;
+  min-width: 0;
 }
 
 .db-list-header {
@@ -6768,17 +6723,27 @@ html[data-theme="dark"] .db-list-header {
 .db-list-row--up:hover  { background: rgba(34, 197, 94, 0.05); }
 .db-list-row--down:hover { background: rgba(239, 68, 68, 0.05); }
 
-/* Column widths */
-.db-list-col--art   { flex-shrink: 0; }
+/* Column widths. The art column needs an explicit one: the header's cell is
+   empty, so without it every following header label sat 40px left of its
+   column. */
+.db-list-col--art   { width: 40px; flex-shrink: 0; }
 .db-list-col--info  { flex: 1; min-width: 0; }
 .db-list-col--ebay  { width: 110px; text-align: right; flex-shrink: 0; }
 .db-list-col--tcg   { width: 90px;  text-align: right; flex-shrink: 0; }
 .db-list-col--delta { width: 80px;  text-align: right; flex-shrink: 0; }
-.db-list-col--owned { width: 52px;  text-align: center; flex-shrink: 0; }
 
 @media (max-width: 700px) {
   .db-list-col--tcg,
   .db-list-col--delta { display: none; }
+}
+
+/* The outbound "↗" sits right up against the price otherwise, and reads as a
+   currency mark on the end of the number. */
+.db-list-col--ebay .db-list-price {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
 }
 
 .db-list-art {
@@ -6841,16 +6806,6 @@ html[data-theme="dark"] .db-list-price {
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--neutral-600);
-}
-
-.db-list-owned {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  color: var(--pk-blue-600);
-  font-size: 0.75rem;
-  font-weight: 700;
 }
 
 
@@ -7525,74 +7480,10 @@ html[data-theme="dark"] .cd-pl-col-value {
   background: rgba(255, 255, 255, 0.24);
 }
 
-/* Bulk selection bar (Compact/List views) */
-.db-bulk-bar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  background: rgba(184, 184, 184, 0.12);
-  border: 1px solid rgba(184, 184, 184, 0.32);
-  border-radius: 6px;
-  padding: 10px 16px;
-  margin-bottom: 14px;
-}
-
-.db-bulk-count {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--cg-accent-gray, var(--pk-blue-700));
-}
-
-.db-bulk-clear {
-  background: transparent;
-  border: none;
-  color: var(--neutral-500);
-  font-size: 0.7rem;
-  cursor: pointer;
-  text-decoration: underline;
-}
-
 
 /* Sealed products in the unified grid — 1:1 art instead of 3:4 */
 .db-card-art--sealed {
   aspect-ratio: 1 / 1;
-}
-
-/* Compact view: checkbox + tile + actions row (Inventory Grid redesign) */
-.db-compact-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.db-compact-checkbox,
-.db-list-col--checkbox {
-  flex-shrink: 0;
-  cursor: pointer;
-  width: 16px;
-  height: 16px;
-  max-width: none;
-  padding: 0;
-  margin: 0;
-}
-
-.db-compact-row .db-compact-tile {
-  flex: 1;
-  min-width: 0;
-}
-
-.db-compact-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.db-compact-inline-prices {
-  font-family: var(--font-mono);
-  font-size: 0.65rem;
-  color: var(--neutral-600);
 }
 
 /* List view: checkbox + actions columns */
@@ -7613,12 +7504,36 @@ html[data-theme="dark"] .cd-pl-col-value {
 }
 
 .db-list-col--actions {
+  /* Fixed, so the header label and the steppers below it share one right
+     edge — both are content-sized otherwise. Wide enough for the longest
+     finish name ("Reverse Holo") beside a stepper. */
+  width: 190px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 7px 14px 7px 0;
   align-items: flex-end;
+  /* The header label is wider than a stepper; without this it wraps to two
+     lines and the header row grows. */
+  white-space: nowrap;
+}
+
+/* One labelled stepper per finish. The label sits BESIDE the stepper, not
+   above it, so a three-finish card does not make the row three times taller
+   than a one-finish card. */
+.db-list-stepper-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  width: 100%;
+}
+
+.db-list-stepper-lbl {
+  font-size: 0.65rem;
+  color: var(--neutral-500);
+  white-space: nowrap;
 }
 
 /* Empty state (Inventory Grid redesign — replaces the plain <p class="empty-state">) */
@@ -7760,11 +7675,6 @@ html[data-theme="dark"] .cd-pl-col-value {
   .db-card-prices-head {
     flex-wrap: wrap;
     row-gap: 3px;
-  }
-
-  .db-bulk-bar {
-    padding: 8px 10px;
-    gap: 10px;
   }
 
   /* Card detail sticky header: keep everything on one compact line */

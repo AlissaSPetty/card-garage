@@ -107,11 +107,32 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
 // ── Sort descriptors: single source of truth for the Sort chip row and the
 // "· sorted by" caption. Chips derive asc/desc values + labels from here;
 // the query-side column mapping lives in pokemonDashboardGridFetch.ts.
-type SortChip<T extends string> = { key: string; label: string; asc: T; desc: T };
+// `first` is the direction an inactive chip selects on its first click —
+// descending reads as "best first" for price, but a card number is read off
+// the card and wanted in printed order, so that chip opens ascending.
+type SortChip<T extends string> = {
+  key: string;
+  label: string;
+  asc: T;
+  desc: T;
+  first?: "asc" | "desc";
+};
 
 const SHARED_SORT_CHIPS: SortChip<CardSortOption & SealedSortOption>[] = [
   { key: "name", label: "Name", asc: "name_asc", desc: "name_desc" },
   { key: "price", label: "Price", asc: "price_low", desc: "price_high" },
+];
+
+// Singles only — sealed products have no collector number.
+const SINGLES_SORT_CHIPS: SortChip<CardSortOption>[] = [
+  ...SHARED_SORT_CHIPS,
+  {
+    key: "card_number",
+    label: "Card #",
+    asc: "card_number_asc",
+    desc: "card_number_desc",
+    first: "asc",
+  },
 ];
 
 const SEALED_SORT_CHIPS: SortChip<SealedSortOption>[] = [
@@ -131,6 +152,8 @@ const SEALED_DEFAULT_SORT: SealedSortOption = "release_new";
 // is a compile error.
 const SORT_LABELS: Record<CardSortOption | SealedSortOption, string> = {
   card_number: "set number",
+  card_number_asc: "card number low → high",
+  card_number_desc: "card number high → low",
   relevance: "best match — newest set first",
   name_asc: "name A → Z",
   name_desc: "name Z → A",
@@ -147,7 +170,13 @@ function renderSortChip<T extends string>(
 ) {
   const isActive = activeSort === chip.asc || activeSort === chip.desc;
   const isAsc = activeSort === chip.asc;
-  const nextValue = isActive ? (isAsc ? chip.desc : chip.asc) : chip.desc;
+  const nextValue = isActive
+    ? isAsc
+      ? chip.desc
+      : chip.asc
+    : chip.first === "asc"
+      ? chip.asc
+      : chip.desc;
   return (
     <button
       key={chip.key}
@@ -558,10 +587,15 @@ export default function PokemonDashboard({
   const stepperRequireAuth = sessionUserId ? undefined : collectionSignInPrompt.open;
   const [error, setError] = useState<string | null>(null);
 
-  // Dashboard layout view — persisted to localStorage
-  const [view, setView] = useState<"card" | "compact" | "list">(() => {
+  // Dashboard layout view — persisted to localStorage.
+  // "compact" was removed 2026-07-30: it rendered the same fields as the list
+  // view as one run-on text line, with no column headers and no Qty readout.
+  // A stored "compact" falls through to "list", the view it was a worse
+  // version of — never silently back to "card".
+  const [view, setView] = useState<"card" | "list">(() => {
     const stored = localStorage.getItem("listing-admin-dashboard-view");
-    return stored === "compact" || stored === "list" ? stored : "card";
+    if (stored === "list" || stored === "compact") return "list";
+    return "card";
   });
   useEffect(() => {
     localStorage.setItem("listing-admin-dashboard-view", view);
@@ -622,17 +656,14 @@ export default function PokemonDashboard({
   // onSettled falls back to vars.cardId so the right card's lot cache is refreshed.
   const quickAdjustLot = useQuickAdjustLot(sessionUserId, "");
 
-  // Inventory Grid redesign — chip filters (Owned/Trend/Sort) and bulk
-  // selection (Compact/List only, per design).
+  // Inventory Grid redesign — chip filters (Owned/Trend/Sort).
+  // Row selection was removed 2026-07-30: the checkboxes on the grid rows fed
+  // a bulk bar whose only control was "clear", so selecting rows could not
+  // lead anywhere. If bulk actions arrive, they bring their own
+  // selection state back with them.
   const [trendFilter, setTrendFilter] = useState<TrendFilterOption>("all");
   // Sealed grid has no server-side owned filter (unlike singles' pokemonCardFilters.owned) — filtered client-side on the current page.
   const [sealedOwnedFilter, setSealedOwnedFilter] = useState<OwnedFilterOption>("all");
-  const [selected, setSelected] = useState<Record<string, boolean>>({});
-  const toggleSelected = useCallback((id: string) => {
-    setSelected((prev) => ({ ...prev, [id]: !prev[id] }));
-  }, []);
-  const clearSelected = useCallback(() => setSelected({}), []);
-  const selectedCount = useMemo(() => Object.values(selected).filter(Boolean).length, [selected]);
   const { tier: subscriptionTier } = useSubscriptionTier(sessionUserId);
 
   const ownedCardIds = useMemo(() => {
@@ -1057,7 +1088,6 @@ export default function PokemonDashboard({
     (mode: "singles" | "sealed") => {
       if (mode === catalogMode) return;
       setCatalogMode(mode);
-      clearSelected();
       setTrendFilter("all");
       setSealedCategory("all");
       setSealedName("");
@@ -1068,7 +1098,7 @@ export default function PokemonDashboard({
       setSealedOwnedFilter("all");
       void resetToDefaultFilters();
     },
-    [catalogMode, clearSelected, resetToDefaultFilters],
+    [catalogMode, resetToDefaultFilters],
   );
 
   // "Reset all filters & sort". Unlike singles — whose default view is the
@@ -1097,8 +1127,7 @@ export default function PokemonDashboard({
     setSealedSort(SEALED_DEFAULT_SORT);
     setSealedOwnedFilter("all");
     setSealedPage(1);
-    clearSelected();
-  }, [clearSelected]);
+  }, []);
 
   // Series options — always the FULL sealed series list. Never scoped by the
   // selected set (one-way scoping: series filters set, set never filters
@@ -1373,25 +1402,6 @@ export default function PokemonDashboard({
   useEffect(() => {
     setFrozenGridSnapshot(null);
   }, [pokemonCardsPage, pokemonCardFilters]);
-
-  // Bulk selection is page-scoped: any page/filter/sort/mode change swaps the
-  // rows on screen, and a selection of now-hidden rows can't be reviewed or
-  // cleared row-by-row — so it resets whenever the visible row set changes.
-  useEffect(() => {
-    setSelected((prev) => (Object.keys(prev).length > 0 ? {} : prev));
-  }, [
-    catalogMode,
-    pokemonCardsPage,
-    pokemonCardFilters,
-    trendFilter,
-    sealedPage,
-    sealedCategory,
-    sealedName,
-    sealedSeries,
-    sealedSet,
-    sealedSort,
-    sealedOwnedFilter,
-  ]);
 
   // A stale error banner shouldn't outlive the view it came from — clear it
   // when the user navigates to a different page/filter/mode.
@@ -2016,7 +2026,14 @@ export default function PokemonDashboard({
         <>
         {/* ── Filter bar ───────────────────────────────────────────────────── */}
         <div className="db-filter-bar">
-          <div className="db-filter-row">
+          {/* The omnibox gets a row to itself: it is the quickest way to a
+              specific card, and sharing a line with four narrowing controls
+              both shrank it and read as one filter among equals. The dropdowns
+              are the browse path and sit below it.
+              The parse hint under the input is absolutely positioned (so
+              appearing/disappearing cannot reflow the field), so this row also
+              has to open its own gap for it. */}
+          <div className={`db-filter-row db-filter-row--search${cardSearchHint ? " db-filter-row--hinted" : ""}`}>
             {/* Omnibox (2026-07-30): takes the name AND the collector number in
                 one string, because that is what is printed on the card someone
                 just pulled — the set is a symbol they usually cannot name, so
@@ -2038,6 +2055,8 @@ export default function PokemonDashboard({
                 </div>
               )}
             </div>
+          </div>
+          <div className="db-filter-row">
             {/* Two dropdowns over ONE filter (2026-07-29): Series holds the
                 mainline eras, and the promo/special collections that used to be
                 interleaved with them sit at the far end of the row, after Card #
@@ -2111,8 +2130,11 @@ export default function PokemonDashboard({
               </select>
             </div>
             <div className="db-filter-spacer" />
-            <div>
-              <div className="db-filter-label db-filter-label--ghost">_</div>
+            {/* Pushed right by the spacer, but centered against the controls
+                rather than bottom-aligned to them — it acts on the whole row,
+                so it does not belong on any one field's baseline. No ghost
+                label needed now that it isn't aligning to one. */}
+            <div className="db-filter-clear">
               <button
                 type="button"
                 className="secondary"
@@ -2208,7 +2230,7 @@ export default function PokemonDashboard({
                     setSealedPage(1);
                   }),
                 )
-              : SHARED_SORT_CHIPS.map((chip) =>
+              : SINGLES_SORT_CHIPS.map((chip) =>
                   renderSortChip(chip, pokemonCardFilters.sort, updatePokemonSortFilter),
                 )}
           </div>
@@ -2251,15 +2273,6 @@ export default function PokemonDashboard({
           </div>
         )}
 
-        {/* ── Bulk selection bar (Compact/List only, per design) ───────────── */}
-        {selectedCount > 0 && (view === "compact" || view === "list") && (
-          <div className="db-bulk-bar">
-            <span className="db-bulk-count">{selectedCount} selected</span>
-            <div style={{ flex: 1 }} />
-            <button type="button" className="db-bulk-clear" onClick={clearSelected}>clear</button>
-          </div>
-        )}
-
         {/* ── Controls row: count + view toggle ────────────────────────────── */}
         {!gridLoadingUnified && gridDataDefined && (
           <div className="db-controls-row">
@@ -2284,19 +2297,6 @@ export default function PokemonDashboard({
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                   <rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" />
                   <rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                className={view === "compact" ? "active" : ""}
-                onClick={() => setView("compact")}
-                title="Compact view"
-                aria-pressed={view === "compact"}
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <rect x="3" y="3" width="5" height="5" rx="1" /><rect x="10" y="3" width="5" height="5" rx="1" /><rect x="17" y="3" width="4" height="5" rx="1" />
-                  <rect x="3" y="10" width="5" height="5" rx="1" /><rect x="10" y="10" width="5" height="5" rx="1" /><rect x="17" y="10" width="4" height="5" rx="1" />
-                  <rect x="3" y="17" width="5" height="5" rx="1" /><rect x="10" y="17" width="5" height="5" rx="1" /><rect x="17" y="17" width="4" height="5" rx="1" />
                 </svg>
               </button>
               <button
@@ -2538,151 +2538,24 @@ export default function PokemonDashboard({
               </div>
             )}
 
-            {/* ── COMPACT VIEW ── */}
-            {view === "compact" && (
-              <div className="db-compact-grid">
-                {gridRowsFiltered.map((c) => {
-                  const finishes: TcgFinish[] = isSealedMode
-                    ? ["Normal"]
-                    : collectionStepperFinishes({
-                        tcgplayer_prices_by_finish: c.tcgplayer_prices_by_finish,
-                        tcgplayer_price_cents: c.tcgplayer_price_cents,
-                      });
-                  const primaryFinish = finishes[0] ?? null;
-                  const tcgRaw = c.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
-                  const tcgDetailPrimary = primaryFinish ? tcgcsvPricesForFinish(tcgRaw ?? null, primaryFinish) : null;
-                  const tcgSummaryPrimary = isSealedMode
-                    ? c.tcgplayer_price_cents
-                    : tcgDetailPrimary
-                      ? tcgPrimaryCents(tcgDetailPrimary)
-                      : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
-                  const deltaPrimary = primaryFinish ? tcgDeltaCentsForFinish(c, primaryFinish) : null;
-                  // MSRP is sealed-only: it is null for effectively every
-                  // single, and "vs MSRP" is not how singles are valued.
-                  const msrp = isSealedMode
-                    ? msrpComparison(c.retail_price_cents, tcgSummaryPrimary)
-                    : null;
-                  const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
-                  const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
-                  const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
-                  const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
-                  const ownedTotal = cardOwnedTotal(c.id, finishes, collectionQuantities.data);
-                  return (
-                    <div
-                      key={c.id}
-                      className={`db-compact-row${deltaPrimary != null && deltaPrimary > 0 ? " db-compact-tile--up" : deltaPrimary != null && deltaPrimary < 0 ? " db-compact-tile--down" : ""}`}
-                    >
-                      <input
-                        type="checkbox"
-                        className="db-compact-checkbox"
-                        checked={!!selected[c.id]}
-                        onChange={() => toggleSelected(c.id)}
-                        aria-label={`Select ${c.name}`}
-                      />
-                      <Link
-                        to={`/card/${c.id}`}
-                        className="db-compact-tile"
-                        onMouseEnter={() => prefetchCardDetail(c.id)}
-                        onMouseLeave={() => cancelPrefetchCardDetail(c.id)}
-                        aria-label={`Open details for ${c.name}`}
-                      >
-                        <div className="db-compact-art">
-                          <CardImage
-                            imageUrl={c.image_url}
-                            name={c.name}
-                            seed={c.id}
-                            iniClassName="db-grad-art-ini--sm"
-                            showName={false}
-                          />
-                        </div>
-                        <div className="db-compact-body">
-                          <div className="db-compact-name-row">
-                            <span className="db-compact-name">{c.name}</span>
-                            {ownedTotal > 0 && (
-                              <svg width="7" height="9" viewBox="0 0 7 9" fill="var(--pk-blue-600)" aria-label="In collection" role="img">
-                                <path d="M0 0H7V9L3.5 7L0 9Z" />
-                              </svg>
-                            )}
-                          </div>
-                          <div className="db-compact-sub">
-                            {isSealedMode
-                              ? c.card_set
-                              : <>{c.rarity ? `${c.rarity} · ` : ""}{c.card_set ? stripSetCodePrefix(c.card_set) : "—"}</>}
-                          </div>
-                          <div className="db-compact-price-row">
-                            <span className="db-compact-inline-prices">
-                              eBay{" "}
-                              <b className={`sold-value${soldStale ? ` sold-value--${soldStale}` : ""}${soldFlagged ? " sold-value--flagged" : ""}`}>
-                                {soldComp?.average_price_cents != null ? fmtCents(soldComp.average_price_cents) : "—"}
-                              </b>
-                              {" · "}
-                              TCG <b>{fmtCents(tcgSummaryPrimary)}</b>
-                            </span>
-                            {msrp && (
-                              <span className={`db-msrp-chip db-msrp-chip--${msrp.stance ?? "none"}`}>
-                                MSRP {fmtCents(msrp.msrpCents)}
-                                {msrp.multipleLabel && <b>{msrp.multipleLabel}</b>}
-                              </span>
-                            )}
-                            <EbaySoldSearchButton card={c} />
-                            {soldTrust && <SoldTrustMeter assessment={soldTrust.assessment} receipt={soldTrust.receipt} />}
-                            {deltaPrimary != null && (
-                              <span className={`db-delta-chip db-delta-chip--sm ${tcgplayerDeltaToneClass(deltaPrimary)}`}>
-                                {fmtTcgplayerDelta(deltaPrimary)}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </Link>
-                      <div className="db-compact-actions" onClick={(e) => e.stopPropagation()}>
-                        {finishes.map((finish) => (
-                          <CollectionQuantityStepper
-                            key={finish}
-                            inlineButtons
-                            quantity={collectionQuantities.data?.[collectionKey(c.id, finish)] ?? 0}
-                            finishLabel={isSealedMode ? c.name : `${c.name} ${finish}`}
-                            onAdjust={(delta) =>
-                              quickAdjustLot.mutate(
-                                { cardId: c.id, cardType: finish, delta },
-                                { onError: (e) => setError(e.message) },
-                              )
-                            }
-                            onRequireAuth={stepperRequireAuth}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
             {/* ── LIST VIEW ── */}
             {view === "list" && (
               <div className="db-list-view">
+                {/* Mirrors a row's structure exactly: the scrolling columns
+                    live in an inner element that carries the same padding and
+                    gap as `.db-list-row`, with the actions column as its
+                    sibling — because in a body row the stepper sits OUTSIDE
+                    the <Link>. Laying the header out as one flat flex row
+                    instead put every label at a different x than its column. */}
                 <div className="db-list-header">
-                  <div className="db-list-col--checkbox">
-                    <input
-                      type="checkbox"
-                      checked={gridRowsFiltered.length > 0 && gridRowsFiltered.every((c) => selected[c.id])}
-                      onChange={() => {
-                        const allSelected = gridRowsFiltered.every((c) => selected[c.id]);
-                        setSelected((prev) => {
-                          const next = { ...prev };
-                          gridRowsFiltered.forEach((c) => { next[c.id] = !allSelected; });
-                          return next;
-                        });
-                      }}
-                      aria-label="Select all"
-                    />
+                  <div className="db-list-header-main">
+                    <div className="db-list-col--art" />
+                    <div className="db-list-col--info">Card</div>
+                    <div className="db-list-col--ebay">eBay Sold</div>
+                    <div className="db-list-col--tcg">TCGplayer</div>
+                    <div className="db-list-col--delta">Delta</div>
                   </div>
-                  <div className="db-list-col--art" />
-                  <div className="db-list-col--info">Card</div>
-                  <div className="db-list-col--ebay">eBay Sold</div>
-                  <div className="db-list-col--tcg">TCGplayer</div>
-                  <div className="db-list-col--delta">Delta</div>
-                  <div className="db-list-col--owned">Qty</div>
-                  <div className="db-list-col--actions">Actions</div>
+                  <div className="db-list-col--actions">Quick add/remove</div>
                 </div>
                 {gridRowsFiltered.map((c) => {
                   const finishes: TcgFinish[] = isSealedMode
@@ -2709,20 +2582,11 @@ export default function PokemonDashboard({
                   const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                   const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
                   const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
-                  const ownedTotal = cardOwnedTotal(c.id, finishes, collectionQuantities.data);
                   return (
                     <div
                       key={c.id}
                       className={`db-list-row-wrap${deltaPrimary != null && deltaPrimary > 0 ? " db-list-row--up" : deltaPrimary != null && deltaPrimary < 0 ? " db-list-row--down" : ""}`}
                     >
-                    <div className="db-list-col--checkbox">
-                      <input
-                        type="checkbox"
-                        checked={!!selected[c.id]}
-                        onChange={() => toggleSelected(c.id)}
-                        aria-label={`Select ${c.name}`}
-                      />
-                    </div>
                     <Link
                       to={`/card/${c.id}`}
                       className="db-list-row"
@@ -2782,23 +2646,20 @@ export default function PokemonDashboard({
                           <span className="db-list-sub">—</span>
                         )}
                       </div>
-                      <div className="db-list-col--owned">
-                        {ownedTotal > 0 ? (
-                          <div className="db-list-owned">
-                            <svg width="8" height="10" viewBox="0 0 7 9" fill="var(--pk-blue-600)">
-                              <path d="M0 0H7V9L3.5 7L0 9Z" />
-                            </svg>
-                            <span>{ownedTotal}</span>
-                          </div>
-                        ) : (
-                          <span className="db-list-sub">—</span>
-                        )}
-                      </div>
                     </Link>
                     <div className="db-list-col--actions" onClick={(e) => e.stopPropagation()}>
+                      {/* Each stepper names its finish, as the card tiles do:
+                          a card can carry Normal, Holo AND Reverse Holo, and
+                          an unlabelled stack of identical steppers gave no way
+                          to tell which copy you were adding. The separate Qty
+                          column went with it — the stepper prints the owned
+                          count itself, so the column restated it. */}
                       {finishes.map((finish) => (
+                        <div key={finish} className="db-list-stepper-item">
+                          <span className="db-list-stepper-lbl">
+                            {isSealedMode ? "Qty" : finish}
+                          </span>
                         <CollectionQuantityStepper
-                          key={finish}
                           inlineButtons
                           quantity={collectionQuantities.data?.[collectionKey(c.id, finish)] ?? 0}
                           finishLabel={isSealedMode ? c.name : `${c.name} ${finish}`}
@@ -2810,6 +2671,7 @@ export default function PokemonDashboard({
                           }
                           onRequireAuth={stepperRequireAuth}
                         />
+                        </div>
                       ))}
                     </div>
                     </div>

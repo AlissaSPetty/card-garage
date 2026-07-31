@@ -13,6 +13,8 @@ export const POKEMON_CARDS_PAGE_SIZE = 30;
  */
 export type CardSortOption =
   | "card_number"
+  | "card_number_asc"
+  | "card_number_desc"
   | "relevance"
   | "price_high"
   | "price_low"
@@ -380,6 +382,17 @@ export function gridRowComparator(
     const dir = sort === "name_asc" ? 1 : -1;
     return (a, b) => cmpNullsLast(a.name, b.name, cmpText, dir) || byCardNumber(a, b);
   }
+  // Explicit card-number sort (the Card # chip). Distinct from the implicit
+  // `card_number` default below, which only orders by number when a set is
+  // picked and otherwise falls through to price movement — an explicit pick
+  // has to hold catalog-wide, and has to carry a direction.
+  if (sort === "card_number_asc" || sort === "card_number_desc") {
+    const dir = sort === "card_number_asc" ? 1 : -1;
+    return (a, b) =>
+      cmpNullsLast(a.card_number_sort_primary, b.card_number_sort_primary, cmpNum, dir) ||
+      cmpNullsLast(a.card_number_sort_secondary, b.card_number_sort_secondary, cmpNum, dir) ||
+      cmpNullsLast(a.name, b.name, cmpText);
+  }
   if (sort === "price_high" || sort === "price_low") {
     const dir = sort === "price_low" ? 1 : -1;
     return (a, b) =>
@@ -511,6 +524,14 @@ export function fetchPokemonDashboardGrid(args: {
         .order("name", { ascending: sort === "name_asc" })
         .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
         .order("card_number_sort_secondary", { ascending: true, nullsFirst: false });
+    } else if (sort === "card_number_asc" || sort === "card_number_desc") {
+      // Explicit Card # chip — see gridRowComparator for why this is separate
+      // from the implicit `card_number` default handled by the setPick branch.
+      const asc = sort === "card_number_asc";
+      ordered = q
+        .order("card_number_sort_primary", { ascending: asc, nullsFirst: false })
+        .order("card_number_sort_secondary", { ascending: asc, nullsFirst: false })
+        .order("name", { ascending: true });
     } else if (sort === "price_high" || sort === "price_low") {
       ordered = q
         .order("tcgplayer_price_cents", { ascending: sort === "price_low", nullsFirst: false })
