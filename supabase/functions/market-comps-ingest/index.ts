@@ -103,8 +103,13 @@ Deno.serve(async (req) => {
     offset?: number;
     cursorLastAt?: string | null;
     cursorId?: string | null;
-    /** `stale` = keyset by last comp time (default). `id` = legacy offset pagination by id. */
-    order?: "stale" | "id";
+    /**
+     * `stale` = keyset by last comp time (default). `id` = legacy offset
+     * pagination by id. `deal` = stalest-BIN-first drain over deal-eligible
+     * cards only (market_comps_next_deal_cards) — the /deals-priority job,
+     * ignores dueness/cursor. See 20261005000000.
+     */
+    order?: "stale" | "id" | "deal";
   } = {};
   try {
     const t = await req.text();
@@ -118,6 +123,9 @@ Deno.serve(async (req) => {
       (Deno.env.get("MARKET_COMPS_ORDER")?.trim().toLowerCase() === "id"
         ? "id"
         : "stale");
+  /** deal mode reuses the stale fetch/response plumbing, but selects from the
+   * deal-eligible drain and emits no cursor (perpetual, dueness-agnostic). */
+  const dealMode = orderMode === "deal";
 
   const creds = ebayAppCredentials();
   if (!creds) {
@@ -191,12 +199,14 @@ Deno.serve(async (req) => {
   let lastSortTs: string | null = null;
   let lastRowId: string | null = null;
 
-  if (orderMode === "stale") {
-    const { data, error } = await admin.rpc("market_comps_next_cards", {
-      p_cursor_last_at: requestCursorLastAt,
-      p_cursor_id: requestCursorId,
-      p_limit: batchSize,
-    });
+  if (orderMode === "stale" || dealMode) {
+    const { data, error } = dealMode
+      ? await admin.rpc("market_comps_next_deal_cards", { p_limit: batchSize })
+      : await admin.rpc("market_comps_next_cards", {
+        p_cursor_last_at: requestCursorLastAt,
+        p_cursor_id: requestCursorId,
+        p_limit: batchSize,
+      });
     pErr = error;
     const rows = (data ?? []) as Array<{
       id: string;
@@ -322,8 +332,11 @@ Deno.serve(async (req) => {
       (cardsWithTcg.length === 0 || cardsWithTcg.length < batchSize);
   }
 
-  const completed =
-    orderMode === "stale" ? completedStale : completedIdMode;
+  const completed = dealMode
+    ? false // perpetual stalest-first drain; a short batch is not "done"
+    : orderMode === "stale"
+    ? completedStale
+    : completedIdMode;
 
   return json({
     ok: true,
