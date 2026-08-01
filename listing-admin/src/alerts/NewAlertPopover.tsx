@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useQuickAddSearch } from "../collection/useQuickAddSearch";
 import { fmtCents } from "../priceFormat";
 import { HoldingArt } from "../collection/CollectionPrimitives";
+import { friendlyAlertError } from "./alertsModel";
 import type { useCreateAlert } from "../useAlerts";
 
 /**
@@ -17,7 +18,8 @@ import type { useCreateAlert } from "../useAlerts";
 
 export type NewAlertPopoverProps = {
   createAlert: ReturnType<typeof useCreateAlert>;
-  /** Cards that already have an alert — shown as "IN LIST" instead of buttons. */
+  /** Cards that already have an alert — flagged "IN LIST" (informational; a card
+   *  can still take more alerts, so the direction buttons stay available). */
   alertedCardIds: ReadonlySet<string>;
   onClose: () => void;
 };
@@ -63,7 +65,8 @@ export default function NewAlertPopover({ createAlert, alertedCardIds, onClose }
           setError(null);
           onClose();
         },
-        onError: (err) => setError(err instanceof Error ? err.message : "Failed to save."),
+        onError: (err) =>
+          setError(friendlyAlertError(err instanceof Error ? err.message : "Failed to save.")),
       },
     );
   };
@@ -118,28 +121,27 @@ export default function NewAlertPopover({ createAlert, alertedCardIds, onClose }
                     </span>
                   </span>
                   <span className="cg-cd-alert-pop-price">{fmtCents(c.priceCents)}</span>
-                  {alertedCardIds.has(c.id) ? (
-                    <span className="cg-cd-alert-pop-inlist">IN LIST</span>
-                  ) : (
-                    <span className="cg-cd-alert-pop-dirs">
-                      <button
-                        type="button"
-                        className={`cg-cd-alert-dirbtn${isDraft && draft?.side === "up" ? " is-active" : ""}`}
-                        aria-label="Alert when price rises above"
-                        onClick={() => openDraft(c.id, "up", finish, c.priceCents)}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        className={`cg-cd-alert-dirbtn${isDraft && draft?.side === "down" ? " is-active" : ""}`}
-                        aria-label="Alert when price drops below"
-                        onClick={() => openDraft(c.id, "down", finish, c.priceCents)}
-                      >
-                        ↓
-                      </button>
-                    </span>
-                  )}
+                  <span className="cg-cd-alert-pop-dirs">
+                    {alertedCardIds.has(c.id) && (
+                      <span className="cg-cd-alert-pop-inlist">IN LIST</span>
+                    )}
+                    <button
+                      type="button"
+                      className={`cg-cd-alert-dirbtn${isDraft && draft?.side === "up" ? " is-active" : ""}`}
+                      aria-label="Alert when price rises above"
+                      onClick={() => openDraft(c.id, "up", finish, c.priceCents)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className={`cg-cd-alert-dirbtn${isDraft && draft?.side === "down" ? " is-active" : ""}`}
+                      aria-label="Alert when price drops below"
+                      onClick={() => openDraft(c.id, "down", finish, c.priceCents)}
+                    >
+                      ↓
+                    </button>
+                  </span>
                 </div>
                 {isDraft && (
                   <form

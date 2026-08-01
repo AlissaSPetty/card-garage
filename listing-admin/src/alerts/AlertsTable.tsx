@@ -65,7 +65,7 @@ export default function AlertsTable({
           </thead>
           <tbody>
             {rows.map((row) => {
-              const canAdd = !(row.hasUp && row.hasDown) && !atCap;
+              const canAdd = !atCap;
               const isEditing = editing === row.cardId;
               const thresholds = row.chips
                 .map((c) => c.thresholdCents)
@@ -123,7 +123,7 @@ export default function AlertsTable({
                       {row.lastTriggeredAt == null ? "Never" : formatRelativeAgo(row.lastTriggeredAt)}
                     </td>
                     <td className="cg-cd-num">
-                      {!(row.hasUp && row.hasDown) && !atCap && (
+                      {!atCap && (
                         <button
                           type="button"
                           className="cg-cd-chip-btn"

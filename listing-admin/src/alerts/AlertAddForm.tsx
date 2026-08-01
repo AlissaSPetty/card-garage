@@ -1,12 +1,14 @@
 import { useMemo, useRef, useState } from "react";
-import { priceSuggestions, type AlertRow } from "./alertsModel";
+import { friendlyAlertError, priceSuggestions, type AlertRow } from "./alertsModel";
 import { costBasisKey } from "./useAlertsData";
 import type { useCreateAlert } from "../useAlerts";
 
 /**
- * Inline add-a-threshold form for a row (handoff §5.1). Kept to the design's
- * "one up + one down per item" convention: it only offers directions the card
- * does not already have, and disappears when both exist.
+ * Inline add-a-threshold form for a row (handoff §5.1). A card can carry as
+ * many alerts as the user wants — several thresholds, both directions — so this
+ * always offers both ↑ ABOVE and ↓ BELOW. The DB still refuses an EXACT
+ * duplicate (same finish + direction + threshold, uq_alert_subscriptions_sold);
+ * that surfaces as `friendlyAlertError`'s "you already have that exact alert".
  *
  * There is no threshold-edit path because `alert_subscriptions` has no UPDATE
  * RLS policy (migration 20260710000000 grants select/insert/delete only) — the
@@ -24,14 +26,10 @@ export default function AlertAddForm({
   costBasisByKey: ReadonlyMap<string, number>;
   onDone: () => void;
 }) {
-  const availableSides = useMemo<("up" | "down")[]>(() => {
-    const sides: ("up" | "down")[] = [];
-    if (!row.hasUp) sides.push("up");
-    if (!row.hasDown) sides.push("down");
-    return sides;
-  }, [row.hasUp, row.hasDown]);
+  // Both directions are always offered — a card can hold any number of alerts.
+  const availableSides: ("up" | "down")[] = ["up", "down"];
 
-  const [side, setSide] = useState<"up" | "down">(availableSides[0] ?? "up");
+  const [side, setSide] = useState<"up" | "down">("up");
   const [threshold, setThreshold] = useState(() =>
     row.currentPriceCents != null ? (row.currentPriceCents / 100).toFixed(2) : "",
   );
@@ -63,7 +61,8 @@ export default function AlertAddForm({
       },
       {
         onSuccess: onDone,
-        onError: (err) => setError(err instanceof Error ? err.message : "Failed to save."),
+        onError: (err) =>
+          setError(friendlyAlertError(err instanceof Error ? err.message : "Failed to save.")),
       },
     );
   };

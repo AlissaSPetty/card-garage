@@ -437,6 +437,44 @@ describeIfEnabled("price alerts page reads (integration)", () => {
       const { data: gone } = await admin.from("alert_subscriptions").select("id").eq("id", data!.id);
       expect((gone ?? []).length).toBe(0);
     });
+
+    it("allows MANY alerts per card+finish+direction (distinct thresholds), refusing only exact dupes", async () => {
+      // The UI no longer caps a card at one-up + one-down; the DB never did.
+      // uq_alert_subscriptions_sold keys on threshold_cents, so several
+      // sold_above rows on the same finish coexist as long as the price differs.
+      const created: string[] = [];
+      for (const threshold of [8000, 9000, 10000]) {
+        const { data, error } = await owner
+          .from("alert_subscriptions")
+          .insert({
+            user_id: ownerId,
+            pokemon_card_image_id: gradedCardId,
+            card_type: "Holo",
+            alert_kind: "sold_above",
+            threshold_cents: threshold,
+          })
+          .select("id")
+          .single();
+        expect(error).toBeNull();
+        created.push(data!.id);
+      }
+      expect(created.length).toBe(3);
+
+      // An EXACT duplicate (same finish + direction + threshold) is refused.
+      const { error: dupeErr } = await owner.from("alert_subscriptions").insert({
+        user_id: ownerId,
+        pokemon_card_image_id: gradedCardId,
+        card_type: "Holo",
+        alert_kind: "sold_above",
+        threshold_cents: 9000,
+      });
+      expect(dupeErr).not.toBeNull();
+      expect(`${dupeErr!.message} ${dupeErr!.code ?? ""}`.toLowerCase()).toMatch(
+        /duplicate|unique|23505/,
+      );
+
+      await admin.from("alert_subscriptions").delete().in("id", created);
+    });
   });
 
   // -------------------------------------------------------------------------

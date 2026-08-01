@@ -86,10 +86,14 @@ Fixtures — build through the UI where possible so the paths are the real ones:
 
 ## 5. Add / edit / remove
 
-- [ ] **+ ADD** and **EDIT** appear only when the card lacks a direction AND you're under cap;
-      once a card has both `↑` and `↓`, both disappear.
-- [ ] Inline **AlertAddForm**: only the missing direction(s) are offered; the threshold field
-      pre-fills to current price; `+N%/−N% from now` updates as you type.
+- [ ] A card can hold **any number** of alerts — add several `↑ ABOVE` at different prices and
+      several `↓ BELOW`; all chips render and none is refused for being "already covered".
+- [ ] **+ ADD** and **EDIT** appear whenever you're under the account cap — they do NOT disappear
+      once a card has both directions.
+- [ ] Inline **AlertAddForm**: **both** `↑ ABOVE` and `↓ BELOW` are always offered; the threshold
+      field pre-fills to current price; `+N%/−N% from now` updates as you type.
+- [ ] Adding the **exact** same alert twice (same direction + threshold + finish) is rejected with
+      **"You already have that exact alert on this card."** (not a raw Postgres error).
 - [ ] Suggestion chips (90D/30D HIGH or LOW, and **WHAT I PAID / 2× PAID** only when a cost
       basis exists) fill the field; **no $0 suggestion** ever appears.
 - [ ] Save with an empty/≤0 price shows **"Enter a valid price."** and does not submit.
@@ -102,7 +106,7 @@ Fixtures — build through the UI where possible so the paths are the real ones:
 
 - [ ] **+ New alert** opens the popover; typing < 3 chars shows "Type at least 3 characters.".
 - [ ] Search covers the **whole catalogue** including cards/products you don't own; a card that
-      already has an alert shows **IN LIST** instead of ↑/↓ buttons.
+      already has an alert shows an **IN LIST** badge but keeps its ↑/↓ buttons (you can add more).
 - [ ] Picking a direction reveals the inline `$` field focused; Save creates a `sold_above` /
       `sold_below` alert and closes the popover; ESC / ESC-button closes it.
 
@@ -135,8 +139,9 @@ these describe rather than treating them as defects:
       dispatcher only stamps `last_triggered_at`).
 - [ ] There is **no threshold-edit** path — "edit" is remove-the-chip-then-add (no UPDATE RLS
       policy on `alert_subscriptions`).
-- [ ] The "one up + one down per item" cap is a **UI convention**; the hard cap is the tier
-      row-count trigger.
+- [ ] There is **no per-card cap** — a card can hold any number of alerts (many thresholds, both
+      directions); the only limit is the account-level tier row-count trigger. The DB refuses only
+      an EXACT duplicate.
 - [ ] Suggested prices are computed **client-side** from the 90-day series (+ cost basis).
 
 ---

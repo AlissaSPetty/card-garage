@@ -12,8 +12,11 @@
  *   1. No "triggered N×" count exists — the dispatcher only stamps
  *      `last_triggered_at` (migration 20260710000000). A chip's fired meta is a
  *      relative time ("fired 2h ago"), not a count.
- *   2. The design's "2 alerts per item" cap is a UI convention here (one up +
- *      one down). The authoritative cap is the tier row-count trigger
+ *   2. There is no per-item alert cap. A card can carry as many alerts as the
+ *      user wants — several thresholds, both directions. The DB only forbids an
+ *      EXACT duplicate (same finish + direction + threshold) via
+ *      `uq_alert_subscriptions_sold`, surfaced by `friendlyAlertError`. The one
+ *      account-level limit is the tier row-count trigger
  *      (`alert_subscription_cap_for_tier`); see `AlertsPage.tsx`.
  */
 
@@ -275,6 +278,21 @@ function sortRows(a: AlertRow, b: AlertRow): number {
     return b.lastTriggeredAt.localeCompare(a.lastTriggeredAt);
   }
   return (b.currentPriceCents ?? 0) - (a.currentPriceCents ?? 0);
+}
+
+/**
+ * Map a raw create-alert error to reader-friendly copy. A card can hold any
+ * number of alerts, but the DB refuses an EXACT duplicate (same finish +
+ * direction + threshold, `uq_alert_subscriptions_sold` / `_graded`); that comes
+ * back as a Postgres unique-violation, which is meaningless to a user. The
+ * tier-cap trigger's message is already friendly, so it passes through.
+ */
+export function friendlyAlertError(message: string): string {
+  const m = message.toLowerCase();
+  if (m.includes("duplicate key") || m.includes("unique constraint")) {
+    return "You already have that exact alert on this card.";
+  }
+  return message;
 }
 
 export function rowMatchesFilter(row: AlertRow, filter: AlertFilter): boolean {

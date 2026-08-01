@@ -5,6 +5,7 @@ import {
   alertSide,
   buildAlertRows,
   buildSparkGeometry,
+  friendlyAlertError,
   isSealedCardNumber,
   pctAway,
   priceSuggestions,
@@ -230,5 +231,22 @@ describe("priceSuggestions", () => {
     expect(priceSuggestions("down", values, 5000).some((s) => s.label === "WHAT I PAID" && s.cents === 5000)).toBe(true);
     expect(priceSuggestions("up", values, 5000).some((s) => s.label === "2× PAID" && s.cents === 10000)).toBe(true);
     expect(priceSuggestions("down", values, null).some((s) => s.label === "WHAT I PAID")).toBe(false);
+  });
+});
+
+describe("friendlyAlertError", () => {
+  it("maps a unique-violation to the exact-duplicate message", () => {
+    expect(
+      friendlyAlertError('duplicate key value violates unique constraint "uq_alert_subscriptions_sold"'),
+    ).toBe("You already have that exact alert on this card.");
+    expect(friendlyAlertError("some UNIQUE constraint failed")).toBe(
+      "You already have that exact alert on this card.",
+    );
+  });
+  it("passes other messages through unchanged (e.g. the friendly cap message)", () => {
+    expect(friendlyAlertError("Alert limit reached for your plan (cap: 25)")).toBe(
+      "Alert limit reached for your plan (cap: 25)",
+    );
+    expect(friendlyAlertError("Failed to save.")).toBe("Failed to save.");
   });
 });
