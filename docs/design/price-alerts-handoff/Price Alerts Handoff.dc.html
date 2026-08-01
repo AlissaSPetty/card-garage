@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+<style>
+body{margin:0;background:#f4f4f1}
+a{color:#6d28d9;text-decoration:none;border-bottom:1px solid rgba(109,40,217,.35)}
+a:hover{color:#4c1d95;border-bottom-color:#4c1d95}
+</style>
+</helmet>
+
+<div style="max-width:940px;margin:0 auto;padding:56px 48px 96px;background:#fff;font:400 15px/1.65 'Space Grotesk',sans-serif;color:#26262a;text-wrap:pretty">
+
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:16px;border-bottom:2px solid #26262a;padding-bottom:14px">
+<h1 style="margin:0;font:700 30px/1.15 'Space Grotesk';letter-spacing:-.02em">Card Garage — Price Alerts</h1>
+<span style="font:700 11px 'Space Mono';letter-spacing:.1em;color:#6b6b74">BUILD HANDOFF · JUL 2026</span>
+</div>
+
+<p style="font:400 17px/1.6 'Space Grotesk';color:#3d3d43;margin:22px 0 0">Price alerts let a collector set a target price on any card or sealed product and get an email the moment the market crosses it. This page is the management surface: every alert they own, on one screen, grouped into <strong>Single cards</strong> and <strong>Sealed products</strong>, each row showing the current price, a 90-day sparkline with the thresholds drawn on it, the alert chips themselves, and when each last fired. Crossings are <strong>value-neutral</strong> — a collector may be waiting to sell high or buy low — so nothing here is coloured as good or bad.</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:26px">
+<div style="border:1px solid #d8d8d2;border-radius:10px;padding:14px 16px;background:#faf9f6">
+<div style="font:700 10px 'Space Mono';letter-spacing:.1em;color:#6b6b74">SOURCE OF TRUTH</div>
+<div style="font:600 14px 'Space Grotesk';margin-top:5px">Price Alerts Hi-fi.dc.html</div>
+<div style="font:400 13px/1.5 'Space Grotesk';color:#5b5b63;margin-top:4px">Design reference, not production code. Do not lift the markup — rebuild in the target codebase's own component library, styling approach, and data layer.</div>
+</div>
+<div style="border:1px solid #d8d8d2;border-radius:10px;padding:14px 16px;background:#faf9f6">
+<div style="font:700 10px 'Space Mono';letter-spacing:.1em;color:#6b6b74">ALL DATA IS SYNTHETIC</div>
+<div style="font:400 13px/1.5 'Space Grotesk';color:#5b5b63;margin-top:9px">Every value (prices, deltas, sparklines, card names, "triggered 4×") is generated from a seeded pseudo-random function in the prototype. Use it only to read the shape and formatting of each field.</div>
+</div>
+</div>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">1 · WHAT IS IN THE FILE</h2>
+
+<p style="margin:0 0 12px">The prototype is a canvas of design options, one turn, newest at the top. Each option carries a visible id badge.</p>
+
+<div style="display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{ contents }}" as="c" hint-placeholder-count="3">
+<div style="display:grid;grid-template-columns:56px 1fr;gap:14px;align-items:start;padding:11px 14px;border:1px solid #d8d8d2;border-radius:8px">
+<span style="font:700 12px 'Space Mono';color:#6d28d9">{{ c.id }}</span>
+<span>{{ c.body }}</span>
+</div>
+</sc-for>
+</div>
+
+<p style="margin:14px 0 0;padding:12px 14px;background:#f4f2fb;border-left:3px solid #6d28d9;border-radius:0 6px 6px 0"><strong>One design, not competing directions.</strong> Unlike the collection-detail work, alerts converged on a single layout. 1a is the page, 1b is the component and state library that supports it, 1c is the same page on mobile. Build all three as one feature.</p>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">2 · DESIGN TOKENS</h2>
+
+<p style="margin:0 0 14px;font:400 14px/1.6 'Space Grotesk';color:#3d3d43">Identical system to the collection-detail page — same two font families, same surface ramp, same violet accent. If you have already tokenised that page, this feature adds no new tokens. The one rule specific to alerts is in the colour note below.</p>
+
+<h3 style="font:700 15px 'Space Grotesk';margin:0 0 10px">Color</h3>
+<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px 20px">
+<sc-for list="{{ colors }}" as="c" hint-placeholder-count="14">
+<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #ececE6">
+<span style="{{ c.swatch }}"></span>
+<span style="flex:1;min-width:0;font:600 13px 'Space Grotesk'">{{ c.name }}</span>
+<span style="font:400 11px 'Space Mono';color:#6b6b74">{{ c.value }}</span>
+</div>
+</sc-for>
+</div>
+<p style="margin:14px 0 0;padding:12px 14px;background:#f4f2fb;border-left:3px solid #6d28d9;border-radius:0 6px 6px 0"><strong>Alerts are value-neutral — never colour a crossing as good or bad.</strong> A fired alert fills <strong>violet</strong> (the "this happened" state), an armed alert is neutral grey (<code style="font:400 12px 'Space Mono'">#42424a</code> fill, <code style="font:400 12px 'Space Mono'">#5e5e66</code> border). Direction is carried by the <strong>↑ / ↓ glyph and the words ABOVE / BELOW</strong>, not by red/green. Green and red appear <em>only</em> on the price delta ("▲ +7% today" / "▼ −5% 90d"), which describes the market, not the alert. The sparkline stroke follows that same market direction, not the alert state.</p>
+
+<h3 style="font:700 15px 'Space Grotesk';margin:26px 0 10px">Type</h3>
+<p style="margin:0 0 10px">Two families: <strong>Space Grotesk</strong> (400/500/600/700) for all prose, labels, names and buttons; <strong>Space Mono</strong> (400/700) for every price, threshold, delta and uppercase micro-label. Numbers never render in Space Grotesk.</p>
+<sc-for list="{{ typeRows }}" as="t" hint-placeholder-count="8">
+<div style="display:grid;grid-template-columns:230px 1fr;gap:16px;padding:6px 0;border-bottom:1px solid #ecece6">
+<span style="font:600 13px 'Space Grotesk'">{{ t.role }}</span>
+<span style="font:400 12px 'Space Mono';color:#5b5b63">{{ t.spec }}</span>
+</div>
+</sc-for>
+
+<h3 style="font:700 15px 'Space Grotesk';margin:26px 0 10px">Spacing, radius, layout</h3>
+<ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">
+<li>Page sections are stacked in a 30px-gap column. Table rows are 18px vertical padding on desktop, 13px on mobile; in-list dividers are a 1px <code style="font:400 12px 'Space Mono'">#3f3f47</code> rule, table structure is <code style="font:400 12px 'Space Mono'">1px solid #5e5e66</code>.</li>
+<li>Radius: 5px chips and small buttons · 6–8px inputs and toggle tracks · 10–12px panels and cards.</li>
+<li>Alert chips: 5px radius, <code style="font:400 12px 'Space Mono'">5px 9px</code> padding, 10px Space Mono. Card art is a 32×45 rounded rect; sealed art is a wider 38×30 "box" with an inner bottom-shadow. Both are gradient placeholders — no real imagery.</li>
+<li>Canvases: desktop 1440, mobile 390. Mobile tap targets 44×44 minimum; the add-sheet direction toggles and Save button are full-width.</li>
+</ul>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">3 · PAGE ANATOMY (1a)</h2>
+
+<sc-for list="{{ anatomy }}" as="m" hint-placeholder-count="7">
+<div style="margin-bottom:18px">
+<div style="display:flex;align-items:baseline;gap:10px"><span style="font:700 12px 'Space Mono';color:#6d28d9">{{ m.n }}</span><h3 style="margin:0;font:700 16px 'Space Grotesk'">{{ m.title }}</h3></div>
+<div style="font:400 14px/1.6 'Space Grotesk';color:#3d3d43;margin-top:5px">{{ m.body }}</div>
+</div>
+</sc-for>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">4 · THE ALERT CHIP</h2>
+
+<p style="margin:0 0 12px">The chip is the unit of the whole feature — it appears in the table, the mobile rows, the editor and the confirm dialog. Get it right once.</p>
+<sc-for list="{{ chip }}" as="c" hint-placeholder-count="5">
+<div style="display:grid;grid-template-columns:150px 1fr;gap:16px;padding:9px 0;border-bottom:1px solid #ecece6">
+<span style="font:600 13px 'Space Grotesk'">{{ c.k }}</span>
+<span style="font:400 13.5px/1.55 'Space Grotesk';color:#3d3d43">{{ c.v }}</span>
+</div>
+</sc-for>
+<p style="margin:14px 0 0;font:400 14px/1.6 'Space Grotesk';color:#3d3d43">Cap is <strong>two alerts per item</strong> — one up, one down. When both exist the "+ ADD" affordance on that row is gone. Thresholds compare against a <strong>market average, not a single listing</strong>; say so wherever a price is entered.</p>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">5 · STATES &amp; SURFACES (1b)</h2>
+
+<sc-for list="{{ states }}" as="s" hint-placeholder-count="6">
+<div style="margin-bottom:18px">
+<div style="display:flex;align-items:baseline;gap:10px"><span style="font:700 12px 'Space Mono';color:#6d28d9">{{ s.n }}</span><h3 style="margin:0;font:700 16px 'Space Grotesk'">{{ s.title }}</h3></div>
+<div style="font:400 14px/1.6 'Space Grotesk';color:#3d3d43;margin-top:5px">{{ s.body }}</div>
+</div>
+</sc-for>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">6 · FIRING RULES</h2>
+<ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:7px">
+<sc-for list="{{ firing }}" as="f" hint-placeholder-count="5">
+<li>{{ f.body }}</li>
+</sc-for>
+</ul>
+<p style="margin:14px 0 0;padding:12px 14px;background:#f4f2fb;border-left:3px solid #6d28d9;border-radius:0 6px 6px 0">The <strong>24-hour cooldown</strong> is deliberate and replaces the older 7-day re-arm idea: it lets a volatile card fire often enough to be useful without spamming. Copy must state it wherever an alert is created or fires ("24-hour cooldown per alert").</p>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">7 · INTERACTIONS</h2>
+
+<sc-for list="{{ interactions }}" as="i" hint-placeholder-count="9">
+<div style="display:grid;grid-template-columns:230px 1fr;gap:16px;padding:9px 0;border-bottom:1px solid #ecece6">
+<span style="font:600 13px 'Space Grotesk'">{{ i.control }}</span>
+<span style="font:400 13.5px/1.55 'Space Grotesk';color:#3d3d43">{{ i.behavior }}</span>
+</div>
+</sc-for>
+<p style="margin:14px 0 0;font:400 14px/1.6 'Space Grotesk';color:#3d3d43">Transitions are short and mechanical: 120–160ms ease on hover, toggle fills and the row's inline-editor expansion. No springs, no entrance animation on data.</p>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">8 · STATE</h2>
+
+<pre style="margin:0;padding:16px 18px;background:#26262a;color:#f8f8f6;border-radius:10px;font:400 12.5px/1.75 'Space Mono';overflow-x:auto">stateTab          'ALL' | 'HIT' | 'ARMED'                 default 'ALL'  (segmented filter)
+query             string                                  search-within-alerts box
+sort              'recent' | ...                           default 'Recently triggered'
+cardsPage         number                                  single-cards pager (independent)
+sealedPage        number                                  sealed pager (independent)
+rowsPerPage       number                                  default 10, per table
+editingItemId     itemId | null                            inline editor open on a row
+draft             { dir, price }[]                         up to 2, live distance-from-now
+addOpen           boolean                                  + NEW ALERT popover
+addPick           itemId | null                            selected search hit in popover
+confirmRemove     alertId | null                           only when removing an item's LAST alert</pre>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">9 · DATA REQUIREMENTS</h2>
+
+<p style="margin:0 0 12px">Every row joins an alert set to a live price and a 90-day series. Group the fetch so the tables paint before the sparklines resolve.</p>
+<ol style="margin:0;padding-left:22px;display:flex;flex-direction:column;gap:7px">
+<sc-for list="{{ data }}" as="d" hint-placeholder-count="6">
+<li><strong>{{ d.name }}</strong> — {{ d.body }}</li>
+</sc-for>
+</ol>
+<p style="margin:14px 0 0;padding:12px 14px;background:#f4f2fb;border-left:3px solid #6d28d9;border-radius:0 6px 6px 0">The suggested-price numbers (30D high/low, all-time high, "what I paid", "2× what I paid") are computed server-side from the same price history and cost basis — the client only renders them as chips. If cost basis is unknown for an item, drop the cost-based suggestions rather than showing $0.</p>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">10 · CONSTRAINTS AND OMISSIONS</h2>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+<div>
+<div style="font:700 13px 'Space Grotesk';margin-bottom:8px">Deliberately absent — do not reintroduce</div>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font:400 13.5px/1.5 'Space Grotesk';color:#3d3d43">
+<sc-for list="{{ absent }}" as="a" hint-placeholder-count="5">
+<li>{{ a.body }}</li>
+</sc-for>
+</ul>
+</div>
+<div>
+<div style="font:700 13px 'Space Grotesk';margin-bottom:8px">Open questions — decide before build</div>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font:400 13.5px/1.5 'Space Grotesk';color:#3d3d43">
+<sc-for list="{{ open }}" as="o" hint-placeholder-count="4">
+<li>{{ o.body }}</li>
+</sc-for>
+</ul>
+</div>
+</div>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">11 · LONG TEXT AND TRUNCATION</h2>
+<p style="margin:0">Card and product names truncate with <code style="font:400 12px 'Space Mono'">overflow:hidden; text-overflow:ellipsis; white-space:nowrap</code> inside a <code style="font:400 12px 'Space Mono'">flex:1; min-width:0</code> container. Prices, deltas and chips never truncate — they are <code style="font:400 12px 'Space Mono'">flex:none</code>. The alert chips wrap to a second line inside their column rather than shrinking. Test the editor at its narrowest with the longest real name: direction, price field and distance must stay on one line without wrapping.</p>
+
+<div style="margin-top:44px;padding-top:16px;border-top:2px solid #26262a;font:400 13px/1.6 'Space Grotesk';color:#5b5b63">
+<strong style="color:#26262a">Files in this handoff.</strong> <code style="font:400 12px 'Space Mono'">Price Alerts Hi-fi.dc.html</code> is the source of truth (1a desktop page, 1b component/state library, 1c mobile). <code style="font:400 12px 'Space Mono'">Price Alerts Wireframes.dc.html</code> is the earlier structural exploration, context only — where it conflicts with the hi-fi file, the hi-fi file wins. <code style="font:400 12px 'Space Mono'">support.js</code> must sit beside them to open them; it is prototype runtime, not design. This feature shares its design system with the collection-detail page — see <code style="font:400 12px 'Space Mono'">Collection Detail Handoff.dc.html</code> for the full token set. No image assets. Fonts are Space Grotesk and Space Mono from Google Fonts. All icons are text glyphs (↑ ↓ ▲ ▼ ⌕ ✕ ▾ ← → +); replace them with the codebase's icon set.
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1040,&quot;height&quot;:1400}}">
+class Component extends DCLogic {
+  renderVals() {
+    const contents = [
+      ['1a', 'The alerts page — desktop 1440. Header with email-destination bar, ALL / TRIGGERED / ARMED filter and search, then the two tables (Single cards, Sealed products) with independent pagers. The most-developed work.'],
+      ['1b', 'Component & state library — the inline row editor, the + NEW ALERT search popover, the "remove your last alert" confirm dialog, the empty page, and the trigger email. Rendered at a comfortable size to read the states, not to scale.'],
+      ['1c', 'Mobile 390 — the same page as one card per row, with the add-alert bottom sheet (direction toggle, target field, suggested prices).']
+    ].map(([id, body]) => ({ id, body }));
+
+    const colors = [
+      ['Canvas', '#26262a'], ['Surface', '#2e2e33'], ['Surface raised', '#38383e'], ['Surface sunken', '#3d3d43'],
+      ['Chip fill (armed)', '#42424a'], ['Fill / divider', '#48484f'], ['Border', '#5e5e66'], ['In-list divider', '#3f3f47'],
+      ['Text primary', '#f8f8f6'], ['Text secondary', '#bdbdc2'], ['Text muted', 'oklch(62% .08 240)'], ['Label / eyebrow', 'oklch(70% .1 240)'],
+      ['Accent / fired (violet)', 'oklch(72% .18 300)'], ['Accent on-color', 'oklch(18% .1 300)'],
+      ['Delta up (market)', 'oklch(74% .14 160)'], ['Delta down (market)', '#fb7185']
+    ].map(([name, value]) => ({ name, value, swatch: `display:block;width:22px;height:22px;border-radius:5px;flex:none;border:1px solid rgba(0,0,0,.18);background:${value}` }));
+
+    const typeRows = [
+      ['Page title', "Space Grotesk 700 · 27px desktop / 15px mobile · tracking −.02em"],
+      ['Section heading', "Space Grotesk 700 · 15px"],
+      ['Section eyebrow', "Space Grotesk 700 · 10px · uppercase · tracking .12em · oklch(70% .1 240)"],
+      ['Row name', "Space Grotesk 600 · 13px"],
+      ['Row metadata / set', "Space Grotesk 500 · 11px · muted"],
+      ['Price now', "Space Mono 700 · 16px · tracking −.01em"],
+      ['Delta / change', "Space Mono 700 · 11px · green up or #fb7185 down"],
+      ['Alert chip', "Space Mono 700 · 10px · uppercase glyph + price"],
+      ['Button / toggle label', "Space Mono 700 · 10–11px · uppercase"]
+    ].map(([role, spec]) => ({ role, spec }));
+
+    const anatomy = [
+      ['3.1', 'Header', 'Breadcrumb (My Collection / Price alerts), title with a green-dot "Checked 4 minutes ago" freshness stamp, and a one-line summary that states the whole contract: "11 alerts on 8 items · 2 triggered this week · we email the moment a price crosses your number, then wait 24 hours before that alert can fire again." Right side: EMAIL SETTINGS (outline) and + NEW ALERT (violet).'],
+      ['3.2', 'Email-destination bar', 'A single band under the header restating where alerts go — a violet status dot, "SENDING TO", the address in mono, the cadence ("immediately, one email per crossing · 24-hour cooldown per alert"), and a CHANGE → link. It exists so the destination is never a mystery; it is not a form.'],
+      ['3.3', 'Filter row', 'Segmented ALL / TRIGGERED / ARMED control (counts baked into the labels), a flexible spacer, a "Search your alerts" box, and a sort dropdown defaulting to "Recently triggered".'],
+      ['3.4', 'Single cards table', 'Section heading + "7 ALERTS · 5 CARDS" meta, then a bordered table. Columns: Card (art + name + set + condition tag), Price now (+ delta), 90 days (sparkline with threshold lines), Alerts on this card (the chips + an inline + ADD), Last triggered (status + sub-line), and a right actions cell (EDIT, ⋯). Its own footer/pager.'],
+      ['3.5', 'Sealed products table', 'Identical grid to Single cards, its own heading + "4 ALERTS · 3 PRODUCTS" meta and its own pager. Art is the wider "box" placeholder; condition reads FACTORY SEALED. The two tables are separate lists with independent pagination, never one mixed list.'],
+      ['3.6', 'Sparkline cell', '150×42 SVG, 90-day series, stroke coloured by market direction (green up / red down). The item\'s active thresholds are drawn as dashed horizontal lines; the series is scaled so both thresholds stay on canvas. End point is a filled dot.'],
+      ['3.7', 'Pager', 'Per-table footer: "1–5 of 5 cards", a Rows selector, and prev / page / next. The two tables page independently of each other.']
+    ].map(([n, title, body]) => ({ n, title, body }));
+
+    const chip = [
+      ['Anatomy', 'Direction glyph (↑ / ↓) + word (ABOVE / BELOW) + price, then an optional meta suffix, then a ✕ remove affordance that reveals on hover.'],
+      ['Armed state', 'Neutral grey — #42424a fill, #5e5e66 border, #dcdce2 text. Meta reads the distance to target, e.g. "· 13% away".'],
+      ['Fired state', 'Violet fill (oklch 72% .18 300), on-colour text, soft glow shadow. Meta reads the count, e.g. "· triggered 4×". This is the only place violet means "happened".'],
+      ['Meta suffix', 'Armed → "· N% away". Fired → "· triggered N×". Never both. Opacity 0.6 armed / 0.8 fired.'],
+      ['+ ADD', 'A dashed-border sibling chip on any row with fewer than two alerts. Disappears when the item has both an up and a down alert.']
+    ].map(([k, v]) => ({ k, v }));
+
+    const states = [
+      ['5.1', 'Inline row editor', 'Expands in place from a row (not a modal). Header: item art, name, "Editing 2 alerts · market price $212", CANCEL / SAVE ALERTS. Body: one editor card per threshold — "Email me as soon as the price goes [↑ ABOVE ▾] [$240] +13% from today · REMOVE" on a single non-wrapping line, with a suggested-price chip strip beneath (Suggested upper / lower). A "+ ADD ANOTHER THRESHOLD" affordance caps at two with the reason inline. A 90-day chart on the side draws both threshold lines with "drag a line to change it".'],
+      ['5.2', '+ NEW ALERT popover', 'Anchored, not full-screen. One search field ("moonbreon"), an ESC hint, and a "N matches" list covering the whole catalogue — cards and sealed. Each hit: art, name, sub, price, and either ↑ / ↓ direction buttons (new) or an "IN LIST →" tag (already tracked). Selecting a hit expands an inline "Above [$235] +3% from today · SAVE" strip with suggested chips. Copy: "One field, no filters… Search covers the whole catalogue, not just what you own."'],
+      ['5.3', 'Remove-last-alert confirm', 'Only shown when removing an item\'s single remaining alert. Titled "Remove your last alert on this card?", shows the item card and the chip being removed, and explains the consequence: "the card drops off your alerts page but stays in your collection." KEEP IT / REMOVE ALERT. Removing a non-last alert needs no dialog.'],
+      ['5.4', 'Empty page', 'Fanned card-art placeholders, "No alerts yet", a one-line pitch that names both intents (sell high / buy low), and two actions: + NEW ALERT and "SUGGEST FROM MY TOP 10".'],
+      ['5.5', 'Trigger email', 'The actual email, on a light surface. Brand micro-header, a plain-language subject ("Sylveon ex (PSA 10) just went above $90"), the item card with price and today\'s delta, VIEW CARD / MANAGE ALERTS buttons, and a footer restating the 24-hour cooldown and that other alerts are unaffected.'],
+      ['5.6', 'Mobile add sheet (1c)', 'Bottom sheet: selected item, a full-width ↑ ABOVE / ↓ BELOW toggle, a large target-price field, a row of suggested-price chips, the cooldown note, and a full-width SAVE ALERT.']
+    ].map(([n, title, body]) => ({ n, title, body }));
+
+    const firing = [
+      ['An alert fires when the market average for the item crosses the threshold in the alert\'s direction — up alerts fire on crossing above, down alerts on crossing below.'],
+      ['On firing we send exactly one email, then the alert enters a 24-hour cooldown and cannot fire again until it elapses (the row shows "can fire again in 22h").'],
+      ['Alerts do not auto-remove after firing. They stay armed and can fire repeatedly (the "triggered 4×" count reflects this), each firing subject to its own cooldown.'],
+      ['Thresholds compare against a market average, not a single listing — never fire on one outlier sale.'],
+      ['There is no pause state. An alert is either present (armed or in cooldown) or removed. Simplicity was chosen over a third state.']
+    ].map(([body]) => ({ body }));
+
+    const interactions = [
+      ['Filter (ALL / TRIGGERED / ARMED)', 'Segmented control; filters both tables in place. Counts in the labels reflect the unfiltered totals.'],
+      ['Search your alerts', 'Filters the visible rows by item name across both tables. Distinct from the + NEW ALERT search, which covers the whole catalogue.'],
+      ['+ ADD (row)', 'Opens the inline editor on that row with a fresh threshold. Absent once the item has two alerts.'],
+      ['EDIT (row)', 'Expands the inline editor in place; the row\'s existing thresholds load as editable cards.'],
+      ['Chip ✕', 'Removes that threshold. If it is the item\'s last alert, the remove-last confirm intercepts first.'],
+      ['+ NEW ALERT', 'Opens the anchored search popover; picking a hit and a direction, then SAVE, creates the alert.'],
+      ['Direction toggle', 'Switches a draft threshold between ↑ ABOVE and ↓ BELOW; the distance-from-now recomputes live.'],
+      ['Suggested-price chip', 'Fills the price field with that value (30D high/low, all-time high, what I paid, 2× paid) — a shortcut, still editable.'],
+      ['Pager (per table)', 'Prev / next and Rows selector page each table independently.']
+    ].map(([control, behavior]) => ({ control, behavior }));
+
+    const data = [
+      ['Alert set', 'per user: every alert as { itemId, direction, price, firedCount, lastFiredAt, cooldownUntil, createdAt }, grouped into single / sealed.'],
+      ['Item join', 'for each itemId: name, set, series, condition/grade, whether sealed, and current market-average price + delta (today / 7d / 30d / 90d as available).'],
+      ['Price series', '90-day market-average series per item for the sparkline; the same history backs the suggested-price numbers.'],
+      ['Suggested prices', 'per item, computed server-side: 30D high, 30D low, all-time high, 12M low, "what I paid" and "2× what I paid" — omit the cost-based ones when cost basis is unknown.'],
+      ['Catalogue search', 'the + NEW ALERT box searches the whole catalogue (cards and sealed), returning items with a flag for whether the user already has alerts on them.'],
+      ['Email destination', 'the address alerts are sent to, plus cadence copy for the destination bar.']
+    ].map(([name, body]) => ({ name, body }));
+
+    const absent = [
+      ['A pause / snooze state on alerts — only add or remove.'],
+      ['Red/green colouring of alerts by direction. Direction is glyph + word; colour is reserved for market delta.'],
+      ['A per-crossing digest or batching — one email per crossing, governed by the cooldown.'],
+      ['More than two thresholds per item.'],
+      ['A separate "alert history" log surface. Last-triggered status and the fired count live on the row.']
+    ].map(([body]) => ({ body }));
+
+    const open = [
+      ['The two-alerts-per-item cap — confirm before build; the editor and + ADD affordance assume it.'],
+      ['Whether alerts may be set on items the collector does not own. The + NEW ALERT search already covers the whole catalogue, implying yes — needs a product decision.'],
+      ['Percent-change alerts ("email me on any −10% day") in addition to absolute-price thresholds.'],
+      ['Whether the 24-hour cooldown should be user-adjustable or fixed.']
+    ].map(([body]) => ({ body }));
+
+    return { contents, colors, typeRows, anatomy, chip, states, firing, interactions, data, absent, open };
+  }
+}
+</script>
+</body>
+</html>
