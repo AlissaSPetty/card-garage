@@ -43,16 +43,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const isoDaysAgo = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString();
 const isoDaysAhead = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
 
-/** Mirrors sold_comp_ratio_ok(avg, tcg) — used to build the expected set. */
-function ratioOk(avg: number | null, tcg: number | null): boolean {
-  if (avg == null || tcg == null || tcg <= 0) return true;
-  return avg / tcg >= 0.25 && avg / tcg <= 4.0;
-}
-/** Mirrors the selector's full eligibility + value gate. */
-function selectorEligible(tcg: number | null, avg: number, sample: number): boolean {
-  const soldGate = sample > 0 && avg != null && avg >= 99 && ratioOk(avg, tcg);
-  const valueGate = tcg == null || tcg >= 100;
-  return soldGate && valueGate;
+/**
+ * Mirrors the selector's eligibility as of 20261007000000: a priced, non-
+ * placeholder sold comp on a card that is not low-value-excluded. NOTE the
+ * perf rewrite dropped sold_comp_ratio_ok (render-time gate the view re-applies)
+ * and the tcgplayer_price_cents >= 100 value gate (replaced by the
+ * low_value_excluded_at flag), so this is a deliberate SUPERSET of
+ * market_deal_finder's sold-side predicate.
+ */
+function selectorEligible(avg: number, sample: number, lowValueExcluded: boolean): boolean {
+  return sample > 0 && avg != null && avg >= 99 && !lowValueExcluded;
 }
 
 describeIfEnabled("market_comps_next_deal_cards (integration)", () => {
@@ -78,6 +78,7 @@ describeIfEnabled("market_comps_next_deal_cards (integration)", () => {
     sample?: number;
     lastActiveIngestAt: string | null;
     nextActiveRefreshAt?: string;
+    lowValueExcluded?: boolean; // set low_value_excluded_at on the refresh row
     eligible: boolean;
   };
 
@@ -99,14 +100,28 @@ describeIfEnabled("market_comps_next_deal_cards (integration)", () => {
       nextActiveRefreshAt: isoDaysAhead(30),
       eligible: true,
     },
+    // Priced comp that FAILS sold_comp_ratio_ok (500x tcg). Eligible as of
+    // 20261007000000 — the selector no longer applies ratio_ok (the view does,
+    // at render). Proves the superset behaviour.
+    { key: "high-ratio", tcg: 100, avg: 50000, sample: 5, lastActiveIngestAt: isoDaysAgo(40), eligible: true },
+    // Low-value card (tcg 50c) with a priced comp, NOT low-value-excluded.
+    // Eligible as of 20261007000000 — the tcg>=100 value gate is gone; only the
+    // low_value_excluded_at flag excludes.
+    { key: "low-value-card", tcg: 50, avg: 200, sample: 5, lastActiveIngestAt: isoDaysAgo(45), eligible: true },
+    // Priced comp but the card IS low-value-excluded → NOT eligible.
+    {
+      key: "low-value-excluded",
+      tcg: 5000,
+      avg: 3000,
+      sample: 5,
+      lastActiveIngestAt: isoDaysAgo(50),
+      lowValueExcluded: true,
+      eligible: false,
+    },
     // Placeholder comp (sample_size 0) → NOT eligible.
     { key: "placeholder", tcg: 5000, avg: 7500, sample: 0, lastActiveIngestAt: isoDaysAgo(50), eligible: false },
-    // Priced comp but fails sold_comp_ratio_ok (500x tcg) → NOT eligible.
-    { key: "ratio-fail", tcg: 100, avg: 50000, sample: 5, lastActiveIngestAt: isoDaysAgo(50), eligible: false },
     // Sub-threshold comp (< 99c) → NOT eligible.
     { key: "sub-threshold", tcg: 5000, avg: 50, sample: 5, lastActiveIngestAt: isoDaysAgo(50), eligible: false },
-    // Eligible comp but low-value card (tcg 50c) fails the value gate → NOT eligible.
-    { key: "low-value-card", tcg: 50, avg: 200, sample: 5, lastActiveIngestAt: isoDaysAgo(50), eligible: false },
     // No sold comp at all → NOT eligible.
     { key: "no-comp", tcg: 5000, lastActiveIngestAt: isoDaysAgo(50), eligible: false },
   ];
@@ -163,6 +178,7 @@ describeIfEnabled("market_comps_next_deal_cards (integration)", () => {
         .update({
           last_active_ingest_at: f.lastActiveIngestAt,
           next_active_refresh_at: f.nextActiveRefreshAt ?? isoDaysAgo(1),
+          low_value_excluded_at: f.lowValueExcluded ? isoDaysAgo(30) : null,
         })
         .eq("pokemon_card_image_id", cardId);
       if (refErr) throw refErr;
@@ -192,36 +208,25 @@ describeIfEnabled("market_comps_next_deal_cards (integration)", () => {
     return `unknown:${id}`;
   };
 
-  it("returns exactly the deal-eligible cards — matches the sold-side gate", async () => {
+  it("returns exactly the deal-eligible cards — priced comp, not low-value-excluded", async () => {
     const returned = (await callSelector()).map(keyOf);
     expect(new Set(returned)).toEqual(new Set(eligibleKeys));
     // and the local mirror agrees with the ground-truth flags (sanity on fixtures)
     for (const f of fixtures) {
-      expect(selectorEligible(f.tcg, f.avg ?? -1, f.sample ?? 0)).toBe(f.eligible);
+      expect(selectorEligible(f.avg ?? -1, f.sample ?? 0, f.lowValueExcluded ?? false)).toBe(f.eligible);
     }
   });
 
-  it("eligible set matches market_deal_finder's sold-side predicate over the same comps", async () => {
-    // Independently query the view's gate (minus the BIN-side/ratio-band, which
-    // filter output not input) and confirm it yields the same card set.
-    const cardIds = [...cardIdByKey.values()];
-    const { data, error } = await admin
-      .from("market_sold_comps")
-      .select("pokemon_card_image_id, average_price_cents, sample_size, pokemon_card_images!inner(tcgplayer_price_cents)")
-      .in("pokemon_card_image_id", cardIds)
-      .gt("sample_size", 0)
-      .gte("average_price_cents", 99);
-    expect(error).toBeNull();
-    const viaView = new Set(
-      (data as Array<Record<string, any>>)
-        .filter((r) => ratioOk(r.average_price_cents, r.pokemon_card_images?.tcgplayer_price_cents))
-        .filter((r) => {
-          const tcg = r.pokemon_card_images?.tcgplayer_price_cents;
-          return tcg == null || tcg >= 100;
-        })
-        .map((r) => keyOf(r.pokemon_card_image_id)),
-    );
-    expect(viaView).toEqual(new Set(eligibleKeys));
+  it("is a SUPERSET of market_deal_finder: includes a comp that fails sold_comp_ratio_ok", async () => {
+    // 20261007000000 dropped ratio_ok from the selector (the view re-applies it
+    // at render). A 500x-tcg comp that market_deal_finder would reject is still
+    // crawled — harmless, and the whole point of the perf rewrite.
+    const returned = (await callSelector()).map(keyOf);
+    expect(returned).toContain("high-ratio");
+    // The tcg>=100 value gate is likewise gone: a 50c-tcg card is included...
+    expect(returned).toContain("low-value-card");
+    // ...unless it is low-value-excluded, which DOES exclude it.
+    expect(returned).not.toContain("low-value-excluded");
   });
 
   it("orders stalest-BIN-first: never-crawled leads, freshly-crawled trails", async () => {
