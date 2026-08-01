@@ -1,14 +1,18 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import ThemeToggle from "./ThemeToggle";
-import { supabase } from "./supabaseClient";
-import { useUserAlerts, useDeleteAlert } from "./useAlerts";
+import { fmtCents } from "./priceFormat";
+import { useCreateAlert, useDeleteAlert } from "./useAlerts";
 import { useSubscriptionTier } from "./useSubscriptionTier";
 import { useIsOperator } from "./useIsOperator";
-import { tierAllowsAlerts } from "./tierConfig";
+import { tierAllowsAlerts, alertCapForTier } from "./tierConfig";
+import { HoldingArt, LockedPanel, EmptyNote, SkeletonRows } from "./collection/CollectionPrimitives";
+import { useAlertsData } from "./alerts/useAlertsData";
+import AlertsTable from "./alerts/AlertsTable";
+import NewAlertPopover from "./alerts/NewAlertPopover";
+import { alertCounts, rowMatchesFilter, rowMatchesQuery, type AlertChip, type AlertFilter, type AlertRow } from "./alerts/alertsModel";
 
 type Props = {
   session: Session;
@@ -17,129 +21,277 @@ type Props = {
   onSignOut: () => void;
 };
 
-function fmtCents(cents: number | null): string {
-  if (cents == null) return "—";
-  return `$${(cents / 100).toFixed(2)}`;
-}
-
+/**
+ * Price Alerts management page — rebuilt to the Ledger design
+ * (docs/design/price-alerts-handoff/). Every alert the user owns on one screen,
+ * grouped into Single cards and Sealed products, each row showing current sold
+ * price + delta, a 90-day sparkline with the thresholds drawn on it, the alert
+ * chips, and when each last fired.
+ *
+ * Built on the existing alert_subscriptions backend (useAlerts create/delete).
+ * Creating alerts is paid-only (server-enforced by the tier cap trigger); the
+ * UI mirrors the cap for proactive disabling only.
+ */
 export default function AlertsPage({ session, theme, setTheme, onSignOut }: Props) {
   const userId = session.user.id;
-  const alerts = useUserAlerts(userId);
+  const data = useAlertsData(userId);
+  const createAlert = useCreateAlert(userId);
   const deleteAlert = useDeleteAlert(userId);
-  // MVP-03: creating alerts is paid-only. Existing alerts stay listed and
-  // deletable regardless of tier (grandfathered — the cap trigger only
-  // blocks new inserts).
+
   const { tier, tierReady } = useSubscriptionTier(userId);
   const { isOperator } = useIsOperator(userId);
   const alertsAllowed = tierAllowsAlerts(tier) || isOperator;
+  const alertCap = isOperator ? null : alertCapForTier(tier);
 
-  const cardIds = useMemo(
-    () => [...new Set((alerts.data ?? []).map((a) => a.pokemon_card_image_id))],
-    [alerts.data],
+  const [filter, setFilter] = useState<AlertFilter>("all");
+  const [query, setQuery] = useState("");
+  const [popoverOpen, setPopoverOpen] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState<{ chip: AlertChip; row: AlertRow } | null>(null);
+
+  const allRows = useMemo(() => [...data.singles, ...data.sealed], [data.singles, data.sealed]);
+  const counts = useMemo(() => alertCounts(allRows), [allRows]);
+
+  const applyFilters = (rows: AlertRow[]) =>
+    rows.filter((r) => rowMatchesFilter(r, filter) && rowMatchesQuery(r, query));
+  const singles = applyFilters(data.singles);
+  const sealed = applyFilters(data.sealed);
+
+  const totalAlertCount = data.alerts.length;
+  const atCap = alertCap != null && totalAlertCount >= alertCap;
+  const alertedCardIds = useMemo(
+    () => new Set(data.alerts.map((a) => a.pokemon_card_image_id)),
+    [data.alerts],
   );
-  const cardNames = useQuery({
-    queryKey: ["alerts-card-names", cardIds],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("pokemon_card_images")
-        .select("id, name")
-        .in("id", cardIds);
-      if (error) throw new Error(error.message);
-      const map: Record<string, string> = {};
-      for (const row of (data ?? []) as { id: string; name: string }[]) map[row.id] = row.name;
-      return map;
-    },
-    enabled: cardIds.length > 0,
-  });
+
+  const onRequestRemove = (chip: AlertChip, row: AlertRow) => {
+    if (row.chips.length === 1) {
+      setConfirmRemove({ chip, row });
+    } else {
+      deleteAlert.mutate({ alertId: chip.id });
+    }
+  };
+
+  const hasAnyAlerts = totalAlertCount > 0;
 
   return (
-    <div className="app-shell">
+    <div className="app-shell cg-cd">
       <header className="app-header">
         <div className="app-header-left">
-          <Link to="/" className="app-title-link">
-            Card Garage
-          </Link>
+          <Link to="/" className="app-title-link">Card Garage</Link>
         </div>
         <nav className="app-header-right">
-          <Link to="/collection" className="header-nav-link">
-            Collection
-          </Link>
-          <Link to="/alerts" className="header-nav-link header-nav-link--active">
-            Alerts
-          </Link>
-          <Link to="/billing" className="header-nav-link">
-            Billing
-          </Link>
-          <button className="sign-out-button" onClick={onSignOut}>
-            Sign out
-          </button>
+          <Link to="/collection" className="header-nav-link">Collection</Link>
+          <Link to="/alerts" className="header-nav-link header-nav-link--active">Alerts</Link>
+          <Link to="/billing" className="header-nav-link">Billing</Link>
+          <button className="sign-out-button" onClick={onSignOut}>Sign out</button>
           <ThemeToggle theme={theme} setTheme={setTheme} />
         </nav>
       </header>
 
-      <main className="billing-page">
-        <h1 className="billing-page-title">Price Alerts</h1>
-        <p className="text-muted">
-          Track when a card&apos;s eBay sold average crosses your threshold, or when a card
-          enters the Hot 24. Add alerts from any card&apos;s detail page or the Hot 24 widget.
-        </p>
-        <p className="text-muted text-sm">
-          Triggered alerts are emailed to your account address.
-        </p>
-        {tierReady && !alertsAllowed && (
-          <p className="text-muted text-sm">
-            Creating new alerts is a paid feature — existing alerts keep working.{" "}
-            <Link to="/billing" className="header-nav-link">Upgrade →</Link>
-          </p>
+      <main className="cg-cd-main cg-cd-alerts-main">
+        {/* Header */}
+        <div className="cg-cd-header">
+          <div className="cg-cd-header-titles">
+            <div className="cg-cd-breadcrumb">
+              <Link to="/collection" className="cg-cd-foot-link">My Collection</Link> / Price alerts
+            </div>
+            <h1 className="cg-cd-title">Price alerts</h1>
+            <p className="cg-cd-methodology">
+              {counts.total} {counts.total === 1 ? "alert" : "alerts"} on {allRows.length}{" "}
+              {allRows.length === 1 ? "item" : "items"} · {counts.hit} triggered. We email the moment a
+              price crosses your number, then wait 24 hours before that alert can fire again.
+            </p>
+          </div>
+          {alertsAllowed && (
+            <div className="cg-cd-header-actions">
+              <button
+                type="button"
+                className="cg-cd-btn cg-cd-btn--primary"
+                disabled={atCap}
+                onClick={() => setPopoverOpen((v) => !v)}
+                title={atCap ? "You've reached your plan's alert limit" : undefined}
+              >
+                + New alert
+              </button>
+              {popoverOpen && (
+                <NewAlertPopover
+                  createAlert={createAlert}
+                  alertedCardIds={alertedCardIds}
+                  onClose={() => setPopoverOpen(false)}
+                />
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Email-destination bar */}
+        {alertsAllowed && (
+          <div className="cg-cd-alert-emailbar">
+            <i className="cg-cd-alert-emaildot" aria-hidden="true" />
+            <span className="cg-cd-alert-emaillabel">SENDING TO</span>
+            <span className="cg-cd-alert-emailaddr">{session.user.email ?? "—"}</span>
+            <span className="cg-cd-alert-emailcadence">
+              immediately, one email per crossing · 24-hour cooldown per alert
+            </span>
+            <Link to="/settings" className="cg-cd-foot-link cg-cd-alert-emailchange">
+              Change →
+            </Link>
+          </div>
         )}
 
-        {alerts.isLoading ? (
-          <p className="text-muted">Loading…</p>
-        ) : !alerts.data || alerts.data.length === 0 ? (
-          <p className="text-muted">No alerts yet.</p>
+        {/* Locked (free tier) */}
+        {tierReady && !alertsAllowed ? (
+          <LockedPanel>
+            Price alerts email you when a card or sealed product you follow crosses a threshold you
+            set — whether you're waiting to sell high or buy low. They are a Collector Pro feature.
+          </LockedPanel>
+        ) : data.isLoading ? (
+          <div className="cg-cd-section cg-cd-section--raised">
+            <div className="cg-cd-section-head"><h2 className="cg-cd-eyebrow">Your alerts</h2></div>
+            <SkeletonRows count={5} />
+          </div>
+        ) : data.error ? (
+          <div className="cg-cd-section cg-cd-section--raised">
+            <EmptyNote>Couldn't load your alerts. Refresh to try again.</EmptyNote>
+          </div>
+        ) : !hasAnyAlerts ? (
+          <EmptyAlerts atCap={atCap} onNew={() => setPopoverOpen(true)} />
         ) : (
-          <ul className="cd-collection-list">
-            {alerts.data.map((a) => (
-              <li key={a.id} className="cd-lot-row">
-                <Link to={`/card/${a.pokemon_card_image_id}`}>
-                  {cardNames.data?.[a.pokemon_card_image_id] ?? "Card"}
-                </Link>
-                {a.alert_kind !== "hot_mover_enter" && (
-                  <span className="cd-collection-finish">
-                    {a.grading_company != null
-                      ? `${a.grading_company} ${a.grade}`
-                      : a.card_type === "Reverse Holo"
-                      ? "Rev. Holo"
-                      : a.card_type}
-                  </span>
-                )}
-                <span>
-                  {a.alert_kind === "hot_mover_enter"
-                    ? "enters Hot 24"
-                    : `${
-                      a.alert_kind === "sold_above" || a.alert_kind === "graded_sold_above"
-                        ? "sold ≥ "
-                        : "sold ≤ "
-                    }${fmtCents(a.threshold_cents)}`}
-                </span>
-                {a.last_triggered_at && (
-                  <span className="text-muted text-sm">
-                    last sent {new Date(a.last_triggered_at).toLocaleDateString()}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  className="cd-lot-delete"
-                  aria-label="Delete alert"
-                  onClick={() => deleteAlert.mutate({ alertId: a.id })}
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
+          <>
+            {/* Filter + search */}
+            <div className="cg-cd-alert-toolbar">
+              <div className="cg-cd-seg cg-cd-seg--sm" role="group" aria-label="Filter alerts">
+                {(["all", "hit", "armed"] as AlertFilter[]).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    className={`cg-cd-seg-btn${filter === f ? " is-active" : ""}`}
+                    aria-pressed={filter === f}
+                    onClick={() => setFilter(f)}
+                  >
+                    {f === "all" ? `ALL ${counts.total}` : f === "hit" ? `TRIGGERED ${counts.hit}` : `ARMED ${counts.armed}`}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                className="cg-cd-alert-searchbox"
+                value={query}
+                placeholder="Search your alerts"
+                aria-label="Search your alerts"
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+
+            {singles.length > 0 && (
+              <AlertsTable
+                title="Single cards"
+                countMeta={tableMeta(singles, "card")}
+                rows={singles}
+                createAlert={createAlert}
+                deleteAlert={deleteAlert}
+                costBasisByKey={data.costBasisByKey}
+                atCap={atCap}
+                onRequestRemove={onRequestRemove}
+              />
+            )}
+            {sealed.length > 0 && (
+              <AlertsTable
+                title="Sealed products"
+                countMeta={tableMeta(sealed, "product")}
+                rows={sealed}
+                createAlert={createAlert}
+                deleteAlert={deleteAlert}
+                costBasisByKey={data.costBasisByKey}
+                atCap={atCap}
+                onRequestRemove={onRequestRemove}
+              />
+            )}
+            {singles.length === 0 && sealed.length === 0 && (
+              <EmptyNote>No alerts match this filter.</EmptyNote>
+            )}
+          </>
         )}
       </main>
+
+      {confirmRemove && (
+        <RemoveLastConfirm
+          chip={confirmRemove.chip}
+          row={confirmRemove.row}
+          pending={deleteAlert.isPending}
+          onKeep={() => setConfirmRemove(null)}
+          onRemove={() => {
+            deleteAlert.mutate(
+              { alertId: confirmRemove.chip.id },
+              { onSettled: () => setConfirmRemove(null) },
+            );
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function tableMeta(rows: AlertRow[], noun: string): string {
+  const alerts = rows.reduce((n, r) => n + r.chips.length, 0);
+  return `${alerts} ${alerts === 1 ? "ALERT" : "ALERTS"} · ${rows.length} ${
+    rows.length === 1 ? noun.toUpperCase() : `${noun.toUpperCase()}S`
+  }`;
+}
+
+function EmptyAlerts({ atCap, onNew }: { atCap: boolean; onNew: () => void }) {
+  return (
+    <div className="cg-cd-section cg-cd-section--raised cg-cd-alert-empty">
+      <h2 className="cg-cd-alert-empty-title">No alerts yet</h2>
+      <p className="cg-cd-alert-empty-copy">
+        Set a target on any card or sealed product and we'll email you the moment the market crosses
+        it — whether you're waiting to sell high or buy low.
+      </p>
+      <button type="button" className="cg-cd-btn cg-cd-btn--primary" disabled={atCap} onClick={onNew}>
+        + New alert
+      </button>
+    </div>
+  );
+}
+
+function RemoveLastConfirm({
+  chip,
+  row,
+  pending,
+  onKeep,
+  onRemove,
+}: {
+  chip: AlertChip;
+  row: AlertRow;
+  pending: boolean;
+  onKeep: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="cg-cd-alert-modal-overlay" role="dialog" aria-modal="true" aria-label="Remove last alert">
+      <div className="cg-cd-alert-modal">
+        <h3 className="cg-cd-alert-modal-title">Remove your last alert on this {row.isSealed ? "product" : "card"}?</h3>
+        <div className="cg-cd-alert-modal-item">
+          <HoldingArt imageUrl={row.imageUrl} name={row.name} cardId={row.cardId} size="xs" />
+          <span className="cg-cd-row-id">
+            <span className="cg-cd-row-name">{row.name}</span>
+            <span className="cg-cd-row-sub">
+              {chip.glyph} {chip.word}
+              {chip.thresholdCents != null && ` ${fmtCents(chip.thresholdCents)}`}
+            </span>
+          </span>
+        </div>
+        <p className="cg-cd-alert-modal-copy">
+          The {row.isSealed ? "product" : "card"} drops off your alerts page but stays in your
+          collection. You can add a new alert any time.
+        </p>
+        <div className="cg-cd-alert-modal-actions">
+          <button type="button" className="cg-cd-btn cg-cd-btn--ghost" onClick={onKeep}>Keep it</button>
+          <button type="button" className="cg-cd-btn cg-cd-btn--danger" disabled={pending} onClick={onRemove}>
+            {pending ? "…" : "Remove alert"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
