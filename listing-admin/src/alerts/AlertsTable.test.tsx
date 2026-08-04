@@ -1,0 +1,159 @@
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import AlertsTable from "./AlertsTable";
+import type { AlertChip, AlertDeal, AlertRow } from "./alertsModel";
+
+// Stub MarkSoldControl so these cases pin AlertsTable's wiring (does a row with
+// a live deal render the control, fed the deal's item id + BIN price?) without
+// pulling the mutation/sign-in hooks or Supabase.
+const markSoldProps = vi.fn();
+vi.mock("../MarkSoldControl", () => ({
+  default: (props: Record<string, unknown>) => {
+    markSoldProps(props);
+    return <button type="button">Mark sold [{String(props.ebayItemId)}]</button>;
+  },
+}));
+
+/**
+ * A Hot-24-entry alert has no create path anywhere in the app, so its chip must
+ * not offer a remove ✕ — deleting it would strand the user with an alert they
+ * cannot recreate. Sold-threshold chips stay removable.
+ */
+
+function chip(over: Partial<AlertChip> & { id: string; side: AlertChip["side"] }): AlertChip {
+  return {
+    glyph: over.side === "hot" ? "★" : over.side === "up" ? "↑" : "↓",
+    word: over.side === "hot" ? "HOT 24" : over.side === "up" ? "ABOVE" : "BELOW",
+    thresholdCents: over.side === "hot" ? null : 10000,
+    finishLabel: null,
+    fired: false,
+    lastTriggeredAt: null,
+    cardType: "Normal",
+    ...over,
+  };
+}
+
+function row(chips: AlertChip[], over: Partial<AlertRow> = {}): AlertRow {
+  return {
+    cardId: "c1",
+    name: "Charizard",
+    subtitle: "125/197 · Base",
+    imageUrl: null,
+    isSealed: false,
+    currentPriceCents: 21200,
+    deltaCents: null,
+    sampleSize: 8,
+    source: "ebay_sold",
+    primaryFinish: "Normal",
+    chips,
+    seriesValues: [],
+    hasUp: chips.some((c) => c.side === "up"),
+    hasDown: chips.some((c) => c.side === "down"),
+    lastTriggeredAt: null,
+    ...over,
+  };
+}
+
+function renderTable(
+  chips: AlertChip[],
+  onRequestRemove = vi.fn(),
+  rowOver: Partial<AlertRow> = {},
+  dealByCard?: ReadonlyMap<string, AlertDeal>,
+) {
+  const noop = { isPending: false } as never;
+  render(
+    <MemoryRouter>
+      <AlertsTable
+        title="Single cards"
+        countMeta="1 CARD · 1 ALERT"
+        rows={[row(chips, rowOver)]}
+        createAlert={noop}
+        deleteAlert={noop}
+        costBasisByKey={new Map()}
+        atCap={false}
+        onRequestRemove={onRequestRemove}
+        dealByCard={dealByCard}
+        session={dealByCard ? ({ user: { id: "u1" } } as never) : null}
+      />
+    </MemoryRouter>,
+  );
+  return onRequestRemove;
+}
+
+describe("AlertsTable — Hot 24 chip is not removable", () => {
+  it("renders no remove button for a hot chip", () => {
+    renderTable([chip({ id: "h1", side: "hot" })]);
+    expect(screen.getByText(/HOT 24/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove alert" })).toBeNull();
+  });
+
+  it("keeps the remove button for sold-threshold chips alongside a hot chip", () => {
+    renderTable([chip({ id: "u1", side: "up" }), chip({ id: "h1", side: "hot" })]);
+    // Exactly one remove button — the ABOVE chip's — not the hot chip's.
+    expect(screen.getAllByRole("button", { name: "Remove alert" })).toHaveLength(1);
+  });
+});
+
+describe("AlertsTable — Price now shows the 24h % move", () => {
+  it("renders the % beside the dollar delta", () => {
+    // current 21200, delta +700 → prior 20500 → +3.4%.
+    renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {
+      currentPriceCents: 21200,
+      deltaCents: 700,
+    });
+    expect(screen.getByText(/\+\$7 · \+3\.4%/)).toBeInTheDocument();
+  });
+
+  it("omits the delta row (arrow + %) when there is no move", () => {
+    renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {
+      currentPriceCents: 21200,
+      deltaCents: null,
+    });
+    // No delta arrow at all when deltaCents is null (the chip's own "% away"
+    // meta is unrelated and may still appear).
+    expect(screen.queryByText(/[▲▼]/)).toBeNull();
+  });
+});
+
+describe("AlertsTable — Mark sold appears only when the card has a live deal", () => {
+  const deal: AlertDeal = {
+    cardId: "c1",
+    cardType: "Holo",
+    ebayItemId: "v1|999|0",
+    binPriceCents: 4200,
+    discountPct: 40,
+  };
+
+  it("renders no Mark sold button without a matching deal", () => {
+    markSoldProps.mockClear();
+    renderTable([chip({ id: "u1", side: "up" })]);
+    expect(screen.queryByText(/Mark sold/)).toBeNull();
+  });
+
+  it("renders Mark sold fed the deal's item id + BIN price when the card is a deal", () => {
+    markSoldProps.mockClear();
+    renderTable(
+      [chip({ id: "u1", side: "up" })],
+      vi.fn(),
+      {},
+      new Map([["c1", deal]]),
+    );
+    expect(screen.getByText("Mark sold [v1|999|0]")).toBeInTheDocument();
+    expect(markSoldProps).toHaveBeenCalledWith(
+      expect.objectContaining({
+        variant: "inline",
+        cardId: "c1",
+        cardType: "Holo",
+        ebayItemId: "v1|999|0",
+        binPriceCents: 4200,
+      }),
+    );
+  });
+
+  it("shows no Mark sold when the deal is for a different card", () => {
+    markSoldProps.mockClear();
+    renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {}, new Map([["other", deal]]));
+    expect(screen.queryByText(/Mark sold/)).toBeNull();
+  });
+});

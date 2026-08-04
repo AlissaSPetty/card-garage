@@ -1,0 +1,79 @@
+import { Link } from "react-router-dom";
+import type { Session } from "@supabase/supabase-js";
+import { fmtCents, formatRelativeAgo } from "./priceFormat";
+import MarkSoldControl from "./MarkSoldControl";
+import type { DealRow } from "./useDealFinder";
+
+/**
+ * One deal card — an active eBay BIN listing priced under the same card+finish
+ * sold comp. Shared between the standalone `/deals` page (`DealsPage`) and the
+ * Price Alerts page's "25% off" tab (`alerts/DealsTab`). The "View on eBay"
+ * link is the affiliate surface, so it carries the sponsored rel.
+ *
+ * The "Mark sold" button lets a signed-in user report the listing has sold:
+ * the mark shows immediately (optimistic), then market-listing-mark-sold
+ * corroborates with a getItem call and, if the listing is gone, records the
+ * sale + drops the deal off the finder. eBay cannot confirm a specific *sale*
+ * from one call — only that a listing ended — so the copy stays honest about
+ * what was and wasn't verified.
+ */
+export default function DealCard({
+  deal,
+  session,
+}: {
+  deal: DealRow;
+  session?: Session | null;
+}) {
+  return (
+    <li className="deal-card">
+      <Link to={`/card/${deal.pokemon_card_image_id}`} className="deal-card-thumb">
+        {deal.image_url ? (
+          <img src={deal.image_url} alt="" loading="lazy" />
+        ) : (
+          <span className="deal-card-thumb-empty" aria-hidden="true" />
+        )}
+      </Link>
+
+      <div className="deal-card-body">
+        <Link to={`/card/${deal.pokemon_card_image_id}`} className="deal-card-name">
+          {deal.name}
+        </Link>
+        <div className="deal-card-meta text-muted text-sm">
+          {[deal.card_set, deal.card_number, deal.card_type].filter(Boolean).join(" · ")}
+        </div>
+
+        <div className="deal-card-prices">
+          <span className="deal-card-bin tabular-nums">{fmtCents(deal.bin_price_cents)}</span>
+          <span className="deal-card-comp text-muted tabular-nums">
+            comp {fmtCents(deal.sold_avg_cents)}
+          </span>
+          <span className="deal-card-badge">−{deal.discount_pct}%</span>
+        </div>
+
+        <div className="text-muted text-sm">
+          Saves {fmtCents(deal.savings_cents)} · comp from {deal.sold_sample_size} sale
+          {deal.sold_sample_size === 1 ? "" : "s"} · listing seen{" "}
+          {formatRelativeAgo(deal.bin_updated_at)}
+        </div>
+      </div>
+
+      <div className="deal-card-actions">
+        <a
+          className="deal-card-cta"
+          href={deal.bin_listing_url}
+          target="_blank"
+          rel="noopener noreferrer nofollow sponsored"
+        >
+          View on eBay →
+        </a>
+        <MarkSoldControl
+          cardId={deal.pokemon_card_image_id}
+          cardType={deal.card_type}
+          ebayItemId={deal.bin_ebay_item_id}
+          binPriceCents={deal.bin_price_cents}
+          session={session}
+        />
+      </div>
+    </li>
+  );
+}

@@ -1,11 +1,13 @@
 import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
+import type { Session } from "@supabase/supabase-js";
 import { HoldingArt } from "../collection/CollectionPrimitives";
 import { fmtCents, formatRelativeAgo } from "../priceFormat";
-import { fmtDeltaDollars } from "../collection/collectionMetrics";
+import { fmtDeltaDollars, fmtPct, pctChange } from "../collection/collectionMetrics";
+import MarkSoldControl from "../MarkSoldControl";
 import AlertSparkline from "./AlertSparkline";
 import AlertAddForm from "./AlertAddForm";
-import { pctAway, type AlertChip, type AlertRow } from "./alertsModel";
+import { pctAway, type AlertChip, type AlertDeal, type AlertRow } from "./alertsModel";
 import type { useCreateAlert, useDeleteAlert } from "../useAlerts";
 
 /**
@@ -26,6 +28,14 @@ export type AlertsTableProps = {
   atCap: boolean;
   /** Page decides whether a removal needs the remove-last confirm. */
   onRequestRemove: (chip: AlertChip, row: AlertRow) => void;
+  /**
+   * Live BIN deal per card (biggest discount). A row whose card has one gets a
+   * "Mark sold" affordance in its actions cell. Omit to hide the control (e.g.
+   * the Wishlist tab, which doesn't fetch deals).
+   */
+  dealByCard?: ReadonlyMap<string, AlertDeal>;
+  /** Needed by Mark sold; the alerts page is always signed-in. */
+  session?: Session | null;
 };
 
 export default function AlertsTable({
@@ -37,6 +47,8 @@ export default function AlertsTable({
   costBasisByKey,
   atCap,
   onRequestRemove,
+  dealByCard,
+  session,
 }: AlertsTableProps) {
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -67,9 +79,16 @@ export default function AlertsTable({
             {rows.map((row) => {
               const canAdd = !atCap;
               const isEditing = editing === row.cardId;
+              const deal = dealByCard?.get(row.cardId);
               const thresholds = row.chips
                 .map((c) => c.thresholdCents)
                 .filter((t): t is number => t != null);
+              // The 24h move as a % of the prior price, on the same basis as
+              // the dollar delta already shown beside the figure.
+              const deltaPct =
+                row.deltaCents != null && row.currentPriceCents != null
+                  ? pctChange(row.currentPriceCents - row.deltaCents, row.currentPriceCents)
+                  : null;
               return (
                 <Fragment key={row.cardId}>
                   <tr>
@@ -91,6 +110,7 @@ export default function AlertsTable({
                           className={`cg-cd-delta cg-cd-delta--${row.deltaCents > 0 ? "up" : "down"} cg-cd-alert-delta`}
                         >
                           {row.deltaCents > 0 ? "▲" : "▼"} {fmtDeltaDollars(row.deltaCents)}
+                          {deltaPct != null && ` · ${fmtPct(deltaPct)}`}
                         </span>
                       )}
                     </td>
@@ -123,16 +143,28 @@ export default function AlertsTable({
                       {row.lastTriggeredAt == null ? "Never" : formatRelativeAgo(row.lastTriggeredAt)}
                     </td>
                     <td className="cg-cd-num">
-                      {!atCap && (
-                        <button
-                          type="button"
-                          className="cg-cd-chip-btn"
-                          aria-expanded={isEditing}
-                          onClick={() => setEditing(isEditing ? null : row.cardId)}
-                        >
-                          {isEditing ? "CLOSE" : "EDIT"}
-                        </button>
-                      )}
+                      <div className="cg-cd-alert-actions">
+                        {!atCap && (
+                          <button
+                            type="button"
+                            className="cg-cd-chip-btn"
+                            aria-expanded={isEditing}
+                            onClick={() => setEditing(isEditing ? null : row.cardId)}
+                          >
+                            {isEditing ? "CLOSE" : "EDIT"}
+                          </button>
+                        )}
+                        {deal && (
+                          <MarkSoldControl
+                            variant="inline"
+                            cardId={deal.cardId}
+                            cardType={deal.cardType}
+                            ebayItemId={deal.ebayItemId}
+                            binPriceCents={deal.binPriceCents}
+                            session={session}
+                          />
+                        )}
+                      </div>
                     </td>
                   </tr>
                   {isEditing && (
@@ -177,15 +209,20 @@ function Chip({
         {chip.finishLabel && <span className="cg-cd-alert-chip-fin"> · {chip.finishLabel}</span>}
         {meta && <span className="cg-cd-alert-chip-meta"> {meta}</span>}
       </span>
-      <button
-        type="button"
-        className="cg-cd-alert-chip-x"
-        aria-label="Remove alert"
-        disabled={removing}
-        onClick={onRemove}
-      >
-        ✕
-      </button>
+      {/* Hot-24-entry alerts are not user-removable: there is no create path
+          for them anywhere in the app (the add form only offers ABOVE/BELOW),
+          so a delete would strand the user with an alert they cannot get back. */}
+      {chip.side !== "hot" && (
+        <button
+          type="button"
+          className="cg-cd-alert-chip-x"
+          aria-label="Remove alert"
+          disabled={removing}
+          onClick={onRemove}
+        >
+          ✕
+        </button>
+      )}
     </span>
   );
 }

@@ -3,6 +3,7 @@ import type { AlertSubscription } from "../useAlerts";
 import {
   alertCounts,
   alertSide,
+  bestDealByCard,
   buildAlertRows,
   buildSparkGeometry,
   friendlyAlertError,
@@ -13,6 +14,7 @@ import {
   rowMatchesQuery,
   seriesValuesFor,
   type AlertCardMeta,
+  type AlertDeal,
   type AlertHistoryPoint,
   type AlertSoldComp,
 } from "./alertsModel";
@@ -148,6 +150,30 @@ describe("buildAlertRows", () => {
     ).singles[0];
     expect(single.chips[0].finishLabel).toBeNull();
   });
+
+  it("seeds a row for a watched card with no alert (empty chip list)", () => {
+    // The Wishlist tab passes watched card ids as extraCardIds so a watched
+    // but un-alerted card still renders a row — just "+ ADD", no chips.
+    const { singles } = buildAlertRows([], cardMeta, sold, [], ["c1"]);
+    expect(singles).toHaveLength(1);
+    expect(singles[0].cardId).toBe("c1");
+    expect(singles[0].chips).toHaveLength(0);
+    expect(singles[0].currentPriceCents).toBe(21200); // still resolves market data
+  });
+
+  it("does not duplicate a card that is both watched and alerted", () => {
+    const alerts = [alert({ id: "a1", pokemon_card_image_id: "c1", alert_kind: "sold_above" })];
+    const { singles } = buildAlertRows(alerts, cardMeta, sold, [], ["c1"]);
+    expect(singles).toHaveLength(1);
+    expect(singles[0].chips).toHaveLength(1);
+  });
+
+  it("buckets a watched sealed product into the sealed list", () => {
+    const { singles, sealed } = buildAlertRows([], cardMeta, sold, [], ["s1"]);
+    expect(singles).toHaveLength(0);
+    expect(sealed).toHaveLength(1);
+    expect(sealed[0].isSealed).toBe(true);
+  });
 });
 
 describe("seriesValuesFor", () => {
@@ -248,5 +274,38 @@ describe("friendlyAlertError", () => {
       "Alert limit reached for your plan (cap: 25)",
     );
     expect(friendlyAlertError("Failed to save.")).toBe("Failed to save.");
+  });
+});
+
+describe("bestDealByCard", () => {
+  const deal = (over: Partial<AlertDeal> & { cardId: string }): AlertDeal => ({
+    cardType: "Holo",
+    ebayItemId: "v1|1|0",
+    binPriceCents: 5000,
+    discountPct: 30,
+    ...over,
+  });
+
+  it("keeps one deal per card — the biggest discount", () => {
+    const map = bestDealByCard([
+      deal({ cardId: "a", discountPct: 30, ebayItemId: "a-lo" }),
+      deal({ cardId: "a", discountPct: 55, ebayItemId: "a-hi" }),
+      deal({ cardId: "b", discountPct: 40, ebayItemId: "b" }),
+    ]);
+    expect(map.size).toBe(2);
+    expect(map.get("a")?.ebayItemId).toBe("a-hi");
+    expect(map.get("b")?.ebayItemId).toBe("b");
+  });
+
+  it("prefers a verifiable listing (has an item id) on a discount tie", () => {
+    const map = bestDealByCard([
+      deal({ cardId: "a", discountPct: 40, ebayItemId: null }),
+      deal({ cardId: "a", discountPct: 40, ebayItemId: "has-id" }),
+    ]);
+    expect(map.get("a")?.ebayItemId).toBe("has-id");
+  });
+
+  it("returns an empty map for no deals", () => {
+    expect(bestDealByCard([]).size).toBe(0);
   });
 });

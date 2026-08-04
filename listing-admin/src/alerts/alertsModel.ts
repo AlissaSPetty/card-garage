@@ -91,6 +91,42 @@ export type AlertRow = {
   lastTriggeredAt: string | null;
 };
 
+/**
+ * A live BIN deal (from `market_deal_finder`) matched to an alerted card, so the
+ * ALL tab can offer "Mark sold" on rows whose card currently has a deal listing.
+ * An alert row alone carries no listing — this is what supplies the ebay item id
+ * + BIN price the mark-sold call needs.
+ */
+export type AlertDeal = {
+  cardId: string;
+  cardType: string;
+  ebayItemId: string | null;
+  binPriceCents: number;
+  discountPct: number;
+};
+
+/**
+ * One alert row = one card, but a card can have deals on several finishes /
+ * multiple listings. Keep the biggest-discount one per card as the row's
+ * mark-sold target (a listing with an ebay item id wins a tie, since one with
+ * none cannot be verified).
+ */
+export function bestDealByCard(deals: readonly AlertDeal[]): Map<string, AlertDeal> {
+  const map = new Map<string, AlertDeal>();
+  for (const d of deals) {
+    const cur = map.get(d.cardId);
+    if (cur == null) {
+      map.set(d.cardId, d);
+      continue;
+    }
+    const better =
+      d.discountPct > cur.discountPct ||
+      (d.discountPct === cur.discountPct && cur.ebayItemId == null && d.ebayItemId != null);
+    if (better) map.set(d.cardId, d);
+  }
+  return map;
+}
+
 export type AlertFilter = "all" | "hit" | "armed";
 
 const KNOWN_FINISHES = new Set(["Normal", "Holo", "Reverse Holo"]);
@@ -174,14 +210,22 @@ export function seriesValuesFor(
  * collapses to one row (like the collection's watchlist) with one chip per
  * subscription; the chip carries its own finish label when the card spans more
  * than one finish or grade.
+ *
+ * `extraCardIds` seeds rows for cards that carry no alert yet — the Wishlist
+ * tab passes its watched-card ids so a watched-but-unalerted card still renders
+ * a row (with an empty chip list, i.e. just the "+ ADD" affordance).
  */
 export function buildAlertRows(
   alerts: readonly AlertSubscription[],
   cardMeta: ReadonlyMap<string, AlertCardMeta>,
   soldByKey: ReadonlyMap<string, AlertSoldComp>,
   history: readonly AlertHistoryPoint[],
+  extraCardIds: readonly string[] = [],
 ): { singles: AlertRow[]; sealed: AlertRow[] } {
   const byCard = new Map<string, AlertSubscription[]>();
+  for (const id of extraCardIds) {
+    if (!byCard.has(id)) byCard.set(id, []);
+  }
   for (const a of alerts) {
     const list = byCard.get(a.pokemon_card_image_id);
     if (list) list.push(a);

@@ -147,7 +147,7 @@ async function tryObservedSoldFallback(
   const { data, error } = await admin
     .from("market_observed_sold_summary")
     .select(
-      "sample_size, average_price_cents, min_price_cents, max_price_cents, most_recent_price_cents, most_recent_observed_at, confidence_avg",
+      "sample_size, average_price_cents, min_price_cents, max_price_cents, most_recent_price_cents, most_recent_observed_at, confidence_avg, user_confirmed_count",
     )
     .eq("pokemon_card_image_id", card.id)
     .eq("card_type", cardType)
@@ -156,7 +156,15 @@ async function tryObservedSoldFallback(
     console.error("observed summary read error:", error.message);
     return null;
   }
-  if (!data || data.sample_size < 3) return null;
+  // qty_delta needs the usual >= 3 sample, but a single user_confirmed sale (a
+  // human marked a deal listing sold, corroborated by a getItem 404/410/qty-0 —
+  // see market-listing-mark-sold + 20261008000000) is sufficient on its own.
+  // The plausibility gate below still applies, so an implausibly-low confirmed
+  // price is rejected and falls through to PPT/Browse rather than repricing the
+  // card. The unique index caps it at one such event per listing.
+  if (!data) return null;
+  const hasUserConfirmed = (data.user_confirmed_count ?? 0) >= 1;
+  if (data.sample_size < 3 && !hasUserConfirmed) return null;
 
   const recentMs = new Date(data.most_recent_observed_at).getTime();
   if (!Number.isFinite(recentMs) || recentMs < Date.now() - 30 * 24 * 60 * 60 * 1000) {

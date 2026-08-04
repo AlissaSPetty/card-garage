@@ -9,10 +9,16 @@ import { useSubscriptionTier } from "./useSubscriptionTier";
 import { useIsOperator } from "./useIsOperator";
 import { tierAllowsAlerts, alertCapForTier } from "./tierConfig";
 import { HoldingArt, LockedPanel, EmptyNote, SkeletonRows } from "./collection/CollectionPrimitives";
+import { useWatchlist } from "./useWatchlist";
 import { useAlertsData } from "./alerts/useAlertsData";
 import AlertsTable from "./alerts/AlertsTable";
 import NewAlertPopover from "./alerts/NewAlertPopover";
-import { alertCounts, rowMatchesFilter, rowMatchesQuery, type AlertChip, type AlertFilter, type AlertRow } from "./alerts/alertsModel";
+import DealsTab from "./alerts/DealsTab";
+import WishlistTab from "./alerts/WishlistTab";
+import { alertCounts, rowMatchesQuery, type AlertChip, type AlertRow } from "./alerts/alertsModel";
+
+/** The three top-level views on the Price Alerts page. */
+type AlertsTab = "all" | "deals" | "wishlist";
 
 type Props = {
   session: Session;
@@ -43,18 +49,20 @@ export default function AlertsPage({ session, theme, setTheme, onSignOut }: Prop
   const alertsAllowed = tierAllowsAlerts(tier) || isOperator;
   const alertCap = isOperator ? null : alertCapForTier(tier);
 
-  const [filter, setFilter] = useState<AlertFilter>("all");
+  const [tab, setTab] = useState<AlertsTab>("all");
   const [query, setQuery] = useState("");
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<{ chip: AlertChip; row: AlertRow } | null>(null);
 
+  const watchlistQuery = useWatchlist(userId);
+  const watchedCount = watchlistQuery.data?.size ?? 0;
+
   const allRows = useMemo(() => [...data.singles, ...data.sealed], [data.singles, data.sealed]);
   const counts = useMemo(() => alertCounts(allRows), [allRows]);
 
-  const applyFilters = (rows: AlertRow[]) =>
-    rows.filter((r) => rowMatchesFilter(r, filter) && rowMatchesQuery(r, query));
-  const singles = applyFilters(data.singles);
-  const sealed = applyFilters(data.sealed);
+  const applyQuery = (rows: AlertRow[]) => rows.filter((r) => rowMatchesQuery(r, query));
+  const singles = applyQuery(data.singles);
+  const sealed = applyQuery(data.sealed);
 
   const totalAlertCount = data.alerts.length;
   const atCap = alertCap != null && totalAlertCount >= alertCap;
@@ -145,70 +153,101 @@ export default function AlertsPage({ session, theme, setTheme, onSignOut }: Prop
             Price alerts email you when a card or sealed product you follow crosses a threshold you
             set — whether you're waiting to sell high or buy low. They are a Collector Pro feature.
           </LockedPanel>
-        ) : data.isLoading ? (
-          <div className="cg-cd-section cg-cd-section--raised">
-            <div className="cg-cd-section-head"><h2 className="cg-cd-eyebrow">Your alerts</h2></div>
-            <SkeletonRows count={5} />
-          </div>
-        ) : data.error ? (
-          <div className="cg-cd-section cg-cd-section--raised">
-            <EmptyNote>Couldn't load your alerts. Refresh to try again.</EmptyNote>
-          </div>
-        ) : !hasAnyAlerts ? (
-          <EmptyAlerts atCap={atCap} onNew={() => setPopoverOpen(true)} />
         ) : (
           <>
-            {/* Filter + search */}
+            {/* Tabs + search. The tabs are top-level views, not alert filters:
+                ALL = your alerts, 25% OFF = the deal finder, WISHLIST = your
+                watched cards (add an alert inline). Search only applies to the
+                two personal, row-based tabs. */}
             <div className="cg-cd-alert-toolbar">
-              <div className="cg-cd-seg cg-cd-seg--sm" role="group" aria-label="Filter alerts">
-                {(["all", "hit", "armed"] as AlertFilter[]).map((f) => (
+              <div className="cg-cd-seg cg-cd-seg--sm" role="group" aria-label="Alerts view">
+                {(["all", "deals", "wishlist"] as AlertsTab[]).map((t) => (
                   <button
-                    key={f}
+                    key={t}
                     type="button"
-                    className={`cg-cd-seg-btn${filter === f ? " is-active" : ""}`}
-                    aria-pressed={filter === f}
-                    onClick={() => setFilter(f)}
+                    className={`cg-cd-seg-btn${tab === t ? " is-active" : ""}`}
+                    aria-pressed={tab === t}
+                    onClick={() => setTab(t)}
                   >
-                    {f === "all" ? `ALL ${counts.total}` : f === "hit" ? `TRIGGERED ${counts.hit}` : `ARMED ${counts.armed}`}
+                    {t === "all"
+                      ? `ALL ${counts.total}`
+                      : t === "deals"
+                        ? "25% OFF"
+                        : `WISHLIST ${watchedCount}`}
                   </button>
                 ))}
               </div>
-              <input
-                type="text"
-                className="cg-cd-alert-searchbox"
-                value={query}
-                placeholder="Search your alerts"
-                aria-label="Search your alerts"
-                onChange={(e) => setQuery(e.target.value)}
-              />
+              {tab !== "deals" && (
+                <input
+                  type="text"
+                  className="cg-cd-alert-searchbox"
+                  value={query}
+                  placeholder={tab === "wishlist" ? "Search your wishlist" : "Search your alerts"}
+                  aria-label={tab === "wishlist" ? "Search your wishlist" : "Search your alerts"}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              )}
             </div>
 
-            {singles.length > 0 && (
-              <AlertsTable
-                title="Single cards"
-                countMeta={tableMeta(singles, "card")}
-                rows={singles}
+            {tab === "all" &&
+              (data.isLoading ? (
+                <div className="cg-cd-section cg-cd-section--raised">
+                  <div className="cg-cd-section-head"><h2 className="cg-cd-eyebrow">Your alerts</h2></div>
+                  <SkeletonRows count={5} />
+                </div>
+              ) : data.error ? (
+                <div className="cg-cd-section cg-cd-section--raised">
+                  <EmptyNote>Couldn't load your alerts. Refresh to try again.</EmptyNote>
+                </div>
+              ) : !hasAnyAlerts ? (
+                <EmptyAlerts atCap={atCap} onNew={() => setPopoverOpen(true)} />
+              ) : (
+                <>
+                  {singles.length > 0 && (
+                    <AlertsTable
+                      title="Single cards"
+                      countMeta={tableMeta(singles, "card")}
+                      rows={singles}
+                      createAlert={createAlert}
+                      deleteAlert={deleteAlert}
+                      costBasisByKey={data.costBasisByKey}
+                      atCap={atCap}
+                      onRequestRemove={onRequestRemove}
+                      dealByCard={data.dealByCard}
+                      session={session}
+                    />
+                  )}
+                  {sealed.length > 0 && (
+                    <AlertsTable
+                      title="Sealed products"
+                      countMeta={tableMeta(sealed, "product")}
+                      rows={sealed}
+                      createAlert={createAlert}
+                      deleteAlert={deleteAlert}
+                      costBasisByKey={data.costBasisByKey}
+                      atCap={atCap}
+                      onRequestRemove={onRequestRemove}
+                      dealByCard={data.dealByCard}
+                      session={session}
+                    />
+                  )}
+                  {singles.length === 0 && sealed.length === 0 && (
+                    <EmptyNote>No alerts match this search.</EmptyNote>
+                  )}
+                </>
+              ))}
+
+            {tab === "deals" && <DealsTab session={session} />}
+
+            {tab === "wishlist" && (
+              <WishlistTab
+                userId={userId}
+                query={query}
                 createAlert={createAlert}
                 deleteAlert={deleteAlert}
-                costBasisByKey={data.costBasisByKey}
                 atCap={atCap}
                 onRequestRemove={onRequestRemove}
               />
-            )}
-            {sealed.length > 0 && (
-              <AlertsTable
-                title="Sealed products"
-                countMeta={tableMeta(sealed, "product")}
-                rows={sealed}
-                createAlert={createAlert}
-                deleteAlert={deleteAlert}
-                costBasisByKey={data.costBasisByKey}
-                atCap={atCap}
-                onRequestRemove={onRequestRemove}
-              />
-            )}
-            {singles.length === 0 && sealed.length === 0 && (
-              <EmptyNote>No alerts match this filter.</EmptyNote>
             )}
           </>
         )}

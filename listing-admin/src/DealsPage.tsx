@@ -3,13 +3,12 @@ import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import ThemeToggle from "./ThemeToggle";
-import { fmtCents, formatRelativeAgo } from "./priceFormat";
 import { signInPath } from "./authRedirect";
+import DealCard from "./DealCard";
 import {
   DEFAULT_DEAL_FILTERS,
   useDealFinder,
   type DealFilters,
-  type DealRow,
 } from "./useDealFinder";
 
 type Props = {
@@ -24,52 +23,6 @@ const SORT_LABELS: Record<DealFilters["sort"], string> = {
   savings: "Most saved",
   price: "Cheapest first",
 };
-
-function DealCard({ deal }: { deal: DealRow }) {
-  return (
-    <li className="deal-card">
-      <Link to={`/card/${deal.pokemon_card_image_id}`} className="deal-card-thumb">
-        {deal.image_url ? (
-          <img src={deal.image_url} alt="" loading="lazy" />
-        ) : (
-          <span className="deal-card-thumb-empty" aria-hidden="true" />
-        )}
-      </Link>
-
-      <div className="deal-card-body">
-        <Link to={`/card/${deal.pokemon_card_image_id}`} className="deal-card-name">
-          {deal.name}
-        </Link>
-        <div className="deal-card-meta text-muted text-sm">
-          {[deal.card_set, deal.card_number, deal.card_type].filter(Boolean).join(" · ")}
-        </div>
-
-        <div className="deal-card-prices">
-          <span className="deal-card-bin tabular-nums">{fmtCents(deal.bin_price_cents)}</span>
-          <span className="deal-card-comp text-muted tabular-nums">
-            comp {fmtCents(deal.sold_avg_cents)}
-          </span>
-          <span className="deal-card-badge">−{deal.discount_pct}%</span>
-        </div>
-
-        <div className="text-muted text-sm">
-          Saves {fmtCents(deal.savings_cents)} · comp from {deal.sold_sample_size} sale
-          {deal.sold_sample_size === 1 ? "" : "s"} · listing seen{" "}
-          {formatRelativeAgo(deal.bin_updated_at)}
-        </div>
-      </div>
-
-      <a
-        className="deal-card-cta"
-        href={deal.bin_listing_url}
-        target="_blank"
-        rel="noopener noreferrer nofollow sponsored"
-      >
-        View on eBay →
-      </a>
-    </li>
-  );
-}
 
 /**
  * Deal finder — active BIN listings under the sold comp. Public (logged-out
@@ -205,7 +158,11 @@ export default function DealsPage({ session, theme, setTheme, onSignOut }: Props
             </p>
             <ul className="deal-list">
               {deals.map((d) => (
-                <DealCard key={`${d.pokemon_card_image_id}::${d.card_type}`} deal={d} />
+                <DealCard
+                  key={`${d.pokemon_card_image_id}::${d.card_type}`}
+                  deal={d}
+                  session={session}
+                />
               ))}
             </ul>
           </>

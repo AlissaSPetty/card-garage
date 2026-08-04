@@ -4016,18 +4016,87 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   background: var(--pk-green-700, oklch(52% 0.14 160));
 }
 
-.deal-card-cta {
+.deal-card-actions {
   flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.35rem;
+  min-width: 8.5rem;
+}
+
+.deal-card-cta {
   white-space: nowrap;
+  text-align: center;
+}
+
+/* Mark-sold button — secondary to the affiliate "View on eBay" CTA. */
+.deal-card-marksold {
+  white-space: nowrap;
+  text-align: center;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  border-radius: 0.4rem;
+  border: 1px solid var(--cg-border, rgba(128, 128, 128, 0.35));
+  background: transparent;
+  color: var(--cg-text-muted, inherit);
+  cursor: pointer;
+}
+.deal-card-marksold:hover {
+  border-color: var(--cg-text-muted, rgba(128, 128, 128, 0.6));
+  color: var(--cg-text, inherit);
+}
+
+/* Post-click state (optimistic, then verified / unverified / error). */
+.deal-card-sold {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--cg-border, rgba(128, 128, 128, 0.35));
+  font-size: 0.8rem;
+}
+.deal-card-sold-label {
+  font-weight: 700;
+}
+.deal-card-sold-note {
+  color: var(--cg-text-muted, inherit);
+  line-height: 1.25;
+}
+.deal-card-sold--verified {
+  border-color: var(--pk-green-700, oklch(52% 0.14 160));
+}
+.deal-card-sold--verified .deal-card-sold-label {
+  color: var(--pk-green-700, oklch(52% 0.14 160));
+}
+.deal-card-sold--unverified {
+  border-color: var(--cg-amber, oklch(70% 0.15 75));
+}
+.deal-card-sold--error {
+  border-color: var(--cg-danger, oklch(58% 0.2 25));
+}
+.deal-card-sold-retry {
+  align-self: flex-start;
+  margin-top: 0.1rem;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--cg-link, inherit);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 @media (max-width: 640px) {
   .deal-card {
     flex-wrap: wrap;
   }
-  .deal-card-cta {
+  .deal-card-actions {
     width: 100%;
-    text-align: center;
+    min-width: 0;
   }
 }
 
@@ -9553,6 +9622,20 @@ html[data-theme="dark"] .cg-cd {
 /* ── Tables ────────────────────────────────────────────────────────────────── */
 
 .cg-cd-alerts-table td { vertical-align: middle; }
+/* Sealed product names are long (they lead with the full set), so allow the
+   name to wrap to two lines instead of truncating — and RESERVE those two lines
+   on every row (min-height) so single-line singles and two-line sealed names
+   keep the table rows a uniform height. Scoped to the alerts tables so the
+   collection/card-detail rows are unaffected. */
+.cg-cd-alerts-table .cg-cd-row-name {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.25;
+  min-height: 2.5em; /* two lines, always reserved */
+}
 .cg-cd-alert-sparkcell { width: 160px; }
 .cg-cd-alert-delta { display: block; margin-top: 2px; font-size: 11px; }
 
@@ -9747,6 +9830,26 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-cd-alert-modal-copy { margin: 12px 0 16px; font-family: var(--font-body); font-size: 12.5px; line-height: 1.55; color: var(--cd-text-2); }
 .cg-cd-alert-modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+/* ── Row actions: EDIT + Mark sold ───────────────────────────────────────────
+   The actions cell stacks the EDIT toggle above a "Mark sold" affordance that
+   appears only when the card currently has a live BIN deal. Mark sold reuses
+   MarkSoldControl's deal-card-sold status block; the "inline" variant just
+   caps its width so the note wraps inside the narrow cell. */
+.cg-cd-alert-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.cg-cd-marksold-btn { white-space: nowrap; }
+.cg-cd-marksold-status {
+  max-width: 12rem;
+  text-align: left;
+  color: var(--cd-text);
+  background: var(--cd-sunken);
+  border-color: var(--cd-border);
+}
 
 /* ── Mobile ────────────────────────────────────────────────────────────────── */
 
