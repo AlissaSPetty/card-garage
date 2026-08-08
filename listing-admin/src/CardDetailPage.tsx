@@ -207,8 +207,6 @@ export type CardDetailPageProps = {
 export default function CardDetailPage({
   session,
   theme,
-  setTheme,
-  onSignOut,
 }: CardDetailPageProps) {
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -832,26 +830,6 @@ export default function CardDetailPage({
                 onClick={() => void handleShare()}
               >
                 {shareCopied ? "Copied!" : "⬆"}
-              </button>
-            )}
-            <button
-              type="button"
-              className="theme-toggle secondary"
-              onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-              aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-            >
-              {theme === "light" ? "Dark mode" : "Light mode"}
-            </button>
-            {session ? (
-              <p className="app-header-meta cd-no-margin">
-                <span className="cd-header-email">{session.user.email}</span>{" "}
-                <button type="button" className="secondary" onClick={() => void onSignOut()}>
-                  Sign out
-                </button>
-              </p>
-            ) : (
-              <button type="button" className="secondary" onClick={redirectToSignIn}>
-                Sign in
               </button>
             )}
           </div>

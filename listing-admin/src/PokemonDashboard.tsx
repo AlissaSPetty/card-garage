@@ -56,7 +56,6 @@ import {
 import SoldTrustMeter from "./SoldTrustMeter";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { useIsOperator } from "./useIsOperator";
-import { useSignInRedirect } from "./authRedirect";
 import { useSignInPrompt } from "./SignInPrompt";
 import { useSubscriptionTier } from "./useSubscriptionTier";
 import { tierAllowsGradedPrices } from "./tierConfig";
@@ -570,8 +569,6 @@ function writeCachedDefaultFilters(v: CachedDefaultFilters) {
 export default function PokemonDashboard({
   session,
   theme,
-  setTheme,
-  onSignOut,
 }: PokemonDashboardProps) {
   const queryClient = useQueryClient();
   useEffect(() => {
@@ -580,7 +577,6 @@ export default function PokemonDashboard({
 
   const sessionUserId = session?.user?.id;
   const { isOperator } = useIsOperator(sessionUserId);
-  const redirectToSignIn = useSignInRedirect();
   // Logged-out clicks open an anchored "Sign in →" popover at the control
   // (not a jarring redirect — the link carries ?next= back here). Defined
   // only while logged out, so signed-in behavior stays one-click adjust.
@@ -1749,61 +1745,20 @@ export default function PokemonDashboard({
   return (
     <div className="app-shell">
 
-      {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <header className="app-header">
-        <div className="app-header-brand" style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <h1 className="app-title">Card Garage</h1>
-            <span
-              style={{
-                fontSize: "0.57rem", fontWeight: 800,
-                background: "var(--pk-yellow-400)", color: "var(--neutral-50)",
-                padding: "2px 6px", borderRadius: 3, letterSpacing: "0.1em",
-              }}
-            >
-              BETA
-            </span>
-          </div>
+      {/* ── Page intro + collection import ─────────────────────────────────── */}
+      <div className="db-intro">
+        <div className="db-intro-copy">
           <p className="app-header-hero-tagline">Skip the estimate. See the trade.</p>
           <p className="app-header-positioning-tagline">Tuned for accuracy, not hype.</p>
         </div>
-        <div className="app-header-actions">
-          <button
-            type="button"
-            className="secondary db-csv-import-btn"
-            onClick={sessionUserId ? () => setShowCsvImport(true) : csvSignInPrompt.open}
-          >
-            Import CSV
-          </button>
-          <Link to="/deals" className="admin-nav-link">Deals</Link>
-          <Link to="/collection" className="admin-nav-link">Collection</Link>
-          <Link to="/alerts" className="admin-nav-link">Alerts</Link>
-          <Link to="/settings" className="admin-nav-link">Settings</Link>
-          {isOperator && (
-            <Link to="/admin" className="admin-nav-link">Ingest Health</Link>
-          )}
-          <button
-            type="button"
-            className="theme-toggle secondary"
-            onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-            aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-          >
-            {theme === "light" ? "Dark mode" : "Light mode"}
-          </button>
-          {session ? (
-            <p className="app-header-meta">
-              Signed in as {session.user.email}{" "}
-              <button type="button" className="secondary" onClick={() => void onSignOut()}>
-                Sign out
-              </button>
-            </p>
-          ) : (
-            <button type="button" className="secondary" onClick={redirectToSignIn}>
-              Sign in
-            </button>
-          )}
-        </div>
-      </header>
+        <button
+          type="button"
+          className="secondary db-csv-import-btn"
+          onClick={sessionUserId ? () => setShowCsvImport(true) : csvSignInPrompt.open}
+        >
+          Import CSV
+        </button>
+      </div>
 
       <section className="section-spaced">
 

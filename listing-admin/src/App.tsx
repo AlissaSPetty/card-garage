@@ -16,6 +16,32 @@ import { useIsOperator } from "./useIsOperator";
 import PokemonDashboard from "./PokemonDashboard";
 import AuthPage from "./AuthPage";
 import ThemeToggle from "./ThemeToggle";
+import SiteHeader from "./SiteHeader";
+
+/**
+ * The global site header (SiteHeader) is chrome above every route EXCEPT the
+ * auth surfaces, which carry their own minimal theme toolbar and must not show
+ * app nav to a logged-out visitor mid-auth.
+ */
+function HeaderGate({
+  session,
+  theme,
+  setTheme,
+  onSignOut,
+}: {
+  session: Session | null;
+  theme: Theme;
+  setTheme: (t: Theme) => void;
+  onSignOut: () => void | Promise<void>;
+}) {
+  const location = useLocation();
+  if (location.pathname === "/auth" || location.pathname === "/reset-password") {
+    return null;
+  }
+  return (
+    <SiteHeader session={session} theme={theme} setTheme={setTheme} onSignOut={onSignOut} />
+  );
+}
 
 const CardDetailPage = lazy(() => import("./CardDetailPage"));
 const AdminPage = lazy(() => import("./AdminPage"));
@@ -139,8 +165,15 @@ export default function App() {
   // render for everyone; /collection /alerts /billing require a session via
   // RequireSession; /auth hosts AuthPage and returns to ?next= on sign-in.
   return (
-    <Suspense fallback={<p className="text-muted text-sm">Loading page…</p>}>
-      <Routes>
+    <>
+      <HeaderGate
+        session={session}
+        theme={theme}
+        setTheme={setTheme}
+        onSignOut={signOut}
+      />
+      <Suspense fallback={<p className="text-muted text-sm">Loading page…</p>}>
+        <Routes>
         <Route
           path="/auth"
           element={
@@ -268,7 +301,8 @@ export default function App() {
             />
           }
         />
-      </Routes>
-    </Suspense>
+        </Routes>
+      </Suspense>
+    </>
   );
 }

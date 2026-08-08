@@ -173,7 +173,7 @@ describe("PokemonDashboard", () => {
     });
   });
 
-  it("renders the catalog for a logged-out visitor with a Sign in button (public browsing)", async () => {
+  it("renders the catalog for a logged-out visitor (public browsing)", async () => {
     render(
       harness(
         <PokemonDashboard
@@ -189,7 +189,8 @@ describe("PokemonDashboard", () => {
     await waitFor(() => {
       expect(screen.queryByText(/Loading catalog…/)).not.toBeInTheDocument();
     });
-    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    // Sign-in / account controls now live in the global SiteHeader (mounted by
+    // App), not in the dashboard body.
     expect(screen.queryByText(/Signed in as/)).not.toBeInTheDocument();
     // Import CSV stays visible; clicking it while logged out opens the
     // anchored sign-in prompt (no modal, no navigation).

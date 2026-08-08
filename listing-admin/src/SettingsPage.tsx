@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
-import ThemeToggle from "./ThemeToggle";
 import { supabase, supabaseUrl } from "./supabaseClient";
 import { BILLING_QUERY_PREFIX } from "./BillingPage";
 import { normalizeTier, isPaidTier } from "./tierConfig";
@@ -67,7 +66,7 @@ type BillingRow = {
   current_period_end: string | null;
 };
 
-export default function SettingsPage({ session, theme, setTheme, onSignOut }: Props) {
+export default function SettingsPage({ session }: Props) {
   const userId = session.user.id;
   const email = session.user.email ?? "";
   const emailVerified = Boolean(session.user.email_confirmed_at);
@@ -180,26 +179,6 @@ export default function SettingsPage({ session, theme, setTheme, onSignOut }: Pr
 
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <div className="app-header-left">
-          <Link to="/" className="app-title-link">
-            Card Garage
-          </Link>
-        </div>
-        <nav className="app-header-right">
-          <Link to="/collection" className="header-nav-link">
-            Collection
-          </Link>
-          <Link to="/alerts" className="header-nav-link">
-            Alerts
-          </Link>
-          <button className="sign-out-button" onClick={onSignOut}>
-            Sign out
-          </button>
-          <ThemeToggle theme={theme} setTheme={setTheme} />
-        </nav>
-      </header>
-
       <div className="cg-cd cg-set">
         {/* ── Left settings nav ─────────────────────────────────── */}
         <aside className="cg-set-nav">

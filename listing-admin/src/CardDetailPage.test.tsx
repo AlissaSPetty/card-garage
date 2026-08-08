@@ -415,8 +415,8 @@ describe("CardDetailPage — BIN section", () => {
     // Alerts panel prompts sign-in instead of upgrade.
     expect(screen.getByText(/Sign in to set price alerts/)).toBeInTheDocument();
     expect(screen.queryByText(/Price alerts are a paid feature/)).not.toBeInTheDocument();
-    // Header shows Sign in, not an email.
-    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    // Account/sign-in controls now live in the global SiteHeader (mounted by
+    // App), no longer in the card-detail sub-header.
   });
 
   it("hides loading message after BIN fetch resolves", async () => {

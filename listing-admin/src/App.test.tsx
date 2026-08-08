@@ -37,6 +37,10 @@ vi.mock("./useIsOperator", () => ({
   useIsOperator: () => ({ isOperator: false, isOperatorReady: true }),
 }));
 
+// The global header is chrome, not part of the routing under test — stub it so
+// its data hooks (tier/profile/badges) don't need Supabase plumbing here.
+vi.mock("./SiteHeader", () => ({ default: () => null }));
+
 // Stub every page so the shell renders without Supabase/query plumbing.
 vi.mock("./PokemonDashboard", () => ({
   default: () => <div>dashboard-page</div>,

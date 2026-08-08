@@ -1,10 +1,8 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import { supabase, supabaseUrl } from "./supabaseClient";
-import ThemeToggle from "./ThemeToggle";
 
 export const BILLING_QUERY_PREFIX = "billing-subscription";
 
@@ -39,7 +37,7 @@ type Props = {
   onSignOut: () => void;
 };
 
-export default function BillingPage({ session, theme, setTheme, onSignOut }: Props) {
+export default function BillingPage({ session }: Props) {
   const userId = session.user.id;
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -105,29 +103,6 @@ export default function BillingPage({ session, theme, setTheme, onSignOut }: Pro
 
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <div className="app-header-left">
-          <Link to="/" className="app-title-link">
-            Card Garage
-          </Link>
-        </div>
-        <nav className="app-header-right">
-          <Link to="/collection" className="header-nav-link">
-            Collection
-          </Link>
-          <Link to="/alerts" className="header-nav-link">
-            Alerts
-          </Link>
-          <Link to="/billing" className="header-nav-link header-nav-link--active">
-            Billing
-          </Link>
-          <button className="sign-out-button" onClick={onSignOut}>
-            Sign out
-          </button>
-          <ThemeToggle theme={theme} setTheme={setTheme} />
-        </nav>
-      </header>
-
       <main className="billing-page">
         <h1 className="billing-page-title">Billing &amp; Subscription</h1>
         <p className="text-muted">{session.user.email}</p>

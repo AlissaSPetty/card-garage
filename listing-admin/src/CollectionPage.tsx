@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
-import ThemeToggle from "./ThemeToggle";
+import { useCollectionScope } from "./collectionScope";
 import { usePortfolioValuation, type PortfolioLine } from "./usePortfolioValuation";
 import { usePortfolioHistory } from "./usePortfolioHistory";
 import { useSubscriptionTier } from "./useSubscriptionTier";
@@ -10,7 +10,7 @@ import { useIsOperator } from "./useIsOperator";
 import { useUserAlerts } from "./useAlerts";
 import { useWatchlist } from "./useWatchlist";
 import { isPaidTier, tierAllowsAlerts, tierAllowsGradedPrices } from "./tierConfig";
-import { CollectionHeader, MobileBottomNav, type ScopeMode } from "./collection/CollectionChrome";
+import { CollectionHeader } from "./collection/CollectionChrome";
 import PortfolioHero from "./collection/PortfolioHero";
 import ValueConfidenceBanner from "./collection/ValueConfidenceBanner";
 import CollectionSkeleton from "./collection/CollectionSkeleton";
@@ -71,7 +71,7 @@ type Props = {
   onSignOut: () => void;
 };
 
-export default function CollectionPage({ session, theme, setTheme, onSignOut }: Props) {
+export default function CollectionPage({ session }: Props) {
   const userId = session.user.id;
 
   const { lines, totals, isLoading, error, partialError } = usePortfolioValuation(userId);
@@ -90,7 +90,7 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
   const [grouping, setGrouping] = useState<GroupingMode>("series");
   const [completionMode, setCompletionMode] = useState<CompletionMode>("base");
   const [rankMode, setRankMode] = useState<RankMode>("value");
-  const [scope, setScope] = useState<ScopeMode>("all");
+  const [scope, setScope] = useCollectionScope();
   const [visibleCardIds, setVisibleCardIds] = useState<string[]>([]);
   const [showImport, setShowImport] = useState(false);
   const [ghostPage, setGhostPage] = useState(1);
@@ -200,29 +200,6 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
 
   return (
     <div className="app-shell cg-cd">
-      <header className="app-header">
-        <div className="app-header-left">
-          <Link to="/" className="app-title-link">
-            Card Garage
-          </Link>
-        </div>
-        <nav className="app-header-right">
-          <Link to="/collection" className="header-nav-link header-nav-link--active">
-            Collection
-          </Link>
-          <Link to="/alerts" className="header-nav-link">
-            Alerts
-          </Link>
-          <Link to="/billing" className="header-nav-link">
-            Billing
-          </Link>
-          <button className="sign-out-button" onClick={onSignOut}>
-            Sign out
-          </button>
-          <ThemeToggle theme={theme} setTheme={setTheme} />
-        </nav>
-      </header>
-
       <main className="cg-cd-main">
         <CollectionHeader
           holdingCount={isFailed || isInitialLoading ? null : scopedLines.length}
@@ -435,7 +412,6 @@ export default function CollectionPage({ session, theme, setTheme, onSignOut }: 
         )}
       </main>
 
-      <MobileBottomNav />
 
       {showImport && (
         <Suspense fallback={null}>

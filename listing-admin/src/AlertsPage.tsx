@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
-import ThemeToggle from "./ThemeToggle";
 import { fmtCents } from "./priceFormat";
 import { useCreateAlert, useDeleteAlert } from "./useAlerts";
 import { useSubscriptionTier } from "./useSubscriptionTier";
@@ -41,7 +40,7 @@ type Props = {
  * Creating alerts is paid-only (server-enforced by the tier cap trigger); the
  * UI mirrors the cap for proactive disabling only.
  */
-export default function AlertsPage({ session, theme, setTheme, onSignOut }: Props) {
+export default function AlertsPage({ session }: Props) {
   const userId = session.user.id;
   const data = useAlertsData(userId);
   const createAlert = useCreateAlert(userId);
@@ -90,19 +89,6 @@ export default function AlertsPage({ session, theme, setTheme, onSignOut }: Prop
 
   return (
     <div className="app-shell cg-cd">
-      <header className="app-header">
-        <div className="app-header-left">
-          <Link to="/" className="app-title-link">Card Garage</Link>
-        </div>
-        <nav className="app-header-right">
-          <Link to="/collection" className="header-nav-link">Collection</Link>
-          <Link to="/alerts" className="header-nav-link header-nav-link--active">Alerts</Link>
-          <Link to="/billing" className="header-nav-link">Billing</Link>
-          <button className="sign-out-button" onClick={onSignOut}>Sign out</button>
-          <ThemeToggle theme={theme} setTheme={setTheme} />
-        </nav>
-      </header>
-
       <main className="cg-cd-main cg-cd-alerts-main">
         {/* Header */}
         <div className="cg-cd-header">

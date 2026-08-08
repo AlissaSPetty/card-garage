@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics=""><meta name="design_doc_mode" content="canvas"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet"><style>
+body{margin:0;background:#26262a;font-family:"Space Grotesk",sans-serif}
+.dv-turn{padding:40px 44px 32px;border-bottom:1px solid rgba(255,255,255,.08)}
+.dv-thd{display:flex;align-items:baseline;gap:10px;margin:0 0 20px}
+.dv-tid{font:600 10px "Space Mono",monospace;padding:3px 7px;background:#f8f8f6;color:#26262a;border-radius:4px;text-decoration:none}
+.dv-tname{font:600 13px/1.2 "Space Grotesk",sans-serif;color:#f8f8f6}
+.dv-opts{display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start}
+.dv-opt{flex:none;display:flex;flex-direction:column;gap:9px;scroll-margin-top:16px}
+.dv-oid{font:600 10.5px "Space Mono",monospace;padding:3px 7px;background:rgba(255,255,255,.12);color:#f8f8f6;border-radius:5px;text-decoration:none}
+.dv-olabel{display:flex;align-items:baseline;gap:8px;font:400 11px/1.3 "Space Grotesk",sans-serif;color:rgba(248,248,246,.55)}
+.dv-card{background:#2e2e33;border:1px solid #5e5e66;border-radius:10px;overflow:hidden}
+.dv-opt:target .dv-oid{background:oklch(72% 0.18 300);color:oklch(18% .1 300)}
+.dv-next{margin:22px 0 0;font:12px/1.5 "Space Grotesk",sans-serif;color:rgba(248,248,246,.5)}
+a{color:oklch(72% 0.18 300)}a:hover{color:oklch(82% 0.14 300)}
+</style></helmet>
+
+<section class="dv-turn" id="t1">
+<div class="dv-thd"><a class="dv-tid" href="#t1">1</a><span class="dv-tname">Site header — global top nav for Card Garage · brand · My Collection / Deals / Price alerts · search · alerts bell · account · desktop 1440 + states + mobile 390 (top bar, bottom tabs, drawer)</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="1a">
+<div class="dv-olabel"><a class="dv-oid" href="#1a">1a</a>Desktop 1440 — default (My Collection active), on the page it sits above</div>
+<div class="dv-card" style="width:1440px;background:#26262a;height:560px;overflow-y:auto;position:relative" onScroll="{{ onScroll }}">
+
+<header style="display:flex;align-items:center;gap:26px;height:64px;padding:0 28px;background:#2b2b30;border-bottom:1px solid #3f3f47;position:sticky;top:0;z-index:5;transition:box-shadow .15s;box-shadow:{{ hdrShadow }}">
+<div style="display:flex;align-items:center;gap:11px;flex:none;cursor:pointer">
+<span style="width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font:700 13px 'Space Mono';color:oklch(96% .02 300);background:linear-gradient(150deg,oklch(56% .16 300),oklch(38% .1 340));box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)">CG</span>
+<div style="line-height:1"><div style="font:700 15px 'Space Grotesk';color:#f8f8f6;letter-spacing:-.01em">Card Garage</div><div style="font:700 8px 'Space Mono';letter-spacing:.14em;color:oklch(62% .08 240);margin-top:2px">COLLECTION TRACKER</div></div>
+</div>
+<span style="{{ proBadge }}">◆ PRO</span>
+
+<nav style="display:flex;align-items:stretch;gap:2px;height:100%;flex:none">
+<sc-for list="{{ nav }}" as="n" hint-placeholder-count="3">
+<div style="{{ n.wrap }}"><span style="{{ n.label }}">{{ n.name }}</span><span style="{{ n.badge }}">{{ n.badgeText }}</span><span style="{{ n.caret }}">▾</span></div>
+</sc-for>
+</nav>
+
+<div style="flex:1;min-width:0"></div>
+
+<div style="display: flex; align-items: center; gap: 8px; width: 285px; flex: none; padding: 9px 13px; border: 1px solid #5e5e66; border-radius: 8px; background: #232327; cursor: text" style-hover="border-color:#8a8a94">
+<span style="font:400 13px 'Space Mono';color:oklch(62% .08 240)">⌕</span><span style="font:500 12px 'Space Grotesk';color:#8a8a94;flex:1">Search cards, sets, sealed…</span><span style="font:700 9px 'Space Mono';color:#5e5e66;border:1px solid #48484f;border-radius:4px;padding:2px 5px">/</span>
+</div>
+
+<div style="display: flex; align-items: center; gap: 9px; flex: none; padding: 5px 10px 5px 6px; border: 1px solid #5e5e66; border-radius: 7px; background: #232327; cursor: pointer; height: 30px; width: 113px" style-hover="border-color:#8a8a94">
+<span style="{{ avatar }}">S</span>
+<div style="line-height:1.1"><div style="font: 600 12px 'Space Grotesk'; color: #f8f8f6; text-align: center; width: 55px; height: 16px; font-size: 13px">Sam</div></div>
+<span style="font: 700 10px 'Space Mono'; color: #8a8a94; margin-left: 1px; width: 100%; text-align: right">▾</span>
+</div>
+</header>
+
+<div style="padding:22px 28px 40px;opacity:.5;pointer-events:none">
+<div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-bottom:7px">Card Garage <span style="color:#5e5e66">/</span> My Collection</div>
+<div style="display:flex;align-items:baseline;gap:14px"><h1 style="margin:0;font:700 27px 'Space Grotesk';color:#f8f8f6;letter-spacing:-.02em">My Collection</h1><span style="font:700 11px 'Space Mono';padding:4px 9px;border-radius:5px;background:#38383e;border:1px solid #5e5e66;color:#bdbdc2">418 CARDS</span></div>
+<div style="height:820px;margin-top:16px;border:1px dashed #48484f;border-radius:12px;display:flex;align-items:center;justify-content:center;font:500 11px 'Space Mono';color:#5e5e66">page content — scroll to see the header stick &amp; cast a shadow</div>
+</div>
+
+</div>
+</div>
+
+<div class="dv-opt" id="1b">
+<div class="dv-olabel"><a class="dv-oid" href="#1b">1b</a>Desktop states — account menu, Free-tier bar, and the My Collection → Singles / Sealed dropdown</div>
+<div style="display:flex;flex-direction:column;gap:26px">
+
+<div class="dv-card" style="width:1000px;background:#26262a;overflow:visible">
+<div style="font:700 10px 'Space Mono';color:#8a8a94;letter-spacing:.08em;padding:14px 20px 0">ACCOUNT MENU · OPEN</div>
+<div style="position:relative;padding:12px 20px 150px">
+<header style="display:flex;align-items:center;justify-content:flex-end;gap:8px;height:64px;padding:0 8px;background:#2b2b30;border:1px solid #3f3f47;border-radius:10px">
+<div style="display:flex;align-items:center;gap:9px;padding:5px 10px 5px 6px;border:1px solid oklch(72% .18 300);border-radius:22px;background:#232327;box-shadow:0 0 0 3px oklch(72% .18 300 / .14)">
+<span style="{{ avatar }}">S</span>
+<div style="line-height:1.1"><div style="font:600 12px 'Space Grotesk';color:#f8f8f6">Sam</div></div>
+<span style="font:700 10px 'Space Mono';color:#8a8a94;margin-left:1px">▴</span>
+</div>
+</header>
+
+<div style="position:absolute;top:82px;right:20px;width:278px;background:#38383e;border:1px solid #5e5e66;border-radius:12px;box-shadow:0 18px 44px rgba(0,0,0,.5);overflow:hidden">
+<div style="display:flex;align-items:center;gap:12px;padding:16px;border-bottom:1px solid #48484f;background:#3d3d43">
+<span style="{{ avatarLg }}">S</span>
+<div style="min-width:0;flex:1"><div style="font:700 14px 'Space Grotesk';color:#f8f8f6">Sam Ortega</div><div style="font:500 11px 'Space Mono';color:oklch(62% .08 240);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">sam@email.com</div></div>
+<span style="{{ planPillLg }}">{{ planPillText }}</span>
+</div>
+<div style="{{ menuUpgradeStyle }}">
+<div style="flex:1"><div style="font:700 12px 'Space Grotesk';color:#f8f8f6">Upgrade to Collector Pro</div><div style="font:500 10px 'Space Grotesk';color:#cdc4dd;margin-top:2px">Unlimited cards, live comps &amp; alerts</div></div>
+<span style="font:700 9px 'Space Mono';padding:8px 11px;border-radius:6px;background:oklch(72% .18 300);color:oklch(18% .1 300)">UPGRADE</span>
+</div>
+<div style="padding:6px">
+<sc-for list="{{ menu }}" as="m" hint-placeholder-count="4">
+<div style="display:flex;align-items:center;gap:12px;padding:9px 11px;border-radius:7px;cursor:pointer" style-hover="background:#48484f">
+<span style="width:22px;text-align:center;font:400 14px 'Space Mono';color:oklch(72% .18 300)">{{ m.icon }}</span>
+<span style="font:500 13px 'Space Grotesk';color:#dcdce2;flex:1">{{ m.label }}</span>
+<span style="{{ m.tag }}">{{ m.tagText }}</span>
+</div>
+</sc-for>
+</div>
+<div style="padding:6px;border-top:1px solid #48484f">
+<div style="display:flex;align-items:center;gap:12px;padding:9px 11px;border-radius:7px;cursor:pointer" style-hover="background:oklch(30% .04 25)">
+<span style="width:22px;text-align:center;font:400 14px 'Space Mono';color:oklch(70% .17 25)">⏻</span>
+<span style="font:500 13px 'Space Grotesk';color:oklch(76% .1 25)">Sign out</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<div class="dv-card" style="width:1000px;background:#26262a">
+<div style="font:700 10px 'Space Mono';color:#8a8a94;letter-spacing:.08em;padding:14px 20px 10px">FREE TIER · UPGRADE CTA REPLACES THE PLAN PILL</div>
+<header style="display:flex;align-items:center;gap:24px;height:64px;padding:0 22px;margin:0 12px 16px;background:#2b2b30;border:1px solid #3f3f47;border-radius:10px">
+<div style="display:flex;align-items:center;gap:10px;flex:none">
+<span style="width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font:700 12px 'Space Mono';color:oklch(96% .02 300);background:linear-gradient(150deg,oklch(56% .16 300),oklch(38% .1 340))">CG</span>
+<div style="font:700 14px 'Space Grotesk';color:#f8f8f6;letter-spacing:-.01em">Card Garage</div>
+</div>
+<nav style="display:flex;align-items:stretch;gap:2px;height:100%;flex:none">
+<sc-for list="{{ nav }}" as="n" hint-placeholder-count="3">
+<div style="{{ n.wrap }}"><span style="{{ n.label }}">{{ n.name }}</span><span style="{{ n.badge }}">{{ n.badgeText }}</span><span style="{{ n.caret }}">▾</span></div>
+</sc-for>
+</nav>
+<div style="flex:1"></div>
+<span style="display:flex;align-items:center;gap:7px;font:700 10px 'Space Mono';padding:9px 15px;border-radius:8px;background:oklch(72% .18 300);color:oklch(18% .1 300);cursor:pointer" style-hover="background:oklch(82% .14 300)">◆ UPGRADE TO PRO</span>
+<span style="width:36px;height:36px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 14px 'Space Grotesk';color:rgba(255,255,255,.9);background:linear-gradient(150deg,oklch(54% .13 300),oklch(36% .09 340));cursor:pointer">S</span>
+</header>
+</div>
+
+<div class="dv-card" style="width:1000px;background:#26262a;overflow:visible">
+<div style="font:700 10px 'Space Mono';color:#8a8a94;letter-spacing:.08em;padding:14px 20px 0">MY COLLECTION MENU · SWITCH SINGLES / SEALED</div>
+<div style="position:relative;padding:12px 20px 200px">
+<header style="display:flex;align-items:center;gap:22px;height:64px;padding:0 18px;background:#2b2b30;border:1px solid #3f3f47;border-radius:10px">
+<div style="display:flex;align-items:center;gap:10px;flex:none">
+<span style="width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font:700 12px 'Space Mono';color:oklch(96% .02 300);background:linear-gradient(150deg,oklch(56% .16 300),oklch(38% .1 340))">CG</span>
+<div style="font:700 14px 'Space Grotesk';color:#f8f8f6;letter-spacing:-.01em">Card Garage</div>
+</div>
+<nav style="display:flex;align-items:stretch;height:100%;gap:2px">
+<div style="display:flex;align-items:center;gap:7px;padding:0 15px;height:100%;cursor:pointer;border-bottom:2px solid oklch(72% .18 300)"><span style="font:600 13px 'Space Grotesk';color:#f8f8f6">My Collection</span><span style="font:700 8px 'Space Mono';color:#bdbdc2;margin-left:-2px">▴</span></div>
+<div style="display:flex;align-items:center;gap:7px;padding:0 15px;height:100%;cursor:pointer;border-bottom:2px solid transparent"><span style="font:500 13px 'Space Grotesk';color:oklch(62% .08 240)">Deals</span><span style="font:700 9px 'Space Mono';padding:2px 6px;border-radius:10px;background:oklch(72% .18 300 / .18);color:oklch(72% .18 300)">9</span></div>
+<div style="display:flex;align-items:center;gap:7px;padding:0 15px;height:100%;cursor:pointer;border-bottom:2px solid transparent"><span style="font:500 13px 'Space Grotesk';color:oklch(62% .08 240)">Price alerts</span><span style="font:700 9px 'Space Mono';min-width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:oklch(72% .18 300 / .18);color:oklch(72% .18 300)">2</span></div>
+</nav>
+</header>
+<div style="position:absolute;top:90px;left:198px;width:236px;background:#38383e;border:1px solid #5e5e66;border-radius:11px;box-shadow:0 18px 44px rgba(0,0,0,.5);overflow:hidden">
+<div style="padding:10px 13px 7px;font:700 9px 'Space Mono';letter-spacing:.08em;color:oklch(62% .08 240)">VIEW</div>
+<div style="padding:0 6px 6px">
+<sc-for list="{{ collectionSub }}" as="s" hint-placeholder-count="2">
+<div style="{{ s.rowDesk }}">
+<span style="{{ s.dot }}"></span>
+<span style="{{ s.label2 }}">{{ s.label }}</span>
+<span style="{{ s.meta2 }}">{{ s.meta }}</span>
+<span style="{{ s.check }}">✓</span>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+
+</div>
+</div>
+
+<div class="dv-opt" id="1c">
+<div class="dv-olabel"><a class="dv-oid" href="#1c">1c</a>Mobile 390 — top app bar + bottom tab bar (the two persistent chrome pieces)</div>
+<div class="dv-card" style="width:390px;background:#26262a;display:flex;flex-direction:column;height:760px">
+
+<header style="display:flex;flex-direction:column;gap:11px;padding:11px 14px 13px;flex:none;background:#2b2b30;border-bottom:1px solid #3f3f47">
+<div style="display:flex;align-items:center;gap:10px">
+<div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0">
+<span style="width:30px;height:30px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;font:700 11px 'Space Mono';color:oklch(96% .02 300);background:linear-gradient(150deg,oklch(56% .16 300),oklch(38% .1 340))">CG</span>
+<div style="font:700 15px 'Space Grotesk';color:#f8f8f6;letter-spacing:-.01em">Card Garage</div>
+</div>
+<span style="{{ proBadge }}">◆ PRO</span>
+<span style="width:34px;height:34px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 13px 'Space Grotesk';color:rgba(255,255,255,.9);background:linear-gradient(150deg,oklch(54% .13 300),oklch(36% .09 340));cursor:pointer">S</span>
+</div>
+<div style="display:flex;align-items:center;gap:9px;padding:11px 13px;border:1px solid #5e5e66;border-radius:10px;background:#232327;cursor:text" style-hover="border-color:#8a8a94">
+<span style="font:400 15px 'Space Mono';color:oklch(62% .08 240)">⌕</span><span style="font:500 13px 'Space Grotesk';color:#8a8a94;flex:1">Search cards, sets, sealed…</span>
+</div>
+</header>
+
+<div style="flex:1;padding:16px;opacity:.5">
+<div style="font:700 17px 'Space Grotesk';color:#f8f8f6">My Collection</div>
+<div style="height:120px;margin-top:12px;border:1px dashed #48484f;border-radius:12px;display:flex;align-items:center;justify-content:center;font:500 11px 'Space Mono';color:#5e5e66">page content</div>
+</div>
+
+<nav style="display:flex;flex:none;background:#2b2b30;border-top:1px solid #3f3f47;padding:8px 6px 18px">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
+<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 0;cursor:pointer;position:relative">
+<span style="{{ t.iconStyle }}">{{ t.icon }}</span>
+<span style="{{ t.labelStyle }}">{{ t.label }}</span>
+<span style="{{ t.dot }}"></span>
+</div>
+</sc-for>
+</nav>
+
+</div>
+</div>
+
+<div class="dv-opt" id="1d">
+<div class="dv-olabel"><a class="dv-oid" href="#1d">1d</a>Mobile 390 — nav drawer open (from the avatar / menu)</div>
+<div class="dv-card" style="width:390px;background:#26262a;position:relative;overflow:hidden;height:760px">
+
+<header style="display:flex;align-items:center;gap:12px;height:56px;padding:0 14px;background:#2b2b30;border-bottom:1px solid #3f3f47">
+<div style="display:flex;align-items:center;gap:9px;flex:1">
+<span style="width:30px;height:30px;flex:none;border-radius:8px;display:flex;align-items:center;justify-content:center;font:700 11px 'Space Mono';color:oklch(96% .02 300);background:linear-gradient(150deg,oklch(56% .16 300),oklch(38% .1 340))">CG</span>
+<div style="font:700 15px 'Space Grotesk';color:#f8f8f6;letter-spacing:-.01em">Card Garage</div>
+</div>
+<div style="width:40px;height:40px;flex:none;border-radius:9px;display:flex;align-items:center;justify-content:center"><span style="font:400 17px 'Space Mono';color:#bdbdc2">⌕</span></div>
+<span style="width:34px;height:34px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 13px 'Space Grotesk';color:rgba(255,255,255,.9);background:linear-gradient(150deg,oklch(54% .13 300),oklch(36% .09 340))">S</span>
+</header>
+
+<div style="position:absolute;inset:56px 0 0;background:rgba(18,18,20,.62)"></div>
+
+<div style="position:absolute;top:0;right:0;bottom:0;width:312px;background:#2e2e33;border-left:1px solid #5e5e66;box-shadow:-18px 0 44px rgba(0,0,0,.5);display:flex;flex-direction:column">
+<div style="display:flex;align-items:center;gap:12px;padding:18px 18px 16px;border-bottom:1px solid #48484f;background:#38383e">
+<span style="{{ avatarLg }}">S</span>
+<div style="min-width:0;flex:1"><div style="font:700 15px 'Space Grotesk';color:#f8f8f6">Sam Ortega</div><div style="font:500 11px 'Space Mono';color:oklch(62% .08 240);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">sam@email.com</div></div>
+<span style="font:700 15px 'Space Mono';color:#8a8a94;cursor:pointer">✕</span>
+</div>
+
+<div style="padding:10px 12px;flex:1">
+<div style="{{ drawerCollection.wrap }}">
+<span style="{{ drawerCollection.iconStyle }}">{{ drawerCollection.icon }}</span>
+<span style="font:600 15px 'Space Grotesk';flex:1;color:{{ drawerCollection.color }}">{{ drawerCollection.label }}</span>
+<span style="font:700 9px 'Space Mono';color:#bdbdc2">▾</span>
+</div>
+<sc-for list="{{ collectionSub }}" as="s" hint-placeholder-count="2">
+<div style="{{ s.rowMob }}">
+<span style="{{ s.dot }}"></span>
+<span style="{{ s.label2 }}">{{ s.label }}</span>
+<span style="{{ s.meta2 }}">{{ s.meta }}</span>
+<span style="{{ s.check }}">✓</span>
+</div>
+</sc-for>
+<div style="height:1px;background:#48484f;margin:8px 8px"></div>
+<sc-for list="{{ drawerRest }}" as="d" hint-placeholder-count="2">
+<div style="{{ d.wrap }}">
+<span style="{{ d.iconStyle }}">{{ d.icon }}</span>
+<span style="font:600 15px 'Space Grotesk';flex:1;color:{{ d.color }}">{{ d.label }}</span>
+<span style="{{ d.badge }}">{{ d.badgeText }}</span>
+</div>
+</sc-for>
+<div style="height:1px;background:#48484f;margin:10px 8px"></div>
+<div style="display:flex;align-items:center;gap:13px;padding:13px 12px;border-radius:9px;cursor:pointer" style-hover="background:#38383e">
+<span style="width:24px;text-align:center;font:400 16px 'Space Mono';color:oklch(62% .08 240)">⚙</span>
+<span style="font:600 15px 'Space Grotesk';color:#dcdce2">Settings</span>
+</div>
+</div>
+
+<div style="{{ drawerUpgradeStyle }}">
+<div style="flex:1"><div style="font:700 13px 'Space Grotesk';color:#f8f8f6">Collector Pro</div><div style="font:500 11px 'Space Grotesk';color:#cdc4dd;margin-top:2px">Unlimited cards &amp; alerts</div></div>
+<span style="font:700 10px 'Space Mono';padding:9px 13px;border-radius:7px;background:oklch(72% .18 300);color:oklch(18% .1 300)">UPGRADE</span>
+</div>
+
+<div style="padding:14px 18px;border-top:1px solid #48484f">
+<span style="font:600 13px 'Space Grotesk';color:oklch(76% .1 25);cursor:pointer">⏻ &nbsp;Sign out</span>
+</div>
+</div>
+
+</div>
+</div>
+
+</div>
+<p class="dv-next">Matches <a href="Collection Detail Hi-fi.dc.html">Collection Detail</a>, <a href="Deals Hi-fi.dc.html">Deals</a>, <a href="Price Alerts Hi-fi.dc.html">Price Alerts</a> and <a href="Settings Hi-fi.dc.html">Settings</a> — same dark surfaces, Space Grotesk / Space Mono, purple accent. Set the <span style="font-family:'Space Mono'">activePage</span> and <span style="font-family:'Space Mono'">plan</span> tweaks to preview each route and the free-vs-Pro chrome.</p>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1500,&quot;height&quot;:900},&quot;activePage&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;collection&quot;,&quot;deals&quot;,&quot;alerts&quot;,&quot;settings&quot;],&quot;default&quot;:&quot;collection&quot;,&quot;tsType&quot;:&quot;'collection' | 'deals' | 'alerts' | 'settings'&quot;,&quot;section&quot;:&quot;Nav&quot;},&quot;plan&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;free&quot;,&quot;pro&quot;],&quot;default&quot;:&quot;pro&quot;,&quot;tsType&quot;:&quot;'free' | 'pro'&quot;,&quot;section&quot;:&quot;Account&quot;}}">
+class Component extends DCLogic {
+  state = { scrolled: false };
+  onScroll = (e) => {
+    const s = e.target.scrollTop > 4;
+    if (s !== this.state.scrolled) this.setState({ scrolled: s });
+  };
+  avatar(w, r, fs) {
+    return `width:${w}px;height:${w}px;flex:none;border-radius:${r};display:flex;align-items:center;justify-content:center;font:700 ${fs}px 'Space Grotesk';color:rgba(255,255,255,.9);background:linear-gradient(150deg,oklch(54% .13 300),oklch(36% .09 340));box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)`;
+  }
+
+  renderVals() {
+    const A = 'oklch(72% .18 300)';
+    const active = this.props.activePage || 'collection';
+    const isPro = (this.props.plan || 'pro') === 'pro';
+
+    const navDef = [
+      { key: 'collection', name: 'My Collection', badge: '', icon: '▤' },
+      { key: 'deals', name: 'Deals', badge: '9', icon: '◈' },
+      { key: 'alerts', name: 'Price alerts', badge: '•', icon: '◔' }
+    ];
+
+    const nav = navDef.map(n => {
+      const on = active === n.key;
+      const dealsCount = n.key === 'deals';
+      const alertsDot = n.key === 'alerts';
+      const hasCaret = n.key === 'collection';
+      return {
+        name: n.name,
+        wrap: `display:flex;align-items:center;gap:7px;padding:0 15px;height:100%;cursor:pointer;border-bottom:2px solid ${on ? A : 'transparent'}`,
+        label: `font:${on ? 600 : 500} 13px 'Space Grotesk';color:${on ? '#f8f8f6' : 'oklch(62% .08 240)'};white-space:nowrap`,
+        caret: hasCaret ? `font:700 8px 'Space Mono';color:${on ? '#bdbdc2' : '#8a8a94'};margin-left:-2px` : 'display:none',
+        badgeText: dealsCount ? '9' : (alertsDot ? '2' : ''),
+        badge: dealsCount
+          ? `font:700 9px 'Space Mono';padding:2px 6px;border-radius:10px;background:oklch(72% .18 300 / .18);color:${A}`
+          : (alertsDot
+            ? `font:700 9px 'Space Mono';min-width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:oklch(72% .18 300 / .18);color:${A}`
+            : 'display:none')
+      };
+    });
+
+    const tabsDef = [
+      { key: 'collection', label: 'Collection', icon: '▤' },
+      { key: 'deals', label: 'Deals', icon: '◈' },
+      { key: 'alerts', label: 'Alerts', icon: '◔' },
+      { key: 'settings', label: 'Settings', icon: '⚙' }
+    ];
+    const tabs = tabsDef.map(t => {
+      const on = active === t.key;
+      const c = on ? A : 'oklch(58% .06 240)';
+      return {
+        label: t.label, icon: t.icon,
+        iconStyle: `font:400 20px 'Space Mono';line-height:1;color:${c}`,
+        labelStyle: `font:${on ? 700 : 500} 10px 'Space Grotesk';color:${c}`,
+        dot: (t.key === 'alerts')
+          ? `position:absolute;top:2px;left:calc(50% + 9px);width:7px;height:7px;border-radius:50%;background:${A};border:1px solid #2b2b30`
+          : 'display:none'
+      };
+    });
+
+    const drawerItem = n => {
+      const on = active === n.key;
+      const dealsCount = n.key === 'deals';
+      const alertsDot = n.key === 'alerts';
+      return {
+        label: n.name, icon: n.icon, color: on ? '#f8f8f6' : '#dcdce2',
+        wrap: `display:flex;align-items:center;gap:13px;padding:13px 12px;border-radius:9px;cursor:pointer;background:${on ? 'oklch(72% .18 300 / .12)' : 'transparent'}`,
+        iconStyle: `width:24px;text-align:center;font:400 16px 'Space Mono';color:${on ? A : 'oklch(62% .08 240)'}`,
+        badgeText: dealsCount ? '9 new' : (alertsDot ? '2' : ''),
+        badge: dealsCount
+          ? `font:700 9px 'Space Mono';padding:3px 8px;border-radius:10px;background:oklch(72% .18 300 / .18);color:${A}`
+          : (alertsDot
+            ? `font:700 9px 'Space Mono';min-width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:oklch(72% .18 300 / .18);color:${A}`
+            : 'display:none')
+      };
+    };
+    const drawerCollection = drawerItem(navDef[0]);
+    const drawerRest = [navDef[1], navDef[2]].map(drawerItem);
+
+    // My Collection → Singles / Sealed sub-view options
+    const subDef = [
+      { key: 'singles', label: 'Singles', meta: '418 cards' },
+      { key: 'sealed', label: 'Sealed', meta: '31 products' }
+    ];
+    const subView = 'singles';
+    const collectionSub = subDef.map(s => {
+      const on = subView === s.key;
+      return {
+        label: s.label, meta: s.meta,
+        rowDesk: `display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:8px;cursor:pointer;background:${on ? 'oklch(72% .18 300 / .12)' : 'transparent'}`,
+        rowMob: `display:flex;align-items:center;gap:10px;padding:10px 12px 10px 40px;border-radius:8px;cursor:pointer;background:${on ? 'oklch(72% .18 300 / .1)' : 'transparent'}`,
+        dot: `width:7px;height:7px;flex:none;border-radius:50%;background:${on ? A : '#5e5e66'}`,
+        label2: `font:${on ? 600 : 500} 13px 'Space Grotesk';color:${on ? '#f8f8f6' : '#dcdce2'};flex:1`,
+        meta2: `font:600 10px 'Space Mono';color:${on ? A : 'oklch(62% .08 240)'}`,
+        check: on ? `font:700 11px 'Space Mono';color:${A}` : 'display:none'
+      };
+    });
+
+    const menu = [
+      { icon: '⚙', label: 'Settings', tag: 'display:none', tagText: '' },
+      { icon: '$', label: 'Plan & billing', tagText: isPro ? 'PRO' : 'FREE',
+        tag: `font:700 8px 'Space Mono';padding:2px 7px;border-radius:4px;${isPro ? 'background:oklch(72% .18 300);color:oklch(18% .1 300)' : 'border:1px solid #5e5e66;color:oklch(62% .08 240)'}` },
+      { icon: '↗', label: 'Shared collection', tag: 'display:none', tagText: '' },
+      { icon: '?', label: 'Help & feedback', tag: 'display:none', tagText: '' }
+    ];
+
+    const planPill = isPro
+      ? `font:700 8px 'Space Mono';letter-spacing:.06em;color:${A};margin-top:2px`
+      : `font:700 8px 'Space Mono';letter-spacing:.06em;color:oklch(62% .08 240);margin-top:2px`;
+    const planPillLg = isPro
+      ? `font:700 9px 'Space Mono';letter-spacing:.04em;padding:3px 8px;border-radius:4px;background:${A};color:oklch(18% .1 300)`
+      : `font:700 9px 'Space Mono';letter-spacing:.04em;padding:3px 8px;border-radius:4px;border:1px solid #5e5e66;color:oklch(62% .08 240)`;
+
+    const upgradeRow = 'display:flex;align-items:center;gap:12px;margin:6px;padding:11px 13px;border-radius:10px;background:linear-gradient(150deg,oklch(38% .11 300),#3d3d43);border:1px solid oklch(46% .1 300)';
+    const drawerUpgradeRow = 'display:flex;align-items:center;gap:12px;margin:12px;padding:13px 15px;border-radius:11px;background:linear-gradient(150deg,oklch(38% .11 300),#3d3d43);border:1px solid oklch(46% .1 300)';
+
+    return {
+      nav, tabs, drawerCollection, drawerRest, collectionSub, menu,
+      onScroll: this.onScroll,
+      hdrShadow: this.state.scrolled ? '0 10px 26px rgba(0,0,0,.45)' : '0 0 0 rgba(0,0,0,0)',
+      avatar: this.avatar(30, '50%', 12),
+      avatarLg: this.avatar(44, '11px', 16),
+      planPill, planPillLg,
+      planPillText: isPro ? 'PRO' : 'FREE',
+      proBadge: isPro
+        ? `display:inline-flex;align-items:center;font:700 9px 'Space Mono';letter-spacing:.08em;padding:7px 11px;border-radius:7px;background:${A};border:1px solid ${A};color:oklch(18% .1 300);flex:none`
+        : 'display:none',
+      menuUpgradeStyle: isPro ? 'display:none' : upgradeRow,
+      drawerUpgradeStyle: isPro ? 'display:none' : drawerUpgradeRow
+    };
+  }
+}
+</script>
+</body>
+</html>

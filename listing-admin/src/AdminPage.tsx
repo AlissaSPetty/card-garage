@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { applyThemeToDocument, type Theme } from "./theme";
+import { type Theme } from "./theme";
 import { supabase } from "./supabaseClient";
 import {
   buildGuardRejectionNotes,
@@ -294,7 +294,7 @@ const TODAY = new Date().toISOString().slice(0, 10);
 
 const INGEST_LOG_PAGE_SIZE = 10;
 
-export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
+export default function AdminPage(_props: Props) {
   const [ingestPage, setIngestPage] = useState(1);
   const { data: ingestLog, dataUpdatedAt: ingestUpdated, isFetching: ingestFetching } = useQuery({
     queryKey: ["admin-ingest-run-log", ingestPage],
@@ -602,25 +602,6 @@ export default function AdminPage({ theme, setTheme, onSignOut }: Props) {
               updated {relativeTime(catalogMeta.updated_at)}
             </p>
           )}
-        </div>
-        <div className="app-header-actions">
-          <Link to="/" className="admin-nav-link">
-            ← Dashboard
-          </Link>
-          <button
-            type="button"
-            className="secondary theme-toggle"
-            onClick={() => {
-              const next = theme === "light" ? "dark" : "light";
-              setTheme(next);
-              applyThemeToDocument(next);
-            }}
-          >
-            {theme === "light" ? "Dark mode" : "Light mode"}
-          </button>
-          <button type="button" className="secondary" onClick={onSignOut}>
-            Sign out
-          </button>
         </div>
       </header>
 

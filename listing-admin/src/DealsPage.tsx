@@ -1,9 +1,6 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
-import ThemeToggle from "./ThemeToggle";
-import { signInPath } from "./authRedirect";
 import DealCard from "./DealCard";
 import {
   DEFAULT_DEAL_FILTERS,
@@ -29,7 +26,7 @@ const SORT_LABELS: Record<DealFilters["sort"], string> = {
  * included), matching the BIN data's free posture. All quality filtering lives
  * in the `market_deal_finder` view; this page only tunes thresholds.
  */
-export default function DealsPage({ session, theme, setTheme, onSignOut }: Props) {
+export default function DealsPage({ session }: Props) {
   const [filters, setFilters] = useState<DealFilters>(DEFAULT_DEAL_FILTERS);
   const { data, isPending, error } = useDealFinder(filters);
   const deals = data ?? [];
@@ -37,40 +34,6 @@ export default function DealsPage({ session, theme, setTheme, onSignOut }: Props
 
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <div className="app-header-left">
-          <Link to="/" className="app-title-link">
-            Card Garage
-          </Link>
-        </div>
-        <nav className="app-header-right">
-          <Link to="/deals" className="header-nav-link header-nav-link--active">
-            Deals
-          </Link>
-          {session ? (
-            <>
-              <Link to="/collection" className="header-nav-link">
-                Collection
-              </Link>
-              <Link to="/alerts" className="header-nav-link">
-                Alerts
-              </Link>
-              <Link to="/billing" className="header-nav-link">
-                Billing
-              </Link>
-              <button className="sign-out-button" onClick={onSignOut}>
-                Sign out
-              </button>
-            </>
-          ) : (
-            <Link to={signInPath("/deals")} className="header-nav-link">
-              Sign in
-            </Link>
-          )}
-          <ThemeToggle theme={theme} setTheme={setTheme} />
-        </nav>
-      </header>
-
       <main className="billing-page">
         <h1 className="billing-page-title">Deals</h1>
         <p className="text-muted">
