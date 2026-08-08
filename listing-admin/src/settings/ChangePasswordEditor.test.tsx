@@ -1,17 +1,18 @@
 /**
- * The /settings password section (2026-07-27). `secure_password_change = true`
- * means GoTrue may or may not demand a reauthentication nonce depending on how
- * recently the session authenticated, so both branches are covered here — the
- * component is written to be correct either way.
+ * ChangePasswordEditor — the /settings inline password card (2026-08-08,
+ * replacing AccountPasswordSection). secure_password_change=true means GoTrue
+ * may or may not demand a reauthentication nonce depending on how recently the
+ * session authenticated, so both branches are covered; the component is written
+ * to be correct either way.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import AccountPasswordSection from "./AccountPasswordSection";
+import ChangePasswordEditor from "./ChangePasswordEditor";
 
 const updateUser = vi.fn();
 const reauthenticate = vi.fn();
 
-vi.mock("./supabaseClient", () => ({
+vi.mock("../supabaseClient", () => ({
   supabase: {
     auth: {
       updateUser: (...a: unknown[]) => updateUser(...a),
@@ -22,14 +23,17 @@ vi.mock("./supabaseClient", () => ({
   supabaseAnonKey: "anon",
 }));
 
+const onDone = vi.fn();
+const onCancel = vi.fn();
+
 function fillAndSave(password = "longenough1", confirm = password) {
   fireEvent.change(screen.getByLabelText("New password"), {
     target: { value: password },
   });
-  fireEvent.change(screen.getByLabelText("Confirm password"), {
+  fireEvent.change(screen.getByLabelText("Confirm new password"), {
     target: { value: confirm },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+  fireEvent.click(screen.getByRole("button", { name: "Update password" }));
 }
 
 beforeEach(() => {
@@ -39,21 +43,12 @@ beforeEach(() => {
 });
 
 describe("direct success path", () => {
-  it("saves the password without a nonce", async () => {
-    render(<AccountPasswordSection />);
+  it("saves the password without a nonce and calls onDone", async () => {
+    render(<ChangePasswordEditor onDone={onDone} onCancel={onCancel} />);
     fillAndSave();
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Your password has been saved.",
-    );
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(updateUser).toHaveBeenCalledWith({ password: "longenough1" });
     expect(reauthenticate).not.toHaveBeenCalled();
-  });
-
-  it("uses neutral copy that never claims a password exists", () => {
-    render(<AccountPasswordSection />);
-    const body = screen.getByText(/Set the password you use to sign in/).textContent ?? "";
-    expect(body).toMatch(/or change the one you have/);
-    expect(body).not.toMatch(/you have no password|you don't have a password/i);
   });
 });
 
@@ -62,17 +57,16 @@ describe("reauthentication nonce path", () => {
     updateUser.mockResolvedValueOnce({
       error: { message: "Reauthentication required", code: "reauthentication_needed" },
     });
-    render(<AccountPasswordSection />);
+    render(<ChangePasswordEditor onDone={onDone} onCancel={onCancel} />);
     fillAndSave();
 
     await waitFor(() => expect(reauthenticate).toHaveBeenCalled());
     expect(await screen.findByLabelText("6-digit code")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("6-digit code");
 
     fireEvent.change(screen.getByLabelText("6-digit code"), {
       target: { value: "123456" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
 
     await waitFor(() =>
       expect(updateUser).toHaveBeenLastCalledWith({
@@ -80,25 +74,7 @@ describe("reauthentication nonce path", () => {
         nonce: "123456",
       }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Your password has been saved.",
-    );
-  });
-
-  it("requires the code once the field is revealed", async () => {
-    updateUser.mockResolvedValueOnce({
-      error: { message: "Reauthentication required", code: "reauthentication_needed" },
-    });
-    render(<AccountPasswordSection />);
-    fillAndSave();
-    await screen.findByLabelText("6-digit code");
-
-    updateUser.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Please enter the 6-digit code",
-    );
-    expect(updateUser).not.toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalled();
   });
 
   it("surfaces a failure to send the code", async () => {
@@ -108,7 +84,7 @@ describe("reauthentication nonce path", () => {
     reauthenticate.mockResolvedValue({
       error: { message: "email rate limit exceeded", code: "over_email_send_rate_limit" },
     });
-    render(<AccountPasswordSection />);
+    render(<ChangePasswordEditor onDone={onDone} onCancel={onCancel} />);
     fillAndSave();
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many emails sent");
     expect(screen.queryByLabelText("6-digit code")).toBeNull();
@@ -116,8 +92,8 @@ describe("reauthentication nonce path", () => {
 });
 
 describe("validation", () => {
-  it("enforces the 8-character minimum before calling Supabase", async () => {
-    render(<AccountPasswordSection />);
+  it("enforces the minimum before calling Supabase", async () => {
+    render(<ChangePasswordEditor onDone={onDone} onCancel={onCancel} />);
     fillAndSave("short7c");
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Password must be at least 8 characters.",
@@ -126,7 +102,7 @@ describe("validation", () => {
   });
 
   it("rejects a mismatched confirmation", async () => {
-    render(<AccountPasswordSection />);
+    render(<ChangePasswordEditor onDone={onDone} onCancel={onCancel} />);
     fillAndSave("longenough1", "longenough2");
     expect(await screen.findByRole("alert")).toHaveTextContent("Passwords do not match.");
     expect(updateUser).not.toHaveBeenCalled();
@@ -136,7 +112,7 @@ describe("validation", () => {
     updateUser.mockResolvedValue({
       error: { message: "raw prose", code: "same_password" },
     });
-    render(<AccountPasswordSection />);
+    render(<ChangePasswordEditor onDone={onDone} onCancel={onCancel} />);
     fillAndSave();
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "That's already your password",

@@ -162,17 +162,25 @@ Deno.serve(async (req) => {
   const userIds = [...byUser.keys()];
   const { data: profileRows, error: profileErr } = await admin
     .from("profiles")
-    .select("id, email")
+    .select("id, email, notif_price_alerts")
     .in("id", userIds);
   if (profileErr) {
     return json({ ok: false, error: profileErr.message }, 500);
   }
   const emailByUser = new Map<string, string>(
     (profileRows ?? [])
-      .filter((r): r is { id: string; email: string } =>
+      .filter((r): r is { id: string; email: string; notif_price_alerts: boolean } =>
         typeof r.email === "string" && r.email.length > 0
       )
       .map((r) => [r.id, r.email]),
+  );
+  // Notification opt-out (/settings): a user who turned price-alert emails off
+  // still has their thresholds evaluated, but is skipped for delivery. The
+  // alerts stay unmarked so re-enabling resumes delivery on the next crossing.
+  const optedOut = new Set<string>(
+    (profileRows ?? [])
+      .filter((r) => r.notif_price_alerts === false)
+      .map((r) => r.id),
   );
 
   const appUrl = Deno.env.get("PUBLIC_APP_URL") ?? "";
@@ -181,9 +189,14 @@ Deno.serve(async (req) => {
   let failed = 0;
   let marked = 0;
   let skippedNoEmail = 0;
+  let skippedOptedOut = 0;
   let first = true;
 
   for (const [userId, bundle] of byUser) {
+    if (optedOut.has(userId)) {
+      skippedOptedOut += 1;
+      continue;
+    }
     const to = emailByUser.get(userId);
     if (!to) {
       // profiles.email is set by handle_new_user for every sign-up path, so
@@ -252,6 +265,7 @@ Deno.serve(async (req) => {
     sent,
     failed,
     skipped_no_email: skippedNoEmail,
+    skipped_opted_out: skippedOptedOut,
     marked,
   });
 });

@@ -7,7 +7,304 @@
 </head>
 <body>
 <x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+<style>
+body{margin:0;background:#f4f4f1}
+a{color:#6d28d9;text-decoration:none;border-bottom:1px solid rgba(109,40,217,.35)}
+a:hover{color:#4c1d95;border-bottom-color:#4c1d95}
+</style>
+</helmet>
 
+<div style="max-width:940px;margin:0 auto;padding:56px 48px 96px;background:#fff;font:400 15px/1.65 'Space Grotesk',sans-serif;color:#26262a;text-wrap:pretty">
+
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:16px;border-bottom:2px solid #26262a;padding-bottom:14px">
+<h1 style="margin:0;font:700 30px/1.15 'Space Grotesk';letter-spacing:-.02em">Card Garage — Settings</h1>
+<span style="font:700 11px 'Space Mono';letter-spacing:.1em;color:#6b6b74">BUILD HANDOFF · JUL 2026</span>
+</div>
+
+<p style="font:400 17px/1.6 'Space Grotesk';color:#3d3d43;margin:22px 0 0">The settings page is where a collector manages their <strong>account</strong> (photo, display name, username, email), their <strong>sign-in</strong> (magic link, optional password, two-factor), their <strong>plan</strong> (Free vs Collector Pro, monthly or yearly), <strong>notification</strong> preferences, and the destructive <strong>danger zone</strong>. It is a left settings-nav + content-panel layout on desktop, and a drill-in list on mobile. Two facts shape everything: sign-in is <strong>passwordless by default</strong> (magic links), and <strong>billing is owned by Stripe</strong> — this page links out to it rather than collecting card details.</p>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:26px">
+<div style="border:1px solid #d8d8d2;border-radius:10px;padding:14px 16px;background:#faf9f6">
+<div style="font:700 10px 'Space Mono';letter-spacing:.1em;color:#6b6b74">SOURCE OF TRUTH</div>
+<div style="font:600 14px 'Space Grotesk';margin-top:5px">Settings Hi-fi.dc.html</div>
+<div style="font:400 13px/1.5 'Space Grotesk';color:#5b5b63;margin-top:4px">Design reference, not production code. Do not lift the markup — rebuild in the target codebase's own component library, styling approach, and data layer.</div>
+</div>
+<div style="border:1px solid #d8d8d2;border-radius:10px;padding:14px 16px;background:#faf9f6">
+<div style="font:700 10px 'Space Mono';letter-spacing:.1em;color:#6b6b74">ALL DATA IS SYNTHETIC</div>
+<div style="font:400 13px/1.5 'Space Grotesk';color:#5b5b63;margin-top:9px">Every value (Sam Ortega, sam@email.com, the sessions, the renewal date, "418 cards") is placeholder. Use it only to read the shape and formatting of each field.</div>
+</div>
+</div>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">1 · WHAT IS IN THE FILE</h2>
+
+<p style="margin:0 0 12px">The prototype is a canvas of design options, one turn, newest at the top. Each option carries a visible id badge.</p>
+
+<div style="display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{ contents }}" as="c" hint-placeholder-count="3">
+<div style="display:grid;grid-template-columns:56px 1fr;gap:14px;align-items:start;padding:11px 14px;border:1px solid #d8d8d2;border-radius:8px">
+<span style="font:700 12px 'Space Mono';color:#6d28d9">{{ c.id }}</span>
+<span>{{ c.body }}</span>
+</div>
+</sc-for>
+</div>
+
+<p style="margin:14px 0 0;padding:12px 14px;background:#f4f2fb;border-left:3px solid #6d28d9;border-radius:0 6px 6px 0"><strong>One design, not competing directions.</strong> 1a is the page, 1b is the state &amp; modal library that supports it, 1c is the same settings on mobile. Build all three as one feature.</p>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">2 · TWEAKS / VARIANTS</h2>
+
+<p style="margin:0 0 14px;font:400 14px/1.6 'Space Grotesk';color:#3d3d43">The prototype exposes three switches. In production these are not toggles — they are account state read from the user record. The page must render every combination.</p>
+<sc-for list="{{ tweaks }}" as="t" hint-placeholder-count="3">
+<div style="display:grid;grid-template-columns:150px 150px 1fr;gap:14px;padding:9px 0;border-bottom:1px solid #ecece6;align-items:baseline">
+<span style="font:700 13px 'Space Grotesk'">{{ t.name }}</span>
+<span style="font:400 12px 'Space Mono';color:#6d28d9">{{ t.values }}</span>
+<span style="font:400 13.5px/1.55 'Space Grotesk';color:#3d3d43">{{ t.effect }}</span>
+</div>
+</sc-for>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">3 · DESIGN TOKENS</h2>
+
+<p style="margin:0 0 14px;font:400 14px/1.6 'Space Grotesk';color:#3d3d43">Identical system to the collection-detail and price-alerts pages — same two font families, same dark surface ramp, same violet accent. If you have already tokenised those, this page adds only the red "danger" ramp below.</p>
+
+<h3 style="font:700 15px 'Space Grotesk';margin:0 0 10px">Color</h3>
+<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px 20px">
+<sc-for list="{{ colors }}" as="c" hint-placeholder-count="16">
+<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #ececE6">
+<span style="{{ c.swatch }}"></span>
+<span style="flex:1;min-width:0;font:600 13px 'Space Grotesk'">{{ c.name }}</span>
+<span style="font:400 11px 'Space Mono';color:#6b6b74">{{ c.value }}</span>
+</div>
+</sc-for>
+</div>
+<p style="margin:14px 0 0;padding:12px 14px;background:#f4f2fb;border-left:3px solid #6d28d9;border-radius:0 6px 6px 0"><strong>Violet is the only accent; red is reserved for the danger zone and destructive confirms.</strong> Verified / positive status (e.g. VERIFIED email, "STRONG" password) uses the green delta colour. Never colour a normal setting red — red signals irreversible loss (delete account) only.</p>
+
+<h3 style="font:700 15px 'Space Grotesk';margin:26px 0 10px">Type</h3>
+<p style="margin:0 0 10px">Two families: <strong>Space Grotesk</strong> for all prose, labels, names and headings; <strong>Space Mono</strong> for every email address, price, version string, masked password and uppercase button/micro-label. Addresses and prices never render in Space Grotesk.</p>
+<sc-for list="{{ typeRows }}" as="t" hint-placeholder-count="8">
+<div style="display:grid;grid-template-columns:230px 1fr;gap:16px;padding:6px 0;border-bottom:1px solid #ecece6">
+<span style="font:600 13px 'Space Grotesk'">{{ t.role }}</span>
+<span style="font:400 12px 'Space Mono';color:#5b5b63">{{ t.spec }}</span>
+</div>
+</sc-for>
+
+<h3 style="font:700 15px 'Space Grotesk';margin:26px 0 10px">Spacing, radius, layout</h3>
+<ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px">
+<li>Desktop is a fixed <strong>250px settings nav</strong> (raised surface, right border) + fluid content panel. Sections stack in a 34px-gap column; each is a heading + eyebrow over a single bordered card.</li>
+<li>Setting rows are a <code style="font:400 12px 'Space Mono'">200px 1fr auto</code> grid — label+description / current value / action — split by 1px <code style="font:400 12px 'Space Mono'">#3f3f47</code> rules. The magic-link and Stripe rows break this grid because their copy needs the full width.</li>
+<li>Radius: 6px inputs and small buttons · 9–12px cards and callouts · 14px modals. Cards are <code style="font:400 12px 'Space Mono'">1px solid #5e5e66</code> on the <code style="font:400 12px 'Space Mono'">#38383e</code> raised surface.</li>
+<li>Canvases: desktop 1440 (content card 1200 wide), mobile 390. Tap targets 44×44 minimum; mobile is a list of drill-in rows, not the desktop grid.</li>
+</ul>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">4 · PAGE ANATOMY (1a)</h2>
+
+<sc-for list="{{ anatomy }}" as="m" hint-placeholder-count="7">
+<div style="margin-bottom:18px">
+<div style="display:flex;align-items:baseline;gap:10px"><span style="font:700 12px 'Space Mono';color:#6d28d9">{{ m.n }}</span><h3 style="margin:0;font:700 16px 'Space Grotesk'">{{ m.title }}</h3></div>
+<div style="font:400 14px/1.6 'Space Grotesk';color:#3d3d43;margin-top:5px">{{ m.body }}</div>
+</div>
+</sc-for>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">5 · SIGN-IN LOGIC</h2>
+
+<p style="margin:0 0 12px">This is the subtle part of the feature. The account is <strong>passwordless by default</strong> — a password is optional and additive, never required.</p>
+<sc-for list="{{ signin }}" as="s" hint-placeholder-count="5">
+<div style="display:grid;grid-template-columns:200px 1fr;gap:16px;padding:9px 0;border-bottom:1px solid #ecece6">
+<span style="font:600 13px 'Space Grotesk'">{{ s.k }}</span>
+<span style="font:400 13.5px/1.55 'Space Grotesk';color:#3d3d43">{{ s.v }}</span>
+</div>
+</sc-for>
+<p style="margin:14px 0 0;padding:12px 14px;background:#f4f2fb;border-left:3px solid #6d28d9;border-radius:0 6px 6px 0"><strong>Two-factor only exists once a password exists.</strong> The 2FA row is absent for magic-link-only accounts (a code on top of an emailed link is meaningless). Encourage a password — the nudge copy is stronger for paying members, who have more to lose from a lockout.</p>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">6 · PLAN &amp; BILLING</h2>
+
+<sc-for list="{{ plan }}" as="p" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:200px 1fr;gap:16px;padding:9px 0;border-bottom:1px solid #ecece6">
+<span style="font:600 13px 'Space Grotesk'">{{ p.k }}</span>
+<span style="font:400 13.5px/1.55 'Space Grotesk';color:#3d3d43">{{ p.v }}</span>
+</div>
+</sc-for>
+<p style="margin:14px 0 0;padding:12px 14px;background:#f4f2fb;border-left:3px solid #6d28d9;border-radius:0 6px 6px 0"><strong>Stripe owns money. This page never renders a card form.</strong> The Pro billing row and the plan-change / upgrade CTAs deep-link into Stripe Checkout (upgrade) and the Stripe billing portal (card, receipts, invoices, cancellation). The in-app copy states the interval, price and renewal date read back from Stripe; it does not store them as the source of truth.</p>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">7 · STATES &amp; MODALS (1b)</h2>
+
+<sc-for list="{{ states }}" as="s" hint-placeholder-count="5">
+<div style="margin-bottom:18px">
+<div style="display:flex;align-items:baseline;gap:10px"><span style="font:700 12px 'Space Mono';color:#6d28d9">{{ s.n }}</span><h3 style="margin:0;font:700 16px 'Space Grotesk'">{{ s.title }}</h3></div>
+<div style="font:400 14px/1.6 'Space Grotesk';color:#3d3d43;margin-top:5px">{{ s.body }}</div>
+</div>
+</sc-for>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">8 · INTERACTIONS</h2>
+
+<sc-for list="{{ interactions }}" as="i" hint-placeholder-count="8">
+<div style="display:grid;grid-template-columns:230px 1fr;gap:16px;padding:9px 0;border-bottom:1px solid #ecece6">
+<span style="font:600 13px 'Space Grotesk'">{{ i.control }}</span>
+<span style="font:400 13.5px/1.55 'Space Grotesk';color:#3d3d43">{{ i.behavior }}</span>
+</div>
+</sc-for>
+<p style="margin:14px 0 0;font:400 14px/1.6 'Space Grotesk';color:#3d3d43">Simple settings (toggles) save optimistically the moment they change. Sensitive changes (email, password, plan, delete) go through an explicit confirm/verify step and never save silently. Transitions are short and mechanical: 120–160ms ease on hover and toggle fills; no springs.</p>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">9 · STATE</h2>
+
+<pre style="margin:0;padding:16px 18px;background:#26262a;color:#f8f8f6;border-radius:10px;font:400 12.5px/1.75 'Space Mono';overflow-x:auto">nav              'account'|'security'|'plan'|'notifications'|'danger'   left-nav selection
+notifs           { alerts, digest, news, product: boolean }             optimistic toggles
+editingField     'email'|'displayName'|'username'|'password'|null        which inline editor is open
+modal            'changeEmail'|'changePassword'|'managePlan'|'upgrade'|'deleteAccount'|null
+
+// account state (from the user record, NOT UI toggles)
+signIn           'magic' | 'password'      does the account have a password?  → gates 2FA + nudge
+plan             'free' | 'pro'            current tier
+billing          'yearly' | 'monthly'      Pro interval; yearly is discounted (~17%)</pre>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">10 · DATA REQUIREMENTS</h2>
+
+<ol style="margin:0;padding-left:22px;display:flex;flex-direction:column;gap:7px">
+<sc-for list="{{ data }}" as="d" hint-placeholder-count="6">
+<li><strong>{{ d.name }}</strong> — {{ d.body }}</li>
+</sc-for>
+</ol>
+<p style="margin:14px 0 0;padding:12px 14px;background:#f4f2fb;border-left:3px solid #6d28d9;border-radius:0 6px 6px 0">Plan, interval, price, renewal date and payment method are <strong>read from Stripe</strong>, not stored locally as the source of truth. The "Sending to" address across the notifications section is the same account email — there is no separate notifications address.</p>
+
+<h2 style="font:700 12px 'Space Mono';letter-spacing:.12em;color:#6b6b74;margin:44px 0 14px;padding-bottom:8px;border-bottom:1px solid #d8d8d2">11 · CONSTRAINTS AND OMISSIONS</h2>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+<div>
+<div style="font:700 13px 'Space Grotesk';margin-bottom:8px">Deliberately absent — do not reintroduce</div>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font:400 13.5px/1.5 'Space Grotesk';color:#3d3d43">
+<sc-for list="{{ absent }}" as="a" hint-placeholder-count="5">
+<li>{{ a.body }}</li>
+</sc-for>
+</ul>
+</div>
+<div>
+<div style="font:700 13px 'Space Grotesk';margin-bottom:8px">Open questions — decide before build</div>
+<ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;font:400 13.5px/1.5 'Space Grotesk';color:#3d3d43">
+<sc-for list="{{ open }}" as="o" hint-placeholder-count="5">
+<li>{{ o.body }}</li>
+</sc-for>
+</ul>
+</div>
+</div>
+
+<div style="margin-top:44px;padding-top:16px;border-top:2px solid #26262a;font:400 13px/1.6 'Space Grotesk';color:#5b5b63">
+<strong style="color:#26262a">Files in this handoff.</strong> <code style="font:400 12px 'Space Mono'">Settings Hi-fi.dc.html</code> is the source of truth (1a desktop page, 1b state/modal library, 1c mobile). <code style="font:400 12px 'Space Mono'">support.js</code> must sit beside it to open it; it is prototype runtime, not design. This page shares its design system with the collection-detail and price-alerts work — see <code style="font:400 12px 'Space Mono'">Collection Detail Handoff.dc.html</code> for the full token set. No image assets (profile photo is a gradient placeholder). Fonts are Space Grotesk and Space Mono from Google Fonts. All icons are text glyphs (← › ✓ ✉ ⚿ ⛨ ▤ @ ⇱); replace them with the codebase's icon set. Billing integrates with Stripe (Checkout + billing portal).
+</div>
+
+</div>
 </x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1040,&quot;height&quot;:1400}}">
+class Component extends DCLogic {
+  renderVals() {
+    const contents = [
+      ['1a', 'The settings page — desktop 1440. Left 250px nav (Account, Password & security, Plan & billing, Notifications, Danger zone) with a user card and app-version footer, plus a content panel stacking all five sections. The most-developed work.'],
+      ['1b', 'State & modal library — the change-email inline editor (with pending-verification banner), the change-password form (with strength meter), the manage-plan modal (upgrade / downgrade + monthly/yearly), the upgrade-to-Pro modal, and the delete-account confirm. Rendered at a comfortable size to read, not to scale.'],
+      ['1c', 'Mobile 390 — the settings list (grouped drill-in rows + an upgrade banner on Free) and the Account detail screen it pushes to.']
+    ].map(([id, body]) => ({ id, body }));
+
+    const tweaks = [
+      ['signIn', "'magic' / 'password'", 'Whether the account has a password. Magic-link default shows the "add a password" nudge and HIDES the 2FA row; password shows the change-password row and the 2FA row.'],
+      ['plan', "'free' / 'pro'", 'Current tier. Swaps the whole Plan & billing block (banner colour + CTA, which card is marked CURRENT, the Stripe billing row appears only on Pro) and the app-version footer.'],
+      ['billing', "'yearly' / 'monthly'", 'Pro interval. Drives the price/interval shown in the Pro banner and Stripe row, and which option is selected in the manage-plan modal. Yearly is ~17% cheaper.']
+    ].map(([name, values, effect]) => ({ name, values, effect }));
+
+    const colors = [
+      ['Canvas', '#26262a'], ['Surface', '#2e2e33'], ['Surface raised (nav, cards)', '#38383e'], ['Surface sunken', '#3d3d43'],
+      ['Chip / control fill', '#42424a'], ['Fill / divider', '#48484f'], ['Border', '#5e5e66'], ['In-card divider', '#3f3f47'],
+      ['Text primary', '#f8f8f6'], ['Text secondary', '#bdbdc2'], ['Text muted', 'oklch(62% .08 240)'], ['Label / eyebrow', 'oklch(70% .1 240)'],
+      ['Accent (violet)', 'oklch(72% .18 300)'], ['Accent on-color', 'oklch(18% .1 300)'],
+      ['Positive / verified', 'oklch(74% .14 160)'],
+      ['Danger heading / border', 'oklch(70% .17 25) / oklch(45% .13 25)'], ['Danger surface', 'oklch(30% .04 25)'], ['Danger button', 'oklch(58% .2 25)']
+    ].map(([name, value]) => ({ name, value, swatch: `display:block;width:22px;height:22px;border-radius:5px;flex:none;border:1px solid rgba(0,0,0,.18);background:${(value.split(' / ')[0])}` }));
+
+    const typeRows = [
+      ['Page title', "Space Grotesk 700 · 26px desktop / 16px mobile · tracking −.02em"],
+      ['Section heading', "Space Grotesk 700 · 15px (danger heading in red)"],
+      ['Section eyebrow', "Space Mono 700 · 10px · uppercase · tracking .06em · muted"],
+      ['Setting label', "Space Grotesk 600 · 13px"],
+      ['Setting description', "Space Grotesk 500 · 11px · muted"],
+      ['Value (email / masked pw)', "Space Mono 700 · 13–15px"],
+      ['Status pill (VERIFIED / PRO)', "Space Mono 700 · 9px · uppercase"],
+      ['Button label', "Space Mono 700 · 10–11px · uppercase"]
+    ].map(([role, spec]) => ({ role, spec }));
+
+    const anatomy = [
+      ['4.1', 'Settings nav (left, 250px)', 'Breadcrumb (My Collection / Settings), a user card (avatar + name + plan pill), the five section links with an active violet left-border + dot, a "Signed in as" mini-card with a sign-out-all link, and an app-version + plan footer pinned to the bottom. The danger link is the only one that goes red when active.'],
+      ['4.2', 'Account', 'Profile photo (gradient placeholder + UPLOAD / REMOVE), then three grid rows — display name, username, and email. The email row carries a green VERIFIED pill and a CHANGE action.'],
+      ['4.3', 'Password & security', 'A full-width informative magic-link row (states where links are sent, points to Account to change the address — no action). Then the Password row, which adapts to sign-in state. Then, only if a password exists, the Two-factor row. Then Active sessions: current device tagged CURRENT (no action), others with SIGN OUT, and a SIGN OUT ALL.'],
+      ['4.4', 'Plan & billing', 'A banner reflecting the current tier (Pro: neutral, "active", MANAGE ghost button; Free: violet-tinted, "upgrade", UPGRADE solid). Below it, side-by-side Free and Collector Pro cards with the current one accent-outlined and marked CURRENT. On Pro only, a Stripe billing row (no card form — a portal link).'],
+      ['4.5', 'Notifications', 'A "Sending to" band restating the account email (CHANGE → deep-links to the email flow), then four toggle rows: price-alert emails, weekly digest, product news, account & security. Whole row is the toggle hit-area.'],
+      ['4.6', 'Danger zone', 'Red-outlined card, red heading. One row: Delete account, with a red DELETE ACCOUNT button that opens the confirm modal. (CSV export was removed — do not reintroduce.)'],
+      ['4.7', 'Mobile (1c)', 'A grouped list — Account / Security / Preferences — of drill-in rows (icon, label, current value, chevron), an upgrade banner above it on Free, a delete-account row, and the version footer. Tapping Account pushes a detail screen with the photo and editable rows.']
+    ].map(([n, title, body]) => ({ n, title, body }));
+
+    const signin = [
+      ['Magic link', 'Always available and always the primary method. The security card opens with an informative (non-interactive) row: links are emailed to the account address; to change it, change the account email.'],
+      ['Password row — no password', 'Shows "No password / Not set — you sign in with magic links" and an ADD A PASSWORD action. A highlighted nudge row follows encouraging a backup password (stronger copy for Pro).'],
+      ['Password row — has password', 'Shows "Last changed 3 months ago" with masked dots and a CHANGE PASSWORD action.'],
+      ['Two-factor', 'Rendered ONLY when a password exists. For magic-link-only accounts the row is absent, not disabled.'],
+      ['Active sessions', 'Independent of password/magic state. Lists devices; current is tagged and cannot be signed out from the list; others and "sign out all" revoke tokens.']
+    ].map(([k, v]) => ({ k, v }));
+
+    const plan = [
+      ['Tiers', 'Free (up to 100 cards, daily prices, 3 alerts) and Collector Pro (unlimited cards & sealed, live intraday comps, unlimited alerts, full set-completion tracking).'],
+      ['Interval', 'Pro is billed monthly ($7/mo) or yearly ($72/yr ≈ $6/mo, ~17% off). Yearly is the default and is badged SAVE 17%.'],
+      ['Banner (Pro)', 'Neutral surface, "Collector Pro — active", renewal date + interval + price, a MANAGE ghost button opening the manage-plan modal.'],
+      ['Banner (Free)', 'Violet-tinted, "Upgrade to Collector Pro", a solid UPGRADE button opening the upgrade modal.'],
+      ['Comparison cards', 'Free and Pro shown side by side; the current tier is accent-outlined and marked CURRENT.'],
+      ['Billing (Pro only)', 'A Stripe row: interval + price + renewal date and an OPEN BILLING PORTAL link. No card, receipts or invoices are rendered in-app — Stripe owns them.']
+    ].map(([k, v]) => ({ k, v }));
+
+    const states = [
+      ['7.1', 'Change email', 'Inline editor expanding from the email row (not a modal). A focused email field, an explanatory callout ("we send a confirmation link to the new address; your current email stays active until you click it"), CANCEL / SEND CONFIRMATION. A separate pending banner shows after sending, with a Resend link. Because sign-in can be email-only, treat this as high-sensitivity.'],
+      ['7.2', 'Change password', 'A form card: current password (with SHOW), new password with a live 4-segment strength meter + label, confirm with a match check, a rule line ("at least 10 characters… you\u2019ll be signed out of other devices"), CANCEL / UPDATE PASSWORD. Same card is used for the "add a password" flow (current-password field omitted when none exists).'],
+      ['7.3', 'Manage plan', 'Modal reached from the Pro MANAGE button. Shows current tier status, Free and Pro as selectable cards (current marked, target accent-outlined). On Pro, a monthly/yearly interval selector (yearly badged SAVE 17%, radio-selected). A Stripe-aware note explains proration on upgrade or "keep Pro until renewal, then drop to Free — data paused not deleted" on downgrade. CTA flips between UPGRADE TO PRO and DOWNGRADE TO FREE (red).'],
+      ['7.4', 'Upgrade to Pro', 'Marketing modal from the Free UPGRADE button. Violet header, feature list, yearly (SAVE 17%) vs monthly price cards, a solid UPGRADE — $72 / YEAR CTA (into Stripe Checkout), and a "cancel anytime · 14-day money-back" reassurance line.'],
+      ['7.5', 'Delete account', 'Red-outlined confirm modal. States exactly what is lost (418 cards + 31 sealed, alerts, history) and that Stripe cancels the subscription with no further charges. Requires typing DELETE to enable. KEEP MY ACCOUNT / DELETE FOREVER.']
+    ].map(([n, title, body]) => ({ n, title, body }));
+
+    const interactions = [
+      ['Nav item', 'Selects a section (violet left-border + dot). On the desktop prototype all sections render stacked; in production this may scroll-to or swap the panel — your call, keep the active-state styling.'],
+      ['EDIT / CHANGE (row)', 'Opens the corresponding inline editor or modal. Email and password expand inline; plan and delete open modals.'],
+      ['Notification toggle', 'Optimistic — flips immediately and persists. No confirm.'],
+      ['ADD A PASSWORD', 'Opens the change-password card in its no-current-password variant. Appears in the nudge and as the Password row action for magic-link accounts.'],
+      ['MANAGE / UPGRADE (plan)', 'Opens manage-plan (Pro) or upgrade (Free). Both lead to Stripe for the actual transaction.'],
+      ['Interval selector (modal)', 'Radio-style; picks monthly or yearly for Pro. Yearly shows the discount.'],
+      ['OPEN BILLING PORTAL', 'Deep-links to the Stripe customer portal for card, receipts, invoices and cancellation.'],
+      ['DELETE ACCOUNT', 'Opens the confirm modal; the destructive button stays disabled until the user types DELETE.'],
+      ['Sign out of all devices', 'Revokes every session token including, per the open question below, possibly the current one.']
+    ].map(([control, behavior]) => ({ control, behavior }));
+
+    const data = [
+      ['Account', 'displayName, username, email, emailVerified, avatarUrl (nullable → gradient placeholder).'],
+      ['Sign-in', 'hasPassword (→ signIn state), passwordUpdatedAt, twoFactorEnabled (only meaningful when hasPassword).'],
+      ['Sessions', 'list of { device, client, location, lastActiveAt, isCurrent } with a revoke endpoint (single + all).'],
+      ['Subscription (Stripe)', 'plan, interval, price, renewalDate, paymentMethod summary, billing-portal URL, Checkout URL — read from Stripe.'],
+      ['Notification prefs', '{ alerts, digest, news, product } booleans on the user record; optimistic writes.'],
+      ['Account email', 'the single address used for sign-in links AND all notifications — surfaced in both Account and the "Sending to" band.']
+    ].map(([name, body]) => ({ name, body }));
+
+    const absent = [
+      ['A separate notifications email address — sign-in and alerts share the one account email.'],
+      ['Any card / payment form in-app — Stripe owns all payment collection.'],
+      ['CSV / data export — removed from the danger zone; do not reintroduce.'],
+      ['2FA for magic-link-only accounts — it only appears once a password exists.'],
+      ['A "changes save as you make them" global banner — save behaviour is per-control (optimistic toggles vs explicit confirms).']
+    ].map(([body]) => ({ body }));
+
+    const open = [
+      ['Account recovery for magic-link-only users who lose inbox access — a backup method (recovery email / recovery codes) may be needed before launch.'],
+      ['Whether changing the email also requires confirmation at the OLD address, given it is a sign-in credential.'],
+      ['Whether "Sign out of all devices" logs out the current session too, or all-but-current.'],
+      ['Whether Free should surface usage meters (e.g. "82 / 100 cards", "3 / 3 alerts") to make the upgrade reason concrete.'],
+      ['Exact downgrade data-retention wording — how long paused (over-limit) cards and alerts persist before removal.']
+    ].map(([body]) => ({ body }));
+
+    return { contents, tweaks, colors, typeRows, anatomy, signin, plan, states, interactions, data, absent, open };
+  }
+}
+</script>
 </body>
 </html>

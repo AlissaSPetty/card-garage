@@ -1778,7 +1778,7 @@ export default function PokemonDashboard({
           <Link to="/deals" className="admin-nav-link">Deals</Link>
           <Link to="/collection" className="admin-nav-link">Collection</Link>
           <Link to="/alerts" className="admin-nav-link">Alerts</Link>
-          <Link to="/billing" className="admin-nav-link">Billing</Link>
+          <Link to="/settings" className="admin-nav-link">Settings</Link>
           {isOperator && (
             <Link to="/admin" className="admin-nav-link">Ingest Health</Link>
           )}

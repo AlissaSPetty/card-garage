@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet data-dc-atomics><meta name="design_doc_mode" content="canvas"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"><style>
+body{margin:0;background:#26262a;font-family:"Space Grotesk",sans-serif}
+.dv-turn{padding:40px 44px 32px;border-bottom:1px solid rgba(255,255,255,.08)}
+.dv-thd{display:flex;align-items:baseline;gap:10px;margin:0 0 20px}
+.dv-tid{font:600 10px "Space Mono",monospace;padding:3px 7px;background:#f8f8f6;color:#26262a;border-radius:4px;text-decoration:none}
+.dv-tname{font:600 13px/1.2 "Space Grotesk",sans-serif;color:#f8f8f6}
+.dv-opts{display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start}
+.dv-opt{flex:none;display:flex;flex-direction:column;gap:9px;scroll-margin-top:16px}
+.dv-oid{font:600 10.5px "Space Mono",monospace;padding:3px 7px;background:rgba(255,255,255,.12);color:#f8f8f6;border-radius:5px;text-decoration:none}
+.dv-olabel{display:flex;align-items:baseline;gap:8px;font:400 11px/1.3 "Space Grotesk",sans-serif;color:rgba(248,248,246,.55)}
+.dv-card{background:#2e2e33;border:1px solid #5e5e66;border-radius:10px;overflow:hidden}
+.dv-opt:target .dv-oid{background:oklch(72% 0.18 300);color:oklch(18% .1 300)}
+.dv-next{margin:22px 0 0;font:12px/1.5 "Space Grotesk",sans-serif;color:rgba(248,248,246,.5)}
+a{color:oklch(72% 0.18 300)}a:hover{color:oklch(82% 0.14 300)}
+</style></helmet>
+
+<section class="dv-turn" id="t1">
+<div class="dv-thd"><a class="dv-tid" href="#t1">1</a><span class="dv-tname">Settings, hi-fi — account &amp; email, password &amp; security, plan (free vs Pro), notifications, danger zone · left settings nav · desktop 1440 + states + mobile 390</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="1a">
+<div class="dv-olabel"><a class="dv-oid" href="#1a">1a</a>Desktop 1440 — full settings page</div>
+<div class="dv-card" style="width:1200px;display:flex">
+
+<div style="width:250px;flex:none;background:#38383e;border-right:1px solid #5e5e66;padding:24px 0;display:flex;flex-direction:column">
+<div style="padding:0 20px 18px">
+<div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-bottom:8px"><span style="color:oklch(72% .18 300);cursor:pointer" style-hover="color:oklch(82% .14 300)">My Collection</span> <span style="color:#5e5e66">/</span> Settings</div>
+<div style="display:flex;align-items:center;gap:11px">
+<span style="{{ avatarSm }}">S</span>
+<div style="min-width:0">
+<div style="font:700 14px 'Space Grotesk';color:#f8f8f6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Sam Ortega</div>
+<div style="display:flex;align-items:center;gap:6px;margin-top:3px"><span style="{{ planPill }}">{{ planPillText }}</span></div>
+</div>
+</div>
+</div>
+<div style="padding:0 20px 8px;font:700 10px 'Space Grotesk';letter-spacing:.12em;text-transform:uppercase;color:oklch(70% .1 240)">Settings</div>
+<sc-for list="{{ navItems }}" as="n" hint-placeholder-count="5">
+<div onClick="{{ n.pick }}" style="{{ n.style }}"><span style="{{ n.dot }}"></span>{{ n.label }}</div>
+</sc-for>
+<div style="margin:18px 20px 0;padding:12px 13px;border:1px solid #5e5e66;border-radius:9px;background:#3d3d43">
+<div style="font:700 10px 'Space Grotesk';letter-spacing:.1em;text-transform:uppercase;color:oklch(70% .1 240);margin-bottom:6px">Signed in as</div>
+<div style="font:700 12px 'Space Mono';color:#f8f8f6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">sam@email.com</div>
+<div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:8px;cursor:pointer" style-hover="color:#f8f8f6">Sign out of all devices →</div>
+</div>
+<div style="margin-top:auto;padding:16px 20px 0;font:500 11px/1.6 'Space Grotesk';color:oklch(62% .08 240)">Card Garage v3.4.1 · <span style="color:#bdbdc2">{{ planName }}</span></div>
+</div>
+
+<div style="flex:1;min-width:0;background:#2e2e33">
+<div style="padding:26px 34px 20px;border-bottom:1px solid #48484f">
+<h1 style="margin:0;font:700 26px/1.1 'Space Grotesk';color:#f8f8f6;letter-spacing:-.02em">Settings</h1>
+<div style="font:400 12px 'Space Grotesk';color:oklch(62% .08 240);margin-top:6px">Manage your account, sign-in, plan and how Card Garage emails you.</div>
+</div>
+
+<div style="padding:28px 34px 40px;display:flex;flex-direction:column;gap:34px">
+
+<div>
+<div style="display:flex;align-items:baseline;gap:12px;margin-bottom:16px"><h2 style="margin:0;font:700 15px 'Space Grotesk';color:#f8f8f6;letter-spacing:-.01em">Account</h2><span style="font:700 10px 'Space Mono';letter-spacing:.06em;color:oklch(62% .08 240)">WHO YOU ARE</span></div>
+<div style="border:1px solid #5e5e66;border-radius:12px;background:#38383e;overflow:hidden">
+
+<div style="display:flex;align-items:center;gap:16px;padding:18px 22px;border-bottom:1px solid #3f3f47">
+<span style="{{ avatarLg }}">S</span>
+<div style="flex:1">
+<div style="font:600 13px 'Space Grotesk';color:#f8f8f6">Profile photo</div>
+<div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:3px">PNG or JPG, at least 200×200. Shown on shared collections.</div>
+</div>
+<span style="font:700 10px 'Space Mono';padding:8px 13px;border:1px solid #5e5e66;border-radius:6px;color:#bdbdc2;cursor:pointer" style-hover="border-color:#8a8a94;color:#f8f8f6">UPLOAD</span>
+<span style="font:700 10px 'Space Mono';padding:8px 12px;border:1px solid #48484f;border-radius:6px;color:oklch(62% .08 240);cursor:pointer" style-hover="color:#f8f8f6">REMOVE</span>
+</div>
+
+<div style="display:grid;grid-template-columns:200px 1fr auto;gap:16px;align-items:center;padding:16px 22px;border-bottom:1px solid #3f3f47">
+<div><div style="font:600 13px 'Space Grotesk';color:#f8f8f6">Display name</div><div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:2px">Appears on your public collection</div></div>
+<div style="font:600 14px 'Space Grotesk';color:#dcdce2">Sam Ortega</div>
+<span style="font:700 10px 'Space Mono';padding:8px 13px;border:1px solid #5e5e66;border-radius:6px;color:#bdbdc2;cursor:pointer;justify-self:end" style-hover="border-color:#8a8a94;color:#f8f8f6">EDIT</span>
+</div>
+
+<div style="display:grid;grid-template-columns:200px 1fr auto;gap:16px;align-items:center;padding:16px 22px;border-bottom:1px solid #3f3f47">
+<div><div style="font:600 13px 'Space Grotesk';color:#f8f8f6">Username</div><div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:2px">cardgarage.co/@samo</div></div>
+<div style="font:700 14px 'Space Mono';color:#dcdce2">@samo</div>
+<span style="font:700 10px 'Space Mono';padding:8px 13px;border:1px solid #5e5e66;border-radius:6px;color:#bdbdc2;cursor:pointer;justify-self:end" style-hover="border-color:#8a8a94;color:#f8f8f6">EDIT</span>
+</div>
+
+<div style="display:grid;grid-template-columns:200px 1fr auto;gap:16px;align-items:center;padding:16px 22px">
+<div><div style="font:600 13px 'Space Grotesk';color:#f8f8f6">Email address</div><div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:2px">Used for sign-in and price alerts</div></div>
+<div style="display:flex;align-items:center;gap:10px"><span style="font:700 14px 'Space Mono';color:#f8f8f6">sam@email.com</span><span style="display:inline-flex;align-items:center;gap:5px;font:700 9px 'Space Mono';letter-spacing:.04em;padding:3px 8px;border-radius:4px;background:oklch(74% .14 160 / .16);color:oklch(74% .14 160)"><i style="width:5px;height:5px;border-radius:50%;background:oklch(74% .14 160);display:block"></i>VERIFIED</span></div>
+<span style="font:700 10px 'Space Mono';padding:8px 13px;border:1px solid #5e5e66;border-radius:6px;color:#bdbdc2;cursor:pointer;justify-self:end" style-hover="border-color:#8a8a94;color:#f8f8f6">CHANGE</span>
+</div>
+</div>
+</div>
+
+<div>
+<div style="display:flex;align-items:baseline;gap:12px;margin-bottom:16px"><h2 style="margin:0;font:700 15px 'Space Grotesk';color:#f8f8f6;letter-spacing:-.01em">Password &amp; security</h2><span style="font:700 10px 'Space Mono';letter-spacing:.06em;color:oklch(62% .08 240)">SIGN-IN</span></div>
+<div style="border:1px solid #5e5e66;border-radius:12px;background:#38383e;overflow:hidden">
+
+<div style="padding:16px 22px;border-bottom:1px solid #3f3f47">
+<div style="font:600 13px 'Space Grotesk';color:#f8f8f6">Magic link sign-in</div><div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:2px">We email a one-time link to sam@email.com — no password needed. Links go to your account email; change it under Account.</div>
+</div>
+
+<div style="display:grid;grid-template-columns:200px 1fr auto;gap:16px;align-items:center;padding:16px 22px;border-bottom:1px solid #3f3f47">
+<div><div style="font:600 13px 'Space Grotesk';color:#f8f8f6">Password</div><div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:2px">{{ pwSub }}</div></div>
+<div style="{{ pwMidStyle }}">{{ pwMid }}</div>
+<span style="font:700 10px 'Space Mono';padding:8px 13px;border:1px solid #5e5e66;border-radius:6px;color:#bdbdc2;cursor:pointer;justify-self:end" style-hover="border-color:#8a8a94;color:#f8f8f6">{{ pwCta }}</span>
+</div>
+
+<sc-if value="{{ isMagic }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;align-items:center;gap:14px;padding:15px 22px;border-bottom:1px solid #3f3f47;background:oklch(72% .18 300 / .08)">
+<span style="width:34px;height:34px;flex:none;border-radius:9px;background:oklch(72% .18 300 / .16);display:flex;align-items:center;justify-content:center;font:400 16px 'Space Mono';color:oklch(72% .18 300)">⚿</span>
+<div style="flex:1"><div style="font:600 13px 'Space Grotesk';color:#f8f8f6">Add a password as a backup</div><div style="font:500 11px/1.5 'Space Grotesk';color:oklch(70% .06 300);margin-top:2px">{{ pwNudge }}</div></div>
+<span style="font:700 10px 'Space Mono';padding:9px 15px;border-radius:6px;background:oklch(72% .18 300);color:oklch(18% .1 300);cursor:pointer;flex:none" style-hover="background:oklch(82% .14 300)">ADD A PASSWORD</span>
+</div>
+</sc-if>
+
+<sc-if value="{{ hasPassword }}" hint-placeholder-val="{{ true }}">
+<div style="display:grid;grid-template-columns:200px 1fr auto;gap:16px;align-items:center;padding:16px 22px;border-bottom:1px solid #3f3f47">
+<div><div style="font:600 13px 'Space Grotesk';color:#f8f8f6">Two-factor auth</div><div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:2px">Require a code from your phone at sign-in</div></div>
+<span style="display:inline-flex;align-items:center;gap:6px;font:700 10px 'Space Mono';color:oklch(62% .08 240)"><i style="width:6px;height:6px;border-radius:50%;background:#8a8a94;display:block"></i>NOT ENABLED</span>
+<span style="font:700 10px 'Space Mono';padding:8px 14px;border-radius:6px;background:oklch(72% .18 300);color:oklch(18% .1 300);cursor:pointer;justify-self:end" style-hover="background:oklch(82% .14 300)">TURN ON</span>
+</div>
+</sc-if>
+
+<div style="padding:16px 22px">
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px"><div style="font:600 13px 'Space Grotesk';color:#f8f8f6">Active sessions</div><span style="font:700 10px 'Space Mono';color:oklch(70% .17 25);cursor:pointer" style-hover="color:#fb7185">SIGN OUT ALL</span></div>
+<sc-for list="{{ sessions }}" as="s" hint-placeholder-count="2">
+<div style="display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid #3f3f47">
+<span style="font:400 15px 'Space Mono';color:oklch(62% .08 240);width:20px;text-align:center">{{ s.icon }}</span>
+<div style="flex:1;min-width:0"><div style="font:600 12px 'Space Grotesk';color:#f8f8f6">{{ s.device }}</div><div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:2px">{{ s.meta }}</div></div>
+<span style="{{ s.tagStyle }}">{{ s.tag }}</span>
+<span style="{{ s.actStyle }}" style-hover="color:#fb7185">{{ s.act }}</span>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+
+<div>
+<div style="display:flex;align-items:baseline;gap:12px;margin-bottom:16px"><h2 style="margin:0;font:700 15px 'Space Grotesk';color:#f8f8f6;letter-spacing:-.01em">Plan &amp; billing</h2><span style="font:700 10px 'Space Mono';letter-spacing:.06em;color:oklch(62% .08 240)">{{ planCaps }}</span></div>
+
+<div style="{{ planBannerStyle }}">
+<span style="{{ planBadge }}">{{ planBadgeText }}</span>
+<div style="flex:1;min-width:0">
+<div style="font:700 15px 'Space Grotesk';color:#f8f8f6">{{ planHeadline }}</div>
+<div style="font:500 12px 'Space Grotesk';color:oklch(62% .08 240);margin-top:3px">{{ planSub }}</div>
+</div>
+<span style="{{ planCtaStyle }}" style-hover="{{ planCtaHover }}">{{ planCta }}</span>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px">
+<div style="{{ freeCardStyle }}">
+<div style="display:flex;align-items:baseline;justify-content:space-between"><span style="font:700 14px 'Space Grotesk';color:#f8f8f6">Free</span><span style="{{ freeTag }}">{{ freeTagText }}</span></div>
+<div style="display:flex;align-items:baseline;gap:5px;margin:8px 0 14px"><span style="font:700 26px 'Space Mono';color:#f8f8f6">$0</span><span style="font:500 12px 'Space Grotesk';color:oklch(62% .08 240)">/ forever</span></div>
+<sc-for list="{{ freeFeatures }}" as="f" hint-placeholder-count="4">
+<div style="display:flex;align-items:baseline;gap:9px;margin-bottom:9px"><span style="font:700 11px 'Space Mono';color:#8a8a94">•</span><span style="font:500 12px/1.4 'Space Grotesk';color:#bdbdc2">{{ f }}</span></div>
+</sc-for>
+</div>
+<div style="{{ proCardStyle }}">
+<div style="display:flex;align-items:baseline;justify-content:space-between"><span style="font:700 14px 'Space Grotesk';color:#f8f8f6">Collector Pro</span><span style="{{ proTag }}">{{ proTagText }}</span></div>
+<div style="display:flex;align-items:baseline;gap:5px;margin:8px 0 14px"><span style="font:700 26px 'Space Mono';color:#f8f8f6">$6</span><span style="font:500 12px 'Space Grotesk';color:oklch(62% .08 240)">/ month · billed yearly</span></div>
+<sc-for list="{{ proFeatures }}" as="f" hint-placeholder-count="4">
+<div style="display:flex;align-items:baseline;gap:9px;margin-bottom:9px"><span style="font:700 11px 'Space Mono';color:oklch(72% .18 300)">✓</span><span style="font:500 12px/1.4 'Space Grotesk';color:#dcdce2">{{ f }}</span></div>
+</sc-for>
+</div>
+</div>
+
+<sc-if value="{{ isPro }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;align-items:center;gap:16px;padding:16px 20px;margin-top:16px;border:1px solid #5e5e66;border-radius:12px;background:#38383e">
+<span style="font:400 15px 'Space Mono';color:oklch(72% .18 300);width:20px;text-align:center">⇱</span>
+<div style="flex:1;min-width:0"><div style="font:600 13px 'Space Grotesk';color:#f8f8f6">Billing is handled by Stripe</div><div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:2px">Renews 14 Aug 2026 · {{ stripeInterval }} · manage your card, receipts and invoices in the Stripe billing portal</div></div>
+<span style="font:700 10px 'Space Mono';padding:9px 15px;border-radius:6px;background:oklch(72% .18 300);color:oklch(18% .1 300);cursor:pointer;flex:none" style-hover="background:oklch(82% .14 300)">OPEN BILLING PORTAL →</span>
+</div>
+</sc-if>
+</div>
+
+<div>
+<div style="display:flex;align-items:baseline;gap:12px;margin-bottom:16px"><h2 style="margin:0;font:700 15px 'Space Grotesk';color:#f8f8f6;letter-spacing:-.01em">Notifications</h2><span style="font:700 10px 'Space Mono';letter-spacing:.06em;color:oklch(62% .08 240)">WHAT WE EMAIL</span></div>
+
+<div style="display:flex;align-items:center;gap:12px;padding:13px 18px;margin-bottom:14px;border:1px solid #5e5e66;border-radius:12px;background:linear-gradient(180deg,#3d3d43,#38383e)">
+<span style="display:inline-flex;align-items:center;gap:8px;flex:none"><i style="width:7px;height:7px;border-radius:50%;background:oklch(72% .18 300);box-shadow:0 0 0 4px oklch(72% .18 300 / .18);display:block"></i><span style="font:700 11px 'Space Grotesk';letter-spacing:.12em;text-transform:uppercase;color:oklch(70% .1 240)">Sending to</span></span>
+<span style="font:700 13px 'Space Mono';color:#f8f8f6">sam@email.com</span>
+<span style="margin-left:auto;font:700 11px 'Space Mono';color:oklch(72% .18 300);cursor:pointer" style-hover="color:oklch(82% .14 300)">CHANGE →</span>
+</div>
+
+<div style="border:1px solid #5e5e66;border-radius:12px;background:#38383e;overflow:hidden">
+<sc-for list="{{ notifs }}" as="n" hint-placeholder-count="4">
+<div onClick="{{ n.toggle }}" style="display:flex;align-items:center;gap:16px;padding:15px 22px;border-bottom:1px solid #3f3f47;cursor:pointer" style-hover="background:#3d3d43">
+<div style="flex:1"><div style="font:600 13px 'Space Grotesk';color:#f8f8f6">{{ n.label }}</div><div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:2px">{{ n.desc }}</div></div>
+<span style="{{ n.trackStyle }}"><i style="{{ n.knobStyle }}"></i></span>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div>
+<div style="display:flex;align-items:baseline;gap:12px;margin-bottom:16px"><h2 style="margin:0;font:700 15px 'Space Grotesk';color:oklch(70% .17 25);letter-spacing:-.01em">Danger zone</h2><span style="font:700 10px 'Space Mono';letter-spacing:.06em;color:oklch(62% .08 240)">CAREFUL</span></div>
+<div style="border:1px solid oklch(45% .13 25);border-radius:12px;background:oklch(30% .04 25);overflow:hidden">
+<div style="display:flex;align-items:center;gap:16px;padding:16px 22px">
+<div style="flex:1"><div style="font:600 13px 'Space Grotesk';color:#f8f8f6">Delete account</div><div style="font:500 11px 'Space Grotesk';color:oklch(70% .05 25);margin-top:2px">Permanently remove your account, collection and alerts. Can't be undone.</div></div>
+<span style="font:700 10px 'Space Mono';padding:8px 14px;border-radius:6px;background:oklch(58% .2 25);color:#fff;cursor:pointer" style-hover="background:oklch(66% .2 25)">DELETE ACCOUNT</span>
+</div>
+</div>
+</div>
+
+</div>
+</div>
+</div>
+</div>
+
+<div class="dv-opt" id="1b">
+<div class="dv-olabel"><a class="dv-oid" href="#1b">1b</a>States — change email, change password, upgrade modal, delete confirm</div>
+<div class="dv-card" style="width:600px;padding:22px;display:flex;flex-direction:column;gap:22px;background:#26262a">
+
+<div>
+<div style="font:700 10px 'Space Mono';color:#8a8a94;letter-spacing:.08em;margin-bottom:9px">CHANGE EMAIL · EXPANDS IN THE ROW</div>
+<div style="border:1px solid oklch(48% .12 300);border-radius:12px;background:#38383e;padding:18px 20px">
+<div style="font:600 13px 'Space Grotesk';color:#f8f8f6;margin-bottom:12px">New email address</div>
+<div style="display:flex;align-items:center;gap:10px;padding:11px 14px;border:1px solid oklch(72% .18 300);border-radius:8px;background:#2e2e33;box-shadow:0 0 0 3px oklch(72% .18 300 / .14)"><span style="font:500 14px 'Space Mono';color:#f8f8f6;flex:1">sam.ortega@work.com</span><span style="width:8px;height:15px;background:oklch(72% .18 300);display:block"></span></div>
+<div style="display:flex;align-items:center;gap:9px;margin-top:12px;padding:11px 13px;border-radius:9px;background:oklch(72% .18 300 / .1);border:1px solid oklch(48% .12 300)"><span style="font:400 15px 'Space Mono';color:oklch(72% .18 300)">✉</span><span style="font:500 12px/1.5 'Space Grotesk';color:#dcdce2">We'll send a confirmation link to the new address. Your current email stays active until you click it.</span></div>
+<div style="display:flex;gap:9px;justify-content:flex-end;margin-top:15px"><span style="font:700 11px 'Space Mono';padding:9px 15px;border:1px solid #5e5e66;border-radius:6px;color:#bdbdc2;cursor:pointer" style-hover="border-color:#8a8a94;color:#f8f8f6">CANCEL</span><span style="font:700 11px 'Space Mono';padding:9px 16px;border-radius:6px;background:oklch(72% .18 300);color:oklch(18% .1 300);cursor:pointer" style-hover="background:oklch(82% .14 300)">SEND CONFIRMATION</span></div>
+</div>
+<div style="display:flex;align-items:center;gap:9px;margin-top:10px;padding:11px 14px;border:1px solid oklch(50% .1 85);border-radius:10px;background:oklch(32% .05 85)"><span style="font:400 14px 'Space Mono';color:oklch(78% .13 85)">◔</span><span style="font:500 12px 'Space Grotesk';color:#e8e2d4">Pending — confirmation sent to <span style="font-family:'Space Mono';color:#fff">sam.ortega@work.com</span>. <span style="color:oklch(78% .13 85);cursor:pointer">Resend</span></span></div>
+</div>
+
+<div>
+<div style="font:700 10px 'Space Mono';color:#8a8a94;letter-spacing:.08em;margin-bottom:9px">CHANGE PASSWORD</div>
+<div style="border:1px solid #5e5e66;border-radius:12px;background:#38383e;padding:18px 20px;display:flex;flex-direction:column;gap:13px">
+<div><div style="font:600 11px 'Space Grotesk';color:oklch(62% .08 240);margin-bottom:6px">Current password</div><div style="display:flex;align-items:center;padding:10px 13px;border:1px solid #5e5e66;border-radius:8px;background:#2e2e33"><span style="font:700 14px 'Space Mono';color:#8a8a94;letter-spacing:2px;flex:1">••••••••</span><span style="font:600 10px 'Space Mono';color:#8a8a94;cursor:pointer" style-hover="color:#f8f8f6">SHOW</span></div></div>
+<div><div style="font:600 11px 'Space Grotesk';color:oklch(62% .08 240);margin-bottom:6px">New password</div><div style="display:flex;align-items:center;padding:10px 13px;border:1px solid oklch(72% .18 300);border-radius:8px;background:#2e2e33;box-shadow:0 0 0 3px oklch(72% .18 300 / .14)"><span style="font:500 14px 'Space Mono';color:#f8f8f6;flex:1">g4rd0!Charizard</span><span style="width:8px;height:15px;background:oklch(72% .18 300);display:block"></span></div>
+<div style="display:flex;align-items:center;gap:9px;margin-top:9px"><div style="flex:1;height:5px;border-radius:3px;background:#48484f;overflow:hidden;display:flex;gap:3px"><i style="flex:1;background:oklch(74% .14 160)"></i><i style="flex:1;background:oklch(74% .14 160)"></i><i style="flex:1;background:oklch(74% .14 160)"></i><i style="flex:1;background:#48484f"></i></div><span style="font:700 10px 'Space Mono';color:oklch(74% .14 160)">STRONG</span></div></div>
+<div><div style="font:600 11px 'Space Grotesk';color:oklch(62% .08 240);margin-bottom:6px">Confirm new password</div><div style="display:flex;align-items:center;padding:10px 13px;border:1px solid #5e5e66;border-radius:8px;background:#2e2e33"><span style="font:500 14px 'Space Mono';color:#f8f8f6;letter-spacing:2px;flex:1">•••••••••••••</span><span style="font:400 14px 'Space Mono';color:oklch(74% .14 160)">✓</span></div></div>
+<div style="font:500 11px/1.5 'Space Grotesk';color:#8a8a94">At least 10 characters with a number or symbol. You'll be signed out of other devices.</div>
+<div style="display:flex;gap:9px;justify-content:flex-end;margin-top:2px"><span style="font:700 11px 'Space Mono';padding:9px 15px;border:1px solid #5e5e66;border-radius:6px;color:#bdbdc2;cursor:pointer" style-hover="border-color:#8a8a94;color:#f8f8f6">CANCEL</span><span style="font:700 11px 'Space Mono';padding:9px 16px;border-radius:6px;background:oklch(72% .18 300);color:oklch(18% .1 300);cursor:pointer" style-hover="background:oklch(82% .14 300)">UPDATE PASSWORD</span></div>
+</div>
+</div>
+
+<div>
+<div style="font:700 10px 'Space Mono';color:#8a8a94;letter-spacing:.08em;margin-bottom:9px">UPGRADE TO PRO · MODAL</div>
+<div style="border:1px solid #5e5e66;border-radius:14px;background:#38383e;box-shadow:0 18px 40px rgba(0,0,0,.45);overflow:hidden">
+<div style="padding:20px 22px;background:linear-gradient(150deg,oklch(40% .12 300),#38383e);border-bottom:1px solid #5e5e66">
+<div style="display:flex;align-items:center;justify-content:space-between"><span style="font:700 11px 'Space Mono';letter-spacing:.12em;text-transform:uppercase;color:oklch(80% .12 300)">Collector Pro</span><span style="font:600 10px 'Space Mono';color:#bdbdc2;cursor:pointer">ESC</span></div>
+<div style="font:700 21px 'Space Grotesk';color:#f8f8f6;margin-top:9px;letter-spacing:-.01em">Unlock the full portfolio</div>
+<div style="font:500 12px 'Space Grotesk';color:#cdc4dd;margin-top:4px">You're tracking 418 cards. Pro gives all of them live comps and unlimited alerts.</div>
+</div>
+<div style="padding:18px 22px">
+<sc-for list="{{ upgradeFeatures }}" as="f" hint-placeholder-count="4">
+<div style="display:flex;align-items:baseline;gap:10px;margin-bottom:11px"><span style="font:700 12px 'Space Mono';color:oklch(72% .18 300)">✓</span><span style="font:500 12px/1.4 'Space Grotesk';color:#dcdce2">{{ f }}</span></div>
+</sc-for>
+<div style="display:flex;gap:10px;margin-top:14px">
+<div style="flex:1;padding:13px;border:1px solid oklch(72% .18 300);border-radius:10px;background:#2e2e33;position:relative"><span style="position:absolute;top:-9px;left:12px;font:700 8px 'Space Mono';letter-spacing:.06em;padding:2px 7px;border-radius:4px;background:oklch(72% .18 300);color:oklch(18% .1 300)">SAVE 17%</span><div style="font:600 12px 'Space Grotesk';color:#f8f8f6">Yearly</div><div style="display:flex;align-items:baseline;gap:4px;margin-top:4px"><span style="font:700 22px 'Space Mono';color:#f8f8f6">$72</span><span style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240)">/yr</span></div></div>
+<div style="flex:1;padding:13px;border:1px solid #5e5e66;border-radius:10px;background:#2e2e33"><div style="font:600 12px 'Space Grotesk';color:#f8f8f6">Monthly</div><div style="display:flex;align-items:baseline;gap:4px;margin-top:4px"><span style="font:700 22px 'Space Mono';color:#f8f8f6">$7</span><span style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240)">/mo</span></div></div>
+</div>
+<div style="font:700 12px 'Space Mono';text-align:center;padding:14px 0;margin-top:14px;background:oklch(72% .18 300);color:oklch(18% .1 300);border-radius:8px;cursor:pointer" style-hover="background:oklch(82% .14 300)">UPGRADE — $72 / YEAR</div>
+<div style="font:500 10px 'Space Grotesk';color:#8a8a94;text-align:center;margin-top:9px">Cancel anytime · 14-day money-back guarantee</div>
+</div>
+</div>
+</div>
+
+<div>
+<div style="font:700 10px 'Space Mono';color:#8a8a94;letter-spacing:.08em;margin-bottom:9px">MANAGE PLAN · CHANGE YOUR VERSION</div>
+<div style="border:1px solid #5e5e66;border-radius:14px;background:#38383e;box-shadow:0 18px 40px rgba(0,0,0,.45);overflow:hidden">
+<div style="padding:18px 22px;border-bottom:1px solid #5e5e66;display:flex;align-items:center;justify-content:space-between">
+<div><div style="font:700 17px 'Space Grotesk';color:#f8f8f6;letter-spacing:-.01em">Manage your plan</div><div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:3px">{{ manageStatus }}</div></div>
+<span style="font:600 10px 'Space Mono';color:#bdbdc2;cursor:pointer">ESC</span>
+</div>
+<div style="padding:18px 22px">
+<div style="display:flex;flex-direction:column;gap:12px">
+
+<div style="{{ manageFreeStyle }}">
+<div style="display:flex;align-items:center;justify-content:space-between">
+<div><div style="font:700 14px 'Space Grotesk';color:#f8f8f6">Free</div><div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:2px">100 cards · daily prices · 3 alerts</div></div>
+<div style="display:flex;align-items:center;gap:10px"><span style="font:700 15px 'Space Mono';color:#f8f8f6">$0</span><span style="{{ manageFreeTag }}">{{ manageFreeTagText }}</span></div>
+</div>
+</div>
+
+<div style="{{ manageProStyle }}">
+<div style="display:flex;align-items:center;justify-content:space-between">
+<div><div style="font:700 14px 'Space Grotesk';color:#f8f8f6">Collector Pro</div><div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:2px">Unlimited cards · live comps · unlimited alerts</div></div>
+<span style="{{ manageProTag }}">{{ manageProTagText }}</span>
+</div>
+<div style="display:flex;gap:8px;margin-top:12px">
+<div style="{{ ivYearlyStyle }}">
+<span style="position:absolute;top:-8px;right:10px;font:700 7px 'Space Mono';letter-spacing:.05em;padding:2px 6px;border-radius:4px;background:oklch(72% .18 300);color:oklch(18% .1 300)">SAVE 17%</span>
+<div style="display:flex;align-items:center;justify-content:space-between"><span style="font:600 12px 'Space Grotesk';color:#f8f8f6">Yearly</span><span style="{{ ivYearlyDot }}"></span></div>
+<div style="display:flex;align-items:baseline;gap:5px;margin-top:4px"><span style="font:700 15px 'Space Mono';color:#f8f8f6">$72</span><span style="font:500 10px 'Space Grotesk';color:oklch(62% .08 240)">/yr · $6/mo</span></div>
+</div>
+<div style="{{ ivMonthlyStyle }}">
+<div style="display:flex;align-items:center;justify-content:space-between"><span style="font:600 12px 'Space Grotesk';color:#f8f8f6">Monthly</span><span style="{{ ivMonthlyDot }}"></span></div>
+<div style="display:flex;align-items:baseline;gap:5px;margin-top:4px"><span style="font:700 15px 'Space Mono';color:#f8f8f6">$7</span><span style="font:500 10px 'Space Grotesk';color:oklch(62% .08 240)">/mo</span></div>
+</div>
+</div>
+</div>
+
+</div>
+<div style="display:flex;align-items:flex-start;gap:9px;margin-top:14px;padding:11px 13px;border-radius:9px;background:#3d3d43;border:1px solid #5e5e66"><span style="font:400 13px 'Space Mono';color:oklch(72% .18 300)">⇱</span><span style="font:500 11px/1.55 'Space Grotesk';color:#bdbdc2">{{ manageNote }}</span></div>
+<div style="display:flex;gap:9px;justify-content:flex-end;margin-top:15px"><span style="font:700 11px 'Space Mono';padding:9px 16px;border:1px solid #5e5e66;border-radius:6px;color:#bdbdc2;cursor:pointer" style-hover="border-color:#8a8a94;color:#f8f8f6">CLOSE</span><span style="{{ manageCtaStyle }}" style-hover="{{ manageCtaHover }}">{{ manageCta }}</span></div>
+</div>
+</div>
+</div>
+
+<div>
+<div style="font:700 10px 'Space Mono';color:#8a8a94;letter-spacing:.08em;margin-bottom:9px">DELETE ACCOUNT · CONFIRM</div>
+<div style="border:1px solid oklch(50% .15 25);border-radius:14px;background:#38383e;padding:20px 22px;box-shadow:0 18px 40px rgba(0,0,0,.45)">
+<div style="font:700 17px 'Space Grotesk';color:#f8f8f6;letter-spacing:-.01em">Delete your account?</div>
+<div style="font:500 12px/1.65 'Space Grotesk';color:#bdbdc2;margin-top:9px">This permanently removes your collection of <span style="color:#f8f8f6">418 cards + 31 sealed</span>, all price alerts and history. We can't recover it. Your Pro subscription is cancelled with no further charges.</div>
+<div style="margin-top:14px"><div style="font:600 11px 'Space Grotesk';color:oklch(70% .05 25);margin-bottom:6px">Type <span style="font-family:'Space Mono';color:#f4d6d6">DELETE</span> to confirm</div><div style="display:flex;align-items:center;padding:10px 13px;border:1px solid oklch(50% .15 25);border-radius:8px;background:#2e2e33"><span style="font:700 14px 'Space Mono';color:#f8f8f6;letter-spacing:2px;flex:1">DELETE</span><span style="width:8px;height:15px;background:oklch(66% .2 25);display:block"></span></div></div>
+<div style="display:flex;gap:9px;justify-content:flex-end;margin-top:16px"><span style="font:700 11px 'Space Mono';padding:9px 16px;border:1px solid #5e5e66;border-radius:6px;color:#bdbdc2;cursor:pointer" style-hover="border-color:#8a8a94;color:#f8f8f6">KEEP MY ACCOUNT</span><span style="font:700 11px 'Space Mono';padding:9px 16px;border-radius:6px;background:oklch(58% .2 25);color:#fff;cursor:pointer" style-hover="background:oklch(66% .2 25)">DELETE FOREVER</span></div>
+</div>
+</div>
+
+</div>
+</div>
+
+<div class="dv-opt" id="1c">
+<div class="dv-olabel"><a class="dv-oid" href="#1c">1c</a>Mobile 390 — settings list + account section</div>
+<div style="display:flex;gap:24px">
+
+<div class="dv-card" style="width:390px;background:#2e2e33">
+<div style="display:flex;align-items:center;gap:12px;padding:16px 16px 14px;border-bottom:1px solid #48484f"><span style="font:700 15px 'Space Mono';color:oklch(62% .08 240)">←</span><div style="font:700 16px 'Space Grotesk';color:#f8f8f6">Settings</div></div>
+
+<div style="display:flex;align-items:center;gap:13px;padding:18px 16px;border-bottom:1px solid #48484f;background:#38383e">
+<span style="{{ avatarLg }}">S</span>
+<div style="flex:1;min-width:0"><div style="font:700 15px 'Space Grotesk';color:#f8f8f6">Sam Ortega</div><div style="font:500 12px 'Space Mono';color:oklch(62% .08 240)">sam@email.com</div></div>
+<span style="{{ planPill }}">{{ planPillText }}</span>
+</div>
+
+<div style="{{ mUpgradeStyle }}">
+<div style="flex:1"><div style="font:700 13px 'Space Grotesk';color:#f8f8f6">{{ planHeadline }}</div><div style="font:500 11px 'Space Grotesk';color:#cdc4dd;margin-top:2px">{{ planSub }}</div></div>
+<span style="font:700 10px 'Space Mono';padding:9px 14px;border-radius:7px;background:oklch(72% .18 300);color:oklch(18% .1 300)">{{ planCta }}</span>
+</div>
+
+<sc-for list="{{ mobileGroups }}" as="g" hint-placeholder-count="4">
+<div style="padding:16px 16px 6px;font:700 10px 'Space Grotesk';letter-spacing:.12em;text-transform:uppercase;color:oklch(70% .1 240)">{{ g.title }}</div>
+<sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="3">
+<div style="display:flex;align-items:center;gap:13px;padding:15px 16px;border-bottom:1px solid #48484f" style-hover="background:#38383e">
+<span style="width:30px;height:30px;flex:none;border-radius:8px;background:#3d3d43;border:1px solid #5e5e66;display:flex;align-items:center;justify-content:center;font:400 14px 'Space Mono';color:oklch(72% .18 300)">{{ r.icon }}</span>
+<div style="flex:1;min-width:0"><div style="font:600 13px 'Space Grotesk';color:#f8f8f6">{{ r.label }}</div><div style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.value }}</div></div>
+<span style="font:700 14px 'Space Mono';color:#5e5e66">›</span>
+</div>
+</sc-for>
+</sc-for>
+<div style="padding:15px 16px;border-bottom:1px solid #48484f"><span style="font:700 11px 'Space Mono';color:oklch(70% .17 25)">Delete account</span></div>
+<div style="text-align:center;padding:18px 16px 24px;font:500 11px 'Space Grotesk';color:#8a8a94">Card Garage v3.4.1 · <span style="color:#bdbdc2">{{ planName }}</span></div>
+</div>
+
+<div class="dv-card" style="width:390px;background:#2e2e33">
+<div style="display:flex;align-items:center;gap:12px;padding:16px;border-bottom:1px solid #48484f"><span style="font:700 15px 'Space Mono';color:oklch(62% .08 240)">←</span><div style="font:700 16px 'Space Grotesk';color:#f8f8f6">Account</div></div>
+<div style="padding:20px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;border-bottom:1px solid #48484f"><span style="{{ avatarXl }}">S</span><span style="font:700 11px 'Space Mono';padding:8px 14px;border:1px solid #5e5e66;border-radius:7px;color:#bdbdc2">CHANGE PHOTO</span></div>
+<sc-for list="{{ mobileAccount }}" as="a" hint-placeholder-count="4">
+<div style="padding:15px 16px;border-bottom:1px solid #48484f"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font:500 11px 'Space Grotesk';color:oklch(62% .08 240)">{{ a.label }}</span><span style="{{ a.tag }}">{{ a.tagText }}</span></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><span style="font:600 14px 'Space Grotesk';color:#f8f8f6">{{ a.value }}</span><span style="font:700 10px 'Space Mono';color:oklch(72% .18 300)">EDIT</span></div></div>
+</sc-for>
+</div>
+
+</div>
+</div>
+
+</div>
+<p class="dv-next">Toggle the <span style="font-family:'Space Mono'">currentPlan</span> tweak to see the free-tier vs Pro billing block. Next: hook the email/password states into the desktop rows on click · sign-in-with-Google / connected accounts · the 2FA setup flow.</p>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1300,&quot;height&quot;:1200},&quot;currentPlan&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;free&quot;,&quot;pro&quot;],&quot;default&quot;:&quot;pro&quot;,&quot;tsType&quot;:&quot;'free' | 'pro'&quot;,&quot;section&quot;:&quot;Plan&quot;},&quot;billing&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;yearly&quot;,&quot;monthly&quot;],&quot;default&quot;:&quot;yearly&quot;,&quot;tsType&quot;:&quot;'yearly' | 'monthly'&quot;,&quot;section&quot;:&quot;Plan&quot;},&quot;signIn&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;magic&quot;,&quot;password&quot;],&quot;default&quot;:&quot;magic&quot;,&quot;tsType&quot;:&quot;'magic' | 'password'&quot;,&quot;section&quot;:&quot;Sign-in&quot;}}">
+class Component extends DCLogic {
+  state = { nav: 'account', notifs: { alerts: true, digest: true, news: false, product: true } };
+
+  avatar(w, r) {
+    return `width:${w}px;height:${w}px;flex:none;border-radius:${r||'50%'};display:flex;align-items:center;justify-content:center;font:700 ${Math.round(w*0.42)}px 'Space Grotesk';color:rgba(255,255,255,.9);background:linear-gradient(150deg,oklch(54% .13 300),oklch(36% .09 340));box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)`;
+  }
+
+  renderVals() {
+    const A = 'oklch(72% .18 300)';
+    const isPro = (this.props.currentPlan || 'pro') === 'pro';
+    const isMagic = (this.props.signIn || 'magic') === 'magic';
+    const isYearly = (this.props.billing || 'yearly') === 'yearly';
+    const proPrice = isYearly ? '$72/yr' : '$7/mo';
+    const pwSub = isMagic ? 'Not set — you sign in with magic links' : 'Last changed 3 months ago';
+    const pwMid = isMagic ? 'No password' : '••••••••••';
+    const pwMidStyle = isMagic
+      ? "font:500 13px 'Space Grotesk';color:#8a8a94"
+      : "font:700 15px 'Space Mono';color:#8a8a94;letter-spacing:2px";
+    const pwCta = isMagic ? 'ADD A PASSWORD' : 'CHANGE PASSWORD';
+    const hasPassword = !isMagic;
+    const pwNudge = isPro
+      ? 'You\u2019re a paying member with no password set — add one so you can always get back in, even if you lose access to your inbox.'
+      : 'A password gives you a second way in if you ever lose access to your email. Magic links keep working.';
+
+    // Manage-plan modal
+    const curPill = `font:700 8px 'Space Mono';letter-spacing:.05em;padding:3px 8px;border-radius:4px;background:${A};color:oklch(18% .1 300)`;
+    const selPill = `font:700 8px 'Space Mono';letter-spacing:.05em;padding:3px 8px;border-radius:4px;border:1px solid ${A};color:${A}`;
+    const curCard = 'padding:14px 16px;border-radius:11px;border:1px solid #5e5e66;background:#2e2e33';
+    const selCard = 'padding:14px 16px;border-radius:11px;border:1px solid ' + A + ';background:#2e2e33;box-shadow:0 0 0 3px oklch(72% .18 300 / .12);cursor:pointer';
+    const mCtaSolid = `font:700 11px 'Space Mono';padding:9px 18px;border-radius:6px;background:${A};color:oklch(18% .1 300);cursor:pointer`;
+    const mCtaWarn = `font:700 11px 'Space Mono';padding:9px 18px;border-radius:6px;border:1px solid oklch(55% .1 25);color:#f4d6d6;cursor:pointer`;
+
+    const navDef = [
+      ['account', 'Account'], ['security', 'Password & security'],
+      ['plan', 'Plan & billing'], ['notifications', 'Notifications'], ['danger', 'Danger zone']
+    ];
+    const navItems = navDef.map(([key, label]) => {
+      const on = this.state.nav === key;
+      const danger = key === 'danger';
+      return {
+        label, pick: () => this.setState({ nav: key }),
+        style: `display:flex;align-items:center;gap:10px;padding:9px 20px;font:${on?600:500} 13px 'Space Grotesk';cursor:pointer;color:${on?(danger?'oklch(72% .17 25)':'#f8f8f6'):'oklch(62% .08 240)'};border-left:2px solid ${on?(danger?'oklch(66% .2 25)':A):'transparent'};background:${on?'rgba(255,255,255,.04)':'transparent'}`,
+        dot: `width:5px;height:5px;border-radius:50%;flex:none;background:${on?(danger?'oklch(66% .2 25)':A):'#5e5e66'}`
+      };
+    });
+
+    const sessions = [
+      { icon: '▤', device: 'MacBook Pro · Chrome', meta: 'San Diego, CA · this device', tag: 'CURRENT', act: '',
+        tagStyle: `font:700 9px 'Space Mono';letter-spacing:.04em;padding:3px 8px;border-radius:4px;background:oklch(74% .14 160 / .16);color:oklch(74% .14 160)`,
+        actStyle: 'display:none' },
+      { icon: '▢', device: 'iPhone 15 · Card Garage app', meta: 'San Diego, CA · active 2h ago', tag: '',
+        tagStyle: 'display:none', act: 'SIGN OUT',
+        actStyle: `font:700 10px 'Space Mono';color:oklch(62% .08 240);cursor:pointer` },
+      { icon: '▤', device: 'Windows PC · Firefox', meta: 'Reno, NV · active 6d ago', tag: '',
+        tagStyle: 'display:none', act: 'SIGN OUT',
+        actStyle: `font:700 10px 'Space Mono';color:oklch(62% .08 240);cursor:pointer` }
+    ];
+
+    const notifDef = [
+      ['alerts', 'Price alert emails', 'The moment a card or product crosses one of your thresholds'],
+      ['digest', 'Weekly portfolio digest', 'Every Monday — total value, biggest movers, new comps'],
+      ['news', 'Product news & tips', 'Occasional emails about new features and set drops'],
+      ['product', 'Account & security', 'Sign-in from a new device, email changes, receipts']
+    ];
+    const notifs = notifDef.map(([key, label, desc]) => {
+      const on = this.state.notifs[key];
+      return {
+        label, desc, toggle: () => this.setState(s => ({ notifs: { ...s.notifs, [key]: !s.notifs[key] } })),
+        trackStyle: `position:relative;width:40px;height:23px;flex:none;border-radius:12px;transition:.15s;background:${on?A:'#5e5e66'}`,
+        knobStyle: `position:absolute;top:3px;left:${on?'20px':'3px'};width:17px;height:17px;border-radius:50%;background:#fff;transition:.15s;display:block`
+      };
+    });
+
+    const freeFeatures = ['Track up to 100 cards', 'Daily price refresh', '3 active price alerts', 'Portfolio value chart'];
+    const proFeatures = ['Unlimited cards & sealed', 'Live intraday comps', 'Unlimited price alerts', 'Full set-completion tracking'];
+    const upgradeFeatures = ['Live intraday comps on every card you own', 'Unlimited price alerts, up & down', 'Full set-completion tracking', 'Sealed product analytics and hold-time insights'];
+
+    const chipCurrent = { txt: 'CURRENT', style: `font:700 9px 'Space Mono';letter-spacing:.04em;padding:3px 8px;border-radius:4px;background:${A};color:oklch(18% .1 300)` };
+    const chipOff = { txt: '', style: 'display:none' };
+    const freeC = isPro ? chipOff : chipCurrent;
+    const proC = isPro ? chipCurrent : chipOff;
+    const activeCard = 'padding:16px 18px;border-radius:12px;border:1px solid ' + A + ';background:#2e2e33;box-shadow:0 0 0 3px oklch(72% .18 300 / .12)';
+    const idleCard = 'padding:16px 18px;border-radius:12px;border:1px solid #5e5e66;background:#38383e';
+
+    const ctaSolid = `font:700 10px 'Space Mono';padding:10px 16px;border-radius:6px;background:${A};color:oklch(18% .1 300);cursor:pointer;flex:none`;
+    const ctaGhost = `font:700 10px 'Space Mono';padding:10px 16px;border:1px solid #5e5e66;border-radius:6px;color:#bdbdc2;cursor:pointer;flex:none`;
+
+    const mobileGroups = [
+      { title: 'Account', rows: [
+        { icon: '@', label: 'Email', value: 'sam@email.com' },
+        { icon: '✎', label: 'Display name & username', value: 'Sam Ortega · @samo' }
+      ]},
+      { title: 'Security', rows: [
+        { icon: '⚿', label: 'Password', value: isMagic ? 'Not set · magic link sign-in' : 'Changed 3 months ago' },
+        { icon: '⛨', label: 'Two-factor auth', value: 'Not enabled' },
+        { icon: '▤', label: 'Active sessions', value: '3 devices' }
+      ]},
+      { title: 'Preferences', rows: [
+        { icon: '✉', label: 'Notifications', value: '3 of 4 emails on' },
+        { icon: '$', label: 'Plan & billing', value: isPro ? 'Collector Pro · renews 14 Aug' : 'Free plan' }
+      ]}
+    ];
+    const mobileAccount = [
+      { label: 'Email address', value: 'sam@email.com', tagText: 'VERIFIED', tag: `font:700 8px 'Space Mono';padding:2px 7px;border-radius:4px;background:oklch(74% .14 160 / .16);color:oklch(74% .14 160)` },
+      { label: 'Display name', value: 'Sam Ortega', tagText: '', tag: 'display:none' },
+      { label: 'Username', value: '@samo', tagText: '', tag: 'display:none' }
+    ];
+
+    return {
+      navItems, sessions, notifs, freeFeatures, proFeatures, upgradeFeatures,
+      pwSub, pwMid, pwMidStyle, pwCta, hasPassword, pwNudge, isMagic,
+      stripeInterval: proPrice + ' (' + (isYearly ? 'yearly' : 'monthly') + ')',
+      ivYearlyStyle: (isYearly
+        ? 'flex:1;padding:11px 12px;border-radius:9px;position:relative;cursor:pointer;border:1px solid ' + A + ';background:#38383e;box-shadow:0 0 0 2px oklch(72% .18 300 / .14)'
+        : 'flex:1;padding:11px 12px;border-radius:9px;position:relative;cursor:pointer;border:1px solid #5e5e66;background:#2e2e33'),
+      ivMonthlyStyle: (!isYearly
+        ? 'flex:1;padding:11px 12px;border-radius:9px;position:relative;cursor:pointer;border:1px solid ' + A + ';background:#38383e;box-shadow:0 0 0 2px oklch(72% .18 300 / .14)'
+        : 'flex:1;padding:11px 12px;border-radius:9px;position:relative;cursor:pointer;border:1px solid #5e5e66;background:#2e2e33'),
+      ivYearlyDot: 'width:14px;height:14px;border-radius:50%;display:block;border:' + (isYearly ? '4px solid ' + A : '1px solid #5e5e66'),
+      ivMonthlyDot: 'width:14px;height:14px;border-radius:50%;display:block;border:' + (!isYearly ? '4px solid ' + A : '1px solid #5e5e66'),
+      manageStatus: isPro ? 'You\u2019re on Collector Pro, renewing 14 Aug 2026' : 'You\u2019re on the Free plan',
+      manageFreeStyle: isPro ? selCard : curCard,
+      manageProStyle: isPro ? curCard : selCard,
+      manageFreeTag: isPro ? selPill : curPill,
+      manageFreeTagText: isPro ? 'SWITCH' : 'CURRENT',
+      manageProTag: isPro ? curPill : selPill,
+      manageProTagText: isPro ? 'CURRENT' : 'SELECT',
+      manageNote: isPro
+        ? 'You keep Pro until 14 Aug 2026, then move to Free — cards over 100 and extra alerts are paused, not deleted. Handled through Stripe.'
+        : 'Upgrade takes effect immediately. Stripe charges a prorated amount today, then $72/yr on renewal.',
+      manageCta: isPro ? 'DOWNGRADE TO FREE' : 'UPGRADE TO PRO',
+      manageCtaStyle: isPro ? mCtaWarn : mCtaSolid,
+      manageCtaHover: isPro ? 'border-color:oklch(70% .17 25)' : 'background:oklch(82% .14 300)',
+      mobileGroups, mobileAccount, isPro,
+      avatarSm: this.avatar(38, '9px'), avatarLg: this.avatar(52, '11px'),
+      avatarXl: this.avatar(74, '16px'),
+      planName: isPro ? 'Collector Pro' : 'Free plan',
+      planPill: isPro
+        ? `font:700 9px 'Space Mono';letter-spacing:.04em;padding:3px 8px;border-radius:4px;background:${A};color:oklch(18% .1 300)`
+        : `font:700 9px 'Space Mono';letter-spacing:.04em;padding:3px 8px;border-radius:4px;border:1px solid #5e5e66;color:oklch(62% .08 240)`,
+      planPillText: isPro ? 'PRO' : 'FREE',
+      planCaps: isPro ? 'YOUR SUBSCRIPTION' : 'CURRENT PLAN',
+      planBannerStyle: isPro
+        ? 'display:flex;align-items:center;gap:16px;padding:16px 20px;border:1px solid #5e5e66;border-radius:12px;background:linear-gradient(180deg,#3d3d43,#38383e)'
+        : 'display:flex;align-items:center;gap:16px;padding:16px 20px;border:1px solid oklch(48% .12 300);border-radius:12px;background:linear-gradient(150deg,oklch(38% .11 300),#38383e)',
+      planBadge: isPro
+        ? `font:700 10px 'Space Mono';letter-spacing:.08em;padding:6px 11px;border-radius:6px;background:${A};color:oklch(18% .1 300);flex:none`
+        : `font:700 10px 'Space Mono';letter-spacing:.08em;padding:6px 11px;border-radius:6px;border:1px solid #5e5e66;color:#bdbdc2;flex:none`,
+      planBadgeText: isPro ? 'PRO' : 'FREE',
+      planHeadline: isPro ? 'Collector Pro — active' : 'Upgrade to Collector Pro',
+      planSub: isPro ? ('Renews 14 Aug 2026 · ' + proPrice + ' (' + (isYearly ? 'yearly' : 'monthly') + ') · unlimited cards & alerts') : 'You\u2019re on the Free plan. Unlock unlimited cards, live comps and alerts.',
+      planCta: isPro ? 'MANAGE' : 'UPGRADE',
+      planCtaStyle: isPro ? ctaGhost : ctaSolid,
+      planCtaHover: isPro ? 'border-color:#8a8a94;color:#f8f8f6' : 'background:oklch(82% .14 300)',
+      freeCardStyle: isPro ? idleCard : activeCard,
+      proCardStyle: isPro ? activeCard : idleCard,
+      freeTag: freeC.style, freeTagText: freeC.txt,
+      proTag: proC.style, proTagText: proC.txt,
+      mUpgradeStyle: isPro ? 'display:none'
+        : 'display:flex;align-items:center;gap:12px;padding:15px 16px;border-bottom:1px solid #48484f;background:linear-gradient(150deg,oklch(36% .1 300),#38383e)'
+    };
+  }
+}
+</script>
+</body>
+</html>
