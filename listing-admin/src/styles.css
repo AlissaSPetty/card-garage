@@ -9831,6 +9831,35 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-alert-modal-copy { margin: 12px 0 16px; font-family: var(--font-body); font-size: 12.5px; line-height: 1.55; color: var(--cd-text-2); }
 .cg-cd-alert-modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
 
+/* ── Favorite star (watchlist toggle) ────────────────────────────────────────
+   Trails the card name on the name line (no extra column — the edit row's
+   colSpan stays 7). Filled/gold when the card is on the watchlist — the same
+   set the Wishlist tab reads, so starring here adds it there. */
+.cg-cd-alert-namecell .cg-cd-row-name { min-width: 0; }
+.cg-cd-alert-namecell:hover .cg-cd-row-name { color: var(--cd-accent); }
+/* The name box reserves two lines (min-height: 2.5em, for wrapping sealed
+   names), so align the star to the name's TEXT BASELINE — not the tall box's
+   centre (reads as "below" a 1-line name) nor its top. The ★ glyph (U+2605)
+   isn't in the display font and renders from a fallback with different metrics,
+   so baseline alignment is the only thing that lines it up with the name text. */
+.cg-cd-alert-namecell .cg-cd-row-name-line { align-items: baseline; }
+.cg-cd-alert-star {
+  flex: 0 0 auto;
+  display: inline-block;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--cd-muted);
+  font-size: 13px;
+  line-height: 1;
+  vertical-align: baseline;
+  cursor: pointer;
+  transition: color 0.12s ease, transform 0.08s ease;
+}
+.cg-cd-alert-star:hover { color: var(--pk-yellow-500, #f5a623); }
+.cg-cd-alert-star:active { transform: scale(0.9); }
+.cg-cd-alert-star.is-active { color: var(--pk-yellow-500, #f5a623); }
+
 /* ── Row actions: EDIT + Mark sold ───────────────────────────────────────────
    The actions cell stacks the EDIT toggle above a "Mark sold" affordance that
    appears only when the card currently has a live BIN deal. Mark sold reuses

@@ -36,6 +36,10 @@ export type AlertsTableProps = {
   dealByCard?: ReadonlyMap<string, AlertDeal>;
   /** Needed by Mark sold; the alerts page is always signed-in. */
   session?: Session | null;
+  /** Cards on the user's watchlist — drives the favorite star's filled state. */
+  watchedIds?: ReadonlySet<string>;
+  /** Toggle a card's watchlist (favorites) membership. Omit to hide the star. */
+  onToggleWatch?: (cardId: string, watched: boolean) => void;
 };
 
 export default function AlertsTable({
@@ -49,6 +53,8 @@ export default function AlertsTable({
   onRequestRemove,
   dealByCard,
   session,
+  watchedIds,
+  onToggleWatch,
 }: AlertsTableProps) {
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -80,6 +86,7 @@ export default function AlertsTable({
               const canAdd = !atCap;
               const isEditing = editing === row.cardId;
               const deal = dealByCard?.get(row.cardId);
+              const watched = watchedIds?.has(row.cardId) ?? false;
               const thresholds = row.chips
                 .map((c) => c.thresholdCents)
                 .filter((t): t is number => t != null);
@@ -96,12 +103,36 @@ export default function AlertsTable({
                       <HoldingArt imageUrl={row.imageUrl} name={row.name} cardId={row.cardId} size="xs" />
                     </td>
                     <td>
-                      <Link to={`/card/${row.cardId}`} className="cg-cd-row cg-cd-cell-link">
+                      <div className="cg-cd-row cg-cd-alert-namecell">
                         <span className="cg-cd-row-id">
-                          <span className="cg-cd-row-name">{row.name}</span>
-                          <span className="cg-cd-row-sub">{row.subtitle}</span>
+                          <span className="cg-cd-row-name-line">
+                            <Link
+                              to={`/card/${row.cardId}`}
+                              className="cg-cd-cell-link cg-cd-row-name"
+                            >
+                              {row.name}
+                            </Link>
+                            {onToggleWatch && (
+                              <button
+                                type="button"
+                                className={`cg-cd-alert-star${watched ? " is-active" : ""}`}
+                                aria-label={watched ? "Remove from favorites" : "Add to favorites"}
+                                aria-pressed={watched}
+                                title={watched ? "Remove from favorites" : "Add to favorites"}
+                                onClick={() => onToggleWatch(row.cardId, watched)}
+                              >
+                                ★
+                              </button>
+                            )}
+                          </span>
+                          <Link
+                            to={`/card/${row.cardId}`}
+                            className="cg-cd-cell-link cg-cd-row-sub"
+                          >
+                            {row.subtitle}
+                          </Link>
                         </span>
-                      </Link>
+                      </div>
                     </td>
                     <td className="cg-cd-num">
                       <span className="cg-cd-figure">{fmtCents(row.currentPriceCents)}</span>

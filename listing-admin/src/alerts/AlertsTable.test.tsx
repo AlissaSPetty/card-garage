@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import AlertsTable from "./AlertsTable";
 import type { AlertChip, AlertDeal, AlertRow } from "./alertsModel";
@@ -55,11 +56,17 @@ function row(chips: AlertChip[], over: Partial<AlertRow> = {}): AlertRow {
   };
 }
 
+type Extras = {
+  dealByCard?: ReadonlyMap<string, AlertDeal>;
+  watchedIds?: ReadonlySet<string>;
+  onToggleWatch?: (cardId: string, watched: boolean) => void;
+};
+
 function renderTable(
   chips: AlertChip[],
   onRequestRemove = vi.fn(),
   rowOver: Partial<AlertRow> = {},
-  dealByCard?: ReadonlyMap<string, AlertDeal>,
+  extras: Extras = {},
 ) {
   const noop = { isPending: false } as never;
   render(
@@ -73,8 +80,10 @@ function renderTable(
         costBasisByKey={new Map()}
         atCap={false}
         onRequestRemove={onRequestRemove}
-        dealByCard={dealByCard}
-        session={dealByCard ? ({ user: { id: "u1" } } as never) : null}
+        dealByCard={extras.dealByCard}
+        session={extras.dealByCard ? ({ user: { id: "u1" } } as never) : null}
+        watchedIds={extras.watchedIds}
+        onToggleWatch={extras.onToggleWatch}
       />
     </MemoryRouter>,
   );
@@ -133,12 +142,7 @@ describe("AlertsTable — Mark sold appears only when the card has a live deal",
 
   it("renders Mark sold fed the deal's item id + BIN price when the card is a deal", () => {
     markSoldProps.mockClear();
-    renderTable(
-      [chip({ id: "u1", side: "up" })],
-      vi.fn(),
-      {},
-      new Map([["c1", deal]]),
-    );
+    renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {}, { dealByCard: new Map([["c1", deal]]) });
     expect(screen.getByText("Mark sold [v1|999|0]")).toBeInTheDocument();
     expect(markSoldProps).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -153,7 +157,39 @@ describe("AlertsTable — Mark sold appears only when the card has a live deal",
 
   it("shows no Mark sold when the deal is for a different card", () => {
     markSoldProps.mockClear();
-    renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {}, new Map([["other", deal]]));
+    renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {}, { dealByCard: new Map([["other", deal]]) });
     expect(screen.queryByText(/Mark sold/)).toBeNull();
+  });
+});
+
+describe("AlertsTable — favorite star (watchlist toggle)", () => {
+  it("shows no star when onToggleWatch is omitted", () => {
+    renderTable([chip({ id: "u1", side: "up" })]);
+    expect(screen.queryByRole("button", { name: /favorites/ })).toBeNull();
+  });
+
+  it("renders an inactive 'Add to favorites' star for an unwatched card", () => {
+    renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {}, { onToggleWatch: vi.fn() });
+    const star = screen.getByRole("button", { name: "Add to favorites" });
+    expect(star).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("renders an active 'Remove from favorites' star for a watched card", () => {
+    renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {}, {
+      watchedIds: new Set(["c1"]),
+      onToggleWatch: vi.fn(),
+    });
+    const star = screen.getByRole("button", { name: "Remove from favorites" });
+    expect(star).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("toggles with the card id + current watched state on click", async () => {
+    const onToggleWatch = vi.fn();
+    renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {}, {
+      watchedIds: new Set(["c1"]),
+      onToggleWatch,
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Remove from favorites" }));
+    expect(onToggleWatch).toHaveBeenCalledWith("c1", true);
   });
 });

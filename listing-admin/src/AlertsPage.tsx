@@ -9,7 +9,7 @@ import { useSubscriptionTier } from "./useSubscriptionTier";
 import { useIsOperator } from "./useIsOperator";
 import { tierAllowsAlerts, alertCapForTier } from "./tierConfig";
 import { HoldingArt, LockedPanel, EmptyNote, SkeletonRows } from "./collection/CollectionPrimitives";
-import { useWatchlist } from "./useWatchlist";
+import { useWatchlist, useToggleWatchlist } from "./useWatchlist";
 import { useAlertsData } from "./alerts/useAlertsData";
 import AlertsTable from "./alerts/AlertsTable";
 import NewAlertPopover from "./alerts/NewAlertPopover";
@@ -19,6 +19,9 @@ import { alertCounts, rowMatchesQuery, type AlertChip, type AlertRow } from "./a
 
 /** The three top-level views on the Price Alerts page. */
 type AlertsTab = "all" | "deals" | "wishlist";
+
+/** Stable empty set so a not-yet-loaded watchlist doesn't re-key row props. */
+const EMPTY_WATCHED: ReadonlySet<string> = new Set();
 
 type Props = {
   session: Session;
@@ -56,6 +59,10 @@ export default function AlertsPage({ session, theme, setTheme, onSignOut }: Prop
 
   const watchlistQuery = useWatchlist(userId);
   const watchedCount = watchlistQuery.data?.size ?? 0;
+  const watchedIds = watchlistQuery.data ?? EMPTY_WATCHED;
+  const toggleWatch = useToggleWatchlist(userId);
+  const onToggleWatch = (cardId: string, watched: boolean) =>
+    toggleWatch.mutate({ cardId, watched });
 
   const allRows = useMemo(() => [...data.singles, ...data.sealed], [data.singles, data.sealed]);
   const counts = useMemo(() => alertCounts(allRows), [allRows]);
@@ -215,6 +222,8 @@ export default function AlertsPage({ session, theme, setTheme, onSignOut }: Prop
                       onRequestRemove={onRequestRemove}
                       dealByCard={data.dealByCard}
                       session={session}
+                      watchedIds={watchedIds}
+                      onToggleWatch={onToggleWatch}
                     />
                   )}
                   {sealed.length > 0 && (
@@ -229,6 +238,8 @@ export default function AlertsPage({ session, theme, setTheme, onSignOut }: Prop
                       onRequestRemove={onRequestRemove}
                       dealByCard={data.dealByCard}
                       session={session}
+                      watchedIds={watchedIds}
+                      onToggleWatch={onToggleWatch}
                     />
                   )}
                   {singles.length === 0 && sealed.length === 0 && (
@@ -247,6 +258,8 @@ export default function AlertsPage({ session, theme, setTheme, onSignOut }: Prop
                 deleteAlert={deleteAlert}
                 atCap={atCap}
                 onRequestRemove={onRequestRemove}
+                watchedIds={watchedIds}
+                onToggleWatch={onToggleWatch}
               />
             )}
           </>

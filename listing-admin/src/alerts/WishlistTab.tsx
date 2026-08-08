@@ -22,6 +22,8 @@ type Props = {
   deleteAlert: ReturnType<typeof useDeleteAlert>;
   atCap: boolean;
   onRequestRemove: (chip: AlertChip, row: AlertRow) => void;
+  watchedIds?: ReadonlySet<string>;
+  onToggleWatch?: (cardId: string, watched: boolean) => void;
 };
 
 export default function WishlistTab({
@@ -31,6 +33,8 @@ export default function WishlistTab({
   deleteAlert,
   atCap,
   onRequestRemove,
+  watchedIds,
+  onToggleWatch,
 }: Props) {
   const data = useWishlistData(userId);
 
@@ -80,6 +84,8 @@ export default function WishlistTab({
           costBasisByKey={data.costBasisByKey}
           atCap={atCap}
           onRequestRemove={onRequestRemove}
+          watchedIds={watchedIds}
+          onToggleWatch={onToggleWatch}
         />
       )}
       {sealed.length > 0 && (
@@ -92,6 +98,8 @@ export default function WishlistTab({
           costBasisByKey={data.costBasisByKey}
           atCap={atCap}
           onRequestRemove={onRequestRemove}
+          watchedIds={watchedIds}
+          onToggleWatch={onToggleWatch}
         />
       )}
       {singles.length === 0 && sealed.length === 0 && (
