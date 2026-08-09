@@ -578,11 +578,36 @@ function DesktopBody({ data, isSealed }: { data: CollectionQuickViewData; isSeal
  * `useIsNarrowViewport` matches the same 640px boundary the widget's mobile
  * CSS uses. Only the chosen tree mounts, so nothing is rendered twice.
  */
+const COLLAPSE_KEY = "listing-admin-collection-widget-collapsed";
+
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export default function CollectionQuickViewWidget({ userId, catalogMode }: Props) {
   const isNarrow = useIsNarrowViewport(640);
   // "Recently added" is desktop-only; skipping it saves phones two queries.
   const data = useCollectionQuickView(userId, catalogMode, { includeRecentlyAdded: !isNarrow });
   const isSealed = catalogMode === "sealed";
+
+  // Anyone here only to look up card prices can fold their own stats away; the
+  // choice is remembered so the grid stays uncluttered on the next visit.
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const toggleCollapsed = () => {
+    setCollapsed((v) => {
+      const next = !v;
+      try {
+        localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
 
   if (!userId) return null;
   // Matches the old banner's behavior: stay absent until there's something to
@@ -590,7 +615,29 @@ export default function CollectionQuickViewWidget({ userId, catalogMode }: Props
   if (!data.hasCollection) return null;
 
   return (
-    <section className="cg-cw" aria-label="Collection quick view">
+    <section className={`cg-cw${collapsed ? " cg-cw--collapsed" : ""}`} aria-label="Collection quick view">
+      {/* Collapse header — folds the whole widget away for price-only browsing.
+          Shares the .cg-panel-* chrome with Hot 24 so both foldable panels
+          look identical. The entire row toggles, label included. */}
+      <button
+        type="button"
+        className="cg-panel-head"
+        aria-expanded={!collapsed}
+        onClick={toggleCollapsed}
+      >
+        <span className="cg-panel-head-main">
+          <span className={`cg-panel-caret${collapsed ? " is-collapsed" : ""}`} aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </span>
+          <span className="cg-panel-title">Your collection</span>
+        </span>
+        <span className="cg-panel-hint">{collapsed ? "Show my stats" : "Hide"}</span>
+      </button>
+
+      {collapsed ? null : (
+        <>
       {/* Alerts strip */}
       {data.alertCount > 0 && (
         <Link to="/alerts" className="cg-cw-alert-strip">
@@ -615,6 +662,8 @@ export default function CollectionQuickViewWidget({ userId, catalogMode }: Props
           View full collection <span aria-hidden="true">→</span>
         </Link>
       </div>
+        </>
+      )}
     </section>
   );
 }

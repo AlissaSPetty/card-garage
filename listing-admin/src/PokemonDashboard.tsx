@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { applyThemeToDocument, type Theme } from "./theme";
@@ -599,6 +599,19 @@ export default function PokemonDashboard({
     localStorage.setItem("listing-admin-dashboard-view", view);
   }, [view]);
 
+  // Hot 24 collapse — someone here only to look up a card's price can fold the
+  // movers carousel away; the choice is remembered across visits.
+  const [hotCollapsed, setHotCollapsed] = useState(
+    () => localStorage.getItem("listing-admin-hot24-collapsed") === "1",
+  );
+  const toggleHotCollapsed = () => {
+    setHotCollapsed((v) => {
+      const next = !v;
+      localStorage.setItem("listing-admin-hot24-collapsed", next ? "1" : "0");
+      return next;
+    });
+  };
+
   // Catalog mode — singles vs. sealed products. Deliberately NOT persisted
   // (localStorage/URL): filters reset every time the dashboard is left and
   // returned to, and the mode toggle resets both modes' filters (2026-07-18).
@@ -759,6 +772,23 @@ export default function PokemonDashboard({
     },
     [loadCardSetsForSeriesGroup],
   );
+
+  // The global site-header search routes here as /?q=<term>. Seed the singles
+  // omnibox from it once, then strip the param so a refresh/back doesn't re-run
+  // it. hasAutoSelectedNewestRef guards the default-series bootstrap from later
+  // stomping the search we just applied.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const q = searchParams.get("q");
+    if (q == null) return;
+    hasAutoSelectedNewestRef.current = true;
+    setCatalogMode("singles");
+    updatePokemonCardFilter("name", q);
+    const next = new URLSearchParams(searchParams);
+    next.delete("q");
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const updatePokemonSortFilter = useCallback((value: CardSortOption) => {
     setPokemonCardFilters((prev) => ({ ...prev, sort: value }));
@@ -1775,29 +1805,6 @@ export default function PokemonDashboard({
         {/* ── My Collection Portfolio: Collection Quick View widget ────────── */}
         <CollectionQuickViewWidget userId={sessionUserId} catalogMode={catalogMode} />
 
-        {/* ── Catalog mode toggle: singles vs. sealed products ─────────────── */}
-        <div className="db-catalog-mode-row">
-          <div className="db-catalog-mode-toggle" role="tablist" aria-label="Catalog type">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={catalogMode === "singles"}
-              className={catalogMode === "singles" ? "active" : ""}
-              onClick={() => switchCatalogMode("singles")}
-            >
-              Singles
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={catalogMode === "sealed"}
-              className={catalogMode === "sealed" ? "active" : ""}
-              onClick={() => switchCatalogMode("sealed")}
-            >
-              Sealed Products
-            </button>
-          </div>
-        </div>
         {showCsvImport && sessionUserId && (
           <Suspense fallback={null}>
             <CollectionCsvImportModal
@@ -1810,21 +1817,42 @@ export default function PokemonDashboard({
         {collectionSignInPrompt.element}
         {csvSignInPrompt.element}
 
-        {/* ── Hot 24 ───────────────────────────────────────────────────────── */}
-        {catalogMode === "singles" && hotIds.length > 0 && (
+        {/* ── Hot 24 ─────────────────────────────────────────────────────────
+            Shown in both catalog modes — Hot 24 tracks TCGplayer singles
+            movers, and staying mounted keeps its collapse toggle available
+            when browsing sealed products too. */}
+        {hotIds.length > 0 && (
           <>
-            <section className="hot-movers-section db-hot-section" aria-label="Hot 24 — top price movers">
-              <h2 className="hot-movers-heading">
-                <span className="db-hot-title">Hot 24</span>
-                <span className="db-hot-badge">24H MOVERS</span>
-                <span className="hot-movers-subheading">
-                  Largest price change between each card&apos;s two most recent TCGplayer updates
-                  {hotIngestDatesQuery.data?.latest
-                    ? ` · as of ${formatIngestDate(hotIngestDatesQuery.data.latest)}`
-                    : ""}
+            <section className={`hot-movers-section db-hot-section cg-panel${hotCollapsed ? " db-hot-section--collapsed" : ""}`} aria-label="Hot 24 — top price movers">
+              {/* Shares the .cg-panel-* chrome with the collection quick view so
+                  both foldable dashboard panels look identical. */}
+              <button
+                type="button"
+                className="cg-panel-head"
+                aria-expanded={!hotCollapsed}
+                onClick={toggleHotCollapsed}
+              >
+                <span className="cg-panel-head-main">
+                  <span className={`cg-panel-caret${hotCollapsed ? " is-collapsed" : ""}`} aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </span>
+                  <span className="cg-panel-title">Hot 24</span>
+                  {!hotCollapsed && (
+                    <span className="hot-movers-subheading">
+                      Largest price change between each card&apos;s two most recent TCGplayer updates
+                      {hotIngestDatesQuery.data?.latest
+                        ? ` · as of ${formatIngestDate(hotIngestDatesQuery.data.latest)}`
+                        : ""}
+                    </span>
+                  )}
                 </span>
-              </h2>
-              <div className="hot-movers-scroll">
+                <span className="cg-panel-hint">{hotCollapsed ? "Show Hot 24" : "Hide"}</span>
+              </button>
+              {!hotCollapsed && (
+              <div className="cg-panel-body">
+                <div className="hot-movers-scroll">
                 <div className="hot-movers-track">
                   {hotCardsQuery.isLoading
                     ? Array.from({ length: Math.min(hotIds.length, 6) }).map((_, i) => (
@@ -1940,11 +1968,37 @@ export default function PokemonDashboard({
                         );
                       })}
                 </div>
+                </div>
+                <p className="hot-movers-footnote">* PPT = PokémonPriceTracker (3rd party)</p>
               </div>
+              )}
             </section>
-            <p className="hot-movers-footnote">* PPT = PokémonPriceTracker (3rd party)</p>
           </>
         )}
+
+        {/* ── Catalog mode toggle: singles vs. sealed products ─────────────── */}
+        <div className="db-catalog-mode-row">
+          <div className="db-catalog-mode-toggle" role="tablist" aria-label="Catalog type">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={catalogMode === "singles"}
+              className={catalogMode === "singles" ? "active" : ""}
+              onClick={() => switchCatalogMode("singles")}
+            >
+              Singles
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={catalogMode === "sealed"}
+              className={catalogMode === "sealed" ? "active" : ""}
+              onClick={() => switchCatalogMode("sealed")}
+            >
+              Sealed Products
+            </button>
+          </div>
+        </div>
 
         {/* ── Sealed toolbar: name search + category chips (Inventory Grid redesign) ── */}
         {catalogMode === "sealed" && (

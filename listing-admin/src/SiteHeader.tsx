@@ -118,9 +118,12 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   const [collectionOpen, setCollectionOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
 
   const accountRef = useRef<HTMLDivElement>(null);
   const collectionRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
 
   // Sticky-header scroll shadow (design: scrollTop > 4).
   useEffect(() => {
@@ -159,8 +162,8 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     };
   }, [accountOpen, collectionOpen]);
 
-  // "/" focuses search (design shortcut). We route to the catalog, where the
-  // real omnibox lives, unless the user is already typing somewhere.
+  // "/" focuses the header search field (design shortcut), unless the user is
+  // already typing somewhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -168,13 +171,19 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
       const tag = el?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || (el as HTMLElement | null)?.isContentEditable) return;
       e.preventDefault();
-      navigate("/");
+      (searchInputRef.current ?? mobileSearchInputRef.current)?.focus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navigate]);
+  }, []);
 
-  const goSearch = () => navigate("/");
+  // Submitting the header search routes to the catalog omnibox, carrying the
+  // typed term as ?q= — PokemonDashboard seeds its name search from it.
+  const submitSearch = () => {
+    const q = searchTerm.trim();
+    setDrawerOpen(false);
+    navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
+  };
 
   const pickScope = (scope: CollectionScopePref) => {
     writeCollectionScope(scope);
@@ -240,11 +249,26 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   );
 
   const searchField = (
-    <button type="button" className="cg-sh-search" onClick={goSearch}>
+    <form
+      className="cg-sh-search"
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitSearch();
+      }}
+    >
       <span className="cg-sh-search-ic">{ic.search}</span>
-      <span className="cg-sh-search-ph">Search cards, sets, sealed…</span>
-      <span className="cg-sh-kbd">/</span>
-    </button>
+      <input
+        ref={searchInputRef}
+        type="search"
+        className="cg-sh-search-input"
+        value={searchTerm}
+        onChange={(e) => setSearchTerm(e.target.value)}
+        placeholder="Search cards, sets, sealed…"
+        aria-label="Search cards"
+        autoComplete="off"
+      />
+    </form>
   );
 
   const accountMenu = (
@@ -482,10 +506,26 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
                 </Link>
               )}
             </div>
-            <button type="button" className="cg-sh-search cg-sh-search--mobile" onClick={goSearch}>
+            <form
+              className="cg-sh-search cg-sh-search--mobile"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitSearch();
+              }}
+            >
               <span className="cg-sh-search-ic">{ic.search}</span>
-              <span className="cg-sh-search-ph">Search cards, sets, sealed…</span>
-            </button>
+              <input
+                ref={mobileSearchInputRef}
+                type="search"
+                className="cg-sh-search-input"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search cards, sets, sealed…"
+                aria-label="Search cards"
+                autoComplete="off"
+              />
+            </form>
           </div>
         </div>
       </header>
