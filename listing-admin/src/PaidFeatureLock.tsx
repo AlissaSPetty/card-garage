@@ -28,7 +28,7 @@ export default function PaidFeatureLock({
 }: PaidFeatureLockProps) {
   const showUpgrade = requiresPaidTier && Boolean(sessionUserId);
   const cta = showUpgrade ? (
-    <Link to="/billing" className="header-nav-link">
+    <Link to="/settings#set-sec-plan" className="header-nav-link">
       Upgrade →
     </Link>
   ) : (

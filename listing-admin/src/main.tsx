@@ -10,7 +10,7 @@ import { queryClient, queryPersister } from "./queryClient";
 import { USER_COLLECTION_QUERY_PREFIX } from "./useCollection";
 import { USER_GRADED_COLLECTION_QUERY_PREFIX } from "./useGradedCollection";
 import { USER_WATCHLIST_QUERY_PREFIX } from "./useWatchlist";
-import { BILLING_QUERY_PREFIX } from "./BillingPage";
+import { BILLING_QUERY_PREFIX } from "./billingQuery";
 import { IS_OPERATOR_QUERY_PREFIX } from "./useIsOperator";
 import "./fonts.css";
 import "./styles.css";

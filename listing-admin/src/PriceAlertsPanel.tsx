@@ -162,7 +162,7 @@ export default function PriceAlertsPanel({
               You've used all {alertCap} alerts on your plan.{" "}
               <Link to="/alerts" className="cd-alert-email-link">Manage alerts</Link>
               {" or "}
-              <Link to="/billing" className="cd-alert-email-link">upgrade</Link> for more.
+              <Link to="/settings#set-sec-plan" className="cd-alert-email-link">upgrade</Link> for more.
             </p>
           ) : (
             <button type="button" className="cd-lot-add-btn" onClick={openAddAlert}>

@@ -259,7 +259,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
       </div>
 
       {!paid && (
-        <Link to="/billing" className="cg-sh-upgraderow" onClick={() => setAccountOpen(false)}>
+        <Link to="/settings#set-sec-plan" className="cg-sh-upgraderow" onClick={() => setAccountOpen(false)}>
           <div className="cg-sh-upgraderow-copy">
             <div className="cg-sh-upgraderow-title">Upgrade to Seller Pro</div>
             <div className="cg-sh-upgraderow-sub">Live comps, alerts &amp; graded prices</div>
@@ -273,7 +273,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
           <span className="cg-sh-menuitem-ic">{ic.settings}</span>
           <span className="cg-sh-menuitem-label">Settings</span>
         </Link>
-        <Link to="/billing" className="cg-sh-menuitem" onClick={() => setAccountOpen(false)}>
+        <Link to="/settings#set-sec-plan" className="cg-sh-menuitem" onClick={() => setAccountOpen(false)}>
           <span className="cg-sh-menuitem-ic">{ic.billing}</span>
           <span className="cg-sh-menuitem-label">Plan &amp; billing</span>
           <span className={`cg-sh-menutag${paid ? " is-pro" : ""}`}>{paid ? "PRO" : "FREE"}</span>
@@ -324,7 +324,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     </div>
   ) : (
     <div className="cg-sh-account" ref={accountRef}>
-      <Link to="/billing" className="cg-sh-upgradebtn">◆ UPGRADE TO PRO</Link>
+      <Link to="/settings#set-sec-plan" className="cg-sh-upgradebtn">◆ UPGRADE TO PRO</Link>
       <button
         type="button"
         className="cg-sh-avatarbtn"
@@ -420,7 +420,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
         </div>
 
         {userId && !paid && (
-          <Link to="/billing" className="cg-sh-drawer-upgrade" onClick={() => setDrawerOpen(false)}>
+          <Link to="/settings#set-sec-plan" className="cg-sh-drawer-upgrade" onClick={() => setDrawerOpen(false)}>
             <div className="cg-sh-upgraderow-copy">
               <div className="cg-sh-upgraderow-title">Seller Pro</div>
               <div className="cg-sh-upgraderow-sub">Unlimited cards &amp; alerts</div>

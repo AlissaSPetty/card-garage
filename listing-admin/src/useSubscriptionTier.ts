@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
-import { BILLING_QUERY_PREFIX } from "./BillingPage";
+import { BILLING_QUERY_PREFIX } from "./billingQuery";
 import { normalizeTier, type SubscriptionTier } from "./tierConfig";
 
 /**
  * MVP-03: the signed-in user's billing tier for UI gating. Shares the
- * [BILLING_QUERY_PREFIX, userId] cache key with BillingPage /
- * CollectionPage's tier gate (already excluded from IDB persistence in
+ * [BILLING_QUERY_PREFIX, userId] cache key with the Settings Plan & billing
+ * section / CollectionPage's tier gate (already excluded from IDB persistence in
  * main.tsx), selecting just `tier` like CollectionPage does. Fail-closed:
  * "free" until the row resolves — use `tierReady` to avoid flashing the
  * locked state at paid users while the query is in flight.

@@ -1,10 +1,10 @@
-import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import { supabase, supabaseUrl } from "./supabaseClient";
-import { BILLING_QUERY_PREFIX } from "./BillingPage";
+import { BILLING_QUERY_PREFIX } from "./billingQuery";
 import { normalizeTier, isPaidTier } from "./tierConfig";
 import {
   NOTIF_ROWS,
@@ -172,6 +172,18 @@ export default function SettingsPage({ session }: Props) {
       block: "start",
     });
   }
+
+  // Deep link: /settings#set-sec-plan (the header's "Plan & billing" +
+  // upgrade CTAs, since /billing was removed 2026-08-08) scrolls to and
+  // highlights that section on arrival.
+  const location = useLocation();
+  useEffect(() => {
+    const key = location.hash.replace(/^#set-sec-/, "");
+    if (key && key !== location.hash && NAV_ITEMS.some((i) => i.key === key)) {
+      scrollToSection(key as NavKey);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.hash]);
 
   const displayName = profile?.display_name ?? "";
   const username = profile?.username ?? "";

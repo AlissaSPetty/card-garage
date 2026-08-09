@@ -52,10 +52,12 @@ vi.mock("./CardDetailPage", () => ({
   default: () => <div>card-detail-page</div>,
 }));
 vi.mock("./AdminPage", () => ({ default: () => <div>admin-page</div> }));
-vi.mock("./BillingPage", () => ({ default: () => <div>billing-page</div> }));
 vi.mock("./AlertsPage", () => ({ default: () => <div>alerts-page</div> }));
 vi.mock("./CollectionPage", () => ({
   default: () => <div>collection-page</div>,
+}));
+vi.mock("./SettingsPage", () => ({
+  default: () => <div>settings-page</div>,
 }));
 vi.mock("./SetCompletionPage", () => ({
   default: () => <div>set-completion-page</div>,
@@ -67,7 +69,11 @@ vi.mock("./ResetPasswordPage", () => ({
 import { useLocation } from "react-router-dom";
 function LocationProbe() {
   const location = useLocation();
-  return <div data-testid="location">{location.pathname + location.search}</div>;
+  return (
+    <div data-testid="location">
+      {location.pathname + location.search + location.hash}
+    </div>
+  );
 }
 
 function renderAt(path: string) {
@@ -110,7 +116,7 @@ describe("App routing — logged out (public browsing)", () => {
     );
   });
 
-  it("redirects /alerts and /billing likewise", async () => {
+  it("redirects /alerts likewise", async () => {
     renderAt("/alerts");
     await waitFor(() => {
       expect(screen.getByTestId("location")).toHaveTextContent(
@@ -162,6 +168,16 @@ describe("App routing — signed in", () => {
     await waitFor(() => {
       expect(screen.getByText("collection-page")).toBeInTheDocument();
     });
+  });
+
+  it("/billing redirects to the settings Plan & billing section", async () => {
+    renderAt("/billing");
+    await waitFor(() => {
+      expect(screen.getByText("settings-page")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("location")).toHaveTextContent(
+      "/settings#set-sec-plan",
+    );
   });
 
   it("signed-in non-operator at /admin bounces to /", async () => {

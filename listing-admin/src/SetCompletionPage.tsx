@@ -3,14 +3,12 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
-import ThemeToggle from "./ThemeToggle";
 import CardImage from "./CardImage";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import { fetchCardsForSet, type SetCompletionCardRow } from "./pokemonDashboardGridFetch";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
 import { collectionStepperFinishes } from "./tcgFinishScope";
-import { useSignInRedirect } from "./authRedirect";
 import { useSignInPrompt } from "./SignInPrompt";
 
 type Props = {
@@ -63,9 +61,8 @@ function fmtCents(cents: number | null): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
-export default function SetCompletionPage({ session, theme, setTheme, onSignOut }: Props) {
+export default function SetCompletionPage({ session }: Props) {
   const userId = session?.user?.id;
-  const redirectToSignIn = useSignInRedirect();
   // Logged-out stepper clicks open an anchored "Sign in →" popover in place
   // (same pattern as PokemonDashboard) instead of redirecting.
   const collectionSignInPrompt = useSignInPrompt("Sign in to track your collection.");
@@ -121,35 +118,6 @@ export default function SetCompletionPage({ session, theme, setTheme, onSignOut 
 
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <div className="app-header-left">
-          <Link to="/" className="app-title-link">
-            Card Garage
-          </Link>
-        </div>
-        <nav className="app-header-right">
-          <Link to="/collection" className="header-nav-link">
-            Collection
-          </Link>
-          <Link to="/alerts" className="header-nav-link">
-            Alerts
-          </Link>
-          <Link to="/billing" className="header-nav-link">
-            Billing
-          </Link>
-          {session ? (
-            <button className="sign-out-button" onClick={onSignOut}>
-              Sign out
-            </button>
-          ) : (
-            <button className="sign-out-button" onClick={redirectToSignIn}>
-              Sign in
-            </button>
-          )}
-          <ThemeToggle theme={theme} setTheme={setTheme} />
-        </nav>
-      </header>
-
       <main className="billing-page">
         {!cardSet ? (
           <p className="text-muted">No set specified.</p>

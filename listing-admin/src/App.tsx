@@ -45,7 +45,6 @@ function HeaderGate({
 
 const CardDetailPage = lazy(() => import("./CardDetailPage"));
 const AdminPage = lazy(() => import("./AdminPage"));
-const BillingPage = lazy(() => import("./BillingPage"));
 const AlertsPage = lazy(() => import("./AlertsPage"));
 const CollectionPage = lazy(() => import("./CollectionPage"));
 const SetCompletionPage = lazy(() => import("./SetCompletionPage"));
@@ -162,7 +161,7 @@ export default function App() {
   }
 
   // Public routing shell (2026-07-16): no whole-app login gate. Browse routes
-  // render for everyone; /collection /alerts /billing require a session via
+  // render for everyone; /collection /alerts /settings require a session via
   // RequireSession; /auth hosts AuthPage and returns to ?next= on sign-in.
   return (
     <>
@@ -208,19 +207,9 @@ export default function App() {
             )
           }
         />
-        <Route
-          path="/billing"
-          element={
-            <RequireSession session={session}>
-              <BillingPage
-                session={session!}
-                theme={theme}
-                setTheme={setTheme}
-                onSignOut={signOut}
-              />
-            </RequireSession>
-          }
-        />
+        {/* /billing was removed 2026-08-08 — Plan & billing now lives in the
+            /settings page (#set-sec-plan). Any legacy /billing link redirects. */}
+        <Route path="/billing" element={<Navigate to="/settings#set-sec-plan" replace />} />
         <Route
           path="/alerts"
           element={

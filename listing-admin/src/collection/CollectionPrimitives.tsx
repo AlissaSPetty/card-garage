@@ -435,7 +435,7 @@ export function LockedPanel({
   return (
     <div className="cg-cd-locked">
       <p className="cg-cd-locked-copy">{children}</p>
-      <Link to="/billing" className="cg-cd-locked-cta">
+      <Link to="/settings#set-sec-plan" className="cg-cd-locked-cta">
         {cta}
       </Link>
     </div>
