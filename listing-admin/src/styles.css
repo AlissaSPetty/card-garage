@@ -7838,6 +7838,23 @@ html[data-theme="dark"] .cd-pl-col-value {
     max-width: 100%;
   }
 
+  /* Catalog mode toggle: full-width, buttons share the row and shrink instead
+     of overflowing the pill — the longer /search labels ("Sealed products · 3")
+     broke out of the fixed-height inline-flex box on narrow screens. */
+  .db-catalog-mode-toggle {
+    display: flex;
+    width: 100%;
+    height: auto;
+  }
+  .db-catalog-mode-toggle button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 12px 8px;
+    font-size: 0.82rem;
+    letter-spacing: 0.03em;
+    white-space: normal;
+  }
+
   /* Filter bar: full-width name search, paired dropdowns */
   .db-filter-bar {
     padding: 0.75rem;
