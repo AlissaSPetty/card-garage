@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { friendlyAlertError, priceSuggestions, type AlertRow } from "./alertsModel";
 import { costBasisKey } from "./useAlertsData";
+import { Button } from "../ui";
 import type { useCreateAlert } from "../useAlerts";
 
 /**
@@ -105,12 +106,12 @@ export default function AlertAddForm({
           {distancePct}% from now
         </span>
       )}
-      <button type="submit" className="cg-cd-btn cg-cd-btn--primary" disabled={createAlert.isPending}>
+      <Button family="cd" variant="primary" type="submit" disabled={createAlert.isPending}>
         {createAlert.isPending ? "…" : "Save"}
-      </button>
-      <button type="button" className="cg-cd-btn cg-cd-btn--ghost" onClick={onDone}>
+      </Button>
+      <Button family="cd" variant="ghost" onClick={onDone}>
         Cancel
-      </button>
+      </Button>
       {suggestions.length > 0 && (
         <span className="cg-cd-alert-suggests">
           {suggestions.map((sug) => (

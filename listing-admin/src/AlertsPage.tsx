@@ -8,6 +8,8 @@ import { useSubscriptionTier } from "./useSubscriptionTier";
 import { useIsOperator } from "./useIsOperator";
 import { tierAllowsAlerts, alertCapForTier } from "./tierConfig";
 import { HoldingArt, LockedPanel, EmptyNote, SkeletonRows } from "./collection/CollectionPrimitives";
+import { Button } from "./ui";
+import { SegmentedToggle, type SegmentOption } from "./ui";
 import { useWatchlist, useToggleWatchlist } from "./useWatchlist";
 import { useAlertsData } from "./alerts/useAlertsData";
 import AlertsTable from "./alerts/AlertsTable";
@@ -66,6 +68,12 @@ export default function AlertsPage({ session }: Props) {
   const allRows = useMemo(() => [...data.singles, ...data.sealed], [data.singles, data.sealed]);
   const counts = useMemo(() => alertCounts(allRows), [allRows]);
 
+  const tabOptions: SegmentOption<AlertsTab>[] = [
+    { value: "all", label: `ALL ${counts.total}` },
+    { value: "deals", label: "25% OFF" },
+    { value: "wishlist", label: `WISHLIST ${watchedCount}` },
+  ];
+
   const applyQuery = (rows: AlertRow[]) => rows.filter((r) => rowMatchesQuery(r, query));
   const singles = applyQuery(data.singles);
   const sealed = applyQuery(data.sealed);
@@ -105,15 +113,15 @@ export default function AlertsPage({ session }: Props) {
           </div>
           {alertsAllowed && (
             <div className="cg-cd-header-actions">
-              <button
-                type="button"
-                className="cg-cd-btn cg-cd-btn--primary"
+              <Button
+                family="cd"
+                variant="primary"
                 disabled={atCap}
                 onClick={() => setPopoverOpen((v) => !v)}
                 title={atCap ? "You've reached your plan's alert limit" : undefined}
               >
                 + New alert
-              </button>
+              </Button>
               {popoverOpen && (
                 <NewAlertPopover
                   createAlert={createAlert}
@@ -153,23 +161,13 @@ export default function AlertsPage({ session }: Props) {
                 watched cards (add an alert inline). Search only applies to the
                 two personal, row-based tabs. */}
             <div className="cg-cd-alert-toolbar">
-              <div className="cg-cd-seg cg-cd-seg--sm" role="group" aria-label="Alerts view">
-                {(["all", "deals", "wishlist"] as AlertsTab[]).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    className={`cg-cd-seg-btn${tab === t ? " is-active" : ""}`}
-                    aria-pressed={tab === t}
-                    onClick={() => setTab(t)}
-                  >
-                    {t === "all"
-                      ? `ALL ${counts.total}`
-                      : t === "deals"
-                        ? "25% OFF"
-                        : `WISHLIST ${watchedCount}`}
-                  </button>
-                ))}
-              </div>
+              <SegmentedToggle<AlertsTab>
+                options={tabOptions}
+                value={tab}
+                onChange={setTab}
+                ariaLabel="Alerts view"
+                size="sm"
+              />
               {tab !== "deals" && (
                 <input
                   type="text"
@@ -285,9 +283,9 @@ function EmptyAlerts({ atCap, onNew }: { atCap: boolean; onNew: () => void }) {
         Set a target on any card or sealed product and we'll email you the moment the market crosses
         it — whether you're waiting to sell high or buy low.
       </p>
-      <button type="button" className="cg-cd-btn cg-cd-btn--primary" disabled={atCap} onClick={onNew}>
+      <Button family="cd" variant="primary" disabled={atCap} onClick={onNew}>
         + New alert
-      </button>
+      </Button>
     </div>
   );
 }
@@ -324,10 +322,10 @@ function RemoveLastConfirm({
           collection. You can add a new alert any time.
         </p>
         <div className="cg-cd-alert-modal-actions">
-          <button type="button" className="cg-cd-btn cg-cd-btn--ghost" onClick={onKeep}>Keep it</button>
-          <button type="button" className="cg-cd-btn cg-cd-btn--danger" disabled={pending} onClick={onRemove}>
+          <Button family="cd" variant="ghost" onClick={onKeep}>Keep it</Button>
+          <Button family="cd" variant="danger" disabled={pending} onClick={onRemove}>
             {pending ? "…" : "Remove alert"}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

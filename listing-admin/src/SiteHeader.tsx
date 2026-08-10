@@ -10,6 +10,7 @@ import { useProfile } from "./settings/useAccountSettings";
 import { avatarInitials } from "./settings/settingsModel";
 import { useDealsBadgeCount, useAlertsBadgeCount } from "./useHeaderBadges";
 import { writeCollectionScope, type CollectionScopePref } from "./collectionScope";
+import { useDismiss } from "./ui";
 
 interface Props {
   session: Session | null;
@@ -130,6 +131,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
 
   const accountRef = useRef<HTMLDivElement>(null);
   const collectionRef = useRef<HTMLDivElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
 
@@ -148,27 +150,14 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     setDrawerOpen(false);
   }, [location.pathname]);
 
-  // Dismiss desktop popovers on outside click + Esc.
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (accountOpen && accountRef.current && !accountRef.current.contains(t)) setAccountOpen(false);
-      if (collectionOpen && collectionRef.current && !collectionRef.current.contains(t)) setCollectionOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setAccountOpen(false);
-        setCollectionOpen(false);
-        setDrawerOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [accountOpen, collectionOpen]);
+  // Dismiss the account menu, the My Collection caret dropdown and the mobile
+  // drawer on outside-pointerdown + Escape (+ resize). None of these closed on
+  // scroll before, so closeOnScroll:false preserves that. The drawer already
+  // has a scrim for outside clicks; useDismiss adds the Escape/resize close it
+  // shared with the popovers in the old hand-rolled effect.
+  useDismiss({ active: accountOpen, ref: accountRef, onDismiss: () => setAccountOpen(false), closeOnScroll: false });
+  useDismiss({ active: collectionOpen, ref: collectionRef, onDismiss: () => setCollectionOpen(false), closeOnScroll: false });
+  useDismiss({ active: drawerOpen, ref: drawerRef, onDismiss: () => setDrawerOpen(false), closeOnScroll: false });
 
   // "/" focuses the header search field (design shortcut), unless the user is
   // already typing somewhere.
@@ -426,7 +415,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   const drawer = drawerOpen && (
     <div className="cg-sh-drawer-root">
       <div className="cg-sh-scrim" onClick={() => setDrawerOpen(false)} />
-      <div className="cg-sh-drawer" role="dialog" aria-label="Menu">
+      <div className="cg-sh-drawer" role="dialog" aria-label="Menu" ref={drawerRef}>
         <div className="cg-sh-drawer-head">
           {userId ? (
             <>

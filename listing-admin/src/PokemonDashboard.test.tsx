@@ -469,7 +469,11 @@ describe("PokemonDashboard", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Release ↓" })).toBeInTheDocument();
     });
-    expect(screen.getByText("release newest → oldest")).toBeInTheDocument();
+    // The sort caption lives on the grid's count row, which only paints once
+    // the async sealed-grid query resolves — so it can lag the toolbar chip
+    // above. findText waits for it instead of racing the fetch (a sync getByText
+    // here passes locally but loses the race on slower CI runners).
+    expect(await screen.findByText("release newest → oldest")).toBeInTheDocument();
     // Sealed names lead with their set, so alphabetical is a fake grouping —
     // the chip is gone, and so is the sort value behind it.
     expect(screen.queryByRole("button", { name: /^Name/ })).not.toBeInTheDocument();

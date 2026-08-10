@@ -1,4 +1,5 @@
 import { NavLink } from "react-router-dom";
+import { Button } from "../ui";
 import { formatRelativeAgo } from "../priceFormat";
 import { PRICE_METHODOLOGY_URL } from "../SoldTrustMeter";
 
@@ -115,9 +116,9 @@ export function CollectionHeader({
             ))}
           </div>
         )}
-        <button type="button" className="cg-cd-btn cg-cd-btn--ghost" onClick={onImportClick}>
+        <Button family="cd" variant="ghost" onClick={onImportClick}>
           Import
-        </button>
+        </Button>
         <NavLink to="/" className="cg-cd-btn cg-cd-btn--primary">
           + Add cards
         </NavLink>

@@ -402,8 +402,11 @@ export function valueConfidence(
  * rest of the app already shows on the grid and card detail, so a holding
  * cannot read "strong" here and "low" one click away.
  */
-export function trustLevelFor(line: PortfolioLine): { level: 1 | 2 | 3; label: string } {
-  const band = confidenceBandFor(line);
+export function trustLevelFor(
+  line: PortfolioLine,
+  now = Date.now(),
+): { level: 1 | 2 | 3; label: string } {
+  const band = confidenceBandFor(line, now);
   if (band === "real") return { level: 3, label: "strong" };
   if (band === "stale") return { level: 1, label: "stale" };
   const trust = line.soldTrust;

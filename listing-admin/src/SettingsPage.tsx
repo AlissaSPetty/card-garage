@@ -6,6 +6,7 @@ import type { Theme } from "./theme";
 import { supabase, supabaseUrl } from "./supabaseClient";
 import { BILLING_QUERY_PREFIX } from "./billingQuery";
 import { normalizeTier, isPaidTier } from "./tierConfig";
+import { Button } from "./ui";
 import {
   NOTIF_ROWS,
   avatarInitials,
@@ -280,22 +281,22 @@ export default function SettingsPage({ session }: Props) {
                       e.target.value = "";
                     }}
                   />
-                  <button
-                    type="button"
-                    className="cg-set-btn cg-set-btn--ghost"
+                  <Button
+                    family="set"
+                    variant="ghost"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={uploadAvatar.isPending}
                   >
                     {uploadAvatar.isPending ? "Uploading…" : "Upload"}
-                  </button>
+                  </Button>
                   {profile?.avatar_url && (
-                    <button
-                      type="button"
-                      className="cg-set-btn cg-set-btn--quiet"
+                    <Button
+                      family="set"
+                      variant="quiet"
                       onClick={() => removeAvatar.mutate()}
                     >
                       Remove
-                    </button>
+                    </Button>
                   )}
                 </div>
                 {uploadAvatar.error && (
@@ -357,13 +358,13 @@ export default function SettingsPage({ session }: Props) {
                       )}
                     </div>
                     {editing !== "email" && (
-                      <button
-                        type="button"
-                        className="cg-set-btn cg-set-btn--ghost"
+                      <Button
+                        family="set"
+                        variant="ghost"
                         onClick={() => setEditing("email")}
                       >
                         Change
-                      </button>
+                      </Button>
                     )}
                   </div>
                   {editing === "email" && (
@@ -403,13 +404,13 @@ export default function SettingsPage({ session }: Props) {
                       Magic link keeps working
                     </div>
                     {editing !== "password" && (
-                      <button
-                        type="button"
-                        className="cg-set-btn cg-set-btn--ghost"
+                      <Button
+                        family="set"
+                        variant="ghost"
                         onClick={() => setEditing("password")}
                       >
                         Set / change
-                      </button>
+                      </Button>
                     )}
                   </div>
                   {editing === "password" && (
@@ -484,22 +485,22 @@ export default function SettingsPage({ session }: Props) {
                   </div>
                 </div>
                 {paid ? (
-                  <button
-                    type="button"
-                    className="cg-set-btn cg-set-btn--ghost"
+                  <Button
+                    family="set"
+                    variant="ghost"
                     onClick={() => callStripe("stripe-create-portal")}
                     disabled={planBusy}
                   >
                     {planBusy ? "…" : "Manage"}
-                  </button>
+                  </Button>
                 ) : (
-                  <button
-                    type="button"
-                    className="cg-set-btn cg-set-btn--accent"
+                  <Button
+                    family="set"
+                    variant="primary"
                     onClick={() => setModal("upgrade")}
                   >
                     Upgrade
-                  </button>
+                  </Button>
                 )}
               </div>
 
@@ -547,14 +548,14 @@ export default function SettingsPage({ session }: Props) {
                       invoices in the Stripe billing portal
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="cg-set-btn cg-set-btn--accent"
+                  <Button
+                    family="set"
+                    variant="primary"
                     onClick={() => callStripe("stripe-create-portal")}
                     disabled={planBusy}
                   >
                     {planBusy ? "…" : "Open billing portal →"}
-                  </button>
+                  </Button>
                 </div>
               )}
             </section>
@@ -619,13 +620,13 @@ export default function SettingsPage({ session }: Props) {
                       undone.
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="cg-set-btn cg-set-btn--danger"
+                  <Button
+                    family="set"
+                    variant="danger"
                     onClick={() => setModal("delete")}
                   >
                     Delete account
-                  </button>
+                  </Button>
                 </div>
               </div>
             </section>
@@ -835,9 +836,9 @@ function InlineTextRow({
             <span className="cg-set-row-value--muted">{placeholder}</span>
           )}
         </div>
-        <button type="button" className="cg-set-btn cg-set-btn--ghost" onClick={onEdit}>
+        <Button family="set" variant="ghost" onClick={onEdit}>
           Edit
-        </button>
+        </Button>
       </div>
     );
   }
@@ -863,17 +864,17 @@ function InlineTextRow({
           />
         </div>
         <div className="cg-set-inline-actions">
-          <button type="button" className="cg-set-btn cg-set-btn--quiet" onClick={onCancel}>
+          <Button family="set" variant="quiet" onClick={onCancel}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="cg-set-btn cg-set-btn--accent"
+          </Button>
+          <Button
+            family="set"
+            variant="primary"
             onClick={submit}
             disabled={saving}
           >
             {saving ? "Saving…" : "Save"}
-          </button>
+          </Button>
         </div>
       </div>
       {(localError || error) && (

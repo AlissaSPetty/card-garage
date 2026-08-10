@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Button } from "./ui";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import { useCollectionScope } from "./collectionScope";
@@ -462,13 +462,13 @@ function CollectionLoadError({ message }: { message: string }) {
       </p>
       <p className="cg-cd-error-detail">{message}</p>
       <div className="cg-cd-empty-actions">
-        <button
-          type="button"
-          className="cg-cd-btn cg-cd-btn--primary"
+        <Button
+          family="cd"
+          variant="primary"
           onClick={() => window.location.reload()}
         >
           Try again
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -484,12 +484,12 @@ function EmptyCollection({ onImportClick }: { onImportClick: () => void }) {
         that number is backed by real sold data.
       </p>
       <div className="cg-cd-empty-actions">
-        <Link to="/" className="cg-cd-btn cg-cd-btn--primary">
+        <Button family="cd" variant="primary" to="/">
           Browse the catalog →
-        </Link>
-        <button type="button" className="cg-cd-btn cg-cd-btn--ghost" onClick={onImportClick}>
+        </Button>
+        <Button family="cd" variant="ghost" onClick={onImportClick}>
           Import a CSV
-        </button>
+        </Button>
       </div>
     </div>
   );

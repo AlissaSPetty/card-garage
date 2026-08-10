@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { supabase } from "../supabaseClient";
+import { Button } from "../ui";
 import {
   friendlyError,
   validateNewPassword,
@@ -181,12 +182,12 @@ export default function ChangePasswordEditor({
       )}
 
       <div className="cg-set-editor-actions">
-        <button type="button" className="cg-set-btn cg-set-btn--ghost" onClick={onCancel}>
+        <Button family="set" variant="ghost" onClick={onCancel}>
           Cancel
-        </button>
-        <button type="submit" className="cg-set-btn cg-set-btn--accent" disabled={busy}>
+        </Button>
+        <Button family="set" variant="primary" type="submit" disabled={busy}>
           {busy ? "Saving…" : "Update password"}
-        </button>
+        </Button>
       </div>
     </form>
   );

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { supabase } from "../supabaseClient";
 import { friendlyError } from "../authErrors";
+import { Button } from "../ui";
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -106,12 +107,12 @@ export default function ChangeEmailEditor({
       )}
 
       <div className="cg-set-editor-actions">
-        <button type="button" className="cg-set-btn cg-set-btn--ghost" onClick={onCancel}>
+        <Button family="set" variant="ghost" onClick={onCancel}>
           Cancel
-        </button>
-        <button type="submit" className="cg-set-btn cg-set-btn--accent" disabled={busy}>
+        </Button>
+        <Button family="set" variant="primary" type="submit" disabled={busy}>
           {busy ? "Sending…" : "Send confirmation"}
-        </button>
+        </Button>
       </div>
     </form>
   );

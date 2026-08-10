@@ -284,12 +284,12 @@ describe("value confidence", () => {
   });
 
   it("maps bands onto a 1-3 bar trust glyph", () => {
-    expect(trustLevelFor(line({ soldTrust: realTrust() })).level).toBe(3);
+    expect(trustLevelFor(line({ soldTrust: realTrust() }), NOW).level).toBe(3);
     expect(
-      trustLevelFor(line({ soldTrust: realTrust({ source: "pokemonpricetracker", confidence: null }) }))
+      trustLevelFor(line({ soldTrust: realTrust({ source: "pokemonpricetracker", confidence: null }) }), NOW)
         .level,
     ).toBe(2);
-    expect(trustLevelFor(line({ soldTrust: null })).level).toBe(1);
+    expect(trustLevelFor(line({ soldTrust: null }), NOW).level).toBe(1);
   });
 });
 

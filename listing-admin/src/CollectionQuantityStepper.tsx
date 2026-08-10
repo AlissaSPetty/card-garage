@@ -2,9 +2,10 @@
  * Compact collection-quantity control. Presentational only — quantity state
  * and persistence live in useCollection.ts / useCollectionLots.ts.
  *
- * Two entry points, both portaled popovers (pattern mirrors SoldTrustMeter.tsx's
- * receipt popover — escapes tile overflow, closes on outside
- * click/Escape/scroll/resize, never navigates the tile's <Link>):
+ * Two entry points, both anchored popovers (via the shared
+ * useAnchoredPopover/<AnchoredPopover> primitives — escapes tile overflow,
+ * closes on outside click/Escape/scroll/resize, never navigates the tile's
+ * <Link>):
  *  - "Quick Add" opens a small − qty + dropdown for immediate, no-price
  *    adjustments (the +/- buttons inside it always adjust immediately —
  *    never intercepted — so rapid clicking to set a quantity stays one click
@@ -18,7 +19,7 @@
  * existing `comp-metric-toggle` buttons.
  */
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { AnchoredPopover, useAnchoredPopover } from "./ui/AnchoredPopover";
 import { MAX_LOT_PRICE_CENTS } from "./useCollectionLots";
 
 const MAX_LOT_PRICE_DOLLARS = MAX_LOT_PRICE_CENTS / 100;
@@ -82,28 +83,12 @@ const REDUCE_POPOVER_EST_HEIGHT = 100;
 const EDIT_PRICE_POPOVER_WIDTH = 160;
 const EDIT_PRICE_POPOVER_EST_HEIGHT = 90;
 
-/** Fixed-position style so a portaled popover clears its anchor's rect,
- *  flipping above when there isn't room below. */
-export function popoverPosition(
-  rect: DOMRect,
-  width: number,
-  estHeight: number,
-): React.CSSProperties {
-  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-  const openUp = rect.bottom + estHeight > window.innerHeight && rect.top > estHeight;
-  return openUp
-    ? { left, bottom: window.innerHeight - rect.top + 6, width }
-    : { left, top: rect.bottom + 6, width };
-}
-
-function AddPricePopover({
-  style,
-  popRef,
+/** Inner content of the "Add with details" popover (the box + dismissal come
+ *  from <AnchoredPopover>). */
+function AddPricePopoverBody({
   onSkip,
   onAdd,
 }: {
-  style: React.CSSProperties;
-  popRef: React.RefObject<HTMLDivElement | null>;
   onSkip: (qty: number) => void;
   onAdd: (opts: { quantity: number; priceCents: number; acquiredAt: string }) => void;
 }) {
@@ -119,102 +104,89 @@ function AddPricePopover({
   }, []);
 
   return (
-    <div
-      ref={popRef}
-      className="db-price-popover"
-      role="dialog"
-      aria-label="Log price paid"
-      style={style}
-      onClick={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
-    >
-      <form
-        className="cd-lot-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const q = parseInt(qty, 10);
-          if (!q || q < 1) {
-            setError("Enter a valid quantity.");
-            return;
-          }
-          const trimmed = price.trim();
-          if (trimmed === "") {
-            setError(null);
-            onSkip(q);
-            return;
-          }
-          const dollars = parseFloat(trimmed);
-          if (isNaN(dollars) || dollars < 0) {
-            setError("Enter a valid price.");
-            return;
-          }
-          if (dollars > MAX_LOT_PRICE_DOLLARS) {
-            setError(`Price must be $${MAX_LOT_PRICE_DOLLARS.toLocaleString()} or less.`);
-            return;
-          }
+    <form
+      className="cd-lot-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const q = parseInt(qty, 10);
+        if (!q || q < 1) {
+          setError("Enter a valid quantity.");
+          return;
+        }
+        const trimmed = price.trim();
+        if (trimmed === "") {
           setError(null);
-          onAdd({ quantity: q, priceCents: Math.round(dollars * 100), acquiredAt: date });
-        }}
-      >
-        <input
-          type="number"
-          className="cd-lot-input cd-lot-input--qty"
-          value={qty}
-          min={1}
-          max={99}
-          onChange={(e) => setQty(e.target.value)}
-          aria-label="Quantity"
-          placeholder="Qty"
-        />
-        <input
-          ref={priceRef}
-          type="number"
-          className="cd-lot-input cd-lot-input--price"
-          value={price}
-          min={0}
-          max={MAX_LOT_PRICE_DOLLARS}
-          step="0.01"
-          onChange={(e) => setPrice(e.target.value)}
-          aria-label="Price paid (optional)"
-          placeholder="Price (opt.)"
-        />
-        <input
-          type="date"
-          className="cd-lot-input cd-lot-input--date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          aria-label="Date acquired"
-        />
-        <div className="db-price-popover-actions">
-          <button type="submit" className="cd-lot-save">
-            Add
-          </button>
-          <button
-            type="button"
-            className="cd-lot-cancel"
-            onClick={() => {
-              const q = parseInt(qty, 10);
-              onSkip(q > 0 ? q : 1);
-            }}
-          >
-            Skip
-          </button>
-        </div>
-        {error && <span className="cd-lot-error">{error}</span>}
-      </form>
-    </div>
+          onSkip(q);
+          return;
+        }
+        const dollars = parseFloat(trimmed);
+        if (isNaN(dollars) || dollars < 0) {
+          setError("Enter a valid price.");
+          return;
+        }
+        if (dollars > MAX_LOT_PRICE_DOLLARS) {
+          setError(`Price must be $${MAX_LOT_PRICE_DOLLARS.toLocaleString()} or less.`);
+          return;
+        }
+        setError(null);
+        onAdd({ quantity: q, priceCents: Math.round(dollars * 100), acquiredAt: date });
+      }}
+    >
+      <input
+        type="number"
+        className="cd-lot-input cd-lot-input--qty"
+        value={qty}
+        min={1}
+        max={99}
+        onChange={(e) => setQty(e.target.value)}
+        aria-label="Quantity"
+        placeholder="Qty"
+      />
+      <input
+        ref={priceRef}
+        type="number"
+        className="cd-lot-input cd-lot-input--price"
+        value={price}
+        min={0}
+        max={MAX_LOT_PRICE_DOLLARS}
+        step="0.01"
+        onChange={(e) => setPrice(e.target.value)}
+        aria-label="Price paid (optional)"
+        placeholder="Price (opt.)"
+      />
+      <input
+        type="date"
+        className="cd-lot-input cd-lot-input--date"
+        value={date}
+        onChange={(e) => setDate(e.target.value)}
+        aria-label="Date acquired"
+      />
+      <div className="db-price-popover-actions">
+        <button type="submit" className="cd-lot-save">
+          Add
+        </button>
+        <button
+          type="button"
+          className="cd-lot-cancel"
+          onClick={() => {
+            const q = parseInt(qty, 10);
+            onSkip(q > 0 ? q : 1);
+          }}
+        >
+          Skip
+        </button>
+      </div>
+      {error && <span className="cd-lot-error">{error}</span>}
+    </form>
   );
 }
 
-function ReduceQuantityPopover({
-  style,
-  popRef,
+/** Inner content of the "remove quantity" popover. */
+function ReduceQuantityBody({
   maxQuantity,
   onReduce,
   onDeleteAll,
 }: {
-  style: React.CSSProperties;
-  popRef: React.RefObject<HTMLDivElement | null>;
   maxQuantity: number;
   onReduce: (amount: number) => void;
   onDeleteAll: () => void;
@@ -229,49 +201,39 @@ function ReduceQuantityPopover({
   }, []);
 
   return (
-    <div
-      ref={popRef}
-      className="db-price-popover"
-      role="dialog"
-      aria-label="Remove quantity"
-      style={style}
-      onClick={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
+    <form
+      className="cd-lot-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const n = parseInt(amount, 10);
+        if (!n || n < 1 || n > maxQuantity) {
+          setError(`Enter 1–${maxQuantity}.`);
+          return;
+        }
+        setError(null);
+        onReduce(n);
+      }}
     >
-      <form
-        className="cd-lot-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const n = parseInt(amount, 10);
-          if (!n || n < 1 || n > maxQuantity) {
-            setError(`Enter 1–${maxQuantity}.`);
-            return;
-          }
-          setError(null);
-          onReduce(n);
-        }}
-      >
-        <input
-          ref={inputRef}
-          type="number"
-          className="cd-lot-input cd-lot-input--qty"
-          value={amount}
-          min={1}
-          max={maxQuantity}
-          onChange={(e) => setAmount(e.target.value)}
-          aria-label="Quantity to remove"
-        />
-        <div className="db-price-popover-actions">
-          <button type="submit" className="cd-lot-save">
-            Remove
-          </button>
-          <button type="button" className="cd-lot-cancel" onClick={onDeleteAll}>
-            Delete all {maxQuantity}
-          </button>
-        </div>
-        {error && <span className="cd-lot-error">{error}</span>}
-      </form>
-    </div>
+      <input
+        ref={inputRef}
+        type="number"
+        className="cd-lot-input cd-lot-input--qty"
+        value={amount}
+        min={1}
+        max={maxQuantity}
+        onChange={(e) => setAmount(e.target.value)}
+        aria-label="Quantity to remove"
+      />
+      <div className="db-price-popover-actions">
+        <button type="submit" className="cd-lot-save">
+          Remove
+        </button>
+        <button type="button" className="cd-lot-cancel" onClick={onDeleteAll}>
+          Delete all {maxQuantity}
+        </button>
+      </div>
+      {error && <span className="cd-lot-error">{error}</span>}
+    </form>
   );
 }
 
@@ -293,33 +255,10 @@ export function ReduceLotButton({
   onReduce: (amount: number) => void;
   onDeleteAll: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<React.CSSProperties | null>(null);
-  const btnRef = useRef<HTMLButtonElement | null>(null);
-  const popRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (ev: PointerEvent) => {
-      const target = ev.target as Node;
-      if (popRef.current?.contains(target) || btnRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") setOpen(false);
-    };
-    const close = () => setOpen(false);
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
+  const { pos, ref, open, close, isOpen } = useAnchoredPopover({
+    width: REDUCE_POPOVER_WIDTH,
+    estHeight: REDUCE_POPOVER_EST_HEIGHT,
+  });
 
   if (quantity <= 1) {
     return (
@@ -341,57 +280,45 @@ export function ReduceLotButton({
   return (
     <>
       <button
-        ref={btnRef}
         type="button"
         className="cd-lot-delete"
         aria-label={`Remove from ${itemLabel} (${quantity} logged)`}
         aria-haspopup="dialog"
-        aria-expanded={open}
+        aria-expanded={isOpen}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          if (open) {
-            setOpen(false);
+          if (isOpen) {
+            close();
             return;
           }
-          const rect = btnRef.current?.getBoundingClientRect();
-          if (!rect) return;
-          setPos(popoverPosition(rect, REDUCE_POPOVER_WIDTH, REDUCE_POPOVER_EST_HEIGHT));
-          setOpen(true);
+          open(e);
         }}
       >
         ×
       </button>
-      {open &&
-        pos &&
-        createPortal(
-          <ReduceQuantityPopover
-            style={pos}
-            popRef={popRef}
-            maxQuantity={quantity}
-            onReduce={(amount) => {
-              setOpen(false);
-              onReduce(amount);
-            }}
-            onDeleteAll={() => {
-              setOpen(false);
-              onDeleteAll();
-            }}
-          />,
-          document.body,
-        )}
+      <AnchoredPopover pos={pos} popRef={ref} className="db-price-popover" ariaLabel="Remove quantity">
+        <ReduceQuantityBody
+          maxQuantity={quantity}
+          onReduce={(amount) => {
+            close();
+            onReduce(amount);
+          }}
+          onDeleteAll={() => {
+            close();
+            onDeleteAll();
+          }}
+        />
+      </AnchoredPopover>
     </>
   );
 }
 
-function EditPricePopover({
-  style,
-  popRef,
+/** Inner content of the "edit price" popover. */
+function EditPriceBody({
   initialPriceCents,
   onSave,
 }: {
-  style: React.CSSProperties;
-  popRef: React.RefObject<HTMLDivElement | null>;
   initialPriceCents: number | null;
   onSave: (priceCents: number) => void;
 }) {
@@ -405,51 +332,41 @@ function EditPricePopover({
   }, []);
 
   return (
-    <div
-      ref={popRef}
-      className="db-price-popover"
-      role="dialog"
-      aria-label="Edit price paid"
-      style={style}
-      onClick={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
+    <form
+      className="cd-lot-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const trimmed = price.trim();
+        const dollars = parseFloat(trimmed);
+        if (trimmed === "" || isNaN(dollars) || dollars < 0) {
+          setError("Enter a valid price.");
+          return;
+        }
+        if (dollars > MAX_LOT_PRICE_DOLLARS) {
+          setError(`Price must be $${MAX_LOT_PRICE_DOLLARS.toLocaleString()} or less.`);
+          return;
+        }
+        setError(null);
+        onSave(Math.round(dollars * 100));
+      }}
     >
-      <form
-        className="cd-lot-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const trimmed = price.trim();
-          const dollars = parseFloat(trimmed);
-          if (trimmed === "" || isNaN(dollars) || dollars < 0) {
-            setError("Enter a valid price.");
-            return;
-          }
-          if (dollars > MAX_LOT_PRICE_DOLLARS) {
-            setError(`Price must be $${MAX_LOT_PRICE_DOLLARS.toLocaleString()} or less.`);
-            return;
-          }
-          setError(null);
-          onSave(Math.round(dollars * 100));
-        }}
-      >
-        <input
-          ref={inputRef}
-          type="number"
-          className="cd-lot-input cd-lot-input--price"
-          value={price}
-          min={0}
-          max={MAX_LOT_PRICE_DOLLARS}
-          step="0.01"
-          onChange={(e) => setPrice(e.target.value)}
-          aria-label="Price paid"
-          placeholder="Price"
-        />
-        <button type="submit" className="cd-lot-save">
-          Save
-        </button>
-        {error && <span className="cd-lot-error">{error}</span>}
-      </form>
-    </div>
+      <input
+        ref={inputRef}
+        type="number"
+        className="cd-lot-input cd-lot-input--price"
+        value={price}
+        min={0}
+        max={MAX_LOT_PRICE_DOLLARS}
+        step="0.01"
+        onChange={(e) => setPrice(e.target.value)}
+        aria-label="Price paid"
+        placeholder="Price"
+      />
+      <button type="submit" className="cd-lot-save">
+        Save
+      </button>
+      {error && <span className="cd-lot-error">{error}</span>}
+    </form>
   );
 }
 
@@ -472,72 +389,40 @@ export function EditLotPriceButton({
   onSave: (priceCents: number) => void;
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<React.CSSProperties | null>(null);
-  const btnRef = useRef<HTMLButtonElement | null>(null);
-  const popRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (ev: PointerEvent) => {
-      const target = ev.target as Node;
-      if (popRef.current?.contains(target) || btnRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") setOpen(false);
-    };
-    const close = () => setOpen(false);
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
+  const { pos, ref, open, close, isOpen } = useAnchoredPopover({
+    width: EDIT_PRICE_POPOVER_WIDTH,
+    estHeight: EDIT_PRICE_POPOVER_EST_HEIGHT,
+  });
 
   return (
     <>
       <button
-        ref={btnRef}
         type="button"
         className="cd-lot-price-edit-btn"
         aria-label={priceCents == null ? `Add a price for ${itemLabel}` : `Edit price for ${itemLabel}`}
         aria-haspopup="dialog"
-        aria-expanded={open}
+        aria-expanded={isOpen}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          if (open) {
-            setOpen(false);
+          if (isOpen) {
+            close();
             return;
           }
-          const rect = btnRef.current?.getBoundingClientRect();
-          if (!rect) return;
-          setPos(popoverPosition(rect, EDIT_PRICE_POPOVER_WIDTH, EDIT_PRICE_POPOVER_EST_HEIGHT));
-          setOpen(true);
+          open(e);
         }}
       >
         {children}
       </button>
-      {open &&
-        pos &&
-        createPortal(
-          <EditPricePopover
-            style={pos}
-            popRef={popRef}
-            initialPriceCents={priceCents}
-            onSave={(cents) => {
-              setOpen(false);
-              onSave(cents);
-            }}
-          />,
-          document.body,
-        )}
+      <AnchoredPopover pos={pos} popRef={ref} className="db-price-popover" ariaLabel="Edit price paid">
+        <EditPriceBody
+          initialPriceCents={priceCents}
+          onSave={(cents) => {
+            close();
+            onSave(cents);
+          }}
+        />
+      </AnchoredPopover>
     </>
   );
 }
@@ -545,14 +430,11 @@ export function EditLotPriceButton({
 const EDIT_DATE_POPOVER_WIDTH = 180;
 const EDIT_DATE_POPOVER_EST_HEIGHT = 90;
 
-function EditDatePopover({
-  style,
-  popRef,
+/** Inner content of the "edit acquired date" popover. */
+function EditDateBody({
   initialAcquiredAt,
   onSave,
 }: {
-  style: React.CSSProperties;
-  popRef: React.RefObject<HTMLDivElement | null>;
   initialAcquiredAt: string;
   onSave: (acquiredAt: string) => void;
 }) {
@@ -567,46 +449,36 @@ function EditDatePopover({
   }, []);
 
   return (
-    <div
-      ref={popRef}
-      className="db-price-popover"
-      role="dialog"
-      aria-label="Edit acquired date"
-      style={style}
-      onClick={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
+    <form
+      className="cd-lot-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!date) {
+          setError("Pick a date.");
+          return;
+        }
+        if (date > today) {
+          setError("Date can't be in the future.");
+          return;
+        }
+        setError(null);
+        onSave(date);
+      }}
     >
-      <form
-        className="cd-lot-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!date) {
-            setError("Pick a date.");
-            return;
-          }
-          if (date > today) {
-            setError("Date can't be in the future.");
-            return;
-          }
-          setError(null);
-          onSave(date);
-        }}
-      >
-        <input
-          ref={inputRef}
-          type="date"
-          className="cd-lot-input cd-lot-input--date"
-          value={date}
-          max={today}
-          onChange={(e) => setDate(e.target.value)}
-          aria-label="Acquired date"
-        />
-        <button type="submit" className="cd-lot-save">
-          Save
-        </button>
-        {error && <span className="cd-lot-error">{error}</span>}
-      </form>
-    </div>
+      <input
+        ref={inputRef}
+        type="date"
+        className="cd-lot-input cd-lot-input--date"
+        value={date}
+        max={today}
+        onChange={(e) => setDate(e.target.value)}
+        aria-label="Acquired date"
+      />
+      <button type="submit" className="cd-lot-save">
+        Save
+      </button>
+      {error && <span className="cd-lot-error">{error}</span>}
+    </form>
   );
 }
 
@@ -629,87 +501,52 @@ export function EditLotDateButton({
   onSave: (acquiredAt: string) => void;
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<React.CSSProperties | null>(null);
-  const btnRef = useRef<HTMLButtonElement | null>(null);
-  const popRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (ev: PointerEvent) => {
-      const target = ev.target as Node;
-      if (popRef.current?.contains(target) || btnRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") setOpen(false);
-    };
-    const close = () => setOpen(false);
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
+  const { pos, ref, open, close, isOpen } = useAnchoredPopover({
+    width: EDIT_DATE_POPOVER_WIDTH,
+    estHeight: EDIT_DATE_POPOVER_EST_HEIGHT,
+  });
 
   return (
     <>
       <button
-        ref={btnRef}
         type="button"
         className="cd-lot-date-edit-btn"
         aria-label={`Edit acquired date for ${itemLabel}`}
         aria-haspopup="dialog"
-        aria-expanded={open}
+        aria-expanded={isOpen}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          if (open) {
-            setOpen(false);
+          if (isOpen) {
+            close();
             return;
           }
-          const rect = btnRef.current?.getBoundingClientRect();
-          if (!rect) return;
-          setPos(popoverPosition(rect, EDIT_DATE_POPOVER_WIDTH, EDIT_DATE_POPOVER_EST_HEIGHT));
-          setOpen(true);
+          open(e);
         }}
       >
         {children}
       </button>
-      {open &&
-        pos &&
-        createPortal(
-          <EditDatePopover
-            style={pos}
-            popRef={popRef}
-            initialAcquiredAt={acquiredAt}
-            onSave={(d) => {
-              setOpen(false);
-              onSave(d);
-            }}
-          />,
-          document.body,
-        )}
+      <AnchoredPopover pos={pos} popRef={ref} className="db-price-popover" ariaLabel="Edit acquired date">
+        <EditDateBody
+          initialAcquiredAt={acquiredAt}
+          onSave={(d) => {
+            close();
+            onSave(d);
+          }}
+        />
+      </AnchoredPopover>
     </>
   );
 }
 
-function QuickAddDropdown({
-  style,
-  popRef,
+/** Inner content of the quick-add dropdown (the − count + row). */
+function QuickAddDropdownBody({
   quantity,
   finishLabel,
   disabled,
   disableDecrement,
   onAdjust,
 }: {
-  style: React.CSSProperties;
-  popRef: React.RefObject<HTMLDivElement | null>;
   quantity: number;
   finishLabel: string;
   disabled: boolean;
@@ -717,15 +554,7 @@ function QuickAddDropdown({
   onAdjust: (delta: 1 | -1) => void;
 }) {
   return (
-    <div
-      ref={popRef}
-      className="db-price-popover collection-stepper-dropdown"
-      role="dialog"
-      aria-label={`Adjust quantity for ${finishLabel}`}
-      style={style}
-      onClick={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
-    >
+    <>
       <button
         type="button"
         className="collection-stepper-button"
@@ -760,7 +589,7 @@ function QuickAddDropdown({
       >
         +
       </button>
-    </div>
+    </>
   );
 }
 
@@ -776,52 +605,14 @@ export default function CollectionQuantityStepper({
   quickAddLabel = "Quick Add",
   inlineButtons = false,
 }: CollectionQuantityStepperProps) {
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
-  const [quickAddPos, setQuickAddPos] = useState<React.CSSProperties | null>(null);
-  const quickAddBtnRef = useRef<HTMLButtonElement | null>(null);
-  const quickAddPopRef = useRef<HTMLDivElement | null>(null);
-
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [detailsPos, setDetailsPos] = useState<React.CSSProperties | null>(null);
-  const detailsBtnRef = useRef<HTMLButtonElement | null>(null);
-  const detailsPopRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!quickAddOpen && !detailsOpen) return;
-    const onPointerDown = (ev: PointerEvent) => {
-      const target = ev.target as Node;
-      if (
-        quickAddPopRef.current?.contains(target) ||
-        quickAddBtnRef.current?.contains(target) ||
-        detailsPopRef.current?.contains(target) ||
-        detailsBtnRef.current?.contains(target)
-      ) {
-        return;
-      }
-      setQuickAddOpen(false);
-      setDetailsOpen(false);
-    };
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") {
-        setQuickAddOpen(false);
-        setDetailsOpen(false);
-      }
-    };
-    const close = () => {
-      setQuickAddOpen(false);
-      setDetailsOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [quickAddOpen, detailsOpen]);
+  const quickAdd = useAnchoredPopover({
+    width: QUICK_ADD_POPOVER_WIDTH,
+    estHeight: QUICK_ADD_POPOVER_EST_HEIGHT,
+  });
+  const details = useAnchoredPopover({
+    width: DETAILS_POPOVER_WIDTH,
+    estHeight: DETAILS_POPOVER_EST_HEIGHT,
+  });
 
   const openQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -835,15 +626,12 @@ export default function CollectionQuantityStepper({
       onAdjust(1);
       return;
     }
-    if (quickAddOpen) {
-      setQuickAddOpen(false);
+    if (quickAdd.isOpen) {
+      quickAdd.close();
       return;
     }
-    const rect = quickAddBtnRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setDetailsOpen(false);
-    setQuickAddPos(popoverPosition(rect, QUICK_ADD_POPOVER_WIDTH, QUICK_ADD_POPOVER_EST_HEIGHT));
-    setQuickAddOpen(true);
+    details.close();
+    quickAdd.open(e);
   };
 
   const openDetails = (e: React.MouseEvent) => {
@@ -853,15 +641,12 @@ export default function CollectionQuantityStepper({
       onRequireAuth(e);
       return;
     }
-    if (detailsOpen) {
-      setDetailsOpen(false);
+    if (details.isOpen) {
+      details.close();
       return;
     }
-    const rect = detailsBtnRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setQuickAddOpen(false);
-    setDetailsPos(popoverPosition(rect, DETAILS_POPOVER_WIDTH, DETAILS_POPOVER_EST_HEIGHT));
-    setDetailsOpen(true);
+    quickAdd.close();
+    details.open(e);
   };
 
   // Inline mode: plain − count + row, no Quick Add text button or dropdown.
@@ -911,11 +696,10 @@ export default function CollectionQuantityStepper({
   return (
     <span className={`collection-stepper${hideStepperDropdown ? " collection-stepper--spaced" : ""}`}>
       <button
-        ref={quickAddBtnRef}
         type="button"
         className="collection-stepper-quickadd-btn"
         aria-haspopup={hideStepperDropdown ? undefined : "dialog"}
-        aria-expanded={hideStepperDropdown ? undefined : quickAddOpen}
+        aria-expanded={hideStepperDropdown ? undefined : quickAdd.isOpen}
         disabled={disabled}
         onClick={openQuickAdd}
       >
@@ -923,50 +707,51 @@ export default function CollectionQuantityStepper({
       </button>
       {onAddWithPrice && (
         <button
-          ref={detailsBtnRef}
           type="button"
           className="collection-stepper-details-btn"
           aria-haspopup="dialog"
-          aria-expanded={detailsOpen}
+          aria-expanded={details.isOpen}
           disabled={disabled}
           onClick={openDetails}
         >
           Add with details
         </button>
       )}
-      {!hideStepperDropdown &&
-        quickAddOpen &&
-        quickAddPos &&
-        createPortal(
-          <QuickAddDropdown
-            style={quickAddPos}
-            popRef={quickAddPopRef}
+      {!hideStepperDropdown && (
+        <AnchoredPopover
+          pos={quickAdd.pos}
+          popRef={quickAdd.ref}
+          className="db-price-popover collection-stepper-dropdown"
+          ariaLabel={`Adjust quantity for ${finishLabel}`}
+        >
+          <QuickAddDropdownBody
             quantity={quantity}
             finishLabel={finishLabel}
             disabled={disabled}
             disableDecrement={disableDecrement}
             onAdjust={onAdjust}
-          />,
-          document.body,
-        )}
-      {detailsOpen &&
-        detailsPos &&
-        onAddWithPrice &&
-        createPortal(
-          <AddPricePopover
-            style={detailsPos}
-            popRef={detailsPopRef}
+          />
+        </AnchoredPopover>
+      )}
+      {onAddWithPrice && (
+        <AnchoredPopover
+          pos={details.pos}
+          popRef={details.ref}
+          className="db-price-popover"
+          ariaLabel="Log price paid"
+        >
+          <AddPricePopoverBody
             onSkip={(qty) => {
-              setDetailsOpen(false);
+              details.close();
               onAddWithPrice({ quantity: qty, priceCents: null, acquiredAt: new Date().toISOString().slice(0, 10) });
             }}
             onAdd={(opts) => {
-              setDetailsOpen(false);
+              details.close();
               onAddWithPrice(opts);
             }}
-          />,
-          document.body,
-        )}
+          />
+        </AnchoredPopover>
+      )}
     </span>
   );
 }

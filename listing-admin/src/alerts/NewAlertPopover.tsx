@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuickAddSearch } from "../collection/useQuickAddSearch";
 import { fmtCents } from "../priceFormat";
+import { Button } from "../ui";
 import { HoldingArt } from "../collection/CollectionPrimitives";
 import { friendlyAlertError } from "./alertsModel";
 import type { useCreateAlert } from "../useAlerts";
@@ -164,9 +165,9 @@ export default function NewAlertPopover({ createAlert, alertedCardIds, onClose }
                       aria-label="Threshold price"
                       onChange={(e) => setThreshold(e.target.value)}
                     />
-                    <button type="submit" className="cg-cd-btn cg-cd-btn--primary" disabled={createAlert.isPending}>
+                    <Button family="cd" variant="primary" type="submit" disabled={createAlert.isPending}>
                       {createAlert.isPending ? "…" : "SAVE"}
-                    </button>
+                    </Button>
                     {error && <span className="cg-cd-alert-draft-err">{error}</span>}
                   </form>
                 )}

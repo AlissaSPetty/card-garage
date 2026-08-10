@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import CardImage from "../CardImage";
+import PaidLock from "../ui/PaidLock";
 import { directionOf, type Direction } from "./collectionMetrics";
 
 /**
@@ -433,12 +434,7 @@ export function LockedPanel({
   cta?: string;
 }) {
   return (
-    <div className="cg-cd-locked">
-      <p className="cg-cd-locked-copy">{children}</p>
-      <Link to="/settings#set-sec-plan" className="cg-cd-locked-cta">
-        {cta}
-      </Link>
-    </div>
+    <PaidLock variant="panel" message={children} cta={cta} />
   );
 }
 

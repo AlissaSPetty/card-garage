@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "../ui";
 
 /**
  * Delete-account confirm modal (design 1b · DELETE ACCOUNT). Destructive and
@@ -69,21 +70,21 @@ export default function DeleteAccountModal({
           )}
 
           <div className="cg-set-editor-actions">
-            <button
-              type="button"
-              className="cg-set-btn cg-set-btn--ghost"
+            <Button
+              family="set"
+              variant="ghost"
               onClick={onCancel}
             >
               Keep my account
-            </button>
-            <button
-              type="button"
-              className="cg-set-btn cg-set-btn--danger"
+            </Button>
+            <Button
+              family="set"
+              variant="danger"
               disabled={!armed || busy}
               onClick={onConfirm}
             >
               {busy ? "Deleting…" : "Delete forever"}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

@@ -13,8 +13,7 @@
  * Pure presentational (no Supabase/session/Realtime imports) — safe for
  * CardPricingPanel and the public SEO pages that share it.
  */
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { AnchoredPopover, useAnchoredPopover } from "./ui/AnchoredPopover";
 import {
   soldSourceMeta,
   soldStaleness,
@@ -81,30 +80,19 @@ function MeterGlyph({
 const RECEIPT_WIDTH = 300;
 const RECEIPT_EST_HEIGHT = 240;
 
-function ReceiptPopover({
+function ReceiptBody({
   assessment,
   receipt,
-  style,
-  popRef,
 }: {
   assessment: SoldTrustAssessment;
   receipt: SoldTrustReceipt;
-  style: React.CSSProperties;
-  popRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const sourceMeta = soldSourceMeta(receipt.source, receipt.confidence);
   const hasSample = receipt.sampleSize != null && receipt.sampleSize > 0;
   const thin = hasSample && receipt.sampleSize! < THIN_SAMPLE_MIN;
   const stale = soldStaleness(receipt.updatedAt) === "stale";
   return (
-    <div
-      ref={popRef}
-      className="sold-trust-receipt"
-      role="dialog"
-      aria-label="How this price was calculated"
-      style={style}
-      onClick={(e) => e.stopPropagation()}
-    >
+    <>
       <div className="sold-trust-receipt-head">
         <span className="sold-trust-receipt-value">{fmtCents(receipt.valueCents)}</span>
         <MeterGlyph assessment={assessment} decorative />
@@ -159,7 +147,7 @@ function ReceiptPopover({
       >
         How we calculate prices →
       </a>
-    </div>
+    </>
   );
 }
 
@@ -170,66 +158,33 @@ function ReceiptButton({
   assessment: SoldTrustAssessment;
   receipt: SoldTrustReceipt;
 }) {
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<React.CSSProperties | null>(null);
-  const btnRef = useRef<HTMLButtonElement | null>(null);
-  const popRef = useRef<HTMLDivElement | null>(null);
+  // The popover is anchored to a fixed viewport position — the shared
+  // useAnchoredPopover closes it (rather than letting it drift from the meter)
+  // on scroll/resize, plus outside-pointerdown and Escape.
+  const { pos, ref, open, close, isOpen } = useAnchoredPopover({
+    width: RECEIPT_WIDTH,
+    estHeight: RECEIPT_EST_HEIGHT,
+  });
 
   const toggle = (e: React.MouseEvent) => {
     // Meters render inside grid-tile <Link>s — never navigate.
     e.preventDefault();
     e.stopPropagation();
-    if (open) {
-      setOpen(false);
+    if (isOpen) {
+      close();
       return;
     }
-    const rect = btnRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - RECEIPT_WIDTH - 8));
-    const openUp =
-      rect.bottom + RECEIPT_EST_HEIGHT > window.innerHeight && rect.top > RECEIPT_EST_HEIGHT;
-    setPos(
-      openUp
-        ? { left, bottom: window.innerHeight - rect.top + 6 }
-        : { left, top: rect.bottom + 6 },
-    );
-    setOpen(true);
+    open(e);
   };
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (ev: PointerEvent) => {
-      const target = ev.target as Node;
-      if (popRef.current?.contains(target) || btnRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") setOpen(false);
-    };
-    // The popover is anchored to a fixed viewport position — close instead of
-    // drifting away from the meter when the page (or a tile row) scrolls.
-    const close = () => setOpen(false);
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("keydown", onKeyDown);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
 
   return (
     <>
       <button
-        ref={btnRef}
         type="button"
         className="sold-trust-meter-btn"
         onClick={toggle}
         aria-haspopup="dialog"
-        aria-expanded={open}
+        aria-expanded={isOpen}
         aria-label={
           assessment.flagged
             ? "Flagged — outside plausible range. How was this calculated?"
@@ -239,17 +194,14 @@ function ReceiptButton({
       >
         <MeterGlyph assessment={assessment} decorative />
       </button>
-      {open &&
-        pos &&
-        createPortal(
-          <ReceiptPopover
-            assessment={assessment}
-            receipt={receipt}
-            style={pos}
-            popRef={popRef}
-          />,
-          document.body,
-        )}
+      <AnchoredPopover
+        pos={pos}
+        popRef={ref}
+        className="sold-trust-receipt"
+        ariaLabel="How this price was calculated"
+      >
+        <ReceiptBody assessment={assessment} receipt={receipt} />
+      </AnchoredPopover>
     </>
   );
 }
