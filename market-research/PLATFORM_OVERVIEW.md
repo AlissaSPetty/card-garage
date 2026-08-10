@@ -70,7 +70,7 @@ The **research engine is built**. The app is a Supabase-backed operator UI (`lis
 | **Hot 24** global movers dashboard | ✅ | 17/18 lack velocity signal |
 | Automated sold refresh (queue + pg_cron) | ✅ | 15/18 require manual search |
 | **Realtime** sold comp push (Supabase Realtime) | ✅ | 14/18 have no live push |
-| Catalog-linked research (250k+ cards, not keyword-only) | ✅ | Beats 130point/Terapeak search UX |
+| Catalog-linked research (32k+ cards, not keyword-only) | ✅ | Beats 130point/Terapeak search UX |
 | TCGplayer catalog sync (tcgcsv, 2×/day) | ✅ | Foundation for all pricing |
 | Price history charts | ✅ | Recharts line chart of daily TCGplayer price per finish |
 | Collection / owned quantities | ✅ | Per-finish stepper on grid + card detail |
@@ -215,7 +215,7 @@ A Day/Week/Month toggle would recalculate the delta within the selected window, 
 | **Time savings** | One dashboard replaces Terapeak + TCGplayer + 130point session for daily pricers |
 | **Price undercut** | Seller Pro $12/mo vs Terapeak ~$28 Store bundle for research-only users |
 | **Automation** | Users don't refresh; queue worker + Hot 24 prioritization keeps actionable cards fresh |
-| **SEO funnel (P1)** | 250k+ public price pages capture PriceCharting long-tail; upsell to Collector/Seller tiers |
+| **SEO funnel (P1)** | 32k+ public price pages capture PriceCharting long-tail; upsell to Collector/Seller tiers |
 | **Second engine (P2)** | 35–40M collector TAM with eBay-sold-based portfolio — organic sharing of "my biggest mover" |
 | **Scanner killer (P6)** | Sold at scan confirm — physical card → catalog match → eBay sold proof in seconds |
 
@@ -287,7 +287,7 @@ tcgcard-research-price-app/
 
 | Table | Purpose |
 |-------|---------|
-| `pokemon_card_images` | 250k+ card catalog + TCGplayer prices by finish |
+| `pokemon_card_images` | 32k+ card catalog + TCGplayer prices by finish |
 | `market_sold_comps` | eBay sold average per (card, finish) |
 | `market_sold_comp_snapshots` | Append-only sold price history |
 | `dashboard_hot_movers` | Top 24 cards by TCGplayer delta |

@@ -31,7 +31,7 @@ Whatnot is a **live auction/video commerce** platform, not a pricing research to
 | # | Gap | Description |
 |---|-----|-------------|
 | G1 | **No structured comp research** | Sellers price live by gut, recent eBay, or TCGplayer — no in-app finish-aware sold comps. |
-| G2 | **No catalog-linked pricing dashboard** | Streams are SKU-agnostic; no link to 250k card catalog with comps. |
+| G2 | **No catalog-linked pricing dashboard** | Streams are SKU-agnostic; no link to ~32,500 card catalog with comps. |
 | G3 | **No pre-show pricing prep** | Breakers don't have bulk "price my show inventory" tool inside Whatnot. |
 | G4 | **Live sale prices not fed back to comp databases** | Whatnot realized prices often invisible to 130point/PriceCharting/our pipeline. |
 | G5 | **No hot-movers research before going live** | Can't see top-24 movers to decide what to feature in stream. |

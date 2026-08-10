@@ -141,4 +141,41 @@ describe("CatalogGrid", () => {
     expect(screen.getByText(/sealed products/)).toBeInTheDocument();
     expect(screen.getByText("Qty")).toBeInTheDocument();
   });
+
+  it("tile surfaces the sold-comp source badge + sample/recency at a glance", async () => {
+    // browse_estimate = an ASKING price, not a sold price — the tile must say so
+    // without the user opening the trust receipt (#6/#7).
+    mockFrom.mockImplementation((table: string) => ({
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockResolvedValue(
+        table === "market_sold_comps"
+          ? {
+              data: [
+                {
+                  pokemon_card_image_id: "c1",
+                  card_type: "Normal",
+                  average_price_cents: 850,
+                  sample_size: 5,
+                  updated_at: new Date().toISOString(),
+                  source: "browse_estimate",
+                  source_confidence: null,
+                  last_checked_at: null,
+                  last_verified_empty_at: null,
+                  min_price_cents: null,
+                  max_price_cents: null,
+                  most_recent_sold_price_cents: null,
+                  most_recent_sold_end_at: null,
+                },
+              ],
+              error: null,
+            }
+          : { data: [], error: null },
+      ),
+    }));
+    render(harness(<CatalogGrid {...baseProps()} />));
+    // "Asking" badge (browse_estimate) and the sample-count sub-line.
+    expect(await screen.findByText("Asking")).toBeInTheDocument();
+    expect(await screen.findByText(/5 sales ·/)).toBeInTheDocument();
+  });
 });

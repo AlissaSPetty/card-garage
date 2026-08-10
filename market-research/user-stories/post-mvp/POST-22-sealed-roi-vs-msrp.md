@@ -32,7 +32,7 @@ what would make it say something instead of listing prices.
 ## Blocker (read before scoping)
 
 `pokemon_card_images.retail_price_cents` exists and is **hand-populated with no ingest
-source**. As of 2026-07-25 it is set on **32 rows out of a 250k-row catalog** — enough to
+source**. As of 2026-07-25 it is set on **32 rows out of a ~32,500-row catalog** — enough to
 render a demo, nowhere near enough to ship a feature. The column is currently displayed
 only as a raw meta row on `CardDetailPage.tsx`.
 
@@ -41,7 +41,7 @@ the leaderboard or the tiles; start by answering how MSRP gets populated and sta
 populated. Options, roughly ascending in effort:
 
 1. **Manual backfill of the sealed catalog only.** Sealed SKUs are a few thousand rows, not
-   250k, and MSRP is nearly static per product. A one-time CSV backfill plus a small
+   ~32,500, and MSRP is nearly static per product. A one-time CSV backfill plus a small
    operator edit surface may be genuinely sufficient — MSRP does not drift like market
    price does. **Most likely the right answer; cost it first.**
 2. **Scrape/import a retail source** (Pokémon Center, major retailer listings). Ongoing

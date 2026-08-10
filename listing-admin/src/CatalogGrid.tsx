@@ -13,10 +13,13 @@ import { msrpComparison } from "./msrpComparison";
 import {
   soldCompFlaggedForFinish,
   SOLD_COMP_FLAGGED_TITLE,
+  soldSourceMeta,
+  soldSourceTooltip,
   soldStaleness,
   soldTrustFor,
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
+import { formatRelativeAgo } from "./priceFormat";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { GRADED_SUMMARY_SELECT, gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummaries";
 import { combineUnitValueCents } from "./usePortfolioValuation";
@@ -337,6 +340,12 @@ export default function CatalogGrid({
                 const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                 const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
                 const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
+                // At-a-glance source badge (Asking / Sold / Est.) + sample/recency,
+                // matching CardPricingPanel — so an asking estimate isn't mistaken
+                // for a sold price without opening the trust receipt. Only when a
+                // real value backs it (sample_size > 0).
+                const soldPriced = !!soldComp && soldComp.sample_size > 0;
+                const soldSourceBadge = soldPriced ? soldSourceMeta(soldComp!.source, soldComp!.source_confidence) : null;
                 const ownedTotal = cardOwnedTotal(c.id, finishes, collectionQuantities);
                 const psa10Cents = !isSealedMode ? (psa10HintsQuery.data?.[c.id] ?? null) : null;
                 // Owned line value: per-finish qty × blended unit value (same
@@ -461,6 +470,14 @@ export default function CatalogGrid({
                         <div className="db-card-prices">
                           <div className="db-card-prices-head">
                             <span className="db-card-prices-label">eBay Sold</span>
+                            {soldSourceBadge && (
+                              <span
+                                className={`sold-source-badge sold-source-badge--sm sold-source-badge--${soldSourceBadge.variant}`}
+                                title={soldFlagged ? SOLD_COMP_FLAGGED_TITLE : soldSourceTooltip(soldComp!.source, soldComp!.source_confidence, soldComp!.sample_size)}
+                              >
+                                {soldSourceBadge.label}
+                              </span>
+                            )}
                             <EbaySoldSearchButton card={c} />
                             {soldTrust && <SoldTrustMeter assessment={soldTrust.assessment} receipt={soldTrust.receipt} />}
                           </div>
@@ -472,6 +489,11 @@ export default function CatalogGrid({
                               {soldComp?.average_price_cents != null ? fmtCents(soldComp.average_price_cents) : "—"}
                             </span>
                           </div>
+                          {soldPriced && (
+                            <div className="db-sold-sub">
+                              {soldComp!.sample_size} sale{soldComp!.sample_size === 1 ? "" : "s"} · {formatRelativeAgo(soldComp!.updated_at)}
+                            </div>
+                          )}
                         </div>
 
                         {/* PSA 10 hint — paid/operator only (query skipped otherwise) */}
@@ -566,6 +588,12 @@ export default function CatalogGrid({
                 const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                 const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
                 const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
+                // At-a-glance source badge (Asking / Sold / Est.) + sample/recency,
+                // matching CardPricingPanel — so an asking estimate isn't mistaken
+                // for a sold price without opening the trust receipt. Only when a
+                // real value backs it (sample_size > 0).
+                const soldPriced = !!soldComp && soldComp.sample_size > 0;
+                const soldSourceBadge = soldPriced ? soldSourceMeta(soldComp!.source, soldComp!.source_confidence) : null;
                 return (
                   <div
                     key={c.id}
@@ -608,6 +636,19 @@ export default function CatalogGrid({
                         {soldComp?.average_price_cents != null ? fmtCents(soldComp.average_price_cents) : "—"}
                         <EbaySoldSearchButton card={c} />
                       </div>
+                      {soldPriced && (
+                        <div className="db-sold-sub db-sold-sub--list">
+                          {soldSourceBadge && (
+                            <span
+                              className={`sold-source-badge sold-source-badge--sm sold-source-badge--${soldSourceBadge.variant}`}
+                              title={soldFlagged ? SOLD_COMP_FLAGGED_TITLE : soldSourceTooltip(soldComp!.source, soldComp!.source_confidence, soldComp!.sample_size)}
+                            >
+                              {soldSourceBadge.label}
+                            </span>
+                          )}{" "}
+                          {soldComp!.sample_size} sale{soldComp!.sample_size === 1 ? "" : "s"} · {formatRelativeAgo(soldComp!.updated_at)}
+                        </div>
+                      )}
                     </div>
                     <div className="db-list-col--tcg">
                       <div className="db-list-price db-list-price--tcg">{fmtCents(tcgSummaryPrimary)}</div>

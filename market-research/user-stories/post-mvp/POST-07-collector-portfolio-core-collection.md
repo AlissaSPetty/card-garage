@@ -14,7 +14,7 @@
 ## User Story
 
 **As a** collector,  
-**I want to** search the 250k catalog, pick a finish, set quantity, and save cards to my personal collection,  
+**I want to** search the ~32,500 catalog, pick a finish, set quantity, and save cards to my personal collection,  
 **So that** I track what I own in one place linked to the same catalog IDs the pricing pipeline uses.
 
 **As a** seller-collector,  

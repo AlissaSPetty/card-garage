@@ -23,7 +23,7 @@
 
 **In:** React Native app (Expo or bare); shared Supabase auth; offline SQLite catalog subset (top sets + user favorites); queue scans offline → sync; push notifications for POST-04 alerts; App Store / Play Store deploy.
 
-**Out:** Full 250k offline catalog day one — phased download.
+**Out:** Full ~32,500 offline catalog day one — phased download.
 
 ---
 

@@ -47,7 +47,7 @@ Pokémon TCG singles is an estimated **$500M–$1B+ annual secondary market** in
 
 A single-pane-of-glass research dashboard that automatically aggregates:
 
-- **Full TCGplayer catalog** (250k+ cards) synced nightly from tcgcsv, with per-finish market/low/direct prices.
+- **Full TCGplayer catalog** (32k+ cards) synced nightly from tcgcsv, with per-finish market/low/direct prices.
 - **eBay sold comps** per card per finish — averaged from completed `findCompletedItems` results, refreshed on a smart queue that prioritizes the 24 hottest movers daily.
 - **eBay BIN (active) comps** per card per finish, refreshed on a weekly cadence for the full catalog and on-demand for viewed cards.
 - **Hot Movers strip** — the 24 cards with the largest TCGplayer price delta in the last cycle, the most actionable signal for time-sensitive decisions.
@@ -208,7 +208,7 @@ Card shops are underserved: they run buylists manually and have no fast way to p
 **Defensible moat:**
 1. **Finish-level data model** — requires understanding TCGplayer's per-finish pricing schema and the eBay search heuristics to separate Holo from Reverse Holo results; non-trivial to replicate.
 2. **Speed of updates** — pg_cron queue worker + hot-movers prioritization means the 24 cards sellers care most about today are always fresh.
-3. **Catalog depth** — 250k+ cards with TCGplayer product IDs means every obscure set is covered, not just trending cards.
+3. **Catalog depth** — 32k+ cards with TCGplayer product IDs means every obscure set is covered, not just trending cards.
 
 ---
 
@@ -346,7 +346,7 @@ This is a fundamentally different user than the seller. Collectors are not tryin
 
 #### Collection management
 
-- **Add individual cards** — search the full 250k+ card catalog, select a finish (Normal / Holo / Reverse Holo), and log a quantity (e.g., "3× Charizard ex Holo").
+- **Add individual cards** — search the full 32k+ card catalog, select a finish (Normal / Holo / Reverse Holo), and log a quantity (e.g., "3× Charizard ex Holo").
 - **Add sealed products** — log sealed booster boxes, elite trainer boxes, blister packs, and other sealed SKUs from the TCGplayer product catalog, with quantity tracking.
 - **Condition notes** — optional per-item condition tag (Raw, PSA 10, CGC 9.5, etc.) with user-entered purchase price for cost-basis tracking.
 - **Bulk import** — CSV or TCGplayer collection export import for users migrating from spreadsheets.
@@ -373,7 +373,7 @@ The entire data foundation required for this feature already exists:
 
 | Collector need | Existing asset |
 |---------------|---------------|
-| Card catalog to search | `pokemon_card_images` (250k+ cards, synced nightly) |
+| Card catalog to search | `pokemon_card_images` (32k+ cards, synced nightly) |
 | Per-finish price data | `market_sold_comps`, `tcgplayer_prices_by_finish` |
 | Price history | `market_sold_comp_snapshots`, `tcgplayer_price_snapshots` |
 | Hot-movers signal | `dashboard_hot_movers`, `tcgplayer_card_price_delta_sign` |

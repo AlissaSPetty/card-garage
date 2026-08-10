@@ -55,7 +55,7 @@ PriceCharting is a long-running price guide that aggregates eBay sold data into 
 | G6 | Seller Pro tier: CSV export, buylist calc | **5** | Export easy; buylist moderate |
 | G7 | Inventory scanner (Section 15) | **8** | ML/OCR + mobile |
 | G8 | Supabase Realtime | **3** | Built |
-| G9 | Pokémon-only catalog depth (250k+ cards) | **4** | Built; ongoing tcgcsv maintenance |
+| G9 | Pokémon-only catalog depth (32k+ cards) | **4** | Built; ongoing tcgcsv maintenance |
 
 **Weighted opportunity score:** Medium (avg ~4.2) — beat PriceCharting on freshness and finish depth; they win on history length and multi-category SEO.
 

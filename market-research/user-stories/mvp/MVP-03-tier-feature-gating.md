@@ -49,7 +49,7 @@ Free tier must be **generous enough for SEO/demo** (POST-03 funnel) but **limite
 | Capability | Free | Seller Pro |
 |------------|:----:|:----------:|
 | Hot 24 movers strip | ✅ Full | ✅ Full |
-| Catalog search / grid | ⚠️ Top 100 by activity OR search capped 20 results/day | ✅ Full 250k+ |
+| Catalog search / grid | ⚠️ Top 100 by activity OR search capped 20 results/day | ✅ Full 32k+ |
 | Card detail page | ⚠️ 5 unique cards/day | ✅ Unlimited |
 | eBay sold comps (read) | ✅ On accessible cards | ✅ |
 | eBay BIN comps | ❌ Hidden / locked | ✅ |

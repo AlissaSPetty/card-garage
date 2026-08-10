@@ -59,7 +59,7 @@ Agents must **reuse** this foundation when implementing MVP and post-MVP stories
 
 | Asset | Location | Behavior |
 |-------|----------|----------|
-| Card catalog | `public.pokemon_card_images` | 250k+ cards; nightly tcgcsv sync |
+| Card catalog | `public.pokemon_card_images` | 32k+ cards; nightly tcgcsv sync |
 | Catalog meta | `public.listing_catalog_meta` | Generation + `ingest_running` flag; Realtime; RLS authenticated SELECT required |
 | Price snapshots | `public.tcgplayer_price_snapshots` | Change-only writes; pruned to 1 row/card/day for data >48 h |
 | Ingest run log | `public.ingest_run_log` | Unified log for all large-data ingest calls; pruned to 30 days |

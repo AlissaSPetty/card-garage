@@ -48,7 +48,7 @@ Terapeak is eBay's first-party sold-listings research tool. It is the incumbent 
 |-----|------------------|:----------:|-----------|
 | G1 | Finish-aware sold comps + `tcgplayer_active_finishes()` | **3** | Built; ongoing finish-sync trigger maintenance |
 | G2 | Unified TCGplayer + eBay detail page | **2** | MVP complete |
-| G3 | 250k+ card catalog with set/number/rarity | **2** | Built via tcgcsv nightly sync |
+| G3 | 32k+ card catalog with set/number/rarity | **2** | Built via tcgcsv nightly sync |
 | G4 | `market_sold_comps` aggregated averages | **4** | Built; queue worker + budget management is ops-heavy |
 | G5 | `dashboard_hot_movers` strip | **3** | Built; tied to TCGplayer delta |
 | G6 | Standalone SaaS (no eBay seller account required) | **4** | Auth + Stripe launch work |

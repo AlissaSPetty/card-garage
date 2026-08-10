@@ -28,7 +28,7 @@
 - All pricing data tables (global read)
 - `CardDetailPage.tsx` — extract presentational `CardPricingPanel` component
 - MVP-06 trust signals
-- 250k+ catalog for URL space
+- 32k+ catalog for URL space
 
 ---
 
@@ -99,7 +99,7 @@ Generate slug: `{name}-{set}-{number}` sanitized.
 
 1. **BIN comps on public pages?** Legal + competitive — recommend Pro-gated only.
 2. **Separate domain** `prices.example.com`?
-3. **Index all 250k URLs day one?** Stagger — hot + search console priority.
+3. **Index all ~32,500 URLs day one?** Stagger — hot + search console priority.
 4. **Open Graph images** — card image from `pokemon_card_images.image_url`?
 
 ---

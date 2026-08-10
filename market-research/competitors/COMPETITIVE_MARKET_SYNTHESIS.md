@@ -253,7 +253,7 @@ Each competitor file ends with an average **feature gap resolution difficulty** 
 **Impact mechanics:**
 
 - Top-of-funnel **free** users → Collector Free → Pro upgrade.
-- Long-tail SEO moat compounds (250k+ card URLs).
+- Long-tail SEO moat compounds (32k+ card URLs).
 
 **Architecture implications:**
 
@@ -398,7 +398,7 @@ Reference: `docs/DATA_FLOWS.md` §3 (the `bin-comps-streamlining` plan was delet
 | Hot-mover-prioritized queue | Ops: budget, leases, dead letter, pg_cron | Monitor `ebay_finding_budget`, `market_sold_finish_dead_letter` |
 | Snapshot semantics | Cheaper history + "last checked" vs value change | Don't over-insert snapshots |
 | Single-writer sold comps | Prevents duplicate/conflicting writes | CI grep guard per `ebay-sold-comps.mdc` |
-| Catalog scale | 250k+ nightly tcgcsv | `tcgcsv_ingest_failed_groups`, retry edge fn |
+| Catalog scale | 32k+ nightly tcgcsv | `tcgcsv_ingest_failed_groups`, retry edge fn |
 
 ### Top risks
 
