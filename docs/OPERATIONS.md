@@ -27,7 +27,7 @@
 | `market-listing-qty-obs-prune` | `35 1 * * *` (daily) | prune qty observations to 90 days | `20260610160000_observed_sales.sql` |
 | `market-listing-qty-ended-prune` | `40 1 * * *` (daily) | prune `market_listing_qty_ended` to 90 days | `20260930010000_qty_poll_widen_targets.sql` |
 | `sold-comps-background-sweep` | `*/30 * * * *` | `market_sold_sweep_background(10, 0)` — observed-servable cards | `20260610180000_ppt_miss_cache_and_tranche_cadence.sql` |
-| `sold-comps-ppt-tranche` | `45 * * * *` (hourly) | `market_sold_sweep_background(0, 20)` — PPT tranche, primary finish | `20260610180000_ppt_miss_cache_and_tranche_cadence.sql`, batch raised `20260723000000` |
+| `sold-comps-ppt-tranche` | `45 * * * *` (hourly) | `market_sold_sweep_background(0, 40)` — PPT tranche, primary finish | `20260610180000_ppt_miss_cache_and_tranche_cadence.sql`, batch raised `20260723000000` (→20) and `20261010000000` (→40; paired with worker batch 4→10 to clear the 45%-never-comped priced-singles backlog) |
 | `catalog-ingest-lock-watchdog` | `10 * * * *` (hourly) | `reset_stale_catalog_ingest_lock(120)` — clears `tcgcsv_ingest_running` if stuck > 2 h | `20260614000000_catalog_ingest_lock_watchdog.sql` |
 | `catalog-finalize-safety-net` | `*/30 * * * *` | `maybe_finalize_catalog_generation()` — fires `finalize` if all groups processed today but hot movers not yet updated | `20260620015439_catalog_finalize_safety_net.sql` |
 | `catalog-finalize-verifier` | `*/10 * * * *` | `verify_catalog_finalize_if_recent_ingest()` — fires `finalize` only within the 20-min window after a completed ingest when hot movers haven't been updated today; logs to `ingest_run_log` as `catalog-finalize-verifier` | `20260626032200_finalize_verifier_and_fix_log_table.sql` |
@@ -70,7 +70,7 @@ Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`, `data_healt
 - `EBAY_APP_ID` — required for BIN and sold comps
 - `EBAY_CERT_ID` — required for Browse API (BIN) and Browse fallback for sold comps
 - `LISTING_CRON_SECRET` — auth for cron + CLI calls
-- `MARKET_SOLD_COMPS_BATCH_SIZE` — default 4, clamp [1,20]
+- `MARKET_SOLD_COMPS_BATCH_SIZE` — default 4, clamp [1,20]; **set to 10 on prod 2026-08-10** (paired with the `sold-comps-ppt-tranche` 20→40 bump in `20261010000000` — the worker dequeues batchSize() once per `*/10` run with no re-dequeue loop, so at 4 it caps ~576/day and a higher tranche alone just grows the queue; 10 → ~1,440/day. Keep the 100s time budget as-is so runs finish inside cron_post's 150s HTTP timeout)
 - `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` — inter-call spacing, default 3000
 - `MARKET_SOLD_COMPS_TIME_BUDGET_MS` — worker wall-clock budget, default 100000, clamp [10s, 140s]
 - `POKEMONPRICETRACKER_API_KEY` — enables the PPT sold-data fallback (free tier 100 credits/day); integration is inert without it
