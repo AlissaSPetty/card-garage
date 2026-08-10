@@ -20,6 +20,9 @@ interface Props {
 
 type ActivePage = "collection" | "deals" | "alerts" | "settings" | null;
 
+// Debounce for live header search — waits for a typing pause before routing.
+const SEARCH_DEBOUNCE_MS = 300;
+
 function activePageFor(pathname: string): ActivePage {
   if (pathname.startsWith("/collection") || pathname.startsWith("/set")) return "collection";
   if (pathname.startsWith("/deals")) return "deals";
@@ -100,6 +103,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   const userId = session?.user?.id;
 
   const active = activePageFor(location.pathname);
+  const onSearchPage = location.pathname === "/search";
   const { tier } = useSubscriptionTier(userId);
   const { isOperator } = useIsOperator(userId);
   const { data: profile } = useProfile(userId);
@@ -119,6 +123,10 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  // The search field starts compact and widens on focus / while it holds a
+  // term. On /search it's the page's single search bar, so it stays expanded.
+  const [searchFocused, setSearchFocused] = useState(false);
+  const searchExpanded = searchFocused || searchTerm.trim() !== "" || onSearchPage;
 
   const accountRef = useRef<HTMLDivElement>(null);
   const collectionRef = useRef<HTMLDivElement>(null);
@@ -177,12 +185,49 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Submitting the header search routes to the catalog omnibox, carrying the
-  // typed term as ?q= — PokemonDashboard seeds its name search from it.
+  // Live search: as the user types, route to the dedicated /search results page
+  // (debounced). Once already on /search, keystrokes replace the entry so they
+  // don't flood browser history. The header persists across routes, so the
+  // input keeps focus while results update.
+  useEffect(() => {
+    const q = searchTerm.trim();
+    const onSearch = location.pathname === "/search";
+    const currentQ = onSearch ? new URLSearchParams(location.search).get("q") ?? "" : null;
+    // Nothing to do if we're not searching and there's no term, or the results
+    // page already reflects the current term.
+    if (!onSearch && !q) return;
+    if (onSearch && currentQ === q) return;
+    const id = window.setTimeout(() => {
+      navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/search", { replace: onSearch });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(id);
+  }, [searchTerm, location.pathname, location.search, navigate]);
+
+  // On /search the header field IS the page's search bar, so mirror the ?q=
+  // term into it (back/forward, a shared link, live-search commits). Skipped
+  // while focused so a URL commit landing mid-typing can't stomp the caret.
+  useEffect(() => {
+    if (!onSearchPage || searchFocused) return;
+    setSearchTerm(new URLSearchParams(location.search).get("q") ?? "");
+  }, [onSearchPage, location.search, searchFocused]);
+
+  // Landing on /search focuses the field (it replaced the page's own
+  // autofocused search box). The desktop input is display:none on mobile, so
+  // this is a no-op there — no surprise keyboard pop.
+  useEffect(() => {
+    if (onSearchPage) searchInputRef.current?.focus();
+  }, [onSearchPage]);
+
+  // Submitting the header search routes to the dedicated /search results page,
+  // carrying the typed term as ?q=. This is deliberately separate from the
+  // dashboard's own browse omnibox — the header no longer seeds it. Live search
+  // usually gets there first; Enter just short-circuits the debounce.
   const submitSearch = () => {
     const q = searchTerm.trim();
     setDrawerOpen(false);
-    navigate(q ? `/?q=${encodeURIComponent(q)}` : "/");
+    navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/search", {
+      replace: location.pathname === "/search",
+    });
   };
 
   const pickScope = (scope: CollectionScopePref) => {
@@ -250,7 +295,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
 
   const searchField = (
     <form
-      className="cg-sh-search"
+      className={`cg-sh-search cg-sh-search--desktop${searchExpanded ? " is-expanded" : ""}`}
       role="search"
       onSubmit={(e) => {
         e.preventDefault();
@@ -264,6 +309,8 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
         className="cg-sh-search-input"
         value={searchTerm}
         onChange={(e) => setSearchTerm(e.target.value)}
+        onFocus={() => setSearchFocused(true)}
+        onBlur={() => setSearchFocused(false)}
         placeholder="Search cards, sets, sealed…"
         aria-label="Search cards"
         autoComplete="off"
@@ -472,20 +519,24 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     <div className="cg-sh-root">
       <header className={`cg-sh${scrolled ? " is-scrolled" : ""}`}>
         <div className="cg-sh-inner">
-          {/* Desktop bar */}
+          {/* Desktop bar — two rows: nav on top, search on its own row below. */}
           <div className="cg-sh-desktop">
-            <Link to="/" className="cg-sh-brand">
-              <span className="cg-sh-glyph">CG</span>
-              <span className="cg-sh-brand-text">
-                <span className="cg-sh-brand-name">Card Garage</span>
-                <span className="cg-sh-brand-kicker">COLLECTION TRACKER</span>
-              </span>
-            </Link>
-            {proBadge}
-            {desktopNav}
-            <div className="cg-sh-spacer" />
-            {searchField}
-            {accountArea}
+            <div className="cg-sh-deskrow cg-sh-deskrow--main">
+              <Link to="/" className="cg-sh-brand">
+                <span className="cg-sh-glyph">CG</span>
+                <span className="cg-sh-brand-text">
+                  <span className="cg-sh-brand-name">Card Garage</span>
+                  <span className="cg-sh-brand-kicker">COLLECTION TRACKER</span>
+                </span>
+              </Link>
+              {proBadge}
+              {desktopNav}
+              <div className="cg-sh-spacer" />
+              {accountArea}
+            </div>
+            <div className="cg-sh-deskrow cg-sh-deskrow--search">
+              {searchField}
+            </div>
           </div>
 
           {/* Mobile top bar (two rows) */}

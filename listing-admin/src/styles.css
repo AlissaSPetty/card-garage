@@ -395,6 +395,60 @@ html[data-theme="dark"] .auth-method-toggle button.active {
   font-size: 0.9rem;
 }
 
+/* ── Search results page (/search) ─────────────────────────────────────── */
+.search-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.5rem 0 3rem;
+}
+
+.search-page-form {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.search-page-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.search-page-title {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  margin: 0;
+  font-weight: 600;
+}
+
+.search-page-q {
+  color: var(--cg-text-muted);
+}
+
+.search-page-hint {
+  margin: 0;
+}
+
+.search-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.search-section + .search-section {
+  margin-top: 1rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--cg-border, rgba(128, 128, 128, 0.2));
+}
+
+.search-section-title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
 .billing-card {
   background: var(--surface);
   border: 1px solid var(--border-subtle);
@@ -10512,7 +10566,17 @@ html[data-theme="dark"] .cg-sh-root {
 }
 
 /* ── Desktop nav ───────────────────────────────────────────────────────── */
-.cg-sh-desktop { display: flex; align-items: center; gap: 26px; height: 64px; }
+/* Two stacked rows (nav on top, search on its own row below) at ~double the
+   old single-row height. */
+.cg-sh-desktop { display: flex; flex-direction: column; min-height: 128px; box-sizing: border-box; padding-block: 16px; }
+.cg-sh-deskrow { display: flex; align-items: center; }
+/* Hug the content (min-height keeps a comfortable nav click target) so the bar
+   below sits with equal space above and beneath it — a fixed-height row left
+   extra centered whitespace above the bar that the padding below couldn't match. */
+.cg-sh-deskrow--main { gap: 26px; min-height: 44px; }
+/* Light gray bar separating the nav row from the search row — matched spacing
+   above (margin) and below (padding). */
+.cg-sh-deskrow--search { border-top: 1px solid var(--sh-divider); margin-top: 16px; padding-top: 16px; }
 .cg-sh-nav { display: flex; align-items: stretch; gap: 2px; height: 100%; flex: none; }
 .cg-sh-navitem-wrap { display: flex; height: 100%; }
 .cg-sh-navitem {
@@ -10575,6 +10639,11 @@ html[data-theme="dark"] .cg-sh-root {
   text-align: left;
 }
 .cg-sh-search:hover { border-color: var(--sh-border-hover); }
+/* Expanding search: compact by default, widens on focus / while it holds a
+   term / on the /search page (is-expanded, set in SiteHeader). */
+.cg-sh-search--desktop { width: 260px; max-width: 100%; transition: width 0.18s ease, border-color 0.15s ease; }
+.cg-sh-search--desktop.is-expanded { width: 560px; }
+.cg-sh-search--desktop.is-expanded { border-color: var(--sh-border-hover); }
 .cg-sh-search-ic { color: var(--sh-text-2); font-size: 15px; display: flex; }
 .cg-sh-search-ph { font: 500 12px var(--sh-font); color: var(--sh-text-3); flex: 1; }
 .cg-sh-search-input {

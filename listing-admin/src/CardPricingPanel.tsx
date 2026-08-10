@@ -364,21 +364,6 @@ export default function CardPricingPanel({
                 null,
               );
               const STALE_MS = 7 * 24 * 60 * 60 * 1000;
-              const lastCheckedAgeMs = lastChecked
-                ? Date.now() - new Date(lastChecked).getTime()
-                : Infinity;
-              const updatedAgeMs = Date.now() - new Date(asOf).getTime();
-              if (lastCheckedAgeMs > STALE_MS && updatedAgeMs > STALE_MS) {
-                return (
-                  <p className="text-muted text-sm" style={{ margin: "0.5rem 1rem 0.75rem" }}>
-                    Sold data as of{" "}
-                    <time dateTime={asOf} title={asOf}>{formatRelativeAgo(asOf)}</time>
-                    {" "}· last checked{" "}
-                    <time dateTime={lastChecked} title={lastChecked}>{formatRelativeAgo(lastChecked)}</time>
-                    {" "}· <span style={{ color: "var(--pk-red-700)" }}>not currently refreshing</span>
-                  </p>
-                );
-              }
               const verifiedEmptyRecent =
                 lastVerifiedEmpty &&
                 Date.now() - new Date(lastVerifiedEmpty).getTime() < STALE_MS;

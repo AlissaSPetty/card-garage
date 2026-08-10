@@ -65,6 +65,10 @@ vi.mock("./SetCompletionPage", () => ({
 vi.mock("./ResetPasswordPage", () => ({
   default: () => <div>reset-password-page</div>,
 }));
+vi.mock("./SearchPage", () => ({
+  default: () => <div>search-page</div>,
+}));
+vi.mock("./DealsPage", () => ({ default: () => <div>deals-page</div> }));
 
 import { useLocation } from "react-router-dom";
 function LocationProbe() {
@@ -139,6 +143,14 @@ describe("App routing — logged out (public browsing)", () => {
     await waitFor(() => {
       expect(screen.getByText("auth-page")).toBeInTheDocument();
     });
+  });
+
+  it("renders the search page at /search without a session (public)", async () => {
+    renderAt("/search?q=charizard");
+    await waitFor(() => {
+      expect(screen.getByText("search-page")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("location")).toHaveTextContent("/search?q=charizard");
   });
 });
 

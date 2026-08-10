@@ -193,14 +193,17 @@ const SEALED_GRID_SELECT = `${SEALED_PRODUCTS_BROWSE_SELECT}, category`;
 export function fetchSealedDashboardGrid(args: {
   page: number;
   filters: SealedGridFilters;
+  /** Rows per page. Defaults to SEALED_PRODUCTS_PAGE_SIZE (the dashboard's);
+   *  the /search page passes a smaller value. */
+  pageSize?: number;
   /** TanStack Query's signal — aborting cancels the PostgREST request (and its
    *  DB statement) when the key changes mid-flight, instead of letting every
    *  abandoned fetch run to completion server-side. */
   signal?: AbortSignal;
 }): Promise<DashboardGridQueryResult> {
-  const { page, filters, signal } = args;
-  const from = (page - 1) * SEALED_PRODUCTS_PAGE_SIZE;
-  const to = from + SEALED_PRODUCTS_PAGE_SIZE - 1;
+  const { page, filters, pageSize = SEALED_PRODUCTS_PAGE_SIZE, signal } = args;
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
   let q = supabase
     .from("pokemon_sealed_products_browse")
     // count: "estimated" (not "exact") — see the note in fetchPokemonDashboardGrid.
@@ -436,10 +439,13 @@ export function fetchPokemonDashboardGrid(args: {
   seriesValues?: string[];
   hotIds: string[];
   ownedCardIds?: string[];
+  /** Rows per page. Defaults to POKEMON_CARDS_PAGE_SIZE (the dashboard's); the
+   *  /search page passes a smaller value. */
+  pageSize?: number;
   /** See fetchSealedDashboardGrid — cancels the server-side query on abort. */
   signal?: AbortSignal;
 }): Promise<DashboardGridQueryResult> {
-  const { page, filters, seriesValues = [], hotIds, ownedCardIds = [], signal } = args;
+  const { page, filters, seriesValues = [], hotIds, ownedCardIds = [], pageSize = POKEMON_CARDS_PAGE_SIZE, signal } = args;
 
   // Short-circuit: "owned" filter with no owned cards → always empty.
   if (filters.owned === "owned" && ownedCardIds.length === 0) {
@@ -448,8 +454,8 @@ export function fetchPokemonDashboardGrid(args: {
   // An owned-id list past this size can't ride in the URL — see idChunks.ts.
   // Both branches below fall back to a client-side path in that case.
   const ownedIdsFitInUrl = ownedCardIds.length <= ID_CHUNK;
-  const from = (page - 1) * POKEMON_CARDS_PAGE_SIZE;
-  const to = from + POKEMON_CARDS_PAGE_SIZE - 1;
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
   const seriesPick = filters.series.trim();
   const setPick = filters.card_set.trim();
   const sort = filters.sort ?? "card_number";

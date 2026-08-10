@@ -49,6 +49,7 @@ const AlertsPage = lazy(() => import("./AlertsPage"));
 const CollectionPage = lazy(() => import("./CollectionPage"));
 const SetCompletionPage = lazy(() => import("./SetCompletionPage"));
 const DealsPage = lazy(() => import("./DealsPage"));
+const SearchPage = lazy(() => import("./SearchPage"));
 const ResetPasswordPage = lazy(() => import("./ResetPasswordPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 
@@ -266,6 +267,19 @@ export default function App() {
           path="/deals"
           element={
             <DealsPage
+              session={session}
+              theme={theme}
+              setTheme={setTheme}
+              onSignOut={signOut}
+            />
+          }
+        />
+        {/* Public results page for the global header search — decoupled from
+            the dashboard's own browse omnibox. */}
+        <Route
+          path="/search"
+          element={
+            <SearchPage
               session={session}
               theme={theme}
               setTheme={setTheme}
