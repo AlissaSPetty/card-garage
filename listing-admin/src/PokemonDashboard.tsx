@@ -1387,7 +1387,7 @@ export default function PokemonDashboard({
         )}
 
         {/* ── Catalog mode toggle: singles vs. sealed products ─────────────── */}
-        <div className="db-catalog-mode-row">
+        <div className="db-catalog-mode-row db-catalog-mode-row--left">
           <div className="db-catalog-mode-toggle" role="tablist" aria-label="Catalog type">
             <button
               type="button"

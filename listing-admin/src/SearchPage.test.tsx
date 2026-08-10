@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SearchPage from "./SearchPage";
@@ -67,17 +67,27 @@ function harness(path: string): ReactElement {
 }
 
 describe("SearchPage", () => {
-  it("renders two independently-populated sections for a query", async () => {
+  it("shows Cards by default and switches to Sealed via the toggle, each counted", async () => {
     fetchSingles.mockResolvedValue({ rows: [{ id: "a" }, { id: "b" }], total: 42 });
     fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 3 });
 
     render(harness("/search?q=charizard"));
 
+    // Cards tab active by default; sealed grid not mounted, but its tab shows a
+    // live count (both queries run regardless of which tab is visible).
     await waitFor(() => {
       expect(screen.getByTestId("singles-grid")).toHaveTextContent("2 rows / 42 total");
     });
-    expect(screen.getByTestId("sealed-grid")).toHaveTextContent("1 rows / 3 total");
+    expect(screen.queryByTestId("sealed-grid")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Sealed products · 3/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Cards · 42/ })).toBeInTheDocument();
     expect(screen.getByText(/Results for/)).toBeInTheDocument();
+
+    // Switching surfaces the sealed grid and hides the cards one.
+    fireEvent.click(screen.getByRole("tab", { name: /Sealed products/ }));
+    expect(screen.getByTestId("sealed-grid")).toHaveTextContent("1 rows / 3 total");
+    expect(screen.queryByTestId("singles-grid")).not.toBeInTheDocument();
+
     // singles searches by relevance, sealed by name
     expect(fetchSingles).toHaveBeenCalledWith(
       expect.objectContaining({ filters: expect.objectContaining({ name: "charizard", sort: "relevance" }) }),

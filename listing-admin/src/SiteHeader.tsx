@@ -188,7 +188,8 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   // Live search: as the user types, route to the dedicated /search results page
   // (debounced). Once already on /search, keystrokes replace the entry so they
   // don't flood browser history. The header persists across routes, so the
-  // input keeps focus while results update.
+  // input keeps focus while results update. Clearing the field while ON /search
+  // exits to the homepage — an empty results page is nothing to look at.
   useEffect(() => {
     const q = searchTerm.trim();
     const onSearch = location.pathname === "/search";
@@ -198,7 +199,9 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     if (!onSearch && !q) return;
     if (onSearch && currentQ === q) return;
     const id = window.setTimeout(() => {
-      navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/search", { replace: onSearch });
+      // Reaching here with no term means we're on /search and it had a query
+      // (the guards above cover every other empty case) → go home.
+      navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/", { replace: onSearch });
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(id);
   }, [searchTerm, location.pathname, location.search, navigate]);
@@ -225,8 +228,10 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   const submitSearch = () => {
     const q = searchTerm.trim();
     setDrawerOpen(false);
-    navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/search", {
-      replace: location.pathname === "/search",
+    // Submitting an empty field from /search exits home (matches the live-clear
+    // behavior); from anywhere else it lands on the bare results page.
+    navigate(q ? `/search?q=${encodeURIComponent(q)}` : onSearchPage ? "/" : "/search", {
+      replace: onSearchPage,
     });
   };
 

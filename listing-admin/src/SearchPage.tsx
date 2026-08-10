@@ -55,6 +55,16 @@ type Props = {
 // smaller than the dashboard's full-page grid (both fetches take a pageSize).
 const SEARCH_PAGE_SIZE = 8;
 
+// Set-dropdown label: drop any leading prefix up to and including the first
+// ":" (e.g. "ME05: Pitch Black" → "Pitch Black"). Display only — the option
+// value stays the full set name the grid filters on. Falls back to the
+// original if stripping would leave nothing.
+function stripSetColonPrefix(name: string): string {
+  const i = name.indexOf(":");
+  if (i < 0) return name;
+  return name.slice(i + 1).trim() || name;
+}
+
 const OWNED_CHIPS: OwnedFilterOption[] = ["all", "owned", "not_owned"];
 const OWNED_LABELS: Record<OwnedFilterOption, string> = {
   all: "All",
@@ -90,6 +100,11 @@ export default function SearchPage({ session }: Props) {
   const { view, setView } = useCatalogView();
   const [singlesPage, setSinglesPage] = useState(1);
   const [sealedPage, setSealedPage] = useState(1);
+  // Cards and sealed are shown one at a time behind a segmented toggle (both
+  // queries still run so the tab counts are live) — stacking both sections
+  // buried the sealed results below the fold. Defaults to Cards; the choice
+  // persists across searches so a sealed shopper isn't bounced back each query.
+  const [activeTab, setActiveTab] = useState<"cards" | "sealed">("cards");
 
   const sessionUserId = session?.user?.id;
   const { isOperator } = useIsOperator(sessionUserId);
@@ -391,11 +406,37 @@ export default function SearchPage({ session }: Props) {
               Results for <span className="search-page-q">“{trimmed}”</span>
             </h1>
 
+            {/* Segmented toggle — keeps sealed above the fold as a labelled,
+                counted tab instead of buried under the cards grid. */}
+            <div className="db-catalog-mode-row db-catalog-mode-row--left">
+              <div className="db-catalog-mode-toggle" role="tablist" aria-label="Result type">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "cards"}
+                  className={activeTab === "cards" ? "active" : ""}
+                  onClick={() => setActiveTab("cards")}
+                >
+                  Cards{singlesQuery.data !== undefined ? ` · ${singlesTotal}` : ""}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "sealed"}
+                  className={activeTab === "sealed" ? "active" : ""}
+                  onClick={() => setActiveTab("sealed")}
+                >
+                  Sealed products{sealedQuery.data !== undefined ? ` · ${sealedTotal}` : ""}
+                </button>
+              </div>
+            </div>
+
             {/* ── Cards ────────────────────────────────────────────────────── */}
+            {activeTab === "cards" && (
             <section className="search-section" aria-label="Cards">
               <h2 className="search-section-title">Cards</h2>
 
-              <div className="db-filter-bar">
+              <div className="db-filter-bar sp-filter-bar">
                 <div className="db-filter-row">
                   <div className="db-filter-field">
                     <div className="db-filter-label">Series</div>
@@ -430,7 +471,7 @@ export default function SearchPage({ session }: Props) {
                             : "All sets"}
                       </option>
                       {singlesSetOptions.map((s) => (
-                        <option key={s} value={s}>{setLabelForGroup(singlesSeries.trim(), s)}</option>
+                        <option key={s} value={s}>{stripSetColonPrefix(setLabelForGroup(singlesSeries.trim(), s))}</option>
                       ))}
                     </select>
                   </div>
@@ -459,7 +500,6 @@ export default function SearchPage({ session }: Props) {
                       ))}
                     </select>
                   </div>
-                  <div className="db-filter-spacer" />
                 </div>
               </div>
 
@@ -522,12 +562,14 @@ export default function SearchPage({ session }: Props) {
                 onError={setError}
               />
             </section>
+            )}
 
             {/* ── Sealed products ──────────────────────────────────────────── */}
+            {activeTab === "sealed" && (
             <section className="search-section" aria-label="Sealed products">
               <h2 className="search-section-title">Sealed products</h2>
 
-              <div className="db-filter-bar">
+              <div className="db-filter-bar sp-filter-bar">
                 <div className="db-filter-row">
                   <div className="db-filter-field">
                     <div className="db-filter-label">Series</div>
@@ -559,7 +601,7 @@ export default function SearchPage({ session }: Props) {
                         {sealedSetOptionsQuery.isPending ? "Loading sets…" : "All sets"}
                       </option>
                       {sealedSetOptions.map((s) => (
-                        <option key={s} value={s}>{s}</option>
+                        <option key={s} value={s}>{stripSetColonPrefix(s)}</option>
                       ))}
                     </select>
                   </div>
@@ -628,6 +670,7 @@ export default function SearchPage({ session }: Props) {
                 onError={setError}
               />
             </section>
+            )}
           </>
         )}
 
