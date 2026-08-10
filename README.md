@@ -1,6 +1,6 @@
 # tcgcard-research-price-app
 
-A **Pokémon TCG market-intelligence platform** for operators and sellers. Unifies TCGplayer prices (via tcgcsv nightly sync), eBay sold comps (per finish, queue-based), and eBay BIN active comps into a single catalog of 250k+ cards. See [`CLAUDE.md`](CLAUDE.md) for the full technical reference.
+A **Pokémon TCG market-intelligence platform** for operators and sellers. Unifies TCGplayer prices (via tcgcsv nightly sync), eBay sold comps (per finish, queue-based), and eBay BIN active comps into a single catalog of 32k+ cards (32,548 rows, singles + sealed). See [`CLAUDE.md`](CLAUDE.md) for the full technical reference.
 
 ## Layout
 
@@ -59,7 +59,7 @@ See `CLAUDE.md` → pg_cron Schedules for the full table.
 
 ## Catalog sync
 
-Catalog data comes from [tcgcsv.com](https://tcgcsv.com) (free TCGplayer mirror, no API key). The orchestrator (`tcgcsv-catalog-scheduled-ingest`) fires twice daily; `pokemon-card-images-ingest` processes all 250k+ cards in a single call. Change-only snapshot writes ensure `tcgplayer_price_snapshots` only grows when prices actually change.
+Catalog data comes from [tcgcsv.com](https://tcgcsv.com) (free TCGplayer mirror, no API key). The orchestrator (`tcgcsv-catalog-scheduled-ingest`) fires twice daily; `pokemon-card-images-ingest` processes all ~32.5k cards in a single call. Change-only snapshot writes ensure `tcgplayer_price_snapshots` only grows when prices actually change.
 
 Recovery — if `ingest_running` gets stuck:
 ```sql
