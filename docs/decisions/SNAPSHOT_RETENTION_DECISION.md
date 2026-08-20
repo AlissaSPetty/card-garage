@@ -1,10 +1,17 @@
 # `tcgplayer_price_snapshots` Retention Decision
 
 **Date:** 2026-07-14
-**Status:** Open — decision not yet made, digest now enforces a revisit trigger.
-The 2026-07-24 sub-99¢ exclusion + purge (see the addendum at the bottom) bought
-substantial runway but is **not** the age cap this doc leaves open; the ≥99¢ tier
-still grows ~1.5–4 MB/day.
+**Status:** LARGELY RESOLVED by the Pro upgrade (2026-08-20). This doc's own
+recommended resolution — the **Supabase Pro tier upgrade (8 GB)**, see the body
+below — was executed: the project moved off the 500 MB free tier to Pro (8 GB,
+~0.8 GB used) on 2026-08-20. The unbounded ≥99¢ growth (~1.5–4 MB/day) is no
+longer a disk-runway emergency; at ~2 GB/yr it fits comfortably in 8 GB (which
+also auto-scales). An explicit age cap is now a *nice-to-have* for keeping
+`card_price_history` queries fast, not a disk necessity. The disk guard was
+recalibrated to 8 GB in `20261014000000`. Originally: *Open — decision not yet
+made, digest now enforces a revisit trigger. The 2026-07-24 sub-99¢ exclusion +
+purge (see the addendum at the bottom) bought substantial runway but is **not**
+the age cap this doc leaves open; the ≥99¢ tier still grows ~1.5–4 MB/day.*
 **Context:** Phase 4c of the production-readiness remediation plan (that plan's
 working doc, `TEMP.md`, has since been deleted; its surviving decisions live in
 this file and in `docs/DATABASE.md`)
