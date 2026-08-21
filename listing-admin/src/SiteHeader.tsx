@@ -134,6 +134,25 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   const drawerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
+  // Last term the live-search effect saw, so it can tell a real keystroke apart
+  // from a bare route change (see the effect below).
+  const lastSearchTermRef = useRef(searchTerm);
+  // The history entry the page loaded at. React Router stamps every entry with a
+  // stable key ("default" for the initial one), so this is how we tell the hard
+  // load apart from in-app navigation — and unlike a flag flipped inside an
+  // effect, it survives StrictMode's double effect invocation in dev.
+  const initialLocationKeyRef = useRef(location.key);
+  // Was this page a genuine reload (F5 / Cmd-R), as opposed to a fresh open
+  // (pasted link, bookmark, new tab)? Only a reload clears a /search?q= URL; a
+  // fresh open keeps it so those URLs stay shareable. Captured once at first
+  // render (stable across StrictMode); defaults to false when the timing entry
+  // is unavailable, i.e. treat-as-fresh so we never clear a real shared link.
+  const isReloadRef = useRef(
+    typeof performance !== "undefined" &&
+      typeof performance.getEntriesByType === "function" &&
+      (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.type ===
+        "reload",
+  );
 
   // Sticky-header scroll shadow (design: scrollTop > 4).
   useEffect(() => {
@@ -180,6 +199,13 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   // input keeps focus while results update. Clearing the field while ON /search
   // exits to the homepage — an empty results page is nothing to look at.
   useEffect(() => {
+    // This effect also re-runs on every route change (location is in its deps).
+    // Only a genuine keystroke should auto-route — otherwise clicking a card
+    // while a term is still in the box re-fires the debounce and navigates back
+    // to /search, clobbering the card detail page the user just opened.
+    const termChanged = searchTerm !== lastSearchTermRef.current;
+    lastSearchTermRef.current = searchTerm;
+    if (!termChanged) return;
     const q = searchTerm.trim();
     const onSearch = location.pathname === "/search";
     const currentQ = onSearch ? new URLSearchParams(location.search).get("q") ?? "" : null;
@@ -200,8 +226,36 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   // while focused so a URL commit landing mid-typing can't stomp the caret.
   useEffect(() => {
     if (!onSearchPage || searchFocused) return;
+    // On a reload the redirect effect below is clearing this ?q= off the initial
+    // entry, so don't repopulate the box from it. A fresh open (shared link) is
+    // NOT reloaded, so it falls through and the box mirrors the URL as normal.
+    if (location.key === initialLocationKeyRef.current && isReloadRef.current) return;
     setSearchTerm(new URLSearchParams(location.search).get("q") ?? "");
-  }, [onSearchPage, location.search, searchFocused]);
+  }, [onSearchPage, location.search, location.key, searchFocused]);
+
+  // A genuine reload (F5 / Cmd-R) of /search?q= drops the query and returns to
+  // the catalog — a refresh starts fresh, not mid-search. A fresh open of the
+  // same URL (pasted link, bookmark, new tab) is left intact so /search?q= URLs
+  // stay shareable. Runs on the header's one mount; navigate + clear are
+  // idempotent, so StrictMode's double invoke in dev is harmless.
+  useEffect(() => {
+    if (isReloadRef.current && location.pathname === "/search") {
+      setSearchTerm("");
+      navigate("/", { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Navigating to any non-catalog route (card detail, deals, alerts, collection,
+  // settings, …) empties the box so a stale term doesn't linger in the global
+  // chrome. "/" and "/search" are the browse surfaces and are left alone —
+  // clearing "/" would wipe a term the user is mid-typing before the debounce
+  // routes it to /search, and /search owns the box directly.
+  useEffect(() => {
+    if (location.pathname !== "/" && location.pathname !== "/search") {
+      setSearchTerm("");
+    }
+  }, [location.pathname]);
 
   // Landing on /search focuses the field (it replaced the page's own
   // autofocused search box). The desktop input is display:none on mobile, so
@@ -516,7 +570,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
           {/* Desktop bar — two rows: nav on top, search on its own row below. */}
           <div className="cg-sh-desktop">
             <div className="cg-sh-deskrow cg-sh-deskrow--main">
-              <Link to="/" className="cg-sh-brand">
+              <Link to="/" className="cg-sh-brand" onClick={() => setSearchTerm("")}>
                 <span className="cg-sh-glyph">CG</span>
                 <span className="cg-sh-brand-text">
                   <span className="cg-sh-brand-name">Card Garage</span>
@@ -536,7 +590,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
           {/* Mobile top bar (two rows) */}
           <div className="cg-sh-mobile">
             <div className="cg-sh-mobile-row1">
-              <Link to="/" className="cg-sh-brand cg-sh-brand--sm">
+              <Link to="/" className="cg-sh-brand cg-sh-brand--sm" onClick={() => setSearchTerm("")}>
                 <span className="cg-sh-glyph">CG</span>
                 <span className="cg-sh-brand-name">Card Garage</span>
               </Link>
