@@ -77,6 +77,46 @@ describe("pptSoldAcceptable", () => {
   });
 });
 
+describe("pptSoldAcceptable — card-level fallback (numberless promo/energy)", () => {
+  // The finish has no per-finish TCG detail (baseline null), but the card is
+  // priced. Judge against the card-level price so a contaminated PPT aggregate
+  // can't accumulate unjudged — the hole the sub-$25 energy/promo outliers used.
+  it("rejects a contaminated aggregate against the card-level price", () => {
+    // Fire Energy (2017 Unnumbered): PPT $1,125 vs card-level $3.50 (321x).
+    expect(pptSoldAcceptable(112500, 1, null, 350)).toBe(false);
+    // Moderate contamination the loose ceiling misses but the band catches.
+    expect(pptSoldAcceptable(2000, 1, null, 350)).toBe(false); // 5.7x
+    // Fire Energy (2006-2007 League): PPT $2,000 vs card-level $19.19 (104x).
+    expect(pptSoldAcceptable(200000, 3, null, 1919)).toBe(false);
+  });
+
+  it("accepts an in-band value against the card-level price", () => {
+    expect(pptSoldAcceptable(400, 1, null, 350)).toBe(true); // 1.14x
+    expect(pptSoldAcceptable(1400, 4, null, 350)).toBe(true); // 4.0x inclusive
+  });
+
+  it("still accepts when neither a baseline nor a card-level price exists", () => {
+    expect(pptSoldAcceptable(1_000_000, 1, null, null)).toBe(true);
+  });
+});
+
+describe("pptSoldAcceptable — absolute contamination ceiling", () => {
+  it("rejects gross contamination even against a self-contradictory baseline", () => {
+    // A self-inconsistent baseline normally exempts (TCG's own number is
+    // suspect), but a value >12x the most generous baseline signal is
+    // contamination regardless. LUGIA's highest signal is its high ($10,001).
+    expect(pptSoldAcceptable(20_000_000, 10, LUGIA)).toBe(false);
+  });
+
+  it("does NOT fire on the legit broken-baseline cases the exemption protects", () => {
+    // Lugia: PPT $4,392 — well under the 12x ceiling; still accepted.
+    expect(pptSoldAcceptable(439235, 10, LUGIA)).toBe(true);
+    // Bidoof: PPT $3,100 at ~2.8x its own high — the outliers-panel judgment
+    // call the exemption keeps visible.
+    expect(pptSoldAcceptable(310000, 4, BIDOOF)).toBe(true);
+  });
+});
+
 describe("tcgFinishBaselineForFinish", () => {
   const card = {
     tcgplayer_prices_by_finish: {

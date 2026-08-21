@@ -202,7 +202,14 @@ async function tryObservedSoldFallback(
         card,
         cardType as "Normal" | "Holo" | "Reverse Holo",
       );
-    if (!pptSoldAcceptable(data.average_price_cents, data.sample_size, baseline)) {
+    if (
+      !pptSoldAcceptable(
+        data.average_price_cents,
+        data.sample_size,
+        baseline,
+        sealed ? null : (card.tcgplayer_price_cents ?? null),
+      )
+    ) {
       console.log("[observed_sold_fallback] rejected", JSON.stringify({
         card: card.id,
         cardType,
@@ -449,7 +456,14 @@ async function tryPptSoldFallback(
         card,
         primaryFinish as "Normal" | "Holo" | "Reverse Holo",
       );
-    if (!pptSoldAcceptable(result.averageCents, result.sampleSize, baseline)) {
+    if (
+      !pptSoldAcceptable(
+        result.averageCents,
+        result.sampleSize,
+        baseline,
+        sealed ? null : (card.tcgplayer_price_cents ?? null),
+      )
+    ) {
       console.log("[ppt_sold_fallback] rejected", JSON.stringify({
         card: card.id,
         cardType,

@@ -64,20 +64,85 @@ export function tcgBaselineSelfConsistent(
 }
 
 /**
+ * Absolute contamination ceiling: a sold value above this multiple of the MOST
+ * GENEROUS available baseline price is name-collision contamination (PPT's
+ * aggregate for a numberless promo/energy card picking up rare/graded
+ * look-alikes on a bulk baseline), never a real raw single. It backstops the
+ * one branch the fine ratio band cannot run — a present-but-self-contradictory
+ * per-finish baseline — so gross contamination can't slip through just because
+ * TCG's own low..high disagree. Deliberately loose: it must NOT fire on the
+ * legitimate "TCG's own market is the broken number" cases the band exemption
+ * exists to protect (e.g. Bidoof at ~2.8x its own high). Judged against the
+ * highest baseline signal available so a genuinely TCG-underpriced card is
+ * never caught here.
+ */
+export const PPT_ABSOLUTE_CEILING_MULT = 12;
+
+/** Highest of the per-finish market/low/high and the card-level market. */
+function mostGenerousBaselineCents(
+  baseline: TcgFinishBaseline | null,
+  cardLevelMarketCents: number | null,
+): number | null {
+  const vals: number[] = [];
+  if (baseline) {
+    if (validCents(baseline.marketCents)) vals.push(baseline.marketCents);
+    if (validCents(baseline.lowCents)) vals.push(baseline.lowCents);
+    if (validCents(baseline.highCents)) vals.push(baseline.highCents);
+  }
+  if (validCents(cardLevelMarketCents)) vals.push(cardLevelMarketCents);
+  return vals.length ? Math.max(...vals) : null;
+}
+
+/**
  * True when a PPT ungraded-sold average is trustworthy enough to store.
  * A rejection means the caller should fall through to the next source in the
  * chain (Browse estimate, which has its own guard) rather than store.
+ *
+ * `cardLevelMarketCents` is the card's own `tcgplayer_price_cents` — the
+ * fallback baseline used when the finish has NO per-finish TCG detail (the
+ * common numberless promo/energy case). Without it, such a card was left
+ * entirely unjudged and PPT's contaminated aggregate stored unchecked — how
+ * the sub-$25 energy/promo outliers accumulated. Optional (defaults null) so
+ * existing 3-arg callers are unchanged.
  */
 export function pptSoldAcceptable(
   averageCents: number | null,
   sampleSize: number,
   baseline: TcgFinishBaseline | null,
+  cardLevelMarketCents: number | null = null,
 ): boolean {
   if (!validCents(averageCents)) return false;
   if (sampleSize < 1) return false;
-  // Baseline missing or self-contradictory → nothing trustworthy to judge
-  // against; accept (same "nothing to judge" posture as sold_comp_ratio_ok).
-  if (!tcgBaselineSelfConsistent(baseline)) return true;
-  const ratio = averageCents / (baseline!.marketCents as number);
-  return ratio >= SOLD_COMP_RATIO_MIN && ratio <= SOLD_COMP_RATIO_MAX;
+  const avg = averageCents as number;
+
+  // Absolute contamination ceiling — applies in every branch below, including
+  // the self-inconsistent-baseline exemption.
+  const generous = mostGenerousBaselineCents(baseline, cardLevelMarketCents);
+  if (generous != null && avg > PPT_ABSOLUTE_CEILING_MULT * generous) {
+    return false;
+  }
+
+  // Primary gate: the [0.25, 4.0] band against a self-consistent per-finish
+  // market price (market inside its own low..high).
+  if (tcgBaselineSelfConsistent(baseline)) {
+    const ratio = avg / (baseline!.marketCents as number);
+    return ratio >= SOLD_COMP_RATIO_MIN && ratio <= SOLD_COMP_RATIO_MAX;
+  }
+
+  // No per-finish market signal at all (finish absent from the subtype JSON).
+  // Judge against the card-level TCGplayer price, mirroring how
+  // tcgFinishBaselineForFinish() falls back for the Normal finish — extended to
+  // every finish here so a priced card is never left unjudged.
+  if (
+    !validCents(baseline?.marketCents ?? null) &&
+    validCents(cardLevelMarketCents)
+  ) {
+    const ratio = avg / (cardLevelMarketCents as number);
+    return ratio >= SOLD_COMP_RATIO_MIN && ratio <= SOLD_COMP_RATIO_MAX;
+  }
+
+  // Per-finish market IS present but self-contradictory — TCG's own number is
+  // the suspect one, so the band is not applied (same posture as
+  // sold_comp_ratio_ok). Gross contamination was already caught by the ceiling.
+  return true;
 }
