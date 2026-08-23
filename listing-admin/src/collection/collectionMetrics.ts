@@ -366,7 +366,7 @@ export function confidenceBandFor(line: PortfolioLine, now = Date.now()): Confid
     // caller-facing helpers; a holding whose comp lost the guard would not
     // have been stored, so nothing to re-flag here.
     flagged: false,
-  }).tier;
+  }, now).tier;
   return tier === "high" ? "real" : "estimated";
 }
 
@@ -417,7 +417,7 @@ export function trustLevelFor(
     sampleSize: trust.sampleSize,
     updatedAt: trust.updatedAt,
     flagged: false,
-  }).tier;
+  }, now).tier;
   return tier === "medium" ? { level: 2, label: "fair" } : { level: 1, label: "thin" };
 }
 

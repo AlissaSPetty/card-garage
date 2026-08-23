@@ -210,13 +210,16 @@ function soldTrustBase(
  * (< THIN_SAMPLE_MIN) and one for a stale value (> 21 days); a
  * plausibility-flagged value is ALWAYS low — flagged can never look confident.
  */
-export function soldTrustAssessment(input: {
-  source: string | null | undefined;
-  confidence: number | null | undefined;
-  sampleSize: number | null | undefined;
-  updatedAt: string | null | undefined;
-  flagged: boolean;
-}): SoldTrustAssessment {
+export function soldTrustAssessment(
+  input: {
+    source: string | null | undefined;
+    confidence: number | null | undefined;
+    sampleSize: number | null | undefined;
+    updatedAt: string | null | undefined;
+    flagged: boolean;
+  },
+  now: number = Date.now(),
+): SoldTrustAssessment {
   const base = soldTrustBase(input.source);
   let tier = base.tier;
   const reasons = [base.reason];
@@ -224,7 +227,7 @@ export function soldTrustAssessment(input: {
     tier = degrade(tier);
     reasons.push(`only ${input.sampleSize} sale${input.sampleSize === 1 ? "" : "s"}`);
   }
-  if (soldStaleness(input.updatedAt) === "stale") {
+  if (soldStaleness(input.updatedAt, now) === "stale") {
     tier = degrade(tier);
     reasons.push("value over 21 days old");
   }
@@ -491,9 +494,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * last_checked_at may be newer when checks found nothing new).
  * fresh < 7 days; aging 7–21 days; stale > 21 days.
  */
-export function soldStaleness(updatedAtIso: string | null | undefined): SoldStaleness {
+export function soldStaleness(
+  updatedAtIso: string | null | undefined,
+  now: number = Date.now(),
+): SoldStaleness {
   if (!updatedAtIso) return "stale";
-  const ageMs = Date.now() - new Date(updatedAtIso).getTime();
+  const ageMs = now - new Date(updatedAtIso).getTime();
   if (!Number.isFinite(ageMs)) return "stale";
   if (ageMs < 7 * DAY_MS) return "fresh";
   if (ageMs < 21 * DAY_MS) return "aging";
