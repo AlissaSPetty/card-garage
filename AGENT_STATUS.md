@@ -48,4 +48,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
-_None active._
+## invariant-sync-audit
+- Status: in-progress
+- Owner: card-garage-2e (lead)
+- Updated: 2026-08-23T18:14Z
+- Task: Audit CLAUDE.md "must stay in sync" invariants against the code — finish tri-sync (#4), alert-cap numbers, low-value threshold, write-guard band constants — report MATCH/DRIFT with file:line evidence (read-only).
+- Next: ic-specialist runs the audit; lead verifies findings and sets Status: done.
+- Blocker: none
