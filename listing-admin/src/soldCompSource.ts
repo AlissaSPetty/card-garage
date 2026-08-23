@@ -321,6 +321,75 @@ export function soldCompFinishBaselineCents(
 }
 
 /**
+ * Sources whose `sample_size` counts real SOLD transactions (a PPT/observed
+ * aggregate, or the legacy real-sold APIs) rather than active listings. The
+ * high-sample carve-out below trusts a large sample from one of these;
+ * `browse_estimate` is excluded on purpose — its "sample" is a count of ASKING
+ * listings, so a large browse sample at 4x+ is the exact asking-mistaken-for-sold
+ * case the flag exists to catch, not evidence the value is real.
+ */
+const REAL_SOLD_SOURCES = new Set([
+  "pokemonpricetracker",
+  "pokemonpricetracker_history",
+  "observed",
+  "finding_api",
+  "marketplace_insights",
+]);
+
+export function isRealSoldSource(source: string | null | undefined): boolean {
+  return source != null && REAL_SOLD_SOURCES.has(source);
+}
+
+/**
+ * Above this many real sold events, a comp modestly over the plausibility band
+ * is trusted as a genuine sold price (TCGplayer market lagging real demand —
+ * e.g. Eevee-173 selling at ~4.5x a $13 TCG market on n=204) rather than dimmed
+ * as an outlier. Contamination (a few graded/lot look-alikes leaking into PPT's
+ * ungraded aggregate) is a handful of sales and cannot move an average this far
+ * at this sample size; a thin sample can, which is why the cutoff sits well
+ * above THIN_SAMPLE_MIN. Measured on prod 2026-08-21: 30 un-dims exactly the one
+ * clearly-legitimate high-sample comp in the stuck 4–8x tail (n=204) and leaves
+ * the ambiguous n=10–29 middle dimmed (next sample down was 19).
+ *
+ * DISPLAY / READ-TIME ONLY. This deliberately does NOT touch: the write guard
+ * (ppt_sold_guard.ts still refuses to STORE these on refresh — the carve-out
+ * only concerns what we do with a value already stored), the SQL
+ * `sold_comp_ratio_ok()` ratio band, or `admin_sold_comp_outliers` (operators
+ * keep reviewing these). The frontend un-dims a well-sampled real sold price
+ * while the operator surface still lists it — an intentional divergence, not a
+ * broken mirror.
+ */
+export const SOLD_COMP_TRUST_MIN_SAMPLE = 30;
+
+/**
+ * The carve-out overrides only a HIGH-side flag, and only up to this multiple —
+ * the same 8x line the 20261017000000 cleanup used to separate "ambiguous tail,
+ * keep" from "gross contamination, delete". Beyond 8x a value stays dimmed no
+ * matter how well sampled. A value BELOW the band (< 0.25x) is never rescued
+ * either — a large sample far under market is a damaged/proxy/lot signal the
+ * sample count does not vouch for.
+ */
+export const SOLD_COMP_TRUST_MAX_RATIO = 8.0;
+
+/**
+ * True when a comp is a well-sampled real-sold value sitting just above the
+ * plausibility band — trusted enough to render undimmed. Overrides only the
+ * high-side flag in (4x, 8x]; see SOLD_COMP_TRUST_MIN_SAMPLE / _MAX_RATIO.
+ */
+export function soldCompRealSoldTrusted(
+  source: string | null | undefined,
+  sampleSize: number | null | undefined,
+  avgCents: number | null | undefined,
+  tcgCents: number | null | undefined,
+): boolean {
+  if (!isRealSoldSource(source)) return false;
+  if (sampleSize == null || sampleSize < SOLD_COMP_TRUST_MIN_SAMPLE) return false;
+  if (avgCents == null || tcgCents == null || tcgCents <= 0) return false;
+  const ratio = avgCents / tcgCents;
+  return ratio > SOLD_COMP_RATIO_MAX && ratio <= SOLD_COMP_TRUST_MAX_RATIO;
+}
+
+/**
  * Per-finish variant of `soldCompFlagged` — the comp is judged against its
  * OWN finish's TCG market price when the by-finish JSON has one, matching
  * `admin_sold_comp_outliers` since migration `20260718000000` (a $370 RH comp
@@ -329,14 +398,25 @@ export function soldCompFinishBaselineCents(
  * closest-available-finish fallback (vintage cards whose comps display under
  * 'Normal' while TCGplayer only keys Unlimited/1st Edition Holofoil) is NOT
  * mirrored here — accepted drift for a dim/tooltip on those few cards.
+ *
+ * `trust` (the comp's source + sample_size) opts into the well-sampled
+ * real-sold carve-out (`soldCompRealSoldTrusted`): a genuine, heavily-sampled
+ * sold price modestly over the TCG band renders undimmed instead of "under
+ * review". Omit it for the pure ratio behaviour (unchanged).
  */
 export function soldCompFlaggedForFinish(
   avgCents: number | null | undefined,
   cardType: string | null | undefined,
   card: SoldCompBaselineCard | null | undefined,
+  trust?: { source: string | null | undefined; sampleSize: number | null | undefined },
 ): boolean {
   if (avgCents == null || !card) return false;
-  return soldCompFlagged(avgCents, soldCompFinishBaselineCents(cardType, card));
+  const baselineCents = soldCompFinishBaselineCents(cardType, card);
+  if (!soldCompFlagged(avgCents, baselineCents)) return false;
+  if (trust && soldCompRealSoldTrusted(trust.source, trust.sampleSize, avgCents, baselineCents)) {
+    return false;
+  }
+  return true;
 }
 
 /** Minimal `market_sold_comps` row shape shared by the grid and detail page. */
@@ -371,7 +451,17 @@ export function soldTrustFor(
   card: SoldCompBaselineCard | null | undefined,
 ): { assessment: SoldTrustAssessment; receipt: SoldTrustReceipt } {
   const baselineCents = soldCompFinishBaselineCents(cardType, card);
-  const flagged = soldCompFlagged(row.average_price_cents, baselineCents);
+  // Same well-sampled real-sold carve-out as soldCompFlaggedForFinish, so the
+  // trust meter and the tile agree: a heavily-sampled sold price just over the
+  // band is not shown as ⚠ "under review".
+  const flagged =
+    soldCompFlagged(row.average_price_cents, baselineCents) &&
+    !soldCompRealSoldTrusted(
+      row.source,
+      row.sample_size,
+      row.average_price_cents,
+      baselineCents,
+    );
   const assessment = soldTrustAssessment({
     source: row.source,
     confidence: row.source_confidence,

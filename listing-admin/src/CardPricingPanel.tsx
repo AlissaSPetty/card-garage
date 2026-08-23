@@ -218,7 +218,12 @@ export default function CardPricingPanel({
                 const staleness = soldRow ? soldStaleness(soldRow.updated_at) : null;
                 // Same per-finish baseline as admin_sold_comp_outliers /
                 // sold_comp_ratio_ok() so this agrees with the admin panel.
-                const flagged = soldCompFlaggedForFinish(soldRow?.average_price_cents, finish, card);
+                const flagged = soldCompFlaggedForFinish(
+                  soldRow?.average_price_cents,
+                  finish,
+                  card,
+                  soldRow ? { source: soldRow.source, sampleSize: soldRow.sample_size } : undefined,
+                );
                 const trust = soldRow ? soldTrustFor(soldRow, finish, card) : null;
                 const tcgMode = tcgModeByFinish[finish] ?? "market";
                 const tcgValueCents = tcgModeCents(tcgDetail, tcgSummary, tcgMode);

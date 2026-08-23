@@ -338,7 +338,7 @@ export default function CatalogGrid({
                   : null;
                 const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
                 const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
-                const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
+                const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c, soldComp ? { source: soldComp.source, sampleSize: soldComp.sample_size } : undefined);
                 const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
                 // At-a-glance source badge (Asking / Sold / Est.) + sample/recency,
                 // matching CardPricingPanel — so an asking estimate isn't mistaken
@@ -586,7 +586,7 @@ export default function CatalogGrid({
                   : null;
                 const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
                 const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
-                const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c);
+                const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c, soldComp ? { source: soldComp.source, sampleSize: soldComp.sample_size } : undefined);
                 const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
                 // At-a-glance source badge (Asking / Sold / Est.) + sample/recency,
                 // matching CardPricingPanel — so an asking estimate isn't mistaken

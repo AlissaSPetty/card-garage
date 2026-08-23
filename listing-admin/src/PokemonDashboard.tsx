@@ -1325,7 +1325,7 @@ export default function PokemonDashboard({
                                 const isEstimate = meta?.variant === "observed" || meta?.variant === "estimate";
                                 const isPpt = soldComp?.source === "pokemonpricetracker";
                                 const staleness = hasSold ? soldStaleness(soldComp!.updated_at) : null;
-                                const flagged = hasSold ? soldCompFlaggedForFinish(soldComp!.average_price_cents!, soldComp!.card_type, c) : false;
+                                const flagged = hasSold ? soldCompFlaggedForFinish(soldComp!.average_price_cents!, soldComp!.card_type, c, { source: soldComp!.source, sampleSize: soldComp!.sample_size }) : false;
                                 const trust = hasSold ? soldTrustFor(soldComp!, soldComp!.card_type, c) : null;
                                 return (
                                   <div className="hot-mover-price-row">

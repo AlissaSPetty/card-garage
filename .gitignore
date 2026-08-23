@@ -8,3 +8,6 @@ supabase/edge-secrets.env
 *.tsbuildinfo
 .astro
 .vercel
+
+# Temporary files/handoffs — anything prefixed with TEMP is never committed
+TEMP*

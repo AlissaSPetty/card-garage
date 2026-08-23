@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  isRealSoldSource,
   soldCompFinishBaselineCents,
   soldCompFlagged,
   soldCompFlaggedForFinish,
+  soldCompRealSoldTrusted,
   soldMetaDescriptionPhrase,
   soldSourceTooltip,
   soldTrustAssessment,
@@ -10,6 +12,8 @@ import {
   soldTrustTooltip,
   SOLD_COMP_RATIO_MAX,
   SOLD_COMP_RATIO_MIN,
+  SOLD_COMP_TRUST_MAX_RATIO,
+  SOLD_COMP_TRUST_MIN_SAMPLE,
   THIN_SAMPLE_MIN,
 } from "./soldCompSource";
 
@@ -77,6 +81,68 @@ describe("soldCompFlaggedForFinish", () => {
     expect(soldCompFlaggedForFinish(1000, "Normal", null)).toBe(false);
     expect(soldCompFlaggedForFinish(1000, "Normal", {})).toBe(false);
     expect(soldCompFlaggedForFinish(1000, null, card)).toBe(false); // no finish → card-level 2500, 0.4x ok
+  });
+});
+
+// Well-sampled real-sold carve-out (item #3, 2026-08-21): a heavily-sampled PPT
+// / observed comp modestly over the band is a genuine sold price (TCG lagging),
+// not an outlier, and renders undimmed. Display-only — the write guard and the
+// SQL outlier view are unchanged.
+describe("soldCompRealSoldTrusted / high-sample carve-out", () => {
+  // Eevee-173: Holo TCG market $13.14, PPT sold $59.13 on n=204 (4.5x).
+  const eevee = {
+    tcgplayer_prices_by_finish: { Holofoil: { market_cents: 1314 } },
+    tcgplayer_price_cents: 1314,
+  };
+
+  it("keeps the constants at their measured values", () => {
+    expect(SOLD_COMP_TRUST_MIN_SAMPLE).toBe(30);
+    expect(SOLD_COMP_TRUST_MAX_RATIO).toBe(8.0);
+  });
+
+  it("recognizes only real-sold sources (never browse asking prices)", () => {
+    expect(isRealSoldSource("pokemonpricetracker")).toBe(true);
+    expect(isRealSoldSource("pokemonpricetracker_history")).toBe(true);
+    expect(isRealSoldSource("observed")).toBe(true);
+    expect(isRealSoldSource("finding_api")).toBe(true);
+    expect(isRealSoldSource("browse_estimate")).toBe(false);
+    expect(isRealSoldSource("legacy")).toBe(false);
+    expect(isRealSoldSource(null)).toBe(false);
+  });
+
+  it("trusts a well-sampled real-sold comp in the (4x, 8x] high band", () => {
+    // 5913 / 1314 = 4.5x, n=204 PPT → trusted.
+    expect(soldCompRealSoldTrusted("pokemonpricetracker", 204, 5913, 1314)).toBe(true);
+    // ratio exactly 4.0 is inside the band — nothing to override.
+    expect(soldCompRealSoldTrusted("pokemonpricetracker", 204, 5256, 1314)).toBe(false);
+  });
+
+  it("does not trust below the sample cutoff, above 8x, or on the low side", () => {
+    expect(soldCompRealSoldTrusted("pokemonpricetracker", 29, 5913, 1314)).toBe(false); // thin
+    expect(soldCompRealSoldTrusted("pokemonpricetracker", 204, 12000, 1314)).toBe(false); // 9.1x > 8x
+    expect(soldCompRealSoldTrusted("pokemonpricetracker", 204, 100, 1314)).toBe(false); // 0.08x low side
+    expect(soldCompRealSoldTrusted("browse_estimate", 204, 5913, 1314)).toBe(false); // asking source
+    expect(soldCompRealSoldTrusted("pokemonpricetracker", null, 5913, 1314)).toBe(false);
+  });
+
+  it("un-dims the flag only when trust is passed and qualifies", () => {
+    // Without trust: the pure ratio flag still fires (4.5x).
+    expect(soldCompFlaggedForFinish(5913, "Holo", eevee)).toBe(true);
+    // With qualifying trust: undimmed.
+    expect(
+      soldCompFlaggedForFinish(5913, "Holo", eevee, { source: "pokemonpricetracker", sampleSize: 204 }),
+    ).toBe(false);
+    // Trust that does not qualify leaves it flagged.
+    expect(
+      soldCompFlaggedForFinish(5913, "Holo", eevee, { source: "pokemonpricetracker", sampleSize: 10 }),
+    ).toBe(true);
+    expect(
+      soldCompFlaggedForFinish(5913, "Holo", eevee, { source: "browse_estimate", sampleSize: 204 }),
+    ).toBe(true);
+    // A gross value (>8x) stays flagged even well-sampled.
+    expect(
+      soldCompFlaggedForFinish(12000, "Holo", eevee, { source: "pokemonpricetracker", sampleSize: 204 }),
+    ).toBe(true);
   });
 });
 
@@ -247,6 +313,28 @@ describe("soldTrustFor", () => {
     expect(receipt.baselineCents).toBe(null);
     expect(assessment.flagged).toBe(false);
     expect(assessment.tier).toBe("high");
+  });
+
+  it("un-dims a well-sampled real-sold comp modestly over the band", () => {
+    // Eevee-173 class: PPT $59.13 over a $13.14 Holo market (4.5x) on n=204.
+    const eeveeCard = {
+      tcgplayer_prices_by_finish: { Holofoil: { market_cents: 1314 } },
+      tcgplayer_price_cents: 1314,
+    };
+    const eeveeRow = {
+      source: "pokemonpricetracker",
+      source_confidence: null,
+      sample_size: 204,
+      updated_at: FRESH,
+      average_price_cents: 5913,
+    };
+    const { assessment } = soldTrustFor(eeveeRow, "Holo", eeveeCard);
+    expect(assessment.flagged).toBe(false); // no ⚠, no "under review"
+    expect(assessment.tier).toBe("medium"); // PPT base, not degraded by the flag
+    // The same value stays flagged when the sample is thin.
+    const thin = soldTrustFor({ ...eeveeRow, sample_size: 12 }, "Holo", eeveeCard);
+    expect(thin.assessment.flagged).toBe(true);
+    expect(thin.assessment.tier).toBe("low");
   });
 });
 
