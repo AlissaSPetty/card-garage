@@ -49,9 +49,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## invariant-sync-audit
-- Status: in-progress
+- Status: done
 - Owner: card-garage-2e (lead)
-- Updated: 2026-08-23T18:14Z
-- Task: Audit CLAUDE.md "must stay in sync" invariants against the code — finish tri-sync (#4), alert-cap numbers, low-value threshold, write-guard band constants — report MATCH/DRIFT with file:line evidence (read-only).
-- Next: ic-specialist runs the audit; lead verifies findings and sets Status: done.
+- Updated: 2026-08-23T18:20Z
+- Task: Audit CLAUDE.md "must stay in sync" invariants (finish tri-sync #4, alert-cap, low-value threshold, write-guard band) — read-only.
+- Result: 3 MATCH, 1 partial DRIFT (lead-verified). Finish tri-sync, alert-cap (0/25/100), and guard band (0.25/4.0) all in sync. DRIFT: `20261008000000_user_confirmed_sold.sql:141` hardcodes `s.average_price_cents >= 99` in the live market_deal_finder view, regressing `20260930000000:347`'s `low_value_price_threshold_cents()` call (invariant #3). Numeric value unchanged (99) → drift-risk, not a live bug.
+- Next: optional follow-up — restore the function call in a new migration.
 - Blocker: none
