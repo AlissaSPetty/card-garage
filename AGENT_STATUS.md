@@ -48,6 +48,15 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## deal-finder-low-value-threshold-fix
+- Status: done
+- Owner: card-garage-2e (lead)
+- Updated: 2026-08-23T18:36Z
+- Task: Fix the invariant-#3 regression found by invariant-sync-audit — `market_deal_finder`'s sold floor hardcodes `>= 99` (20261008000000:141) instead of calling `low_value_price_threshold_cents()`.
+- Result: migration `20261020000000_deal_finder_low_value_threshold_fn.sql` + CLAUDE.md note committed to main. Lead-verified byte-identical to the 20261008000000 view except the one floor line + comment (behavior-neutral; value still 99).
+- Next: OPERATOR ACTION — run `supabase db push` to apply to prod (the normal manual deploy step for every migration in this repo; not tracked as a stall here).
+- Blocker: none
+
 ## invariant-sync-audit
 - Status: done
 - Owner: card-garage-2e (lead)
