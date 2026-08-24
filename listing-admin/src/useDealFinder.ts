@@ -5,7 +5,11 @@ import { supabase } from "./supabaseClient";
  * Deal finder — active BIN listings priced below the same card+finish sold
  * average. Reads the `market_deal_finder` view (migration 20260920000000),
  * which owns every quality gate: BIN freshness, placeholder/low-value comps,
- * the sold_comp_ratio_ok sanity check, and the 20–75% deal band.
+ * a real-sold-source gate (20261021000000 — never an asking-price estimate),
+ * a 30-day sold-comp freshness backstop, the sold_comp_ratio_ok sanity check,
+ * and the 20–75% deal band. `bin_price_cents` is the price of the SPECIFIC
+ * linked listing (`bin_listing_url`), not a rolling average, so the headline
+ * price and discount match what "View on eBay" opens (20261022000000).
  *
  * Read-only, and public like the BIN tables underneath it — no session needed
  * (the eBay links are the affiliate surface, so logged-out visitors see them).

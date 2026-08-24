@@ -19,6 +19,7 @@ const sold: DueSoldAlert = {
   card_name: "Charizard",
   average_price_cents: 6150,
   sample_size: 4,
+  source: "observed",
 };
 
 const hotMover: DueHotMoverAlert = {
@@ -104,6 +105,37 @@ describe("composeAlertEmail", () => {
     expect(text).toContain(
       "Lugia (PSA 10) sold below your $1,200.00 threshold — current graded price $999.99 (1 sale)",
     );
+  });
+
+  it("names PokemonPriceTracker as the source instead of claiming 'eBay sold'", () => {
+    // PPT is a third-party aggregate — the copy must not imply we pulled the
+    // sold data from eBay ourselves (mirrors soldMetaDescriptionPhrase).
+    const ppt: DueSoldAlert = { ...sold, source: "pokemonpricetracker" };
+    const { text } = composeAlertEmail({ sold: [ppt], hotMover: [], graded: [] }, "");
+    expect(text).toContain(
+      "Charizard (Holo) sold above your $50.00 threshold — recent sold average $61.50 via PokemonPriceTracker (4 sales)",
+    );
+    expect(text).not.toContain("eBay sold average");
+  });
+
+  it("keeps 'eBay sold average' for our own observed / legacy real-sold sources", () => {
+    for (const source of ["observed", "finding_api", "marketplace_insights"]) {
+      const { text } = composeAlertEmail(
+        { sold: [{ ...sold, source }], hotMover: [], graded: [] },
+        "",
+      );
+      expect(text).toContain("recent eBay sold average $61.50 (4 sales)");
+    }
+  });
+
+  it("claims no provenance for an unexpected/null source", () => {
+    const { text } = composeAlertEmail(
+      { sold: [{ ...sold, source: null }], hotMover: [], graded: [] },
+      "",
+    );
+    expect(text).toContain("recent sold average $61.50 (4 sales)");
+    expect(text).not.toContain("eBay sold average");
+    expect(text).not.toContain("PokemonPriceTracker");
   });
 
   it("links card lines and the alerts page when appUrl is set, omits when blank", () => {

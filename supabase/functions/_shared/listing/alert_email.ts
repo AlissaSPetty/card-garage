@@ -22,6 +22,15 @@ export type DueSoldAlert = {
   card_name: string;
   average_price_cents: number;
   sample_size: number;
+  /**
+   * market_sold_comps.source backing the value. due_sold_threshold_alerts()
+   * only ever emits a REAL sold source (20261021000000 gates on
+   * is_real_sold_source), so this is one of observed / finding_api /
+   * marketplace_insights (our own or legacy eBay sold data) or
+   * pokemonpricetracker[_history] (third-party aggregate) — used only to word
+   * the line honestly. Null-tolerant for defence in depth.
+   */
+  source: string | null;
 };
 
 export type DueHotMoverAlert = {
@@ -76,13 +85,37 @@ function alertCount(bundle: UserAlertBundle): number {
   return bundle.sold.length + bundle.hotMover.length + bundle.graded.length;
 }
 
+/**
+ * The "recent sold average" clause, worded by source so an aggregate is never
+ * misattributed. Mirrors soldMetaDescriptionPhrase() in
+ * listing-admin/src/soldCompSource.ts (the public-page equivalent): our own
+ * observed sales and the legacy real-sold APIs are eBay sold data we hold;
+ * PokemonPriceTracker is a third-party aggregate and is named as such. The
+ * evaluator (due_sold_threshold_alerts, 20261021000000) only fires on real sold
+ * sources, so browse_estimate/asking never reaches here; an unexpected/null
+ * source degrades to a plain "recent sold average" that claims no provenance.
+ */
+function soldAverageClause(source: string | null, priceCents: number, sampleSize: number): string {
+  const price = fmtCents(priceCents);
+  const n = `${sampleSize} sale${sampleSize === 1 ? "" : "s"}`;
+  switch (source) {
+    case "observed":
+    case "finding_api":
+    case "marketplace_insights":
+      return `recent eBay sold average ${price} (${n})`;
+    case "pokemonpricetracker":
+    case "pokemonpricetracker_history":
+      return `recent sold average ${price} via PokemonPriceTracker (${n})`;
+    default:
+      return `recent sold average ${price} (${n})`;
+  }
+}
+
 function soldLine(a: DueSoldAlert): string {
   const dir = a.alert_kind === "sold_above" ? "above" : "below";
   return `${a.card_name} (${a.card_type}) sold ${dir} your ${
     fmtCents(a.threshold_cents)
-  } threshold — recent eBay sold average ${
-    fmtCents(a.average_price_cents)
-  } (${a.sample_size} sale${a.sample_size === 1 ? "" : "s"})`;
+  } threshold — ${soldAverageClause(a.source, a.average_price_cents, a.sample_size)}`;
 }
 
 function hotMoverLine(a: DueHotMoverAlert): string {

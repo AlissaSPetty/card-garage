@@ -35,7 +35,7 @@ export default function DealsTab({ session }: { session: Session }) {
       </div>
       <p className="cg-cd-methodology">
         Active eBay Buy-It-Now listings priced at least {MIN_DISCOUNT_PCT}% below what the same card
-        and finish has actually been selling for. Comps are observed sales, not asking prices.
+        and finish has actually been selling for. Comps are real eBay sold prices, not asking prices.
       </p>
 
       {error ? (

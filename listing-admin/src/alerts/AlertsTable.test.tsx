@@ -45,7 +45,8 @@ function row(chips: AlertChip[], over: Partial<AlertRow> = {}): AlertRow {
     currentPriceCents: 21200,
     deltaCents: null,
     sampleSize: 8,
-    source: "ebay_sold",
+    source: "pokemonpricetracker",
+    tcgBaselineCents: 20000,
     primaryFinish: "Normal",
     chips,
     seriesValues: [],
@@ -122,6 +123,33 @@ describe("AlertsTable — Price now shows the 24h % move", () => {
     // No delta arrow at all when deltaCents is null (the chip's own "% away"
     // meta is unrelated and may still appear).
     expect(screen.queryByText(/[▲▼]/)).toBeNull();
+  });
+});
+
+describe("AlertsTable — Price now badges the sold-comp source", () => {
+  it("labels a PokemonPriceTracker value 'Est.' so it can't read as a firm sold price", () => {
+    renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {
+      source: "pokemonpricetracker",
+      sampleSize: 8,
+    });
+    expect(screen.getByText("Est.")).toBeInTheDocument();
+  });
+
+  it("labels a browse_estimate value 'Asking' — never shown as sold", () => {
+    renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {
+      source: "browse_estimate",
+      sampleSize: 6,
+    });
+    expect(screen.getByText("Asking")).toBeInTheDocument();
+  });
+
+  it("shows no source badge when the value is the plain TCG price (no sold sample)", () => {
+    renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {
+      source: null,
+      sampleSize: null,
+    });
+    expect(screen.queryByText("Est.")).toBeNull();
+    expect(screen.queryByText("Asking")).toBeNull();
   });
 });
 

@@ -38,7 +38,7 @@ export default function DealsPage({ session }: Props) {
         <h1 className="billing-page-title">Deals</h1>
         <p className="text-muted">
           Active eBay Buy-It-Now listings priced below what the same card and finish has
-          actually been selling for. Comps come from observed sales, not asking prices.
+          actually been selling for. Comps come from real eBay sold prices, not asking prices.
         </p>
 
         <div className="deal-filters">

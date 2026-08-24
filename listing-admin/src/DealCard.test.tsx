@@ -115,8 +115,9 @@ describe("DealCard mark-sold", () => {
     markState.data = { verified: true, sold: true, alreadyRecorded: false };
     renderCard(DEAL, SESSION);
     await userEvent.click(screen.getByRole("button", { name: "Mark sold" }));
-    expect(screen.getByText("✓ Sold — verified")).toBeInTheDocument();
-    expect(screen.getByText(/Recorded as a sale/)).toBeInTheDocument();
+    // getItem proves the listing ENDED, not that it sold — the label says so.
+    expect(screen.getByText("✓ Listing ended")).toBeInTheDocument();
+    expect(screen.getByText(/recorded as a sale/i)).toBeInTheDocument();
   });
 
   it("shows the unverified state when the listing is still live", async () => {

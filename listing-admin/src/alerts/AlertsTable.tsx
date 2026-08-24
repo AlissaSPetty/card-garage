@@ -4,6 +4,12 @@ import type { Session } from "@supabase/supabase-js";
 import { HoldingArt } from "../collection/CollectionPrimitives";
 import { fmtCents, formatRelativeAgo } from "../priceFormat";
 import { fmtDeltaDollars, fmtPct, pctChange } from "../collection/collectionMetrics";
+import {
+  SOLD_COMP_FLAGGED_TITLE,
+  soldCompFlaggedForFinish,
+  soldSourceMeta,
+  soldSourceTooltip,
+} from "../soldCompSource";
 import MarkSoldControl from "../MarkSoldControl";
 import AlertSparkline from "./AlertSparkline";
 import AlertAddForm from "./AlertAddForm";
@@ -96,6 +102,23 @@ export default function AlertsTable({
                 row.deltaCents != null && row.currentPriceCents != null
                   ? pctChange(row.currentPriceCents - row.deltaCents, row.currentPriceCents)
                   : null;
+              // "Price now" is a sold comp only when a source-backed sample
+              // exists; otherwise it's the plain TCG price (no sold claim, no
+              // badge). browse_estimate rows still reach this display path (only
+              // alert FIRING is gated to real sold), so the badge is what keeps
+              // an asking value from reading as a sold one here.
+              const soldBadge =
+                row.source != null && row.sampleSize != null && row.sampleSize > 0
+                  ? soldSourceMeta(row.source, null)
+                  : null;
+              const soldFlagged =
+                soldBadge != null &&
+                soldCompFlaggedForFinish(
+                  row.currentPriceCents,
+                  row.primaryFinish,
+                  { tcgplayer_price_cents: row.tcgBaselineCents },
+                  { source: row.source, sampleSize: row.sampleSize },
+                );
               return (
                 <Fragment key={row.cardId}>
                   <tr>
@@ -135,7 +158,21 @@ export default function AlertsTable({
                       </div>
                     </td>
                     <td className="cg-cd-num">
-                      <span className="cg-cd-figure">{fmtCents(row.currentPriceCents)}</span>
+                      <span className={`cg-cd-figure${soldFlagged ? " sold-value--flagged" : ""}`}>
+                        {fmtCents(row.currentPriceCents)}
+                      </span>
+                      {soldBadge && (
+                        <span
+                          className={`sold-source-badge sold-source-badge--sm sold-source-badge--${soldBadge.variant}`}
+                          title={
+                            soldFlagged
+                              ? SOLD_COMP_FLAGGED_TITLE
+                              : soldSourceTooltip(row.source, null, row.sampleSize)
+                          }
+                        >
+                          {soldBadge.label}
+                        </span>
+                      )}
                       {row.deltaCents != null && row.deltaCents !== 0 && (
                         <span
                           className={`cg-cd-delta cg-cd-delta--${row.deltaCents > 0 ? "up" : "down"} cg-cd-alert-delta`}

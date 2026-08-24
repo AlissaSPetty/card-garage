@@ -81,10 +81,12 @@ export default function MarkSoldControl({
     } else if (res) {
       if (res.verified) {
         cls += " deal-card-sold--verified";
-        label = "✓ Sold — verified";
+        // getItem confirms the listing ENDED (404/410/qty-0), not that it sold
+        // vs. was cancelled or expired — so the label claims only what we know.
+        label = "✓ Listing ended";
         note = res.alreadyRecorded
-          ? "Already recorded. This deal will clear shortly."
-          : "Recorded as a sale. This deal will clear shortly.";
+          ? "The listing has ended — already recorded. This deal will clear shortly."
+          : "The listing has ended — recorded as a sale. This deal will clear shortly.";
       } else {
         cls += " deal-card-sold--unverified";
         label = "Marked sold";

@@ -82,6 +82,12 @@ export type AlertRow = {
   deltaCents: number | null;
   sampleSize: number | null;
   source: string | null;
+  /**
+   * Card-level TCG price — the baseline the "Price now" sold value's
+   * plausibility is judged against so an implausible comp dims in the table
+   * exactly as it does on the catalog tiles.
+   */
+  tcgBaselineCents: number | null;
   primaryFinish: string;
   chips: AlertChip[];
   /** Series values (oldest → newest) for the sparkline. */
@@ -284,6 +290,7 @@ export function buildAlertRows(
       deltaCents,
       sampleSize: soldAny?.sampleSize ?? null,
       source: soldAny?.source ?? null,
+      tcgBaselineCents: meta?.tcgPriceCents ?? null,
       primaryFinish,
       chips,
       seriesValues: seriesValuesFor(history, cardId, primaryFinish),
