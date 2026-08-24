@@ -21,6 +21,71 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Undated products no longer sort first (sealed grid + singles search)
+
+**Completed 2026-08-24.** Migration `20261024000000_set_release_date_override.sql` (commit
+`d2ec93d`); `20261023000000_sealed_unreleased_includes_today.sql` (commit `3d2a925`) was a first
+attempt, now a harmless no-op superseded by it. **Both are on `main` and applied to production via
+`supabase db push`, and the fix was re-verified against production data — so unlike most entries
+here, this one is live and prod-verified, not just built.**
+
+### What it does
+
+On the sealed catalog grid (default "newest release" sort) and in the singles name search (which
+ranks by newest printing), products and cards "without a real release date" were showing up first
+instead of last. The cause was upstream data: TCGplayer's feed (tcgcsv) hands 19 legacy / promo /
+catch-all groups a bogus, recent `publishedOn` date — all currently reading as the previous day's
+date — and the nightly catalog sync wrote that straight into each product's release date, redoing
+it every night and wiping an old one-time correction. 2,150 catalog rows (singles *and* sealed)
+across those 19 sets carried the bogus date; 574 were the "Miscellaneous Cards & Products"
+grab-bag, which floated to the very top of the sealed grid every day, and matching promo/misc
+singles hijacked the top of name searches (a search for "Pikachu" led with Toys R Us / SDCC /
+Build-A-Bear oddments instead of the newest real printing).
+
+The fix pins the correct release date for those groups so the sync can't overwrite it: a small
+curated table maps each of the 19 sets to its real date (or, for the "Miscellaneous Cards &
+Products" catch-all, to *no* date, since a grab-bag has no single release), and a database trigger
+re-applies that pin on every write. The promo and legacy sets now order by when they actually
+released (e.g. First Partner Pack → March 2025), and the catch-all sorts to the end of the sealed
+grid and the bottom of a name search — where "no date" belongs. Because the sync can no longer
+clobber the pins, this holds night after night instead of needing a periodic re-correction.
+
+### Surfaces
+
+Migration `20261024000000`: the `set_release_date_override` table (curated `card_set` → nullable
+date), its operator-only RLS, the `apply_set_release_date_override()` `BEFORE INSERT/UPDATE`
+trigger on `pokemon_card_images` (named to fire before `trg_pokemon_card_images_noop_suppress`),
+and the one-time backfill. Read paths fixed by the corrected data with no code change: the sealed
+grid and `/search` (`fetchSealedDashboardGrid`), the singles relevance search
+(`fetchPokemonDashboardGrid`), and the client-side `gridRowComparator` owned+relevance mirror.
+`pokemonDashboardGridFetch.ts` got a comment-only note. The earlier `20261023000000` flipped the
+sealed view's `is_unreleased` predicate from `> current_date` to `>= current_date` — harmless and
+now moot for these rows.
+
+### How it was verified
+
+Locally, against `supabase db reset`: the migration applied cleanly, the override table seeded 19
+rows (Miscellaneous NULL), the trigger fires before the no-op-suppress trigger, and in a
+rolled-back transaction it forced the pin on insert (Miscellaneous → NULL, First Partner Pack →
+2025-03-26, a non-override set left alone) and re-forced it on update — proving a re-ingest can't
+clobber it. After the production push, re-queried prod read-only: rows dated 2026-08-23 went
+**2,150 → 0**; Miscellaneous → NULL; First Partner Pack → 2025-03-26; the sealed "newest" grid now
+leads with a genuine recent set (ME05: Pitch Black, 2026-07-17); and a "Pikachu" name search now
+leads with ME: 30th Celebration (2026-09-16) while the Miscellaneous Pikachus fall to the bottom
+as NULL. Pure SQL, no TypeScript logic change, so the 765-case Vitest suite is unaffected.
+
+### What is not verified
+
+No browser pass — everything was checked by querying the database and REST API directly, not by
+looking at the rendered grid and search in a running app. The trigger's resistance to the nightly
+sync is proven on the update path locally and holds by construction (it fires on every write), but
+has not yet been observed surviving a real overnight production ingest cycle. And the override is a
+curated list of 19 known-bad groups: if tcgcsv starts handing a bogus date to a *new* group,
+nothing alarms on it — it needs a new row in the table, the same limitation the old one-time
+correction had.
+
+---
+
 ## Value at add stops being a cost basis; sealed catalog cleanup
 
 **Completed 2026-07-30.** Migrations `20261003000000_sealed_exclude_code_cards.sql`,
