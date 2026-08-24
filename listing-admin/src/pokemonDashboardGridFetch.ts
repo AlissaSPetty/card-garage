@@ -162,6 +162,10 @@ export type SealedGridFilters = {
 // of at the top of release_new. Do not drop it without also reverting the
 // view column — the grid is server-paginated, so a client-side reorder would
 // only reorder the current page.
+// As of 20261023000000 the view's `is_unreleased` uses `set_release_date >=
+// current_date`, so it now also flags rolling-placeholder dates equal to
+// current_date (the tcgcsv catch-all "Miscellaneous Cards & Products" group);
+// those undated/placeholder products therefore also land at the end here.
 /**
  * Sealed products are shopped newest-first — a just-released set is the thing
  * buyers and sellers care about. Also the cheapest sealed sort. This is the
