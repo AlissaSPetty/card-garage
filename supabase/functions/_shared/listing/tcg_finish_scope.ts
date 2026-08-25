@@ -179,9 +179,12 @@ export function tcgplayerActiveFinishes(card: {
       !Array.isArray(card.tcgplayer_prices_by_finish)
       ? (card.tcgplayer_prices_by_finish as Record<string, unknown>)
       : null;
+  // 0 is not a real price signal — mirror SQL's `coalesce(v_legacy, 0) != 0`
+  // (invariant #4) and the parseUsdToCents >0 convention.
   const legacyNormal =
     card.tcgplayer_price_cents != null &&
-    Number.isFinite(Number(card.tcgplayer_price_cents));
+    Number.isFinite(Number(card.tcgplayer_price_cents)) &&
+    Number(card.tcgplayer_price_cents) !== 0;
   const out: MarketCardType[] = [];
   for (const f of ORDER) {
     if (f === "Normal") {
