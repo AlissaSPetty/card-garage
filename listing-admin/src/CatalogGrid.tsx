@@ -19,6 +19,7 @@ import {
   soldTrustFor,
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
+import { tcgPrimaryBasis, tcgPriceBasisBadge } from "./tcgPriceBasis";
 import { formatRelativeAgo } from "./priceFormat";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { GRADED_SUMMARY_SELECT, gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummaries";
@@ -330,6 +331,12 @@ export default function CatalogGrid({
                   : tcgDetailPrimary
                     ? tcgPrimaryCents(tcgDetailPrimary)
                     : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
+                // TCG honesty badge: only when the shown number came from the
+                // per-finish detail (never sealed, never the legacy card-level
+                // fallback, whose basis is unknown).
+                const tcgBasisBadge = !isSealedMode && tcgDetailPrimary
+                  ? tcgPriceBasisBadge(tcgPrimaryBasis(tcgDetailPrimary))
+                  : null;
                 const deltaPrimary = primaryFinish ? tcgDeltaCentsForFinish(c, primaryFinish) : null;
                 // MSRP is sealed-only: it is null for effectively every
                 // single, and "vs MSRP" is not how singles are valued.
@@ -438,6 +445,11 @@ export default function CatalogGrid({
                           <div className="db-card-prices">
                             <div className="db-card-prices-head">
                               <span className="db-card-prices-label">TCGplayer</span>
+                              {tcgBasisBadge && (
+                                <span className="tcg-basis-badge tcg-basis-badge--sm" title={tcgBasisBadge.title}>
+                                  {tcgBasisBadge.label}
+                                </span>
+                              )}
                             </div>
                             <div className="db-card-price-main-row">
                               <span className="db-card-price">{fmtCents(tcgSummaryPrimary)}</span>
@@ -578,6 +590,12 @@ export default function CatalogGrid({
                   : tcgDetailPrimary
                     ? tcgPrimaryCents(tcgDetailPrimary)
                     : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
+                // TCG honesty badge: only when the shown number came from the
+                // per-finish detail (never sealed, never the legacy card-level
+                // fallback, whose basis is unknown).
+                const tcgBasisBadge = !isSealedMode && tcgDetailPrimary
+                  ? tcgPriceBasisBadge(tcgPrimaryBasis(tcgDetailPrimary))
+                  : null;
                 const deltaPrimary = primaryFinish ? tcgDeltaCentsForFinish(c, primaryFinish) : null;
                 // MSRP is sealed-only: it is null for effectively every
                 // single, and "vs MSRP" is not how singles are valued.
@@ -651,7 +669,14 @@ export default function CatalogGrid({
                       )}
                     </div>
                     <div className="db-list-col--tcg">
-                      <div className="db-list-price db-list-price--tcg">{fmtCents(tcgSummaryPrimary)}</div>
+                      <div className="db-list-price db-list-price--tcg">
+                        {fmtCents(tcgSummaryPrimary)}
+                        {tcgBasisBadge && (
+                          <span className="tcg-basis-badge tcg-basis-badge--sm" title={tcgBasisBadge.title}>
+                            {tcgBasisBadge.label}
+                          </span>
+                        )}
+                      </div>
                       {/* Under the TCG price rather than as a new column —
                           the list grid template is shared with singles,
                           where MSRP is always null. */}

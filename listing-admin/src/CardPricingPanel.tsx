@@ -19,6 +19,7 @@ import {
   type SoldTrustTier,
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
+import { tcgPrimaryBasis, tcgPriceBasisBadge } from "./tcgPriceBasis";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
 
@@ -228,6 +229,12 @@ export default function CardPricingPanel({
                 const tcgMode = tcgModeByFinish[finish] ?? "market";
                 const tcgValueCents = tcgModeCents(tcgDetail, tcgSummary, tcgMode);
                 const justUpdated = soldJustUpdated.has(finish);
+                // Only relevant on the default "Market" tab — Low/High/Direct
+                // are explicit user choices already labeled by the tab itself.
+                const tcgBasisBadge =
+                  tcgMode === "market" && tcgDetail && tcgValueCents != null
+                    ? tcgPriceBasisBadge(tcgPrimaryBasis(tcgDetail))
+                    : null;
 
                 return (
                   <div key={finish} className="cd-price-finish-block">
@@ -291,6 +298,11 @@ export default function CardPricingPanel({
                       <div className="cd-price-source-card">
                         <div className="cd-price-source-head">
                           <span className="cd-price-source-name">TCGplayer</span>
+                          {tcgBasisBadge && (
+                            <span className="sold-source-badge sold-source-badge--estimate" title={tcgBasisBadge.title}>
+                              {tcgBasisBadge.label}
+                            </span>
+                          )}
                         </div>
                         <div className="cd-price-source-value-row">
                           <span className="cd-market-price-value">{fmtCents(tcgValueCents)}</span>

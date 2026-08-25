@@ -178,4 +178,42 @@ describe("CatalogGrid", () => {
     expect(await screen.findByText("Asking")).toBeInTheDocument();
     expect(await screen.findByText(/5 sales ·/)).toBeInTheDocument();
   });
+
+  it("tags a TCGplayer price with the 'Asking' badge when it fell back to a Low listing price", () => {
+    render(
+      harness(
+        <CatalogGrid
+          {...baseProps({
+            rows: [
+              row({
+                id: "c1",
+                name: "Charizard",
+                tcgplayer_prices_by_finish: { Normal: { market_cents: null, low_cents: 500 } },
+              }),
+            ],
+          })}
+        />,
+      ),
+    );
+    expect(screen.getByText("Asking")).toBeInTheDocument();
+  });
+
+  it("does not show the TCGplayer 'Asking' badge for a normal market-priced single", () => {
+    render(
+      harness(
+        <CatalogGrid
+          {...baseProps({
+            rows: [
+              row({
+                id: "c1",
+                name: "Charizard",
+                tcgplayer_prices_by_finish: { Normal: { market_cents: 1000, low_cents: 500 } },
+              }),
+            ],
+          })}
+        />,
+      ),
+    );
+    expect(screen.queryByText("Asking")).not.toBeInTheDocument();
+  });
 });
