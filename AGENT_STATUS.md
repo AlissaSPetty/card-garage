@@ -110,9 +110,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none
 
 ## tcg-asking-vs-market-label
-- Status: paused
+- Status: done
 - Owner: card-garage (lead, this session)
-- Updated: 2026-08-25T03:27Z
+- Updated: 2026-08-25T03:31Z
+- LANDED (operator-approved "commit + push"): commit `7a1dd95` on origin/main (8 files, +273/-8). Frontend-only, no migration, no `supabase db push`. Full suite green post-commit; tsc clean. Optional follow-up not done: a browser pass to eyeball the badge on a known low-only single.
 - Task: Data-Trust audit item #5 (durability) — "label asking-vs-market on catalog prices that fall back to low/direct". Extends the honesty layer from sold comps to the TCGplayer price: when the shown TCG price came from `low`/`direct` (market_cents null) it is an ASKING/listing price, not a market (sold-derived) average, and today it renders with no indication. Operator run-mode = Agent-Teams (a); FRONTEND-ONLY, no migration.
 - Scoping (lead, measured read-only on prod 2026-08-24): only `low` ever displays as the fallback — `direct` is always shadowed by `low` in the `market ?? low ?? direct` chain (0 finishes fall back to direct-only; 137 finishes / 0.5% of singles fall back to `low`). So the label is "Asking" and the change is a SUBTLE badge, visually consistent with the existing sold-side "Asking" estimate pill. Badge shows ONLY when the DISPLAYED primary came from the per-finish detail (`tcgcsvPricesForFinish`) with a non-market basis — never for the legacy card-level `tcgplayer_price_cents` fallback (basis unknown → silence, matching `soldMetaDescriptionPhrase`) and never for sealed (card-level price, basis unknown).
 - Design (for the IC): (1) new pure module `listing-admin/src/tcgPriceBasis.ts` — `tcgPrimaryBasis(d)` mirroring `tcgPrimaryCents`'s `market ?? low ?? direct` order + `tcgPriceBasisBadge(basis)` returning null for market/none and an "Asking" pill for low/direct. Must be dep-free so CardPricingPanel (shared with the public-pages Astro build) can import it. (2) Vitest `tcgPriceBasis.test.ts`. (3) Wire the badge into `CatalogGrid.tsx` (card + list, next to the "TCGplayer" label) and `CardPricingPanel.tsx` (next to the "TCGplayer" source name, only when market-mode is showing a fallback). (4) Minimal theme-aware CSS reusing the estimate-badge look. (5) Docs: CLAUDE.md CatalogGrid + honesty rows.
