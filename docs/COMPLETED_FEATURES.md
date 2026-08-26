@@ -21,6 +21,111 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Acknowledging a known-benign failed catalog group (so the digest WARN stays meaningful)
+
+**Completed 2026-08-26.** Migration `20261027000000_tcgcsv_failed_groups_ack.sql`; AdminPage
+failed-groups panel (`listing-admin/src/AdminPage.tsx`); DB-integration test
+`__tests__/integration/tcgcsvFailedGroupsAck.integration.test.ts` and its psql companion
+`__tests__/integration/tcgcsvFailedGroupsAck.digest.sql`. Closes the last of the "Card Garage Data
+Trust" audit's item-#5 durability gaps. **Built and tested; not committed to `main` and not applied
+to production at the time of writing** — the migration still needs an operator `supabase db push`.
+
+### What it does
+
+When a TCGplayer catalog group fails its nightly ingest, it is recorded in
+`tcgcsv_ingest_failed_groups` and the daily data-health digest raises a `catalog_failed_groups`
+warning. That row clears only when the group next ingests successfully — so a group that fails for
+a *standing* reason (a set TCGplayer's feed permanently dropped, or a legitimately all-unpriced
+group that trips the price-plausibility gate) parked the same warning in the digest every single
+day, forever. A warning that is always there is a warning nobody reads, and it hides the next real
+catalog failure behind it.
+
+An operator can now **acknowledge** such a group from the `/admin` failed-groups panel. The
+acknowledgement is *pinned to the exact error that was judged*: the row stops counting toward the
+digest warning, but if the group later fails a **different** way, the pin no longer matches and the
+group re-enters the warning on its own. There is an **Un-ack** button to reverse it.
+
+Acknowledged is deliberately **not** deleted or auto-expired: the row stays in the table, stays
+listed in the admin panel (visually de-emphasised, marked "✓ acknowledged"), and stays retryable by
+the retry job. If the group recovers, the ingest deletes the row entirely — so a group that
+recovers and then fails again comes back as a fresh, *un*acknowledged warning.
+
+### Surfaces
+
+- **Migration `20261027000000`** — four ack columns on `tcgcsv_ingest_failed_groups`
+  (`acknowledged_at` / `_by` / `_note` / `_error`, where `_error` is the pin); the operator-only
+  RPCs `acknowledge_failed_catalog_group(p_group_id, p_note)` and
+  `unacknowledge_failed_catalog_group(p_group_id)` (SECURITY DEFINER with an internal
+  `profiles.is_operator` check and no role fallback, `authenticated` EXECUTE kept — the same
+  invariant-#9 client-surface exception as `review_sold_comp`); and a full restate of
+  `run_data_health_digest()` in which `catalog_failed_groups` counts **unacknowledged rows only**,
+  the WARN text points at the ack affordance, each sampled row carries an `acknowledged` flag with
+  unacked sorted first, and a new `catalog_failed_groups_acknowledged` metric is appended.
+- **`listing-admin/src/AdminPage.tsx`** — an "Ack" column on the failed-groups table, the count
+  badge switched to the unacknowledged count (matching the WARN) with a muted "(N acknowledged)"
+  beside it, and a one-line explanation of what acking does.
+- **`listing-admin/src/failedGroupAck.ts`** — the "effectively acknowledged" pin predicate
+  (`acknowledged_at != null && acknowledged_error === last_error`) extracted to a pure,
+  dependency-free helper so it has always-on CI coverage; AdminPage and the DB-integration test both
+  import it, so the TS side has a single source of truth that mirrors the SQL `is not distinct from`
+  predicate.
+- **No change to the ingest function**, deliberately: `recordFailedGroup()` upserts a fixed column
+  set that excludes the ack columns, so PostgREST preserves them across a nightly re-failure by
+  construction. This is asserted by a test rather than assumed.
+
+The design is a direct copy of the 2026-07-08 sold-comp outlier review mechanism
+(`20260721000000`), including the expiring pin and the "count only unacknowledged, trend the
+acknowledged separately" metric split.
+
+### How it was verified
+
+- **DB-integration test, 11 cases, run green against a local Supabase stack** (opt-in via
+  `RUN_DB_INTEGRATION_TESTS=1`; never runs under plain `npm test`/CI): anonymous callers hold no
+  EXECUTE at all; a signed-in non-operator holds EXECUTE and is still refused by the function body;
+  the table stays operator-only to read; an unknown group raises; acking pins the current error and
+  stamps the operator; the pin expires when the error changes and re-acking re-pins; un-acking
+  clears all four columns; **the ack survives the ingest's exact upsert call** and is dropped along
+  with the row when the group finally ingests cleanly; and an operator can read every ack column
+  back through PostgREST with the admin panel's select list.
+- **The digest half was verified through psql as `postgres`, inside a transaction that was rolled
+  back** — seeded group counted + WARN raised → acknowledged: uncounted, WARN gone, still present in
+  the sample labelled `acknowledged: true` → error changed: counted again, WARN back → un-acked:
+  counted again; and a mixed sample listing the unacknowledged group first. The re-runnable script
+  is `__tests__/integration/tcgcsvFailedGroupsAck.digest.sql`.
+- **The pin predicate has an always-on Vitest unit test** — `listing-admin/src/failedGroupAck.test.ts`
+  (7 cases): never-acked, acknowledged_at gating first, pin-matches → acked, pin-mismatch (error
+  changed) → expired, both-null → acked, and the two one-side-null null-safety cases that mirror the
+  SQL `is not distinct from`. This runs under plain `npm run` in CI (unlike the digest/RPC coverage,
+  which is opt-in or psql-only).
+- The restated `run_data_health_digest()` body was diffed against the previous live definition
+  (`20261012000000`) and differs by exactly the four intended edits (verified via a body-to-body
+  `diff`).
+- **The migration applied cleanly to a local stack** (`supabase migration up`), and both the
+  integration test and the digest psql script were then run against it (results above).
+- `npm test` 268 passed / 15 suites; the integration project compiles and skips cleanly without the
+  opt-in flag; `listing-admin` `tsc --noEmit` clean and Vitest **791 passed / 58 files** (was
+  784 / 57 before the extracted-helper test).
+
+### What is *not* verified
+
+- **Not applied to production and not on `main`** — the migration has not been `supabase db push`ed,
+  so the columns, the RPCs and the reworded WARN are not live. Until then the digest still counts
+  every failed group.
+- **No browser pass, and no component-level (JSX) test.** The *pin logic itself* is unit-tested via
+  the extracted `failedGroupAck.ts` helper, but the AdminPage Ack column, the unacked-vs-acknowledged
+  badge, the de-emphasised acknowledged row and both buttons have never been rendered in a browser or
+  clicked by a human; there is no `AdminPage.test.tsx`, so the rendering + mutation wiring has no
+  component-level coverage.
+- The digest assertions are **not** in the Jest suite and never will be by this route:
+  `run_data_health_digest(boolean)` is EXECUTE-revoked from every API role (it is cron-only,
+  invariant #9), and granting it so a test could call it would weaken that posture. The psql script
+  above is the substitute, and it has to be run by hand.
+- The end-to-end path through a *real* failing group (nightly ingest writes a failure → operator
+  acknowledges → the next night's ingest re-records the same failure → the ack still holds) has only
+  been simulated with the ingest's exact upsert call, not observed against live tcgcsv data.
+
+---
+
 ## Undated products no longer sort first (sealed grid + singles search)
 
 **Completed 2026-08-24.** Migration `20261024000000_set_release_date_override.sql` (commit
