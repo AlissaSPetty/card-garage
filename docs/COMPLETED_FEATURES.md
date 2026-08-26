@@ -27,8 +27,11 @@ records kept for the paper trail their migrations cite).
 failed-groups panel (`listing-admin/src/AdminPage.tsx`); DB-integration test
 `__tests__/integration/tcgcsvFailedGroupsAck.integration.test.ts` and its psql companion
 `__tests__/integration/tcgcsvFailedGroupsAck.digest.sql`. Closes the last of the "Card Garage Data
-Trust" audit's item-#5 durability gaps. **Built and tested; not committed to `main` and not applied
-to production at the time of writing** — the migration still needs an operator `supabase db push`.
+Trust" audit's item-#5 durability gaps. **LIVE — committed to `main` (`6f52039`) and applied to
+production via `supabase db push` 2026-08-26.** Prod apply verified read-only: `20261027000000` in
+the applied-migration history, all four `acknowledged_*` columns present, both RPCs present, and the
+grant posture correct (anon has no EXECUTE on either RPC, `authenticated` does, `run_data_health_digest`
+stays non-executable by `authenticated`).
 
 ### What it does
 
@@ -108,9 +111,6 @@ acknowledged separately" metric split.
 
 ### What is *not* verified
 
-- **Not applied to production and not on `main`** — the migration has not been `supabase db push`ed,
-  so the columns, the RPCs and the reworded WARN are not live. Until then the digest still counts
-  every failed group.
 - **No browser pass, and no component-level (JSX) test.** The *pin logic itself* is unit-tested via
   the extracted `failedGroupAck.ts` helper, but the AdminPage Ack column, the unacked-vs-acknowledged
   badge, the de-emphasised acknowledged row and both buttons have never been rendered in a browser or
