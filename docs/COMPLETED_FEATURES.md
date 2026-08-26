@@ -108,14 +108,22 @@ acknowledged separately" metric split.
 - `npm test` 268 passed / 15 suites; the integration project compiles and skips cleanly without the
   opt-in flag; `listing-admin` `tsc --noEmit` clean and Vitest **791 passed / 58 files** (was
   784 / 57 before the extracted-helper test).
+- **Browser pass (2026-08-26, local stack, signed in as a seeded operator).** The `/admin`
+  Failed Catalog Groups panel was driven end-to-end with two seeded failed groups: the panel renders
+  with the unacked-count badge (2) + the explanatory copy + the new Ack column; **Acknowledge** flips
+  the row to a de-emphasised "✓ acknowledged" + Un-ack and drops the badge to 1 with "(1
+  acknowledged)"; **Un-ack** restores the red row + Acknowledge and the badge to 2; and **pin expiry
+  was observed live** — after acking a row and externally changing its `last_error`, the refetched
+  panel shows that row red with an Acknowledge button again and the badge back to 2 (the ack columns
+  are still set in the DB; the client predicate correctly treats the changed error as unacknowledged).
+  All ack/un-ack calls went through the real RPCs against PostgREST.
 
 ### What is *not* verified
 
-- **No browser pass, and no component-level (JSX) test.** The *pin logic itself* is unit-tested via
-  the extracted `failedGroupAck.ts` helper, but the AdminPage Ack column, the unacked-vs-acknowledged
-  badge, the de-emphasised acknowledged row and both buttons have never been rendered in a browser or
-  clicked by a human; there is no `AdminPage.test.tsx`, so the rendering + mutation wiring has no
-  component-level coverage.
+- **No automated component-level (JSX) test.** The pin logic is unit-tested (`failedGroupAck.ts`) and
+  the panel was verified by the manual browser pass above, but there is no `AdminPage.test.tsx`, so
+  the rendering + mutation wiring has no *automated* component coverage that would catch a future
+  regression.
 - The digest assertions are **not** in the Jest suite and never will be by this route:
   `run_data_health_digest(boolean)` is EXECUTE-revoked from every API role (it is cron-only,
   invariant #9), and granting it so a test could call it would weaken that posture. The psql script
