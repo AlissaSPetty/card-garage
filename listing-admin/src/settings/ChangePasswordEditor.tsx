@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { supabase } from "../supabaseClient";
 import { Button } from "../ui";
+import { IconEye, IconEyeOff, IconClose } from "../ui/icons";
 import {
   friendlyError,
   validateNewPassword,
@@ -104,8 +105,11 @@ export default function ChangePasswordEditor({
           type="button"
           className="cg-set-input-affordance"
           onClick={() => setShow((s) => !s)}
+          aria-label={show ? "Hide password" : "Show password"}
+          aria-pressed={show}
+          title={show ? "Hide password" : "Show password"}
         >
-          {show ? "HIDE" : "SHOW"}
+          {show ? <IconEyeOff size={16} aria-hidden /> : <IconEye size={16} aria-hidden />}
         </button>
       </div>
 
@@ -182,8 +186,8 @@ export default function ChangePasswordEditor({
       )}
 
       <div className="cg-set-editor-actions">
-        <Button family="set" variant="ghost" onClick={onCancel}>
-          Cancel
+        <Button family="set" variant="ghost" onClick={onCancel} aria-label="Cancel" title="Cancel" className="cg-set-icon-btn">
+          <IconClose size={15} aria-hidden />
         </Button>
         <Button family="set" variant="primary" type="submit" disabled={busy}>
           {busy ? "Saving…" : "Update password"}

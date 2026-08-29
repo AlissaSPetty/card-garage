@@ -58,6 +58,7 @@ import { useSubscriptionTier } from "./useSubscriptionTier";
 import { tierAllowsGradedPrices } from "./tierConfig";
 import CollectionQuickViewWidget from "./CollectionQuickViewWidget";
 import CatalogGrid from "./CatalogGrid";
+import { IconUpload, IconRefresh } from "./ui/icons";
 import { useCatalogView } from "./useCatalogView";
 import { useCardDetailPrefetch } from "./useCardDetailPrefetch";
 import {
@@ -1195,8 +1196,11 @@ export default function PokemonDashboard({
           type="button"
           className="secondary db-csv-import-btn"
           onClick={sessionUserId ? () => setShowCsvImport(true) : csvSignInPrompt.open}
+          aria-label="Import CSV"
+          title="Import CSV"
         >
-          Import CSV
+          <IconUpload size={16} className="db-csv-import-icon" />
+          <span className="db-csv-import-label">Import CSV</span>
         </button>
       </div>
 
@@ -1700,14 +1704,17 @@ export default function PokemonDashboard({
               if (isSealedMode) clearSealedFilters();
               else void resetToDefaultFilters();
             }}
+            aria-label="Reset all filters & sort"
             title={
               isSealedMode
                 ? "Reset every filter and the sort back to their defaults"
                 : "Reset every filter and the sort back to the default view — the newest set, priced high to low"
             }
           >
-            <span className="db-reset-filters-icon" aria-hidden>↺</span>
-            Reset all filters &amp; sort
+            <span className="db-reset-filters-icon" aria-hidden>
+              <IconRefresh size={15} />
+            </span>
+            <span className="db-reset-filters-label">Reset all filters &amp; sort</span>
             {(isSealedMode ? sealedFiltersActive : singlesFiltersActive) && (
               <span className="db-reset-filters-count">
                 {isSealedMode ? sealedActiveFilterCount : singlesActiveFilterCount}

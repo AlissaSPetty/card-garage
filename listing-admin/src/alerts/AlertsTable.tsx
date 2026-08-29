@@ -11,6 +11,7 @@ import {
   soldSourceTooltip,
 } from "../soldCompSource";
 import MarkSoldControl from "../MarkSoldControl";
+import { IconPlus, IconPencil, IconClose } from "../ui/icons";
 import AlertSparkline from "./AlertSparkline";
 import AlertAddForm from "./AlertAddForm";
 import { pctAway, type AlertChip, type AlertDeal, type AlertRow } from "./alertsModel";
@@ -200,9 +201,11 @@ export default function AlertsTable({
                           <button
                             type="button"
                             className="cg-cd-alert-addchip"
+                            aria-label="Add price alert"
+                            title="Add price alert"
                             onClick={() => setEditing(row.cardId)}
                           >
-                            + ADD
+                            <IconPlus size={14} aria-hidden />
                           </button>
                         )}
                       </div>
@@ -217,9 +220,11 @@ export default function AlertsTable({
                             type="button"
                             className="cg-cd-chip-btn"
                             aria-expanded={isEditing}
+                            aria-label={isEditing ? "Close editor" : "Edit alerts"}
+                            title={isEditing ? "Close editor" : "Edit alerts"}
                             onClick={() => setEditing(isEditing ? null : row.cardId)}
                           >
-                            {isEditing ? "CLOSE" : "EDIT"}
+                            {isEditing ? <IconClose size={14} aria-hidden /> : <IconPencil size={14} aria-hidden />}
                           </button>
                         )}
                         {deal && (

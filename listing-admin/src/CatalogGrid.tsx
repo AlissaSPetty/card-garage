@@ -24,6 +24,7 @@ import { formatRelativeAgo } from "./priceFormat";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { GRADED_SUMMARY_SELECT, gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummaries";
 import { combineUnitValueCents } from "./usePortfolioValuation";
+import { IconChevronLeft, IconChevronRight } from "./ui/icons";
 import {
   type MarketSoldCompRow,
   SOLD_COMP_SELECT,
@@ -751,11 +752,14 @@ export default function CatalogGrid({
           </span>
           <button
             type="button"
-            className="secondary"
+            className="secondary pagination-nav-btn"
             disabled={page <= 1 || isLoading || isFetching}
             onClick={() => onPageChange((p) => Math.max(1, p - 1))}
+            aria-label="Previous page"
+            title="Previous page"
           >
-            Previous
+            <IconChevronLeft size={16} aria-hidden />
+            <span className="pagination-nav-label">Previous</span>
           </button>
           {totalPages > 1 ? (
             <label className="pagination-page-inline">
@@ -778,11 +782,14 @@ export default function CatalogGrid({
           )}
           <button
             type="button"
-            className="secondary"
+            className="secondary pagination-nav-btn"
             disabled={page >= totalPages || isLoading || isFetching}
             onClick={() => onPageChange((p) => Math.min(totalPages, p + 1))}
+            aria-label="Next page"
+            title="Next page"
           >
-            Next
+            <span className="pagination-nav-label">Next</span>
+            <IconChevronRight size={16} aria-hidden />
           </button>
         </div>
       )}

@@ -102,13 +102,13 @@ describe("CatalogGrid", () => {
 
   it("disables Previous on page 1 and enables Next", () => {
     render(harness(<CatalogGrid {...baseProps({ page: 1 })} />));
-    expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Previous page/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Next page/i })).toBeEnabled();
   });
 
   it("disables Next on the last page", () => {
     render(harness(<CatalogGrid {...baseProps({ page: 3 })} />));
-    expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Next page/i })).toBeDisabled();
   });
 
   it("renders the empty state when there are no rows", () => {

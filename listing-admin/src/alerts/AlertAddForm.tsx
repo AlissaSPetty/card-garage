@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { friendlyAlertError, priceSuggestions, type AlertRow } from "./alertsModel";
 import { costBasisKey } from "./useAlertsData";
 import { Button } from "../ui";
+import { IconClose } from "../ui/icons";
 import type { useCreateAlert } from "../useAlerts";
 
 /**
@@ -109,8 +110,8 @@ export default function AlertAddForm({
       <Button family="cd" variant="primary" type="submit" disabled={createAlert.isPending}>
         {createAlert.isPending ? "…" : "Save"}
       </Button>
-      <Button family="cd" variant="ghost" onClick={onDone}>
-        Cancel
+      <Button family="cd" variant="ghost" onClick={onDone} aria-label="Cancel" title="Cancel" className="cg-cd-alert-cancel-btn">
+        <IconClose size={15} aria-hidden />
       </Button>
       {suggestions.length > 0 && (
         <span className="cg-cd-alert-suggests">

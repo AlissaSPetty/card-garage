@@ -10,6 +10,7 @@ import { tierAllowsAlerts, alertCapForTier } from "./tierConfig";
 import { HoldingArt, LockedPanel, EmptyNote, SkeletonRows } from "./collection/CollectionPrimitives";
 import { Button } from "./ui";
 import { SegmentedToggle, type SegmentOption } from "./ui";
+import { IconPlus } from "./ui/icons";
 import { useWatchlist, useToggleWatchlist } from "./useWatchlist";
 import { useAlertsData } from "./alerts/useAlertsData";
 import AlertsTable from "./alerts/AlertsTable";
@@ -118,9 +119,12 @@ export default function AlertsPage({ session }: Props) {
                 variant="primary"
                 disabled={atCap}
                 onClick={() => setPopoverOpen((v) => !v)}
-                title={atCap ? "You've reached your plan's alert limit" : undefined}
+                aria-label="New alert"
+                title={atCap ? "You've reached your plan's alert limit" : "New alert"}
+                className="cg-iconbtn"
               >
-                + New alert
+                <IconPlus size={15} aria-hidden className="cg-btn-icon" />
+                <span className="cg-btn-label">New alert</span>
               </Button>
               {popoverOpen && (
                 <NewAlertPopover
@@ -283,8 +287,9 @@ function EmptyAlerts({ atCap, onNew }: { atCap: boolean; onNew: () => void }) {
         Set a target on any card or sealed product and we'll email you the moment the market crosses
         it — whether you're waiting to sell high or buy low.
       </p>
-      <Button family="cd" variant="primary" disabled={atCap} onClick={onNew}>
-        + New alert
+      <Button family="cd" variant="primary" disabled={atCap} onClick={onNew} aria-label="New alert" title="New alert" className="cg-iconbtn">
+        <IconPlus size={15} aria-hidden className="cg-btn-icon" />
+        <span className="cg-btn-label">New alert</span>
       </Button>
     </div>
   );

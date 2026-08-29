@@ -20,6 +20,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { AnchoredPopover, useAnchoredPopover } from "./ui/AnchoredPopover";
+import { IconPencil, IconCalendar, IconPlus } from "./ui/icons";
 import { MAX_LOT_PRICE_CENTS } from "./useCollectionLots";
 
 const MAX_LOT_PRICE_DOLLARS = MAX_LOT_PRICE_CENTS / 100;
@@ -413,6 +414,7 @@ export function EditLotPriceButton({
         }}
       >
         {children}
+        <IconPencil size={12} className="cd-lot-edit-glyph" aria-hidden />
       </button>
       <AnchoredPopover pos={pos} popRef={ref} className="db-price-popover" ariaLabel="Edit price paid">
         <EditPriceBody
@@ -525,6 +527,7 @@ export function EditLotDateButton({
         }}
       >
         {children}
+        <IconCalendar size={12} className="cd-lot-edit-glyph" aria-hidden />
       </button>
       <AnchoredPopover pos={pos} popRef={ref} className="db-price-popover" ariaLabel="Edit acquired date">
         <EditDateBody
@@ -703,6 +706,7 @@ export default function CollectionQuantityStepper({
         disabled={disabled}
         onClick={openQuickAdd}
       >
+        <IconPlus size={13} className="collection-stepper-quickadd-icon" aria-hidden />
         {quickAddLabel}{!hideStepperDropdown && quantity > 0 ? ` (${quantity})` : ""}
       </button>
       {onAddWithPrice && (

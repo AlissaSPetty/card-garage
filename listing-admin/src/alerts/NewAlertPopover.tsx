@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useQuickAddSearch } from "../collection/useQuickAddSearch";
 import { fmtCents } from "../priceFormat";
 import { Button } from "../ui";
+import { IconClose } from "../ui/icons";
 import { HoldingArt } from "../collection/CollectionPrimitives";
 import { friendlyAlertError } from "./alertsModel";
 import type { useCreateAlert } from "../useAlerts";
@@ -90,8 +91,8 @@ export default function NewAlertPopover({ createAlert, alertedCardIds, onClose }
             if (e.key === "Escape") onClose();
           }}
         />
-        <button type="button" className="cg-cd-alert-pop-esc" onClick={onClose}>
-          ESC
+        <button type="button" className="cg-cd-alert-pop-esc" onClick={onClose} aria-label="Close" title="Close">
+          <IconClose size={16} aria-hidden />
         </button>
       </div>
 

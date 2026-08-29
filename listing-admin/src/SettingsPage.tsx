@@ -7,6 +7,7 @@ import { supabase, supabaseUrl } from "./supabaseClient";
 import { BILLING_QUERY_PREFIX } from "./billingQuery";
 import { normalizeTier, isPaidTier } from "./tierConfig";
 import { Button } from "./ui";
+import { IconUpload, IconTrash, IconPencil, IconClose } from "./ui/icons";
 import {
   NOTIF_ROWS,
   avatarInitials,
@@ -286,16 +287,24 @@ export default function SettingsPage({ session }: Props) {
                     variant="ghost"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={uploadAvatar.isPending}
+                    aria-label="Upload avatar"
+                    title="Upload avatar"
+                    className="cg-iconbtn"
                   >
-                    {uploadAvatar.isPending ? "Uploading…" : "Upload"}
+                    <IconUpload size={15} aria-hidden className="cg-set-btn-icon" />
+                    <span className="cg-set-btn-label">{uploadAvatar.isPending ? "Uploading…" : "Upload"}</span>
                   </Button>
                   {profile?.avatar_url && (
                     <Button
                       family="set"
                       variant="quiet"
                       onClick={() => removeAvatar.mutate()}
+                      aria-label="Remove avatar"
+                      title="Remove avatar"
+                      className="cg-iconbtn"
                     >
-                      Remove
+                      <IconTrash size={15} aria-hidden className="cg-set-btn-icon" />
+                      <span className="cg-set-btn-label">Remove</span>
                     </Button>
                   )}
                 </div>
@@ -362,8 +371,11 @@ export default function SettingsPage({ session }: Props) {
                         family="set"
                         variant="ghost"
                         onClick={() => setEditing("email")}
+                        aria-label="Change email"
+                        title="Change email"
+                        className="cg-set-icon-btn"
                       >
-                        Change
+                        <IconPencil size={15} aria-hidden />
                       </Button>
                     )}
                   </div>
@@ -408,8 +420,11 @@ export default function SettingsPage({ session }: Props) {
                         family="set"
                         variant="ghost"
                         onClick={() => setEditing("password")}
+                        aria-label="Set or change password"
+                        title="Set or change password"
+                        className="cg-set-icon-btn"
                       >
-                        Set / change
+                        <IconPencil size={15} aria-hidden />
                       </Button>
                     )}
                   </div>
@@ -576,8 +591,10 @@ export default function SettingsPage({ session }: Props) {
                     setEditing("email");
                     scrollToSection("account");
                   }}
+                  aria-label="Change notification email"
+                  title="Change notification email"
                 >
-                  Change →
+                  <IconPencil size={14} aria-hidden />
                 </button>
               </div>
 
@@ -836,8 +853,15 @@ function InlineTextRow({
             <span className="cg-set-row-value--muted">{placeholder}</span>
           )}
         </div>
-        <Button family="set" variant="ghost" onClick={onEdit}>
-          Edit
+        <Button
+          family="set"
+          variant="ghost"
+          onClick={onEdit}
+          aria-label={`Edit ${label.toLowerCase()}`}
+          title={`Edit ${label.toLowerCase()}`}
+          className="cg-set-icon-btn"
+        >
+          <IconPencil size={15} aria-hidden />
         </Button>
       </div>
     );
@@ -864,8 +888,8 @@ function InlineTextRow({
           />
         </div>
         <div className="cg-set-inline-actions">
-          <Button family="set" variant="quiet" onClick={onCancel}>
-            Cancel
+          <Button family="set" variant="quiet" onClick={onCancel} aria-label="Cancel" title="Cancel" className="cg-set-icon-btn">
+            <IconClose size={15} aria-hidden />
           </Button>
           <Button
             family="set"

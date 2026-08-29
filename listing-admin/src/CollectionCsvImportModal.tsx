@@ -26,6 +26,7 @@ import {
   type CsvRowMatch,
 } from "./csvImport/matchCsvRowToCard";
 import { importCollectionRows, type ResolvedImportRow } from "./csvImport/importCollectionRows";
+import { IconClose } from "./ui/icons";
 
 const SEALED_CARD_TYPE = "Normal";
 
@@ -195,7 +196,9 @@ export default function CollectionCsvImportModal({
       <div className="db-csv-modal" onClick={(e) => e.stopPropagation()}>
         <div className="db-csv-modal-head">
           <h3>Import from CSV</h3>
-          <button type="button" className="secondary" onClick={onClose} disabled={importing}>Close</button>
+          <button type="button" className="secondary db-csv-close-btn" onClick={onClose} disabled={importing} aria-label="Close" title="Close">
+            <IconClose size={16} aria-hidden />
+          </button>
         </div>
 
         <div className="db-catalog-mode-toggle" role="tablist" aria-label="Import type">

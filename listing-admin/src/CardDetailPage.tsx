@@ -768,6 +768,8 @@ export default function CardDetailPage({
           <button
             type="button"
             className="cd-back secondary"
+            aria-label="Back to catalog"
+            title="Back to catalog"
             onClick={() => {
               // Direct arrivals (shared link, SEO page) have no in-app history
               // to pop — land them on the catalog instead of going nowhere.
@@ -775,10 +777,10 @@ export default function CardDetailPage({
               else navigate("/");
             }}
           >
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <polyline points="15 18 9 12 15 6" />
             </svg>
-            Catalog
+            <span className="cd-back-label">Catalog</span>
           </button>
 
           <div className="cd-header-title">

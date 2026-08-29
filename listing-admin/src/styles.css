@@ -11061,3 +11061,254 @@ html[data-theme="dark"] .cg-sh-root {
   }
   body { padding-bottom: 80px; }
 }
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Mobile/tablet iconography pass (2026-08)
+   — text→icon conversions + ≥44px touch targets at ≤900px (the mobile+tablet
+     chrome breakpoint). Desktop (>900px) visuals are left as-is except where a
+     control was universally tiny. Every converted control keeps its accessible
+     name via aria-label; the label spans below are hidden ONLY visually.
+   ────────────────────────────────────────────────────────────────────────── */
+
+/* ── Icon-button layout helpers (all widths) ─────────────────────────────── */
+/* icon+label buttons rendered via <Button> (which are inline-block families) */
+.cg-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+/* icon-only buttons in the Settings families + inline form cancels */
+.cg-set-icon-btn,
+.cg-cd-alert-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.db-csv-import-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.db-csv-import-icon { flex: 0 0 auto; }
+.pagination-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.db-csv-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Reset-filters ↺ glyph now holds an inline SVG rather than a text char. */
+.db-reset-filters-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Lot edit affordances: a subtle pencil/calendar glyph beside the value. */
+.cd-lot-edit-glyph {
+  flex: 0 0 auto;
+  align-self: center;
+  margin-left: 4px;
+  opacity: 0.5;
+  color: var(--neutral-500);
+}
+.cd-lot-price-edit-btn:hover .cd-lot-edit-glyph,
+.cd-lot-date-edit-btn:hover .cd-lot-edit-glyph {
+  opacity: 0.9;
+  color: var(--pk-blue-700);
+}
+
+/* Quick Add / Add Card button: leading plus glyph. */
+.collection-stepper-quickadd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.collection-stepper-quickadd-icon { flex: 0 0 auto; }
+
+/* ── Tap targets + label hiding at ≤900px (mobile + tablet) ───────────────── */
+@media (max-width: 900px) {
+  /* Dashboard: Import CSV collapses to a square upload-icon button. */
+  .db-csv-import-label { display: none; }
+  .db-csv-import-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    justify-content: center;
+  }
+
+  /* Reset all filters & sort → icon (+ count) only. */
+  .db-reset-filters-label { display: none; }
+  .db-reset-filters {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  .db-reset-filters-icon svg { width: 18px; height: 18px; }
+
+  /* Pagination Previous/Next → chevron-only square buttons. */
+  .pagination-nav-label { display: none; }
+  .pagination-nav-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+
+  /* Hot 24: caret carries the collapsed/expanded state; drop the text hint. */
+  .cg-panel-hint { display: none; }
+
+  /* Per-tile eBay sold-search glyph (dense — sits in the price head row). */
+  .db-sold-ebay-link {
+    padding: 6px 8px;
+    font-size: 0.9rem;
+  }
+
+  /* Sold-trust ⚠ meter button. */
+  .sold-trust-meter-btn { padding: 8px; }
+
+  /* Inline −/+ steppers on card + list tiles — enlarge as far as the row
+     allows without the pair overlapping, and open up the cluster gap. */
+  .collection-stepper--inline { gap: 0.4rem; }
+  .collection-stepper-inline-minus,
+  .collection-stepper-inline-plus {
+    width: 36px;
+    height: 36px;
+    font-size: 1.15rem;
+  }
+
+  /* Quick-add dropdown −/+ (smallest control in the app). */
+  .collection-stepper-button {
+    width: 40px;
+    height: 40px;
+    font-size: 1.1rem;
+  }
+  .collection-stepper-quickadd-btn { min-height: 44px; }
+
+  /* Card/list layout toggle. */
+  .db-view-toggle button {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 8px;
+  }
+
+  /* ── Card detail ── */
+  .cd-back-label { display: none; }
+  .cd-back {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .cd-watchlist-star,
+  .cd-share-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 1.2rem;
+  }
+  .cd-tcg-mode-tab { padding: 12px 0; font-size: 0.72rem; }
+  /* View-on-eBay / view-sold links keep their text — enlarge the tap row. */
+  .cd-bin-row-link,
+  .cd-sold-ebay-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 4px 2px;
+  }
+
+  /* ── Deals ── keep the text CTAs, guarantee a comfortable tap height. */
+  .deal-card-cta,
+  .deal-card-marksold {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  /* ── Alerts ── */
+  .cg-cd-alert-star {
+    min-width: 40px;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+  }
+  .cg-cd-alert-chip-x {
+    min-width: 32px;
+    min-height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+  }
+  .cg-cd-alert-addchip {
+    min-height: 40px;
+    padding: 8px 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cg-cd-chip-btn {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cg-cd-alert-dirbtn,
+  .cg-cd-alert-dirseg-btn { min-height: 40px; }
+  .cg-cd-alert-pop-esc {
+    min-width: 40px;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cg-cd-alert-cancel-btn { min-width: 44px; min-height: 44px; }
+
+  /* ── Settings ── */
+  .cg-set-input-affordance {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cg-set-modal-esc {
+    min-width: 40px;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cg-set-icon-btn { min-width: 44px; min-height: 44px; }
+  .cg-set-sendingto-change {
+    min-width: 40px;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ── Lot editors ── */
+  .cd-lot-price-edit-btn { padding: 6px 6px; margin: -4px; min-height: 36px; }
+  .cd-lot-date-edit-btn { min-height: 36px; padding: 4px 10px; }
+  .cd-lot-delete {
+    min-width: 36px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+  }
+
+  /* CSV import modal close. */
+  .db-csv-close-btn { min-width: 44px; min-height: 44px; padding: 0; }
+}

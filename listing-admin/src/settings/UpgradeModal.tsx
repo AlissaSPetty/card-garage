@@ -4,6 +4,8 @@
  * "$6/yr Collector Pro". The CTA hands off to Stripe Checkout; this app never
  * renders a card form (Stripe owns money).
  */
+import { IconClose } from "../ui/icons";
+
 export default function UpgradeModal({
   ownedCardCount,
   busy,
@@ -30,8 +32,8 @@ export default function UpgradeModal({
         <div className="cg-set-modal-head cg-set-modal-head--accent">
           <div className="cg-set-modal-head-row">
             <span className="cg-set-eyebrow cg-set-eyebrow--accent">Seller Pro</span>
-            <button type="button" className="cg-set-modal-esc" onClick={onClose}>
-              ESC
+            <button type="button" className="cg-set-modal-esc" onClick={onClose} aria-label="Close" title="Close">
+              <IconClose size={16} aria-hidden />
             </button>
           </div>
           <div className="cg-set-modal-title">Unlock the full portfolio</div>

@@ -23,6 +23,20 @@ export {
   type ButtonVariant,
 } from "./Button";
 export { default as PaidLock, type PaidLockProps, type PaidLockVariant } from "./PaidLock";
+export {
+  IconUpload,
+  IconDownload,
+  IconPencil,
+  IconTrash,
+  IconCalendar,
+  IconEye,
+  IconEyeOff,
+  IconPlus,
+  IconChevronLeft,
+  IconChevronRight,
+  IconClose,
+  IconRefresh,
+} from "./icons";
 
 // Promoted generic primitives (re-exported from collection/CollectionPrimitives)
 export {
