@@ -66,6 +66,28 @@ function authOk(req: Request): boolean {
 // burst of due alerts across many users never trips the API limit.
 const SEND_SPACING_MS = 600;
 
+// This function runs every 10 min, so it samples the Supabase gateway most
+// often of any cron target and occasionally catches a TRANSIENT failure that
+// clears within a second: a "JWT issued at future" clock-skew rejection, or a
+// 502/503 edge blip (measured ~5 clock-skew + a handful of 502/503 per week,
+// 2026-08 — see cron_http_errors). The three due-alert selectors below are
+// idempotent reads, so a single retry after a short delay absorbs the blip
+// instead of dropping the whole tick's alerts until the next run (no alert is
+// lost — mark_alerts_triggered() only marks after a 2xx send — but a skipped
+// tick still delays delivery ~10 min). A persistent error still surfaces on
+// the second attempt. Deliberately scoped to these reads; the later writes are
+// left un-retried.
+const RPC_RETRY_DELAY_MS = 750;
+
+async function rpcWithRetry<R extends { error: { message: string } | null }>(
+  run: () => PromiseLike<R>,
+): Promise<R> {
+  const first = await run();
+  if (!first.error) return first;
+  await new Promise((resolve) => setTimeout(resolve, RPC_RETRY_DELAY_MS));
+  return await run();
+}
+
 async function sendViaResend(
   apiKey: string,
   from: string,
@@ -96,9 +118,9 @@ Deno.serve(async (req) => {
   const admin = serviceClient();
 
   const [soldResult, hotMoverResult, gradedResult] = await Promise.all([
-    admin.rpc("due_sold_threshold_alerts"),
-    admin.rpc("due_hot_mover_alerts"),
-    admin.rpc("due_graded_sold_alerts"),
+    rpcWithRetry(() => admin.rpc("due_sold_threshold_alerts")),
+    rpcWithRetry(() => admin.rpc("due_hot_mover_alerts")),
+    rpcWithRetry(() => admin.rpc("due_graded_sold_alerts")),
   ]);
   if (soldResult.error) {
     return json({ ok: false, error: soldResult.error.message }, 500);
