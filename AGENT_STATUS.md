@@ -51,11 +51,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## mobile-tablet-iconography-pass
 - Status: in-progress
 - Owner: card-garage (lead, this session)
-- Updated: 2026-08-29T05:19Z
-- Task: Operator ask — "do a pass on the tablet and mobile version of the website; change anything that can be iconography instead of text into large-enough-to-click icons." Run-mode = **Agent-Teams (a)**; method = **live browser pass** (app on :5174); aggressiveness = **unambiguous icons only** (back/share/filter/sort/close/edit/delete/add/star), keep text where an icon would only be guessable, add aria-labels + ≥44px tap targets.
-- Phase: DISCOVERY (lead, read-only browser pass at ~390px mobile + ~768px tablet). Building a concrete per-surface conversion spec before delegating edits to an IC.
-- ⚠️ WORKING-TREE CONTENTION (must scope commits carefully): styles.css, CardDetailPage.tsx, ActiveListingsPanel.tsx, binListing.ts, tcgFinishScope.ts, usePortfolioValuation.ts, collection/* are ALL uncommitted from OTHER in-flight sessions (marksold-visibility, confidence-tier, finish-tri-sync). My icon pass will likely want styles.css + CardDetailPage.tsx = high collision risk. Coordinate at landing; stage only my own hunks; do NOT sweep others' work.
-- Next: finish browser discovery → write per-surface spec → operator confirms priority order → delegate to IC → lead-verify (browser + suite) → pause for landing.
+- Updated: 2026-08-29T15:14Z
+- Task: Operator ask — "do a pass on the tablet and mobile version of the website; change anything that can be iconography instead of text into large-enough-to-click icons." Run-mode = **Agent-Teams (a)**; method = **live browser pass** (app on :5174); aggressiveness = **unambiguous icons only**, add aria-labels + ≥44px tap targets.
+- Operator scope decisions (asked+answered): (1) cover **BOTH** text→icon conversions AND a tap-target enlargement pass; (2) reach = **also forms & modals** (convert universal verbs everywhere: Edit→pencil, Cancel/Close/ESC→×, Show/Hide→eye, Add→+, Import/Upload→upload, Remove/Delete→trash).
+- ✅ DISCOVERY DONE (lead, read-only). Window resize is BROKEN in this env (tiling WM locks Chrome at 1568×588) → rendered true 390/768px via a same-origin iframe + DOM inventory of every visible button/link. KEY FINDING: app is already ~80% iconified (bottom tabs, drawer, steppers, share, trust glyphs, per-tile eBay ↗, card/list toggle, Hot24 caret). Genuine text→icon is a SHORT list; the bigger "large enough to click" win is TAP-TARGET SIZE — many existing icons are 13–27px (eBay ↗ 13px, alert ✕ 10px font, quick-add stepper 20px, BIN "View on eBay" 16px, trust ⚠ 14–17px, inline steppers 22px, share 26px, back 27px). Full per-surface spec built (public via browser + auth via Explore agent).
+- KEEP AS TEXT (Class-B, do NOT convert): View on eBay, Mark sold, Save*/Save to collection, Market/Low/High/Direct, Singles/Sealed/All scope, filter chips, plan/Upgrade CTAs, **Delete account/Delete forever** (high-stakes), range chips (7D/30D…), nav section names, count-bearing tab labels.
+- WORKING TREE NOW CLEAN: the confidence-tier + marksold + finish-tri-sync workstreams all LANDED (644c4b7/18a063e/386e9fe). No more contention — single-phase pass, normal scoped commit at landing (branch off main; nothing pushed without approval).
+- CRITICAL IC constraint: every converted control MUST keep its accessible name via `aria-label` = the old visible text, so `getByRole(name)` test queries still pass; update only tests that query by VISIBLE text. Tap-targets: raise toward ≥44px at ≤900px; dense adjacent controls (−/+ steppers) enlarge to max-without-overlap + more gap, never overlapping ::before overlays.
+- Next: delegate the full Phase-1 spec to ONE ic-specialist → lead-verify (browser iframe pass + `listing-admin` vitest + tsc) → pause for landing.
 - Blocker: none.
 
 ## confidence-framing-and-marksold
