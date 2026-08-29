@@ -21,6 +21,47 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Portfolio total: cap asking-priced lines at TCG + graded slab confidence signal
+
+**What it does.** Two honesty fixes to the `/collection` portfolio value (Data-Trust audit item #4).
+(1) An eBay *asking* price — what live sellers want, which runs materially above what things
+actually sell for — can no longer inflate your collection's total. When a card's only comp is a
+`browse_estimate` (asking) value, it is now **capped at the card's TCGplayer market price**, so one
+over-priced listing can't push the number up; real sold comps are still free to exceed TCG (genuine
+demand does). (2) Graded slabs now carry an honest **confidence signal** instead of every slab
+reading "estimated": a slab backed by a fresh, well-sampled graded-sales aggregate shows as **real**
+sold data in the value-confidence banner, an old one as **stale**, and a raw-floor guess (no graded
+sales at that grade) stays **estimated**.
+
+**Completed** 2026-08-29 · commit `abad0f2` · Data-Trust audit item #4 (2 of 3 options; the operator
+declined a secondary "estimated sale value" figure and a hero-number caption).
+
+**Surfaces.**
+- `listing-admin/src/usePortfolioValuation.ts` — new `blendUnitValueCents(tcg, sold, source)` (the
+  singles/sealed line blend; `combineUnitValueCents()` retained for the graded raw-floor blend and
+  `CatalogGrid` tiles, both deliberately uncapped) + `PortfolioLine.gradedTrust {saleCount, updatedAt}`.
+- `listing-admin/src/soldCompSource.ts` — new `isAskingSource()` (only `browse_estimate`; narrower
+  than `!isRealSoldSource`, so a null/legacy source is left uncapped rather than suppressed on a guess).
+- `listing-admin/src/collection/collectionMetrics.ts` — graded branch in `confidenceBandFor()` +
+  `GRADED_CONFIDENCE_MIN_SALES` (3).
+- `listing-admin/src/collection/ValueConfidenceBanner.tsx` — receipts copy (asking-cap sentence +
+  graded-sold in the "Real solds" note).
+- `supabase/functions/portfolio-snapshot/index.ts` — mirrors the cap (added `source` to its
+  `market_sold_comps` select + sync copies of `blendUnitValueCents`/`isAskingSource`) so the daily
+  snapshot equals the live hero total.
+
+**Verified.** listing-admin Vitest **802/58 green** (+11 new cases: 6 `blendUnitValueCents`, 1
+`isAskingSource`, 4 graded-band); `tsc --noEmit` clean.
+
+**Not verified.** No browser/manual pass on `/collection`. The `portfolio-snapshot` Edge Function
+deploys via CI on push to `main` (local `deno check` is blocked by a pre-existing unrelated npm-dep
+resolution error that reproduces on untouched sibling functions; `deno lint` parses clean).
+**Known transient:** the cap changes stored snapshot history going forward only — past
+`portfolio_value_snapshots` rows keep their pre-cap totals, so an asking-heavy live hero may sit
+slightly under the most recent snapshot point until the next daily (21:05 UTC) run.
+
+---
+
 ## Acknowledging a known-benign failed catalog group (so the digest WARN stays meaningful)
 
 **Completed 2026-08-26.** Migration `20261027000000_tcgcsv_failed_groups_ack.sql`; AdminPage
