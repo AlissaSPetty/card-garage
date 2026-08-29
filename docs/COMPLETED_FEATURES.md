@@ -21,6 +21,40 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Mobile/tablet iconography + tap-target pass
+
+**What it does (user's view).** On phones and tablets, space-pressured text controls become clear
+tap-icons, and the small existing icons grow to a comfortable touch size. The catalog "Import CSV"
+button is an upload icon, "Reset all filters" is a ↺, pagination is ‹ ›, the card-detail "Catalog"
+back link is a back-arrow, and the Hot 24 "Hide" text is just its caret. In Alerts the +ADD / EDIT /
+CLOSE chips become + / pencil / ×; in Settings, Edit / Change / Upload / Remove and Show/Hide
+password become pencil / upload / trash / eye icons; modal Close/ESC are ×; lot rows show a
+pencil/calendar beside the price/date. Meaning-bearing labels stay as text (View on eBay, Mark sold,
+Save, Market/Low/High, Delete account, plan CTAs). Every converted icon keeps its accessible name via
+`aria-label`, so screen readers and `getByRole(name)` are unaffected.
+
+**Landed.** 2026-08-29, commit `b775118` (frontend-only — no migration/Edge/db push; Vercel deploys).
+
+**Surfaces.** Dashboard/CatalogGrid, Search, Card detail, Deals, Alerts (+`alerts/*`), Settings
+(+`settings/*`), and the root lot editors (`CollectionQuantityStepper`, `LotLineList` via CSS,
+`CollectionCsvImportModal`). New shared `listing-admin/src/ui/icons.tsx`; one `styles.css`
+`@media (max-width:900px)` tap-target block (desktop >900px unchanged).
+
+**Verified.** `tsc` clean; Vitest 62 files / 852 tests green (the two pagination test queries were
+updated to role-name). Lead browser pass via a same-origin 390px/768px iframe (window resize was
+broken in the environment — a tiling WM locked the Chrome window), LIGHT + DARK: Import CSV upload
+icon, Hot 24 caret, card-detail back/share at 44px, inline tile steppers measured 36×36 with a 30px
+gap (no overlap), eBay ↗ enlarged.
+
+**Not verified.** The AUTH-only surfaces (Settings, Alerts, the lot pencil/calendar glyphs) are
+code-reviewed + test-green but NOT browser-eyeballed — they require login (password entry is a
+prohibited action for the agent), and the operator elected to eyeball them on their own session. A
+few dense tap targets can't reach a full 44px without overlapping their neighbor and land at 32–40px
+by design. The `collection/**` module controls (Import / +Add cards, primitive steppers) were
+deliberately deferred to a small follow-up pass.
+
+---
+
 ## "Market-priced" value-confidence tier
 
 **What it does.** Fixes a framing problem on `/collection` that made a normal portfolio look mostly

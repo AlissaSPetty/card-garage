@@ -49,9 +49,11 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## mobile-tablet-iconography-pass
-- Status: in-progress
+- Status: done
 - Owner: card-garage (lead, this session)
-- Updated: 2026-08-29T15:36Z
+- Updated: 2026-08-29T15:38Z
+- ✅ LANDED (operator-approved "commit + push to main", 2026-08-29T15:38Z): feature commit `b775118` (17 files: new `ui/icons.tsx` + 15 component edits + styles.css + CLAUDE.md) + docs commit (COMPLETED_FEATURES entry + this block), pushed to origin/main → Vercel deploys the frontend. Frontend-only — NO migration/Edge/db push. Scoped explicitly to my files (`git add listing-admin/src CLAUDE.md`); nothing else swept in.
+- OPEN FOLLOW-UPS (non-blocking): (1) operator to eyeball the AUTH surfaces (Settings/Alerts/lot glyphs) on their logged-in session — code+test verified, not browser-seen (agent can't enter a password). (2) Phase 2: the deferred `collection/**` module controls (Import/+Add cards, CollectionPrimitives steppers) — a small follow-up pass, not yet done.
 - Task: Operator ask — "do a pass on the tablet and mobile version of the website; change anything that can be iconography instead of text into large-enough-to-click icons." Run-mode = **Agent-Teams (a)**; method = **live browser pass** (app on :5174); aggressiveness = **unambiguous icons only**, add aria-labels + ≥44px tap targets.
 - Operator scope decisions (asked+answered): (1) cover **BOTH** text→icon conversions AND a tap-target enlargement pass; (2) reach = **also forms & modals** (convert universal verbs everywhere: Edit→pencil, Cancel/Close/ESC→×, Show/Hide→eye, Add→+, Import/Upload→upload, Remove/Delete→trash).
 - ✅ DISCOVERY DONE (lead, read-only). Window resize is BROKEN in this env (tiling WM locks Chrome at 1568×588) → rendered true 390/768px via a same-origin iframe + DOM inventory of every visible button/link. KEY FINDING: app is already ~80% iconified (bottom tabs, drawer, steppers, share, trust glyphs, per-tile eBay ↗, card/list toggle, Hot24 caret). Genuine text→icon is a SHORT list; the bigger "large enough to click" win is TAP-TARGET SIZE — many existing icons are 13–27px (eBay ↗ 13px, alert ✕ 10px font, quick-add stepper 20px, BIN "View on eBay" 16px, trust ⚠ 14–17px, inline steppers 22px, share 26px, back 27px). Full per-surface spec built (public via browser + auth via Explore agent).
@@ -62,8 +64,8 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - LEAD CHECKS I RAN MYSELF (not just trusting the IC): (1) `git status` — exactly 17 files, **ZERO in `collection/`**, no git actions taken; (2) read `ui/icons.tsx` + the full styles.css diff + CardDetail/CatalogGrid/Dashboard/Settings/AlertsTable/ChangePassword diffs — pattern correct, aria-labels present, `aria-expanded`/`aria-pressed` preserved; (3) ran `npx tsc --noEmit` clean + `npx vitest run` = **62 files / 852 tests green** (the 2 pagination test queries were correctly updated to role-name); (4) BROWSER PASS via the iframe on the PUBLIC surfaces — 390px + 768px, LIGHT + DARK: Import CSV=44px upload icon, Hot24 caret w/ no "Hide" text, inline tile steppers measured **36×36 w/ 30px gap = no overlap**, card-detail Back=44px chevron (label display:none) + share=44px, eBay ↗ enlarged, dark-theme steppers/badges contrast fine.
 - IC judgment calls I reviewed + AGREE with: "Skip" (add-w/o-price) kept as text (it submits, not dismiss — a × would mislead); Reduce-popover "Remove" kept text (confirm clarity); ChangeEmail "Cancel"→× added for consistency (not on my list, trivial to revert). Documented sub-44 compromises (no-overlap): inline steppers 36, quick-add/view-toggle 40, alert ✕ 32, lot pills ~36 — all deliberate.
 - ⚠️ HONEST VERIFICATION GAP: **auth-only surfaces (Settings, Alerts, lot editors) are code-reviewed + test-green but NOT browser-eyeballed** — they require login and I cannot enter a password (prohibited action). The pencil/calendar lot glyphs + Settings icon rows are unseen in a running browser. Operator can eyeball logged-in, or log in so I can drive the iframe through them.
-- Next: OPERATOR LANDING DECISION (paused, working-mode). Nothing committed/pushed. Frontend-only → landing = commit (branch off main) + push → Vercel auto-deploys; no migration/Edge/db push. THEN Phase 2 (the deferred `collection/**` module controls: Import/+Add cards, primitive steppers) as a small follow-up.
-- Blocker: none — deliberate pause for operator landing + the auth-surface visual-verify choice.
+- Next: none required — landed. Optional: Phase 2 (`collection/**` controls) if the operator wants it; operator's own eyeball of the auth surfaces.
+- Blocker: none — done.
 
 ## confidence-framing-and-marksold
 - Status: done
