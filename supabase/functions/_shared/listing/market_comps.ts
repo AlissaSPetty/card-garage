@@ -68,14 +68,52 @@ function variantExclusions(row: PokemonCardCompSource): string {
     .join(" ");
 }
 
+/**
+ * Drop TCGplayer's bracketed AND parenthetical qualifiers from a SINGLE's name:
+ * "Dragonite - 2/146 (National Championships) [Staff]" -> "Dragonite - 2/146".
+ *
+ * eBay sellers never title listings with that qualifier text, so leaving it in
+ * ANDs unmatchable words into the query and returns zero results — which is why
+ * high-value vintage/promo/staff singles had no sold data at all.
+ *
+ * Falls back to the original name if stripping would leave nothing (a name that
+ * is ONLY a qualifier, e.g. "(Japanese)", keeps its parentheses — a blank query
+ * is strictly worse than an unmatched one).
+ *
+ * SINGLES ONLY. Sealed deliberately keeps the bracket-only
+ * `stripBracketQualifiers()` below — see its comment.
+ *
+ * Mirrored by `stripNameQualifiers()` in
+ * listing-admin/src/ebaySoldSearchUrl.ts — keep the two in sync.
+ */
+export function stripNameQualifiers(name: string): string {
+  const stripped = name
+    .replace(/\s*\[[^\]]*\]/g, "")
+    .replace(/\s*\([^)]*\)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return stripped || name;
+}
+
 function baseQuery(row: PokemonCardCompSource, cardType: MarketCardType): string | null {
   const name = (row.name ?? "").trim();
   const num = (row.card_number ?? "").trim();
   if (!name || !num) return null;
-  // Strip the card number from the name if it was embedded (e.g. "Pikachu ex - 276/217")
-  // so it isn't duplicated in the query. Sellers title listings as "{name} {number}",
-  // not "{name with number} {set} {number}".
-  const cleanName = name.replace(num, "").replace(/[\s\-–]+$/, "").trim() || name;
+  // 1. Drop TCGplayer's "(...)"/"[...]" qualifiers — they never appear in eBay
+  //    listing titles. NOTE: variantExclusions() deliberately keeps reading the
+  //    UNSTRIPPED row.name/card_set, so a card whose OWN identity is
+  //    "(Prerelease)" still admits prerelease listings while a base card still
+  //    excludes them.
+  // 2. Strip the card number from the name if it was embedded (e.g.
+  //    "Pikachu ex - 276/217") so it isn't duplicated in the query. Sellers
+  //    title listings as "{name} {number}", not "{name with number} {set} {number}".
+  // Whitespace is collapsed after the number strip (removing an inner number
+  // leaves a double space) and a dangling "Dragonite - " separator is trimmed.
+  const cleanName = stripNameQualifiers(name)
+    .replace(num, "")
+    .replace(/\s+/g, " ")
+    .replace(/[\s\-–]+$/, "")
+    .trim() || name;
   const base = `${cleanName} ${num}`;
   if (cardType === "Normal") return base;
   if (cardType === "Holo") return `${base} holo`;
@@ -138,6 +176,12 @@ export function isSealedProduct(row: PokemonCardCompSource): boolean {
  * Unlimited Edition]") from a sealed-product name — eBay sellers almost never
  * title listings with them, so including the brackets returns zero results.
  * Falls back to the original name if stripping would leave nothing.
+ *
+ * Deliberately NOT unified onto `stripNameQualifiers()` (2026-08-29): sealed
+ * names use parentheses for things a buyer searches ON — language/edition
+ * markers like "(Japanese)" — where a single's parentheses are print-run
+ * qualifiers eBay never carries. Unifying would silently widen every sealed
+ * query. Singles get the parens strip; sealed stays bracket-only.
  */
 export function stripBracketQualifiers(name: string): string {
   const stripped = name.replace(/\s*\[[^\]]*\]/g, "").replace(/\s+/g, " ").trim();

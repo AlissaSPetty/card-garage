@@ -21,9 +21,28 @@ const EBAY_POKEMON_SINGLES_CATEGORY = "183454";
  * Mirrors `stripBracketQualifiers()` in `_shared/listing/market_comps.ts`:
  * TCGplayer's bracketed qualifiers ("[Revised Unlimited Edition]") return zero
  * eBay results because sellers don't title listings with them.
+ *
+ * SEALED ONLY — brackets, not parentheses. Deliberately not unified with
+ * `stripNameQualifiers()` below; same reasoning as the Edge copy.
  */
 function stripBracketQualifiers(name: string): string {
   const stripped = name.replace(/\s*\[[^\]]*\]/g, "").replace(/\s+/g, " ").trim();
+  return stripped || name;
+}
+
+/**
+ * Mirrors `stripNameQualifiers()` in `_shared/listing/market_comps.ts`:
+ * a SINGLE's TCGplayer name carries print-run qualifiers in BOTH brackets and
+ * parentheses ("Dragonite - 2/146 (National Championships) [Staff]") that eBay
+ * listings never carry, so they AND unmatchable words into the query and return
+ * nothing. Falls back to the original name if stripping would leave it empty.
+ */
+export function stripNameQualifiers(name: string): string {
+  const stripped = name
+    .replace(/\s*\[[^\]]*\]/g, "")
+    .replace(/\s*\([^)]*\)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
   return stripped || name;
 }
 
@@ -32,9 +51,16 @@ export function ebaySoldSearchQuery(card: EbaySoldSearchSource): string | null {
   if (!name) return null;
   const num = (card.card_number ?? "").trim();
   if (!num) return stripBracketQualifiers(name); // sealed product: name only
-  // Strip an embedded card number (e.g. "Pikachu ex - 276/217") so it isn't
-  // duplicated in the query — sellers title listings as "{name} {number}".
-  const cleanName = name.replace(num, "").replace(/[\s\-–]+$/, "").trim() || name;
+  // Mirrors baseQuery() in `_shared/listing/market_comps.ts`: drop the "(...)"
+  // / "[...]" qualifiers, then strip an embedded card number (e.g.
+  // "Pikachu ex - 276/217") so it isn't duplicated — sellers title listings as
+  // "{name} {number}". Collapse whitespace after the number strip, then trim a
+  // dangling "Dragonite - " separator.
+  const cleanName = stripNameQualifiers(name)
+    .replace(num, "")
+    .replace(/\s+/g, " ")
+    .replace(/[\s\-–]+$/, "")
+    .trim() || name;
   return `${cleanName} ${num}`;
 }
 
