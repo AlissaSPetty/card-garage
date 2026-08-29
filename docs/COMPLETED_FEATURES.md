@@ -21,6 +21,72 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## "Market-priced" value-confidence tier
+
+**What it does.** Fixes a framing problem on `/collection` that made a normal portfolio look mostly
+made up. TCGplayer's market price is a real transaction-derived figure (TCGplayer's own average of
+recent sales there) and covers **99.4% of priced singles**, but only ~34% of singles have an eBay
+sold comp — and the old confidence banner filed every TCGplayer-market-priced holding under
+**"Estimated"**, so the *"% backed by real sold data"* headline read in the single digits and the
+receipt literally called a real market price *"not a record of sales."* The banner now has a fourth
+band — **Sold comps / Market-priced / Estimated / Stale** — so a holding priced from the TCGplayer
+market price reads as a *real market price*, distinct from an eBay sold comp (**"Market-priced"**) and
+from genuine guesswork (asking-only / no-price / graded raw floor, which stay **"Estimated"**). The
+headline is now *"backed by real market prices — eBay sold comps or the TCGplayer market price"*, and
+no copy anywhere calls a TCGplayer figure an eBay sale.
+
+**Completed** 2026-08-29 · commit `644c4b7`.
+
+**Surfaces.** `listing-admin/src/collection/collectionMetrics.ts` (the `market` band in
+`confidenceBandFor`, `valueConfidence` gains `marketCents/marketPct` + `backedCents/backedPct`),
+`ValueConfidenceBanner.tsx` (4-segment bar + reframed copy), `HoldingsList.tsx` / `sealedMetrics.ts`
+(per-holding + sealed copy), `usePortfolioValuation.ts` (descriptive `PortfolioLine.tcgBasis`),
+`tcgFinishScope.ts` (new `tcgPrimaryBasisForFinish` / `tcgCardLevelPriceBasis` — the tri-sync
+`tcgplayerActiveFinishes()` is untouched), `styles.css` (theme-aware `--market` swatch/segment),
+`CollectionPage.tsx` (empty-state copy).
+
+**Verified.** tsc clean; vitest 852/852 (incl. new `ValueConfidenceBanner.test.tsx`,
+`tcgFinishScope.test.ts`, +10 in `collectionMetrics.test.ts`); root jest 282/282. A test pins the
+`tcgBasis` label to the actual price source across 8 card shapes × 3 finishes, so a label can never
+name a field the number didn't come from.
+
+**Not verified.** No browser pass (the four-segment bar, the `--market` swatch contrast in both
+themes, and the reframed receipts are unseen in a real viewport). Two deliberate, revertable judgment
+calls stand: a **"market" line is never "stale"** (a stale comp under a fresh TCG price rests on the
+fresh price, so the Stale band shrinks close to zero), and the **`legacy` card-level basis counts as
+market-backed** (its market-vs-asking origin is unrecorded; matches the app's silence-on-unknown
+convention). `soldCompDrivesValue()` now mirrors `blendUnitValueCents()` and must change with it.
+
+---
+
+## Mark sold on the card-detail Active eBay Listings panel
+
+**What it does.** Adds the "Mark sold" affordance to the one surface that lists a card's active eBay
+BIN listings but never had it — the card detail page's "Active eBay Listings" panel. A signed-in user
+who knows a listing sold can now assert it there (the control corroborates via a getItem call and,
+when the listing has ended, records a user-confirmed sale that seeds a real sold comp); a logged-out
+click opens the sign-in prompt. The control already lived on deal cards and alert rows; this closes
+the POST_LAUNCH_TODO #1 discoverability gap. Its ground-truth value is post-launch (it needs real
+users).
+
+**Completed** 2026-08-29 · commit `18a063e` · POST_LAUNCH_TODO #1.
+
+**Surfaces.** `listing-admin/src/binListing.ts` (`LinkedBinSample` now carries `ebay_item_id`, which
+`allLinkedBinSamples` previously dropped), `ActiveListingsPanel.tsx` (renders `<MarkSoldControl
+variant="inline">` per BIN row), `CardDetailPage.tsx` (threads `session` + `cardId`). No migration,
+no Edge change — it routes through the existing `market-listing-mark-sold` function, so the
+sold-comp single-writer invariant is unchanged.
+
+**Verified.** The item id is byte-identical to what the deal path sends and what the Edge fn
+URL-encodes, so no normalization was needed. tsc clean; new `binListing.test.ts` +
+`ActiveListingsPanel.test.tsx` green; the existing DealCard/AlertsTable surfaces are unaffected.
+
+**Not verified.** No browser pass — the button's placement inside the `.cd-bin-row-right` column is
+visually plausible from the existing rules but unseen in a real viewport (the same no-browser-pass
+caveat the panel already carried). Real end-to-end "mark sold → comp appears" is post-launch.
+
+---
+
 ## Portfolio total: cap asking-priced lines at TCG + graded slab confidence signal
 
 **What it does.** Two honesty fixes to the `/collection` portfolio value (Data-Trust audit item #4).
