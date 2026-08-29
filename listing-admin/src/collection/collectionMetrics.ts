@@ -332,6 +332,14 @@ export type ValueConfidence = {
 /** Sold values older than this are reported as stale by the banner. */
 export const CONFIDENCE_STALE_DAYS = 14;
 
+/**
+ * A graded summary needs at least this many recorded graded sales to read as
+ * "real" rather than "estimated" — the graded counterpart of THIN_SAMPLE_MIN.
+ * Graded sales are rarer than raw, so the same low floor is used; below it the
+ * per-grade aggregate is too thin to stand behind.
+ */
+export const GRADED_CONFIDENCE_MIN_SALES = 3;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -347,8 +355,25 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * last_checked_at, so an updated_at window reports rechecked rows as stale
  * forever. Stale is checked BEFORE trust tier so an old high-trust comp reads
  * as stale rather than real — the banner's promise is about today.
+ *
+ * Graded slabs are priced off `graded_card_sold_summaries`, not
+ * market_sold_comps, so they carry their own signal (`gradedTrust`): a
+ * raw-floor estimate (no summary at the grade) is a guess and reads
+ * "estimated"; a well-sampled, fresh graded summary is real graded sold data
+ * and reads "real". PPT is the only graded source, so it is the ground truth
+ * here — holding graded to a first-party bar it can never meet would leave
+ * every slab permanently "estimated".
  */
 export function confidenceBandFor(line: PortfolioLine, now = Date.now()): ConfidenceBand {
+  if (line.gradingCompany != null) {
+    if (line.valueBasis === "raw_estimate") return "estimated";
+    const graded = line.gradedTrust;
+    if (graded == null) return "estimated";
+    const gradedMs = new Date(graded.updatedAt).getTime();
+    if (!Number.isFinite(gradedMs)) return "stale";
+    if (now - gradedMs > CONFIDENCE_STALE_DAYS * DAY_MS) return "stale";
+    return graded.saleCount >= GRADED_CONFIDENCE_MIN_SALES ? "real" : "estimated";
+  }
   if (line.valueBasis === "raw_estimate") return "estimated";
   const trust = line.soldTrust;
   if (trust == null) return "estimated";

@@ -251,6 +251,47 @@ describe("value confidence", () => {
     expect(confidenceBandFor(graded, NOW)).toBe("estimated");
   });
 
+  it("counts a graded slab with a fresh, well-sampled summary as real", () => {
+    const graded = line({
+      gradingCompany: "PSA",
+      grade: "10",
+      valueBasis: "graded",
+      soldTrust: null,
+      gradedTrust: { saleCount: 8, updatedAt: iso(2) },
+    });
+    expect(confidenceBandFor(graded, NOW)).toBe("real");
+  });
+
+  it("counts a graded summary with too few sales as estimated, not real", () => {
+    const graded = line({
+      gradingCompany: "PSA",
+      grade: "10",
+      valueBasis: "graded",
+      gradedTrust: { saleCount: 2, updatedAt: iso(1) },
+    });
+    expect(confidenceBandFor(graded, NOW)).toBe("estimated");
+  });
+
+  it("counts an old graded summary as stale", () => {
+    const graded = line({
+      gradingCompany: "PSA",
+      grade: "10",
+      valueBasis: "graded",
+      gradedTrust: { saleCount: 8, updatedAt: iso(CONFIDENCE_STALE_DAYS + 3) },
+    });
+    expect(confidenceBandFor(graded, NOW)).toBe("stale");
+  });
+
+  it("counts a graded line marked 'graded' but carrying no trust as estimated", () => {
+    const graded = line({
+      gradingCompany: "PSA",
+      grade: "10",
+      valueBasis: "graded",
+      gradedTrust: null,
+    });
+    expect(confidenceBandFor(graded, NOW)).toBe("estimated");
+  });
+
   it("calls an old high-trust comp stale, not real", () => {
     const old = realTrust({
       updatedAt: iso(CONFIDENCE_STALE_DAYS + 5),

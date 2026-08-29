@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isAskingSource,
   isRealSoldSource,
   soldCompFinishBaselineCents,
   soldCompFlagged,
@@ -108,6 +109,17 @@ describe("soldCompRealSoldTrusted / high-sample carve-out", () => {
     expect(isRealSoldSource("browse_estimate")).toBe(false);
     expect(isRealSoldSource("legacy")).toBe(false);
     expect(isRealSoldSource(null)).toBe(false);
+  });
+
+  it("flags only browse_estimate as an asking source (narrower than !real)", () => {
+    expect(isAskingSource("browse_estimate")).toBe(true);
+    // Real-sold and unknown/legacy sources are NOT asking — legacy is left
+    // uncapped rather than suppressed on a guess.
+    expect(isAskingSource("pokemonpricetracker")).toBe(false);
+    expect(isAskingSource("observed")).toBe(false);
+    expect(isAskingSource("legacy")).toBe(false);
+    expect(isAskingSource(null)).toBe(false);
+    expect(isAskingSource(undefined)).toBe(false);
   });
 
   it("trusts a well-sampled real-sold comp in the (4x, 8x] high band", () => {

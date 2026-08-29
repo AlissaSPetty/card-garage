@@ -344,6 +344,20 @@ export function isRealSoldSource(source: string | null | undefined): boolean {
 }
 
 /**
+ * True for a sold-comp source whose value is a median of ACTIVE ASKING
+ * listings rather than sold transactions (`browse_estimate`). Asking prices
+ * run materially above sold, so a browse_estimate must never push a portfolio
+ * line above the card's TCGplayer market price — see `blendUnitValueCents` in
+ * usePortfolioValuation.ts (and its sync copy in the portfolio-snapshot Edge
+ * Function). Deliberately narrower than `!isRealSoldSource`: a null/legacy
+ * source is neither confirmed-asking nor confirmed-sold, so it is left uncapped
+ * rather than suppressed on a guess.
+ */
+export function isAskingSource(source: string | null | undefined): boolean {
+  return source === "browse_estimate";
+}
+
+/**
  * Above this many real sold events, a comp modestly over the plausibility band
  * is trusted as a genuine sold price (TCGplayer market lagging real demand —
  * e.g. Eevee-173 selling at ~4.5x a $13 TCG market on n=204) rather than dimmed

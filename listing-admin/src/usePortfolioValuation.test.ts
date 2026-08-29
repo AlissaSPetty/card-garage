@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   averageCostBasisUnitCentsByKey,
   averageValueAtAddUnitCentsByKey,
+  blendUnitValueCents,
   combineUnitValueCents,
   gradedUnitValueCents,
   weightedAcquiredAtByKey,
@@ -22,6 +23,36 @@ describe("combineUnitValueCents", () => {
 
   it("returns null when both are missing", () => {
     expect(combineUnitValueCents(null, null)).toBeNull();
+  });
+});
+
+describe("blendUnitValueCents — asking cap", () => {
+  it("caps an asking-sourced comp at TCG so a 4x asking outlier can't inflate the total", () => {
+    // TCG $10, asking $40 (browse_estimate) → capped at $10, not lifted to $40.
+    expect(blendUnitValueCents(1000, 4000, "browse_estimate")).toBe(1000);
+  });
+
+  it("leaves a real sold comp free to exceed TCG (genuine demand)", () => {
+    expect(blendUnitValueCents(1000, 4000, "pokemonpricetracker")).toBe(4000);
+    expect(blendUnitValueCents(1000, 4000, "observed")).toBe(4000);
+  });
+
+  it("does not cap a null/legacy source — neither confirmed asking nor sold", () => {
+    expect(blendUnitValueCents(1000, 4000, null)).toBe(4000);
+    expect(blendUnitValueCents(1000, 4000, "legacy")).toBe(4000);
+  });
+
+  it("keeps an asking comp that is already below TCG (max already picks TCG)", () => {
+    expect(blendUnitValueCents(4000, 1000, "browse_estimate")).toBe(4000);
+  });
+
+  it("keeps the asking value when there is no TCG baseline to cap against", () => {
+    expect(blendUnitValueCents(null, 4000, "browse_estimate")).toBe(4000);
+  });
+
+  it("matches combineUnitValueCents when there is no sold value at all", () => {
+    expect(blendUnitValueCents(1000, null, "browse_estimate")).toBe(1000);
+    expect(blendUnitValueCents(null, null, "browse_estimate")).toBeNull();
   });
 });
 

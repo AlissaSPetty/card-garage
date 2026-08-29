@@ -101,8 +101,9 @@ export default function ValueConfidenceBanner({
             <div>
               <dt>Real solds</dt>
               <dd>
-                {fmtDollars(confidence.realCents)} — priced off confirmed eBay sales or our own
-                observed-sale tracking, checked within the last {CONFIDENCE_STALE_DAYS} days.
+                {fmtDollars(confidence.realCents)} — priced off confirmed eBay sales, our own
+                observed-sale tracking, or recent graded-sale records, checked within the last{" "}
+                {CONFIDENCE_STALE_DAYS} days.
               </dd>
             </div>
             <div>
@@ -132,7 +133,8 @@ export default function ValueConfidenceBanner({
           </dl>
           <p className="cg-cd-receipts-note">
             Values blend the eBay sold average with the TCGplayer market price — whichever is
-            higher, {matchClause}. Estimates, for information only.{" "}
+            higher, {matchClause}. Asking-price listings are capped at the TCGplayer price, so
+            they can't push a value above the market. Estimates, for information only.{" "}
             <a href={PRICE_METHODOLOGY_URL} target="_blank" rel="noreferrer">
               How we calculate prices →
             </a>

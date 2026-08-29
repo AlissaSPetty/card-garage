@@ -4,13 +4,16 @@
  * Invoked once/day by the portfolio-value-snapshot pg_cron schedule.
  * Recomputes every user's current portfolio total (same blend as POST-08's
  * usePortfolioValuation.ts: max(tcg, sold) per owned card+finish, falling
- * back to whichever is present) and upserts one row/user/day into
- * portfolio_value_snapshots. Sole writer of that table (service role,
- * bypasses RLS) — the frontend only ever reads it.
+ * back to whichever is present, EXCEPT an asking-sourced comp
+ * (`browse_estimate`) is capped at TCG so it can't inflate the total) and
+ * upserts one row/user/day into portfolio_value_snapshots. Sole writer of that
+ * table (service role, bypasses RLS) — the frontend only ever reads it.
  *
- * combineUnitValueCents() and gradedUnitValueCents() below must stay in
- * sync with the identically named functions in
- * listing-admin/src/usePortfolioValuation.ts.
+ * combineUnitValueCents(), blendUnitValueCents(), isAskingSource() and
+ * gradedUnitValueCents() below must stay in sync with the identically named
+ * functions in listing-admin/src/usePortfolioValuation.ts (isAskingSource
+ * lives in listing-admin/src/soldCompSource.ts). If the live blend and this
+ * one diverge, the value-history chart stops describing the total above it.
  *
  * Graded holdings (graded-cards plan Phase 4): user_graded_cards rows are
  * valued at their grade's graded_card_sold_summaries display price
@@ -66,6 +69,34 @@ function combineUnitValueCents(
   if (tcgCents == null) return soldCents;
   if (soldCents == null) return tcgCents;
   return Math.max(tcgCents, soldCents);
+}
+
+/**
+ * True for a sold source whose value is active ASKING listings, not sold
+ * transactions. Sync copy of isAskingSource() in
+ * listing-admin/src/soldCompSource.ts — browse_estimate is the only such source.
+ */
+function isAskingSource(source: string | null): boolean {
+  return source === "browse_estimate";
+}
+
+/**
+ * Portfolio blend — sync copy of blendUnitValueCents() in
+ * listing-admin/src/usePortfolioValuation.ts: the higher of TCG and sold,
+ * except an asking-sourced (browse_estimate) comp is capped at TCG so it can't
+ * inflate the total. Keeps the daily snapshot equal to the live hero total.
+ */
+function blendUnitValueCents(
+  tcgCents: number | null,
+  soldCents: number | null,
+  soldSource: string | null,
+): number | null {
+  const combined = combineUnitValueCents(tcgCents, soldCents);
+  if (combined == null) return null;
+  if (soldCents != null && tcgCents != null && isAskingSource(soldSource)) {
+    return Math.min(combined, tcgCents);
+  }
+  return combined;
 }
 
 /**
@@ -140,6 +171,7 @@ type SoldRow = {
   pokemon_card_image_id: string;
   card_type: string;
   average_price_cents: number | null;
+  source: string | null;
 };
 
 type OwnedGradedRow = {
@@ -222,7 +254,7 @@ Deno.serve(async (req) => {
     for (const c of rows) cardById.set(c.id, c);
   }
 
-  const soldByKey = new Map<string, number | null>();
+  const soldByKey = new Map<string, { cents: number | null; source: string | null }>();
   let soldRowsRead = 0;
   for (const batch of chunk(cardIds, 300)) {
     const rows = await fetchAllPaged<SoldRow>(
@@ -231,14 +263,17 @@ Deno.serve(async (req) => {
       (from, to) =>
         admin
           .from("market_sold_comps")
-          .select("pokemon_card_image_id, card_type, average_price_cents")
+          .select("pokemon_card_image_id, card_type, average_price_cents, source")
           .in("pokemon_card_image_id", batch)
           .order("id", { ascending: true })
           .range(from, to),
     );
     soldRowsRead += rows.length;
     for (const s of rows) {
-      soldByKey.set(`${s.pokemon_card_image_id}::${s.card_type}`, s.average_price_cents);
+      soldByKey.set(`${s.pokemon_card_image_id}::${s.card_type}`, {
+        cents: s.average_price_cents,
+        source: s.source,
+      });
     }
   }
 
@@ -286,9 +321,9 @@ Deno.serve(async (req) => {
     const tcgUnitCents = isSealed
       ? card.tcgplayer_price_cents
       : primaryPriceCentsForFinish(card, row.card_type as "Normal" | "Holo" | "Reverse Holo");
-    const soldUnitCents =
-      soldByKey.get(`${row.pokemon_card_image_id}::${row.card_type}`) ?? null;
-    const unitValueCents = combineUnitValueCents(tcgUnitCents, soldUnitCents);
+    const sold = soldByKey.get(`${row.pokemon_card_image_id}::${row.card_type}`);
+    const soldUnitCents = sold?.cents ?? null;
+    const unitValueCents = blendUnitValueCents(tcgUnitCents, soldUnitCents, sold?.source ?? null);
     const lineTotalCents = (unitValueCents ?? 0) * row.quantity;
 
     const totals = totalsByUser.get(row.user_id) ?? {
@@ -307,11 +342,11 @@ Deno.serve(async (req) => {
   // raw-blend floor when the grade has no summary. Raw sold fallback uses the
   // card's highest finish sold average — mirrors usePortfolioValuation.ts.
   const maxSoldByCard = new Map<string, number>();
-  for (const [key, cents] of soldByKey) {
-    if (cents == null) continue;
+  for (const [key, val] of soldByKey) {
+    if (val.cents == null) continue;
     const cardId = key.split("::")[0];
     const prev = maxSoldByCard.get(cardId);
-    if (prev == null || cents > prev) maxSoldByCard.set(cardId, cents);
+    if (prev == null || val.cents > prev) maxSoldByCard.set(cardId, val.cents);
   }
   for (const row of gradedOwned) {
     const card = cardById.get(row.pokemon_card_image_id);

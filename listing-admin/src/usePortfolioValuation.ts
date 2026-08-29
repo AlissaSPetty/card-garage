@@ -11,6 +11,7 @@ import { gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummarie
 import { primaryPriceCentsForFinish, type TcgFinish } from "./tcgFinishScope";
 import { chunkedIn } from "./idChunks";
 import { acquisitionValueCents } from "./lotValueAtAdd";
+import { isAskingSource } from "./soldCompSource";
 
 /**
  * POST-08 portfolio valuation — blends TCGplayer market price with the eBay
@@ -82,6 +83,22 @@ export type SoldTrustInputs = {
   checkedAt: string;
 };
 
+/**
+ * Trust inputs for a graded holding priced off a `graded_card_sold_summaries`
+ * row. Graded prices have no first-party sold feed — PPT's per-grade aggregate
+ * is the ground truth for slabs — so a well-sampled, fresh graded summary is
+ * the graded equivalent of a "real" sold comp, distinct from a raw-floor
+ * estimate (`valueBasis: "raw_estimate"`). Null on raw-floor and non-graded
+ * lines. Drives the graded slab's own confidence band in
+ * `collectionMetrics.confidenceBandFor`.
+ */
+export type GradedTrustInputs = {
+  /** Recorded graded sales behind the summary. */
+  saleCount: number;
+  /** Summary's last update — the freshness clock, same 14d staleness rule as sold comps. */
+  updatedAt: string;
+};
+
 export type PortfolioLine = {
   cardId: string;
   cardType: string;
@@ -137,6 +154,12 @@ export type PortfolioLine = {
   grade?: string;
   /** For graded lines: 'graded' when priced off a summary, 'raw_estimate' when falling back. */
   valueBasis?: "graded" | "raw_estimate";
+  /**
+   * Graded trust inputs when this graded line is priced off a summary; null on
+   * a raw-floor graded line, and absent on non-graded lines. Lets a graded slab
+   * carry its own confidence signal instead of the blanket "estimated".
+   */
+  gradedTrust?: GradedTrustInputs | null;
 };
 
 /** max(tcg, sold) with fallback to whichever is present; null when both missing. */
@@ -147,6 +170,33 @@ export function combineUnitValueCents(
   if (tcgCents == null) return soldCents;
   if (soldCents == null) return tcgCents;
   return Math.max(tcgCents, soldCents);
+}
+
+/**
+ * Portfolio blend for one raw single or sealed line: `combineUnitValueCents`
+ * (the higher of TCG and sold), EXCEPT an asking-sourced comp
+ * (`browse_estimate`) is capped at the TCGplayer market price so a 4× asking
+ * outlier can't inflate the total. Asking prices are what live sellers WANT,
+ * which runs materially above sold; a real sold comp is left free to exceed TCG
+ * (genuine demand does). With no TCG baseline the asking value is all there is,
+ * so it stands.
+ *
+ * Mirrored in the portfolio-snapshot Edge Function (same sync contract as
+ * `combineUnitValueCents`) so the daily history matches the live hero total.
+ * Graded holdings do not pass through here — they blend via
+ * `gradedUnitValueCents`, whose raw floor is a deliberately uncapped estimate.
+ */
+export function blendUnitValueCents(
+  tcgCents: number | null,
+  soldCents: number | null,
+  soldSource: string | null | undefined,
+): number | null {
+  const combined = combineUnitValueCents(tcgCents, soldCents);
+  if (combined == null) return null;
+  if (soldCents != null && tcgCents != null && isAskingSource(soldSource)) {
+    return Math.min(combined, tcgCents);
+  }
+  return combined;
 }
 
 /**
@@ -533,7 +583,7 @@ export function usePortfolioValuation(userId: string | undefined) {
         : primaryPriceCentsForFinish(card, cardType as TcgFinish);
       const soldRow = soldByKey.get(key);
       const soldUnitCents = soldRow?.average_price_cents ?? null;
-      const unitValueCents = combineUnitValueCents(tcgUnitCents, soldUnitCents);
+      const unitValueCents = blendUnitValueCents(tcgUnitCents, soldUnitCents, soldRow?.source ?? null);
       const lineTotalCents = (unitValueCents ?? 0) * quantity;
       const costBasisUnitCents = costBasisUnitByKey.get(key) ?? null;
       const costBasisTotalCents =
@@ -630,6 +680,13 @@ export function usePortfolioValuation(userId: string | undefined) {
         gradingCompany: parsed.company,
         grade: parsed.grade,
         valueBasis: basis,
+        // Graded slabs carry their own trust: a fresh, well-sampled graded
+        // summary is real graded sold data (PPT is the only graded source, so
+        // it is the ground truth), distinct from the raw-floor estimate a
+        // grade with no summary falls back to.
+        gradedTrust: summary
+          ? { saleCount: summary.sale_count, updatedAt: summary.updated_at }
+          : null,
       });
     }
     out.sort((a, b) => b.lineTotalCents - a.lineTotalCents);
