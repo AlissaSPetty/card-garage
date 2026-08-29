@@ -51,14 +51,22 @@ declined a secondary "estimated sale value" figure and a hero-number caption).
   snapshot equals the live hero total.
 
 **Verified.** listing-admin Vitest **802/58 green** (+11 new cases: 6 `blendUnitValueCents`, 1
-`isAskingSource`, 4 graded-band); `tsc --noEmit` clean.
+`isAskingSource`, 4 graded-band); `tsc --noEmit` clean. **CI green + deployed** (`deploy-functions`
+succeeded on the push, so the `portfolio-snapshot` cap mirror is live; local `deno check` is blocked
+by a pre-existing unrelated npm-dep resolution error that reproduces on untouched sibling functions,
+`deno lint` parses clean). **Browser pass on prod `/collection` 2026-08-29 (logged-in, PRO tier):
+PASS** — value-confidence banner + Real/Estimated/Stale bands render, BOTH receipts copy edits are
+live and correct (the asking-cap sentence, and "recent graded-sale records" under Real solds), the
+account's one no-data graded slab floors to $0 and buckets as *estimated* without crashing, per-row
+trust glyphs (thin/fair/strong) render across 236 rows, and there is no error banner (clean
+end-to-end paint).
 
-**Not verified.** No browser/manual pass on `/collection`. The `portfolio-snapshot` Edge Function
-deploys via CI on push to `main` (local `deno check` is blocked by a pre-existing unrelated npm-dep
-resolution error that reproduces on untouched sibling functions; `deno lint` parses clean).
-**Known transient:** the cap changes stored snapshot history going forward only — past
-`portfolio_value_snapshots` rows keep their pre-cap totals, so an asking-heavy live hero may sit
-slightly under the most recent snapshot point until the next daily (21:05 UTC) run.
+**Not verified.** Two account-specific paths were not exercisable on the test account (both are
+logic-covered by the unit tests): the graded-**real** band never lit up (the account's one slab has
+no graded sold data → $0 → estimated), and a *visibly*-capped asking line can't be shown in the UI
+(no counterfactual is on screen). **Known transient:** the cap changes stored snapshot history going
+forward only — past `portfolio_value_snapshots` rows keep their pre-cap totals, so an asking-heavy
+live hero may sit slightly under the most recent snapshot point until the next daily (21:05 UTC) run.
 
 ---
 
