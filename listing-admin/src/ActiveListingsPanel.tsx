@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom";
+import type { Session } from "@supabase/supabase-js";
 import type { TcgFinish } from "./tcgFinishScope";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
 import { allLinkedBinSamples, type BinObservationRow, type BinRow } from "./binListing";
+import MarkSoldControl from "./MarkSoldControl";
 
 export type ActiveListingsPanelProps = {
   binLoading: boolean;
@@ -11,7 +13,13 @@ export type ActiveListingsPanelProps = {
   fetchedMeta: { fetchedAt: string | null; cached: boolean } | null;
   cachedNotice: string | null;
   sessionUserId: string | undefined;
+  /** Full session — threaded to MarkSoldControl, which needs it (not just the
+   *  user id) to decide logged-out vs. mutate. */
+  session: Session | null;
   signInHref: string;
+  /** The card this panel's listings belong to — MarkSoldControl needs it to
+   *  route the confirmed sale to the right card. */
+  cardId: string;
   activeFinishes: TcgFinish[];
   binObservations: BinObservationRow[];
   binByFinish: Record<string, BinRow>;
@@ -28,7 +36,9 @@ export default function ActiveListingsPanel({
   fetchedMeta,
   cachedNotice,
   sessionUserId,
+  session,
   signInHref,
+  cardId,
   activeFinishes,
   binObservations,
   binByFinish,
@@ -103,6 +113,14 @@ export default function ActiveListingsPanel({
                       <a href={s.href} target="_blank" rel="noopener noreferrer" className="cd-bin-row-link">
                         View on eBay →
                       </a>
+                      <MarkSoldControl
+                        cardId={cardId}
+                        cardType={s.finish}
+                        ebayItemId={s.ebay_item_id}
+                        binPriceCents={s.price_cents}
+                        session={session}
+                        variant="inline"
+                      />
                     </div>
                   </div>
                 ))}

@@ -23,6 +23,11 @@ export type LinkedBinSample = {
   price_cents: number;
   href: string;
   title: string;
+  /** Raw Browse-style item id ("v1|<num>|0"), same shape market_deal_finder's
+   *  bin_ebay_item_id carries — both read the identical source columns
+   *  unmodified, so MarkSoldControl can pass this straight through. Null when
+   *  the source row has none (nothing to verify a sale against). */
+  ebay_item_id: string | null;
 };
 
 function priceHistoryNums(h: unknown): number[] {
@@ -84,6 +89,7 @@ function linkedSamplesFromObservations(
       price_cents: r.price_cents,
       href,
       title: listingTitleForObservation(r),
+      ebay_item_id: r.ebay_item_id?.trim() || null,
     });
     if (newestDistinctFirst.length >= max) break;
   }
@@ -106,7 +112,14 @@ function linkedSamplesForFinish(
   const title =
     binRow?.rss_title?.trim() ||
     (binRow?.ebay_item_id ? `eBay item ${binRow.ebay_item_id}` : "eBay listing");
-  return [{ price_cents: latestPrice, href, title }];
+  return [
+    {
+      price_cents: latestPrice,
+      href,
+      title,
+      ebay_item_id: binRow?.ebay_item_id?.trim() || null,
+    },
+  ];
 }
 
 export function allLinkedBinSamples(

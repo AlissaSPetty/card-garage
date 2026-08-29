@@ -1132,7 +1132,9 @@ export default function CardDetailPage({
             fetchedMeta={fetchedMeta}
             cachedNotice={cachedNotice}
             sessionUserId={sessionUserId}
+            session={session}
             signInHref={signInHref}
+            cardId={cardId ?? ""}
             activeFinishes={activeFinishes}
             binObservations={binObservations}
             binByFinish={binByFinish}
