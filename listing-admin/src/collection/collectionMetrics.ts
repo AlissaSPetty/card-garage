@@ -12,7 +12,13 @@
  */
 
 import type { PortfolioLine } from "../usePortfolioValuation";
-import { soldTrustAssessment, type SoldTrustTier } from "../soldCompSource";
+import {
+  isAskingSource,
+  isRealSoldSource,
+  soldTrustAssessment,
+  type SoldTrustTier,
+} from "../soldCompSource";
+import type { TcgValueBasis } from "../tcgFinishScope";
 
 // ---------------------------------------------------------------------------
 // Formatting
@@ -316,17 +322,28 @@ export function barPctOfLeader(valueCents: number, leaderCents: number): number 
 // Value confidence
 // ---------------------------------------------------------------------------
 
-export type ConfidenceBand = "real" | "estimated" | "stale";
+export type ConfidenceBand = "real" | "market" | "estimated" | "stale";
 
 export type ValueConfidence = {
   realCents: number;
+  /** Value resting on a real TCGplayer market price (see `confidenceBandFor`). */
+  marketCents: number;
   estimatedCents: number;
   staleCents: number;
   totalCents: number;
-  /** Real share of total value, 0–100 — the banner's headline number. */
+  /**
+   * real + market — value standing on a real, transaction-derived marketplace
+   * price of some kind. The banner's headline number: "backed" is the honest
+   * claim, "backed by an eBay sale" is only true of `realCents`.
+   */
+  backedCents: number;
+  /** Real share of total value, 0–100. */
   realPct: number;
+  marketPct: number;
   estimatedPct: number;
   stalePct: number;
+  /** realPct + marketPct, computed on the cents so it cannot drift from them. */
+  backedPct: number;
 };
 
 /** Sold values older than this are reported as stale by the banner. */
@@ -343,18 +360,82 @@ export const GRADED_CONFIDENCE_MIN_SALES = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * True when a TCGplayer price basis is a REAL market price rather than an
+ * asking fallback.
+ *
+ * - `market` — TCGplayer's own average of recent TCGplayer sales. Real.
+ * - `legacy` — the card-level `tcgplayer_price_cents` scalar (sealed product,
+ *   and the Normal fallback on cards with no per-finish detail). Its upstream
+ *   chain is `marketPrice`-first and the column does not record which field it
+ *   took, so the basis is UNKNOWN. Counted as market-backed deliberately: it is
+ *   a real TCGplayer catalog price, and the app's standing convention for an
+ *   unknown basis is silence rather than an accusation (`tcgPriceBasisBadge`
+ *   and `soldMetaDescriptionPhrase` both say nothing rather than guess). The
+ *   opposite default would file every legacy-priced sealed box under
+ *   "guesswork". Sealed almost always resolves to a real `market`/`low` basis
+ *   anyway — the by-finish JSON is populated for sealed products too — so this
+ *   is a narrow tail.
+ * - `low` / `direct` — the lowest current listing / TCGplayer Direct price.
+ *   ASKING prices, not sales: NOT market-backed.
+ * - `null` — no price, or no basis recorded: not market-backed.
+ */
+export function tcgMarketBackedBasis(basis: TcgValueBasis | null | undefined): boolean {
+  return basis === "market" || basis === "legacy";
+}
+
+/** True when the line's displayed value rests on a real TCGplayer market price. */
+function tcgMarketBacked(line: PortfolioLine): boolean {
+  return line.tcgUnitCents != null && tcgMarketBackedBasis(line.tcgBasis);
+}
+
+/**
+ * True when the sold comp — not the TCG price — is the number on screen.
+ *
+ * MIRRORS `blendUnitValueCents()` in usePortfolioValuation.ts: value is
+ * `max(tcg, sold)` except an ASKING comp is capped at the TCG price, so an
+ * asking comp never drives the value while a TCG price exists. Keep the two in
+ * sync — this decides which input a band is a statement ABOUT.
+ */
+function soldCompDrivesValue(line: PortfolioLine): boolean {
+  const sold = line.soldUnitCents;
+  if (sold == null) return false;
+  const tcg = line.tcgUnitCents;
+  if (tcg == null) return true;
+  if (isAskingSource(line.soldTrust?.source)) return false;
+  return sold > tcg;
+}
+
+/**
  * Which confidence band one holding's value falls in.
  *
- * - `real` — a high-trust sold comp we stand behind.
- * - `estimated` — no sold data, a low-trust source (asking prices, third-party
- *   aggregates), or a graded holding priced at its raw floor.
- * - `stale` — trustworthy in kind but too old to assert today.
+ * - `real` — a recent, high-trust comp from a REAL SOLD source for this exact
+ *   card and finish. The value shown is that comp or the TCGplayer market
+ *   price, whichever is higher.
+ * - `market` — the value rests on a real TCGplayer market price: no eBay comp
+ *   at all, an asking comp capped at that price, or a comp too weak to stand
+ *   behind that sits below it. **Not guesswork** — TCGplayer's market price is
+ *   an average of TCGplayer sales, which is why it is no longer lumped in with
+ *   "estimated": it covers the large majority of priced singles, so filing it
+ *   as a guess told a normal collector that most of their portfolio was made
+ *   up.
+ * - `estimated` — no real market price behind the number: an asking-only TCG
+ *   fallback (`low`/`direct`) or no TCG price, a weak/asking comp driving the
+ *   value, or a graded holding priced at its raw floor.
+ * - `stale` — the value rests on data too old to assert today.
  *
  * Staleness is measured off `checkedAt` (`coalesce(last_checked_at,
  * updated_at)`), never `updated_at` alone: a verified-empty recheck bumps only
  * last_checked_at, so an updated_at window reports rechecked rows as stale
- * forever. Stale is checked BEFORE trust tier so an old high-trust comp reads
- * as stale rather than real — the banner's promise is about today.
+ * forever. Stale is still checked BEFORE the trust tier — an old high-trust
+ * comp reads as stale rather than real — but ONLY when that comp is what the
+ * value rests on. An old comp sitting UNDER a nightly-synced TCG market price
+ * is not what the reader is looking at, and calling that number stale would be
+ * a second, opposite misattribution.
+ *
+ * A `market` line is therefore never `stale`: per-line TCG freshness is not
+ * carried on a PortfolioLine (there is no per-card catalog-sync timestamp in
+ * the valuation query), and the catalog re-syncs nightly, so there is no
+ * honest per-holding staleness claim to make about it.
  *
  * Graded slabs are priced off `graded_card_sold_summaries`, not
  * market_sold_comps, so they carry their own signal (`gradedTrust`): a
@@ -362,7 +443,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * "estimated"; a well-sampled, fresh graded summary is real graded sold data
  * and reads "real". PPT is the only graded source, so it is the ground truth
  * here — holding graded to a first-party bar it can never meet would leave
- * every slab permanently "estimated".
+ * every slab permanently "estimated". Graded never reaches `market`: the raw
+ * TCG price is a floor for a slab, not a price for it.
  */
 export function confidenceBandFor(line: PortfolioLine, now = Date.now()): ConfidenceBand {
   if (line.gradingCompany != null) {
@@ -375,12 +457,20 @@ export function confidenceBandFor(line: PortfolioLine, now = Date.now()): Confid
     return graded.saleCount >= GRADED_CONFIDENCE_MIN_SALES ? "real" : "estimated";
   }
   if (line.valueBasis === "raw_estimate") return "estimated";
+
+  const marketBacked = tcgMarketBacked(line);
   const trust = line.soldTrust;
-  if (trust == null) return "estimated";
+  if (trust == null) return marketBacked ? "market" : "estimated";
 
   const checkedMs = new Date(trust.checkedAt).getTime();
-  if (!Number.isFinite(checkedMs)) return "stale";
-  if (now - checkedMs > CONFIDENCE_STALE_DAYS * DAY_MS) return "stale";
+  const stale =
+    !Number.isFinite(checkedMs) || now - checkedMs > CONFIDENCE_STALE_DAYS * DAY_MS;
+  const compDrivesValue = soldCompDrivesValue(line);
+
+  if (stale) {
+    if (compDrivesValue) return "stale";
+    return marketBacked ? "market" : "estimated";
+  }
 
   const tier: SoldTrustTier = soldTrustAssessment({
     source: trust.source,
@@ -392,33 +482,46 @@ export function confidenceBandFor(line: PortfolioLine, now = Date.now()): Confid
     // have been stored, so nothing to re-flag here.
     flagged: false,
   }, now).tier;
-  return tier === "high" ? "real" : "estimated";
+  // `isRealSoldSource` is redundant with tier "high" today (only real sold
+  // sources start high in soldTrustBase) and is stated anyway: "real" must
+  // never come to mean an asking source that got promoted.
+  if (tier === "high" && isRealSoldSource(trust.source)) return "real";
+  // A weak comp that IS the number on screen is exactly the guesswork the
+  // estimated band is for; one sitting under the TCG market price is not.
+  if (compDrivesValue) return "estimated";
+  return marketBacked ? "market" : "estimated";
 }
 
-/** Portfolio value split across the three confidence bands. */
+/** Portfolio value split across the four confidence bands. */
 export function valueConfidence(
   lines: readonly PortfolioLine[],
   now = Date.now(),
 ): ValueConfidence {
   let realCents = 0;
+  let marketCents = 0;
   let estimatedCents = 0;
   let staleCents = 0;
   for (const line of lines) {
     const band = confidenceBandFor(line, now);
     if (band === "real") realCents += line.lineTotalCents;
+    else if (band === "market") marketCents += line.lineTotalCents;
     else if (band === "stale") staleCents += line.lineTotalCents;
     else estimatedCents += line.lineTotalCents;
   }
-  const totalCents = realCents + estimatedCents + staleCents;
+  const totalCents = realCents + marketCents + estimatedCents + staleCents;
   const share = (part: number) => (totalCents > 0 ? (part / totalCents) * 100 : 0);
   return {
     realCents,
+    marketCents,
     estimatedCents,
     staleCents,
     totalCents,
+    backedCents: realCents + marketCents,
     realPct: share(realCents),
+    marketPct: share(marketCents),
     estimatedPct: share(estimatedCents),
     stalePct: share(staleCents),
+    backedPct: share(realCents + marketCents),
   };
 }
 
@@ -433,6 +536,9 @@ export function trustLevelFor(
 ): { level: 1 | 2 | 3; label: string } {
   const band = confidenceBandFor(line, now);
   if (band === "real") return { level: 3, label: "strong" };
+  // A real TCGplayer market price outranks a weak eBay comp, and must not
+  // share the one-bar "thin" state with a holding we have nothing for.
+  if (band === "market") return { level: 2, label: "market" };
   if (band === "stale") return { level: 1, label: "stale" };
   const trust = line.soldTrust;
   if (trust == null) return { level: 1, label: "thin" };

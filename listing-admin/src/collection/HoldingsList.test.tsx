@@ -57,6 +57,7 @@ function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
     rarity: "Holo Rare",
     isSealed: false,
     tcgUnitCents: 10_000,
+    tcgBasis: "market" as const,
     soldUnitCents: 12_000,
     unitValueCents: 12_000,
     lineTotalCents: 12_000,
@@ -99,6 +100,22 @@ describe("HoldingsList", () => {
     expect(within(groups[0]!).getByText("Prismatic Evolutions")).toBeInTheDocument();
     expect(within(groups[0]!).getByText("$400")).toBeInTheDocument();
     expect(within(groups[1]!).getByText("Surging Sparks")).toBeInTheDocument();
+  });
+
+  it("calls a comp-less holding's TCGplayer price a real market price, not a gap", () => {
+    // The per-row counterpart of the "Market" confidence band: a TCGplayer
+    // market price is TCGplayer's own sales average, so the glyph must not read
+    // as the thinnest state and the tooltip must not apologise for it.
+    renderList([line({ cardId: "a", soldTrust: null, tcgBasis: "market" })]);
+    expect(
+      screen.getByTitle(/valued from the TCGplayer market price, TCGplayer's own average/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("market")).toBeInTheDocument();
+  });
+
+  it("says so when the only price behind a holding is an asking price", () => {
+    renderList([line({ cardId: "a", soldTrust: null, tcgBasis: "low" })]);
+    expect(screen.getByTitle(/rests on an asking price, not a sale/)).toBeInTheDocument();
   });
 
   it("prints since-added from the value at add, not from what was paid", () => {

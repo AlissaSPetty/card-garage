@@ -38,6 +38,7 @@ function product(over: Partial<PortfolioLine> = {}): PortfolioLine {
     rarity: null,
     isSealed: true,
     tcgUnitCents: 5_000,
+    tcgBasis: "market" as const,
     soldUnitCents: 5_000,
     unitValueCents: 5_000,
     lineTotalCents: 5_000,

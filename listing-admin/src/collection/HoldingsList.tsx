@@ -33,6 +33,7 @@ import {
   isGraded,
   sortHoldings,
   sparklinePoints,
+  tcgMarketBackedBasis,
   trustLevelFor,
   type HoldingsGrouping,
   type HoldingsSort,
@@ -401,7 +402,12 @@ function trustTitle(line: PortfolioLine, label: string): string {
   }
   const trust = line.soldTrust;
   if (trust == null) {
-    return "No eBay sold comp yet — valued from the TCGplayer market price alone.";
+    // A TCGplayer market price is TCGplayer's own sales average — a real
+    // price, so this is not a gap to apologise for. Only an asking fallback
+    // (or no TCG price at all) is.
+    return tcgMarketBackedBasis(line.tcgBasis) && line.tcgUnitCents != null
+      ? "No eBay sold comp yet — valued from the TCGplayer market price, TCGplayer's own average of recent sales there."
+      : "No eBay sold comp, and no TCGplayer market price — this value rests on an asking price, not a sale.";
   }
   const sample =
     trust.sampleSize > 0

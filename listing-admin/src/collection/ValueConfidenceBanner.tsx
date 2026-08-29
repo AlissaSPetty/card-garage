@@ -46,21 +46,34 @@ export default function ValueConfidenceBanner({
         </span>
         <h2 className="cg-cd-eyebrow">Value confidence</h2>
 
+        {/* "Backed" = a real sold comp OR a real TCGplayer market price. The
+            two are kept visibly separate below, because a TCGplayer market
+            price is an average of TCGplayer sales — real, but not an eBay
+            sale, and the headline must not blur them into one claim. */}
         <p className="cg-cd-confidence-headline">
-          <strong>{Math.round(confidence.realPct)}%</strong>
-          <span>of your value is backed by real sold data</span>
+          <strong>{Math.round(confidence.backedPct)}%</strong>
+          <span>
+            of your value is backed by real market prices — eBay sold comps or the
+            TCGplayer market price
+          </span>
         </p>
 
         <div
           className="cg-cd-confidence-bar"
           role="img"
-          aria-label={`${Math.round(confidence.realPct)} percent real sold data, ${Math.round(
+          aria-label={`${Math.round(confidence.realPct)} percent eBay sold comps, ${Math.round(
+            confidence.marketPct,
+          )} percent TCGplayer market price, ${Math.round(
             confidence.estimatedPct,
           )} percent estimated, ${Math.round(confidence.stalePct)} percent stale`}
         >
           <i
             className="cg-cd-confidence-seg cg-cd-confidence-seg--real"
             style={{ width: `${confidence.realPct.toFixed(2)}%` }}
+          />
+          <i
+            className="cg-cd-confidence-seg cg-cd-confidence-seg--market"
+            style={{ width: `${confidence.marketPct.toFixed(2)}%` }}
           />
           <i
             className="cg-cd-confidence-seg cg-cd-confidence-seg--est"
@@ -76,7 +89,8 @@ export default function ValueConfidenceBanner({
             contrast on dark surfaces that colour alone must never carry the
             reading. */}
         <div className="cg-cd-confidence-legend">
-          <LegendItem tone="real" label="Real solds" cents={confidence.realCents} />
+          <LegendItem tone="real" label="Sold comps" cents={confidence.realCents} />
+          <LegendItem tone="market" label="Market" cents={confidence.marketCents} />
           <LegendItem tone="est" label="Estimated" cents={confidence.estimatedCents} />
           <LegendItem
             tone="stale"
@@ -99,34 +113,47 @@ export default function ValueConfidenceBanner({
         <div className="cg-cd-receipts">
           <dl className="cg-cd-receipts-list">
             <div>
-              <dt>Real solds</dt>
+              <dt>Sold comps</dt>
               <dd>
-                {fmtDollars(confidence.realCents)} — priced off confirmed eBay sales, our own
-                observed-sale tracking, or recent graded-sale records, checked within the last{" "}
-                {CONFIDENCE_STALE_DAYS} days.
+                {fmtDollars(confidence.realCents)} — backed by a recent, high-trust eBay sold
+                comp for this exact finish (confirmed sales, our own observed-sale tracking, or
+                recent graded-sale records), checked within the last {CONFIDENCE_STALE_DAYS}{" "}
+                days.
+              </dd>
+            </div>
+            <div>
+              <dt>Market</dt>
+              <dd>
+                {fmtDollars(confidence.marketCents)} — priced from a real TCGplayer market
+                price, which is TCGplayer&apos;s own average of recent sales there. A real
+                sale-derived price, not an eBay sold comp.
               </dd>
             </div>
             <div>
               <dt>Estimated</dt>
               <dd>
-                {fmtDollars(confidence.estimatedCents)} — no sold comp yet, a third-party
-                aggregate, or asking prices rather than sales. Graded slabs with no sold data
-                at their grade sit here too, valued at the raw card as a floor.
+                {fmtDollars(confidence.estimatedCents)} — no real market price behind it: a
+                TCGplayer asking price (the lowest current listing) or no TCGplayer price at
+                all, or a thin third-party aggregate carrying the value on its own. Graded slabs
+                with no sold data at their grade sit here too, valued at the raw card as a
+                floor.
               </dd>
             </div>
             <div>
               <dt>Stale</dt>
               <dd>
-                {fmtDollars(confidence.staleCents)} — real data, but we have not been able to
-                confirm it in over {CONFIDENCE_STALE_DAYS} days.
+                {fmtDollars(confidence.staleCents)} — real data that the value rests on, but we
+                have not been able to confirm it in over {CONFIDENCE_STALE_DAYS} days.
               </dd>
             </div>
             {unbackedCount > 0 && (
               <div>
-                <dt>No sold data</dt>
+                <dt>No eBay sold comp</dt>
                 <dd>
-                  {unbackedCount} {unbackedCount === 1 ? "holding is" : "holdings are"} priced
-                  from TCGplayer alone. That is a market price, not a record of sales.
+                  {unbackedCount} {unbackedCount === 1 ? "holding has" : "holdings have"} no eBay
+                  sold comp yet, so {unbackedCount === 1 ? "it is" : "they are"} priced from the
+                  TCGplayer market price — a real TCGplayer sales average, not a record of eBay
+                  sales.
                 </dd>
               </div>
             )}
@@ -153,7 +180,7 @@ function LegendItem({
   label,
   cents,
 }: {
-  tone: "real" | "est" | "stale";
+  tone: "real" | "market" | "est" | "stale";
   label: string;
   cents: number;
 }) {

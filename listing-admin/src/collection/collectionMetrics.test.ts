@@ -30,6 +30,7 @@ import {
   sliceToRange,
   sortHoldings,
   sparklinePoints,
+  tcgMarketBackedBasis,
   topMovers,
   trustLevelFor,
   valueByGroup,
@@ -58,6 +59,10 @@ function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
     rarity: "Holo Rare",
     isSealed: false,
     tcgUnitCents: 10000,
+    // The overwhelmingly common real case: TCGplayer publishes a market
+    // (sold-derived) price for the finish. Cases that need an asking fallback
+    // or no TCG price at all override it.
+    tcgBasis: "market" as const,
     soldUnitCents: 12000,
     unitValueCents: 12000,
     lineTotalCents: 12000,
@@ -232,13 +237,82 @@ describe("value confidence", () => {
     expect(confidenceBandFor(line({ soldTrust: realTrust() }), NOW)).toBe("real");
   });
 
-  it("counts a holding with no sold comp as estimated", () => {
-    expect(confidenceBandFor(line({ soldTrust: null }), NOW)).toBe("estimated");
+  it("counts a holding with no sold comp but a TCG market price as market", () => {
+    // The bulk of the catalog. It is a real TCGplayer sales average, so filing
+    // it as guesswork told a normal collector their portfolio was made up.
+    expect(confidenceBandFor(line({ soldTrust: null }), NOW)).toBe("market");
   });
 
-  it("counts asking-price data as estimated even when fresh", () => {
+  it("counts a TCG asking fallback with no comp as estimated, not market", () => {
+    expect(confidenceBandFor(line({ soldTrust: null, tcgBasis: "low" }), NOW)).toBe("estimated");
+    expect(confidenceBandFor(line({ soldTrust: null, tcgBasis: "direct" }), NOW)).toBe(
+      "estimated",
+    );
+  });
+
+  it("counts a holding with no TCG price at all as estimated", () => {
+    expect(
+      confidenceBandFor(line({ soldTrust: null, tcgUnitCents: null, tcgBasis: null }), NOW),
+    ).toBe("estimated");
+  });
+
+  it("treats the card-level legacy scalar as market-backed, since its basis is unknown rather than asking", () => {
+    expect(confidenceBandFor(line({ soldTrust: null, tcgBasis: "legacy" }), NOW)).toBe("market");
+    expect(tcgMarketBackedBasis("legacy")).toBe(true);
+    expect(tcgMarketBackedBasis("low")).toBe(false);
+    expect(tcgMarketBackedBasis(null)).toBe(false);
+  });
+
+  it("counts a fresh asking comp as market, because it is capped at the TCG price", () => {
+    // blendUnitValueCents caps an asking source at TCG, so the number on screen
+    // IS the TCG market price — not the asking value.
     const trust = realTrust({ source: "browse_estimate", confidence: null });
-    expect(confidenceBandFor(line({ soldTrust: trust }), NOW)).toBe("estimated");
+    expect(
+      confidenceBandFor(
+        line({ soldTrust: trust, soldUnitCents: 40_000, tcgUnitCents: 10_000 }),
+        NOW,
+      ),
+    ).toBe("market");
+  });
+
+  it("counts an asking comp with no TCG price to cap it as estimated", () => {
+    const trust = realTrust({ source: "browse_estimate", confidence: null });
+    expect(
+      confidenceBandFor(
+        line({ soldTrust: trust, soldUnitCents: 40_000, tcgUnitCents: null, tcgBasis: null }),
+        NOW,
+      ),
+    ).toBe("estimated");
+  });
+
+  it("counts a medium-trust comp sitting UNDER the TCG price as market", () => {
+    // PPT is medium tier by source; below TCG it is not the number on screen.
+    const trust = realTrust({ source: "pokemonpricetracker", confidence: null });
+    expect(
+      confidenceBandFor(
+        line({ soldTrust: trust, soldUnitCents: 8_000, tcgUnitCents: 10_000 }),
+        NOW,
+      ),
+    ).toBe("market");
+  });
+
+  it("counts a medium-trust comp that DRIVES the value as estimated", () => {
+    const trust = realTrust({ source: "pokemonpricetracker", confidence: null });
+    expect(
+      confidenceBandFor(
+        line({ soldTrust: trust, soldUnitCents: 14_000, tcgUnitCents: 10_000 }),
+        NOW,
+      ),
+    ).toBe("estimated");
+  });
+
+  it("keeps a high-trust real sold comp in the real band even when TCG is higher", () => {
+    expect(
+      confidenceBandFor(
+        line({ soldTrust: realTrust(), soldUnitCents: 8_000, tcgUnitCents: 10_000 }),
+        NOW,
+      ),
+    ).toBe("real");
   });
 
   it("counts a graded holding valued at its raw floor as estimated", () => {
@@ -292,12 +366,32 @@ describe("value confidence", () => {
     expect(confidenceBandFor(graded, NOW)).toBe("estimated");
   });
 
-  it("calls an old high-trust comp stale, not real", () => {
+  it("calls an old high-trust comp stale, not real, when it is the number on screen", () => {
     const old = realTrust({
       updatedAt: iso(CONFIDENCE_STALE_DAYS + 5),
       checkedAt: iso(CONFIDENCE_STALE_DAYS + 5),
     });
-    expect(confidenceBandFor(line({ soldTrust: old }), NOW)).toBe("stale");
+    expect(
+      confidenceBandFor(
+        line({ soldTrust: old, soldUnitCents: 14_000, tcgUnitCents: 10_000 }),
+        NOW,
+      ),
+    ).toBe("stale");
+  });
+
+  it("does NOT call a holding stale when a fresh TCG market price is what backs the value", () => {
+    // The old comp sits under a nightly-synced TCG market price, so the
+    // displayed number is not the stale one.
+    const old = realTrust({
+      updatedAt: iso(CONFIDENCE_STALE_DAYS + 5),
+      checkedAt: iso(CONFIDENCE_STALE_DAYS + 5),
+    });
+    expect(
+      confidenceBandFor(
+        line({ soldTrust: old, soldUnitCents: 8_000, tcgUnitCents: 10_000 }),
+        NOW,
+      ),
+    ).toBe("market");
   });
 
   it("measures freshness off checkedAt, so a verified-empty recheck is not stale", () => {
@@ -306,22 +400,51 @@ describe("value confidence", () => {
     expect(confidenceBandFor(line({ soldTrust: rechecked }), NOW)).not.toBe("stale");
   });
 
-  it("splits portfolio value across the three bands and sums to the total", () => {
+  it("splits portfolio value across the four bands and sums to the total", () => {
     const lines = [
-      line({ cardId: "a", lineTotalCents: 600_00, soldTrust: realTrust() }),
+      line({ cardId: "a", lineTotalCents: 500_00, soldTrust: realTrust() }),
+      // No comp, real TCG market price → market.
       line({ cardId: "b", lineTotalCents: 300_00, soldTrust: null }),
+      // No comp and only an asking TCG fallback → estimated.
+      line({ cardId: "c", lineTotalCents: 100_00, soldTrust: null, tcgBasis: "low" }),
+      // Old comp that IS the number → stale.
       line({
-        cardId: "c",
+        cardId: "d",
         lineTotalCents: 100_00,
+        soldUnitCents: 14_000,
+        tcgUnitCents: 10_000,
         soldTrust: realTrust({ updatedAt: iso(40), checkedAt: iso(40) }),
       }),
     ];
     const c = valueConfidence(lines, NOW);
-    expect(c.realCents).toBe(600_00);
-    expect(c.estimatedCents).toBe(300_00);
+    expect(c.realCents).toBe(500_00);
+    expect(c.marketCents).toBe(300_00);
+    expect(c.estimatedCents).toBe(100_00);
     expect(c.staleCents).toBe(100_00);
-    expect(c.realCents + c.estimatedCents + c.staleCents).toBe(c.totalCents);
-    expect(c.realPct).toBeCloseTo(60);
+    expect(c.realCents + c.marketCents + c.estimatedCents + c.staleCents).toBe(c.totalCents);
+    expect(c.realPct).toBeCloseTo(50);
+    expect(c.marketPct).toBeCloseTo(30);
+    expect(c.estimatedPct).toBeCloseTo(10);
+    expect(c.stalePct).toBeCloseTo(10);
+  });
+
+  it("reports backed as real + market, on the cents so it cannot drift", () => {
+    const lines = [
+      line({ cardId: "a", lineTotalCents: 500_00, soldTrust: realTrust() }),
+      line({ cardId: "b", lineTotalCents: 300_00, soldTrust: null }),
+      line({ cardId: "c", lineTotalCents: 200_00, soldTrust: null, tcgBasis: "low" }),
+    ];
+    const c = valueConfidence(lines, NOW);
+    expect(c.backedCents).toBe(800_00);
+    expect(c.backedPct).toBeCloseTo(80);
+    expect(c.backedPct).toBeCloseTo(c.realPct + c.marketPct);
+  });
+
+  it("reports every band as zero for an empty portfolio rather than dividing by zero", () => {
+    const c = valueConfidence([], NOW);
+    expect([c.realPct, c.marketPct, c.estimatedPct, c.stalePct, c.backedPct]).toEqual([
+      0, 0, 0, 0, 0,
+    ]);
   });
 
   it("maps bands onto a 1-3 bar trust glyph", () => {
@@ -330,7 +453,14 @@ describe("value confidence", () => {
       trustLevelFor(line({ soldTrust: realTrust({ source: "pokemonpricetracker", confidence: null }) }), NOW)
         .level,
     ).toBe(2);
-    expect(trustLevelFor(line({ soldTrust: null }), NOW).level).toBe(1);
+    // A TCG-market-priced holding is not "thin" — it outranks a holding we
+    // have nothing real for, which stays at one bar.
+    const market = trustLevelFor(line({ soldTrust: null }), NOW);
+    expect(market.level).toBe(2);
+    expect(market.label).toBe("market");
+    expect(
+      trustLevelFor(line({ soldTrust: null, tcgUnitCents: null, tcgBasis: null }), NOW).level,
+    ).toBe(1);
   });
 });
 

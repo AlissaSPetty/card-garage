@@ -8,7 +8,13 @@ import {
   useGradedCollectionQuantities,
 } from "./useGradedCollection";
 import { gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummaries";
-import { primaryPriceCentsForFinish, type TcgFinish } from "./tcgFinishScope";
+import {
+  primaryPriceCentsForFinish,
+  tcgCardLevelPriceBasis,
+  tcgPrimaryBasisForFinish,
+  type TcgFinish,
+  type TcgValueBasis,
+} from "./tcgFinishScope";
 import { chunkedIn } from "./idChunks";
 import { acquisitionValueCents } from "./lotValueAtAdd";
 import { isAskingSource } from "./soldCompSource";
@@ -111,6 +117,20 @@ export type PortfolioLine = {
   rarity: string | null;
   isSealed: boolean;
   tcgUnitCents: number | null;
+  /**
+   * Where `tcgUnitCents` came from — `market` (TCGplayer's own sold-derived
+   * average) vs the `low`/`direct` ASKING fallbacks vs the card-level `legacy`
+   * scalar whose basis the catalog never recorded. Null when there is no TCG
+   * price at all.
+   *
+   * Threaded here for the same reason `soldTrust`/`deltaCents` are: the
+   * collection page's confidence banding must be able to tell a real market
+   * price from an asking fallback, and the by-finish JSON it is derived from is
+   * already on the query this hook makes. Purely descriptive — it does NOT
+   * enter `blendUnitValueCents`, so the valuation (and its portfolio-snapshot
+   * Edge mirror) is unchanged.
+   */
+  tcgBasis: TcgValueBasis | null;
   soldUnitCents: number | null;
   unitValueCents: number | null;
   lineTotalCents: number;
@@ -601,6 +621,9 @@ export function usePortfolioValuation(userId: string | undefined) {
         rarity: card.rarity,
         isSealed,
         tcgUnitCents,
+        tcgBasis: isSealed
+          ? tcgCardLevelPriceBasis(card)
+          : tcgPrimaryBasisForFinish(card, cardType as TcgFinish),
         soldUnitCents,
         unitValueCents,
         lineTotalCents,
@@ -663,6 +686,9 @@ export function usePortfolioValuation(userId: string | undefined) {
         rarity: card.rarity,
         isSealed: false,
         tcgUnitCents: card.tcgplayer_price_cents,
+        // Graded lines are valued off the grade's summary (or the raw floor),
+        // both card-level figures — so the card-level basis is the honest one.
+        tcgBasis: tcgCardLevelPriceBasis(card),
         soldUnitCents: summary ? gradedDisplayPriceCents(summary) : null,
         unitValueCents,
         lineTotalCents,

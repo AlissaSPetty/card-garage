@@ -46,6 +46,9 @@ function product(over: Partial<PortfolioLine> = {}): PortfolioLine {
     rarity: null,
     isSealed: true,
     tcgUnitCents: 5_000,
+    // Sealed products get a by-finish price entry from the same tcgcsv rows as
+    // singles, so a real TCGplayer market basis is the normal case.
+    tcgBasis: "market" as const,
     soldUnitCents: 5_000,
     unitValueCents: 5_000,
     lineTotalCents: 5_000,
@@ -181,9 +184,14 @@ describe("ghost rows", () => {
 });
 
 describe("owned rows", () => {
-  it("says so when a product has no sold comps, instead of a confident number", () => {
+  it("says so when a product has no eBay solds, instead of implying one", () => {
     renderList({ lines: [product({ soldTrust: null })] });
-    expect(screen.getByText("no sold comps yet")).toBeTruthy();
+    expect(screen.getByText("no eBay solds yet")).toBeTruthy();
+  });
+
+  it("calls a product with no TCG market price an asking price, not a market one", () => {
+    renderList({ lines: [product({ soldTrust: null, tcgBasis: "low" })] });
+    expect(screen.getByText("asking prices only")).toBeTruthy();
   });
 
   it("never presents an asking price as a sold price", () => {
@@ -270,8 +278,20 @@ describe("sealedCompsBasis", () => {
 
   it("treats a zero sample as no comps at all", () => {
     const basis = sealedCompsBasis(trust({ sampleSize: 0 }));
-    expect(basis.label).toBe("no sold comps yet");
+    expect(basis.label).toBe("no eBay solds yet");
     expect(basis.hasComps).toBe(false);
+    // Honest wording: no eBay comp, but the TCGplayer market price behind the
+    // number is a real sales average — so it is NOT flagged as asking.
+    expect(basis.isAsking).toBe(false);
+    expect(basis.title).toMatch(/TCGplayer market price/);
+  });
+
+  it("does flag a comp-less product whose TCG price is only a listing price", () => {
+    // tcgBasis rides on the LINE, not on the sold-comp trust — an asking TCG
+    // fallback with no eBay comp leaves nothing sale-derived behind the number.
+    const basis = sealedCompsBasis(product({ soldTrust: null, tcgBasis: "low" }));
+    expect(basis.label).toBe("asking prices only");
+    expect(basis.isAsking).toBe(true);
   });
 
   it("flags an asking-price basis as unbacked, never as a comp", () => {

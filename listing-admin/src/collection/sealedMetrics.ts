@@ -13,6 +13,7 @@
 import type { PortfolioLine } from "../usePortfolioValuation";
 import {
   holdingGrowthPct,
+  tcgMarketBackedBasis,
   withRemainder,
   type OwnershipMode,
   type ValueSlice,
@@ -289,12 +290,16 @@ export type SealedCompsBasis = {
 export function sealedCompsBasis(line: PortfolioLine): SealedCompsBasis {
   const trust = line.soldTrust;
   if (trust == null || trust.sampleSize <= 0) {
+    // No eBay comp is NOT the same as no price: a TCGplayer market price is
+    // TCGplayer's own sales average, so the row says which of the two it is.
+    const tcgMarket = tcgMarketBackedBasis(line.tcgBasis) && line.tcgUnitCents != null;
     return {
-      label: "no sold comps yet",
-      title:
-        "No eBay sales recorded for this product yet — the value shown is the TCGplayer market price alone.",
+      label: tcgMarket ? "no eBay solds yet" : "asking prices only",
+      title: tcgMarket
+        ? "No eBay sales recorded for this product yet — it is valued from the TCGplayer market price, TCGplayer's own average of recent sales there, not from an eBay sold comp."
+        : "No eBay sales recorded, and TCGplayer has no market price for it either — the value shown is a listing (asking) price, not a sale.",
       hasComps: false,
-      isAsking: false,
+      isAsking: !tcgMarket,
     };
   }
   if (trust.source === "browse_estimate") {

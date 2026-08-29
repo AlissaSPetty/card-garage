@@ -116,6 +116,7 @@ function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
     rarity: "Holo Rare",
     isSealed: false,
     tcgUnitCents: 10_000,
+    tcgBasis: "market" as const,
     soldUnitCents: 12_000,
     unitValueCents: 12_000,
     lineTotalCents: 12_000,

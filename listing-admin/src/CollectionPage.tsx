@@ -481,7 +481,7 @@ function EmptyCollection({ onImportClick }: { onImportClick: () => void }) {
       <p className="cg-cd-empty-copy">
         Add cards from the catalog or a card&apos;s detail page and this becomes a running
         valuation of everything you own — what it&apos;s worth, what moved, and how much of
-        that number is backed by real sold data.
+        that number is backed by real market prices.
       </p>
       <div className="cg-cd-empty-actions">
         <Button family="cd" variant="primary" to="/">

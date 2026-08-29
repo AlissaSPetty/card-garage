@@ -8782,6 +8782,11 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-swatch--accent { background: var(--cd-seg-accent); }
 .cg-cd-swatch--positive, .cg-cd-swatch--real { background: var(--cd-seg-positive); }
 .cg-cd-swatch--grey1, .cg-cd-swatch--est { background: var(--cd-seg-grey1); }
+/* Confidence "Market" band — bound to MEANING, not rank: the accent hue reads
+   as a distinct, positive-but-not-confirmed state beside the green "sold comps"
+   and the two greys. Reuses --cd-seg-accent so it is theme-aware in both
+   palettes (light --pk-blue-700 / dark --cg-accent). */
+.cg-cd-swatch--market { background: var(--cd-seg-accent); }
 .cg-cd-swatch--grey2 { background: var(--cd-seg-grey2); }
 .cg-cd-swatch--grey3, .cg-cd-swatch--stale { background: var(--cd-seg-grey3); }
 
@@ -8839,6 +8844,7 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-cd-confidence-seg { display: block; height: 100%; }
 .cg-cd-confidence-seg--real { background: var(--cd-seg-positive); }
+.cg-cd-confidence-seg--market { background: var(--cd-seg-accent); }
 .cg-cd-confidence-seg--est { background: var(--cd-seg-grey1); }
 .cg-cd-confidence-seg--stale { background: var(--cd-seg-grey3); }
 
