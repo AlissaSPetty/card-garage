@@ -1,0 +1,176 @@
+name: Agent Issue Resolver
+
+# Picks up an issue the moment it is labeled `agent-ready`, resolves it end-to-end with a
+# headless Claude Code "lead" that fans work out to ci-generalist / ci-specialist subagents,
+# and opens ONE PR per issue on a dedicated branch, then relabels the issue `needs-review`.
+#
+# This is an EVENT-driven workflow (issue labeled), NOT a cron/ingest schedule — it does not
+# violate the pg_cron-only invariant (#3), which is about recurring data work.
+#
+# Safety by construction:
+#   * Only commits to a branch + opens a PR — NEVER pushes to main.
+#   * Gets NO Supabase/prod secrets, so it cannot apply migrations or touch prod. A migration,
+#     if needed, is written into the PR for a human to `supabase db push` after review.
+#   * Runs only for the `agent-ready` label; nothing happens otherwise.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: agent-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    if: github.event.label.name == 'agent-ready'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      ISSUE_TITLE: ${{ github.event.issue.title }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL || 'opus' }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    steps:
+      - name: Require a Claude credential
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ] && [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "::error::No Claude credential. Add repo secret ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN."
+            gh issue comment "$ISSUE_NUMBER" --body "🤖 The Agent Issue Resolver is installed but no Claude credential secret is set. Add **\`ANTHROPIC_API_KEY\`** or **\`CLAUDE_CODE_OAUTH_TOKEN\`** under Settings → Secrets and variables → Actions, then re-add the \`agent-ready\` label."
+            gh issue edit "$ISSUE_NUMBER" --remove-label agent-ready --add-label agent-failed || true
+            touch .agent_handled
+            exit 1
+          fi
+
+      - name: Mark issue as working
+        run: gh issue edit "$ISSUE_NUMBER" --remove-label agent-ready --add-label agent-working || true
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Configure git identity
+        run: |
+          git config user.name  "card-garage-agent[bot]"
+          git config user.email "card-garage-agent@users.noreply.github.com"
+
+      - name: Create work branch
+        id: branch
+        run: |
+          SLUG=$(printf '%s' "$ISSUE_TITLE" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' | cut -c1-40)
+          [ -n "$SLUG" ] || SLUG="issue"
+          BRANCH="agent/issue-${ISSUE_NUMBER}-${SLUG}"
+          git checkout -b "$BRANCH"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Keep runner scratch files out of any commit
+        run: |
+          printf '%s\n' issue.json resolver-outcome.json claude-run.log pr_body.md .agent_handled >> .git/info/exclude
+
+      - name: Install dependencies
+        run: |
+          npm ci || npm install
+          (cd listing-admin && (npm ci || npm install)) || echo "listing-admin install failed — frontend tests may be skipped"
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Snapshot the issue
+        run: gh issue view "$ISSUE_NUMBER" --json number,title,body,labels,url > issue.json
+
+      - name: Resolve the issue (lead + IC subagents)
+        run: |
+          PROMPT="$(cat .github/agent-resolver-prompt.md)"
+          set +e
+          claude -p "$PROMPT" \
+            --model "$CLAUDE_MODEL" \
+            --dangerously-skip-permissions \
+            --max-turns 300 \
+            --output-format stream-json --verbose \
+            2>&1 | tee claude-run.log
+          echo "claude exit code: ${PIPESTATUS[0]}"
+          set -e
+
+      - name: Finalize — PR on success, label on failure
+        run: |
+          set -euo pipefail
+          BRANCH="${{ steps.branch.outputs.branch }}"
+
+          STATUS="unknown"; SUMMARY=""; NEEDS_MIG="false"; RISKS=""
+          if [ -f resolver-outcome.json ]; then
+            STATUS=$(jq -r '.status // "unknown"' resolver-outcome.json)
+            SUMMARY=$(jq -r '.summary // ""' resolver-outcome.json)
+            NEEDS_MIG=$(jq -r '.needs_migration_apply // false' resolver-outcome.json)
+            RISKS=$(jq -r '.risks // ""' resolver-outcome.json)
+          fi
+
+          # Capture any real edits the lead left uncommitted (scratch files are excluded above).
+          if [ "$STATUS" = "resolved" ] && [ -n "$(git status --porcelain)" ]; then
+            git add -A
+            git commit -m "chore(agent): capture remaining changes for #${ISSUE_NUMBER}" || true
+          fi
+
+          COMMITS=$(git rev-list --count "origin/main..HEAD")
+          echo "status=$STATUS commits_ahead=$COMMITS needs_migration=$NEEDS_MIG"
+
+          if [ "$STATUS" = "resolved" ] && [ "$COMMITS" -gt 0 ]; then
+            git push -u origin "$BRANCH"
+
+            {
+              echo "## 🤖 Automated resolution of #${ISSUE_NUMBER}"
+              echo
+              echo "${SUMMARY:-Resolved by the Agent Issue Resolver.}"
+              echo
+              if [ -f resolver-outcome.json ]; then
+                echo "**Verification:** $(jq -r '.verification // "n/a"' resolver-outcome.json)"
+                echo
+              fi
+              if [ "$NEEDS_MIG" = "true" ]; then
+                echo "> ⚠️ **This PR contains a database migration.** It was NOT applied. After review, run \`supabase db push\` yourself to apply it."
+                echo
+              fi
+              if [ -n "$RISKS" ] && [ "$RISKS" != "null" ]; then
+                echo "**Reviewer, scrutinize:** $RISKS"
+                echo
+              fi
+              echo "Generated by a headless Claude Code lead + IC subagents. [Run log](${RUN_URL})."
+              echo
+              echo "Closes #${ISSUE_NUMBER}"
+            } > pr_body.md
+
+            PR_URL=$(gh pr create --base main --head "$BRANCH" \
+              --title "[agent] ${ISSUE_TITLE} (#${ISSUE_NUMBER})" \
+              --body-file pr_body.md)
+
+            gh issue edit "$ISSUE_NUMBER" --remove-label agent-working --add-label needs-review || true
+            gh issue comment "$ISSUE_NUMBER" --body "✅ Resolved on branch \`${BRANCH}\` → ${PR_URL}. Labeled \`needs-review\` for you."
+          else
+            REASON="${SUMMARY:-No committed changes were produced.}"
+            [ "$STATUS" = "blocked" ] && REASON="Blocked: ${SUMMARY:-needs a human decision.}"
+            touch .agent_handled
+            gh issue edit "$ISSUE_NUMBER" --remove-label agent-working --add-label agent-failed || true
+            gh issue comment "$ISSUE_NUMBER" --body "⚠️ The agent did not open a PR. ${REASON} [Run log](${RUN_URL}). Re-add \`agent-ready\` to retry."
+            exit 1
+          fi
+
+      - name: Cleanup on unexpected failure
+        if: failure()
+        run: |
+          # Skip if a step already posted a terminal comment (no-credential / blocked / no-PR).
+          if [ -f .agent_handled ]; then echo "already handled — skipping"; exit 0; fi
+          gh issue edit "$ISSUE_NUMBER" --remove-label agent-working --add-label agent-failed || true
+          gh issue comment "$ISSUE_NUMBER" --body "❌ The Agent Issue Resolver run failed unexpectedly. [Run log](${RUN_URL}). Re-add \`agent-ready\` to retry." || true
