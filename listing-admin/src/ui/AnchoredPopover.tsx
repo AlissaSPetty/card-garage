@@ -7,6 +7,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useDismiss } from "./useDismiss";
+import { useIsNarrowViewport } from "../useIsNarrowViewport";
 
 /**
  * The shared "small dialog anchored to the button that opened it" primitive.
@@ -30,17 +31,29 @@ export function useAnchoredPopover({
   width,
   estHeight,
   gap = 6,
+  avoidKeyboard = false,
 }: {
   width: number;
   /** Used only to decide whether to flip above the anchor near the viewport bottom. */
   estHeight: number;
   gap?: number;
+  /**
+   * Set for a popover that contains a text/number/date field. On a phone the
+   * virtual keyboard covers the lower ~40% of the screen; a popover anchored to
+   * its trigger there hides its own Save/Add buttons behind the keyboard with
+   * nothing to scroll to (reported 2026-08-30). When set AND the viewport is
+   * narrow, the popover is instead pinned to the top of the screen as a small
+   * centered sheet, so its inputs and buttons stay above the keyboard. On
+   * desktop (and in non-browser renders) this has no effect — normal anchoring.
+   */
+  avoidKeyboard?: boolean;
 }) {
   const [pos, setPos] = useState<CSSProperties | null>(null);
   const ref = useRef<HTMLDivElement | null>(null);
   // The control that opened the popover, so a second click on it toggles closed
   // via that control's own handler rather than being counted as an outside click.
   const anchorRef = useRef<HTMLElement | null>(null);
+  const isNarrow = useIsNarrowViewport(900);
   const close = useCallback(() => {
     anchorRef.current = null;
     setPos(null);
@@ -52,6 +65,19 @@ export function useAnchoredPopover({
       e.preventDefault();
       e.stopPropagation();
       anchorRef.current = e.currentTarget as HTMLElement;
+      if (avoidKeyboard && isNarrow) {
+        // Top-pinned sheet, above the keyboard. maxHeight/scroll are a safety net
+        // for tall content; the small lot forms never reach it.
+        setPos({
+          left: "50%",
+          top: 8,
+          width: Math.min(width, window.innerWidth - 16),
+          transform: "translateX(-50%)",
+          maxHeight: "min(60vh, 340px)",
+          overflowY: "auto",
+        });
+        return;
+      }
       const rect = e.currentTarget.getBoundingClientRect();
       const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
       const openUp =
@@ -62,7 +88,7 @@ export function useAnchoredPopover({
           : { left, top: rect.bottom + gap, width },
       );
     },
-    [width, estHeight, gap],
+    [width, estHeight, gap, avoidKeyboard, isNarrow],
   );
 
   return { pos, ref, open, close, isOpen: pos != null };

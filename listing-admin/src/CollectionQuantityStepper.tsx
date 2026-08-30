@@ -259,6 +259,7 @@ export function ReduceLotButton({
   const { pos, ref, open, close, isOpen } = useAnchoredPopover({
     width: REDUCE_POPOVER_WIDTH,
     estHeight: REDUCE_POPOVER_EST_HEIGHT,
+    avoidKeyboard: true,
   });
 
   if (quantity <= 1) {
@@ -393,6 +394,7 @@ export function EditLotPriceButton({
   const { pos, ref, open, close, isOpen } = useAnchoredPopover({
     width: EDIT_PRICE_POPOVER_WIDTH,
     estHeight: EDIT_PRICE_POPOVER_EST_HEIGHT,
+    avoidKeyboard: true,
   });
 
   return (
@@ -506,6 +508,7 @@ export function EditLotDateButton({
   const { pos, ref, open, close, isOpen } = useAnchoredPopover({
     width: EDIT_DATE_POPOVER_WIDTH,
     estHeight: EDIT_DATE_POPOVER_EST_HEIGHT,
+    avoidKeyboard: true,
   });
 
   return (
@@ -615,6 +618,7 @@ export default function CollectionQuantityStepper({
   const details = useAnchoredPopover({
     width: DETAILS_POPOVER_WIDTH,
     estHeight: DETAILS_POPOVER_EST_HEIGHT,
+    avoidKeyboard: true,
   });
 
   const openQuickAdd = (e: React.MouseEvent) => {
