@@ -8,24 +8,6 @@ Created 2026-08-28. Add an item here when a change's payoff depends on being liv
 
 ## OPEN ITEMS
 
-### 1. Make "Mark sold" visible · effort: M · product call
-*(Migrated from `TEMP_PROD_READINESS_HANDOFF.md` item #4 — "menu item #2".)*
-
-The backend and UI control already exist and work: `market-listing-mark-sold` (Edge Function) + `MarkSoldControl.tsx` / `useMarkSold.ts`. A signed-in user asserting a listing sold feeds a `user_confirmed` `market_observed_sales` event that seeds a real sold comp (the worker still does the only comp write — invariant #1/#2 hold). It contributes ~0 today because the app is pre-launch — ground-truth value scales with engagement, so this only pays off once there are real users.
-
-**This is a UI-visibility + product decision, not a backend task.** The control **already renders** on:
-- `DealCard` — the `/deals` page and the alerts "25% off" tab, and
-- `AlertsTable` — alerts ALL-tab rows whose card currently has a live BIN deal.
-
-**The known gap:** the card detail page's "Active eBay Listings" panel (`ActiveListingsPanel.tsx`) lists BIN listings with "View on eBay →" but no "Mark sold" — even though the underlying rows already carry `ebay_item_id` (it's dropped by `allLinkedBinSamples` in `binListing.ts`, which keeps only price/href/title). Wiring it needs only a small pure-function change (thread `ebay_item_id` + `card_type` through `LinkedBinSample`) plus rendering the existing control — no backend/data work.
-
-**To do:**
-- Owner decides placement/prominence (where the control should appear, how prominent).
-- Then wire/verify the control shows on the chosen surfaces (audit that it's actually discoverable — it already renders on the deal card + alert rows).
-- Add the card-detail "Active eBay Listings" surface if that's part of the decision.
-
-**Ground truth:** `docs/MARK_SOLD_TEST_PLAN.md` (the manual pass, not yet run). Files: `MarkSoldControl.tsx`, `useMarkSold.ts`, `DealCard.tsx`, `alerts/AlertsTable.tsx`, `ActiveListingsPanel.tsx`, `binListing.ts`, Edge fn `market-listing-mark-sold`.
-
 ### 2. Apply for eBay Marketplace Insights API · effort: external (business/ops)
 *(Migrated from `TEMP_PROD_READINESS_HANDOFF.md` item #5 — "menu item #3".)*
 
@@ -37,4 +19,15 @@ Access is gated by **eBay approval** — a business/ops action (apply through th
 
 ## DONE
 
-*(none yet)*
+### 1. Make "Mark sold" visible · done 2026-08-30
+The `MarkSoldControl` already rendered on `DealCard` (`/deals` + the alerts "25% off" tab) and on
+`AlertsTable` ALL-tab rows with a live BIN deal. The one gap — the card detail page's "Active eBay
+Listings" panel — was closed 2026-08-29 (commit `18a063e`): `binListing.ts`'s `LinkedBinSample` now
+carries `ebay_item_id` (previously dropped by `allLinkedBinSamples`), and `ActiveListingsPanel.tsx`
+renders `<MarkSoldControl variant="inline">` per BIN row with `session` + `cardId` + finish threaded
+from `CardDetailPage.tsx`. Frontend-only — no migration/Edge change; it routes through the existing
+`market-listing-mark-sold` function, so the sold-comp single-writer invariant is unchanged.
+**Verified:** tsc clean, new `binListing.test.ts` + `ActiveListingsPanel.test.tsx` green, and a
+browser pass on prod 2026-08-30 (Umbreon ex 161/131 — MARK SOLD renders on all 5 listings). Real
+end-to-end "mark sold → comp appears" remains post-launch (needs a real ended listing + a real user).
+See `docs/COMPLETED_FEATURES.md` "Mark sold on the card-detail Active eBay Listings panel."

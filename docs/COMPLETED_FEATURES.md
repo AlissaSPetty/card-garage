@@ -21,6 +21,47 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## eBay sold-search: strip TCGplayer name qualifiers for high-value singles
+
+**What it does (user's view).** High-value vintage/promo/staff singles that carry TCGplayer print-run
+qualifiers in their name — "(National Championships) [Staff]", "(Box Topper)", "(Prerelease)" — used
+to return **zero** eBay sold data, because those qualifier words are printed by TCGplayer but never
+appear in eBay listing titles, so ANDing them into the search made every query unmatchable. 72% of
+the 388 uncomped ≥$50 singles carried one. The singles sold-search query (and the user-facing "View
+sold on eBay →" link) now strips `(...)` and `[...]` qualifiers, so these cards get a working search,
+an asking-price Browse estimate, and better BIN-crawl matching. The strip is **search-text-only** —
+`variantExclusions()` still reads the unstripped name/set, so a card whose own identity is
+`(Prerelease)` still admits prerelease listings while a base card still excludes them. Sealed stays
+bracket-only on purpose (a sealed product's parentheses are language/edition markers buyers search
+on, e.g. "(Japanese)").
+
+**Completed** 2026-08-29 · commits `1caaf89` (fix) + `5b74d19` (docs) · re-scoped from
+POST_LAUNCH / uncomped-cards work.
+
+**Surfaces.** `supabase/functions/_shared/listing/market_comps.ts` (`stripNameQualifiers()`, applied
+in `baseQuery` before the number strip), `listing-admin/src/ebaySoldSearchUrl.ts` (mirror, kept
+import-free so public-pages' build is unaffected). No migration. New tests:
+`__tests__/listingPipeline/marketCompsQualifiers.test.ts` (14) + a mirror block in
+`ebaySoldSearchUrl.test.ts` (+11).
+
+**Verified.** tsc clean; root jest 282/282 (incl. the new qualifier suite); listing-admin vitest
+green; CI `deploy-functions` succeeded (the new query builder is live). The 388 high-value cards were
+re-enqueued via `market_sold_force_enqueue()` (504 queue rows / 388 distinct). **Measured after the
+worker drained (2026-08-30):** of the 388 → **12 gained a real sold comp, 50 got an asking estimate,
+326 stayed empty.** The 326 are genuine listing-absence (staff/prerelease/exclusive one-offs with no
+active eBay listings), not query failures — this confirms the real-sold gap here is a **structural
+data floor**, not a throughput or query bug.
+
+**Not verified / honest scope.** The fix feeds the Browse *asking* estimate (`browse_estimate`) and
+the "View sold on eBay" link — **not** the PPT real-sold path, which is keyed on
+`tcgplayer_product_id`, not the text query. So the realistic win is "empty → honestly-badged asking
+estimate + a working sold-search link" for high-value cards, not a real-sold surge. Real-sold depth
+is moved only by external data (POST_LAUNCH_TODO #2, eBay Marketplace Insights). A documented residual
+stays out of scope: a number embedded in the *name* in a different format than `card_number` ("9/12"
+vs "009/012", "H1" vs "H01") survives the strip — number-format normalization is a separate follow-up.
+
+---
+
 ## Mobile/tablet iconography + tap-target pass
 
 **What it does (user's view).** On phones and tablets, space-pressured text controls become clear
@@ -85,14 +126,17 @@ no copy anywhere calls a TCGplayer figure an eBay sale.
 **Verified.** tsc clean; vitest 852/852 (incl. new `ValueConfidenceBanner.test.tsx`,
 `tcgFinishScope.test.ts`, +10 in `collectionMetrics.test.ts`); root jest 282/282. A test pins the
 `tcgBasis` label to the actual price source across 8 card shapes × 3 finishes, so a label can never
-name a field the number didn't come from.
+name a field the number didn't come from. **Browser pass on prod 2026-08-30 (LIGHT + DARK): PASS** —
+the four-segment confidence bar renders with the `--market` swatch legible in both themes, the
+headline read **72% backed by real market prices** (vs the old ~2% under the pre-fix framing), the
+Market band showed $5,577 / 69% in a distinct purple, the receipts copy is honest, and the Stale band
+still registers meaningfully at 19%.
 
-**Not verified.** No browser pass (the four-segment bar, the `--market` swatch contrast in both
-themes, and the reframed receipts are unseen in a real viewport). Two deliberate, revertable judgment
-calls stand: a **"market" line is never "stale"** (a stale comp under a fresh TCG price rests on the
-fresh price, so the Stale band shrinks close to zero), and the **`legacy` card-level basis counts as
-market-backed** (its market-vs-asking origin is unrecorded; matches the app's silence-on-unknown
-convention). `soldCompDrivesValue()` now mirrors `blendUnitValueCents()` and must change with it.
+**Not verified.** Two deliberate, revertable judgment calls stand: a **"market" line is never
+"stale"** (a stale comp under a fresh TCG price rests on the fresh price, so the Stale band shrinks
+close to zero), and the **`legacy` card-level basis counts as market-backed** (its market-vs-asking
+origin is unrecorded; matches the app's silence-on-unknown convention). `soldCompDrivesValue()` now
+mirrors `blendUnitValueCents()` and must change with it.
 
 ---
 
@@ -117,10 +161,12 @@ sold-comp single-writer invariant is unchanged.
 **Verified.** The item id is byte-identical to what the deal path sends and what the Edge fn
 URL-encodes, so no normalization was needed. tsc clean; new `binListing.test.ts` +
 `ActiveListingsPanel.test.tsx` green; the existing DealCard/AlertsTable surfaces are unaffected.
+**Browser pass on prod 2026-08-30: PASS** — the "Active eBay Listings" panel renders a MARK SOLD
+control per BIN row (verified on Umbreon ex 161/131, all 5 listings, each carrying the control beside
+"View on eBay").
 
-**Not verified.** No browser pass — the button's placement inside the `.cd-bin-row-right` column is
-visually plausible from the existing rules but unseen in a real viewport (the same no-browser-pass
-caveat the panel already carried). Real end-to-end "mark sold → comp appears" is post-launch.
+**Not verified.** Real end-to-end "mark sold → comp appears" is post-launch (it needs a genuinely
+ended listing and a real user to assert the sale).
 
 ---
 
