@@ -49,9 +49,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## high-value-backfill-enqueuer
-- Status: in-progress
+- Status: done
 - Owner: card-garage (lead, this session)
-- Updated: 2026-08-30T07:20Z
+- Updated: 2026-08-30T07:24Z
+- ✅ LANDED + PROD-VERIFIED (2026-08-30, operator approved "land it"): commit `cc34297` (migration + CLAUDE.md + AGENT_STATUS) pushed to origin/main; `supabase db push` applied `20261031000000` clean (only pending). Read-only prod verify: function ACL = `postgres=X/postgres | service_role=X/postgres` (owner+service_role only, invariant #9 ✓); cron `sold-comps-enqueue-high-value-backfill` present, active, `0 */6 * * *`, command `select public.market_sold_enqueue_high_value_backfill()`. Idle today (backlog cleared), ramps tomorrow as the 527 come due. Blocker: none — done.
 - Task: The zero-vendor "fallback" (operator chose it over the $6/mo PriceCharting build) — a standing pg_cron enqueuer that automates the manual `market_sold_force_enqueue()` toil for high-value uncomped singles (done this session TWICE: 388 + 24). Run-mode = Agent-Teams (a); built directly by lead (focused single migration on the proven enqueuer pattern).
 - ✅ MIGRATION WRITTEN + VALIDATED: `20261031000000_high_value_backfill_enqueuer.sql` — `market_sold_enqueue_high_value_backfill(min_price_cents=5000, limit=100)` + cron `sold-comps-enqueue-high-value-backfill` (every 6 h). Walks the ~527-card ≥$50 uncomped backlog top-down by value at **priority 45** (above sealed 40, below all demand bands). **Churn-safe throttle:** gates on `next_sold_refresh_at <= now()`, reusing the cold-tier 30 d cadence — ≥$50 cards are dormancy-exempt, so a naive sweep would reintroduce the empty-churn dormancy kills; do NOT drop that gate. Structurally copied from `market_sold_enqueue_newest_release_sets` (20260909000000): CTE select → `cross join lateral tcgplayer_active_finishes` → distinct → bump_leased → INSERT ON CONFLICT (idempotent). Invariants: #1 single-writer untouched (only enqueues), #3 pg_cron, #9 revoke. Pure SQL.
 - ✅ HONEST YIELD (recorded, not oversold): measured 388/24 → mostly asking `browse_estimate` + working sold link + verified-empty, real comps only for the PPT-covered minority. Value = automate toil + stop backlog rebuild, NOT a real-sold fix (that's `docs/PRICECHARTING_FEASIBILITY_SPIKE.md`, operator deferred the $6/mo).
