@@ -111,7 +111,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none — Part A + Part B both landed, prod-verified, and measured. Workstream done.
 
 ## sealed-price-anomaly-override
-- Status: paused
+- Status: done
 - Owner: card-garage (lead, this session)
 - Updated: 2026-08-30
 - Task: Sealed high-price review — the deferred sibling of the singles $100k Eevee fix (`20261028000000`). Run-mode = **Agent-Teams (a)**; done directly by lead (small mechanical data-only migration on an already-tested mechanism, operator-directed).
@@ -119,8 +119,9 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - ✅ MIGRATION WRITTEN + LOCALLY VERIFIED: `supabase/migrations/20261029000000_price_override_suppress_sealed_jokes.sql` — DATA-ONLY (12 INSERTs into the existing `pokemon_card_price_override` + a scoped backfill touch; no schema/trigger change). Verified on the local stack via container psql: `INSERT 0 12`, idempotent re-run (row count stays 12, all suppress=NULL), UPDATE 0 locally (dev DB lacks these catalog rows; prod will touch all 12). Local test rows cleaned up afterward. CLAUDE.md price-override row updated with the round-2 note (invariant #7).
 - Product IDs suppressed: 475436, 98596, 98543, 98516, 91594, 98028, 206309, 148154, 107108, 91612, 249164, 137095.
 - Files (scope commit to these only — peer `mobile-tablet-iconography-pass` owns `styles.css`): the migration + `CLAUDE.md`.
-- Next: OPERATOR LANDING DECISION — nothing committed/pushed, no `supabase db push`. On approval: commit (migration + CLAUDE.md, scoped) then `supabase db push` to apply `20261029000000` to prod (verify `supabase migration list` shows it as the only pending first), then read-only prod verify the 12 rows read NULL/NULL.
-- Blocker: none — awaiting operator landing approval.
+- ✅ LANDED + PROD-VERIFIED (2026-08-30, operator approved "push then db push"): commit `3c155a0` (migration + CLAUDE.md + the 3 doc-hygiene files) pushed to origin/main; `supabase migration list` confirmed `20261029000000` was the only pending; `supabase db push` applied it clean. Read-only prod verify: all 12 catalog rows read NULL/NULL (price_null=12, json_null=12); override table now holds 13 rows (Eevee + 12 sealed); the sealed price-high sort now tops out at genuine WOTC boxes (Base Set Unlimited $100k, Team Rocket/Jungle Unlimited — all deliberately kept), every joke listing gone from the top. (This block itself rode into the peer's commit `14e7774` via a shared-tree `git add`; harmless — status text, and my edits landed intact.)
+- Next: none — workstream complete. Remaining sealed follow-ups deferred by design (Tier 2 borderline + Tier 3 genuine left priced; the override table is the tool if any later prove bogus).
+- Blocker: none — done.
 
 ## tcgcsv-failed-groups-ack
 - Status: done
