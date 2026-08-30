@@ -3757,6 +3757,16 @@ html[data-theme="dark"] .cd-graded-details-toggle {
   width: auto;
 }
 
+/* When a phone's keyboard opens for these price/date fields, the browser scrolls
+   the focused input just above the keyboard — leave room below it so the add-lot
+   submit button (which sits directly under the fields) scrolls into view too,
+   rather than staying hidden behind the keyboard (mobile report 2026-08-30). */
+@media (max-width: 900px) {
+  .cd-graded-add-details .cd-lot-input {
+    scroll-margin-bottom: 140px;
+  }
+}
+
 .cd-graded-save-btn {
   display: inline-flex;
   width: auto;

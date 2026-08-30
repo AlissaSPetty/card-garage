@@ -223,7 +223,11 @@ export default function MyCollectionPanel({
                   finishLabel={finish}
                   disabled={quickAdjustLot.isPending || addLot.isPending}
                   hideStepperDropdown
-                  quickAddLabel="Quick Add"
+                  /* When the price & date fields are open this button IS the
+                     submit for that entry, so label it as one — "Quick Add"
+                     alone didn't read as a save (mobile report 2026-08-30),
+                     mirroring the graded flow's explicit "Save Graded Card". */
+                  quickAddLabel={rawAddDetailsOpen[finish] ? "Add card" : "Quick Add"}
                   onAdjust={(delta) => {
                     const parsed = parseLotPriceInput(rawAddPrice[finish] ?? "");
                     const resetAfterSave = () => {
