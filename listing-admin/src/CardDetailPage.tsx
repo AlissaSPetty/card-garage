@@ -11,7 +11,7 @@ import { buildSetCompletionPath, fetchSetValueRankRows } from "./pokemonDashboar
 const PriceHistoryChart = lazy(() => import("./PriceHistoryChart"));
 import { useSubscriptionTier } from "./useSubscriptionTier";
 import { useIsOperator } from "./useIsOperator";
-import { signInPath, useSignInRedirect } from "./authRedirect";
+import { signInPath } from "./authRedirect";
 import { hasAppHistory } from "./navBack";
 import { alertCapForTier, tierAllowsAlerts, tierAllowsGradedPrices, tierAllowsPriceHistory } from "./tierConfig";
 import CardPricingPanel, {
@@ -426,7 +426,6 @@ export default function CardDetailPage({
   }, [loadCard, loadSoldComps, loadVelocity]);
 
   const sessionUserId = session?.user?.id;
-  const redirectToSignIn = useSignInRedirect();
   // (No stepper interception needed here — every stepper on this page lives
   // inside the signed-in-only My Collection panel.)
   // Where the locked-panel "Sign in →" links land back after auth.
@@ -534,11 +533,6 @@ export default function CardDetailPage({
   }, [card]);
 
   const primaryFinish = activeFinishes[0];
-  const handleSaveToCollection = useCallback(() => {
-    if (!sessionUserId) { redirectToSignIn(); return; }
-    if (!cardId || !primaryFinish) return;
-    collectionAdjust.mutate({ cardId, cardType: primaryFinish, delta: 1 });
-  }, [sessionUserId, redirectToSignIn, cardId, primaryFinish, collectionAdjust]);
   const gradedQuantities = useGradedCollectionQuantities(sessionUserId);
   const gradedAdjust = useGradedCollectionAdjust(sessionUserId);
   const collectionLots = useCollectionLots(sessionUserId, cardId ?? "");
@@ -1147,22 +1141,11 @@ export default function CardDetailPage({
         </div>
       </div>
 
-      {/* ── Sticky mobile "Save to collection" CTA — hidden on wider viewports
-          via CSS (.cd-sticky-cta). A quick-add shortcut for the primary
-          finish; the full per-finish steppers live in the collection panel
-          above for anyone who wants more control. ─────────────────────── */}
-      {!cardLoading && card && primaryFinish && (
-        <div className="cd-sticky-cta">
-          <button
-            type="button"
-            className="cd-sticky-cta-btn"
-            onClick={handleSaveToCollection}
-            disabled={collectionAdjust.isPending}
-          >
-            {collectionAdjust.isPending ? "Saving…" : "Save to collection"}
-          </button>
-        </div>
-      )}
+      {/* The mobile "Save to collection" sticky CTA was removed 2026-08-30: it
+          pinned to bottom:0 and rendered behind the global SiteHeader mobile tab
+          bar (also bottom:0, higher z-index), so it was barely visible — and it
+          only duplicated the per-finish steppers in the My Collection panel
+          above. Add-to-collection on mobile now goes through those steppers. */}
 
       {/* ── Image lightbox ─────────────────────────────────────────────────── */}
       {enlargedImageUrl && card && (

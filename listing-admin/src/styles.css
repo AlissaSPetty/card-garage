@@ -3546,35 +3546,9 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
   white-space: nowrap;
 }
 
-/* ── Sticky mobile "Save to collection" CTA ─────────────────────────────── */
-.cd-sticky-cta {
-  display: none;
-}
-
-@media (max-width: 720px) {
-  .cd-sticky-cta {
-    display: block;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 20;
-    padding: 0.75rem 1.125rem;
-    background: var(--surface, var(--cg-surface));
-    border-top: 1px solid var(--border-subtle, var(--cg-border));
-  }
-
-  /* Room for the fixed CTA bar so the last section isn't hidden behind it. */
-  .cd-shell {
-    padding-bottom: 72px;
-  }
-}
-
-.cd-sticky-cta-btn {
-  width: 100%;
-  font-weight: 700;
-  padding: 0.8rem;
-}
+/* The sticky mobile "Save to collection" CTA (.cd-sticky-cta / -btn) was removed
+   2026-08-30 — it pinned to bottom:0 and sat behind the global SiteHeader mobile
+   tab bar, and duplicated the My Collection steppers. See CardDetailPage.tsx. */
 
 /* ── 2-col body ────────────────────────────────────────────────────────────── */
 
