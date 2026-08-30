@@ -321,8 +321,8 @@ describe("HoldingsList", () => {
 
       expect(screen.getByText("Not in your collection")).toBeInTheDocument();
       // A finish is never guessed — the whole valuation blend is per-finish.
-      expect(screen.getByRole("button", { name: "+ Normal" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "+ Holo" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add Normal" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add Holo" })).toBeInTheDocument();
     });
 
     it("OWNED ONLY keeps the search inside the collection", async () => {
@@ -346,7 +346,7 @@ describe("HoldingsList", () => {
       quickAddState.candidates = [candidate];
       renderList([]);
 
-      await user.click(screen.getByRole("button", { name: "+ Holo" }));
+      await user.click(screen.getByRole("button", { name: "Add Holo" }));
       expect(quickAddMutate).toHaveBeenCalledTimes(1);
       expect(quickAddMutate.mock.calls[0][0]).toEqual({ cardId: "new-card", cardType: "Holo" });
     });
@@ -357,8 +357,8 @@ describe("HoldingsList", () => {
         { ...candidate, id: "box", name: "Booster Box", isSealed: true, finishes: ["Normal"] },
       ];
       renderList([]);
-      expect(screen.getByRole("button", { name: "+ Add" })).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "+ Normal" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Add Normal" })).not.toBeInTheDocument();
     });
   });
 });

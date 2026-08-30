@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { fmtDollars } from "./collectionMetrics";
 import { CardRowLink, HoldingArt } from "./CollectionPrimitives";
+import { IconPlus } from "../ui/icons";
 import type { QuickAddCandidate } from "./useQuickAddSearch";
 import type { TcgFinish } from "../tcgFinishScope";
 
@@ -121,11 +122,13 @@ export function QuickAddPanel({
                   <button
                     key={finish}
                     type="button"
-                    className="cg-cd-chip-btn"
+                    className="cg-cd-chip-btn cg-iconbtn cg-iconbtn--tight"
                     disabled={isAdding}
                     onClick={() => onAdd(candidate, finish)}
+                    aria-label={candidate.isSealed ? "Add" : `Add ${finish}`}
                   >
-                    {candidate.isSealed ? "+ Add" : `+ ${finish}`}
+                    <IconPlus size={12} aria-hidden />
+                    {candidate.isSealed ? "Add" : finish}
                   </button>
                 ))}
               </div>

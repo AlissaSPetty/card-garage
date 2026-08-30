@@ -51,7 +51,10 @@ code-reviewed + test-green but NOT browser-eyeballed — they require login (pas
 prohibited action for the agent), and the operator elected to eyeball them on their own session. A
 few dense tap targets can't reach a full 44px without overlapping their neighbor and land at 32–40px
 by design. The `collection/**` module controls (Import / +Add cards, primitive steppers) were
-deliberately deferred to a small follow-up pass.
+shipped in a Phase 2 follow-up (2026-08-30): CollectionPage / CollectionChrome / HoldingsList /
+HoldingsToolbar Import & "+ Add cards" → upload / plus icons; the collection chips + primitive
+steppers already inherited Phase 1's ≤900px ≥44px sizing. Phase 2 is likewise browser-unverified
+(the `/collection` page is auth-gated) — code-reviewed + test-green (852/852).
 
 ---
 

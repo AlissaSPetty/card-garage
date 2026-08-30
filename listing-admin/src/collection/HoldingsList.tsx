@@ -6,6 +6,7 @@ import { useGradedCollectionAdjust } from "../useGradedCollection";
 import { useQuickAdd, useQuickAddSearch } from "./useQuickAddSearch";
 import { fmtCents } from "../priceFormat";
 import { HoldingsToolbar, QuickAddPanel } from "./HoldingsToolbar";
+import { IconUpload } from "../ui/icons";
 import {
   DeltaValue,
   EmptyNote,
@@ -232,8 +233,9 @@ export default function HoldingsList({
           </button>
         )}
 
-        <button type="button" className="cg-cd-chip-btn" onClick={onImportClick}>
-          Import CSV
+        <button type="button" className="cg-cd-chip-btn cg-iconbtn cg-iconbtn--collapse" onClick={onImportClick} aria-label="Import CSV" title="Import CSV">
+          <IconUpload size={14} aria-hidden />
+          <span className="cg-iconbtn-label">Import CSV</span>
         </button>
       </HoldingsToolbar>
 

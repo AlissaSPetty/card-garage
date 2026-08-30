@@ -11078,6 +11078,8 @@ html[data-theme="dark"] .cg-sh-root {
   justify-content: center;
   gap: 6px;
 }
+/* Tighter gap for dense chips (quick-add finish chips). */
+.cg-iconbtn--tight { gap: 4px; }
 /* icon-only buttons in the Settings families + inline form cancels */
 .cg-set-icon-btn,
 .cg-cd-alert-cancel-btn {
@@ -11135,6 +11137,16 @@ html[data-theme="dark"] .cg-sh-root {
 
 /* ── Tap targets + label hiding at ≤900px (mobile + tablet) ───────────────── */
 @media (max-width: 900px) {
+  /* Collection import buttons (EmptyCollection / HoldingsList / CollectionChrome)
+     collapse to a square upload-icon button, matching the dashboard treatment. */
+  .cg-iconbtn--collapse .cg-iconbtn-label { display: none; }
+  .cg-iconbtn--collapse {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    justify-content: center;
+  }
+
   /* Dashboard: Import CSV collapses to a square upload-icon button. */
   .db-csv-import-label { display: none; }
   .db-csv-import-btn {

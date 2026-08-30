@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
-import { Button } from "./ui";
+import { Button, IconUpload } from "./ui";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import { useCollectionScope } from "./collectionScope";
@@ -487,8 +487,9 @@ function EmptyCollection({ onImportClick }: { onImportClick: () => void }) {
         <Button family="cd" variant="primary" to="/">
           Browse the catalog →
         </Button>
-        <Button family="cd" variant="ghost" onClick={onImportClick}>
-          Import a CSV
+        <Button family="cd" variant="ghost" onClick={onImportClick} aria-label="Import a CSV" title="Import a CSV" className="cg-iconbtn cg-iconbtn--collapse">
+          <IconUpload size={16} aria-hidden />
+          <span className="cg-iconbtn-label">Import a CSV</span>
         </Button>
       </div>
     </div>

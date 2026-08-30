@@ -1,5 +1,6 @@
 import { NavLink } from "react-router-dom";
 import { Button } from "../ui";
+import { IconUpload, IconPlus } from "../ui/icons";
 import { formatRelativeAgo } from "../priceFormat";
 import { PRICE_METHODOLOGY_URL } from "../SoldTrustMeter";
 
@@ -116,11 +117,13 @@ export function CollectionHeader({
             ))}
           </div>
         )}
-        <Button family="cd" variant="ghost" onClick={onImportClick}>
-          Import
+        <Button family="cd" variant="ghost" onClick={onImportClick} aria-label="Import CSV" title="Import CSV" className="cg-iconbtn cg-iconbtn--collapse">
+          <IconUpload size={16} aria-hidden />
+          <span className="cg-iconbtn-label">Import</span>
         </Button>
-        <NavLink to="/" className="cg-cd-btn cg-cd-btn--primary">
-          + Add cards
+        <NavLink to="/" className="cg-cd-btn cg-cd-btn--primary cg-iconbtn">
+          <IconPlus size={15} aria-hidden />
+          Add cards
         </NavLink>
       </div>
     </header>
