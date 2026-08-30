@@ -48,6 +48,27 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## disk-model-recalibration-pro
+- Status: in-progress
+- Owner: card-garage (lead, this session)
+- Updated: 2026-08-30T06:41Z
+- Task: Tech-debt (operator-directed, from SESSION_HANDOFF item D) — recalibrate the digest's disk model from the dead 500 MB free-tier numbers to the 8 GB Pro disk. Run-mode = Agent-Teams (a); done directly by lead (single-constant restate on an already-tested mechanism).
+- ✅ SCOPED (read-only prod): the reindex guard (`20261014000000`) + retention windows (`20261016000000`) were already recalibrated for Pro; the LAST 500 MB-era disk number in the digest is `run_data_health_digest()`'s `snapshot_retention_threshold` WARN — `v_snapshot_size_warn_bytes` = 400 MB (an early-warning buffer below the 500 MB free-tier cap, `20260731000000`). `tcgplayer_price_snapshots` is 146 MB growing ~2 MB/day; on 8 GB (db is 471 MB/8 GB) that WARN is a stale free-tier alarm that would misfire in a few months.
+- ✅ MIGRATION WRITTEN + LOCALLY VERIFIED: `20261030000000_recalibrate_snapshot_disk_warn_pro.sql` — full restate of `run_data_health_digest()` from `20261027000000` (the current version) changing EXACTLY ONE line: `v_snapshot_size_warn_bytes` 400 MB → 2 GB (25% of the provisioned disk, ~2 yr runway; a "revisit the still-open `SNAPSHOT_RETENTION_DECISION.md`" prompt, NOT a disk-exhaustion alarm). Lead checks I ran MYSELF: `diff` of the extracted function block vs `20261027000000` = EXACTLY that one line (function otherwise byte-identical — built by verbatim extract, no hand-transcription); local apply CAUGHT that `2048*1024*1024` overflows int4 (2³¹) → written `2048::bigint*1024*1024`; re-applied to local DB (CREATE FUNCTION/REVOKE clean), ran `run_data_health_digest(false)` → `snapshot_size_warn_bytes` metric = 2048 MB; invariant-#9 trailing revoke byte-identical to live. Pure SQL, zero TS → Jest/Vitest unaffected. CLAUDE.md disk row updated (invariant #7).
+- Files (scope commit to these only): the migration + `CLAUDE.md` (+ this AGENT_STATUS).
+- ✅ OPERATOR APPROVED LANDING (2026-08-30 "yes land it"). Pre-flight `supabase migration list --linked` confirmed `20261030000000` is the ONLY pending (remote empty; all else local==remote), so `db push` applies only this file. Committing + pushing git, then `supabase db push`, then read-only prod verify of the constant.
+- Next: prod-verify after `db push` (function definition shows `2048::bigint * 1024 * 1024`), then flip this block to done.
+- Blocker: none — landing in progress.
+
+## deal-cadence-evaluation
+- Status: done
+- Owner: card-garage (lead, this session)
+- Updated: 2026-08-30T06:41Z
+- Task: Tech-debt (operator-directed, from SESSION_HANDOFF item D) — evaluate bumping the deal-refresh cron `*/6 → */4` (the ~64% plateau was a "revisit in 1-2 weeks" item, `20261015000000`). Run-mode = Agent-Teams (a); read-only evaluation.
+- ✅ EVALUATED → NO CHANGE WARRANTED (read-only prod, 2026-08-30). The `*/12 → */6` bump (`20261015000000`, landed ~08-23) broke the plateau: `deal_coverage_pct` climbed 64.0% (08-20) → 66.1 (08-23, bump day) → 71.4 (08-26) → 74.8 (08-29) → 76.3 (now, 9,147/11,984 eligible), still rising ~1 pt/day and well clear of the `deal_coverage_low` WARN floor (55). The bump is doing its job; `*/4` would only marginally accelerate an already-successful convergence at the cost of more eBay Browse calls + BIN write churn. Recommendation: LEAVE at `*/6`. Re-evaluate only if coverage plateaus below ~80% or the eligible set jumps again (as it did 7,942 → 11,984 over the sold-throughput work).
+- Next: none — evaluation complete, no migration, no cron/code change made.
+- Blocker: none — done.
+
 ## mobile-tablet-iconography-pass
 - Status: done
 - Owner: card-garage (lead, this session)
