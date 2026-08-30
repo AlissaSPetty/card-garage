@@ -49,9 +49,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## disk-model-recalibration-pro
-- Status: in-progress
+- Status: done
 - Owner: card-garage (lead, this session)
-- Updated: 2026-08-30T06:41Z
+- Updated: 2026-08-30T06:44Z
+- ✅ LANDED + PROD-VERIFIED (2026-08-30, operator approved "yes land it"): commit `ed9dce9` (migration + CLAUDE.md + AGENT_STATUS) pushed to origin/main; `supabase db push` applied `20261030000000` clean (was the only pending). Read-only prod verify via `pg_get_functiondef` — the live digest constant line reads `v_snapshot_size_warn_bytes constant bigint := 2048::bigint * 1024 * 1024`. No cron/frontend/Edge impact (pure digest SQL). Blocker: none — done.
 - Task: Tech-debt (operator-directed, from SESSION_HANDOFF item D) — recalibrate the digest's disk model from the dead 500 MB free-tier numbers to the 8 GB Pro disk. Run-mode = Agent-Teams (a); done directly by lead (single-constant restate on an already-tested mechanism).
 - ✅ SCOPED (read-only prod): the reindex guard (`20261014000000`) + retention windows (`20261016000000`) were already recalibrated for Pro; the LAST 500 MB-era disk number in the digest is `run_data_health_digest()`'s `snapshot_retention_threshold` WARN — `v_snapshot_size_warn_bytes` = 400 MB (an early-warning buffer below the 500 MB free-tier cap, `20260731000000`). `tcgplayer_price_snapshots` is 146 MB growing ~2 MB/day; on 8 GB (db is 471 MB/8 GB) that WARN is a stale free-tier alarm that would misfire in a few months.
 - ✅ MIGRATION WRITTEN + LOCALLY VERIFIED: `20261030000000_recalibrate_snapshot_disk_warn_pro.sql` — full restate of `run_data_health_digest()` from `20261027000000` (the current version) changing EXACTLY ONE line: `v_snapshot_size_warn_bytes` 400 MB → 2 GB (25% of the provisioned disk, ~2 yr runway; a "revisit the still-open `SNAPSHOT_RETENTION_DECISION.md`" prompt, NOT a disk-exhaustion alarm). Lead checks I ran MYSELF: `diff` of the extracted function block vs `20261027000000` = EXACTLY that one line (function otherwise byte-identical — built by verbatim extract, no hand-transcription); local apply CAUGHT that `2048*1024*1024` overflows int4 (2³¹) → written `2048::bigint*1024*1024`; re-applied to local DB (CREATE FUNCTION/REVOKE clean), ran `run_data_health_digest(false)` → `snapshot_size_warn_bytes` metric = 2048 MB; invariant-#9 trailing revoke byte-identical to live. Pure SQL, zero TS → Jest/Vitest unaffected. CLAUDE.md disk row updated (invariant #7).
