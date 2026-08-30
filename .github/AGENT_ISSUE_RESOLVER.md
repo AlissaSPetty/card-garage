@@ -1,5 +1,7 @@
 # Agent Issue Resolver
 
+*An event-driven, label-gated pipeline that turns an `agent-ready` issue into one reviewable PR.*
+
 Hands-off pipeline: a labeled GitHub issue is auto-resolved by a headless Claude Code **lead** that
 fans work out to IC subagents, producing **one PR per issue** on its own branch, then relabels the
 issue `needs-review` for you. Complements the existing **Agent-Teams Watchdog** (which *opens*
