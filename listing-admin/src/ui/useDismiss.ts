@@ -19,6 +19,15 @@ import { useEffect, type RefObject } from "react";
  *     for menus that should scroll-follow rather than close
  *   - resizes the window
  *
+ * Scroll and resize are guarded so they do NOT dismiss while focus lives inside
+ * the layer: on mobile, tapping an input inside a popover (e.g. the price field
+ * in the add-with-details flow) opens the virtual keyboard, which resizes the
+ * visual viewport and scrolls the field into view — firing resize/scroll. Left
+ * unguarded, that closed the popover the instant the keyboard tried to appear,
+ * so the field could never be typed into. A real resize/scroll while nothing
+ * inside is focused still dismisses; outside-pointerdown and Escape are never
+ * guarded (an outside tap blurs the field first, so focus has already left).
+ *
  * The layer's own element must be reachable from `ref` so clicks inside it are
  * not treated as "outside". Pass `ignore` (typically the trigger button) so a
  * second click on the control that opened the layer is handled by that
@@ -49,15 +58,22 @@ export function useDismiss({
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") onDismiss();
     };
+    // Skip dismissal when the resize/scroll is the mobile keyboard opening for
+    // an input inside the layer — otherwise the popover closes before it can be
+    // typed into (see the header note).
+    const onReposition = () => {
+      if (ref.current?.contains(document.activeElement)) return;
+      onDismiss();
+    };
     document.addEventListener("pointerdown", onPointerDown, true);
     document.addEventListener("keydown", onKeyDown);
-    if (closeOnScroll) window.addEventListener("scroll", onDismiss, true);
-    window.addEventListener("resize", onDismiss);
+    if (closeOnScroll) window.addEventListener("scroll", onReposition, true);
+    window.addEventListener("resize", onReposition);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("keydown", onKeyDown);
-      if (closeOnScroll) window.removeEventListener("scroll", onDismiss, true);
-      window.removeEventListener("resize", onDismiss);
+      if (closeOnScroll) window.removeEventListener("scroll", onReposition, true);
+      window.removeEventListener("resize", onReposition);
     };
   }, [active, ref, onDismiss, closeOnScroll, ignore]);
 }
