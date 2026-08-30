@@ -48,6 +48,18 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## high-value-backfill-enqueuer
+- Status: in-progress
+- Owner: card-garage (lead, this session)
+- Updated: 2026-08-30T07:20Z
+- Task: The zero-vendor "fallback" (operator chose it over the $6/mo PriceCharting build) — a standing pg_cron enqueuer that automates the manual `market_sold_force_enqueue()` toil for high-value uncomped singles (done this session TWICE: 388 + 24). Run-mode = Agent-Teams (a); built directly by lead (focused single migration on the proven enqueuer pattern).
+- ✅ MIGRATION WRITTEN + VALIDATED: `20261031000000_high_value_backfill_enqueuer.sql` — `market_sold_enqueue_high_value_backfill(min_price_cents=5000, limit=100)` + cron `sold-comps-enqueue-high-value-backfill` (every 6 h). Walks the ~527-card ≥$50 uncomped backlog top-down by value at **priority 45** (above sealed 40, below all demand bands). **Churn-safe throttle:** gates on `next_sold_refresh_at <= now()`, reusing the cold-tier 30 d cadence — ≥$50 cards are dormancy-exempt, so a naive sweep would reintroduce the empty-churn dormancy kills; do NOT drop that gate. Structurally copied from `market_sold_enqueue_newest_release_sets` (20260909000000): CTE select → `cross join lateral tcgplayer_active_finishes` → distinct → bump_leased → INSERT ON CONFLICT (idempotent). Invariants: #1 single-writer untouched (only enqueues), #3 pg_cron, #9 revoke. Pure SQL.
+- ✅ HONEST YIELD (recorded, not oversold): measured 388/24 → mostly asking `browse_estimate` + working sold link + verified-empty, real comps only for the PPT-covered minority. Value = automate toil + stop backlog rebuild, NOT a real-sold fix (that's `docs/PRICECHARTING_FEASIBILITY_SPIKE.md`, operator deferred the $6/mo).
+- ✅ LOCAL VERIFIED: applies clean, function runs, ACL owner+service_role only (invariant #9), cron created+active. ✅ PROD READ-ONLY: selection returns 0 due NOW (correct — this session's enqueues just cleared the backlog; all 527 are cold-tier scheduled due 08-31→09-21, none dormant/null), so it's idle today and ramps tomorrow as cards come due. Forward-looking maintenance, no immediate change.
+- Files (scope commit to these only): the migration + `CLAUDE.md` (invariant #5 enqueue-path note) + this AGENT_STATUS.
+- Next: OPERATOR-APPROVED landing ("land it") — commit + push, then `supabase db push` (`20261031000000` confirmed the only pending), then prod-verify function + cron, then flip this block to done.
+- Blocker: none — landing in progress.
+
 ## disk-model-recalibration-pro
 - Status: done
 - Owner: card-garage (lead, this session)
