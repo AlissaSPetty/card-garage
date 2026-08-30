@@ -123,6 +123,17 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Next: none — workstream complete. Remaining sealed follow-ups deferred by design (Tier 2 borderline + Tier 3 genuine left priced; the override table is the tool if any later prove bogus).
 - Blocker: none — done.
 
+## uncomped-highvalue-enqueue-backfill
+- Status: in-progress
+- Owner: card-garage (lead, this session)
+- Updated: 2026-08-30
+- Task: The deferred "~6–8 clean-name uncomped high-value" follow-up from `uncomped-highvalue-query-fix`. Operator picked "small data fix" then "enqueue all 24". Run-mode = **Agent-Teams (a)**; done directly by lead (read-only diagnosis + a one-off service_role enqueue, no code).
+- ✅ ROOT CAUSE CORRECTED (read-only prod, 2026-08-30): IC-2's earlier "shared-art title ambiguity / PPT non-coverage" hypothesis was only partly right. Measured: of the **24** clean-name (`no (...)`/`[...]`) uncomped ≥$50 singles with no graded data, **22 had NO market_sold_comps row at all** (never processed) — only 2 (Blastoise EX XY122, Minun POP3) had even an asking `browse_estimate`. The real cause is an **enqueue-coverage gap**: they're high-value but non-volatile cards in old promo/special sets (Professor Program, McDonald's Promos, Prize Pack Series, Jumbo Cards, Countdown Calendar, POP), so NO enqueuer reaches them (not Hot 24 = no price movement, not a newest-release set, not sealed). Not a query bug. All 24 ARE sold-comp eligible (`tcgplayer_active_finishes()` returns Holo/Normal).
+- ✅ ENQUEUED ON PROD (operator approved "all 24", 2026-08-30): `market_sold_force_enqueue(card, finish::market_rss_card_type)` over each of the 24 × its active finishes → **28 queue rows / 24 distinct cards, priority 50** (verified in `market_sold_finish_queue`). Same proven mechanism as the 388 qualifier re-enqueue. No code, no migration.
+- Expected outcome (honest): the ~4 Prize Pack Series V/VMAX (Eternatus VMAX $175, Mew V $108, Alcremie VMAX $94, Crobat V $70) + maybe some McDonald's promos → real **PPT** sold (modern, PPT-covered, product_id-keyed so shared-art ambiguity doesn't bite); most others → honestly-badged asking estimate + a working "View sold on eBay" link; the jumbos + Professor Program staff promos likely stay empty (PPT doesn't cover oversized/staff cards) — the genuine floor, same as the 388's 326/388.
+- Next: MEASUREMENT (hours out, once the worker drains the 28 rows at priority 50 — below the hot-mover 76–99 / newest-set 76 bands, so it fills idle capacity): re-run the 24-card bucket split (no-comp-row → real-sold / asking / still-empty). NO code follow-up expected. The broader systemic gap (high-value old-promo cards are permanently uncomped because coverage is movement-driven by design — Hot 24 gate, invariant #5) is a bigger scoping decision deliberately NOT bundled here.
+- Blocker: none — enqueue landed; only the timed measurement remains.
+
 ## tcgcsv-failed-groups-ack
 - Status: done
 - Owner: card-garage (lead, this session)
