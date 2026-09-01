@@ -48,6 +48,16 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## feedback-button-github-issue
+- Status: in-progress
+- Owner: card-garage (lead, this session)
+- Updated: 2026-09-01T03:01Z
+- Task: In-app "Send feedback" button (mirrors Mimir's widget) → files a GitHub issue in AlissaSPetty/card-garage with ONE type label (bug/feature/enhancement/question + a constant `user-feedback`). Works logged-out; signed-in attaches opaque uid+tier, NEVER PII. **Must never apply `agent-ready`** (the Agent Issue Resolver trigger). Run-mode = Agent-Teams (a), operator-approved. Plan: `~/.claude/plans/done-hidden-pony.md`.
+- Design (settled): new floating FAB `listing-admin/src/FeedbackButton.tsx` (global via a `FeedbackGate` in App.tsx, hidden on /auth+/reset-password) + modal (2×2 type picker, optional details textarea, collapsible diagnostics "no keys or secrets"), submits via `supabase.functions.invoke("report-issue")`. New fail-soft Edge fn `report-issue` (derives opaque uid from JWT, rate-limited, maps type→label, POSTs GitHub API, returns 200 `{mode:"stub"}` when GITHUB_ISSUE_TOKEN/REPO unset — mirrors alert-dispatcher). New migration `feedback_submission_throttle` table + `consume_feedback_submission()` RPC (invariant #9 revoke; no per-IP limiter exists today). `config.toml` needs `[functions.report-issue] verify_jwt=false`. Pre-create 5 labels via `gh label create` (API won't auto-create). Secrets already set by operator.
+- Delegation: ic-specialist = backend (migration + edge fn + config.toml); ic-generalist = frontend (FeedbackButton + icon + App mount + styles + tests). Lead verifies both, updates CLAUDE.md/OPERATIONS.md/DATABASE.md, pauses for db push + gh label create + landing.
+- Next: launch both ICs in parallel; verify on return.
+- Blocker: none
+
 ## high-value-backfill-enqueuer
 - Status: done
 - Owner: card-garage (lead, this session)
