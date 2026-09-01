@@ -107,6 +107,7 @@ the value here and mirror it, don't let the copies drift.
 | PPT miss cache TTL | 7 days (2 days for newest-set) | EDGE `pokemon_price_tracker.ts` / SQL `20260610180000` |
 | Browse getItem | daily 400 | SQL `browse_getitem_budget` |
 | Per-user card-fetch throttle | 30 calls / 10-min window (env-clamped: window `[1,60]`, limit `[1,500]`); prune `>2d` | SQL `20260802000000` / EDGE `market-comps-card-fetch` |
+| Feedback-submission throttle | 5 calls / 60-min window (env-clamped: window `[1,1440]`, limit `[1,100]`); keyed `user:<uuid>` signed-in else `ip:<sha256(ip+salt)>`; prune `>7d` | SQL `20261032000000` / EDGE `report-issue` |
 
 ---
 
@@ -163,6 +164,7 @@ the value here and mirror it, don't let the copies drift.
 | `dashboard_hot_mover_entries` | delete `>90 days` | `40 1 * * *` `20260711000000` |
 | `sold_comp_guard_rejections` | delete `>30 days` | `55 1 * * *` `20260721000000` |
 | `card_fetch_throttle` | delete `>2 days` | `20260802000000` |
+| `feedback_submission_throttle` | delete `>7 days` | `20 3 * * *` `20261032000000` |
 | `portfolio_value_snapshots` | keep 400 days | `45 1 * * *` `20260713000000` |
 | `ingest_run_log` | delete `>30 days` | `10 2 * * *` |
 | **Permanent (never prune)** | `market_observed_sales`, `market_sold_comp_snapshots`, `graded_card_sold_comps`, `portfolio_value_snapshots` (moat / history) | policy |

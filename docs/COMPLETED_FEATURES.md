@@ -21,6 +21,57 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## In-app "Send feedback" button → GitHub issue
+
+**What it does (user's view).** A small floating "Feedback" button sits in the
+bottom-right corner of every page (mirroring the Mimir desktop app's feedback
+widget) — logged out or signed in. Clicking it opens a modal: pick a type (Bug /
+Feature / Improvement / Other), optionally describe what happened, and hit Send.
+It files a GitHub issue in the app's repo labeled by type plus `user-feedback`, so
+the operator sees it without the reporter needing a GitHub account. A collapsible
+"Attached diagnostics — no keys or secrets" section tells the reporter exactly
+what's included (page, browser/OS, screen size, language, timezone, app version,
+and plan tier if signed in) — never an email, name, or account id.
+
+**Completed** 2026-09-01 · commits `a02dd1b` (feature) + `a0e959f`
+(agent-status/docs) · built via the Agent-Teams workflow (lead + two ICs).
+
+**Surfaces.** `supabase/functions/report-issue/index.ts` (new Edge Function,
+`verify_jwt=false`), `supabase/migrations/20261032000000_feedback_submission_throttle.sql`
+(new `feedback_submission_throttle` table + `consume_feedback_submission()` /
+`prune_feedback_submission_throttle()` RPCs + daily pg_cron prune), `supabase/config.toml`.
+`listing-admin/src/FeedbackButton.tsx` (new, +`FeedbackButton.test.tsx`),
+`ui/icons.tsx` (`IconFeedback`) + `ui/index.ts`, `App.tsx` (`FeedbackGate`, +
+`App.test.tsx` stub), `styles.css` (`cg-fb-*` block), `vite.config.ts` +
+`vite-env.d.ts` (`__APP_COMMIT__` build-SHA define). Docs: `CLAUDE.md`,
+`docs/OPERATIONS.md`, `docs/DATABASE.md`, `docs/FRONTEND.md`,
+`docs/DATA_RULES_INVENTORY.md`, `.github/AGENT_ISSUE_RESOLVER.md`.
+
+**Verified.** `tsc --noEmit` clean; Vitest 23/23 on the affected files (873/873
+on the full listing-admin suite, run by the frontend IC); `deno check` clean on
+the function. **Live prod smoke test post-deploy:** an anon POST to the deployed
+function filed a real GitHub issue (#13) with labels exactly `[bug, user-feedback]`
+— confirmed **no `agent-ready`** ever reaches GitHub — and an invalid `type`
+correctly returned 400; the test issue was closed. Migration applied via
+`supabase db push` (confirmed the only pending migration beforehand); function
+deployed via `supabase functions deploy report-issue`; the 5 GitHub labels
+(`bug`/`feature`/`enhancement`/`question`/`user-feedback`) were created/confirmed
+in the repo before landing.
+
+**Not verified / honest scope.** No cross-browser/cross-device/theme manual pass
+of the modal itself — only the smoke-tested request path was exercised live. The
+fail-soft `mode:"stub"` branch (returns 200 without filing an issue when
+`GITHUB_ISSUE_TOKEN`/`GITHUB_ISSUE_REPO` are unset) is covered by the function's
+logic and by the frontend's "treat stub like success" UI path, but was not
+exercised against the *live* deployment, since the operator's GitHub secrets were
+already set before the first prod call. The anon per-IP throttle
+(`consume_feedback_submission`, salted-hash keyed) was smoke-tested for
+allow/deny behavior locally, not load-tested for abuse at scale. Issue body
+Markdown rendering was eyeballed on one real issue, not exhaustively checked
+against GitHub's renderer.
+
+---
+
 ## eBay sold-search: strip TCGplayer name qualifiers for high-value singles
 
 **What it does (user's view).** High-value vintage/promo/staff singles that carry TCGplayer print-run

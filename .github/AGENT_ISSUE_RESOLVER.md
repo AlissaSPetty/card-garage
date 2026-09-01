@@ -47,6 +47,12 @@ you / an agent:  gh issue create ...  →  add label `agent-ready`
   any PR. **Migrations are written but never applied** — run `supabase db push` yourself after merge
   (the PR body flags this).
 - **Retry:** re-add `agent-ready` to a `agent-failed` issue.
+- **In-app user feedback is a separate, un-queued stream:** the "Send feedback" button
+  (`listing-admin/src/FeedbackButton.tsx` → `report-issue` Edge Function) files issues labeled with
+  a type (`bug`/`feature`/`enhancement`/`question`) plus `user-feedback`. It **never** applies
+  `agent-ready` — that's enforced server-side by a frozen label allowlist the client can't touch, so
+  these issues sit outside this pipeline until an operator reads one and manually decides whether to
+  queue it (`gh label create` step already covers `user-feedback`; see CLAUDE.md's feedback-button row).
 
 ## What it will NOT do (by design)
 
