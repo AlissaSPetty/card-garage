@@ -174,9 +174,12 @@ describe("CatalogGrid", () => {
       ),
     }));
     render(harness(<CatalogGrid {...baseProps()} />));
-    // "Asking" badge (browse_estimate) and the sample-count sub-line.
+    // "Asking" badge (browse_estimate) and the sample-count sub-line. The count
+    // is worded "listings", never "sales" — a browse_estimate sample is a count
+    // of active asking listings, not sold transactions (issue #8).
     expect(await screen.findByText("Asking")).toBeInTheDocument();
-    expect(await screen.findByText(/5 sales ·/)).toBeInTheDocument();
+    expect(await screen.findByText(/5 listings ·/)).toBeInTheDocument();
+    expect(screen.queryByText(/5 sales ·/)).not.toBeInTheDocument();
   });
 
   it("tags a TCGplayer price with the 'Asking' badge when it fell back to a Low listing price", () => {

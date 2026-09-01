@@ -76,6 +76,19 @@ describe("SoldTrustMeter receipt popover", () => {
     );
   });
 
+  it("words an asking (browse_estimate) sample as listings, not sales", () => {
+    render(
+      <SoldTrustMeter
+        assessment={assessment({ tier: "low", label: "Low", reasons: ["asking prices, not sold data"] })}
+        receipt={receipt({ source: "browse_estimate", confidence: null, sampleSize: 25 })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain("Based on 25 listings.");
+    expect(dialog.textContent).not.toContain("Based on 25 sales.");
+  });
+
   it("marks thin samples and stale values as confidence-lowering", () => {
     render(
       <SoldTrustMeter

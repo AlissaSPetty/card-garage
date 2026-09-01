@@ -7,6 +7,7 @@ import {
   soldCompFlaggedForFinish,
   soldCompRealSoldTrusted,
   soldMetaDescriptionPhrase,
+  soldSampleCountLabel,
   soldSourceTooltip,
   soldTrustAssessment,
   soldTrustFor,
@@ -120,6 +121,20 @@ describe("soldCompRealSoldTrusted / high-sample carve-out", () => {
     expect(isAskingSource("legacy")).toBe(false);
     expect(isAskingSource(null)).toBe(false);
     expect(isAskingSource(undefined)).toBe(false);
+  });
+
+  it("words the sample count as listings for asking sources, sales otherwise", () => {
+    // browse_estimate is a count of active ASKING listings, never sales.
+    expect(soldSampleCountLabel("browse_estimate", 25)).toBe("25 listings");
+    expect(soldSampleCountLabel("browse_estimate", 1)).toBe("1 listing");
+    // Real-sold and unknown/legacy sources keep "sales".
+    expect(soldSampleCountLabel("pokemonpricetracker", 14)).toBe("14 sales");
+    expect(soldSampleCountLabel("observed", 1)).toBe("1 sale");
+    expect(soldSampleCountLabel("finding_api", 3)).toBe("3 sales");
+    expect(soldSampleCountLabel("legacy", 5)).toBe("5 sales");
+    expect(soldSampleCountLabel(null, 2)).toBe("2 sales");
+    // Nullish sample size falls back to 0 (plural).
+    expect(soldSampleCountLabel("browse_estimate", null)).toBe("0 listings");
   });
 
   it("trusts a well-sampled real-sold comp in the (4x, 8x] high band", () => {
