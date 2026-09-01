@@ -5678,6 +5678,14 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 .cg-cw-value-label {
   margin-bottom: 4px;
 }
+/* Scope qualifier ("· Singles" / "· Sealed") on the widget's Portfolio value
+   label — the value follows the dashboard's catalog scope, so it names it
+   inline rather than looking like a different total from /collection (issue
+   #9). Muted + non-bold so it reads as a qualifier, not part of the label. */
+.cg-cw-value-scope {
+  font-weight: 600;
+  color: var(--cg-meta, oklch(62% 0.08 240));
+}
 .cg-cw-value-fig {
   font-weight: 700;
   font-size: 36px;
