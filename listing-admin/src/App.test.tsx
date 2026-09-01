@@ -41,6 +41,11 @@ vi.mock("./useIsOperator", () => ({
 // its data hooks (tier/profile/badges) don't need Supabase plumbing here.
 vi.mock("./SiteHeader", () => ({ default: () => null }));
 
+// Likewise the feedback FAB — chrome outside the routing under test, and its
+// own supabase.functions.invoke/tier plumbing is covered by
+// FeedbackButton.test.tsx.
+vi.mock("./FeedbackButton", () => ({ default: () => null }));
+
 // Stub every page so the shell renders without Supabase/query plumbing.
 vi.mock("./PokemonDashboard", () => ({
   default: () => <div>dashboard-page</div>,

@@ -139,3 +139,15 @@ export function IconRefresh({ size, strokeWidth, ...rest }: IconProps & { stroke
     </svg>
   );
 }
+
+/** Speech-bubble glyph for the "Send feedback" FAB — deliberately not a
+ * literal bug icon, since feedback also covers feature/improvement/other. */
+export function IconFeedback({ size, strokeWidth, ...rest }: IconProps & { strokeWidth?: number }) {
+  return (
+    <svg {...base({ size, strokeWidth, ...rest })}>
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      <line x1="7" y1="8" x2="17" y2="8" />
+      <line x1="7" y1="12" x2="13" y2="12" />
+    </svg>
+  );
+}

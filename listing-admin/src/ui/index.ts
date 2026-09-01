@@ -36,6 +36,7 @@ export {
   IconChevronRight,
   IconClose,
   IconRefresh,
+  IconFeedback,
 } from "./icons";
 
 // Promoted generic primitives (re-exported from collection/CollectionPrimitives)

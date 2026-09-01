@@ -9,3 +9,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** Build-time commit sha injected via vite.config.ts's `define` — see FeedbackButton.tsx. */
+declare const __APP_COMMIT__: string;

@@ -17,6 +17,7 @@ import PokemonDashboard from "./PokemonDashboard";
 import AuthPage from "./AuthPage";
 import ThemeToggle from "./ThemeToggle";
 import SiteHeader from "./SiteHeader";
+import FeedbackButton from "./FeedbackButton";
 
 /**
  * The global site header (SiteHeader) is chrome above every route EXCEPT the
@@ -41,6 +42,18 @@ function HeaderGate({
   return (
     <SiteHeader session={session} theme={theme} setTheme={setTheme} onSignOut={onSignOut} />
   );
+}
+
+/**
+ * The feedback FAB is chrome above every route, same rule as HeaderGate: hide
+ * it on the auth surfaces, which shouldn't carry app chrome mid-auth.
+ */
+function FeedbackGate({ session }: { session: Session | null }) {
+  const location = useLocation();
+  if (location.pathname === "/auth" || location.pathname === "/reset-password") {
+    return null;
+  }
+  return <FeedbackButton session={session} />;
 }
 
 const CardDetailPage = lazy(() => import("./CardDetailPage"));
@@ -172,6 +185,7 @@ export default function App() {
         setTheme={setTheme}
         onSignOut={signOut}
       />
+      <FeedbackGate session={session} />
       <Suspense fallback={<p className="text-muted text-sm">Loading page…</p>}>
         <Routes>
         <Route

@@ -421,6 +421,12 @@ verify_jwt = false
 [functions.portfolio-snapshot]
 verify_jwt = false
 
+# In-app "Send feedback" — must accept anonymous callers, so the gateway JWT
+# check is disabled here. The handler derives identity from the Bearer token
+# itself (auth.getUser(), anon-safe) and rate-limits per user / per IP-hash.
+[functions.report-issue]
+verify_jwt = false
+
 [edge_runtime]
 enabled = true
 # Supported request policies: `oneshot`, `per_worker`.

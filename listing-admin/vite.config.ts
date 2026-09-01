@@ -1,9 +1,24 @@
+import { execSync } from "node:child_process";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+
+// Best-effort build-time commit sha, surfaced to the client as __APP_COMMIT__
+// (see FeedbackButton.tsx's diagnostics) — purely informational for whoever
+// triages a filed issue, so a missing git binary/detached CI checkout must
+// never fail the build; it just falls back to "dev".
+let appCommit = "dev";
+try {
+  appCommit = execSync("git rev-parse --short HEAD").toString().trim();
+} catch {
+  // no git / not a repo checkout (e.g. some CI artifact builds) — keep "dev"
+}
 
 export default defineConfig({
   plugins: [react()],
   server: { port: 5174 },
+  define: {
+    __APP_COMMIT__: JSON.stringify(appCommit),
+  },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],

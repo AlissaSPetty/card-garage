@@ -11336,3 +11336,145 @@ html[data-theme="dark"] .cg-sh-root {
   /* CSV import modal close. */
   .db-csv-close-btn { min-width: 44px; min-height: 44px; padding: 0; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Feedback button (FeedbackButton.tsx) — a global floating "Send feedback"
+   FAB + modal mirroring the Mimir desktop app's feedback widget. The modal
+   itself reuses the cg-set-modal-* chrome (see the "Modals" block earlier in
+   this file); cg-fb-* covers only the feedback-specific inner markup. Both
+   the FAB and modal panel carry `.cg-cd` so they inherit the --cd-* theme
+   tokens even though FeedbackButton mounts at the App root, outside any
+   page's own .cg-cd tree.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.cg-fb-fab {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 55; /* above page content, below the sticky header/modals (60) and mobile tab bar (90) */
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--cd-border);
+  border-radius: 999px;
+  padding: 12px 16px 12px 14px;
+  background: var(--cd-accent);
+  color: var(--cd-on-accent);
+  font: 700 12px "Space Grotesk";
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+}
+.cg-fb-fab:hover { background: var(--cd-accent-hover); }
+.cg-fb-fab-label { white-space: nowrap; }
+
+/* Modal panel width; body layout is a simple gapped column. */
+.cg-fb-modal { max-width: 460px; }
+.cg-fb-body { display: flex; flex-direction: column; gap: 16px; }
+
+.cg-fb-section { display: flex; flex-direction: column; gap: 9px; }
+.cg-fb-section-label {
+  font: 700 10px "Space Mono";
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--cd-muted);
+}
+
+.cg-fb-typegrid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.cg-fb-type-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid var(--cd-border);
+  border-radius: 10px;
+  background: var(--cd-surface);
+  padding: 11px 12px;
+  cursor: pointer;
+  color: var(--cd-text-2);
+  font: 600 12px "Space Grotesk";
+  text-align: left;
+}
+.cg-fb-type-btn:hover { border-color: var(--cd-accent); }
+.cg-fb-type-btn.is-selected {
+  border-color: var(--cd-accent);
+  color: var(--cd-text);
+  background: var(--cd-accent-soft);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cd-accent) 25%, transparent);
+}
+.cg-fb-type-btn svg { flex: none; color: inherit; }
+
+.cg-fb-textarea {
+  width: 100%;
+  min-height: 92px;
+  resize: vertical;
+  border: 1px solid var(--cd-border);
+  border-radius: 8px;
+  background: var(--cd-surface);
+  padding: 10px 12px;
+  font: 500 13px/1.5 "Space Grotesk";
+  color: var(--cd-text);
+}
+.cg-fb-textarea::placeholder { color: var(--cd-muted); }
+.cg-fb-textarea:focus {
+  outline: none;
+  border-color: var(--cd-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cd-accent) 14%, transparent);
+}
+
+.cg-fb-diagnostics {
+  border: 1px solid var(--cd-border);
+  border-radius: 8px;
+}
+.cg-fb-diagnostics summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+  font: 600 12px "Space Grotesk";
+  color: var(--cd-text-2);
+}
+.cg-fb-diagnostics summary::-webkit-details-marker { display: none; }
+.cg-fb-diagnostics-note {
+  font: 600 10px "Space Mono";
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--cd-muted);
+}
+.cg-fb-diagnostics-list {
+  margin: 0;
+  padding: 0 12px 12px 28px;
+  font: 500 11px/1.6 "Space Grotesk";
+  color: var(--cd-muted);
+}
+
+.cg-fb-success {
+  margin: 6px 0;
+  padding: 14px;
+  text-align: center;
+  border-radius: 8px;
+  background: var(--cd-positive-soft);
+  color: var(--cd-positive);
+  font: 700 13px "Space Grotesk";
+}
+
+.cg-fb-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cg-fb-hint { font: 600 11px "Space Mono"; color: var(--cd-muted); }
+.cg-fb-footer-actions { display: flex; gap: 9px; }
+
+/* Mobile: the app pins a fixed bottom tab bar (~80px incl. safe-area) under
+   900px — see .cg-sh-tabbar / `body { padding-bottom: 80px }`. Lift the FAB
+   above it rather than let the two overlap, and drop the text label so the
+   button stays a thumb-sized circle instead of a wide pill crowding the
+   corner. */
+@media (max-width: 899px) {
+  .cg-fb-fab {
+    bottom: calc(80px + 14px + env(safe-area-inset-bottom, 0px));
+    right: 14px;
+    padding: 13px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .cg-fb-fab-label { display: none; }
+}
