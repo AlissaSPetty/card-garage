@@ -30,6 +30,13 @@ export type CollectionQuantityStepperProps = {
   onAdjust: (delta: 1 | -1) => void;
   finishLabel: string;
   disabled?: boolean;
+  /**
+   * Tooltip explaining WHY the control is disabled (e.g. "Archived — read
+   * only"). Rendered as the buttons' `title` so a disabled stepper says
+   * something rather than silently refusing the click. Presentational only —
+   * the caller decides the reason (see `collectionWriteGate.ts`).
+   */
+  disabledTitle?: string;
   onAddWithPrice?: (opts: { quantity: number; priceCents: number | null; acquiredAt: string }) => void;
   /**
    * Disables ONLY the "-" button (independent of `disabled`, which affects
@@ -250,11 +257,16 @@ export function ReduceLotButton({
   itemLabel,
   onReduce,
   onDeleteAll,
+  disabled = false,
+  disabledTitle,
 }: {
   quantity: number;
   itemLabel: string;
   onReduce: (amount: number) => void;
   onDeleteAll: () => void;
+  /** Read-only collection (archived binder) — see `collectionWriteGate.ts`. */
+  disabled?: boolean;
+  disabledTitle?: string;
 }) {
   const { pos, ref, open, close, isOpen } = useAnchoredPopover({
     width: REDUCE_POPOVER_WIDTH,
@@ -262,12 +274,14 @@ export function ReduceLotButton({
     avoidKeyboard: true,
   });
 
-  if (quantity <= 1) {
+  if (quantity <= 1 || disabled) {
     return (
       <button
         type="button"
         className="cd-lot-delete"
         aria-label={`Remove ${itemLabel}`}
+        disabled={disabled}
+        title={disabled ? disabledTitle : undefined}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -385,17 +399,33 @@ export function EditLotPriceButton({
   itemLabel,
   onSave,
   children,
+  disabled = false,
+  disabledTitle,
 }: {
   priceCents: number | null;
   itemLabel: string;
   onSave: (priceCents: number) => void;
   children: React.ReactNode;
+  /** Read-only collection (archived binder) — see `collectionWriteGate.ts`. */
+  disabled?: boolean;
+  disabledTitle?: string;
 }) {
   const { pos, ref, open, close, isOpen } = useAnchoredPopover({
     width: EDIT_PRICE_POPOVER_WIDTH,
     estHeight: EDIT_PRICE_POPOVER_EST_HEIGHT,
     avoidKeyboard: true,
   });
+
+  // Read-only: keep the price VISIBLE (it is data, not an affordance) and drop
+  // the button + pencil entirely, rather than shipping a disabled button that
+  // still looks editable.
+  if (disabled) {
+    return (
+      <span className="cd-lot-price-edit-btn is-readonly" title={disabledTitle}>
+        {children}
+      </span>
+    );
+  }
 
   return (
     <>
@@ -499,17 +529,31 @@ export function EditLotDateButton({
   itemLabel,
   onSave,
   children,
+  disabled = false,
+  disabledTitle,
 }: {
   acquiredAt: string;
   itemLabel: string;
   onSave: (acquiredAt: string) => void;
   children: React.ReactNode;
+  /** Read-only collection (archived binder) — see `collectionWriteGate.ts`. */
+  disabled?: boolean;
+  disabledTitle?: string;
 }) {
   const { pos, ref, open, close, isOpen } = useAnchoredPopover({
     width: EDIT_DATE_POPOVER_WIDTH,
     estHeight: EDIT_DATE_POPOVER_EST_HEIGHT,
     avoidKeyboard: true,
   });
+
+  // Read-only: the date stays visible, the edit affordance goes away.
+  if (disabled) {
+    return (
+      <span className="cd-lot-date-edit-btn is-readonly" title={disabledTitle}>
+        {children}
+      </span>
+    );
+  }
 
   return (
     <>
@@ -604,6 +648,7 @@ export default function CollectionQuantityStepper({
   onAdjust,
   finishLabel,
   disabled = false,
+  disabledTitle,
   onAddWithPrice,
   onRequireAuth,
   disableDecrement = false,
@@ -664,6 +709,7 @@ export default function CollectionQuantityStepper({
           type="button"
           className="collection-stepper-inline-minus"
           aria-label={`Remove one ${finishLabel} from collection`}
+          title={disabled ? disabledTitle : undefined}
           disabled={disabled || quantity <= 0 || disableDecrement}
           onClick={(e) => {
             e.preventDefault();
@@ -686,6 +732,7 @@ export default function CollectionQuantityStepper({
           type="button"
           className="collection-stepper-inline-plus"
           aria-label={`Add one ${finishLabel} to collection`}
+          title={disabled ? disabledTitle : undefined}
           disabled={disabled}
           onClick={(e) => {
             e.preventDefault();
@@ -707,6 +754,7 @@ export default function CollectionQuantityStepper({
         className="collection-stepper-quickadd-btn"
         aria-haspopup={hideStepperDropdown ? undefined : "dialog"}
         aria-expanded={hideStepperDropdown ? undefined : quickAdd.isOpen}
+        title={disabled ? disabledTitle : undefined}
         disabled={disabled}
         onClick={openQuickAdd}
       >
@@ -719,6 +767,7 @@ export default function CollectionQuantityStepper({
           className="collection-stepper-details-btn"
           aria-haspopup="dialog"
           aria-expanded={details.isOpen}
+          title={disabled ? disabledTitle : undefined}
           disabled={disabled}
           onClick={openDetails}
         >

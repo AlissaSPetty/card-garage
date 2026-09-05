@@ -48,6 +48,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## collab-binders-capabilities-gates
+- Status: in-progress
+- Owner: card-garage (lead, this session)
+- Updated: 2026-09-05T20:13Z
+- Task: Thread useCollectionCapabilities into every mutation-bearing leaf (Outstanding §4 of COLLABORATIVE_BINDERS.md)
+- Next: IC agent delivering; lead to verify tsc + tests
+- Blocker: none
+
 ## collab-binders-collection-scope
 - Status: paused
 - Owner: card-garage (lead, this session)

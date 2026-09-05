@@ -458,6 +458,8 @@ export function QuantityStepper({
   label,
   onAdjust,
   confirmCopy,
+  disabled = false,
+  disabledTitle,
 }: {
   quantity: number;
   /** Names the thing being stepped, for the aria-labels and the confirm copy. */
@@ -465,6 +467,14 @@ export function QuantityStepper({
   onAdjust: (delta: 1 | -1) => void;
   /** Overrides the last-copy confirm question. */
   confirmCopy?: string;
+  /**
+   * Read-only collection (an archived binder — see `collectionWriteGate.ts`).
+   * Both buttons go inert and carry `disabledTitle` as their tooltip; the
+   * count still renders, because what you own is data and doesn't stop being
+   * true when the binder is archived.
+   */
+  disabled?: boolean;
+  disabledTitle?: string;
 }) {
   const [confirming, setConfirming] = useState(false);
 
@@ -484,7 +494,8 @@ export function QuantityStepper({
           type="button"
           className="cg-cd-step-btn"
           aria-label={`Remove one ${label}`}
-          disabled={quantity <= 0}
+          disabled={disabled || quantity <= 0}
+          title={disabled ? disabledTitle : undefined}
           onClick={handleDecrement}
         >
           −
@@ -496,6 +507,8 @@ export function QuantityStepper({
           type="button"
           className="cg-cd-step-btn"
           aria-label={`Add one ${label}`}
+          disabled={disabled}
+          title={disabled ? disabledTitle : undefined}
           onClick={() => {
             setConfirming(false);
             onAdjust(1);

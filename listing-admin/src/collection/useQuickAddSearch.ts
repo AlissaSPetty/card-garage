@@ -155,11 +155,23 @@ export type QuickAddVars = { cardId: string; cardType: TcgFinish };
 export function useQuickAdd(
   userId: string | undefined,
   target: CollectionTarget = PERSONAL_COLLECTION_TARGET,
+  /**
+   * `caps.canWriteCards` for `target`. Defaults true — the pre-binder
+   * behaviour, and the behaviour whenever the membership list hasn't resolved
+   * (see `collectionWriteGate.ts`). When false the mutation refuses BEFORE it
+   * reaches Postgres: the UI already disables its Add buttons, and this is the
+   * backstop so a stray call can't slip past into a write the RPC would only
+   * bounce (ZB0xx) after a round trip.
+   */
+  canWrite = true,
 ) {
   const qc = useQueryClient();
   const { collectionId } = target;
   return useMutation<void, Error, QuickAddVars>({
     mutationFn: async ({ cardId, cardType }) => {
+      if (!canWrite) {
+        throw new Error("This collection is read-only, so nothing can be added to it.");
+      }
       await addCollectionLot(
         userId ?? "",
         cardId,

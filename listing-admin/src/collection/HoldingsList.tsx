@@ -90,6 +90,17 @@ export type HoldingsListProps = {
    * binders). Defaults to the personal collection — the pre-binder behaviour.
    */
   target?: CollectionTarget;
+  /**
+   * `caps.canWriteCards` for that collection. Defaults true — the pre-binder
+   * behaviour, and the behaviour whenever the membership list hasn't resolved
+   * (see `collectionWriteGate.ts`: a slow or failed `useMyCollections` must
+   * never disable the personal collection's steppers).
+   */
+  canWrite?: boolean;
+  /** One-phrase tooltip for the disabled controls, e.g. "Archived — read only". */
+  writeBlockedReason?: string | null;
+  /** Sentence stating the refusal once, above the list. */
+  writeBlockedNote?: string | null;
 };
 
 export default function HoldingsList({
@@ -100,6 +111,9 @@ export default function HoldingsList({
   onVisibleCardsChange,
   onImportClick,
   target = PERSONAL_COLLECTION_TARGET,
+  canWrite = true,
+  writeBlockedReason = null,
+  writeBlockedNote = null,
 }: HoldingsListProps) {
   const [query, setQuery] = useState("");
   const [hideBulk, setHideBulk] = useState(false);
@@ -171,7 +185,7 @@ export default function HoldingsList({
     ownedCardIds,
     ownedOnly,
   );
-  const quickAdd = useQuickAdd(userId, target);
+  const quickAdd = useQuickAdd(userId, target, canWrite);
   const [justAdded, setJustAdded] = useState<string | null>(null);
 
   return (
@@ -240,11 +254,26 @@ export default function HoldingsList({
           </button>
         )}
 
-        <button type="button" className="cg-cd-chip-btn cg-iconbtn cg-iconbtn--collapse" onClick={onImportClick} aria-label="Import CSV" title="Import CSV">
+        <button
+          type="button"
+          className="cg-cd-chip-btn cg-iconbtn cg-iconbtn--collapse"
+          onClick={onImportClick}
+          aria-label="Import CSV"
+          disabled={!canWrite}
+          title={canWrite ? "Import CSV" : (writeBlockedReason ?? "Import CSV")}
+        >
           <IconUpload size={14} aria-hidden />
           <span className="cg-iconbtn-label">Import CSV</span>
         </button>
       </HoldingsToolbar>
+
+      {/* Said once, above the inventory, rather than on every disabled row:
+          the refusal is a property of the collection. */}
+      {!canWrite && writeBlockedNote && (
+        <p className="cg-cd-partial-error" role="status">
+          {writeBlockedNote}
+        </p>
+      )}
 
       {/* A refused write must say so. The graded hook rejects outright on a
           shared binder (GRADED_BINDER_UNSUPPORTED — there is no binder graded
@@ -264,7 +293,13 @@ export default function HoldingsList({
           justAdded={justAdded}
           isAdding={quickAdd.isPending}
           error={quickAdd.error?.message ?? null}
+          /* The panel still LISTS matches on a read-only collection — the
+             search is a legitimate read, and the names link to card pages —
+             but every Add button is inert with the reason on it. */
+          canAdd={canWrite}
+          blockedReason={writeBlockedReason}
           onAdd={(candidate, finish) => {
+            if (!canWrite) return;
             quickAdd.mutate(
               { cardId: candidate.id, cardType: finish },
               { onSuccess: () => setJustAdded(candidate.name) },
@@ -304,6 +339,8 @@ export default function HoldingsList({
                     line={line}
                     onAdjust={adjustHolding}
                     sparkValues={sparklineByCard.get(line.cardId)}
+                    canWrite={canWrite}
+                    writeBlockedReason={writeBlockedReason}
                   />
                 ))}
               </ul>
@@ -342,10 +379,14 @@ function HoldingRow({
   line,
   onAdjust,
   sparkValues,
+  canWrite = true,
+  writeBlockedReason = null,
 }: {
   line: PortfolioLine;
   onAdjust: (line: PortfolioLine, delta: 1 | -1) => void;
   sparkValues: number[] | undefined;
+  canWrite?: boolean;
+  writeBlockedReason?: string | null;
 }) {
   const graded = isGraded(line);
   const trust = trustLevelFor(line);
@@ -411,6 +452,8 @@ function HoldingRow({
         quantity={line.quantity}
         label={label}
         onAdjust={(delta) => onAdjust(line, delta)}
+        disabled={!canWrite}
+        disabledTitle={writeBlockedReason ?? undefined}
       />
     </li>
   );

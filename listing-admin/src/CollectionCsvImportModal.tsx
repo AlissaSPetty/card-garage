@@ -102,11 +102,24 @@ export default function CollectionCsvImportModal({
    * has not been wired up yet still imports somewhere real rather than nowhere.
    */
   target = PERSONAL_COLLECTION_TARGET,
+  /**
+   * `caps.canImport` for the ACTIVE collection (collaborative binders).
+   * Defaults true — the pre-binder behaviour, and the behaviour whenever the
+   * membership list hasn't resolved (see `collectionWriteGate.ts`). False
+   * means an archived binder: the whole flow is refused up front rather than
+   * letting someone parse and match a 500-row file that every write would then
+   * bounce.
+   */
+  canImport = true,
+  /** Sentence explaining the refusal, from `collectionWriteGate().note`. */
+  blockedNote = null,
 }: {
   userId: string;
   defaultMode: "singles" | "sealed";
   onClose: () => void;
   target?: CollectionTarget;
+  canImport?: boolean;
+  blockedNote?: string | null;
 }) {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<"singles" | "sealed">(defaultMode);
@@ -166,6 +179,9 @@ export default function CollectionCsvImportModal({
   const invalidCount = rows.filter((r) => r.parseError).length;
 
   async function handleImport() {
+    // Belt-and-braces: the button below is disabled in this state, but the
+    // handler is the only thing that actually writes, so it refuses too.
+    if (!canImport) return;
     // Capture the rows targeted by this import pass — resolvableRows is a live
     // derivation of `rows`, but toImport/outcome.errors index into this snapshot.
     const targets = resolvableRows;
@@ -251,9 +267,19 @@ export default function CollectionCsvImportModal({
           </button>
         </p>
 
+        {/* Stated before the file picker, not after a parse: matching 500 rows
+            and then refusing every write is the worse failure. */}
+        {!canImport && (
+          <p className="cd-lot-error" role="status">
+            {blockedNote ??
+              "This collection is read-only, so nothing can be imported into it."}
+          </p>
+        )}
+
         <input
           type="file"
           accept=".csv,text/csv"
+          disabled={!canImport}
           onChange={(e) => {
             const file = e.target.files?.[0];
             if (file) void handleFile(file);
@@ -353,7 +379,8 @@ export default function CollectionCsvImportModal({
               <button
                 type="button"
                 className="cd-lot-save"
-                disabled={importing || resolvableRows.length === 0}
+                disabled={importing || resolvableRows.length === 0 || !canImport}
+                title={!canImport ? (blockedNote ?? undefined) : undefined}
                 onClick={() => void handleImport()}
               >
                 {importing

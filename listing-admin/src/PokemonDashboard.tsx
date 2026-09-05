@@ -40,6 +40,8 @@ import { logZeroResultSearch } from "./searchTelemetry";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
 import { useActiveCollection } from "./activeCollection";
+import { useCollectionCapabilities } from "./useCollectionCapabilities";
+import { collectionWriteGate } from "./collectionWriteGate";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
 // Lazy: keeps papaparse (and the modal) out of the entry chunk — fetched on first
@@ -303,6 +305,28 @@ export default function PokemonDashboard({
   // Sealed grid has no server-side owned filter (unlike singles' pokemonCardFilters.owned) — filtered client-side on the current page.
   const [sealedOwnedFilter, setSealedOwnedFilter] = useState<OwnedFilterOption>("all");
   const { tier: subscriptionTier } = useSubscriptionTier(sessionUserId);
+
+  /**
+   * Write posture for the ACTIVE collection (collaborative binders). Only the
+   * archived-binder case blocks; an unresolved membership list stays open so a
+   * slow or failed `useMyCollections` can never disable the personal
+   * collection's steppers — see `collectionWriteGate.ts`.
+   */
+  const collectionCaps = useCollectionCapabilities(
+    activeCollection.collection,
+    subscriptionTier,
+    isOperator,
+  );
+  const cardWriteGate = collectionWriteGate(
+    collectionCaps,
+    collectionCaps.canWriteCards,
+    activeCollection.collection?.name ?? null,
+  );
+  const importGate = collectionWriteGate(
+    collectionCaps,
+    collectionCaps.canImport,
+    activeCollection.collection?.name ?? null,
+  );
 
   const ownedCardIds = useMemo(() => {
     const qty = collectionQuantities.data;
@@ -1205,7 +1229,16 @@ export default function PokemonDashboard({
           className="secondary db-csv-import-btn"
           onClick={sessionUserId ? () => setShowCsvImport(true) : csvSignInPrompt.open}
           aria-label="Import CSV"
-          title="Import CSV"
+          /* Logged-out keeps the button live (it opens the sign-in popover);
+             a signed-in user on an archived binder gets it disabled, with the
+             reason, because there is nothing to sign into and the import
+             would only be refused. */
+          disabled={Boolean(sessionUserId) && importGate.blocked}
+          title={
+            Boolean(sessionUserId) && importGate.blocked
+              ? (importGate.reason ?? "Import CSV")
+              : "Import CSV"
+          }
         >
           <IconUpload size={16} className="db-csv-import-icon" />
           <span className="db-csv-import-label">Import CSV</span>
@@ -1238,6 +1271,8 @@ export default function PokemonDashboard({
               defaultMode={catalogMode}
               onClose={() => setShowCsvImport(false)}
               target={activeCollection}
+              canImport={!importGate.blocked}
+              blockedNote={importGate.note}
             />
           </Suspense>
         )}
@@ -1375,6 +1410,8 @@ export default function PokemonDashboard({
                                         inlineButtons
                                         quantity={collectionQuantities.data?.[collectionKey(c.id, finish)] ?? 0}
                                         finishLabel={`${c.name} ${finish}`}
+                                        disabled={cardWriteGate.blocked}
+                                        disabledTitle={cardWriteGate.reason ?? undefined}
                                         onAdjust={(delta) =>
                                           quickAdjustLot.mutate(
                                             { cardId: c.id, cardType: finish, delta },
@@ -1767,6 +1804,7 @@ export default function PokemonDashboard({
           collectionQuantities={collectionQuantities.data}
           quickAdjustLot={quickAdjustLot}
           stepperRequireAuth={stepperRequireAuth}
+          stepperBlockedReason={cardWriteGate.reason}
           onError={setError}
         />
       </section>

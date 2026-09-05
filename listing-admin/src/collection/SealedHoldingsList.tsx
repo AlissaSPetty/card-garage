@@ -82,6 +82,16 @@ export type SealedHoldingsListProps = {
    * binders). Defaults to the personal collection — the pre-binder behaviour.
    */
   target?: CollectionTarget;
+  /**
+   * `caps.canWriteCards` for that collection. Defaults true — the pre-binder
+   * behaviour, and the behaviour whenever the membership list hasn't resolved
+   * (see `collectionWriteGate.ts`).
+   */
+  canWrite?: boolean;
+  /** One-phrase tooltip for the disabled controls, e.g. "Archived — read only". */
+  writeBlockedReason?: string | null;
+  /** Sentence stating the refusal once, above the list. */
+  writeBlockedNote?: string | null;
 };
 
 export default function SealedHoldingsList({
@@ -97,13 +107,16 @@ export default function SealedHoldingsList({
   onPageChange,
   nowMs,
   target = PERSONAL_COLLECTION_TARGET,
+  canWrite = true,
+  writeBlockedReason = null,
+  writeBlockedNote = null,
 }: SealedHoldingsListProps) {
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const now = nowMs ?? Date.now();
 
   const adjust = useCollectionAdjust(userId, target);
-  const quickAdd = useQuickAdd(userId, target);
+  const quickAdd = useQuickAdd(userId, target, canWrite);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -155,6 +168,13 @@ export default function SealedHoldingsList({
         />
       </HoldingsToolbar>
 
+      {/* Read-only collection: said once, above the inventory. */}
+      {!canWrite && writeBlockedNote && (
+        <p className="cg-cd-partial-error" role="status">
+          {writeBlockedNote}
+        </p>
+      )}
+
       {/* A refused write must say so. `collection_add_lot()` refuses a shared
           binder (ZB030 → LOT_BINDER_UNSUPPORTED) and both hooks roll their
           optimistic update back, so without this a ghost add would simply do
@@ -194,6 +214,8 @@ export default function SealedHoldingsList({
                     line={line}
                     onAdjust={adjustOwned}
                     nowMs={now}
+                    canWrite={canWrite}
+                    writeBlockedReason={writeBlockedReason}
                   />
                 ))}
                 {group.ghosts.map((ghost) => (
@@ -201,6 +223,8 @@ export default function SealedHoldingsList({
                     key={ghost.id}
                     ghost={ghost}
                     isAdding={quickAdd.isPending}
+                    canWrite={canWrite}
+                    writeBlockedReason={writeBlockedReason}
                     onAdd={() => quickAdd.mutate({ cardId: ghost.id, cardType: "Normal" })}
                   />
                 ))}
@@ -235,10 +259,14 @@ function SealedRow({
   line,
   onAdjust,
   nowMs,
+  canWrite = true,
+  writeBlockedReason = null,
 }: {
   line: PortfolioLine;
   onAdjust: (line: PortfolioLine, delta: 1 | -1) => void;
   nowMs: number;
+  canWrite?: boolean;
+  writeBlockedReason?: string | null;
 }) {
   const basis = sealedCompsBasis(line);
   const growth = holdingGrowthPct(line);
@@ -293,6 +321,8 @@ function SealedRow({
         quantity={line.quantity}
         label={line.name}
         onAdjust={(delta) => onAdjust(line, delta)}
+        disabled={!canWrite}
+        disabledTitle={writeBlockedReason ?? undefined}
       />
     </li>
   );
@@ -307,10 +337,14 @@ function GhostRow({
   ghost,
   isAdding,
   onAdd,
+  canWrite = true,
+  writeBlockedReason = null,
 }: {
   ghost: SealedGhostRow;
   isAdding: boolean;
   onAdd: () => void;
+  canWrite?: boolean;
+  writeBlockedReason?: string | null;
 }) {
   return (
     <li className="cg-cd-holding cg-cd-holding--sealed is-ghost">
@@ -340,8 +374,10 @@ function GhostRow({
       <QuantityStepper
         quantity={0}
         label={ghost.name}
+        disabled={!canWrite}
+        disabledTitle={writeBlockedReason ?? undefined}
         onAdjust={(delta) => {
-          if (delta === 1 && !isAdding) onAdd();
+          if (delta === 1 && !isAdding && canWrite) onAdd();
         }}
       />
     </li>

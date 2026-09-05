@@ -109,6 +109,19 @@ export type CatalogGridProps = {
   collectionQuantities: Record<string, number> | undefined;
   quickAdjustLot: ReturnType<typeof useQuickAdjustLot>;
   stepperRequireAuth: ((e: ReactMouseEvent) => void) | undefined;
+  /**
+   * Collaborative binders: non-null when the ACTIVE collection refuses card
+   * writes (an archived binder), carrying the one-phrase reason. The steppers
+   * render disabled with it as their tooltip.
+   *
+   * Distinct from `stepperRequireAuth`, which is the LOGGED-OUT path: that one
+   * keeps the buttons live and opens a sign-in popover. Here there IS a
+   * session, the write is simply refused, and there is nothing to sign into —
+   * so the honest affordance is a disabled button that says why. Undefined
+   * (the default) keeps the pre-binder behaviour, including while the
+   * membership list is unresolved — see `collectionWriteGate.ts`.
+   */
+  stepperBlockedReason?: string | null;
 
   onError: (msg: string) => void;
 };
@@ -136,8 +149,10 @@ export default function CatalogGrid({
   collectionQuantities,
   quickAdjustLot,
   stepperRequireAuth,
+  stepperBlockedReason = null,
   onError,
 }: CatalogGridProps) {
+  const steppersBlocked = stepperBlockedReason != null;
   const instanceId = useId();
   const { prefetchCardDetail, cancelPrefetchCardDetail } = useCardDetailPrefetch();
 
@@ -538,6 +553,8 @@ export default function CatalogGrid({
                               inlineButtons
                               quantity={collectionQuantities?.[collectionKey(c.id, finish)] ?? 0}
                               finishLabel={isSealedMode ? c.name : `${c.name} ${finish}`}
+                              disabled={steppersBlocked}
+                              disabledTitle={stepperBlockedReason ?? undefined}
                               onAdjust={(delta) =>
                                 quickAdjustLot.mutate(
                                   { cardId: c.id, cardType: finish, delta },
@@ -714,6 +731,8 @@ export default function CatalogGrid({
                         inlineButtons
                         quantity={collectionQuantities?.[collectionKey(c.id, finish)] ?? 0}
                         finishLabel={isSealedMode ? c.name : `${c.name} ${finish}`}
+                        disabled={steppersBlocked}
+                        disabledTitle={stepperBlockedReason ?? undefined}
                         onAdjust={(delta) =>
                           quickAdjustLot.mutate(
                             { cardId: c.id, cardType: finish, delta },

@@ -29,6 +29,21 @@ export type PriceAlertsPanelProps = {
   cardId: string;
   /** Current TCG price for a plain finish scope (null for graded scopes / no price). */
   currentTcgCentsForAlertFinish: (finish: string) => number | null;
+  /**
+   * Collaborative binders: `caps.canWriteAlerts` for the ACTIVE collection.
+   * Defaults true (the pre-binder behaviour, and the behaviour whenever the
+   * membership list hasn't resolved — see `collectionWriteGate.ts`).
+   *
+   * NOTE, deliberately recorded: `alert_subscriptions` carries NO collection
+   * id — an alert is owned by the user, not by a binder, and no server rule
+   * refuses one because some other collection is archived. This gate is
+   * therefore a UX consistency choice, not an enforcement mirror, which is why
+   * the disabled state names the way out (switch collections) rather than
+   * pretending the alert itself is unavailable.
+   */
+  canWriteAlerts?: boolean;
+  /** Sentence shown in place of "+ Add alert" when `canWriteAlerts` is false. */
+  alertsBlockedNote?: string | null;
 };
 
 /**
@@ -51,6 +66,8 @@ export default function PriceAlertsPanel({
   signInHref,
   cardId,
   currentTcgCentsForAlertFinish,
+  canWriteAlerts = true,
+  alertsBlockedNote = null,
 }: PriceAlertsPanelProps) {
   const [alertFinish, setAlertFinish] = useState<string | null>(null);
   const [alertKind, setAlertKind] = useState<AlertKind>("sold_above");
@@ -156,6 +173,17 @@ export default function PriceAlertsPanel({
             sessionUserId={sessionUserId}
             signInHref={signInHref}
           />
+        ) : !canWriteAlerts ? (
+          /* Checked BEFORE `alertFinish == null` on purpose: a form already
+             open when the user switched to an archived binder must close, not
+             sit there accepting input the panel would then refuse. Existing
+             alerts stay listed and deletable above — an alert belongs to the
+             user, and a read-only collection is no reason to strand one. */
+          <p className="text-muted text-sm cd-alert-cap-note" role="status">
+            {alertsBlockedNote ??
+              "This collection is read-only, so new alerts are paused here."}{" "}
+            Switch collections in the header to add one.
+          </p>
         ) : alertFinish == null ? (
           atCap ? (
             <p className="text-muted text-sm cd-alert-cap-note">

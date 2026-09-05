@@ -7208,6 +7208,20 @@ html[data-theme="dark"] .cd-lot-price {
   outline-offset: 1px;
 }
 
+/* Read-only lot line (archived binder): the price/date still render — they're
+   data — but as plain spans with no affordance, so nothing invites a click
+   the server would refuse. See collectionWriteGate.ts. */
+.cd-lot-price-edit-btn.is-readonly,
+.cd-lot-date-edit-btn.is-readonly {
+  cursor: default;
+}
+
+.cd-lot-price-edit-btn.is-readonly:hover,
+.cd-lot-date-edit-btn.is-readonly:hover {
+  background: none;
+  border-color: var(--border-subtle);
+}
+
 .cd-lot-date {
   color: var(--neutral-500);
   font-size: 0.65rem;

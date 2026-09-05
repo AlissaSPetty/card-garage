@@ -71,6 +71,8 @@ export function QuickAddPanel({
   isAdding,
   error,
   onAdd,
+  canAdd = true,
+  blockedReason = null,
 }: {
   candidates: readonly QuickAddCandidate[];
   isSearching: boolean;
@@ -78,6 +80,15 @@ export function QuickAddPanel({
   isAdding: boolean;
   error: string | null;
   onAdd: (candidate: QuickAddCandidate, finish: TcgFinish) => void;
+  /**
+   * `caps.canWriteCards` for the active collection (collaborative binders).
+   * False = an archived binder: the results still render (searching and
+   * following a card link are reads) but every Add is inert and says why.
+   * Defaults true — the pre-binder behaviour.
+   */
+  canAdd?: boolean;
+  /** One phrase for the disabled buttons' tooltip. */
+  blockedReason?: string | null;
 }) {
   return (
     <div className="cg-cd-quickadd">
@@ -123,7 +134,8 @@ export function QuickAddPanel({
                     key={finish}
                     type="button"
                     className="cg-cd-chip-btn cg-iconbtn cg-iconbtn--tight"
-                    disabled={isAdding}
+                    disabled={isAdding || !canAdd}
+                    title={!canAdd ? (blockedReason ?? undefined) : undefined}
                     onClick={() => onAdd(candidate, finish)}
                     aria-label={candidate.isSealed ? "Add" : `Add ${finish}`}
                   >

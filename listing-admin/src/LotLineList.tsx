@@ -35,6 +35,17 @@ export type LotLineListProps = {
   onDeletePricedLot: (lotId: string) => void;
   onReduceUnlogged: (amount: number) => void;
   onDeleteAllUnlogged: () => void;
+  /**
+   * Read-only mode (collaborative binders): the active collection refuses lot
+   * writes — an archived binder. Every edit/reduce/delete affordance goes away
+   * and the lines render as plain data. The DB refuses these writes anyway
+   * (`collection_delete_lot()` etc. re-check archive state); this is the UX
+   * layer so a member of an archived binder isn't offered a control that will
+   * only fail. Reason string comes from `collectionWriteGate.ts`.
+   */
+  readOnly?: boolean;
+  /** One-phrase tooltip for the read-only state, e.g. "Archived — read only". */
+  readOnlyReason?: string;
 };
 
 /**
@@ -60,6 +71,8 @@ export default function LotLineList({
   onDeletePricedLot,
   onReduceUnlogged,
   onDeleteAllUnlogged,
+  readOnly = false,
+  readOnlyReason,
 }: LotLineListProps) {
   if (lots.length === 0 && unloggedQty === 0) return null;
 
@@ -80,6 +93,8 @@ export default function LotLineList({
             itemLabel={unloggedItemLabel}
             onReduce={onReduceUnlogged}
             onDeleteAll={onDeleteAllUnlogged}
+            disabled={readOnly}
+            disabledTitle={readOnlyReason}
           />
         </li>
       )}
@@ -90,6 +105,8 @@ export default function LotLineList({
             priceCents={lot.price_cents}
             itemLabel={itemLabel(lot)}
             onSave={(priceCents) => onSetPrice(lot.id, priceCents)}
+            disabled={readOnly}
+            disabledTitle={readOnlyReason}
           >
             {lot.price_cents == null ? (
               // The price cell is what the user PAID and nothing else. The
@@ -108,6 +125,8 @@ export default function LotLineList({
             acquiredAt={lot.acquired_at}
             itemLabel={itemLabel(lot)}
             onSave={(acquiredAt) => onSetDate(lot.id, acquiredAt)}
+            disabled={readOnly}
+            disabledTitle={readOnlyReason}
           >
             <span className="cd-lot-date">{fmtShortDate(lot.acquired_at)}</span>
           </EditLotDateButton>
@@ -132,12 +151,16 @@ export default function LotLineList({
               itemLabel={itemLabel(lot)}
               onReduce={(amount) => onReduceLot(lot.id, amount)}
               onDeleteAll={() => onDeleteAllLot(lot.id, lot.quantity)}
+              disabled={readOnly}
+              disabledTitle={readOnlyReason}
             />
           ) : (
             <button
               type="button"
               className="cd-lot-delete"
               aria-label="Delete lot"
+              disabled={readOnly}
+              title={readOnly ? readOnlyReason : undefined}
               onClick={() => onDeletePricedLot(lot.id)}
             >
               ×

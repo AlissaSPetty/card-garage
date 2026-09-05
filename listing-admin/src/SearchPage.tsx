@@ -39,6 +39,8 @@ import { supabase } from "./supabaseClient";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
 import { useActiveCollection } from "./activeCollection";
+import { useCollectionCapabilities } from "./useCollectionCapabilities";
+import { collectionWriteGate } from "./collectionWriteGate";
 import { useSignInPrompt } from "./SignInPrompt";
 import { useIsOperator } from "./useIsOperator";
 import { useSubscriptionTier } from "./useSubscriptionTier";
@@ -123,6 +125,19 @@ export default function SearchPage({ session }: Props) {
     activeCollection.collectionId,
   );
   const quickAdjustLot = useQuickAdjustLot(sessionUserId, "", activeCollection);
+  // Same write posture the dashboard grid uses — the two render identical
+  // tiles, so they must refuse identically. Only a resolved, archived binder
+  // blocks; see `collectionWriteGate.ts`.
+  const collectionCaps = useCollectionCapabilities(
+    activeCollection.collection,
+    subscriptionTier,
+    isOperator,
+  );
+  const cardWriteGate = collectionWriteGate(
+    collectionCaps,
+    collectionCaps.canWriteCards,
+    activeCollection.collection?.name ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
 
   const ownedCardIds = useMemo(() => {
@@ -567,6 +582,7 @@ export default function SearchPage({ session }: Props) {
                 collectionQuantities={collectionQuantities.data}
                 quickAdjustLot={quickAdjustLot}
                 stepperRequireAuth={stepperRequireAuth}
+                stepperBlockedReason={cardWriteGate.reason}
                 onError={setError}
               />
             </section>
@@ -675,6 +691,7 @@ export default function SearchPage({ session }: Props) {
                 collectionQuantities={collectionQuantities.data}
                 quickAdjustLot={quickAdjustLot}
                 stepperRequireAuth={stepperRequireAuth}
+                stepperBlockedReason={cardWriteGate.reason}
                 onError={setError}
               />
             </section>

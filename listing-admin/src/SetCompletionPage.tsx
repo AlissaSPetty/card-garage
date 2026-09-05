@@ -9,6 +9,10 @@ import { fetchCardsForSet, type SetCompletionCardRow } from "./pokemonDashboardG
 import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
 import { useActiveCollection } from "./activeCollection";
+import { useCollectionCapabilities } from "./useCollectionCapabilities";
+import { collectionWriteGate } from "./collectionWriteGate";
+import { useSubscriptionTier } from "./useSubscriptionTier";
+import { useIsOperator } from "./useIsOperator";
 import { collectionStepperFinishes } from "./tcgFinishScope";
 import { useSignInPrompt } from "./SignInPrompt";
 
@@ -90,6 +94,17 @@ export default function SetCompletionPage({ session }: Props) {
   const collectionQuantities = useCollectionQuantities(userId, activeCollection.collectionId);
   // Inline +/- buttons write lot rows (with date) so they show on card detail.
   const quickAdjustLot = useQuickAdjustLot(userId, "", activeCollection);
+  // Same archived-binder refusal the dashboard/search steppers show. Not in
+  // the §4 brief, but this page's steppers write to the SAME active collection,
+  // and leaving one grid live while the others refuse reads as a bug.
+  const { tier } = useSubscriptionTier(userId);
+  const { isOperator } = useIsOperator(userId);
+  const collectionCaps = useCollectionCapabilities(activeCollection.collection, tier, isOperator);
+  const cardWriteGate = collectionWriteGate(
+    collectionCaps,
+    collectionCaps.canWriteCards,
+    activeCollection.collection?.name ?? null,
+  );
 
   const ownedCardIds = useMemo(
     () => new Set(Object.keys(collectionQuantities.data ?? {}).map((k) => k.split("::")[0])),
@@ -242,6 +257,8 @@ export default function SetCompletionPage({ session }: Props) {
                                   inlineButtons
                                   quantity={collectionQuantities.data?.[collectionKey(card.id, finish)] ?? 0}
                                   finishLabel={`${card.name} ${finish}`}
+                                  disabled={cardWriteGate.blocked}
+                                  disabledTitle={cardWriteGate.reason ?? undefined}
                                   onAdjust={(delta) =>
                                     quickAdjustLot.mutate(
                                       { cardId: card.id, cardType: finish, delta },

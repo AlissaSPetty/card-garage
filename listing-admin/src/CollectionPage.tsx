@@ -4,6 +4,8 @@ import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import { useCollectionScope } from "./collectionScope";
 import { useActiveCollection } from "./activeCollection";
+import { useCollectionCapabilities } from "./useCollectionCapabilities";
+import { collectionWriteGate } from "./collectionWriteGate";
 import BinderManagePanel from "./BinderManagePanel";
 import { usePortfolioValuation, type PortfolioLine } from "./usePortfolioValuation";
 import { usePortfolioHistory } from "./usePortfolioHistory";
@@ -92,6 +94,17 @@ export default function CollectionPage({ session }: Props) {
   const { isOperator } = useIsOperator(userId);
   const alertsQuery = useUserAlerts(userId);
   const watchlistQuery = useWatchlist(userId);
+
+  /**
+   * Write posture for the active collection. `BinderManagePanel` above derives
+   * the same thing for its own controls; this instance governs the page's
+   * inventory (steppers, quick-add, ghost adds) and the CSV import. Only a
+   * RESOLVED archived binder blocks — see `collectionWriteGate.ts`.
+   */
+  const caps = useCollectionCapabilities(activeCollection.collection, tier, isOperator);
+  const collectionName = activeCollection.collection?.name ?? null;
+  const cardWriteGate = collectionWriteGate(caps, caps.canWriteCards, collectionName);
+  const importGate = collectionWriteGate(caps, caps.canImport, collectionName);
 
   const hasHistoryAccess = isPaidTier(tier) || isOperator;
   const hasGradedAccess = tierAllowsGradedPrices(tier) || isOperator;
@@ -411,6 +424,9 @@ export default function CollectionPage({ session }: Props) {
                 page={ghostPage}
                 onPageChange={setGhostPage}
                 target={activeCollection}
+                canWrite={!cardWriteGate.blocked}
+                writeBlockedReason={cardWriteGate.reason}
+                writeBlockedNote={cardWriteGate.note}
               />
             ) : (
               <HoldingsList
@@ -421,6 +437,9 @@ export default function CollectionPage({ session }: Props) {
                 onVisibleCardsChange={handleVisibleCards}
                 onImportClick={openImport}
                 target={activeCollection}
+                canWrite={!cardWriteGate.blocked}
+                writeBlockedReason={cardWriteGate.reason}
+                writeBlockedNote={cardWriteGate.note}
               />
             )}
 
@@ -441,6 +460,8 @@ export default function CollectionPage({ session }: Props) {
             defaultMode="singles"
             onClose={() => setShowImport(false)}
             target={activeCollection}
+            canImport={!importGate.blocked}
+            blockedNote={importGate.note}
           />
         </Suspense>
       )}

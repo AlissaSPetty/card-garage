@@ -66,6 +66,20 @@ export type MyCollectionPanelProps = {
   isPersonalCollection?: boolean;
   /** Active binder's name, for the refusal copy. Null for the personal collection. */
   collectionName?: string | null;
+  /**
+   * Collaborative-binder write posture for the ACTIVE collection, from
+   * `useCollectionCapabilities` via `collectionWriteGate()` on CardDetailPage.
+   * Both default true — the pre-binder behaviour, and the behaviour whenever
+   * the membership list hasn't resolved (see collectionWriteGate.ts: an
+   * unresolved collection must never disable the personal collection's
+   * controls).
+   */
+  canWriteCards?: boolean;
+  canWriteLots?: boolean;
+  /** One phrase for the disabled controls' tooltip, e.g. "Archived — read only". */
+  writeBlockedReason?: string | null;
+  /** A sentence stating the refusal once, above the controls. */
+  writeBlockedNote?: string | null;
 };
 
 /**
@@ -93,6 +107,10 @@ export default function MyCollectionPanel({
   gradedAdjust,
   isPersonalCollection = true,
   collectionName = null,
+  canWriteCards = true,
+  canWriteLots = true,
+  writeBlockedReason = null,
+  writeBlockedNote = null,
 }: MyCollectionPanelProps) {
   const [showAddSection, setShowAddSection] = useState(false);
   const [rawAddDetailsOpen, setRawAddDetailsOpen] = useState<Record<string, boolean>>({});
@@ -124,6 +142,8 @@ export default function MyCollectionPanel({
 
   const lots = collectionLots ?? [];
   const rawLots = lots.filter((l) => l.grading_company == null);
+  /** The add section can only be open on a collection that accepts writes. */
+  const addSectionOpen = showAddSection && canWriteCards;
 
   /** Today's TCGplayer unit price for a finish — the same figure the P&L block
    *  below sums, reused per lot row to express change since it was added. */
@@ -136,6 +156,15 @@ export default function MyCollectionPanel({
   return (
     <div className="cd-collection-panel">
       <CollectionHeading />
+
+      {/* Stated ONCE, at the top, rather than repeated on every disabled
+          control: the whole panel is read-only, and the reason is a property
+          of the collection, not of any one button. */}
+      {!canWriteCards && writeBlockedNote && (
+        <p className="text-muted text-sm cd-empty-collection-note" role="status">
+          {writeBlockedNote}
+        </p>
+      )}
 
       {/* P&L block — 3-column grid, shown when ≥1 priced raw lot exists.
           Graded cost basis pairs with graded values on /collection, not
@@ -180,22 +209,27 @@ export default function MyCollectionPanel({
       })()}
 
       {/* Add controls collapsed behind one toggle by default — owned lines
-          below stay visible either way. */}
-      <button
-        type="button"
-        className="cd-lot-add-btn cd-add-section-toggle"
-        aria-expanded={showAddSection}
-        onClick={() => setShowAddSection((v) => !v)}
-      >
-        {showAddSection ? "− Hide add section" : "+ Add to collection"}
-      </button>
+          below stay visible either way. Hidden outright on a read-only
+          collection: the toggle's only job is to reveal add controls that
+          cannot be used, and `addSectionOpen` below keeps an already-expanded
+          section from surviving a switch to an archived binder. */}
+      {canWriteCards && (
+        <button
+          type="button"
+          className="cd-lot-add-btn cd-add-section-toggle"
+          aria-expanded={showAddSection}
+          onClick={() => setShowAddSection((v) => !v)}
+        >
+          {showAddSection ? "− Hide add section" : "+ Add to collection"}
+        </button>
+      )}
 
       <div className="cd-collection-subsection">
         {/* Neutral label (was hardcoded "Holo", which read wrong for a card
             whose active finishes are Normal/Reverse-Holo-only) — the finish
             name already appears on each add/owned row's own header. */}
         <div className="cd-collection-subheading cd-collection-subheading--first">Raw Cards</div>
-        {showAddSection && (
+        {addSectionOpen && (
           <ul className="cd-collection-add-list">
             {collectionFinishes.map((finish) => (
               <li key={finish} className="cd-collection-row cd-collection-row--raw-add">
@@ -234,7 +268,8 @@ export default function MyCollectionPanel({
                 <CollectionQuantityStepper
                   quantity={collectionQuantities?.[collectionKey(cardId, finish)] ?? 0}
                   finishLabel={finish}
-                  disabled={quickAdjustLot.isPending || addLot.isPending}
+                  disabled={quickAdjustLot.isPending || addLot.isPending || !canWriteCards}
+                  disabledTitle={writeBlockedReason ?? undefined}
                   hideStepperDropdown
                   /* When the price & date fields are open this button IS the
                      submit for that entry, so label it as one — "Quick Add"
@@ -310,6 +345,8 @@ export default function MyCollectionPanel({
                     <LotLineList
                       lots={finishLots}
                       unloggedQty={unloggedQty}
+                      readOnly={!canWriteLots}
+                      readOnlyReason={writeBlockedReason ?? undefined}
                       showAvgPaid
                       currentUnitCents={finishUnitCents(finish)}
                       itemLabel={(lot) => `${finish} added ${fmtShortDate(lot.acquired_at)}`}
@@ -336,7 +373,7 @@ export default function MyCollectionPanel({
             silently routed to the personal collection. Stated up front — a
             disabled-looking form that errors on click is worse than a form
             that explains itself. */}
-        {!isPersonalCollection && showAddSection && (
+        {!isPersonalCollection && addSectionOpen && (
           <p className="text-muted text-sm cd-empty-collection-note">
             {GRADED_BINDER_UNSUPPORTED}
             {collectionName ? ` (“${collectionName}” is a shared binder.)` : ""}
@@ -349,7 +386,7 @@ export default function MyCollectionPanel({
             {gradedAdjust.error.message}
           </p>
         )}
-        {showAddSection && isPersonalCollection && (
+        {addSectionOpen && isPersonalCollection && (
           <>
             <div className="cd-graded-add-selects">
               <select
@@ -402,7 +439,8 @@ export default function MyCollectionPanel({
             <button
               type="button"
               className="collection-stepper-quickadd-btn cd-graded-save-btn"
-              disabled={quickAdjustLot.isPending || addLot.isPending}
+              disabled={quickAdjustLot.isPending || addLot.isPending || !canWriteCards}
+              title={!canWriteCards ? (writeBlockedReason ?? undefined) : undefined}
               onClick={() => {
                 const resetAfterSave = () => {
                   setShowAddGradedForm(false);
@@ -475,6 +513,8 @@ export default function MyCollectionPanel({
                   <LotLineList
                     lots={holdingLots}
                     unloggedQty={unloggedQty}
+                    readOnly={!canWriteLots}
+                    readOnlyReason={writeBlockedReason ?? undefined}
                     itemLabel={(lot) => `${company} ${grade} added ${fmtShortDate(lot.acquired_at)}`}
                     unloggedItemLabel={`${company} ${grade} (no purchase details)`}
                     onSetPrice={(lotId, priceCents) => setLotPrice.mutate({ id: lotId, priceCents })}

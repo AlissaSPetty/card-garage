@@ -50,6 +50,8 @@ import {
   useGradedCollectionAdjust,
 } from "./useGradedCollection";
 import { collectionKeyPart, useActiveCollection } from "./activeCollection";
+import { useCollectionCapabilities } from "./useCollectionCapabilities";
+import { collectionWriteGate } from "./collectionWriteGate";
 import CardImage from "./CardImage";
 import { formatCardNumberDisplay } from "./cardNumberFormat";
 import type { BinObservationRow, BinRow } from "./binListing";
@@ -514,6 +516,30 @@ export default function CardDetailPage({
     activeCollection.collectionId,
   );
   const collectionAdjust = useCollectionAdjust(sessionUserId, activeCollection);
+  /**
+   * What the ACTIVE collection lets this user do. The server already refuses
+   * an archived-binder write (the binder RPCs re-check it and answer ZB0xx);
+   * these gates only stop the page offering a control that would fail. An
+   * unresolved membership deliberately reads as "allowed" — see
+   * `collectionWriteGate.ts`.
+   */
+  const collectionCaps = useCollectionCapabilities(activeCollection.collection, tier, isOperator);
+  const activeCollectionName = activeCollection.collection?.name ?? null;
+  const cardWriteGate = collectionWriteGate(
+    collectionCaps,
+    collectionCaps.canWriteCards,
+    activeCollectionName,
+  );
+  const lotWriteGate = collectionWriteGate(
+    collectionCaps,
+    collectionCaps.canWriteLots,
+    activeCollectionName,
+  );
+  const alertWriteGate = collectionWriteGate(
+    collectionCaps,
+    collectionCaps.canWriteAlerts,
+    activeCollectionName,
+  );
   const watchlist = useWatchlist(sessionUserId);
   const toggleWatchlist = useToggleWatchlist(sessionUserId);
   const isWatched = cardId ? watchlist.data?.has(cardId) ?? false : false;
@@ -946,7 +972,11 @@ export default function CardDetailPage({
             ownedGraded={ownedGraded}
             gradedAdjust={gradedAdjust}
             isPersonalCollection={activeCollection.isPersonal}
-            collectionName={activeCollection.collection?.name ?? null}
+            collectionName={activeCollectionName}
+            canWriteCards={!cardWriteGate.blocked}
+            canWriteLots={!lotWriteGate.blocked}
+            writeBlockedReason={cardWriteGate.reason ?? lotWriteGate.reason}
+            writeBlockedNote={cardWriteGate.note ?? lotWriteGate.note}
           />
 
 
@@ -1128,6 +1158,8 @@ export default function CardDetailPage({
               signInHref={signInHref}
               cardId={cardId}
               currentTcgCentsForAlertFinish={currentTcgCentsForAlertFinish}
+              canWriteAlerts={!alertWriteGate.blocked}
+              alertsBlockedNote={alertWriteGate.note}
             />
 
             {/* Owned by Collectors — aggregate count across all users' raw +
