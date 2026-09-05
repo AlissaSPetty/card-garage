@@ -49,22 +49,13 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## collab-binders-ui
-- Status: in-progress
+- Status: done
 - Owner: card-garage (lead, this session)
-- Updated: 2026-09-05T17:00Z
-- Task: Collaborative binders UI — BinderSwitcher, BinderManagePanel, AcceptInvitePage, wiring into App/SiteHeader/CollectionPage.
-- ✅ PR #21 opened for collab-binders-invite-fn (collection-invite Edge Function) against collab-binders-rpcs.
-- ✅ BinderSwitcher.tsx: header dropdown with personal collection + binder list (non-archived) + "New binder" inline form (name + private/public toggle). Picks update activeCollectionId.
-- ✅ BinderManagePanel.tsx: owner controls (rename, visibility toggle, archive/unarchive, delete) + invite form (calls collection-invite Edge Function) + member list with remove/transfer ownership. Collaborator controls (leave binder). Archived banner.
-- ✅ AcceptInvitePage.tsx: /accept-invite?token= route. Signed-out → link to /auth?next=. Signed-in → one-shot useEffect calls useAcceptInvite, sets activeCollectionId on success, per-code error copy (ZB050/ZB051/ZB052).
-- ✅ App.tsx: lazy import + public /accept-invite route.
-- ✅ SiteHeader.tsx: BinderSwitcher mounted in My Collection desktop dropdown + mobile drawer (session-gated).
-- ✅ CollectionPage.tsx: BinderPanelGate renders BinderManagePanel when active collection is a non-personal binder.
-- ✅ main.tsx: my-collections + binder-members query keys excluded from IDB persistence (share tokens + member emails must not survive session).
-- ✅ styles.css: cg-bs-* (BinderSwitcher) + cg-binder-* (BinderManagePanel) CSS blocks added.
-- ✅ tsc: clean (only the pre-existing bundler tsconfig warning, not a type error).
-- Next: commit + push + open PR → feature is complete (definition of done met)
-- Blocker: none
+- Updated: 2026-09-05T19:00Z
+- ✅ PR #22 open (collab-binders-ui → collab-binders-invite-fn), containing: BinderSwitcher, BinderManagePanel, AcceptInvitePage, useBinder.ts hooks, App/SiteHeader/CollectionPage wiring, main.tsx IDB exclusion, styles.css cg-bs-*/cg-binder-* blocks.
+- ✅ LANDED + PROD-VERIFIED: 4 commits pushed to main (triggering Vercel frontend deploy). All 7 migrations applied via `supabase db push`. `collection-invite` Edge Function deployed. Prod state: 5 personal collections (1:1 with auth users), 5 owner rows in collection_members, 3 pg_cron jobs registered.
+- ⚠️ PENDING: `INVITE_EMAIL_FROM` Edge Function secret not yet set — invite emails are in fail-soft stub mode until set. `RESEND_API_KEY` and `PUBLIC_APP_URL` already exist.
+- Blocker: none — feature complete per definition of done.
 
 ## collab-binders-invite-fn
 - Status: done
