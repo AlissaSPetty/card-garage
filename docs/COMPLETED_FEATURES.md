@@ -21,6 +21,39 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Collaborative binders (collect-with-friends)
+
+**What it does (user's view).** Users can create named binders (up to 5 free / 10 paid) and
+invite other users by email to collaborate. Invited users receive an email with a one-click
+accept link (`/accept-invite?token=`). Once accepted, all members can add and view cards in
+the shared binder. Owners can rename the binder, set it public or private, archive it, remove
+collaborators, and transfer ownership. The active binder is selected from a dropdown in the
+"My Collection" header menu.
+
+**Completed:** 2026-09-05
+
+**Commits:** `cd12b42` (schema M0–M4 + frontend primitives), `665d3bd` (M5 RPCs + M6 pruning +
+hooks), `9023ece` (collection-invite Edge Function), `d83ef8e` (UI: BinderSwitcher,
+BinderManagePanel, AcceptInvitePage), `9a4d3d9` (CLAUDE.md + AGENT_STATUS docs)
+
+**Surfaces touched:** 7 migrations (20261033000000–20261039000000), `collection-invite` Edge
+Function, `useBinder.ts`, `useMyCollections.ts`, `useCollectionCapabilities.ts`,
+`activeCollection.ts`, `BinderSwitcher.tsx`, `BinderManagePanel.tsx`, `AcceptInvitePage.tsx`,
+`SiteHeader.tsx`, `CollectionPage.tsx`, `App.tsx`, `main.tsx`, `styles.css`, `supabase/config.toml`
+
+**How it was verified:** `supabase db push` applied all 7 migrations to prod. Prod state
+confirmed: 5 personal collections (1:1 with auth users), 5 owner rows in `collection_members`,
+3 pg_cron jobs registered (expire invites, prune transfers, prune throttle). Edge Function
+deployed. Frontend pushed to main; Vercel deploy triggered. `RESEND_API_KEY`,
+`PUBLIC_APP_URL`, and `INVITE_EMAIL_FROM` secrets set — invite emails are live, not stub.
+
+**Not verified:** No browser pass run. The following are explicitly deferred to later
+milestones: public-binder read UI for non-members, per-collaborator sub-cap enforcement,
+and the lots-privacy decision for public binders (lot `price_cents` is currently readable by
+public-binder visitors per M3 RLS — flagged in migration header).
+
+---
+
 ## In-app "Send feedback" button → GitHub issue
 
 **What it does (user's view).** A small floating "Feedback" button sits in the
