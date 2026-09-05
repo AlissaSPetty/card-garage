@@ -3,6 +3,9 @@ import { Button, IconUpload } from "./ui";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import { useCollectionScope } from "./collectionScope";
+import { useActiveCollectionId } from "./activeCollection";
+import { useMyCollections } from "./useMyCollections";
+import BinderManagePanel from "./BinderManagePanel";
 import { usePortfolioValuation, type PortfolioLine } from "./usePortfolioValuation";
 import { usePortfolioHistory } from "./usePortfolioHistory";
 import { useSubscriptionTier } from "./useSubscriptionTier";
@@ -71,8 +74,35 @@ type Props = {
   onSignOut: () => void;
 };
 
+/**
+ * Renders the shared-binder controls when — and only when — the app's active
+ * collection is a binder rather than the user's personal one.
+ *
+ * This is a separate component on purpose. `useMyCollections` is a useQuery,
+ * and hooks can't be conditional, so calling it in CollectionPage would run a
+ * per-user membership read on every visit including the overwhelmingly common
+ * "no binder selected" one. Mounting the gate only for a non-null active id
+ * keeps that read (and its QueryClient dependency) off the default path.
+ */
+function BinderPanelGate({
+  session,
+  collectionId,
+}: {
+  session: Session;
+  collectionId: string;
+}) {
+  const { data } = useMyCollections(session.user.id);
+  const collection = data?.find((c) => c.id === collectionId) ?? null;
+  // Unknown id (stale localStorage, a binder we were removed from) or the
+  // personal collection spelled out by id — either way, no binder chrome.
+  if (!collection || collection.is_default) return null;
+  return <BinderManagePanel session={session} collectionId={collectionId} />;
+}
+
 export default function CollectionPage({ session }: Props) {
   const userId = session.user.id;
+  // localStorage-backed; null means "personal", the app's default.
+  const [activeCollectionId] = useActiveCollectionId();
 
   const { lines, totals, isLoading, error, partialError } = usePortfolioValuation(userId);
   const historyQuery = usePortfolioHistory(userId);
@@ -201,6 +231,9 @@ export default function CollectionPage({ session }: Props) {
   return (
     <div className="app-shell cg-cd">
       <main className="cg-cd-main">
+        {activeCollectionId != null && (
+          <BinderPanelGate session={session} collectionId={activeCollectionId} />
+        )}
         <CollectionHeader
           holdingCount={isFailed || isInitialLoading ? null : scopedLines.length}
           lastUpdatedIso={lastUpdatedIso}

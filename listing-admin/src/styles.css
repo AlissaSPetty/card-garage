@@ -11478,3 +11478,358 @@ html[data-theme="dark"] .cg-sh-root {
   }
   .cg-fb-fab-label { display: none; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Collaborative binders
+   ──────────────────────────────────────────────────────────────────────────
+   Two surfaces:
+     .cg-bs-*     BinderSwitcher, inside the header's My Collection dropdown
+                  and the mobile drawer. Rides the header's --sh-* tokens and
+                  reuses .cg-sh-viewrow for the rows themselves.
+     .cg-binder-* BinderManagePanel, at the top of /collection. Rides the
+                  Ledger --cd-* tokens (it renders inside .cg-cd).
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Binder switcher (header) ─────────────────────────────────────────────── */
+
+.cg-bs { display: block; }
+
+.cg-bs-sep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--sh-divider, var(--sh-border));
+}
+
+/* "Archived" / "You" — a qualifier on a name, never the name itself. */
+.cg-bs-tag {
+  margin-left: 7px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--sh-panel-alt, rgba(128, 128, 128, 0.14));
+  font: 700 8px var(--sh-mono, var(--font-mono));
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sh-text-2, var(--cd-muted));
+  vertical-align: middle;
+}
+
+.cg-bs-note {
+  margin: 4px 12px 6px;
+  font: 500 11px var(--sh-font, var(--font-body));
+  color: var(--sh-text-2, var(--cd-muted));
+}
+.cg-bs-note--error { color: var(--cg-error, #e53e3e); }
+
+.cg-bs-newrow { padding: 0 6px 6px; }
+
+.cg-bs-new {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  text-align: left;
+  cursor: pointer;
+  font: 600 12px var(--sh-font, var(--font-body));
+  color: var(--sh-accent, var(--cd-accent));
+}
+.cg-bs-new:hover { background: var(--sh-panel-alt, rgba(128, 128, 128, 0.1)); }
+
+.cg-bs-form { display: flex; flex-direction: column; gap: 7px; padding: 6px 6px 2px; }
+
+.cg-bs-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--sh-border, var(--cd-border));
+  border-radius: 7px;
+  background: var(--sh-panel, var(--cd-panel));
+  color: var(--sh-text, var(--cd-text));
+  font: 500 12px var(--sh-font, var(--font-body));
+  outline: none;
+}
+.cg-bs-input:focus { border-color: var(--sh-accent, var(--cd-accent)); }
+
+.cg-bs-visrow { display: flex; gap: 6px; }
+
+.cg-bs-vis {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid var(--sh-border, var(--cd-border));
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  font: 700 9px var(--sh-mono, var(--font-mono));
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sh-text-2, var(--cd-muted));
+}
+.cg-bs-vis.is-active {
+  background: var(--sh-accent, var(--cd-accent));
+  border-color: var(--sh-accent, var(--cd-accent));
+  color: var(--sh-on-accent, #ffffff);
+}
+
+.cg-bs-formactions { display: flex; gap: 6px; }
+
+.cg-bs-btn {
+  flex: 1;
+  padding: 7px 10px;
+  border: 1px solid var(--sh-border, var(--cd-border));
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  font: 700 10px var(--sh-mono, var(--font-mono));
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--sh-text-2, var(--cd-muted));
+}
+.cg-bs-btn--primary {
+  background: var(--sh-accent, var(--cd-accent));
+  border-color: var(--sh-accent, var(--cd-accent));
+  color: var(--sh-on-accent, #ffffff);
+}
+.cg-bs-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* ── Binder manage panel (/collection) ────────────────────────────────────── */
+
+.cg-binder-panel { gap: 14px; margin-bottom: 18px; }
+
+/* Amber, and deliberately not one of the --cd-* semantic colours: archived is
+   neither positive nor an error, it is a state the reader has to notice. */
+.cg-binder-archived {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid #e0b341;
+  border-left-width: 3px;
+  border-radius: var(--cd-radius-sm);
+  background: #fdf6e3;
+  color: #6b4e08;
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+html[data-theme="dark"] .cg-binder-archived {
+  background: rgba(224, 179, 65, 0.13);
+  color: #f0cd7a;
+}
+
+.cg-binder-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cg-binder-nameline { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+.cg-binder-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 19px;
+  letter-spacing: -0.01em;
+  color: var(--cd-text);
+  overflow-wrap: anywhere;
+}
+
+.cg-binder-subtitle {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cd-muted);
+}
+
+.cg-binder-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  color: var(--cd-muted);
+}
+.cg-binder-iconbtn:hover { border-color: var(--cd-border); color: var(--cd-text); }
+
+.cg-binder-nameform,
+.cg-binder-inviteform {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cg-binder-input {
+  min-width: 0;
+  flex: 1 1 200px;
+  padding: 8px 11px;
+  border: 1px solid var(--cd-border);
+  border-radius: var(--cd-radius-sm);
+  background: var(--cd-panel);
+  color: var(--cd-text);
+  font-family: var(--font-body);
+  font-size: 13px;
+  outline: none;
+}
+.cg-binder-input:focus { border-color: var(--cd-accent); }
+
+.cg-binder-vis {
+  padding: 4px 10px;
+  border: 1px solid var(--cd-border);
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 9px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--cd-muted);
+}
+.cg-binder-vis.is-static { cursor: default; }
+.cg-binder-vis.is-public {
+  border-color: var(--cd-accent);
+  color: var(--cd-accent);
+  background: var(--cd-accent-soft);
+}
+
+.cg-binder-headactions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+
+.cg-binder-confirm {
+  padding: 12px 14px;
+  border: 1px solid var(--cd-border);
+  border-radius: var(--cd-radius-sm);
+  background: var(--cd-sunken);
+}
+.cg-binder-confirm-copy {
+  margin: 0 0 10px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  color: var(--cd-text-2);
+}
+.cg-binder-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cg-binder-error, .cg-binder-note {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+.cg-binder-note { color: var(--cd-muted); }
+
+.cg-binder-members { display: flex; flex-direction: column; gap: 10px; }
+.cg-binder-members-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cg-binder-memberlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+
+.cg-binder-member {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 0;
+  border-top: 1px solid var(--cd-border);
+  flex-wrap: wrap;
+}
+.cg-binder-member:first-child { border-top: none; }
+
+.cg-binder-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--cd-fill);
+  color: var(--cd-text-2);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 10px;
+}
+
+.cg-binder-member-id { min-width: 0; flex: 1 1 160px; display: flex; flex-direction: column; }
+.cg-binder-member-name {
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--cd-text);
+  overflow-wrap: anywhere;
+}
+.cg-binder-member-email {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--cd-muted);
+  overflow-wrap: anywhere;
+}
+
+.cg-binder-role {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--cd-fill);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cd-text-2);
+}
+.cg-binder-role.is-owner {
+  background: var(--cd-accent-soft);
+  color: var(--cd-accent);
+}
+
+.cg-binder-pending {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cd-muted);
+}
+
+.cg-binder-member-actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ── Accept-invite page ───────────────────────────────────────────────────── */
+
+.cg-invite { gap: 0.75rem; }
+.cg-invite-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 20px;
+  color: var(--cd-text, inherit);
+}
+.cg-invite .cg-cd-btn { align-self: flex-start; }
+
+@media (max-width: 640px) {
+  .cg-binder-headactions { margin-left: 0; width: 100%; }
+  .cg-binder-member-actions { margin-left: 0; width: 100%; }
+}
+
+/* Buttons in this panel carry icons beside their label (Delete/Cancel), so the
+   shared .cg-cd-btn's inline layout would baseline-shift the glyph. */
+.cg-binder-panel .cg-cd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

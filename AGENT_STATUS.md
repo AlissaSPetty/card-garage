@@ -48,15 +48,32 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
-## collab-binders-invite-fn
+## collab-binders-ui
 - Status: in-progress
 - Owner: card-garage (lead, this session)
+- Updated: 2026-09-05T17:00Z
+- Task: Collaborative binders UI — BinderSwitcher, BinderManagePanel, AcceptInvitePage, wiring into App/SiteHeader/CollectionPage.
+- ✅ PR #21 opened for collab-binders-invite-fn (collection-invite Edge Function) against collab-binders-rpcs.
+- ✅ BinderSwitcher.tsx: header dropdown with personal collection + binder list (non-archived) + "New binder" inline form (name + private/public toggle). Picks update activeCollectionId.
+- ✅ BinderManagePanel.tsx: owner controls (rename, visibility toggle, archive/unarchive, delete) + invite form (calls collection-invite Edge Function) + member list with remove/transfer ownership. Collaborator controls (leave binder). Archived banner.
+- ✅ AcceptInvitePage.tsx: /accept-invite?token= route. Signed-out → link to /auth?next=. Signed-in → one-shot useEffect calls useAcceptInvite, sets activeCollectionId on success, per-code error copy (ZB050/ZB051/ZB052).
+- ✅ App.tsx: lazy import + public /accept-invite route.
+- ✅ SiteHeader.tsx: BinderSwitcher mounted in My Collection desktop dropdown + mobile drawer (session-gated).
+- ✅ CollectionPage.tsx: BinderPanelGate renders BinderManagePanel when active collection is a non-personal binder.
+- ✅ main.tsx: my-collections + binder-members query keys excluded from IDB persistence (share tokens + member emails must not survive session).
+- ✅ styles.css: cg-bs-* (BinderSwitcher) + cg-binder-* (BinderManagePanel) CSS blocks added.
+- ✅ tsc: clean (only the pre-existing bundler tsconfig warning, not a type error).
+- Next: commit + push + open PR → feature is complete (definition of done met)
+- Blocker: none
+
+## collab-binders-invite-fn
+- Status: done
+- Owner: card-garage (lead, this session)
 - Updated: 2026-09-05T16:45Z
-- Task: Invite Edge Function (collection-invite) + config.toml entry on collab-binders-invite-fn branch.
-- ✅ PR #20 opened for collab-binders-rpcs (M5+M6+useBinder.ts) against collab-binders-schema.
-- ✅ supabase/functions/collection-invite/index.ts: JWT-verified, validates owner+not-archived, rate-limits via consume_collection_invite (5/hr per owner per binder), inserts into collection_invites via service role, sends email via Resend. Fail-soft stub mode when RESEND_API_KEY/INVITE_EMAIL_FROM/PUBLIC_APP_URL unset.
-- ✅ supabase/config.toml: [functions.collection-invite] verify_jwt = true added.
-- Next: commit + push + open PR → branch collab-binders-ui for the frontend UI step
+- ✅ PR #21 open against collab-binders-rpcs.
+- ✅ supabase/functions/collection-invite/index.ts: JWT-verified, validates owner+not-archived, rate-limits via consume_collection_invite (5/hr), sends email via Resend. Fail-soft stub.
+- ✅ supabase/config.toml: [functions.collection-invite] verify_jwt = true.
+- Next: none — awaiting operator landing decision.
 - Blocker: none
 
 ## collab-binders-rpcs

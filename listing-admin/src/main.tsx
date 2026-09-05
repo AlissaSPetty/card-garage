@@ -12,10 +12,19 @@ import { USER_GRADED_COLLECTION_QUERY_PREFIX } from "./useGradedCollection";
 import { USER_WATCHLIST_QUERY_PREFIX } from "./useWatchlist";
 import { BILLING_QUERY_PREFIX } from "./billingQuery";
 import { IS_OPERATOR_QUERY_PREFIX } from "./useIsOperator";
+import { MY_COLLECTIONS_QUERY_PREFIX } from "./useMyCollections";
+import { binderMembersKey } from "./useBinder";
 import "./fonts.css";
 import "./styles.css";
 
 initThemeFromStorage();
+
+/**
+ * useBinder.ts exports the key builder rather than the prefix constant, so
+ * derive the prefix from it instead of re-typing the literal — a renamed key
+ * then can't silently stop being excluded from persistence below.
+ */
+const BINDER_MEMBERS_QUERY_PREFIX = binderMembersKey("")[0];
 
 const el = document.getElementById("root");
 if (el) {
@@ -37,7 +46,15 @@ if (el) {
               query.queryKey[0] !== USER_WATCHLIST_QUERY_PREFIX &&
               query.queryKey[0] !== BILLING_QUERY_PREFIX &&
               // Revoked operators must not keep a cached `true` across sessions.
-              query.queryKey[0] !== IS_OPERATOR_QUERY_PREFIX,
+              query.queryKey[0] !== IS_OPERATOR_QUERY_PREFIX &&
+              // Same rule for the collaborative-binder reads, and they carry
+              // more than quantities: my-collections holds every binder's
+              // share_token, and binder-members holds co-members' names plus
+              // (for an owner) their email addresses. Neither should outlive
+              // the session in IndexedDB on a shared browser, and a revoked
+              // membership must not keep painting from cache.
+              query.queryKey[0] !== MY_COLLECTIONS_QUERY_PREFIX &&
+              query.queryKey[0] !== BINDER_MEMBERS_QUERY_PREFIX,
           },
         }}
       >

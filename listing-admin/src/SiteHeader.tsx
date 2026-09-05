@@ -11,6 +11,7 @@ import { avatarInitials } from "./settings/settingsModel";
 import { useDealsBadgeCount, useAlertsBadgeCount } from "./useHeaderBadges";
 import { writeCollectionScope, type CollectionScopePref } from "./collectionScope";
 import { useDismiss } from "./ui";
+import BinderSwitcher from "./BinderSwitcher";
 
 interface Props {
   session: Session | null;
@@ -310,6 +311,16 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
       </div>
       {collectionOpen && (
         <div className="cg-sh-pop cg-sh-viewpop" role="menu">
+          {/* Which collection (personal or a shared binder) sits above which
+              VIEW of it — the binder is the context, singles/sealed the lens.
+              Only mounted for a signed-in user: BinderSwitcher runs a
+              per-user query and this header also renders for anon visitors. */}
+          {session && (
+            <>
+              <BinderSwitcher session={session} onPicked={() => setCollectionOpen(false)} />
+              <div className="cg-bs-sep" />
+            </>
+          )}
           <div className="cg-sh-pop-eyebrow">View</div>
           <div className="cg-sh-viewrows">
             <button type="button" className="cg-sh-viewrow is-selected" onClick={() => pickScope("singles")}>
@@ -497,6 +508,11 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
               <span className="cg-sh-drawer-label">My Collection</span>
             </Link>
           </div>
+          {/* Same switcher as the desktop caret dropdown — a phone user must be
+              able to see and change which binder they're writing into. */}
+          {session && (
+            <BinderSwitcher session={session} onPicked={() => setDrawerOpen(false)} />
+          )}
           <button type="button" className="cg-sh-drawer-sub is-selected" onClick={() => pickScope("singles")}>
             <span className="cg-sh-dot" />
             <span className="cg-sh-viewrow-label">Singles</span>

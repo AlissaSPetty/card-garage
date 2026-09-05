@@ -65,6 +65,7 @@ const DealsPage = lazy(() => import("./DealsPage"));
 const SearchPage = lazy(() => import("./SearchPage"));
 const ResetPasswordPage = lazy(() => import("./ResetPasswordPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
+const AcceptInvitePage = lazy(() => import("./AcceptInvitePage"));
 
 const url = import.meta.env.VITE_SUPABASE_URL ?? "";
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -300,6 +301,14 @@ export default function App() {
               onSignOut={signOut}
             />
           }
+        />
+        {/* Public by necessity: an invitee usually arrives logged out, often on
+            a device that has never seen this app. The page renders its own
+            signed-out state and links to /auth?next= with the token intact, so
+            RequireSession would only lose the token. */}
+        <Route
+          path="/accept-invite"
+          element={<AcceptInvitePage session={session} />}
         />
         {/* Public: the recovery-link redirect establishes a session via
             detectSessionInUrl — never wrap this in RequireSession. */}
