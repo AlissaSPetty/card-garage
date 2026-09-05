@@ -39,6 +39,7 @@ import { describeCardSearch, parseCardSearchQuery } from "./cardSearchQuery";
 import { logZeroResultSearch } from "./searchTelemetry";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
+import { useActiveCollection } from "./activeCollection";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
 // Lazy: keeps papaparse (and the modal) out of the entry chunk — fetched on first
@@ -281,10 +282,17 @@ export default function PokemonDashboard({
   const [cardSetOptions, setCardSetOptions] = useState<string[]>([]);
   const [cardSetOptionsLoading, setCardSetOptionsLoading] = useState(false);
   const [showCsvImport, setShowCsvImport] = useState(false);
-  const collectionQuantities = useCollectionQuantities(sessionUserId);
+  // Every owned-quantity read and stepper write on this page is scoped to the
+  // app's active collection (collaborative binders) — the header's
+  // BinderSwitcher and this grid must agree about which binder is being added to.
+  const activeCollection = useActiveCollection(sessionUserId);
+  const collectionQuantities = useCollectionQuantities(
+    sessionUserId,
+    activeCollection.collectionId,
+  );
   // useQuickAdjustLot with "" as cardId so it works across all cards;
   // onSettled falls back to vars.cardId so the right card's lot cache is refreshed.
-  const quickAdjustLot = useQuickAdjustLot(sessionUserId, "");
+  const quickAdjustLot = useQuickAdjustLot(sessionUserId, "", activeCollection);
 
   // Inventory Grid redesign — chip filters (Owned/Trend/Sort).
   // Row selection was removed 2026-07-30: the checkboxes on the grid rows fed
@@ -1217,7 +1225,11 @@ export default function PokemonDashboard({
         )}
 
         {/* ── My Collection Portfolio: Collection Quick View widget ────────── */}
-        <CollectionQuickViewWidget userId={sessionUserId} catalogMode={catalogMode} />
+        <CollectionQuickViewWidget
+          userId={sessionUserId}
+          catalogMode={catalogMode}
+          collectionId={activeCollection.collectionId}
+        />
 
         {showCsvImport && sessionUserId && (
           <Suspense fallback={null}>
@@ -1225,6 +1237,7 @@ export default function PokemonDashboard({
               userId={sessionUserId}
               defaultMode={catalogMode}
               onClose={() => setShowCsvImport(false)}
+              target={activeCollection}
             />
           </Suspense>
         )}

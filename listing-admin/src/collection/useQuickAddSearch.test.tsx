@@ -164,7 +164,13 @@ describe("useQuickAdd", () => {
 
     // Quantities alone are not enough: the captured market-value-at-add that
     // produces the "(est.)" label lives in the lots read.
-    expect(invalidated).toContainEqual(["portfolio-valuation-lots", "user-1"]);
+    // "personal" is the collection-scope segment every collection cache key
+    // carries since collaborative binders landed (collectionKeyPart(null)).
+    expect(invalidated).toContainEqual([
+      "portfolio-valuation-lots",
+      "user-1",
+      "personal",
+    ]);
   });
 
   it("refuses to write when signed out", async () => {

@@ -5,6 +5,11 @@ import { ilikeContainsPattern } from "../pokemonDashboardGridFetch";
 import { addCollectionLot } from "../useCollectionLots";
 import { userCollectionQueryKey } from "../useCollection";
 import { userGradedCollectionQueryKey } from "../useGradedCollection";
+import {
+  collectionKeyPart,
+  PERSONAL_COLLECTION_TARGET,
+  type CollectionTarget,
+} from "../activeCollection";
 import { tcgplayerActiveFinishes, type TcgFinish } from "../tcgFinishScope";
 
 /**
@@ -139,28 +144,48 @@ export type QuickAddVars = { cardId: string; cardType: TcgFinish };
  * repair. `price_cents` is null because a quick-add records no purchase price —
  * the table trigger then stamps the market value at add, so the holding still
  * yields a cost basis, labelled "(est.)".
+ *
+ * `target` scopes the write to the active collection (collaborative binders).
+ * It is handed to `addCollectionLot` whole — that function, not this one, owns
+ * the personal-vs-binder RPC argument, and on a shared binder it surfaces
+ * `LOT_BINDER_UNSUPPORTED` rather than silently filing the card in the personal
+ * collection. The caches invalidated below are the ACTIVE collection's, keyed by
+ * `collectionId`.
  */
-export function useQuickAdd(userId: string | undefined) {
+export function useQuickAdd(
+  userId: string | undefined,
+  target: CollectionTarget = PERSONAL_COLLECTION_TARGET,
+) {
   const qc = useQueryClient();
+  const { collectionId } = target;
   return useMutation<void, Error, QuickAddVars>({
     mutationFn: async ({ cardId, cardType }) => {
-      await addCollectionLot(userId ?? "", cardId, {
-        card_type: cardType,
-        quantity: 1,
-        price_cents: null,
-        acquired_at: new Date().toISOString().slice(0, 10),
-      });
+      await addCollectionLot(
+        userId ?? "",
+        cardId,
+        {
+          card_type: cardType,
+          quantity: 1,
+          price_cents: null,
+          acquired_at: new Date().toISOString().slice(0, 10),
+        },
+        target,
+      );
     },
     onSuccess: () => {
       if (!userId) return;
-      void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
-      void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId) });
+      void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId, collectionId) });
+      void qc.invalidateQueries({
+        queryKey: userGradedCollectionQueryKey(userId, collectionId),
+      });
       // The lots query too, or the new holding renders with no cost basis
       // until a reload: quantities come from the collection key, but the
       // captured market-value-at-add that produces the "(est.)" basis lives in
       // the lots read, which nothing else here invalidates. Caught in the
       // browser — the row appeared instantly but its basis was blank.
-      void qc.invalidateQueries({ queryKey: ["portfolio-valuation-lots", userId] });
+      void qc.invalidateQueries({
+        queryKey: ["portfolio-valuation-lots", userId, collectionKeyPart(collectionId)],
+      });
     },
   });
 }

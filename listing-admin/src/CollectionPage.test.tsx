@@ -63,12 +63,20 @@ vi.mock("./useWatchlist", () => ({
 }));
 
 vi.mock("./useCollection", () => ({
-  useCollectionAdjust: () => ({ mutate: vi.fn() }),
+  useCollectionAdjust: () => ({ mutate: vi.fn(), error: null }),
   collectionKey: (cardId: string, cardType: string) => `${cardId}::${cardType}`,
 }));
 
 vi.mock("./useGradedCollection", () => ({
-  useGradedCollectionAdjust: () => ({ mutate: vi.fn() }),
+  useGradedCollectionAdjust: () => ({ mutate: vi.fn(), error: null }),
+}));
+
+// `useActiveCollection` resolves the stored active-collection id against the
+// user's memberships through a useQuery, and this file deliberately has no
+// QueryClient (see the quick-add note below). An empty membership list
+// resolves to the personal collection, which is what these cases exercise.
+vi.mock("./useMyCollections", () => ({
+  useMyCollections: () => ({ data: [], isLoading: false }),
 }));
 
 // HoldingsList renders for real here; its quick-add search issues a query, and

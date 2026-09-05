@@ -49,6 +49,7 @@ import {
   useGradedCollectionQuantities,
   useGradedCollectionAdjust,
 } from "./useGradedCollection";
+import { collectionKeyPart, useActiveCollection } from "./activeCollection";
 import CardImage from "./CardImage";
 import { formatCardNumberDisplay } from "./cardNumberFormat";
 import type { BinObservationRow, BinRow } from "./binListing";
@@ -502,8 +503,17 @@ export default function CardDetailPage({
     });
   }, [card]);
 
-  const collectionQuantities = useCollectionQuantities(sessionUserId);
-  const collectionAdjust = useCollectionAdjust(sessionUserId);
+  /**
+   * The collection every ownership read and write on this page is scoped to
+   * (collaborative binders). Shares `useMyCollections`' single cached query
+   * with the header's BinderSwitcher, so it costs no extra round trip.
+   */
+  const activeCollection = useActiveCollection(sessionUserId);
+  const collectionQuantities = useCollectionQuantities(
+    sessionUserId,
+    activeCollection.collectionId,
+  );
+  const collectionAdjust = useCollectionAdjust(sessionUserId, activeCollection);
   const watchlist = useWatchlist(sessionUserId);
   const toggleWatchlist = useToggleWatchlist(sessionUserId);
   const isWatched = cardId ? watchlist.data?.has(cardId) ?? false : false;
@@ -533,15 +543,25 @@ export default function CardDetailPage({
   }, [card]);
 
   const primaryFinish = activeFinishes[0];
-  const gradedQuantities = useGradedCollectionQuantities(sessionUserId);
-  const gradedAdjust = useGradedCollectionAdjust(sessionUserId);
-  const collectionLots = useCollectionLots(sessionUserId, cardId ?? "");
-  const addLot = useAddCollectionLot(sessionUserId, cardId ?? "");
-  const deleteLot = useDeleteCollectionLot(sessionUserId, cardId ?? "");
-  const quickAdjustLot = useQuickAdjustLot(sessionUserId, cardId ?? "");
-  const reduceLot = useReduceLotQuantity(sessionUserId, cardId ?? "");
-  const setLotPrice = useSetLotPrice(sessionUserId, cardId ?? "");
-  const setLotDate = useSetLotDate(sessionUserId, cardId ?? "");
+  // The graded READ is safe on any collection the caller can see; the WRITE
+  // guard lives in the hook (GRADED_BINDER_UNSUPPORTED — there is no binder
+  // graded RPC yet) and is surfaced by MyCollectionPanel.
+  const gradedQuantities = useGradedCollectionQuantities(
+    sessionUserId,
+    activeCollection.collectionId,
+  );
+  const gradedAdjust = useGradedCollectionAdjust(sessionUserId, activeCollection);
+  const collectionLots = useCollectionLots(
+    sessionUserId,
+    cardId ?? "",
+    activeCollection.collectionId,
+  );
+  const addLot = useAddCollectionLot(sessionUserId, cardId ?? "", activeCollection);
+  const deleteLot = useDeleteCollectionLot(sessionUserId, cardId ?? "", activeCollection);
+  const quickAdjustLot = useQuickAdjustLot(sessionUserId, cardId ?? "", activeCollection);
+  const reduceLot = useReduceLotQuantity(sessionUserId, cardId ?? "", activeCollection);
+  const setLotPrice = useSetLotPrice(sessionUserId, cardId ?? "", activeCollection);
+  const setLotDate = useSetLotDate(sessionUserId, cardId ?? "", activeCollection);
   const userAlerts = useUserAlerts(sessionUserId);
   const createAlert = useCreateAlert(sessionUserId);
   const deleteAlert = useDeleteAlert(sessionUserId);
@@ -669,6 +689,13 @@ export default function CardDetailPage({
   const backfillAttempted = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!sessionUserId || !cardId) return;
+    // PERSONAL COLLECTION ONLY. `collection_backfill_unlotted_lots()` takes no
+    // collection argument and resolves the caller's personal collection, so
+    // firing it against a binder's shortfall would materialise lot rows in the
+    // wrong place — the precise divergence it exists to repair, inverted. Lot
+    // rows for a binder are out of scope until the binder lot RPC ships (see
+    // LOT_BINDER_UNSUPPORTED in useCollectionLots.ts).
+    if (!activeCollection.isPersonal) return;
     // Wait until every ownership source has settled so the shortfall check is
     // complete (the RPC reconciles raw + graded server-side regardless, but we
     // only want to fire when there's actually something to reconcile).
@@ -689,13 +716,22 @@ export default function CardDetailPage({
         backfillAttempted.current.delete(cardId);
         return;
       }
+      // Must match `lotsKey()` in useCollectionLots.ts, which now carries the
+      // collection scope — a stale 3-element key invalidates nothing.
       await queryClient.invalidateQueries({
-        queryKey: ["collection-lots", sessionUserId, cardId],
+        queryKey: [
+          "collection-lots",
+          sessionUserId,
+          collectionKeyPart(activeCollection.collectionId),
+          cardId,
+        ],
       });
     })();
   }, [
     sessionUserId,
     cardId,
+    activeCollection.isPersonal,
+    activeCollection.collectionId,
     hasUnlottedForCard,
     collectionLots.data,
     collectionQuantities.data,
@@ -909,6 +945,8 @@ export default function CardDetailPage({
             setLotDate={setLotDate}
             ownedGraded={ownedGraded}
             gradedAdjust={gradedAdjust}
+            isPersonalCollection={activeCollection.isPersonal}
+            collectionName={activeCollection.collection?.name ?? null}
           />
 
 

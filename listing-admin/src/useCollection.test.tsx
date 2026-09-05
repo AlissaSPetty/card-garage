@@ -93,7 +93,7 @@ describe("useCollectionQuantities", () => {
       [collectionKey(CARD_ID, "Normal")]: 3,
     });
     expect(
-      queryClient.getQueryData(userCollectionQueryKey(USER_ID)),
+      queryClient.getQueryData(userCollectionQueryKey(USER_ID, null)),
     ).toBeDefined();
   });
 
@@ -109,7 +109,7 @@ describe("useCollectionQuantities", () => {
 
 describe("useCollectionAdjust", () => {
   function seed(queryClient: QueryClient, data: CollectionQuantities) {
-    queryClient.setQueryData(userCollectionQueryKey(USER_ID), data);
+    queryClient.setQueryData(userCollectionQueryKey(USER_ID, null), data);
   }
 
   it("applies the optimistic increment before the RPC resolves, then reconciles", async () => {
@@ -127,7 +127,7 @@ describe("useCollectionAdjust", () => {
     await waitFor(() =>
       expect(
         queryClient.getQueryData<CollectionQuantities>(
-          userCollectionQueryKey(USER_ID),
+          userCollectionQueryKey(USER_ID, null),
         ),
       ).toEqual({ [collectionKey(CARD_ID, "Holo")]: 1 }),
     );
@@ -142,7 +142,7 @@ describe("useCollectionAdjust", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(
       queryClient.getQueryData<CollectionQuantities>(
-        userCollectionQueryKey(USER_ID),
+        userCollectionQueryKey(USER_ID, null),
       ),
     ).toEqual({ [collectionKey(CARD_ID, "Holo")]: 5 });
   });
@@ -160,7 +160,7 @@ describe("useCollectionAdjust", () => {
     expect(result.current.error?.message).toBe("rls denied");
     expect(
       queryClient.getQueryData<CollectionQuantities>(
-        userCollectionQueryKey(USER_ID),
+        userCollectionQueryKey(USER_ID, null),
       ),
     ).toEqual({ [collectionKey(CARD_ID, "Normal")]: 2 });
   });
@@ -177,7 +177,7 @@ describe("useCollectionAdjust", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(
       queryClient.getQueryData<CollectionQuantities>(
-        userCollectionQueryKey(USER_ID),
+        userCollectionQueryKey(USER_ID, null),
       ),
     ).toEqual({});
   });
@@ -194,7 +194,7 @@ describe("useCollectionAdjust", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(
       queryClient.getQueryData<CollectionQuantities>(
-        userCollectionQueryKey(USER_ID),
+        userCollectionQueryKey(USER_ID, null),
       ),
     ).toEqual({});
   });
@@ -216,7 +216,7 @@ describe("useCollectionAdjust", () => {
     // Optimistic count reflects both clicks.
     expect(
       queryClient.getQueryData<CollectionQuantities>(
-        userCollectionQueryKey(USER_ID),
+        userCollectionQueryKey(USER_ID, null),
       ),
     ).toEqual({ [collectionKey(CARD_ID, "Holo")]: 2 });
 
@@ -225,7 +225,7 @@ describe("useCollectionAdjust", () => {
     await waitFor(() => expect(result.current.isPending).toBe(true));
     expect(
       queryClient.getQueryData<CollectionQuantities>(
-        userCollectionQueryKey(USER_ID),
+        userCollectionQueryKey(USER_ID, null),
       ),
     ).toEqual({ [collectionKey(CARD_ID, "Holo")]: 2 });
 
@@ -234,7 +234,7 @@ describe("useCollectionAdjust", () => {
     await waitFor(() => expect(result.current.isPending).toBe(false));
     expect(
       queryClient.getQueryData<CollectionQuantities>(
-        userCollectionQueryKey(USER_ID),
+        userCollectionQueryKey(USER_ID, null),
       ),
     ).toEqual({ [collectionKey(CARD_ID, "Holo")]: 2 });
   });

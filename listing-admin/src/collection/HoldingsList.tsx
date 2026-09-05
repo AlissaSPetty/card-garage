@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { PortfolioLine } from "../usePortfolioValuation";
 import { useCollectionAdjust } from "../useCollection";
 import { useGradedCollectionAdjust } from "../useGradedCollection";
+import { PERSONAL_COLLECTION_TARGET, type CollectionTarget } from "../activeCollection";
 import { useQuickAdd, useQuickAddSearch } from "./useQuickAddSearch";
 import { fmtCents } from "../priceFormat";
 import { HoldingsToolbar, QuickAddPanel } from "./HoldingsToolbar";
@@ -84,6 +85,11 @@ export type HoldingsListProps = {
   /** Reports the card ids currently rendered, so their sparklines can be fetched. */
   onVisibleCardsChange?: (cardIds: string[]) => void;
   onImportClick: () => void;
+  /**
+   * Collection every stepper/quick-add on this list writes to (collaborative
+   * binders). Defaults to the personal collection — the pre-binder behaviour.
+   */
+  target?: CollectionTarget;
 };
 
 export default function HoldingsList({
@@ -93,6 +99,7 @@ export default function HoldingsList({
   sparklineByCard,
   onVisibleCardsChange,
   onImportClick,
+  target = PERSONAL_COLLECTION_TARGET,
 }: HoldingsListProps) {
   const [query, setQuery] = useState("");
   const [hideBulk, setHideBulk] = useState(false);
@@ -108,8 +115,8 @@ export default function HoldingsList({
   // One mutation per list, not per row: both hooks already de-duplicate
   // in-flight adjustments per card+finish, and instantiating them 25 times
   // would just multiply that bookkeeping.
-  const adjustRaw = useCollectionAdjust(userId);
-  const adjustGraded = useGradedCollectionAdjust(userId);
+  const adjustRaw = useCollectionAdjust(userId, target);
+  const adjustGraded = useGradedCollectionAdjust(userId, target);
 
   const adjustHolding = useCallback(
     (line: PortfolioLine, delta: 1 | -1) => {
@@ -164,7 +171,7 @@ export default function HoldingsList({
     ownedCardIds,
     ownedOnly,
   );
-  const quickAdd = useQuickAdd(userId);
+  const quickAdd = useQuickAdd(userId, target);
   const [justAdded, setJustAdded] = useState<string | null>(null);
 
   return (
@@ -238,6 +245,17 @@ export default function HoldingsList({
           <span className="cg-iconbtn-label">Import CSV</span>
         </button>
       </HoldingsToolbar>
+
+      {/* A refused write must say so. The graded hook rejects outright on a
+          shared binder (GRADED_BINDER_UNSUPPORTED — there is no binder graded
+          RPC yet) and the raw hook can fail for ordinary reasons; both roll
+          their optimistic update back, so without this the row would simply
+          snap back with no explanation. */}
+      {(adjustGraded.error || adjustRaw.error) && (
+        <p className="cg-cd-partial-error" role="alert">
+          {(adjustGraded.error ?? adjustRaw.error)!.message}
+        </p>
+      )}
 
       {quickAddActive && (candidates.length > 0 || isSearching || justAdded) && (
         <QuickAddPanel

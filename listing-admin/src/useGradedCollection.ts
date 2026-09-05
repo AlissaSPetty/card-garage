@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
+import {
+  collectionKeyPart,
+  PERSONAL_COLLECTION_TARGET,
+  type CollectionTarget,
+} from "./activeCollection";
 
 /**
  * Graded collection hooks (graded-cards plan Phase 4) — owned graded copies
@@ -14,9 +19,25 @@ import { supabase } from "./supabaseClient";
 
 export const USER_GRADED_COLLECTION_QUERY_PREFIX = "user-graded-collection";
 
-export function userGradedCollectionQueryKey(userId: string) {
-  return [USER_GRADED_COLLECTION_QUERY_PREFIX, userId] as const;
+export function userGradedCollectionQueryKey(userId: string, collectionId: string | null) {
+  return [
+    USER_GRADED_COLLECTION_QUERY_PREFIX,
+    userId,
+    collectionKeyPart(collectionId),
+  ] as const;
 }
+
+/**
+ * Graded slabs have no binder write path yet: `graded_collection_adjust_quantity`
+ * (20260726000000) resolves the caller's PERSONAL collection and takes no
+ * collection argument, and no `binder_graded_adjust_quantity` sibling exists.
+ * Calling it while a binder is active would silently drop the slab into the
+ * personal collection — the exact class of bug collection-scoping exists to
+ * kill — so the write is refused instead, loudly and with copy a user can act
+ * on. Lift this the moment the binder graded RPC ships.
+ */
+export const GRADED_BINDER_UNSUPPORTED =
+  "Graded copies can only be tracked in your personal collection for now. Switch to My Collection to add this slab.";
 
 /**
  * Map key for a graded holding. The `GRADED` sentinel segment can never
@@ -47,15 +68,21 @@ type GradedCardRow = {
 
 const GRADED_COLLECTION_PAGE_SIZE = 1000;
 
+/** `collectionId` scopes to one collection; null keeps the historical
+ *  owner-scoped read. Same contract as `fetchUserCollection` — see its doc. */
 export async function fetchUserGradedCollection(
   userId: string,
+  collectionId: string | null = null,
 ): Promise<GradedCollectionQuantities> {
   const quantities: GradedCollectionQuantities = {};
   for (let from = 0; ; from += GRADED_COLLECTION_PAGE_SIZE) {
-    const { data, error } = await supabase
+    let query = supabase
       .from("user_graded_cards")
-      .select("pokemon_card_image_id, grading_company, grade, quantity")
-      .eq("user_id", userId)
+      .select("pokemon_card_image_id, grading_company, grade, quantity");
+    query = collectionId == null
+      ? query.eq("user_id", userId)
+      : query.eq("collection_id", collectionId);
+    const { data, error } = await query
       .order("id", { ascending: true })
       .range(from, from + GRADED_COLLECTION_PAGE_SIZE - 1);
     if (error) throw new Error(error.message);
@@ -71,10 +98,13 @@ export async function fetchUserGradedCollection(
   return quantities;
 }
 
-export function useGradedCollectionQuantities(userId: string | undefined) {
+export function useGradedCollectionQuantities(
+  userId: string | undefined,
+  collectionId: string | null = null,
+) {
   return useQuery({
-    queryKey: userGradedCollectionQueryKey(userId ?? "anonymous"),
-    queryFn: () => fetchUserGradedCollection(userId as string),
+    queryKey: userGradedCollectionQueryKey(userId ?? "anonymous", collectionId),
+    queryFn: () => fetchUserGradedCollection(userId as string, collectionId),
     enabled: Boolean(userId),
   });
 }
@@ -91,15 +121,24 @@ export type GradedCollectionAdjustVars = {
 
 type AdjustContext = { previous: GradedCollectionQuantities | undefined };
 
-export function useGradedCollectionAdjust(userId: string | undefined) {
+export function useGradedCollectionAdjust(
+  userId: string | undefined,
+  target: CollectionTarget = PERSONAL_COLLECTION_TARGET,
+) {
   const queryClient = useQueryClient();
-  const mutationKey = ["graded-collection-adjust", userId ?? "anonymous"];
+  const { collectionId, binderId } = target;
+  const mutationKey = [
+    "graded-collection-adjust",
+    userId ?? "anonymous",
+    collectionKeyPart(collectionId),
+  ];
 
   return useMutation<number, Error, GradedCollectionAdjustVars, AdjustContext>({
     mutationKey,
     mutationFn: async ({ cardId, company, grade, delta }) => {
       // Same logged-out guard as useCollectionAdjust's mutationFn.
       if (!userId) throw new Error("Sign in to track your collection.");
+      if (binderId) throw new Error(GRADED_BINDER_UNSUPPORTED);
       const { data, error } = await supabase.rpc("graded_collection_adjust_quantity", {
         p_card_id: cardId,
         p_company: company,
@@ -112,7 +151,7 @@ export function useGradedCollectionAdjust(userId: string | undefined) {
     },
     onMutate: async (vars) => {
       if (!userId) return { previous: undefined };
-      const key = userGradedCollectionQueryKey(userId);
+      const key = userGradedCollectionQueryKey(userId, collectionId);
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<GradedCollectionQuantities>(key);
       queryClient.setQueryData<GradedCollectionQuantities>(key, (old) => {
@@ -127,7 +166,7 @@ export function useGradedCollectionAdjust(userId: string | undefined) {
     },
     onError: (_err, _vars, context) => {
       if (!userId) return;
-      const key = userGradedCollectionQueryKey(userId);
+      const key = userGradedCollectionQueryKey(userId, collectionId);
       if (context?.previous !== undefined) {
         queryClient.setQueryData(key, context.previous);
       } else {
@@ -148,7 +187,7 @@ export function useGradedCollectionAdjust(userId: string | undefined) {
       });
       if (inFlight > 1) return;
       queryClient.setQueryData<GradedCollectionQuantities>(
-        userGradedCollectionQueryKey(userId),
+        userGradedCollectionQueryKey(userId, collectionId),
         (old) => {
           const next = { ...(old ?? {}) };
           const k = gradedKey(vars.cardId, vars.company, vars.grade);

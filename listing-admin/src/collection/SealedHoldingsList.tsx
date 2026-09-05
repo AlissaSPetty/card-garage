@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import type { PortfolioLine } from "../usePortfolioValuation";
 import { useCollectionAdjust } from "../useCollection";
+import { PERSONAL_COLLECTION_TARGET, type CollectionTarget } from "../activeCollection";
 import { fmtCents } from "../priceFormat";
 import { HoldingsToolbar } from "./HoldingsToolbar";
 import { useQuickAdd } from "./useQuickAddSearch";
@@ -76,6 +77,11 @@ export type SealedHoldingsListProps = {
   page: number;
   onPageChange: (next: number) => void;
   nowMs?: number;
+  /**
+   * Collection every stepper/ghost-add on this list writes to (collaborative
+   * binders). Defaults to the personal collection — the pre-binder behaviour.
+   */
+  target?: CollectionTarget;
 };
 
 export default function SealedHoldingsList({
@@ -90,13 +96,14 @@ export default function SealedHoldingsList({
   page,
   onPageChange,
   nowMs,
+  target = PERSONAL_COLLECTION_TARGET,
 }: SealedHoldingsListProps) {
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const now = nowMs ?? Date.now();
 
-  const adjust = useCollectionAdjust(userId);
-  const quickAdd = useQuickAdd(userId);
+  const adjust = useCollectionAdjust(userId, target);
+  const quickAdd = useQuickAdd(userId, target);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -147,6 +154,16 @@ export default function SealedHoldingsList({
           size="sm"
         />
       </HoldingsToolbar>
+
+      {/* A refused write must say so. `collection_add_lot()` refuses a shared
+          binder (ZB030 → LOT_BINDER_UNSUPPORTED) and both hooks roll their
+          optimistic update back, so without this a ghost add would simply do
+          nothing visible. */}
+      {(quickAdd.error || adjust.error) && (
+        <p className="cg-cd-partial-error" role="alert">
+          {(quickAdd.error ?? adjust.error)!.message}
+        </p>
+      )}
 
       {isLoading && lines.length === 0 ? (
         <SkeletonRows count={5} />

@@ -8,6 +8,7 @@ import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import { fetchCardsForSet, type SetCompletionCardRow } from "./pokemonDashboardGridFetch";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
+import { useActiveCollection } from "./activeCollection";
 import { collectionStepperFinishes } from "./tcgFinishScope";
 import { useSignInPrompt } from "./SignInPrompt";
 
@@ -83,9 +84,12 @@ export default function SetCompletionPage({ session }: Props) {
     staleTime: 1000 * 60 * 5,
   });
 
-  const collectionQuantities = useCollectionQuantities(userId);
+  // Set completion is measured against — and added to — the app's active
+  // collection (collaborative binders), not always the personal one.
+  const activeCollection = useActiveCollection(userId);
+  const collectionQuantities = useCollectionQuantities(userId, activeCollection.collectionId);
   // Inline +/- buttons write lot rows (with date) so they show on card detail.
-  const quickAdjustLot = useQuickAdjustLot(userId, "");
+  const quickAdjustLot = useQuickAdjustLot(userId, "", activeCollection);
 
   const ownedCardIds = useMemo(
     () => new Set(Object.keys(collectionQuantities.data ?? {}).map((k) => k.split("::")[0])),

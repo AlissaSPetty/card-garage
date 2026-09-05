@@ -7,6 +7,7 @@ import { usePortfolioValuation } from "./usePortfolioValuation";
 import { usePortfolioHistory } from "./usePortfolioHistory";
 import { useUserAlerts } from "./useAlerts";
 import { chunkedIn } from "./idChunks";
+import { collectionKeyPart } from "./activeCollection";
 
 /**
  * Dashboard "Collection Quick View" widget data (2026-07-21 design handoff:
@@ -156,6 +157,11 @@ const STATS_LOTS_WINDOW_DAYS = 30;
 export type CollectionQuickViewOptions = {
   /** Fetch + derive the desktop-only "Recently added" strip (two extra queries). */
   includeRecentlyAdded?: boolean;
+  /**
+   * Active collection to report on (collaborative binders). Null/omitted = the
+   * caller's personal collection, which is also the pre-binder behaviour.
+   */
+  collectionId?: string | null;
 };
 
 export function useCollectionQuickView(
@@ -163,11 +169,12 @@ export function useCollectionQuickView(
   catalogMode: QuickViewCatalogMode,
   options: CollectionQuickViewOptions = {},
 ): CollectionQuickViewData {
-  const { includeRecentlyAdded = false } = options;
+  const { includeRecentlyAdded = false, collectionId = null } = options;
+  const scope = collectionKeyPart(collectionId);
   const isSealedMode = catalogMode === "sealed";
-  const quantities = useCollectionQuantities(userId);
-  const gradedQuantities = useGradedCollectionQuantities(userId);
-  const valuation = usePortfolioValuation(userId);
+  const quantities = useCollectionQuantities(userId, collectionId);
+  const gradedQuantities = useGradedCollectionQuantities(userId, collectionId);
+  const valuation = usePortfolioValuation(userId, collectionId);
   const history = usePortfolioHistory(userId);
   const alerts = useUserAlerts(userId);
 
@@ -271,13 +278,16 @@ export function useCollectionQuickView(
   });
 
   const recentLotsQuery = useQuery({
-    queryKey: ["quick-view-recent-lots", userId ?? "anonymous"],
+    queryKey: ["quick-view-recent-lots", userId ?? "anonymous", scope],
     enabled: includeRecentlyAdded && Boolean(userId),
     queryFn: async () => {
-      const { data, error } = await supabase
+      let q = supabase
         .from("user_collection_card_lots")
-        .select("pokemon_card_image_id, quantity, acquired_at, grading_company, grade")
-        .eq("user_id", userId as string)
+        .select("pokemon_card_image_id, quantity, acquired_at, grading_company, grade");
+      q = collectionId == null
+        ? q.eq("user_id", userId as string)
+        : q.eq("collection_id", collectionId);
+      const { data, error } = await q
         .order("acquired_at", { ascending: false })
         .limit(RECENT_LOTS_FETCH_LIMIT);
       if (error) throw new Error(error.message);

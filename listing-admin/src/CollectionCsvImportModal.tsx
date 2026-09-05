@@ -11,6 +11,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TcgFinish } from "./tcgFinishScope";
 import { userCollectionQueryKey } from "./useCollection";
+import { PERSONAL_COLLECTION_TARGET, type CollectionTarget } from "./activeCollection";
 import {
   parseSealedCsvRows,
   parseSinglesCsvRows,
@@ -95,10 +96,17 @@ export default function CollectionCsvImportModal({
   userId,
   defaultMode,
   onClose,
+  /**
+   * Active collection the import writes into (collaborative binders). Defaults
+   * to the personal collection — the pre-binder behaviour — so a caller that
+   * has not been wired up yet still imports somewhere real rather than nowhere.
+   */
+  target = PERSONAL_COLLECTION_TARGET,
 }: {
   userId: string;
   defaultMode: "singles" | "sealed";
   onClose: () => void;
+  target?: CollectionTarget;
 }) {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<"singles" | "sealed">(defaultMode);
@@ -172,6 +180,7 @@ export default function CollectionCsvImportModal({
     setImportProgress({ done: 0, total: toImport.length });
     const outcome = await importCollectionRows(userId, toImport, {
       onProgress: (done, total) => setImportProgress({ done, total }),
+      target,
     });
     setImporting(false);
     const errorsByRowIndex = new Map(
@@ -188,7 +197,9 @@ export default function CollectionCsvImportModal({
       }),
     );
     setResult({ added: outcome.added, errorCount: outcome.errors.length });
-    void queryClient.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
+    void queryClient.invalidateQueries({
+      queryKey: userCollectionQueryKey(userId, target.collectionId),
+    });
   }
 
   return (

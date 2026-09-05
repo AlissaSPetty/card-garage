@@ -48,6 +48,21 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## collab-binders-collection-scope
+- Status: paused
+- Owner: card-garage (lead, this session)
+- Updated: 2026-09-05T20:11Z
+- Task: Collection-scope existing write/read hooks + call sites; cross-tab storage event sync (Outstanding §1 + §5 of COLLABORATIVE_BINDERS.md)
+- ✅ LEAD-VERIFIED (2026-09-05T20:11Z): tsc clean, 873/873 vitest green (65 files). 23 files changed.
+- Changes delivered:
+  - `activeCollection.ts` — cross-tab `storage` event; `CollectionTarget` / `ActiveCollection` types; `useActiveCollection()` resolver; `collectionKeyPart()` helper
+  - `useCollection.ts` — `useCollectionQuantities(userId, collectionId?)`, `useCollectionAdjust` dual-RPC (binder_adjust_quantity + ZB042 recovery back to personal)
+  - `useGradedCollection.ts` — collection-scoped read; `GRADED_BINDER_UNSUPPORTED` write guard
+  - `useCollectionLots.ts`, `usePortfolioValuation.ts`, `useCollectionQuickView.ts` — collection-scoped
+  - Call sites: `PokemonDashboard.tsx`, `CardDetailPage.tsx`, `MyCollectionPanel.tsx`, `CollectionPage.tsx`, `CollectionCsvImportModal.tsx`, `csvImport/importCollectionRows.ts`, `collection/useQuickAddSearch.ts`, `collection/HoldingsList.tsx`, `collection/SealedHoldingsList.tsx`, `SearchPage.tsx`, `SetCompletionPage.tsx`, `CollectionQuickViewWidget.tsx` + tests
+- Next: OPERATOR landing decision — commit + push (no supabase db push needed, frontend only)
+- Blocker: none — paused for operator landing approval
+
 ## collab-binders-ui
 - Status: done
 - Owner: card-garage (lead, this session)

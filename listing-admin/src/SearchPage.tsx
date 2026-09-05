@@ -38,6 +38,7 @@ import {
 import { supabase } from "./supabaseClient";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
+import { useActiveCollection } from "./activeCollection";
 import { useSignInPrompt } from "./SignInPrompt";
 import { useIsOperator } from "./useIsOperator";
 import { useSubscriptionTier } from "./useSubscriptionTier";
@@ -113,8 +114,15 @@ export default function SearchPage({ session }: Props) {
 
   const collectionSignInPrompt = useSignInPrompt("Sign in to track your collection.");
   const stepperRequireAuth = sessionUserId ? undefined : collectionSignInPrompt.open;
-  const collectionQuantities = useCollectionQuantities(sessionUserId);
-  const quickAdjustLot = useQuickAdjustLot(sessionUserId, "");
+  // Scoped to the app's active collection (collaborative binders), same as the
+  // dashboard grid — the two render the identical tiles and must add to the
+  // same binder.
+  const activeCollection = useActiveCollection(sessionUserId);
+  const collectionQuantities = useCollectionQuantities(
+    sessionUserId,
+    activeCollection.collectionId,
+  );
+  const quickAdjustLot = useQuickAdjustLot(sessionUserId, "", activeCollection);
   const [error, setError] = useState<string | null>(null);
 
   const ownedCardIds = useMemo(() => {

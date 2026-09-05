@@ -1,12 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
 import {
+  collectionKeyPart,
+  PERSONAL_COLLECTION_TARGET,
+  type CollectionTarget,
+} from "./activeCollection";
+import {
   collectionKey,
   userCollectionQueryKey,
   type CollectionQuantities,
 } from "./useCollection";
 import {
   gradedKey,
+  GRADED_BINDER_UNSUPPORTED,
   userGradedCollectionQueryKey,
   type GradedCollectionQuantities,
 } from "./useGradedCollection";
@@ -49,20 +55,59 @@ export type CollectionLot = {
 
 
 
-function lotsKey(userId: string | undefined, cardId: string) {
-  return ["collection-lots", userId ?? "anonymous", cardId] as const;
+/**
+ * Cost-basis lots have no binder write path yet. `collection_add_lot()`
+ * (restated by 20261035000000) REFUSES a non-personal target with ZB030,
+ * deliberately: its owned-quantity leg is `collection_adjust_quantity()`,
+ * which is personal-scoped, so a binder target would split the lot from the
+ * quantity it is supposed to account for — the exact divergence
+ * `collection_backfill_unlotted_lots()` exists to repair. Binder adds are
+ * therefore quantity-only until the binder lot RPC ships.
+ */
+export const LOT_BINDER_UNSUPPORTED =
+  "Purchase prices can only be logged in your personal collection for now. Cards added to a shared binder are tracked as quantities.";
+
+/** Postgres error code `collection_add_lot()` raises on a non-personal target. */
+const ERR_LOT_NOT_PERSONAL = "ZB030";
+/** Postgres error code `binder_adjust_quantity()` raises on a personal target. */
+const ERR_PERSONAL_COLLECTION = "ZB042";
+
+function lotsKey(
+  userId: string | undefined,
+  cardId: string,
+  collectionId: string | null,
+) {
+  return [
+    "collection-lots",
+    userId ?? "anonymous",
+    collectionKeyPart(collectionId),
+    cardId,
+  ] as const;
 }
 
-export function useCollectionLots(userId: string | undefined, cardId: string) {
+export function useCollectionLots(
+  userId: string | undefined,
+  cardId: string,
+  collectionId: string | null = null,
+) {
   return useQuery({
-    queryKey: lotsKey(userId, cardId),
+    queryKey: lotsKey(userId, cardId, collectionId),
     queryFn: async (): Promise<CollectionLot[]> => {
-      const { data, error } = await supabase
+      let query = supabase
         .from("user_collection_card_lots")
         .select(
           "id, card_type, quantity, price_cents, acquired_at, grading_company, grade, market_value_at_add_cents, market_value_at_add_source, market_value_at_add_captured_at",
         )
-        .eq("pokemon_card_image_id", cardId)
+        .eq("pokemon_card_image_id", cardId);
+      // Explicit scoping is required now that RLS on this table is
+      // member-or-public (20261036000000) rather than owner-only: without a
+      // filter the read returns the caller's lots from EVERY collection they
+      // can see, including public binders. Null restores the pre-binder
+      // owner-scoped read that the old RLS used to apply implicitly.
+      query = collectionId == null
+        ? query.eq("user_id", userId as string)
+        : query.eq("collection_id", collectionId);
+      const { data, error } = await query
         .order("acquired_at", { ascending: false })
         .order("created_at", { ascending: false });
       if (error) throw error;
@@ -106,9 +151,15 @@ export async function addCollectionLot(
   _userId: string,
   cardId: string,
   lot: NewCollectionLot,
+  target: CollectionTarget = PERSONAL_COLLECTION_TARGET,
 ): Promise<void> {
   // Same logged-out guard as useCollectionAdjust's mutationFn.
   if (!_userId) throw new Error("Sign in to track your collection.");
+  // `binderId` (not `collectionId`) is passed on purpose: null means "my
+  // personal collection" to the RPC, and the RPC — not this client — is the
+  // authority on whether a given id is personal. That also makes the call
+  // correct when `binderId` is optimistically set during the membership-list
+  // load window and turns out to name the personal collection after all.
   const { error } = await supabase.rpc("collection_add_lot", {
     p_card_id: cardId,
     p_card_type: lot.card_type,
@@ -117,20 +168,34 @@ export async function addCollectionLot(
     p_acquired_at: lot.acquired_at,
     p_grading_company: lot.grading_company ?? null,
     p_grade: lot.grade ?? null,
+    p_collection_id: target.binderId,
   });
-  if (error) throw error;
+  if (error) {
+    if ((error as { code?: string }).code === ERR_LOT_NOT_PERSONAL) {
+      throw new Error(LOT_BINDER_UNSUPPORTED);
+    }
+    throw error;
+  }
 }
 
-export function useAddCollectionLot(userId: string | undefined, cardId: string) {
+export function useAddCollectionLot(
+  userId: string | undefined,
+  cardId: string,
+  target: CollectionTarget = PERSONAL_COLLECTION_TARGET,
+) {
   const qc = useQueryClient();
+  const { collectionId } = target;
   return useMutation({
     // addCollectionLot throws "Sign in…" on a falsy userId (logged-out guard).
-    mutationFn: (lot: NewCollectionLot) => addCollectionLot(userId ?? "", cardId, lot),
+    mutationFn: (lot: NewCollectionLot) =>
+      addCollectionLot(userId ?? "", cardId, lot, target),
     onSuccess: () => {
       if (!userId) return;
-      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId) });
-      void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
-      void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId) });
+      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId, collectionId) });
+      void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId, collectionId) });
+      void qc.invalidateQueries({
+        queryKey: userGradedCollectionQueryKey(userId, collectionId),
+      });
     },
   });
 }
@@ -142,18 +207,29 @@ export function useAddCollectionLot(userId: string | undefined, cardId: string) 
  * transaction — the caller no longer needs to (and cannot accidentally)
  * pass stale lot fields for the decrement.
  */
-export function useDeleteCollectionLot(userId: string | undefined, cardId: string) {
+export function useDeleteCollectionLot(
+  userId: string | undefined,
+  cardId: string,
+  target: CollectionTarget = PERSONAL_COLLECTION_TARGET,
+) {
   const qc = useQueryClient();
+  const { collectionId } = target;
   return useMutation({
+    // No collection argument: the RPC deletes by (id, user_id = auth.uid()),
+    // so it already reaches exactly the caller's own rows in any collection
+    // they OWN and refuses everyone else's. Only the caches it invalidates
+    // need to know which collection is on screen.
     mutationFn: async (lot: { id: string }) => {
       const { error } = await supabase.rpc("collection_delete_lot", { p_lot_id: lot.id });
       if (error) throw error;
     },
     onSuccess: () => {
       if (!userId) return;
-      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId) });
-      void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
-      void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId) });
+      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId, collectionId) });
+      void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId, collectionId) });
+      void qc.invalidateQueries({
+        queryKey: userGradedCollectionQueryKey(userId, collectionId),
+      });
     },
   });
 }
@@ -188,28 +264,64 @@ type QuickAdjustContext = {
  * migration comment). Optimistic updates touch both the lots cache and the
  * matching raw/graded quantity cache so the UI updates immediately, same as
  * useCollectionAdjust/useGradedCollectionAdjust.
+ *
+ * **On a shared binder this becomes a quantity-only write.**
+ * `collection_quick_adjust_lot()` takes no collection argument and resolves
+ * the caller's PERSONAL collection, so calling it while a binder is active
+ * would silently file the card in the wrong place. There is no binder lot RPC
+ * yet, so the raw path routes to `binder_adjust_quantity()` instead — the
+ * binder gains the quantity, just with no lot row behind it (the owner can
+ * materialise those later via the existing backfill, which is already
+ * per-collection). Graded is refused outright; it has neither RPC.
  */
-export function useQuickAdjustLot(userId: string | undefined, cardId: string) {
+export function useQuickAdjustLot(
+  userId: string | undefined,
+  cardId: string,
+  target: CollectionTarget = PERSONAL_COLLECTION_TARGET,
+) {
   const qc = useQueryClient();
+  const { collectionId, binderId } = target;
   return useMutation<void, Error, QuickAdjustLotVars, QuickAdjustContext>({
     mutationFn: async (vars) => {
       if (!userId) throw new Error("Sign in to track your collection.");
-      const { error } = await supabase.rpc("collection_quick_adjust_lot", {
+      const personalCall = () =>
+        supabase.rpc("collection_quick_adjust_lot", {
+          p_card_id: vars.cardId,
+          p_card_type: vars.cardType,
+          p_delta: vars.delta,
+          p_grading_company: vars.gradingCompany ?? null,
+          p_grade: vars.grade ?? null,
+        });
+      if (!binderId) {
+        const { error } = await personalCall();
+        if (error) throw error;
+        return;
+      }
+      if (vars.gradingCompany) throw new Error(GRADED_BINDER_UNSUPPORTED);
+      const { error } = await supabase.rpc("binder_adjust_quantity", {
+        p_collection_id: binderId,
         p_card_id: vars.cardId,
         p_card_type: vars.cardType,
         p_delta: vars.delta,
-        p_grading_company: vars.gradingCompany ?? null,
-        p_grade: vars.grade ?? null,
       });
-      if (error) throw error;
+      // Same ZB042 recovery as useCollectionAdjust: `binderId` can be
+      // optimistically set to the personal collection's id during the
+      // membership-list load window, or by a V1 localStorage value.
+      if (error) {
+        if ((error as { code?: string }).code !== ERR_PERSONAL_COLLECTION) throw error;
+        const retry = await personalCall();
+        if (retry.error) throw retry.error;
+      }
     },
     onMutate: async (vars) => {
       if (!userId) return {};
-      const lKey = lotsKey(userId, cardId);
+      const lKey = lotsKey(userId, cardId, collectionId);
       await qc.cancelQueries({ queryKey: lKey });
       const previousLots = qc.getQueryData<CollectionLot[]>(lKey);
       const today = todayDateString();
-      qc.setQueryData<CollectionLot[]>(lKey, (old) => {
+      // A binder write creates no lot row (see the header note), so an
+      // optimistic one would paint a line the refetch then removes.
+      if (!binderId) qc.setQueryData<CollectionLot[]>(lKey, (old) => {
         const list = old ? [...old] : [];
         const idx = list.findIndex(
           (l) =>
@@ -249,7 +361,7 @@ export function useQuickAdjustLot(userId: string | undefined, cardId: string) {
       let previousQty: CollectionQuantities | undefined;
       let previousGradedQty: GradedCollectionQuantities | undefined;
       if (vars.gradingCompany) {
-        const gKey = userGradedCollectionQueryKey(userId);
+        const gKey = userGradedCollectionQueryKey(userId, collectionId);
         await qc.cancelQueries({ queryKey: gKey });
         previousGradedQty = qc.getQueryData<GradedCollectionQuantities>(gKey);
         qc.setQueryData<GradedCollectionQuantities>(gKey, (old) => {
@@ -261,7 +373,7 @@ export function useQuickAdjustLot(userId: string | undefined, cardId: string) {
           return next;
         });
       } else {
-        const cKey = userCollectionQueryKey(userId);
+        const cKey = userCollectionQueryKey(userId, collectionId);
         await qc.cancelQueries({ queryKey: cKey });
         previousQty = qc.getQueryData<CollectionQuantities>(cKey);
         qc.setQueryData<CollectionQuantities>(cKey, (old) => {
@@ -279,23 +391,23 @@ export function useQuickAdjustLot(userId: string | undefined, cardId: string) {
     onError: (_err, vars, ctx) => {
       if (!userId) return;
       if (ctx?.previousLots !== undefined) {
-        qc.setQueryData(lotsKey(userId, cardId || vars.cardId), ctx.previousLots);
+        qc.setQueryData(lotsKey(userId, cardId || vars.cardId, collectionId), ctx.previousLots);
       }
       if (vars.gradingCompany) {
         if (ctx?.previousGradedQty !== undefined) {
-          qc.setQueryData(userGradedCollectionQueryKey(userId), ctx.previousGradedQty);
+          qc.setQueryData(userGradedCollectionQueryKey(userId, collectionId), ctx.previousGradedQty);
         }
       } else if (ctx?.previousQty !== undefined) {
-        qc.setQueryData(userCollectionQueryKey(userId), ctx.previousQty);
+        qc.setQueryData(userCollectionQueryKey(userId, collectionId), ctx.previousQty);
       }
     },
     onSettled: (_data, _error, vars) => {
       if (!userId) return;
       // When called from the dashboard, cardId is "" — fall back to vars.cardId
       // so the right card's lot cache gets invalidated on the detail page too.
-      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId || vars.cardId) });
-      void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
-      void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId) });
+      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId || vars.cardId, collectionId) });
+      void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId, collectionId) });
+      void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId, collectionId) });
     },
   });
 }
@@ -311,8 +423,16 @@ export type SetLotPriceVars = { id: string; priceCents: number };
  * update by lot id; no raw/graded owned-quantity side effect (price doesn't
  * feed those tables), so only the lots cache needs an optimistic update.
  */
-export function useSetLotPrice(userId: string | undefined, cardId: string) {
+export function useSetLotPrice(
+  userId: string | undefined,
+  cardId: string,
+  target: CollectionTarget = PERSONAL_COLLECTION_TARGET,
+) {
   const qc = useQueryClient();
+  // Edits address a lot by id and the RPC scopes to `user_id = auth.uid()`, so
+  // no collection argument is needed — only the caches must know which
+  // collection's lot list is on screen.
+  const { collectionId } = target;
   return useMutation<void, Error, SetLotPriceVars, { previousLots?: CollectionLot[] }>({
     mutationFn: async ({ id, priceCents }) => {
       if (!userId) throw new Error("Sign in to track your collection.");
@@ -324,7 +444,7 @@ export function useSetLotPrice(userId: string | undefined, cardId: string) {
     },
     onMutate: async ({ id, priceCents }) => {
       if (!userId) return {};
-      const lKey = lotsKey(userId, cardId);
+      const lKey = lotsKey(userId, cardId, collectionId);
       await qc.cancelQueries({ queryKey: lKey });
       const previousLots = qc.getQueryData<CollectionLot[]>(lKey);
       qc.setQueryData<CollectionLot[]>(lKey, (old) => {
@@ -336,12 +456,12 @@ export function useSetLotPrice(userId: string | undefined, cardId: string) {
     onError: (_err, _vars, ctx) => {
       if (!userId) return;
       if (ctx?.previousLots !== undefined) {
-        qc.setQueryData(lotsKey(userId, cardId), ctx.previousLots);
+        qc.setQueryData(lotsKey(userId, cardId, collectionId), ctx.previousLots);
       }
     },
     onSettled: () => {
       if (!userId) return;
-      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId) });
+      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId, collectionId) });
     },
   });
 }
@@ -359,8 +479,13 @@ export type SetLotDateVars = { id: string; acquiredAt: string };
  * by lot id; no raw/graded owned-quantity side effect, so only the lots cache
  * needs an optimistic update.
  */
-export function useSetLotDate(userId: string | undefined, cardId: string) {
+export function useSetLotDate(
+  userId: string | undefined,
+  cardId: string,
+  target: CollectionTarget = PERSONAL_COLLECTION_TARGET,
+) {
   const qc = useQueryClient();
+  const { collectionId } = target;
   return useMutation<void, Error, SetLotDateVars, { previousLots?: CollectionLot[] }>({
     mutationFn: async ({ id, acquiredAt }) => {
       if (!userId) throw new Error("Sign in to track your collection.");
@@ -372,7 +497,7 @@ export function useSetLotDate(userId: string | undefined, cardId: string) {
     },
     onMutate: async ({ id, acquiredAt }) => {
       if (!userId) return {};
-      const lKey = lotsKey(userId, cardId);
+      const lKey = lotsKey(userId, cardId, collectionId);
       await qc.cancelQueries({ queryKey: lKey });
       const previousLots = qc.getQueryData<CollectionLot[]>(lKey);
       qc.setQueryData<CollectionLot[]>(lKey, (old) => {
@@ -384,12 +509,12 @@ export function useSetLotDate(userId: string | undefined, cardId: string) {
     onError: (_err, _vars, ctx) => {
       if (!userId) return;
       if (ctx?.previousLots !== undefined) {
-        qc.setQueryData(lotsKey(userId, cardId), ctx.previousLots);
+        qc.setQueryData(lotsKey(userId, cardId, collectionId), ctx.previousLots);
       }
     },
     onSettled: () => {
       if (!userId) return;
-      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId) });
+      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId, collectionId) });
     },
   });
 }
@@ -412,8 +537,13 @@ type ReduceLotContext = {
  * it also works on older unpriced lines and supports removing a chosen
  * amount from a >1-quantity line rather than only the whole thing.
  */
-export function useReduceLotQuantity(userId: string | undefined, cardId: string) {
+export function useReduceLotQuantity(
+  userId: string | undefined,
+  cardId: string,
+  target: CollectionTarget = PERSONAL_COLLECTION_TARGET,
+) {
   const qc = useQueryClient();
+  const { collectionId } = target;
   return useMutation<void, Error, ReduceLotVars, ReduceLotContext>({
     mutationFn: async ({ id, amount }) => {
       if (!userId) throw new Error("Sign in to track your collection.");
@@ -425,7 +555,7 @@ export function useReduceLotQuantity(userId: string | undefined, cardId: string)
     },
     onMutate: async ({ id, amount }) => {
       if (!userId) return {};
-      const lKey = lotsKey(userId, cardId);
+      const lKey = lotsKey(userId, cardId, collectionId);
       await qc.cancelQueries({ queryKey: lKey });
       const previousLots = qc.getQueryData<CollectionLot[]>(lKey);
       const target = previousLots?.find((l) => l.id === id);
@@ -443,7 +573,7 @@ export function useReduceLotQuantity(userId: string | undefined, cardId: string)
       let previousGradedQty: GradedCollectionQuantities | undefined;
       if (target) {
         if (target.grading_company != null && target.grade != null) {
-          const gKey = userGradedCollectionQueryKey(userId);
+          const gKey = userGradedCollectionQueryKey(userId, collectionId);
           await qc.cancelQueries({ queryKey: gKey });
           previousGradedQty = qc.getQueryData<GradedCollectionQuantities>(gKey);
           qc.setQueryData<GradedCollectionQuantities>(gKey, (old) => {
@@ -455,7 +585,7 @@ export function useReduceLotQuantity(userId: string | undefined, cardId: string)
             return next;
           });
         } else {
-          const cKey = userCollectionQueryKey(userId);
+          const cKey = userCollectionQueryKey(userId, collectionId);
           await qc.cancelQueries({ queryKey: cKey });
           previousQty = qc.getQueryData<CollectionQuantities>(cKey);
           qc.setQueryData<CollectionQuantities>(cKey, (old) => {
@@ -474,20 +604,20 @@ export function useReduceLotQuantity(userId: string | undefined, cardId: string)
     onError: (_err, _vars, ctx) => {
       if (!userId) return;
       if (ctx?.previousLots !== undefined) {
-        qc.setQueryData(lotsKey(userId, cardId), ctx.previousLots);
+        qc.setQueryData(lotsKey(userId, cardId, collectionId), ctx.previousLots);
       }
       if (ctx?.previousGradedQty !== undefined) {
-        qc.setQueryData(userGradedCollectionQueryKey(userId), ctx.previousGradedQty);
+        qc.setQueryData(userGradedCollectionQueryKey(userId, collectionId), ctx.previousGradedQty);
       }
       if (ctx?.previousQty !== undefined) {
-        qc.setQueryData(userCollectionQueryKey(userId), ctx.previousQty);
+        qc.setQueryData(userCollectionQueryKey(userId, collectionId), ctx.previousQty);
       }
     },
     onSettled: () => {
       if (!userId) return;
-      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId) });
-      void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId) });
-      void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId) });
+      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId, collectionId) });
+      void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId, collectionId) });
+      void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId, collectionId) });
     },
   });
 }

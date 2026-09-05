@@ -11,7 +11,7 @@ import {
   useSetLotPrice,
   useSetLotDate,
 } from "./useCollectionLots";
-import { useGradedCollectionAdjust } from "./useGradedCollection";
+import { GRADED_BINDER_UNSUPPORTED, useGradedCollectionAdjust } from "./useGradedCollection";
 import { MAX_LOT_PRICE_DOLLARS, parseLotPriceInput } from "./lotPriceInput";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import LotLineList, { fmtShortDate } from "./LotLineList";
@@ -55,6 +55,17 @@ export type MyCollectionPanelProps = {
   setLotDate: ReturnType<typeof useSetLotDate>;
   ownedGraded: { company: string; grade: string; quantity: number }[];
   gradedAdjust: ReturnType<typeof useGradedCollectionAdjust>;
+  /**
+   * False when the app's active collection is a shared binder. Graded slabs
+   * have no binder write path yet (`graded_collection_adjust_quantity()` takes
+   * no collection argument), so the graded add controls are refused HERE, up
+   * front, rather than letting the click fail deep in the hook — the panel is
+   * the only place that can say which collection the refusal is about.
+   * Defaults true: the pre-binder behaviour.
+   */
+  isPersonalCollection?: boolean;
+  /** Active binder's name, for the refusal copy. Null for the personal collection. */
+  collectionName?: string | null;
 };
 
 /**
@@ -80,6 +91,8 @@ export default function MyCollectionPanel({
   setLotDate,
   ownedGraded,
   gradedAdjust,
+  isPersonalCollection = true,
+  collectionName = null,
 }: MyCollectionPanelProps) {
   const [showAddSection, setShowAddSection] = useState(false);
   const [rawAddDetailsOpen, setRawAddDetailsOpen] = useState<Record<string, boolean>>({});
@@ -319,7 +332,24 @@ export default function MyCollectionPanel({
 
       <div className="cd-collection-subsection">
         <div className="cd-collection-subheading">Graded</div>
-        {showAddSection && (
+        {/* No binder graded RPC exists yet, so the add is refused rather than
+            silently routed to the personal collection. Stated up front — a
+            disabled-looking form that errors on click is worse than a form
+            that explains itself. */}
+        {!isPersonalCollection && showAddSection && (
+          <p className="text-muted text-sm cd-empty-collection-note">
+            {GRADED_BINDER_UNSUPPORTED}
+            {collectionName ? ` (“${collectionName}” is a shared binder.)` : ""}
+          </p>
+        )}
+        {/* A refused/failed graded quantity change rolls its optimistic update
+            back, so without this the count would snap back unexplained. */}
+        {gradedAdjust.error && (
+          <p className="cd-lot-error" role="alert">
+            {gradedAdjust.error.message}
+          </p>
+        )}
+        {showAddSection && isPersonalCollection && (
           <>
             <div className="cd-graded-add-selects">
               <select

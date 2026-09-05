@@ -14,6 +14,11 @@ import { formatRelativeAgo } from "./priceFormat";
 type Props = {
   userId: string | undefined;
   catalogMode: QuickViewCatalogMode;
+  /**
+   * Active collection the widget reports on (collaborative binders). Null =
+   * the caller's personal collection, which is the pre-binder behaviour.
+   */
+  collectionId?: string | null;
 };
 
 function fmtWholeDollars(cents: number | null): string {
@@ -588,10 +593,17 @@ function readCollapsed(): boolean {
   }
 }
 
-export default function CollectionQuickViewWidget({ userId, catalogMode }: Props) {
+export default function CollectionQuickViewWidget({
+  userId,
+  catalogMode,
+  collectionId = null,
+}: Props) {
   const isNarrow = useIsNarrowViewport(640);
   // "Recently added" is desktop-only; skipping it saves phones two queries.
-  const data = useCollectionQuickView(userId, catalogMode, { includeRecentlyAdded: !isNarrow });
+  const data = useCollectionQuickView(userId, catalogMode, {
+    includeRecentlyAdded: !isNarrow,
+    collectionId,
+  });
   const isSealed = catalogMode === "sealed";
 
   // Anyone here only to look up card prices can fold their own stats away; the

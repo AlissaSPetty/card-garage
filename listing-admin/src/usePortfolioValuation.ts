@@ -16,6 +16,7 @@ import {
   type TcgValueBasis,
 } from "./tcgFinishScope";
 import { chunkedIn } from "./idChunks";
+import { collectionKeyPart } from "./activeCollection";
 import { acquisitionValueCents } from "./lotValueAtAdd";
 import { isAskingSource } from "./soldCompSource";
 
@@ -430,10 +431,21 @@ const OWNED_CARDS_SELECT =
 const SOLD_COMPS_SELECT =
   "pokemon_card_image_id, card_type, average_price_cents, source, source_confidence, sample_size, updated_at, last_checked_at";
 
-export function usePortfolioValuation(userId: string | undefined) {
+/**
+ * `collectionId` scopes the whole valuation to one collection (collaborative
+ * binders, 2026-09-05). It rides in every query key so switching binders
+ * refetches rather than serving the previous binder's lines out of cache.
+ * Null = the caller's personal collection (unscoped owner reads) — see
+ * `fetchUserCollection`.
+ */
+export function usePortfolioValuation(
+  userId: string | undefined,
+  collectionId: string | null = null,
+) {
   const queryClient = useQueryClient();
-  const quantities = useCollectionQuantities(userId);
-  const gradedQuantities = useGradedCollectionQuantities(userId);
+  const scope = collectionKeyPart(collectionId);
+  const quantities = useCollectionQuantities(userId, collectionId);
+  const gradedQuantities = useGradedCollectionQuantities(userId, collectionId);
 
   const ownedCardIds = useMemo(() => {
     const seen = new Set<string>();
@@ -483,7 +495,7 @@ export function usePortfolioValuation(userId: string | undefined) {
       }),
   });
 
-  const lotsQueryKey = ["portfolio-valuation-lots", userId ?? "anonymous"] as const;
+  const lotsQueryKey = ["portfolio-valuation-lots", userId ?? "anonymous", scope] as const;
   const lotsQuery = useQuery({
     queryKey: lotsQueryKey,
     enabled: Boolean(userId),
@@ -491,12 +503,18 @@ export function usePortfolioValuation(userId: string | undefined) {
       const rows: LotRow[] = [];
       // PostgREST caps responses (default 1000 rows); page until a short page.
       for (let from = 0; ; from += LOTS_PAGE_SIZE) {
-        const { data, error } = await supabase
+        let query = supabase
           .from("user_collection_card_lots")
           .select(
             "pokemon_card_image_id, card_type, quantity, price_cents, market_value_at_add_cents, market_value_at_add_captured_at, grading_company, grade, acquired_at",
-          )
-          .eq("user_id", userId as string)
+          );
+        // A binder's lots carry the OWNER's user_id, and RLS is now
+        // member-or-public, so the two filters are alternatives, not a pair —
+        // see the note in fetchUserCollection.
+        query = collectionId == null
+          ? query.eq("user_id", userId as string)
+          : query.eq("collection_id", collectionId);
+        const { data, error } = await query
           .order("id", { ascending: true })
           .range(from, from + LOTS_PAGE_SIZE - 1);
         if (error) throw new Error(error.message);

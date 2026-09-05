@@ -570,6 +570,9 @@ describe("CollectionQuickViewWidget desktop layout", () => {
     renderDesktop();
     expect(mockUseCollectionQuickView).toHaveBeenCalledWith("user-1", "singles", {
       includeRecentlyAdded: true,
+      // Null = the personal collection: the widget takes its scope from the
+      // dashboard's active collection and defaults to personal.
+      collectionId: null,
     });
   });
 });
@@ -579,6 +582,7 @@ describe("CollectionQuickViewWidget mobile data scope", () => {
     renderWidget();
     expect(mockUseCollectionQuickView).toHaveBeenCalledWith("user-1", "singles", {
       includeRecentlyAdded: false,
+      collectionId: null,
     });
   });
 });
