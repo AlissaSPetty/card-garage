@@ -89,7 +89,9 @@ export default function CollectionPage({ session }: Props) {
     userId,
     collectionId,
   );
-  const historyQuery = usePortfolioHistory(userId);
+  // Collection-scoped (20261040000000): the value-history chart must describe
+  // the same collection as the hero total above it.
+  const historyQuery = usePortfolioHistory(collectionId);
   const { tier } = useSubscriptionTier(userId);
   const { isOperator } = useIsOperator(userId);
   const alertsQuery = useUserAlerts(userId);

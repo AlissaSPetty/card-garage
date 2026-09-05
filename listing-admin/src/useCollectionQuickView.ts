@@ -175,7 +175,12 @@ export function useCollectionQuickView(
   const quantities = useCollectionQuantities(userId, collectionId);
   const gradedQuantities = useGradedCollectionQuantities(userId, collectionId);
   const valuation = usePortfolioValuation(userId, collectionId);
-  const history = usePortfolioHistory(userId);
+  // Collection-scoped (20261040000000). Unlike the reads above there is no
+  // user-scoped fallback for a null collectionId — portfolio_value_snapshots
+  // has no user_id column any more — so the widget's sparkline stays empty
+  // until useActiveCollection resolves the personal collection's id. The rest
+  // of the widget (totals, movers, stats) is unaffected.
+  const history = usePortfolioHistory(collectionId);
   const alerts = useUserAlerts(userId);
 
   const ownedCardIds = useMemo(() => {

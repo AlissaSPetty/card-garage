@@ -81,6 +81,15 @@ describeIfEnabled("collection detail page reads (integration)", () => {
   let otherId: string;
   let otherEmail: string;
   const otherPassword = "test-password-not-used-2";
+  /**
+   * The owner's personal collection. Seeded explicitly: the per-user seed in
+   * 20261033000000 only ran for users that existed when the migration was
+   * applied, and every runtime path that creates one lazily
+   * (ensure_personal_collection) needs a collection write this suite never
+   * makes. portfolio_value_snapshots has been keyed by collection since
+   * 20261040000000, so the hero-chart test below cannot seed a row without it.
+   */
+  let ownerCollectionId: string;
 
   let singleCardId: string; // Holo single, has a delta pair + rarity
   let sealedProductId: string; // no card_number
@@ -117,6 +126,17 @@ describeIfEnabled("collection detail page reads (integration)", () => {
     });
     if (otherErr) throw otherErr;
     otherId = otherData.user!.id;
+
+    // Owner membership is written by the seed_collection_owner_member() AFTER
+    // INSERT trigger (20261034000000), which is what the snapshot SELECT policy
+    // (is_collection_member) consults.
+    const { data: collectionData, error: collectionErr } = await admin
+      .from("user_collections")
+      .insert({ user_id: ownerId, name: "My Collection", is_default: true })
+      .select("id")
+      .single();
+    if (collectionErr) throw collectionErr;
+    ownerCollectionId = (collectionData as { id: string }).id;
 
     // The owner is paid: the page's graded columns, sell-or-grade module and
     // sparklines are all gated on a paid tier. The free path is exercised by
@@ -188,9 +208,14 @@ describeIfEnabled("collection detail page reads (integration)", () => {
     ) as string[];
     await admin.from("user_collection_card_lots").delete().eq("user_id", ownerId);
     await admin.from("user_collection_cards").delete().eq("user_id", ownerId);
+    // Snapshots cascade off user_collections (20261040000000), so they must go
+    // before it — the explicit delete keeps the teardown readable rather than
+    // relying on the cascade.
+    if (ownerCollectionId) {
+      await admin.from("portfolio_value_snapshots").delete().eq("collection_id", ownerCollectionId);
+    }
     await admin.from("user_collections").delete().eq("user_id", ownerId);
     await admin.from("watchlist").delete().eq("user_id", ownerId);
-    await admin.from("portfolio_value_snapshots").delete().eq("user_id", ownerId);
     if (cardIds.length > 0) {
       await admin.from("market_sold_comps").delete().in("pokemon_card_image_id", cardIds);
       await admin.from("market_rss_cards").delete().in("pokemon_card_image_id", cardIds);
@@ -536,7 +561,7 @@ describeIfEnabled("collection detail page reads (integration)", () => {
   // -------------------------------------------------------------------------
 
   describe("portfolio_value_snapshots (hero chart)", () => {
-    it("is owner-only, and the hero's derived graded band matches graded_value_cents", async () => {
+    it("is member-only, and the hero's derived graded band matches graded_value_cents", async () => {
       // The hero derives graded as total − (singles + sealed) because
       // usePortfolioHistory does not select graded_value_cents. That derivation
       // is only correct while the snapshot writer keeps total == singles +
@@ -544,7 +569,7 @@ describeIfEnabled("collection detail page reads (integration)", () => {
       // negative or absurd graded band on a real account is the symptom.
       const { error: seedErr } = await admin.from("portfolio_value_snapshots").insert([
         {
-          user_id: ownerId,
+          collection_id: ownerCollectionId,
           snapshot_date: new Date(Date.now() - 2 * DAY_MS).toISOString().slice(0, 10),
           total_value_cents: 30000,
           singles_value_cents: 12000,
@@ -552,7 +577,7 @@ describeIfEnabled("collection detail page reads (integration)", () => {
           graded_value_cents: 6000,
         },
         {
-          user_id: ownerId,
+          collection_id: ownerCollectionId,
           snapshot_date: new Date(Date.now() - DAY_MS).toISOString().slice(0, 10),
           total_value_cents: 24000,
           singles_value_cents: 12000,
@@ -584,7 +609,7 @@ describeIfEnabled("collection detail page reads (integration)", () => {
       const { data: otherRows, error: otherErr } = await other
         .from("portfolio_value_snapshots")
         .select("snapshot_date")
-        .eq("user_id", ownerId);
+        .eq("collection_id", ownerCollectionId);
       expect(otherErr).toBeNull();
       expect(otherRows ?? []).toHaveLength(0);
       await other.auth.signOut();

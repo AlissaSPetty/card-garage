@@ -48,6 +48,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## collab-binders-portfolio-history
+- Status: in-progress
+- Owner: card-garage (lead, this session)
+- Updated: 2026-09-05T20:25Z
+- Task: Per-collection portfolio history — migrate portfolio_value_snapshots to (collection_id, snapshot_date) PK, update Edge Function + frontend hook (Outstanding §2)
+- Next: IC agent delivering; lead to verify before landing
+- Blocker: none
+
 ## collab-binders-capabilities-gates
 - Status: in-progress
 - Owner: card-garage (lead, this session)

@@ -2,12 +2,27 @@
  * portfolio-snapshot — POST-10 daily portfolio value history.
  *
  * Invoked once/day by the portfolio-value-snapshot pg_cron schedule.
- * Recomputes every user's current portfolio total (same blend as POST-08's
- * usePortfolioValuation.ts: max(tcg, sold) per owned card+finish, falling
- * back to whichever is present, EXCEPT an asking-sourced comp
+ * Recomputes every COLLECTION's current portfolio total (same blend as
+ * POST-08's usePortfolioValuation.ts: max(tcg, sold) per owned card+finish,
+ * falling back to whichever is present, EXCEPT an asking-sourced comp
  * (`browse_estimate`) is capped at TCG so it can't inflate the total) and
- * upserts one row/user/day into portfolio_value_snapshots. Sole writer of that
- * table (service role, bypasses RLS) — the frontend only ever reads it.
+ * upserts one row/collection/day into portfolio_value_snapshots. Sole writer of
+ * that table (service role, bypasses RLS) — the frontend only ever reads it.
+ *
+ * **Collection-scoped since 20261040000000 (collaborative binders).** The table
+ * was keyed (user_id, snapshot_date) when a user had exactly one collection;
+ * it is now (collection_id, snapshot_date), so a user with a personal
+ * collection and three binders gets four rows/day instead of one blended one,
+ * and a binder's history follows it through an ownership transfer. The item
+ * tables have carried a NOT NULL collection_id since 20260611090000 /
+ * 20260726000000, so this is a change of GROUPING KEY only — the reads below
+ * still make one paginated pass over all owned rows and bucket them in memory
+ * rather than issuing a query per collection (which would be an N+1 over a
+ * population that only grows).
+ *
+ * Consequence, unchanged in kind from the per-user behaviour it replaces: a
+ * collection holding nothing produces no row for the day, so an emptied binder's
+ * chart ends rather than plotting a zero. Same as an emptied account before.
  *
  * combineUnitValueCents(), blendUnitValueCents(), isAskingSource() and
  * gradedUnitValueCents() below must stay in sync with the identically named
@@ -28,10 +43,10 @@
  * portfolio-value history, so a silent truncation here corrupts data that
  * can never be recomputed after the fact. A query that errors mid-page logs
  * to `errors` and stops paging *that* query rather than 500-ing the whole
- * run (skip-and-log) — one bad page shouldn't sacrifice every other user's
- * snapshot; pg_cron won't retry until tomorrow. The response reports
- * `{ ok, users, rowsRead, written, errors }`; only a 500 when NOTHING could
- * be written despite errors (see the end of the handler).
+ * run (skip-and-log) — one bad page shouldn't sacrifice every other
+ * collection's snapshot; pg_cron won't retry until tomorrow. The response
+ * reports `{ ok, collections, rowsRead, written, errors }`; only a 500 when
+ * NOTHING could be written despite errors (see the end of the handler).
  *
  * Auth: x-cron-secret only, same pattern as alert-dispatcher.
  */
@@ -154,7 +169,7 @@ async function fetchAllPaged<T>(
 }
 
 type OwnedRow = {
-  user_id: string;
+  collection_id: string;
   pokemon_card_image_id: string;
   card_type: string;
   quantity: number;
@@ -175,7 +190,7 @@ type SoldRow = {
 };
 
 type OwnedGradedRow = {
-  user_id: string;
+  collection_id: string;
   pokemon_card_image_id: string;
   grading_company: string;
   grade: string;
@@ -207,7 +222,7 @@ Deno.serve(async (req) => {
     (from, to) =>
       admin
         .from("user_collection_cards")
-        .select("user_id, pokemon_card_image_id, card_type, quantity")
+        .select("collection_id, pokemon_card_image_id, card_type, quantity")
         .gt("quantity", 0)
         .order("id", { ascending: true })
         .range(from, to),
@@ -219,7 +234,7 @@ Deno.serve(async (req) => {
     (from, to) =>
       admin
         .from("user_graded_cards")
-        .select("user_id, pokemon_card_image_id, grading_company, grade, quantity")
+        .select("collection_id, pokemon_card_image_id, grading_company, grade, quantity")
         .gt("quantity", 0)
         .order("id", { ascending: true })
         .range(from, to),
@@ -227,9 +242,9 @@ Deno.serve(async (req) => {
 
   if (owned.length === 0 && gradedOwned.length === 0) {
     if (errors.length > 0) {
-      return json({ ok: false, users: 0, rowsRead: 0, written: 0, errors }, 500);
+      return json({ ok: false, collections: 0, rowsRead: 0, written: 0, errors }, 500);
     }
-    return json({ ok: true, users: 0, rowsRead: 0, written: 0, errors: [] });
+    return json({ ok: true, collections: 0, rowsRead: 0, written: 0, errors: [] });
   }
 
   const cardIds = Array.from(
@@ -305,7 +320,10 @@ Deno.serve(async (req) => {
     }
   }
 
-  const totalsByUser = new Map<
+  // Keyed by collection_id (20261040000000). Both item tables carry a NOT NULL
+  // collection_id whose composite FK guarantees it names a real collection, so
+  // every row buckets — there is no "unattributed" case to handle.
+  const totalsByCollection = new Map<
     string,
     {
       totalValueCents: number;
@@ -326,7 +344,7 @@ Deno.serve(async (req) => {
     const unitValueCents = blendUnitValueCents(tcgUnitCents, soldUnitCents, sold?.source ?? null);
     const lineTotalCents = (unitValueCents ?? 0) * row.quantity;
 
-    const totals = totalsByUser.get(row.user_id) ?? {
+    const totals = totalsByCollection.get(row.collection_id) ?? {
       totalValueCents: 0,
       singlesValueCents: 0,
       sealedValueCents: 0,
@@ -335,7 +353,7 @@ Deno.serve(async (req) => {
     totals.totalValueCents += lineTotalCents;
     if (isSealed) totals.sealedValueCents += lineTotalCents;
     else totals.singlesValueCents += lineTotalCents;
-    totalsByUser.set(row.user_id, totals);
+    totalsByCollection.set(row.collection_id, totals);
   }
 
   // Graded holdings: summary display price (coalesce(smart, median, average)),
@@ -363,7 +381,7 @@ Deno.serve(async (req) => {
       maxSoldByCard.get(row.pokemon_card_image_id) ?? null,
     );
     const lineTotalCents = (unitValueCents ?? 0) * row.quantity;
-    const totals = totalsByUser.get(row.user_id) ?? {
+    const totals = totalsByCollection.get(row.collection_id) ?? {
       totalValueCents: 0,
       singlesValueCents: 0,
       sealedValueCents: 0,
@@ -371,12 +389,12 @@ Deno.serve(async (req) => {
     };
     totals.totalValueCents += lineTotalCents;
     totals.gradedValueCents += lineTotalCents;
-    totalsByUser.set(row.user_id, totals);
+    totalsByCollection.set(row.collection_id, totals);
   }
 
   const snapshotDate = new Date().toISOString().slice(0, 10);
-  const rows = Array.from(totalsByUser.entries()).map(([user_id, t]) => ({
-    user_id,
+  const rows = Array.from(totalsByCollection.entries()).map(([collection_id, t]) => ({
+    collection_id,
     snapshot_date: snapshotDate,
     total_value_cents: Math.round(t.totalValueCents),
     singles_value_cents: Math.round(t.singlesValueCents),
@@ -388,7 +406,7 @@ Deno.serve(async (req) => {
   for (const batch of chunk(rows, 500)) {
     const { error } = await admin
       .from("portfolio_value_snapshots")
-      .upsert(batch, { onConflict: "user_id,snapshot_date" });
+      .upsert(batch, { onConflict: "collection_id,snapshot_date" });
     if (error) {
       errors.push(`portfolio_value_snapshots upsert (batch of ${batch.length}): ${error.message}`);
       continue;
@@ -401,10 +419,10 @@ Deno.serve(async (req) => {
 
   // Only 500 when literally nothing was written despite having work to do —
   // an upstream read/write error should skip-and-log, not sacrifice every
-  // other user's snapshot for the day. pg_cron won't retry until tomorrow.
+  // other collection's snapshot for the day. pg_cron won't retry until tomorrow.
   if (written === 0 && errors.length > 0) {
-    return json({ ok: false, users: 0, rowsRead, written: 0, errors }, 500);
+    return json({ ok: false, collections: 0, rowsRead, written: 0, errors }, 500);
   }
 
-  return json({ ok: true, users: written, rowsRead, written, errors });
+  return json({ ok: true, collections: written, rowsRead, written, errors });
 });
