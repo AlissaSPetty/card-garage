@@ -74,3 +74,59 @@ export function alertCapForTier(tier: SubscriptionTier): number {
 export function tierAllowsPriceHistory(tier: SubscriptionTier): boolean {
   return isPaidTier(tier);
 }
+
+/**
+ * Per-tier caps on ACTIVE BINDERS (is_default = false, archived_at is null).
+ * The personal collection is not counted and not capped — every user has
+ * exactly one and it is created implicitly. Server-enforced by the
+ * `enforce_collection_cap` trigger in migration 20261037000000; these MUST
+ * stay in sync with `collection_cap_for_tier(p_tier)` in that migration.
+ * Frontend mirror is proactive UX only — the trigger remains authoritative.
+ */
+export const COLLECTION_CAP_BY_TIER: Readonly<Record<SubscriptionTier, number>> = {
+  free: 5,
+  collector_pro: 10,
+  seller_pro: 10,
+  collector_seller: 10,
+  shop: 10,
+};
+
+export function collectionCapForTier(tier: SubscriptionTier): number {
+  return COLLECTION_CAP_BY_TIER[tier] ?? 5;
+}
+
+/**
+ * Additional private binders beyond the personal collection (-1 = unlimited).
+ * NOT yet server-enforced — the private-binder sub-cap needs a visibility-change
+ * (UPDATE) path in addition to INSERT; it will land with the archive/visibility
+ * milestone. Frontend mirror is UX-only for now.
+ */
+export const PRIVATE_BINDER_CAP_BY_TIER: Readonly<Record<SubscriptionTier, number>> = {
+  free: 1,
+  collector_pro: -1,
+  seller_pro: -1,
+  collector_seller: -1,
+  shop: -1,
+};
+
+export function privateBinaryCapForTier(tier: SubscriptionTier): number {
+  return PRIVATE_BINDER_CAP_BY_TIER[tier] ?? 1;
+}
+
+/**
+ * Additional collaborators per binder (-1 = unlimited).
+ * NOT yet server-enforced — the collaborator cap and the max-member-tier rule
+ * belong with the invite/accept RPCs; will land with that milestone.
+ * Frontend mirror is UX-only for now.
+ */
+export const COLLABORATOR_CAP_BY_TIER: Readonly<Record<SubscriptionTier, number>> = {
+  free: 1,
+  collector_pro: -1,
+  seller_pro: -1,
+  collector_seller: -1,
+  shop: -1,
+};
+
+export function collaboratorCapForTier(tier: SubscriptionTier): number {
+  return COLLABORATOR_CAP_BY_TIER[tier] ?? 1;
+}

@@ -48,6 +48,21 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## collaborative-binders-schema
+- Status: paused
+- Owner: card-garage (lead, this session)
+- Updated: 2026-09-05T14:52Z
+- Task: Migrations M0–M4 for the Collaborative Binders feature written + lead-verified. Awaiting operator landing decision.
+- ✅ M0 (20261033000000): TRUNCATE wipe + re-seed one personal collection per auth user.
+- ✅ M1 (20261034000000): Additive schema — `visibility`/`share_token`/`archived_at`/`last_activity_at` on `user_collections`; `collection_members`, `collection_invites`, `collection_ownership_transfers`, `collection_invite_throttle` tables; `is_collection_member/owner/public/archived()` helpers; `consume_collection_invite()` throttle; triggers: owner-member sync, personal-solo guard, member-update guard, activity touch; updated `card_owner_count()` to count distinct collections.
+- ✅ M2 (20261035000000): `collection_id` + composite FK on `user_collection_card_lots`; `added_by_user_id` on all three item tables; `stamp_added_by()` BEFORE INSERT trigger (overwrites, no spoofing); `ensure_personal_collection()` helper; `collection_add_lot/quick_adjust_lot/backfill_unlotted_lots` restated with `collection_id`.
+- ✅ M3 (20261036000000): Owner-only `FOR ALL` policies on 4 tables dropped and replaced with split SELECT/INSERT/UPDATE/DELETE policies. Anon SELECT via `is_collection_public()` on all four. Privacy note in file: lots expose `price_cents` to public-binder visitors — decide before public-binder UI ships.
+- ✅ M4 (20261037000000): `collection_cap_for_tier()` (5 active binders free / 10 paid); `enforce_collection_cap()` BEFORE INSERT trigger; `create_binder()` SECURITY INVOKER RPC. Private-binder and collaborator sub-caps are UX-only for now (flagged in tierConfig.ts).
+- ✅ Frontend: `activeCollection.ts`, `useMyCollections.ts`, `useCollectionCapabilities.ts`, `tierConfig.ts` additions (cap constants, comment accuracy fixed).
+- ⚠️ DEFERRED to later milestones: invite Edge Function, `accept_invite()`/`revoke_collaborator()`/`accept_ownership_transfer()` RPCs, binder-scoped item-write DEFINER RPC, archive/unarchive RPC, pruning cron (20261040000000), private-binder sub-cap enforcement, collaborator cap enforcement, public-binder UI (lots privacy decision).
+- Next: OPERATOR landing decision. Landing = commit all files on this branch + push (no `supabase db push` or prod deploy without operator approval).
+- Blocker: none — paused for operator landing approval.
+
 ## feedback-button-github-issue
 - Status: done
 - Owner: card-garage (lead, this session)
