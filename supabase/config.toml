@@ -427,6 +427,10 @@ verify_jwt = false
 [functions.report-issue]
 verify_jwt = false
 
+# collection-invite requires a signed-in caller (binder owner) — verify_jwt=true (the default).
+[functions.collection-invite]
+verify_jwt = true
+
 [edge_runtime]
 enabled = true
 # Supported request policies: `oneshot`, `per_worker`.

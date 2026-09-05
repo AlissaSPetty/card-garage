@@ -48,15 +48,26 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
-## collab-binders-rpcs
+## collab-binders-invite-fn
 - Status: in-progress
 - Owner: card-garage (lead, this session)
+- Updated: 2026-09-05T16:45Z
+- Task: Invite Edge Function (collection-invite) + config.toml entry on collab-binders-invite-fn branch.
+- ✅ PR #20 opened for collab-binders-rpcs (M5+M6+useBinder.ts) against collab-binders-schema.
+- ✅ supabase/functions/collection-invite/index.ts: JWT-verified, validates owner+not-archived, rate-limits via consume_collection_invite (5/hr per owner per binder), inserts into collection_invites via service role, sends email via Resend. Fail-soft stub mode when RESEND_API_KEY/INVITE_EMAIL_FROM/PUBLIC_APP_URL unset.
+- ✅ supabase/config.toml: [functions.collection-invite] verify_jwt = true added.
+- Next: commit + push + open PR → branch collab-binders-ui for the frontend UI step
+- Blocker: none
+
+## collab-binders-rpcs
+- Status: done
+- Owner: card-garage (lead, this session)
 - Updated: 2026-09-05T16:30Z
-- Task: Migrations M5/M6 + useBinder.ts complete, ready to open PR. Next step: invite Edge Function branch.
-- ✅ M5 (20261038000000): ON UPDATE CASCADE added to composite FKs; `binder_adjust_quantity`, all management/membership/transfer RPCs (archive/unarchive/rename/visibility/delete/accept_invite/revoke_collaborator/leave_binder/revoke_invite/initiate_ownership_transfer/accept_ownership_transfer/reject_ownership_transfer), `set_favorite_binder`, `binder_members`. Error codes ZB021–ZB065.
-- ✅ M6 (20261039000000): prune/expire RPCs (prune_collection_invites, prune_collection_invite_throttle, expire_collection_ownership_transfers); pg_cron jobs at 03:00/04:10/04:30 UTC.
-- ✅ Frontend (listing-admin/src/useBinder.ts): all mutation hooks for every M5 RPC + useBinderMembers query + BINDER_ERROR_CODES + binderErrorMessage. tsc clean.
-- Next: commit files, push, open PR → then branch collab-binders-invite-fn for the invite Edge Function
+- ✅ M5 (20261038000000): ON UPDATE CASCADE added to composite FKs; `binder_adjust_quantity`, all management/membership/transfer RPCs, `set_favorite_binder`, `binder_members`. Error codes ZB021–ZB065.
+- ✅ M6 (20261039000000): prune/expire RPCs; pg_cron jobs at 03:00/04:10/04:30 UTC.
+- ✅ Frontend (listing-admin/src/useBinder.ts): all mutation hooks + useBinderMembers + BINDER_ERROR_CODES + binderErrorMessage. tsc clean.
+- ✅ PR #20 open against collab-binders-schema.
+- Next: none — awaiting operator landing decision (no supabase db push without approval).
 - Blocker: none
 
 ## collaborative-binders-schema
