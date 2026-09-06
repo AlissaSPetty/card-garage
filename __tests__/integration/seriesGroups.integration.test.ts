@@ -164,7 +164,8 @@ describeIfEnabled("series groups (integration)", () => {
     expect([...dates]).toEqual([...dates].sort().reverse());
 
     const secondaries = rows.filter((r) => r.tier === "secondary").map((r) => r.display_name);
-    expect([...secondaries]).toEqual([...secondaries].sort());
+    // Use localeCompare to match Postgres's case-insensitive collation order.
+    expect([...secondaries]).toEqual([...secondaries].sort((a, b) => a.localeCompare(b)));
   });
 
   it("falls back to a secondary group of its own name for an unmapped series", async () => {

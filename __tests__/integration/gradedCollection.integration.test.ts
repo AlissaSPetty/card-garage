@@ -180,7 +180,16 @@ describeIfEnabled("graded collection (integration)", () => {
 
   describe("graded lots (user_collection_card_lots grade columns)", () => {
     it("accepts a graded lot with both columns and rejects a half-set pair", async () => {
+      // Resolve userA's personal collection_id (required NOT NULL since 20261035000000).
+      const { data: aCol } = await admin
+        .from("user_collections")
+        .select("id")
+        .eq("user_id", userAId)
+        .eq("is_default", true)
+        .single();
+
       const { error: okErr } = await userA.from("user_collection_card_lots").insert({
+        collection_id: aCol!.id,
         user_id: userAId,
         pokemon_card_image_id: testCardId,
         card_type: "Normal", // placeholder on graded lots
@@ -193,6 +202,7 @@ describeIfEnabled("graded collection (integration)", () => {
       expect(okErr).toBeNull();
 
       const { error: pairErr } = await userA.from("user_collection_card_lots").insert({
+        collection_id: aCol!.id,
         user_id: userAId,
         pokemon_card_image_id: testCardId,
         card_type: "Normal",

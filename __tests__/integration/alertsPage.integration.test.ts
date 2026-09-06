@@ -295,9 +295,30 @@ describeIfEnabled("price alerts page reads (integration)", () => {
       });
       expect(soldErr).toBeNull();
 
+      // Resolve the owner's personal collection_id (required NOT NULL since 20261035000000).
+      // The personal collection is created on-demand by collection_adjust_quantity, which this
+      // test flow never calls — so create it here if it doesn't exist yet.
+      let { data: ownerCol } = await admin
+        .from("user_collections")
+        .select("id")
+        .eq("user_id", ownerId)
+        .eq("is_default", true)
+        .maybeSingle();
+      if (!ownerCol) {
+        await admin.from("user_collections").insert({ user_id: ownerId, name: "My Collection", is_default: true });
+        const { data: created } = await admin
+          .from("user_collections")
+          .select("id")
+          .eq("user_id", ownerId)
+          .eq("is_default", true)
+          .single();
+        ownerCol = created;
+      }
+
       // A cost-basis lot for the "what I paid" suggestion.
       const { error: lotErr } = await admin.from("user_collection_card_lots").insert({
         user_id: ownerId,
+        collection_id: ownerCol!.id,
         pokemon_card_image_id: singleCardId,
         card_type: "Holo",
         quantity: 1,
