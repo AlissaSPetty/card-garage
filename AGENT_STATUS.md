@@ -47,12 +47,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ---
 
 ## collab-binders-import
-- Status: in-progress
-- Owner: card-garage (lead, this session) — IC `collab-binders-import-ic` doing the work
-- Updated: 2026-09-06T00:42Z
-- Task: §8 — import_collection_contents RPC + duplicate-personal shortcut + frontend modals (import between binders / duplicate personal → new binder)
-- Next: await IC deliverable; lead verifies (tsc clean, vitest green, migration applies locally, reads the diff)
-- Blocker: none
+- Status: done
+- Owner: card-garage (lead, this session)
+- Updated: 2026-09-06T00:56Z
+- LANDED: commit `cd6525b` on collaborative-binders, merged + pushed to origin/main. `supabase db push` applied migration `20261042000000`. tsc clean, 873/873 vitest. 5 files (+565/-2). No browser pass run yet.
 
 ## Active workstreams
 
