@@ -1,6 +1,6 @@
 # Collaborative Binders — Decision Record & Handoff
 
-**Status:** V1 shipped 2026-09-05. Significant portions of the original plan are outstanding.
+**Status:** V1 shipped 2026-09-05. Follow-on work shipped 2026-09-05 (§1 collection-scope, §2 portfolio history, §4 capabilities matrix, §5 cross-tab sync). Six items outstanding.
 **Original plan:** `~/.claude/plans/i-want-the-ability-foamy-honey.md` (preserved for reference)
 **CLAUDE.md entry:** "Collaborative binders (collect-with-friends, 2026-09-05)" row in Where to Start
 
@@ -26,9 +26,10 @@
 
 ### Frontend shipped
 
-- `listing-admin/src/activeCollection.ts` — localStorage active-collection id + `cg:active-collection` CustomEvent broadcast (same-tab); cross-tab `storage` event propagation is NOT wired (see Outstanding §5)
+- `listing-admin/src/activeCollection.ts` — localStorage active-collection id + `cg:active-collection` CustomEvent broadcast (same-tab) + cross-tab `storage` event listener. `CollectionTarget` / `ActiveCollection` types, `useActiveCollection()` resolver, `collectionKeyPart()`. (Cross-tab sync shipped in follow-on §5.)
 - `listing-admin/src/useMyCollections.ts` — `useMyCollections(userId)` via `my_collections` RPC; `my-collections` query key excluded from IDB persistence
-- `listing-admin/src/useCollectionCapabilities.ts` — tier-gated binder cap + active/total counts (simplified — does NOT implement the full (member × archive × visibility × tier) matrix from the plan; see Outstanding §4)
+- `listing-admin/src/useCollectionCapabilities.ts` — full `{ isMember, isOwner, isArchived, isPublic, isPersonal, canWriteCards, canWriteLots, canWriteAlerts, canInvite, canManage, canTransfer, canImport, tierGates }` matrix; `computeCollectionCapabilities()` + `publicViewerCapabilities()` exported. (Expanded to full matrix in follow-on §4.)
+- `listing-admin/src/collectionWriteGate.ts` — pessimistic write-gate helper consumed by all mutation leaves. (Added in follow-on §4.)
 - `listing-admin/src/useBinder.ts` — all mutation hooks + `useBinderMembers` + `BINDER_ERROR_CODES` + `binderErrorMessage`; `binder-members` query key excluded from IDB persistence
 - `listing-admin/src/BinderSwitcher.tsx` — header dropdown: personal + non-archived binder list + inline "New binder" form (name + private/public toggle)
 - `listing-admin/src/BinderManagePanel.tsx` — mounted on `/collection` via `BinderPanelGate` when active collection is a non-personal binder; owner controls (rename, visibility, archive/unarchive, delete) + invite form + member list (remove, transfer ownership); collaborator controls (leave)
@@ -38,52 +39,21 @@
 - `listing-admin/src/CollectionPage.tsx` — `BinderPanelGate` renders `BinderManagePanel` when active collection is a non-personal binder
 - `listing-admin/src/main.tsx` — `my-collections` + `binder-members` query keys excluded from IndexedDB persistence
 
-### What was intentionally simplified vs the plan
+### Follow-on work shipped 2026-09-05
 
-- **Sub-caps not enforced:** `private_binder_cap_for_tier` and `collaborator_cap_for_tier` are in `tierConfig.ts` as constants but the DB triggers for them were NOT written. The plan specified BEFORE INSERT triggers on `user_collections` (private check) and `collection_members` (collab check). Free users can currently create more than 1 private binder and add more than 1 collaborator — these are UX-only enforcement TODOs.
-- **`useCollectionCapabilities`** is a simplified hook (returns cap counts for the switcher UI) rather than the full `{ canWriteCards, canWriteLots, canInvite, canManage, ... }` matrix the plan envisioned for gating every mutation-bearing leaf.
+| Item | What shipped |
+|------|-------------|
+| **§1 + §5** Collection-scope hooks + cross-tab sync | `activeCollection.ts` rewritten: `CollectionTarget` / `ActiveCollection` types; `useActiveCollection()` resolver with pessimism rule; `collectionKeyPart()`; cross-tab `storage` event listener. `useCollection.ts` collection-scoped reads/writes (dual-RPC: `binder_adjust_quantity` + ZB042 recovery). `useGradedCollection.ts`, `useCollectionLots.ts`, `usePortfolioValuation.ts`, `useCollectionQuickView.ts` all collection-scoped. Call sites updated: `CatalogGrid`, `CardDetailPage`, `MyCollectionPanel`, `CollectionPage`, `CollectionCsvImportModal`, `csvImport/importCollectionRows.ts`, `collection/useQuickAddSearch.ts`, `HoldingsList`, `SealedHoldingsList`, `SearchPage`, `SetCompletionPage`, `CollectionQuickViewWidget`. |
+| **§4** `useCollectionCapabilities` full matrix | `useCollectionCapabilities.ts` expanded to full `{ isMember, isOwner, isArchived, isPublic, isPersonal, canWriteCards, canWriteLots, canWriteAlerts, canInvite, canManage, canTransfer, canImport, tierGates }` matrix. New `collectionWriteGate.ts` with pessimism rule (only block when `isMember` is resolved + capability false). All mutation-bearing leaves updated: steppers, lot editor, quick-add, CSV import, alert add. `cg-write-gate-note` style. |
+| **§2** Per-collection portfolio history | Migration `20261040000000`: `portfolio_value_snapshots` PK `(user_id, snapshot_date)` → `(collection_id, snapshot_date)`, `user_id` dropped, RLS updated to `is_collection_member(collection_id)`. `portfolio-snapshot` Edge Fn buckets by `collection_id`. `usePortfolioHistory` collection-scoped. Both applied to prod (`supabase db push` + `supabase functions deploy`). |
 
----
+### What was intentionally simplified vs the plan (and still is)
 
-## Outstanding work (not built in V1)
-
-### 1. Collection-scope the existing write hooks (HIGH PRIORITY — correctness risk)
-
-**Problem:** The existing hooks (`useCollection.ts`, `useGradedCollection.ts`, `useCollectionLots.ts`, `usePortfolioValuation.ts`, `useCollectionQuickView.ts`, `collection/useCollectionInsights.ts`, `collection/useSealedInsights.ts`, `useHeaderBadges.ts`) still filter by `user_id = auth.uid()` and query keys don't include `collectionId`. This means:
-
-- A user switching to a collaborator's binder still sees THEIR OWN cards, not the binder's cards
-- Writing a card via the stepper on a binder writes to the user's personal collection (the RPC defaults to personal when `p_collection_id` is null)
-- The collection page is effectively broken for non-personal binders
-
-**What needs to happen:**
-- Add `collectionId` param to `useCollection`, `useGradedCollection`, `useCollectionLots` and include it in query keys
-- Pass `p_collection_id` through to all write RPCs (`collection_add_lot`, `collection_adjust_quantity`, etc.) — the RPCs already accept it (added in M2), the hooks just don't pass it
-- Update call sites: `CatalogGrid.tsx`, `CardDetailPage.tsx`, `MyCollectionPanel.tsx`, `CollectionCsvImportModal.tsx`, `csvImport/importCollectionRows.ts`, `collection/useQuickAddSearch.ts`
-- Read active collection id via `useActiveCollectionId()` at each call site and thread it through
-
-**Files:** `useCollection.ts`, `useGradedCollection.ts`, `useCollectionLots.ts`, `usePortfolioValuation.ts`, `activeCollection.ts`, every call site listed above
-
-**Reference:** Plan §4 ("collection-scope the data hooks"), §9 ("Catalog/import call sites")
+- **Sub-caps not enforced:** `private_binder_cap_for_tier` and `collaborator_cap_for_tier` are in `tierConfig.ts` as constants but the DB triggers for them were NOT written. Free users can currently create more than 1 private binder and add more than 1 collaborator — these are UX-only enforcement TODOs. See Outstanding §6.
 
 ---
 
-### 2. Per-collection portfolio history (plan §10)
-
-**Problem:** `portfolio_value_snapshots` still has `user_id` as part of its design. The plan specified dropping `user_id` and making the PK `(collection_id, snapshot_date)` so history follows the binder (survives ownership transfer + owner account deletion).
-
-**What needs to happen:**
-- Migration: drop `user_id` from `portfolio_value_snapshots`, change PK to `(collection_id, snapshot_date)`, remove the `auth.users` cascade dependency, add membership SELECT RLS (`is_collection_member(collection_id)`)
-- Update `supabase/functions/portfolio-snapshot/index.ts` to iterate **collections** (via `user_collections` join `collection_members`) instead of users
-- Update `listing-admin/src/usePortfolioHistory.ts` to be collection-scoped (query key + `.eq("collection_id")`)
-- Deploy the Edge Function and migration together (schema must match writer)
-
-**Note:** This is load-bearing for the "binder history survives transfer" invariant. Until this ships, a transferred binder loses its value history.
-
-**Files:** new migration (after `20261039000000`), `supabase/functions/portfolio-snapshot/index.ts`, `usePortfolioHistory.ts`
-
-**Reference:** Plan §10, `supabase/migrations/20260713000000_portfolio_value_snapshots.sql`
-
----
+## Outstanding work (6 items remaining)
 
 ### 3. Public binder page — `/b/:token` (plan §9)
 
@@ -96,35 +66,6 @@
 - Should use the full `useCollectionCapabilities` matrix (Outstanding §4) to render read-only for non-members
 
 **Reference:** Plan §9, existing anon RLS posture from `20260810000000_public_anon_browse.sql`
-
----
-
-### 4. `useCollectionCapabilities` full matrix (plan §9)
-
-**Problem:** The current `useCollectionCapabilities` hook only returns cap counts for the switcher UI. The plan envisioned a full `{ canWriteCards, canWriteLots, canInvite, canManage, canTransfer, ... }` matrix that every mutation-bearing leaf consumes, replacing ad-hoc `session`/`tier`/RLS-refusal signals.
-
-**What needs to happen:**
-- Expand `useCollectionCapabilities` to return the full gate set derived from: membership role (owner/collaborator/non-member), archive state, visibility, calling user's tier
-- Refactor every mutation-bearing leaf (steppers, add-card, quick-add, CSV import, invite panel, transfer button, archive/unarchive, delete-lot, edit-lot, alert-add) to consume this hook
-- This is a prerequisite for `PublicBinderPage` (Outstanding §3) working correctly
-
-**Files:** `listing-admin/src/useCollectionCapabilities.ts` + every mutation leaf
-
-**Reference:** Plan §9 (`useCollectionCapabilities` description)
-
----
-
-### 5. Cross-tab active binder sync (plan §9)
-
-**Problem:** `activeCollection.ts` broadcasts via a same-tab `CustomEvent` but does NOT listen to the `storage` event. If a user switches binders in tab A, tab B still shows the old binder.
-
-**What needs to happen:**
-- In `useActiveCollectionId()`, add a `window.addEventListener("storage", handler)` that reads `localStorage.getItem(ACTIVE_COLLECTION_KEY)` on the `storage` event and updates the local React state
-- Clean up the listener in the effect's return
-
-**Files:** `listing-admin/src/activeCollection.ts`
-
-**Reference:** Plan §9 ("extends the `collectionScope.ts` pattern … `storage` event listener")
 
 ---
 
@@ -229,15 +170,11 @@ The decisions notes (from the plan's "Notes on decisions" section) that are now 
 
 ## Recommended build order for the next agent
 
-1. **Outstanding §1** (collection-scope write hooks) — correctness risk; the switcher works but adding/viewing cards in a non-personal binder is broken until this ships
-2. **Outstanding §5** (cross-tab storage event) — one-liner, high UX value
-3. **Outstanding §4** (full `useCollectionCapabilities` matrix) — prerequisite for §3
-4. **Outstanding §2** (per-collection portfolio history) — migration + Edge Fn deploy; load-bearing for transfer correctness
-5. **Outstanding §10** (AcceptTransferPage) — completes the ownership transfer UX
-6. **Outstanding §6** (sub-cap DB enforcement) — correctness; free users over-entitled until this ships
-7. **Outstanding §3** (public binder page) — new surface, needs §4 first
-8. **Outstanding §8** (import/duplicate) — utility feature
-9. **Outstanding §7** (downgrade enforcement) — complex; needs §6 first
-10. **Outstanding §9** (account deletion auto-transfer) — correctness for the delete flow
+1. **Outstanding §10** (AcceptTransferPage) — completes the ownership transfer UX; RPCs already built
+2. **Outstanding §6** (sub-cap DB enforcement) — correctness; free users over-entitled until this ships
+3. **Outstanding §3** (public binder page) — new surface; `useCollectionCapabilities` is now complete (§4 shipped)
+4. **Outstanding §8** (import/duplicate) — utility feature
+5. **Outstanding §7** (downgrade enforcement) — complex; needs §6 first
+6. **Outstanding §9** (account deletion auto-transfer) — correctness for the delete flow
 
-Items 1 and 5 are the most impactful and smallest. Items 7, 8, 9 are the largest and least urgent for a functional v1.
+Items §10 and §6 are the most impactful near-term. §7 and §9 are the largest and least urgent.
