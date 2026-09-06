@@ -97,9 +97,8 @@ export function collectionCapForTier(tier: SubscriptionTier): number {
 
 /**
  * Additional private binders beyond the personal collection (-1 = unlimited).
- * NOT yet server-enforced — the private-binder sub-cap needs a visibility-change
- * (UPDATE) path in addition to INSERT; it will land with the archive/visibility
- * milestone. Frontend mirror is UX-only for now.
+ * Server-enforced by enforce_private_binder_cap() (20261041000000) on INSERT
+ * and on visibility UPDATE. Frontend mirror is UX-only.
  */
 export const PRIVATE_BINDER_CAP_BY_TIER: Readonly<Record<SubscriptionTier, number>> = {
   free: 1,
@@ -115,9 +114,9 @@ export function privateBinaryCapForTier(tier: SubscriptionTier): number {
 
 /**
  * Additional collaborators per binder (-1 = unlimited).
- * NOT yet server-enforced — the collaborator cap and the max-member-tier rule
- * belong with the invite/accept RPCs; will land with that milestone.
- * Frontend mirror is UX-only for now.
+ * Server-enforced by enforce_collaborator_cap() (20261041000000) on INSERT
+ * into collection_members; effective cap = max tier across all current members.
+ * Frontend mirror is UX-only.
  */
 export const COLLABORATOR_CAP_BY_TIER: Readonly<Record<SubscriptionTier, number>> = {
   free: 1,
