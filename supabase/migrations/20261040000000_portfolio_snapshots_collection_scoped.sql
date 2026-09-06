@@ -85,6 +85,12 @@ comment on column public.portfolio_value_snapshots.collection_id is
 -- primary key), but the constraint is dropped explicitly so the re-key is
 -- visible in the diff rather than being a side effect. Dropping the column also
 -- takes its auth.users FK with it.
+--
+-- The old RLS policy references user_id and must be dropped BEFORE the column
+-- can be removed; see section 3 for the replacement policy.
+
+drop policy if exists "portfolio_value_snapshots_select_own"
+  on public.portfolio_value_snapshots;
 
 alter table public.portfolio_value_snapshots
   drop constraint portfolio_value_snapshots_pkey;
@@ -122,9 +128,9 @@ alter table public.portfolio_value_snapshots
 -- item row this table has no owner pointer to fall back on. Membership is
 -- seeded for every owner by seed_collection_owner_member() (M1), including via
 -- the AFTER INSERT trigger on user_collections, so an owner always has a row.
-
-drop policy if exists "portfolio_value_snapshots_select_own"
-  on public.portfolio_value_snapshots;
+--
+-- (The drop of the old policy was moved to section 2 so it precedes the
+-- drop column user_id that the policy depends on.)
 
 create policy "portfolio_value_snapshots_select_member"
   on public.portfolio_value_snapshots

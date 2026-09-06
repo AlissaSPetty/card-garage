@@ -49,12 +49,15 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## collab-binders-portfolio-history
-- Status: in-progress
+- Status: done
 - Owner: card-garage (lead, this session)
-- Updated: 2026-09-05T20:25Z
-- Task: Per-collection portfolio history — migrate portfolio_value_snapshots to (collection_id, snapshot_date) PK, update Edge Function + frontend hook (Outstanding §2)
-- Next: IC agent delivering; lead to verify before landing
-- Blocker: none
+- Updated: 2026-09-05T21:10Z
+- Task: Per-collection portfolio history (Outstanding §2)
+- ✅ LEAD-VERIFIED: tsc clean, 873/873 vitest green. Commit 4b87aaf pushed.
+- ✅ PROD-DEPLOYED: `supabase db push` applied 20261040000000 (policy drop moved before column drop — fix committed). `supabase functions deploy portfolio-snapshot` deployed successfully.
+- Changes: migration 20261040000000 (user_id→collection_id PK swap + RLS), portfolio-snapshot Edge Fn (collection_id bucketing), usePortfolioHistory hook, call sites, docs.
+- ⚠️ PENDING: Integration test (collectionDetail) updated but not run against a live DB — verify with `RUN_DB_INTEGRATION_TESTS=1` when local stack has migration applied.
+- Blocker: none — feature complete
 
 ## collab-binders-capabilities-gates
 - Status: in-progress
