@@ -66,6 +66,7 @@ const SearchPage = lazy(() => import("./SearchPage"));
 const ResetPasswordPage = lazy(() => import("./ResetPasswordPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AcceptInvitePage = lazy(() => import("./AcceptInvitePage"));
+const PublicBinderPage = lazy(() => import("./PublicBinderPage"));
 
 const url = import.meta.env.VITE_SUPABASE_URL ?? "";
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -309,6 +310,12 @@ export default function App() {
         <Route
           path="/accept-invite"
           element={<AcceptInvitePage session={session} />}
+        />
+        {/* Public binder view: /b/:token — visible to anyone (anon or signed-in)
+            for public binders; private binders return not-found. */}
+        <Route
+          path="/b/:token"
+          element={<PublicBinderPage session={session} />}
         />
         {/* Public: the recovery-link redirect establishes a session via
             detectSessionInUrl — never wrap this in RequireSession. */}

@@ -1,0 +1,263 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "react-router-dom";
+import type { Session } from "@supabase/supabase-js";
+import { supabase } from "./supabaseClient";
+import { signInPath } from "./authRedirect";
+import { fmtDollars } from "./collection/collectionMetrics";
+import { chunkedIn } from "./idChunks";
+
+/**
+ * PublicBinderPage — `/b/:token`
+ *
+ * Renders a public binder's holdings for anyone (anon or signed-in).
+ * The `share_token` is the access key: any public binder can be browsed here;
+ * a private binder returns not-found.
+ *
+ * Deliberately does NOT fetch user_collection_card_lots (cost basis is personal;
+ * the RLS note in 20261036000000 flags that lots expose price_cents).
+ * Holdings show quantities and catalog prices only.
+ *
+ * The "Request to join" / "Go to my collection" actions link to /collection for
+ * now — the invite flow lives in BinderManagePanel on /collection.
+ */
+
+type BinderHeader = {
+  id: string;
+  name: string;
+  visibility: string;
+  owner_user_id: string;
+};
+
+type HoldingRow = {
+  pokemon_card_image_id: string;
+  card_type: string;
+  quantity: number;
+};
+
+type CardRow = {
+  id: string;
+  name: string;
+  card_number: string | null;
+  card_set: string | null;
+  image_url: string | null;
+  tcgplayer_price_cents: number | null;
+};
+
+async function fetchBinderByToken(token: string): Promise<BinderHeader | null> {
+  const { data, error } = await supabase
+    .from("user_collections")
+    .select("id, name, visibility, user_id")
+    .eq("share_token", token)
+    .eq("visibility", "public")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  return {
+    id: data.id,
+    name: data.name,
+    visibility: data.visibility,
+    owner_user_id: data.user_id,
+  };
+}
+
+async function fetchBinderHoldings(collectionId: string): Promise<HoldingRow[]> {
+  const { data, error } = await supabase
+    .from("user_collection_cards")
+    .select("pokemon_card_image_id, card_type, quantity")
+    .eq("collection_id", collectionId)
+    .gt("quantity", 0);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as HoldingRow[];
+}
+
+async function fetchCardDetails(ids: string[]): Promise<CardRow[]> {
+  if (ids.length === 0) return [];
+  return chunkedIn(ids, async (chunk) => {
+    const { data, error } = await supabase
+      .from("pokemon_card_images")
+      .select("id, name, card_number, card_set, image_url, tcgplayer_price_cents")
+      .in("id", chunk);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as CardRow[];
+  });
+}
+
+export default function PublicBinderPage({ session }: { session: Session | null }) {
+  const { token = "" } = useParams<{ token: string }>();
+
+  const headerQuery = useQuery({
+    queryKey: ["public-binder-header", token],
+    queryFn: () => fetchBinderByToken(token),
+    enabled: Boolean(token),
+    staleTime: 60_000,
+  });
+
+  const binderId = headerQuery.data?.id ?? null;
+
+  const holdingsQuery = useQuery({
+    queryKey: ["public-binder-holdings", binderId],
+    queryFn: () => fetchBinderHoldings(binderId!),
+    enabled: Boolean(binderId),
+    staleTime: 30_000,
+  });
+
+  const cardIds = [...new Set((holdingsQuery.data ?? []).map((h) => h.pokemon_card_image_id))];
+
+  const cardsQuery = useQuery({
+    queryKey: ["public-binder-cards", cardIds.slice().sort().join(",")],
+    queryFn: () => fetchCardDetails(cardIds),
+    enabled: cardIds.length > 0,
+    staleTime: 300_000,
+  });
+
+  const isOwner = session != null && headerQuery.data?.owner_user_id === session.user.id;
+
+  if (!token) {
+    return (
+      <div className="app-shell cg-cd">
+        <p className="text-muted">Invalid binder link.</p>
+      </div>
+    );
+  }
+
+  if (headerQuery.isLoading) {
+    return (
+      <div className="app-shell cg-cd">
+        <p className="text-muted">Loading binder…</p>
+      </div>
+    );
+  }
+
+  if (headerQuery.isError || headerQuery.data == null) {
+    return (
+      <div className="app-shell cg-cd">
+        <h1 className="cg-pub-binder-title">Binder not found</h1>
+        <p className="text-muted">
+          This binder doesn&apos;t exist, is private, or the link has changed.
+        </p>
+        {session ? (
+          <Link className="cg-cd-btn cg-cd-btn--ghost" to="/collection">
+            Go to my collection
+          </Link>
+        ) : (
+          <Link className="cg-cd-btn cg-cd-btn--ghost" to={signInPath("/collection")}>
+            Sign in →
+          </Link>
+        )}
+      </div>
+    );
+  }
+
+  const binder = headerQuery.data;
+  const holdings = holdingsQuery.data ?? [];
+  const cardMap = new Map<string, CardRow>(
+    (cardsQuery.data ?? []).map((c) => [c.id, c]),
+  );
+
+  // Aggregate: sum quantities across finishes per card, keep highest-quantity finish for display.
+  type AggCard = { card: CardRow; totalQty: number; primaryFinish: string };
+  const aggMap = new Map<string, AggCard>();
+  for (const h of holdings) {
+    const card = cardMap.get(h.pokemon_card_image_id);
+    if (!card) continue;
+    const existing = aggMap.get(h.pokemon_card_image_id);
+    if (!existing) {
+      aggMap.set(h.pokemon_card_image_id, {
+        card,
+        totalQty: h.quantity,
+        primaryFinish: h.card_type,
+      });
+    } else {
+      existing.totalQty += h.quantity;
+      // Track the finish with the most copies for the type badge.
+      if (h.quantity > existing.totalQty - h.quantity) {
+        existing.primaryFinish = h.card_type;
+      }
+    }
+  }
+
+  const rows = [...aggMap.values()].sort((a, b) =>
+    a.card.name.localeCompare(b.card.name),
+  );
+
+  const totalCards = rows.reduce((s, r) => s + r.totalQty, 0);
+
+  return (
+    <div className="app-shell cg-cd cg-pub-binder">
+      <div className="cg-pub-binder-header">
+        <div className="cg-pub-binder-meta">
+          <h1 className="cg-pub-binder-title">{binder.name}</h1>
+          <span className="cg-pub-binder-count">
+            {totalCards} {totalCards === 1 ? "card" : "cards"} · {rows.length}{" "}
+            {rows.length === 1 ? "unique" : "unique"}
+          </span>
+        </div>
+        <div className="cg-pub-binder-actions">
+          {isOwner ? (
+            <Link className="cg-cd-btn cg-cd-btn--ghost" to="/collection">
+              Manage binder →
+            </Link>
+          ) : session ? (
+            <Link className="cg-cd-btn cg-cd-btn--ghost" to="/collection">
+              Request to collaborate →
+            </Link>
+          ) : (
+            <Link
+              className="cg-cd-btn cg-cd-btn--primary"
+              to={signInPath(`/b/${token}`)}
+            >
+              Sign in →
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {holdingsQuery.isLoading || (cardIds.length > 0 && cardsQuery.isLoading) ? (
+        <p className="text-muted" aria-live="polite">Loading cards…</p>
+      ) : rows.length === 0 ? (
+        <p className="text-muted">This binder is empty.</p>
+      ) : (
+        <div className="cg-pub-binder-grid">
+          {rows.map(({ card, totalQty, primaryFinish }) => (
+            <Link
+              key={card.id}
+              className="cg-pub-binder-card"
+              to={`/card/${card.id}/${encodeURIComponent(
+                card.name.toLowerCase().replace(/\s+/g, "-"),
+              )}`}
+            >
+              {card.image_url ? (
+                <img
+                  className="cg-pub-binder-img"
+                  src={card.image_url}
+                  alt={card.name}
+                  loading="lazy"
+                />
+              ) : (
+                <div className="cg-pub-binder-img cg-pub-binder-img--placeholder" aria-hidden />
+              )}
+              <div className="cg-pub-binder-info">
+                <span className="cg-pub-binder-name">{card.name}</span>
+                <span className="cg-pub-binder-sub">
+                  {card.card_set}
+                  {card.card_number ? ` · #${card.card_number}` : ""}
+                </span>
+                <div className="cg-pub-binder-row">
+                  <span className="cg-pub-binder-qty">×{totalQty}</span>
+                  {primaryFinish && primaryFinish !== "Normal" && (
+                    <span className="cg-pub-binder-finish">{primaryFinish}</span>
+                  )}
+                  {card.tcgplayer_price_cents != null && (
+                    <span className="cg-pub-binder-price">
+                      {fmtDollars(card.tcgplayer_price_cents)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
