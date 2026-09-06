@@ -1,6 +1,6 @@
 # Collaborative Binders — Decision Record & Handoff
 
-**Status:** V1 shipped 2026-09-05. Follow-on work shipped 2026-09-05 (§1 collection-scope, §2 portfolio history, §4 capabilities matrix, §5 cross-tab sync). Six items outstanding.
+**Status:** V1 shipped 2026-09-05. Follow-on work shipped 2026-09-05 (§1 collection-scope, §2 portfolio history, §4 capabilities matrix, §5 cross-tab sync, §6 sub-cap DB enforcement, §10 pending-transfer UI). Four items outstanding.
 **Original plan:** `~/.claude/plans/i-want-the-ability-foamy-honey.md` (preserved for reference)
 **CLAUDE.md entry:** "Collaborative binders (collect-with-friends, 2026-09-05)" row in Where to Start
 
@@ -51,13 +51,16 @@
 | **§4** `useCollectionCapabilities` full matrix | `useCollectionCapabilities.ts` expanded to full `{ isMember, isOwner, isArchived, isPublic, isPersonal, canWriteCards, canWriteLots, canWriteAlerts, canInvite, canManage, canTransfer, canImport, tierGates }` matrix. New `collectionWriteGate.ts` with pessimism rule (only block when `isMember` is resolved + capability false). All mutation-bearing leaves updated: steppers, lot editor, quick-add, CSV import, alert add. `cg-write-gate-note` style. |
 | **§2** Per-collection portfolio history | Migration `20261040000000`: `portfolio_value_snapshots` PK `(user_id, snapshot_date)` → `(collection_id, snapshot_date)`, `user_id` dropped, RLS updated to `is_collection_member(collection_id)`. `portfolio-snapshot` Edge Fn buckets by `collection_id`. `usePortfolioHistory` collection-scoped. Both applied to prod (`supabase db push` + `supabase functions deploy`). |
 
-### What was intentionally simplified vs the plan (and still is)
+### Follow-on work shipped 2026-09-05 (§6 + §10)
 
-- **Sub-caps not enforced:** `private_binder_cap_for_tier` and `collaborator_cap_for_tier` are in `tierConfig.ts` as constants but the DB triggers for them were NOT written. Free users can currently create more than 1 private binder and add more than 1 collaborator — these are UX-only enforcement TODOs. See Outstanding §6.
+| Item | What shipped |
+|------|-------------|
+| **§6** Sub-cap DB enforcement | Migration `20261041000000`: `private_binder_cap_for_tier()` + `collaborator_cap_for_tier()` (immutable, service_role-only); `effective_collaborator_cap(collection_id)` SECURITY DEFINER (max-member-tier across all current members); `enforce_private_binder_cap()` BEFORE INSERT OR UPDATE trigger on `user_collections` (skips personal, public, ownership-transfer UPDATEs, and already-private rows on UPDATE, unlimited tier); `enforce_collaborator_cap()` BEFORE INSERT trigger on `collection_members` (skips owner rows). Error codes ZB066 (private cap) + ZB067 (collaborator cap) added to `BINDER_ERROR_CODES` in `useBinder.ts`. `tierConfig.ts` doc-comments updated. Applied to prod. |
+| **§10** Pending transfer banner | `usePendingTransfers(userId)` hook; pending-transfer banners in `BinderSwitcher` (Accept → lands on newly-owned binder, Decline → dismisses). `useAcceptTransfer`/`useRejectTransfer` both now take `userId` and invalidate the pending-transfers cache on success. No new route needed — the banner is always reachable via the header's My Collection dropdown. |
 
 ---
 
-## Outstanding work (5 items remaining)
+## Outstanding work (4 items remaining)
 
 ### 3. Public binder page — `/b/:token` (plan §9)
 
@@ -70,22 +73,6 @@
 - Should use the full `useCollectionCapabilities` matrix (Outstanding §4) to render read-only for non-members
 
 **Reference:** Plan §9, existing anon RLS posture from `20260810000000_public_anon_browse.sql`
-
----
-
-### 6. Sub-cap DB enforcement (plan §3)
-
-**Problem:** `private_binder_cap_for_tier` (free: 1 additional private beyond personal) and `collaborator_cap_for_tier` (free: 1 additional collaborator) have UX-only constants in `tierConfig.ts` but no DB triggers enforcing them. Free users can create unlimited private binders and add unlimited collaborators.
-
-**What needs to happen:**
-- BEFORE INSERT trigger on `user_collections`: if `visibility='private'`, check the caller's non-archived private count vs `private_binder_cap_for_tier`
-- BEFORE UPDATE trigger on `user_collections`: same private check on `visibility` transition → private; must NOT fire on owner-reassignment `user_id` UPDATE (ownership transfer)
-- BEFORE INSERT trigger on `collection_members` (collaborator inserts): check collab count vs `effective_collaborator_cap(binder_id)` (= `max(collaborator_cap_for_tier(member_tier))` across all current members)
-- The max-member-tier rule means the cap must re-evaluate on any member's tier change AND on any `collection_members` DELETE
-
-**Files:** new migration, `listing-admin/src/tierConfig.ts` (already has the constants)
-
-**Reference:** Plan §3
 
 ---
 
@@ -138,20 +125,6 @@
 
 ---
 
-### 10. `AcceptTransferPage` (plan §9)
-
-**Problem:** The `initiate_ownership_transfer` RPC exists and works, but there is no frontend page for the recipient to accept or reject. The `accept_ownership_transfer` and `reject_ownership_transfer` RPCs are built (`useBinder.ts` hooks exist) but there's no UI wired to them.
-
-**What needs to happen:**
-- `AcceptTransferPage.tsx` — mounted at a route like `/accept-transfer` (or surfaces as a banner in `BinderSwitcher`/`BinderManagePanel`); reads pending transfers for `auth.uid()` (query `collection_ownership_transfers where to_user = auth.uid() and status = 'pending'`); calls `preview_transfer_accept` (to be written — dry-run of cap impact) then `useAcceptTransfer` / `useRejectTransfer`
-- Show pending incoming transfers as a banner in `BinderSwitcher` or `BinderManagePanel`
-
-**Files:** new `AcceptTransferPage.tsx` or inline in `BinderManagePanel`, `App.tsx`
-
-**Reference:** Plan §7, §9
-
----
-
 ### 11. `docs/decisions/` paper trail (plan convention)
 
 The plan specified landing a decisions doc alongside M1 (this file) AND moving the plan's "Notes on decisions" section here permanently. The plan file at `~/.claude/plans/i-want-the-ability-foamy-honey.md` should be annotated or archived once the outstanding work ships.
@@ -174,10 +147,9 @@ The decisions notes (from the plan's "Notes on decisions" section) that are now 
 
 ## Recommended build order for the next agent
 
-1. **Outstanding §6** (sub-cap DB enforcement) — correctness; free users over-entitled until this ships
-2. **Outstanding §3** (public binder page) — new surface; `useCollectionCapabilities` is now complete (§4 shipped)
-3. **Outstanding §8** (import/duplicate) — utility feature
-4. **Outstanding §7** (downgrade enforcement) — complex; needs §6 first
-5. **Outstanding §9** (account deletion auto-transfer) — correctness for the delete flow
+1. **Outstanding §3** (public binder page) — new surface; `useCollectionCapabilities` is now complete (§4 shipped)
+2. **Outstanding §8** (import/duplicate) — utility feature
+3. **Outstanding §7** (downgrade enforcement) — complex; §6 is now shipped so the triggers are the prerequisite
+4. **Outstanding §9** (account deletion auto-transfer) — correctness for the delete flow
 
-§6 is the most impactful near-term. §7 and §9 are the largest and least urgent.
+§7 and §9 are the largest and least urgent.

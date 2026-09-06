@@ -342,6 +342,8 @@ export const BINDER_ERROR_CODES: Record<string, string> = {
   ZB063: "This transfer was not offered to you.",
   ZB064: "You have reached your binder limit — archive one first.",
   ZB065: "You cannot transfer a binder to yourself.",
+  ZB066: "Private binder cap reached — make an existing private binder public, or upgrade to add more.",
+  ZB067: "Collaborator cap reached for this binder — upgrade a member's plan or remove an existing collaborator.",
 };
 
 export function binderErrorMessage(err: unknown): string {
