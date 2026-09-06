@@ -46,6 +46,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ---
 
+## collab-binders-downgrade
+- Status: in-progress
+- Owner: card-garage (lead, this session) — IC `collab-binders-downgrade-ic` doing the work
+- Updated: 2026-09-06T01:02Z
+- Task: §7 — enforce_downgrade_for_user RPC + preview_downgrade_effects RPC + nightly cron + stripe-webhook wire-up + DowngradeCountdownBanner.tsx
+- Next: await IC deliverable; lead verifies (tsc clean, vitest green, reads full diff)
+- Blocker: none
+
 ## collab-binders-import
 - Status: done
 - Owner: card-garage (lead, this session)
