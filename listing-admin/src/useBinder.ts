@@ -2,6 +2,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
 import { myCollectionsKey } from "./useMyCollections";
 
+export type PendingTransfer = {
+  id: string;
+  collection_id: string;
+  collection_name: string;
+  from_user: string;
+  from_display_name: string | null;
+  expires_at: string;
+};
+
+export function pendingTransfersKey(userId: string) {
+  return ["pending-transfers", userId] as const;
+}
+
 type CardType = "Normal" | "Holofoil" | "Reverse Holofoil" | string;
 
 export type BinderMember = {
@@ -44,7 +57,49 @@ function useBinderMutations(userId: string | undefined) {
     void qc.invalidateQueries({ queryKey: binderMembersKey(collectionId) });
   }
 
-  return { invalidateCollections, invalidateMembers };
+  function invalidatePendingTransfers() {
+    if (userId) void qc.invalidateQueries({ queryKey: pendingTransfersKey(userId) });
+  }
+
+  return { invalidateCollections, invalidateMembers, invalidatePendingTransfers };
+}
+
+/**
+ * Pending ownership transfers addressed TO the current user.
+ * Joins the binder name via the collection_id FK so the banner has a name to
+ * show. The sender's display name is NOT fetched here — profiles.id → auth.users
+ * is a two-hop join PostgREST can't follow from collection_ownership_transfers —
+ * so the banner phrases the offer by binder name only ("You've been offered
+ * ownership of 'Holos'").
+ */
+export function usePendingTransfers(userId: string | undefined) {
+  return useQuery({
+    queryKey: pendingTransfersKey(userId ?? ""),
+    queryFn: async (): Promise<PendingTransfer[]> => {
+      const { data, error } = await supabase
+        .from("collection_ownership_transfers")
+        .select("id, collection_id, expires_at, from_user, user_collections!collection_id(name)")
+        .eq("status", "pending")
+        .order("created_at", { ascending: true });
+      if (error) throw new Error(error.message);
+      return ((data ?? []) as unknown as Array<{
+        id: string;
+        collection_id: string;
+        expires_at: string;
+        from_user: string;
+        user_collections: { name: string } | null;
+      }>).map((r) => ({
+        id: r.id,
+        collection_id: r.collection_id,
+        collection_name: r.user_collections?.name ?? "Unnamed binder",
+        from_user: r.from_user,
+        from_display_name: null,
+        expires_at: r.expires_at,
+      }));
+    },
+    enabled: Boolean(userId),
+    staleTime: 60_000,
+  });
 }
 
 export function useCreateBinder(userId: string | undefined) {
@@ -222,7 +277,7 @@ export function useInitiateTransfer(userId: string | undefined) {
 }
 
 export function useAcceptTransfer(userId: string | undefined) {
-  const { invalidateCollections } = useBinderMutations(userId);
+  const { invalidateCollections, invalidatePendingTransfers } = useBinderMutations(userId);
   return useMutation({
     mutationFn: async (transferId: string) => {
       const { error } = await supabase.rpc("accept_ownership_transfer", {
@@ -230,11 +285,15 @@ export function useAcceptTransfer(userId: string | undefined) {
       });
       if (error) throw error;
     },
-    onSuccess: invalidateCollections,
+    onSuccess: () => {
+      invalidateCollections();
+      invalidatePendingTransfers();
+    },
   });
 }
 
-export function useRejectTransfer() {
+export function useRejectTransfer(userId: string | undefined) {
+  const { invalidatePendingTransfers } = useBinderMutations(userId);
   return useMutation({
     mutationFn: async (transferId: string) => {
       const { error } = await supabase.rpc("reject_ownership_transfer", {
@@ -242,6 +301,7 @@ export function useRejectTransfer() {
       });
       if (error) throw error;
     },
+    onSuccess: invalidatePendingTransfers,
   });
 }
 

@@ -11607,6 +11607,13 @@ html[data-theme="dark"] .cg-sh-root {
 }
 .cg-bs-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
+/* ── Pending transfer banners (inside BinderSwitcher) ─────────────────────── */
+
+.cg-bs-transfers { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px 6px; border-bottom: 1px solid var(--sh-panel-border, rgba(128,128,128,.18)); margin-bottom: 4px; }
+.cg-bs-transfer { background: var(--sh-panel-alt, rgba(128,128,128,.07)); border-radius: 6px; padding: 9px 10px 8px; display: flex; flex-direction: column; gap: 7px; }
+.cg-bs-transfer-copy { margin: 0; font-size: 12px; line-height: 1.45; color: var(--sh-text, var(--cg-text-base)); }
+.cg-bs-transfer-actions { display: flex; gap: 6px; }
+
 /* ── Binder manage panel (/collection) ────────────────────────────────────── */
 
 .cg-binder-panel { gap: 14px; margin-bottom: 18px; }

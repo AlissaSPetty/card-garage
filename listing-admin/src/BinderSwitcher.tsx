@@ -1,8 +1,14 @@
 import { useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { useActiveCollectionId } from "./activeCollection";
+import { useActiveCollectionId, writeActiveCollectionId } from "./activeCollection";
 import { useMyCollections, type MyCollection } from "./useMyCollections";
-import { useCreateBinder, binderErrorMessage } from "./useBinder";
+import {
+  binderErrorMessage,
+  useAcceptTransfer,
+  useCreateBinder,
+  usePendingTransfers,
+  useRejectTransfer,
+} from "./useBinder";
 import { IconPlus } from "./ui";
 
 /**
@@ -31,6 +37,11 @@ export default function BinderSwitcher({ session, onPicked }: Props) {
   const { data, isLoading, error } = useMyCollections(userId);
   const [activeId, setActiveId] = useActiveCollectionId();
   const createBinder = useCreateBinder(userId);
+
+  const { data: pendingTransfers } = usePendingTransfers(userId);
+  const acceptTransfer = useAcceptTransfer(userId);
+  const rejectTransfer = useRejectTransfer(userId);
+  const [transferErrors, setTransferErrors] = useState<Record<string, string>>({});
 
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
@@ -98,6 +109,72 @@ export default function BinderSwitcher({ session, onPicked }: Props) {
   return (
     <div className="cg-bs">
       <div className="cg-sh-pop-eyebrow">Collection</div>
+
+      {pendingTransfers && pendingTransfers.length > 0 && (
+        <div className="cg-bs-transfers" role="region" aria-label="Pending binder transfers">
+          {pendingTransfers.map((t) => {
+            const err = transferErrors[t.id];
+            const accepting = acceptTransfer.isPending && acceptTransfer.variables === t.id;
+            const rejecting = rejectTransfer.isPending && rejectTransfer.variables === t.id;
+            const busy = accepting || rejecting;
+            return (
+              <div key={t.id} className="cg-bs-transfer">
+                <p className="cg-bs-transfer-copy">
+                  You&apos;ve been offered ownership of{" "}
+                  <strong>&ldquo;{t.collection_name}&rdquo;</strong>.
+                </p>
+                {err && (
+                  <p className="cg-bs-note cg-bs-note--error" role="alert">
+                    {err}
+                  </p>
+                )}
+                <div className="cg-bs-transfer-actions">
+                  <button
+                    type="button"
+                    className="cg-bs-btn cg-bs-btn--primary"
+                    disabled={busy}
+                    onClick={() => {
+                      setTransferErrors((prev) => ({ ...prev, [t.id]: "" }));
+                      acceptTransfer.mutate(t.id, {
+                        onSuccess: () => {
+                          // Land on the newly-owned binder.
+                          writeActiveCollectionId(t.collection_id);
+                          onPicked?.();
+                        },
+                        onError: (e) =>
+                          setTransferErrors((prev) => ({
+                            ...prev,
+                            [t.id]: binderErrorMessage(e),
+                          })),
+                      });
+                    }}
+                  >
+                    {accepting ? "Accepting…" : "Accept"}
+                  </button>
+                  <button
+                    type="button"
+                    className="cg-bs-btn"
+                    disabled={busy}
+                    onClick={() => {
+                      setTransferErrors((prev) => ({ ...prev, [t.id]: "" }));
+                      rejectTransfer.mutate(t.id, {
+                        onError: (e) =>
+                          setTransferErrors((prev) => ({
+                            ...prev,
+                            [t.id]: binderErrorMessage(e),
+                          })),
+                      });
+                    }}
+                  >
+                    {rejecting ? "Declining…" : "Decline"}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <div className="cg-sh-viewrows">
         <button
           type="button"
