@@ -10,7 +10,11 @@ import { queryClient, queryPersister } from "./queryClient";
 import { USER_COLLECTION_QUERY_PREFIX } from "./useCollection";
 import { USER_GRADED_COLLECTION_QUERY_PREFIX } from "./useGradedCollection";
 import { USER_WATCHLIST_QUERY_PREFIX } from "./useWatchlist";
-import { BILLING_QUERY_PREFIX } from "./billingQuery";
+import {
+  BILLING_PERIOD_QUERY_PREFIX,
+  BILLING_QUERY_PREFIX,
+  DOWNGRADE_PREVIEW_QUERY_PREFIX,
+} from "./billingQuery";
 import { IS_OPERATOR_QUERY_PREFIX } from "./useIsOperator";
 import { MY_COLLECTIONS_QUERY_PREFIX } from "./useMyCollections";
 import { binderMembersKey } from "./useBinder";
@@ -45,6 +49,12 @@ if (el) {
               query.queryKey[0] !== USER_GRADED_COLLECTION_QUERY_PREFIX &&
               query.queryKey[0] !== USER_WATCHLIST_QUERY_PREFIX &&
               query.queryKey[0] !== BILLING_QUERY_PREFIX &&
+              // §7 downgrade countdown: the renewal window and the preview
+              // counts are both per-user billing state, and a persisted
+              // preview would keep warning about binders that have since been
+              // archived (or stop warning about ones that have not).
+              query.queryKey[0] !== BILLING_PERIOD_QUERY_PREFIX &&
+              query.queryKey[0] !== DOWNGRADE_PREVIEW_QUERY_PREFIX &&
               // Revoked operators must not keep a cached `true` across sessions.
               query.queryKey[0] !== IS_OPERATOR_QUERY_PREFIX &&
               // Same rule for the collaborative-binder reads, and they carry

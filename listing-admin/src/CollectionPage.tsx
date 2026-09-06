@@ -7,6 +7,7 @@ import { useActiveCollection } from "./activeCollection";
 import { useCollectionCapabilities } from "./useCollectionCapabilities";
 import { collectionWriteGate } from "./collectionWriteGate";
 import BinderManagePanel from "./BinderManagePanel";
+import DowngradeCountdownBanner from "./DowngradeCountdownBanner";
 import { usePortfolioValuation, type PortfolioLine } from "./usePortfolioValuation";
 import { usePortfolioHistory } from "./usePortfolioHistory";
 import { useSubscriptionTier } from "./useSubscriptionTier";
@@ -243,6 +244,14 @@ export default function CollectionPage({ session }: Props) {
           onImportClick={openImport}
           hasSealed={hasSealed}
         />
+
+        {/* §7 downgrade countdown. Deliberately OUTSIDE the loading/failed/
+            empty branch below: what it warns about is the user's binders and
+            alerts, not this collection's holdings, so it must still be there
+            on a collection that is empty or failed to read. It renders nothing
+            unless the viewer is paid, inside the renewal window, and something
+            would actually change — see the component. */}
+        <DowngradeCountdownBanner userId={userId} />
 
         {isInitialLoading ? (
           <CollectionSkeleton scope={scope} />
