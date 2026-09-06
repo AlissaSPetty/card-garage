@@ -11830,6 +11830,48 @@ html[data-theme="dark"] .cg-binder-archived {
 
 .cg-binder-member-actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
 
+/* ── Import cards (§8) ────────────────────────────────────────────────────── */
+/* Sits below the member list, separated by the same hairline the member rows
+   use, so it reads as a distinct action rather than another member control. */
+.cg-binder-import {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cd-border);
+}
+
+.cg-binder-importform {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cg-binder-importlabel {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cd-muted);
+}
+
+/* Rides .cg-binder-input for the border/typography; a select needs its own
+   width rules (a long binder name would otherwise stretch the row). */
+.cg-binder-importselect {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 320px;
+  cursor: pointer;
+}
+
+.cg-binder-importnote { max-width: 62ch; }
+
+@media (max-width: 640px) {
+  .cg-binder-importselect { max-width: none; flex-basis: 100%; }
+}
+
 /* ── Accept-invite page ───────────────────────────────────────────────────── */
 
 .cg-invite { gap: 0.75rem; }

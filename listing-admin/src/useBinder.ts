@@ -46,11 +46,41 @@ export function useBinderMembers(collectionId: string | null | undefined) {
   });
 }
 
+/**
+ * Query-key PREFIXES every read of a collection's contents is built on.
+ *
+ * An import rewrites a whole collection at once, so the per-card invalidation
+ * the single-card mutations do (useCollectionLots) can't cover it — nothing
+ * knows which cards moved. These are matched as prefixes by
+ * invalidateQueries(), which is why the user/collection/card suffixes are
+ * omitted. They are string literals rather than imports because two of the
+ * four key builders (lotsKey, the portfolio-valuation keys) are module-private;
+ * keep them in step with useCollection.ts / useGradedCollection.ts /
+ * useCollectionLots.ts / usePortfolioValuation.ts.
+ */
+const COLLECTION_CONTENT_KEY_PREFIXES = [
+  "user-collection",
+  "user-graded-collection",
+  "collection-lots",
+  "portfolio-valuation-cards",
+  "portfolio-valuation-sold",
+  "portfolio-valuation-lots",
+] as const;
+
 function useBinderMutations(userId: string | undefined) {
   const qc = useQueryClient();
 
   function invalidateCollections() {
     if (userId) void qc.invalidateQueries({ queryKey: myCollectionsKey(userId) });
+  }
+
+  /** Everything an import can have changed: the item reads AND the header list
+   *  (last_activity_at moves with an item write). */
+  function invalidateCollectionContents() {
+    invalidateCollections();
+    for (const prefix of COLLECTION_CONTENT_KEY_PREFIXES) {
+      void qc.invalidateQueries({ queryKey: [prefix] });
+    }
   }
 
   function invalidateMembers(collectionId: string) {
@@ -61,7 +91,12 @@ function useBinderMutations(userId: string | undefined) {
     if (userId) void qc.invalidateQueries({ queryKey: pendingTransfersKey(userId) });
   }
 
-  return { invalidateCollections, invalidateMembers, invalidatePendingTransfers };
+  return {
+    invalidateCollections,
+    invalidateCollectionContents,
+    invalidateMembers,
+    invalidatePendingTransfers,
+  };
 }
 
 /**
@@ -305,6 +340,53 @@ export function useRejectTransfer(userId: string | undefined) {
   });
 }
 
+/**
+ * Copy every card, graded copy and lot from one collection into another
+ * (§8, migration 20261042000000).
+ *
+ * The server decides who may do this — owner of the source, member of a
+ * non-archived target — and answers with ZB068–ZB071, which
+ * `binderErrorMessage()` translates. The import is ADDITIVE and not
+ * idempotent: quantities are summed and lots are appended, so calling it twice
+ * doubles the source's contents. Say so wherever the button lives.
+ */
+export function useImportCollection(userId: string | undefined) {
+  const { invalidateCollectionContents } = useBinderMutations(userId);
+  return useMutation({
+    mutationFn: async (args: { sourceId: string; targetId: string }) => {
+      const { error } = await supabase.rpc("import_collection_contents", {
+        p_source_collection_id: args.sourceId,
+        p_target_collection_id: args.targetId,
+      });
+      if (error) throw error;
+    },
+    onSuccess: invalidateCollectionContents,
+  });
+}
+
+/**
+ * Create a binder and copy the caller's personal collection into it. Returns
+ * the new binder's id.
+ *
+ * No UI calls this yet — see the TODO in BinderManagePanel.tsx: that panel is
+ * only mounted for a binder, and this shortcut belongs on a personal-collection
+ * surface (BinderSwitcher / CollectionPage).
+ */
+export function useDuplicatePersonal(userId: string | undefined) {
+  const { invalidateCollectionContents } = useBinderMutations(userId);
+  return useMutation({
+    mutationFn: async (args: { name: string; visibility?: "public" | "private" }) => {
+      const { data, error } = await supabase.rpc("duplicate_personal_to_binder", {
+        p_name: args.name,
+        p_visibility: args.visibility ?? "private",
+      });
+      if (error) throw error;
+      return data as string;
+    },
+    onSuccess: invalidateCollectionContents,
+  });
+}
+
 export function useSetFavoriteBinder(userId: string | undefined) {
   const { invalidateCollections } = useBinderMutations(userId);
   return useMutation({
@@ -344,6 +426,10 @@ export const BINDER_ERROR_CODES: Record<string, string> = {
   ZB065: "You cannot transfer a binder to yourself.",
   ZB066: "Private binder cap reached — make an existing private binder public, or upgrade to add more.",
   ZB067: "Collaborator cap reached for this binder — upgrade a member's plan or remove an existing collaborator.",
+  ZB068: "You must own the source collection to import from it.",
+  ZB069: "You are not a member of the target binder.",
+  ZB070: "The target binder is archived — unarchive it first.",
+  ZB071: "Source and target must be different collections.",
 };
 
 export function binderErrorMessage(err: unknown): string {
