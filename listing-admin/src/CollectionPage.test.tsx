@@ -79,6 +79,13 @@ vi.mock("./useMyCollections", () => ({
   useMyCollections: () => ({ data: [], isLoading: false }),
 }));
 
+// Same reason as the quick-add stub below: the §7 countdown banner runs two
+// useQuery calls of its own and this file has no QueryClient. Its show/hide
+// rules and copy are covered in DowngradeCountdownBanner.test.tsx.
+vi.mock("./DowngradeCountdownBanner", () => ({
+  default: () => null,
+}));
+
 // HoldingsList renders for real here; its quick-add search issues a query, and
 // this file deliberately has no QueryClient. Covered in its own suites.
 vi.mock("./collection/useQuickAddSearch", () => ({

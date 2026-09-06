@@ -430,6 +430,7 @@ export const BINDER_ERROR_CODES: Record<string, string> = {
   ZB069: "You are not a member of the target binder.",
   ZB070: "The target binder is archived — unarchive it first.",
   ZB071: "Source and target must be different collections.",
+  ZB072: "You can only preview plan changes for your own account.",
 };
 
 export function binderErrorMessage(err: unknown): string {

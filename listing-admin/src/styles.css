@@ -11968,3 +11968,54 @@ html[data-theme="dark"] .cg-binder-archived {
   .cg-pub-binder-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
   .cg-pub-binder-header { flex-direction: column; }
 }
+
+/* ---------------------------------------------------------------------------
+   Downgrade countdown banner (collaborative binders §7)
+   ---------------------------------------------------------------------------
+   Sits under the /collection header, inside the `.cg-cd` scope, so it rides
+   the same theme-aware `--cd-*` tokens as every other Ledger surface and needs
+   no colour of its own.
+
+   Deliberately NOT amber: the palette has no caution token (the `--pk-yellow-*`
+   ramp is remapped to the brand accent in dark, see docs/BRAND_GUIDE.md), and
+   inventing a hardcoded amber here would add a colour the brand guide does not
+   describe. It reuses `.cg-cd-partial-error`'s treatment — a left stripe in
+   `--cd-negative` on the standard panel — which is the page's existing "read
+   this" affordance. The copy carries the urgency; the colour just marks it.
+   --------------------------------------------------------------------------- */
+.cg-downgrade-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--cd-border);
+  border-left: 3px solid var(--cd-negative);
+  border-radius: var(--cd-radius-sm);
+  background: var(--cd-surface);
+}
+
+.cg-downgrade-text {
+  margin: 0;
+  flex: 1 1 320px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--cd-text-2);
+}
+
+.cg-downgrade-text strong {
+  color: var(--cd-text);
+}
+
+.cg-downgrade-action {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .cg-downgrade-action {
+    width: 100%;
+    text-align: center;
+  }
+}

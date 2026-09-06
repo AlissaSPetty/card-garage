@@ -157,6 +157,48 @@ Deno.serve(async (req) => {
 });
 
 /**
+ * Collaborative Binders §7: bring the customer's data back inside the caps of
+ * whatever tier they are now on (migration 20261043000000).
+ *
+ * Called after every applied subscription.updated / subscription.deleted.
+ * `enforce_downgrade_for_user` is TIER-DRIVEN and idempotent — it reads the
+ * caps for the tier the row now carries — so calling it on an update that was
+ * not a downgrade is a no-op, and calling it twice changes nothing the second
+ * time. That is why this does not try to infer "was this a downgrade" from a
+ * before/after tier comparison the webhook does not have: the null-price and
+ * past_due cases both leave the stored tier PAID (apply_stripe_subscription_event
+ * coalesces a null tier to the existing one), so a heuristic here would either
+ * miss a real paid→cheaper-paid drop or archive a paying customer's binders on
+ * a transient card failure.
+ *
+ * Returns null on success or a failure description, so a failure fails the
+ * whole delivery and Stripe retries — a downgrade that silently didn't enforce
+ * is exactly the state the nightly catch-all exists to notice late.
+ */
+async function enforceDowngrade(
+  admin: ReturnType<typeof serviceClient>,
+  customerId: string,
+): Promise<string | null> {
+  const { data: billing, error: lookupErr } = await admin
+    .from("billing_subscriptions")
+    .select("user_id")
+    .eq("stripe_customer_id", customerId)
+    .maybeSingle();
+  if (lookupErr) return `enforce_downgrade lookup: ${lookupErr.message}`;
+  if (!billing?.user_id) {
+    // apply_stripe_subscription_event already returned 'applied'/'stale' for
+    // this customer, so a missing row here is a genuine anomaly, not the
+    // ordinary no_row case the callers handle above.
+    return `enforce_downgrade lookup: no billing_subscriptions row for stripe customer ${customerId}`;
+  }
+  const { error: enforceErr } = await admin.rpc("enforce_downgrade_for_user", {
+    p_user_id: billing.user_id,
+  });
+  if (enforceErr) return `enforce_downgrade_for_user: ${enforceErr.message}`;
+  return null;
+}
+
+/**
  * Processes one verified, not-yet-seen event. Returns null on success or a
  * failure description; the caller converts a failure into idempotency-row
  * cleanup + a 500 so Stripe redelivers.
@@ -240,7 +282,10 @@ async function processEvent(
       if (outcome === "no_row") {
         return `no billing_subscriptions row for stripe customer ${sub.customer as string}`;
       }
-      return null;
+      // 'stale' enforces too: the stored row is already at least this fresh,
+      // and this delivery may be the RETRY of one that applied the tier change
+      // and then failed on enforcement.
+      return await enforceDowngrade(admin, sub.customer as string);
     }
 
     case "customer.subscription.deleted": {
@@ -263,7 +308,9 @@ async function processEvent(
       if (outcome === "no_row") {
         return `no billing_subscriptions row for stripe customer ${sub.customer as string}`;
       }
-      return null;
+      // The one event that ALWAYS drops the tier to free, so this is the call
+      // that actually archives/flips/trims.
+      return await enforceDowngrade(admin, sub.customer as string);
     }
 
     case "invoice.payment_failed": {
