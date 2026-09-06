@@ -13,6 +13,7 @@ import {
   useArchiveBinder,
   useBinderMembers,
   useDeleteBinder,
+  useImportCollection,
   useInitiateTransfer,
   useLeave,
   useRenameBinder,
@@ -78,6 +79,7 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
   const revoke = useRevokeCollaborator(userId);
   const transfer = useInitiateTransfer(userId);
   const leave = useLeave(userId);
+  const importFrom = useImportCollection(userId);
 
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
@@ -91,6 +93,9 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
   const [inviteNote, setInviteNote] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [importSourceId, setImportSourceId] = useState("");
+  const [importNote, setImportNote] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   /**
    * Who we've just offered the binder to. There is no read path for pending
    * transfers — `binder_members()` doesn't return them and reading
@@ -101,6 +106,21 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
    * badge, never a false one about somebody else's state.
    */
   const [transferOffered, setTransferOffered] = useState<Set<string>>(new Set());
+
+  /**
+   * What this binder can be imported FROM. The server requires the caller to
+   * OWN the source (ZB068), so a binder we merely collaborate on is not an
+   * option; an archived source would be readable, but offering it invites the
+   * question of why it's archived, so it's left out too. The personal
+   * collection is deliberately included — it's the common source.
+   */
+  const importSources = useMemo(
+    () =>
+      (collections ?? []).filter(
+        (c) => c.id !== collectionId && c.role === "owner" && c.archived_at === null,
+      ),
+    [collections, collectionId],
+  );
 
   // Not a member (or the memberships haven't loaded): render nothing rather
   // than a panel making claims about a binder we can't see.
@@ -134,6 +154,24 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
     setVisibility.mutate(
       { collectionId, visibility: caps.isPublic ? "private" : "public" },
       { onError: (err) => setActionError(binderErrorMessage(err)) },
+    );
+  }
+
+  function submitImport(e: React.FormEvent) {
+    e.preventDefault();
+    const source = importSources.find((c) => c.id === importSourceId);
+    if (!source || importFrom.isPending) return;
+    setImportError(null);
+    setImportNote(null);
+    importFrom.mutate(
+      { sourceId: source.id, targetId: collectionId },
+      {
+        onSuccess: () => {
+          setImportSourceId("");
+          setImportNote(`Copied everything from “${source.name}” into this binder.`);
+        },
+        onError: (err) => setImportError(binderErrorMessage(err)),
+      },
     );
   }
 
@@ -601,6 +639,79 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
           </p>
         )}
       </div>
+
+      {/*
+        Import (§8). Shown to the OWNER of a live binder only — deliberately
+        stricter than the server, which admits any member of the target
+        (import_collection_contents re-checks both ends anyway, so this can be
+        relaxed to caps.canWriteCards if collaborators should be able to bring
+        their own cards in).
+
+        TODO(§8): the sibling RPC duplicate_personal_to_binder() has no UI. It
+        belongs on a personal-collection surface (BinderSwitcher's "New binder"
+        form, or CollectionPage), not here — this panel is only mounted when the
+        active collection IS a binder, so "duplicate my personal collection"
+        has nowhere sensible to sit in it. useDuplicatePersonal() is ready.
+      */}
+      {caps.canManage && !isArchived && (
+        <div className="cg-binder-import">
+          <h3 className="cg-binder-subtitle">Import cards</h3>
+          {importSources.length === 0 ? (
+            <p className="cg-binder-note">
+              You don&apos;t own another active collection to import from.
+            </p>
+          ) : (
+            <>
+              <form className="cg-binder-importform" onSubmit={submitImport}>
+                <label className="cg-binder-importlabel" htmlFor="cg-binder-import-source">
+                  Import from:
+                </label>
+                <select
+                  id="cg-binder-import-source"
+                  className="cg-binder-input cg-binder-importselect"
+                  value={importSourceId}
+                  onChange={(e) => {
+                    setImportSourceId(e.target.value);
+                    setImportError(null);
+                    setImportNote(null);
+                  }}
+                >
+                  <option value="">Choose a collection…</option>
+                  {importSources.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.is_default ? `${c.name} (personal)` : c.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  className="cg-cd-btn cg-cd-btn--primary"
+                  disabled={importSourceId === "" || importFrom.isPending}
+                >
+                  {importFrom.isPending ? "Importing…" : "Import"}
+                </button>
+              </form>
+              {/* The RPC is additive and not idempotent — saying so is the
+                  difference between a surprise and a choice. */}
+              <p className="cg-binder-note cg-binder-importnote">
+                Copies every card, graded copy and lot into this binder. Quantities are summed;
+                lots are copied verbatim. Nothing is removed from the source, and importing the
+                same collection twice adds it twice.
+              </p>
+            </>
+          )}
+          {importError && (
+            <p className="cg-binder-error" role="alert" style={{ color: "var(--cg-error, #e53e3e)" }}>
+              {importError}
+            </p>
+          )}
+          {importNote && (
+            <p className="cg-binder-note" role="status">
+              {importNote}
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
 }
