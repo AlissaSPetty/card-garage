@@ -11669,6 +11669,35 @@ html[data-theme="dark"] .cg-binder-archived {
   color: var(--cd-muted);
 }
 
+.cg-binder-subtitle--sm { font-size: 9px; }
+
+.cg-binder-sharerow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--cd-surface-raised, var(--cd-surface));
+  border: 1px solid var(--cd-border);
+}
+
+.cg-binder-shareurl {
+  flex: 1 1 0;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--cd-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cg-binder-pending-invites {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .cg-binder-iconbtn {
   display: inline-flex;
   align-items: center;

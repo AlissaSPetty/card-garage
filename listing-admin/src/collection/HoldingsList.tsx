@@ -270,7 +270,7 @@ export default function HoldingsList({
       {/* Said once, above the inventory, rather than on every disabled row:
           the refusal is a property of the collection. */}
       {!canWrite && writeBlockedNote && (
-        <p className="cg-cd-partial-error" role="status">
+        <p className="cg-cd-partial-error cg-write-gate-note" role="status">
           {writeBlockedNote}
         </p>
       )}

@@ -15,6 +15,35 @@ export function pendingTransfersKey(userId: string) {
   return ["pending-transfers", userId] as const;
 }
 
+export type PendingInvite = {
+  id: string;
+  collection_id: string;
+  invited_email: string;
+  expires_at: string;
+};
+
+export function pendingInvitesKey(collectionId: string) {
+  return ["pending-invites", collectionId] as const;
+}
+
+export function usePendingInvites(collectionId: string | null | undefined) {
+  return useQuery({
+    queryKey: pendingInvitesKey(collectionId ?? ""),
+    queryFn: async (): Promise<PendingInvite[]> => {
+      const { data, error } = await supabase
+        .from("collection_invites")
+        .select("id, collection_id, invited_email, expires_at")
+        .eq("collection_id", collectionId)
+        .eq("status", "pending")
+        .order("created_at", { ascending: true });
+      if (error) throw new Error(error.message);
+      return (data ?? []) as PendingInvite[];
+    },
+    enabled: Boolean(collectionId),
+    staleTime: 30_000,
+  });
+}
+
 type CardType = "Normal" | "Holofoil" | "Reverse Holofoil" | string;
 
 export type BinderMember = {
@@ -91,11 +120,16 @@ function useBinderMutations(userId: string | undefined) {
     if (userId) void qc.invalidateQueries({ queryKey: pendingTransfersKey(userId) });
   }
 
+  function invalidatePendingInvites(collectionId: string) {
+    void qc.invalidateQueries({ queryKey: pendingInvitesKey(collectionId) });
+  }
+
   return {
     invalidateCollections,
     invalidateCollectionContents,
     invalidateMembers,
     invalidatePendingTransfers,
+    invalidatePendingInvites,
   };
 }
 
@@ -115,6 +149,7 @@ export function usePendingTransfers(userId: string | undefined) {
         .from("collection_ownership_transfers")
         .select("id, collection_id, expires_at, from_user, user_collections!collection_id(name)")
         .eq("status", "pending")
+        .eq("to_user", userId as string)
         .order("created_at", { ascending: true });
       if (error) throw new Error(error.message);
       return ((data ?? []) as unknown as Array<{
@@ -282,7 +317,7 @@ export function useLeave(userId: string | undefined) {
 }
 
 export function useRevokeInvite(userId: string | undefined) {
-  const { invalidateMembers } = useBinderMutations(userId);
+  const { invalidateMembers, invalidatePendingInvites } = useBinderMutations(userId);
   return useMutation({
     mutationFn: async (args: { inviteId: string; collectionId: string }) => {
       const { error } = await supabase.rpc("revoke_invite", {
@@ -290,8 +325,10 @@ export function useRevokeInvite(userId: string | undefined) {
       });
       if (error) throw error;
     },
-    onSuccess: (_data, args: { inviteId: string; collectionId: string }) =>
-      invalidateMembers(args.collectionId),
+    onSuccess: (_data, args: { inviteId: string; collectionId: string }) => {
+      invalidateMembers(args.collectionId);
+      invalidatePendingInvites(args.collectionId);
+    },
   });
 }
 

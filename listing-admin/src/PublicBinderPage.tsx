@@ -140,7 +140,7 @@ export default function PublicBinderPage({ session }: { session: Session | null 
             Go to my collection
           </Link>
         ) : (
-          <Link className="cg-cd-btn cg-cd-btn--ghost" to={signInPath("/collection")}>
+          <Link className="cg-cd-btn cg-cd-btn--ghost" to={signInPath(`/b/${token}`)}>
             Sign in →
           </Link>
         )}
@@ -155,7 +155,7 @@ export default function PublicBinderPage({ session }: { session: Session | null 
   );
 
   // Aggregate: sum quantities across finishes per card, keep highest-quantity finish for display.
-  type AggCard = { card: CardRow; totalQty: number; primaryFinish: string };
+  type AggCard = { card: CardRow; totalQty: number; primaryFinish: string; primaryQty: number };
   const aggMap = new Map<string, AggCard>();
   for (const h of holdings) {
     const card = cardMap.get(h.pokemon_card_image_id);
@@ -166,12 +166,14 @@ export default function PublicBinderPage({ session }: { session: Session | null 
         card,
         totalQty: h.quantity,
         primaryFinish: h.card_type,
+        primaryQty: h.quantity,
       });
     } else {
       existing.totalQty += h.quantity;
       // Track the finish with the most copies for the type badge.
-      if (h.quantity > existing.totalQty - h.quantity) {
+      if (h.quantity > existing.primaryQty) {
         existing.primaryFinish = h.card_type;
+        existing.primaryQty = h.quantity;
       }
     }
   }

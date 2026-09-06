@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
 import { writeActiveCollectionId } from "./activeCollection";
@@ -10,14 +11,17 @@ import { useCollectionCapabilities } from "./useCollectionCapabilities";
 import { useMyCollections } from "./useMyCollections";
 import {
   binderErrorMessage,
+  pendingInvitesKey,
   useArchiveBinder,
   useBinderMembers,
   useDeleteBinder,
   useImportCollection,
   useInitiateTransfer,
   useLeave,
+  usePendingInvites,
   useRenameBinder,
   useRevokeCollaborator,
+  useRevokeInvite,
   useSetBinderVisibility,
   useUnarchiveBinder,
   type BinderMember,
@@ -69,7 +73,9 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
   const { isOperator } = useIsOperator(userId);
   const caps = useCollectionCapabilities(collection, tier, isOperator);
 
+  const qc = useQueryClient();
   const membersQuery = useBinderMembers(collection ? collectionId : null);
+  const pendingInvitesQuery = usePendingInvites(collection ? collectionId : null);
 
   const rename = useRenameBinder(userId);
   const setVisibility = useSetBinderVisibility(userId);
@@ -77,6 +83,7 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
   const unarchive = useUnarchiveBinder(userId);
   const deleteBinder = useDeleteBinder(userId);
   const revoke = useRevokeCollaborator(userId);
+  const revokeInvite = useRevokeInvite(userId);
   const transfer = useInitiateTransfer(userId);
   const leave = useLeave(userId);
   const importFrom = useImportCollection(userId);
@@ -106,6 +113,7 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
    * badge, never a false one about somebody else's state.
    */
   const [transferOffered, setTransferOffered] = useState<Set<string>>(new Set());
+  const [copiedLink, setCopiedLink] = useState(false);
 
   /**
    * What this binder can be imported FROM. The server requires the caller to
@@ -195,12 +203,14 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
         // generic ("non-2xx status code"). The useful sentence — the rate
         // limit, "only the owner can invite", a bad address — is in the
         // response body, so read it rather than showing the placeholder.
+        // KONG gateway errors use `message`; function errors use `error`.
         let detail: string | null = null;
         const ctx = (error as { context?: Response }).context;
         if (ctx && typeof ctx.json === "function") {
           try {
-            const body = (await ctx.json()) as { error?: string };
-            if (typeof body?.error === "string") detail = body.error;
+            const body = (await ctx.json()) as { error?: string; message?: string };
+            const msg = body?.error ?? body?.message;
+            if (typeof msg === "string") detail = msg;
           } catch {
             // body wasn't JSON — fall through to the generic message
           }
@@ -212,6 +222,7 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
         setInviteError(data.error);
         return;
       }
+      void qc.invalidateQueries({ queryKey: pendingInvitesKey(collectionId) });
       // "stub" means the invite row exists but email delivery isn't configured,
       // so nothing was actually sent. Saying "invite sent" there would leave an
       // owner waiting on a message that never went out.
@@ -589,7 +600,7 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
                   </span>
                   {offered && <span className="cg-binder-pending">Transfer pending</span>}
                   <span className="cg-binder-member-actions">
-                    {caps.canTransfer && m.role !== "owner" && !offered && (
+                    {caps.canTransfer && !isArchived && m.role !== "owner" && !offered && (
                       <button
                         type="button"
                         className="cg-cd-btn cg-cd-btn--ghost"
@@ -638,6 +649,57 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
             {caps.canInvite && !isArchived ? " — invite someone to share this binder." : "."}
           </p>
         )}
+
+        {caps.canManage && (pendingInvitesQuery.data?.length ?? 0) > 0 && (
+          <div className="cg-binder-pending-invites">
+            <h4 className="cg-binder-subtitle cg-binder-subtitle--sm">Pending invites</h4>
+            {pendingInvitesQuery.data!.map((inv) => (
+              <div key={inv.id} className="cg-binder-member">
+                <span className="cg-binder-member-id">
+                  <span className="cg-binder-member-name">{inv.invited_email}</span>
+                  <span className="cg-binder-member-email">
+                    Expires {new Date(inv.expires_at).toLocaleDateString()}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="cg-cd-btn cg-cd-btn--ghost"
+                  disabled={revokeInvite.isPending}
+                  onClick={() =>
+                    revokeInvite.mutate(
+                      { inviteId: inv.id, collectionId },
+                      { onError: (err) => setActionError(binderErrorMessage(err)) },
+                    )
+                  }
+                >
+                  Revoke
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {caps.isPublic && collection.share_token && (
+          <div className="cg-binder-sharerow">
+            <span className="cg-binder-shareurl" aria-label="Public share URL">
+              {window.location.origin}/b/{collection.share_token}
+            </span>
+            <button
+              type="button"
+              className="cg-cd-btn cg-cd-btn--ghost"
+              onClick={() => {
+                void navigator.clipboard
+                  .writeText(`${window.location.origin}/b/${collection.share_token!}`)
+                  .then(() => {
+                    setCopiedLink(true);
+                    setTimeout(() => setCopiedLink(false), 2000);
+                  });
+              }}
+            >
+              {copiedLink ? "Copied!" : "Copy link"}
+            </button>
+          </div>
+        )}
       </div>
 
       {/*
@@ -653,7 +715,7 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
         active collection IS a binder, so "duplicate my personal collection"
         has nowhere sensible to sit in it. useDuplicatePersonal() is ready.
       */}
-      {caps.canManage && !isArchived && (
+      {caps.canImport && !isArchived && (
         <div className="cg-binder-import">
           <h3 className="cg-binder-subtitle">Import cards</h3>
           {importSources.length === 0 ? (

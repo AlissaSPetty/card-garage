@@ -164,23 +164,28 @@ Deno.serve(async (req) => {
 
   const admin = serviceClient();
 
-  // --- 3. Verify caller is owner of the binder ---
-  // is_collection_owner() checks auth.uid() — must call through caller client
-  const { data: isOwner, error: ownerCheckErr } = await callerClient.rpc(
-    "is_collection_owner",
-    { p_collection_id: collection_id },
-  );
-  if (ownerCheckErr) {
-    console.error("[collection-invite] is_collection_owner error:", ownerCheckErr);
-    return json({ error: "Failed to verify ownership" }, 500);
+  // --- 3 & 4. Verify caller is owner + binder is not archived ---
+  // Use admin to query user_collections directly. The callerClient.rpc() path
+  // for is_collection_owner/is_collection_archived routes through KONG and
+  // requires the apikey header, which can be dropped in Deno's fetch when
+  // global.headers overrides the authorization header — causing a "No API key"
+  // error that surfaces in the UI. Admin has service-role access to the table
+  // directly, and user.id from the verified JWT is the ownership check.
+  const { data: collectionMeta, error: metaErr } = await admin
+    .from("user_collections")
+    .select("user_id, archived_at")
+    .eq("id", collection_id)
+    .maybeSingle();
+  if (metaErr) {
+    console.error("[collection-invite] collection lookup error:", metaErr);
+    return json({ error: "Failed to verify binder." }, 500);
   }
-  if (!isOwner) return json({ error: "Only the binder owner can invite." }, 403);
-
-  // --- 4. Verify binder is not archived ---
-  const { data: isArchived } = await callerClient.rpc("is_collection_archived", {
-    p_collection_id: collection_id,
-  });
-  if (isArchived) return json({ error: "Cannot invite to an archived binder." }, 403);
+  if (!collectionMeta || collectionMeta.user_id !== user.id) {
+    return json({ error: "Only the binder owner can invite." }, 403);
+  }
+  if (collectionMeta.archived_at != null) {
+    return json({ error: "Cannot invite to an archived binder." }, 403);
+  }
 
   // --- 5. Rate-limit via consume_collection_invite() ---
   // Key: "{collection_id}:{user_id}"  — 5 per hour (60 min window)

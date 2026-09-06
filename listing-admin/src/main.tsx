@@ -17,7 +17,7 @@ import {
 } from "./billingQuery";
 import { IS_OPERATOR_QUERY_PREFIX } from "./useIsOperator";
 import { MY_COLLECTIONS_QUERY_PREFIX } from "./useMyCollections";
-import { binderMembersKey } from "./useBinder";
+import { binderMembersKey, pendingInvitesKey } from "./useBinder";
 import "./fonts.css";
 import "./styles.css";
 
@@ -29,6 +29,7 @@ initThemeFromStorage();
  * then can't silently stop being excluded from persistence below.
  */
 const BINDER_MEMBERS_QUERY_PREFIX = binderMembersKey("")[0];
+const PENDING_INVITES_QUERY_PREFIX = pendingInvitesKey("")[0];
 
 const el = document.getElementById("root");
 if (el) {
@@ -64,7 +65,9 @@ if (el) {
               // the session in IndexedDB on a shared browser, and a revoked
               // membership must not keep painting from cache.
               query.queryKey[0] !== MY_COLLECTIONS_QUERY_PREFIX &&
-              query.queryKey[0] !== BINDER_MEMBERS_QUERY_PREFIX,
+              query.queryKey[0] !== BINDER_MEMBERS_QUERY_PREFIX &&
+              // pending-invites contains invited email addresses.
+              query.queryKey[0] !== PENDING_INVITES_QUERY_PREFIX,
           },
         }}
       >

@@ -141,7 +141,7 @@ export default function DowngradeCountdownBanner({ userId }: { userId: string })
   const periodEnd = billing?.current_period_end ?? null;
   const isPastDue = billing?.status === "past_due";
   const days = daysUntil(periodEnd);
-  const inRenewalWindow = days != null && days >= 0 && days <= DOWNGRADE_WARNING_DAYS;
+  const inRenewalWindow = days != null && days <= DOWNGRADE_WARNING_DAYS;
 
   // `tierReady` matters: without it the banner would blink on every load while
   // the tier query resolves from its fail-closed "free" default.
