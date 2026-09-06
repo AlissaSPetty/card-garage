@@ -1,6 +1,6 @@
 # Collaborative Binders — Decision Record & Handoff
 
-**Status:** V1 shipped 2026-09-05. Follow-on work shipped 2026-09-05 (§1/2/4/5/6/10) and 2026-09-05 (§3 public binder page). Three items outstanding.
+**Status:** V1 shipped 2026-09-05. Follow-on work shipped 2026-09-05 (§1/2/4/5/6/10), §3 (public binder page), §8 (import/duplicate). Two items outstanding.
 **Original plan:** `~/.claude/plans/i-want-the-ability-foamy-honey.md` (preserved for reference)
 **CLAUDE.md entry:** "Collaborative binders (collect-with-friends, 2026-09-05)" row in Where to Start
 
@@ -51,17 +51,18 @@
 | **§4** `useCollectionCapabilities` full matrix | `useCollectionCapabilities.ts` expanded to full `{ isMember, isOwner, isArchived, isPublic, isPersonal, canWriteCards, canWriteLots, canWriteAlerts, canInvite, canManage, canTransfer, canImport, tierGates }` matrix. New `collectionWriteGate.ts` with pessimism rule (only block when `isMember` is resolved + capability false). All mutation-bearing leaves updated: steppers, lot editor, quick-add, CSV import, alert add. `cg-write-gate-note` style. |
 | **§2** Per-collection portfolio history | Migration `20261040000000`: `portfolio_value_snapshots` PK `(user_id, snapshot_date)` → `(collection_id, snapshot_date)`, `user_id` dropped, RLS updated to `is_collection_member(collection_id)`. `portfolio-snapshot` Edge Fn buckets by `collection_id`. `usePortfolioHistory` collection-scoped. Both applied to prod (`supabase db push` + `supabase functions deploy`). |
 
-### Follow-on work shipped 2026-09-05 (§3, §6, §10)
+### Follow-on work shipped 2026-09-05 (§3, §6, §8, §10)
 
 | Item | What shipped |
 |------|-------------|
+| **§8** Import / duplicate between collections | Migration `20261042000000`: `import_collection_contents(source, target)` SECURITY DEFINER (owner of source + member of non-archived target; sums card/graded quantities on conflict, appends lots verbatim preserving `market_value_at_add_*`; capture trigger skips already-set lots automatically; ZB068–ZB071); `duplicate_personal_to_binder(name, visibility)` SECURITY INVOKER wrapper. Frontend: `useImportCollection` + `useDuplicatePersonal` hooks in `useBinder.ts`; Import section (owner-only) in `BinderManagePanel` with additive-copy disclaimer. `useDuplicatePersonal` has no UI yet — TODO for a personal-collection surface. |
 | **§3** Public binder page | `PublicBinderPage.tsx` at `/b/:token` — anon-accessible for public binders (queries `user_collections` by `share_token` + `visibility='public'`, then `user_collection_cards` via `chunkedIn`). Card grid with quantities + TCGplayer prices. Signed-out → Sign in CTA; owner → Manage binder link; other members → /collection link. Deliberately omits `user_collection_card_lots` (cost basis is private per RLS note in 20261036000000). No migration needed — existing anon SELECT policies cover all reads. |
 | **§6** Sub-cap DB enforcement | Migration `20261041000000`: `private_binder_cap_for_tier()` + `collaborator_cap_for_tier()` (immutable, service_role-only); `effective_collaborator_cap(collection_id)` SECURITY DEFINER (max-member-tier across all current members); `enforce_private_binder_cap()` BEFORE INSERT OR UPDATE trigger on `user_collections` (skips personal, public, ownership-transfer UPDATEs, and already-private rows on UPDATE, unlimited tier); `enforce_collaborator_cap()` BEFORE INSERT trigger on `collection_members` (skips owner rows). Error codes ZB066 (private cap) + ZB067 (collaborator cap) added to `BINDER_ERROR_CODES` in `useBinder.ts`. `tierConfig.ts` doc-comments updated. Applied to prod. |
 | **§10** Pending transfer banner | `usePendingTransfers(userId)` hook; pending-transfer banners in `BinderSwitcher` (Accept → lands on newly-owned binder, Decline → dismisses). `useAcceptTransfer`/`useRejectTransfer` both now take `userId` and invalidate the pending-transfers cache on success. No new route needed — the banner is always reachable via the header's My Collection dropdown. |
 
 ---
 
-## Outstanding work (3 items remaining)
+## Outstanding work (2 items remaining)
 
 ### 7. Downgrade enforcement (plan §6)
 
@@ -81,19 +82,6 @@
 **Files:** new migration, `supabase/functions/stripe-webhook/index.ts`, new `DowngradeCountdownBanner.tsx`
 
 **Reference:** Plan §6
-
----
-
-### 8. Import / duplicate between collections (plan §8)
-
-**Problem:** No way to copy cards from one collection to another. The plan specified both a general primitive and a "duplicate personal → new binder" shortcut.
-
-**What needs to happen:**
-- `import_collection_contents(p_source_collection_id, p_target_collection_id)` — SECURITY DEFINER RPC: caller must be **owner** of source and **member** of target; upserts cards (quantity summed), inserts lots (preserved verbatim); `added_by_user_id = auth.uid()`; the `20260923000000` capture trigger must NOT overwrite `market_value_at_add_cents` when columns are already set (guard needed — check `NEW.market_value_at_add_cents IS NOT NULL` in trigger)
-- Duplicate personal → new binder: wraps `create_binder` + `import_collection_contents` + copy of `portfolio_value_snapshots` rows (up to fork date)
-- `ImportCollectionModal.tsx` and `DuplicatePersonalModal.tsx` frontend components
-
-**Reference:** Plan §8, `supabase/migrations/20260923000000_lot_market_value_at_add.sql` (the capture trigger that needs guarding)
 
 ---
 
@@ -134,8 +122,7 @@ The decisions notes (from the plan's "Notes on decisions" section) that are now 
 
 ## Recommended build order for the next agent
 
-1. **Outstanding §8** (import/duplicate) — utility feature
-2. **Outstanding §7** (downgrade enforcement) — complex; §6 DB triggers are now the prerequisite and are shipped
-3. **Outstanding §9** (account deletion auto-transfer) — correctness for the delete flow
+1. **Outstanding §7** (downgrade enforcement) — complex; §6 DB triggers are the prerequisite and are now shipped
+2. **Outstanding §9** (account deletion auto-transfer) — correctness for the delete flow
 
-§7 and §9 are the largest and least urgent.
+Both are large migrations + Edge Function changes. §7 is higher user-impact; §9 is correctness.
