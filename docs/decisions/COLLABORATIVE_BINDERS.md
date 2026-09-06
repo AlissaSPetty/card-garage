@@ -43,6 +43,10 @@
 
 | Item | What shipped |
 |------|-------------|
+| **§10** Pending transfer banner | `usePendingTransfers(userId)` hook; pending-transfer banners in `BinderSwitcher` (Accept → lands on newly-owned binder, Decline → dismisses). `useAcceptTransfer`/`useRejectTransfer` both now take `userId` and invalidate the pending-transfers cache on success. No new route needed — the banner is always reachable via the header's My Collection dropdown. |
+
+| Item | What shipped |
+|------|-------------|
 | **§1 + §5** Collection-scope hooks + cross-tab sync | `activeCollection.ts` rewritten: `CollectionTarget` / `ActiveCollection` types; `useActiveCollection()` resolver with pessimism rule; `collectionKeyPart()`; cross-tab `storage` event listener. `useCollection.ts` collection-scoped reads/writes (dual-RPC: `binder_adjust_quantity` + ZB042 recovery). `useGradedCollection.ts`, `useCollectionLots.ts`, `usePortfolioValuation.ts`, `useCollectionQuickView.ts` all collection-scoped. Call sites updated: `CatalogGrid`, `CardDetailPage`, `MyCollectionPanel`, `CollectionPage`, `CollectionCsvImportModal`, `csvImport/importCollectionRows.ts`, `collection/useQuickAddSearch.ts`, `HoldingsList`, `SealedHoldingsList`, `SearchPage`, `SetCompletionPage`, `CollectionQuickViewWidget`. |
 | **§4** `useCollectionCapabilities` full matrix | `useCollectionCapabilities.ts` expanded to full `{ isMember, isOwner, isArchived, isPublic, isPersonal, canWriteCards, canWriteLots, canWriteAlerts, canInvite, canManage, canTransfer, canImport, tierGates }` matrix. New `collectionWriteGate.ts` with pessimism rule (only block when `isMember` is resolved + capability false). All mutation-bearing leaves updated: steppers, lot editor, quick-add, CSV import, alert add. `cg-write-gate-note` style. |
 | **§2** Per-collection portfolio history | Migration `20261040000000`: `portfolio_value_snapshots` PK `(user_id, snapshot_date)` → `(collection_id, snapshot_date)`, `user_id` dropped, RLS updated to `is_collection_member(collection_id)`. `portfolio-snapshot` Edge Fn buckets by `collection_id`. `usePortfolioHistory` collection-scoped. Both applied to prod (`supabase db push` + `supabase functions deploy`). |
@@ -53,7 +57,7 @@
 
 ---
 
-## Outstanding work (6 items remaining)
+## Outstanding work (5 items remaining)
 
 ### 3. Public binder page — `/b/:token` (plan §9)
 
@@ -170,11 +174,10 @@ The decisions notes (from the plan's "Notes on decisions" section) that are now 
 
 ## Recommended build order for the next agent
 
-1. **Outstanding §10** (AcceptTransferPage) — completes the ownership transfer UX; RPCs already built
-2. **Outstanding §6** (sub-cap DB enforcement) — correctness; free users over-entitled until this ships
-3. **Outstanding §3** (public binder page) — new surface; `useCollectionCapabilities` is now complete (§4 shipped)
-4. **Outstanding §8** (import/duplicate) — utility feature
-5. **Outstanding §7** (downgrade enforcement) — complex; needs §6 first
-6. **Outstanding §9** (account deletion auto-transfer) — correctness for the delete flow
+1. **Outstanding §6** (sub-cap DB enforcement) — correctness; free users over-entitled until this ships
+2. **Outstanding §3** (public binder page) — new surface; `useCollectionCapabilities` is now complete (§4 shipped)
+3. **Outstanding §8** (import/duplicate) — utility feature
+4. **Outstanding §7** (downgrade enforcement) — complex; needs §6 first
+5. **Outstanding §9** (account deletion auto-transfer) — correctness for the delete flow
 
-Items §10 and §6 are the most impactful near-term. §7 and §9 are the largest and least urgent.
+§6 is the most impactful near-term. §7 and §9 are the largest and least urgent.
