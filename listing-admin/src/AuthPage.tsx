@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "./supabaseClient";
 import { sanitizeNextPath } from "./authRedirect";
-import { friendlyError } from "./authErrors";
+import { friendlyError, validateNewPassword, MIN_PASSWORD_LENGTH } from "./authErrors";
+import { passwordStrength } from "./settings/settingsModel";
 import { type Theme } from "./theme";
 import ThemeToggle from "./ThemeToggle";
 
@@ -141,8 +142,11 @@ export default function AuthPage({ theme, setTheme }: Props) {
         setTosError(true);
         return;
       }
-      if (password !== confirmPassword) {
-        setError("Passwords do not match.");
+      // Shared client-side rule (min length + match) — same copy the inline
+      // hints show, and the same helper /settings + /reset-password use.
+      const invalid = validateNewPassword(password, confirmPassword);
+      if (invalid) {
+        setError(invalid);
         return;
       }
 
@@ -184,6 +188,11 @@ export default function AuthPage({ theme, setTheme }: Props) {
       setBusy(false);
     }
   }
+
+  // Inline sign-up password guidance (issue #11). Purely presentational —
+  // the authoritative gate is validateNewPassword() on submit.
+  const strength = passwordStrength(password);
+  const confirmMatches = confirmPassword.length > 0 && confirmPassword === password;
 
   return (
     <div className="app-shell app-shell--auth">
@@ -313,7 +322,34 @@ export default function AuthPage({ theme, setTheme }: Props) {
               onChange={(e) => setPassword(e.target.value)}
               required
               autoComplete={passwordMode === "sign-up" ? "new-password" : "current-password"}
+              aria-describedby={passwordMode === "sign-up" ? "auth-password-hint" : undefined}
             />
+
+            {passwordMode === "sign-up" && (
+              <>
+                {password.length > 0 && (
+                  <div className="auth-strength">
+                    <div className="auth-strength-bar" aria-hidden="true">
+                      {[0, 1, 2, 3].map((i) => (
+                        <i
+                          key={i}
+                          className={
+                            "auth-strength-seg" +
+                            (i < strength.score ? ` is-on s${strength.score}` : "")
+                          }
+                        />
+                      ))}
+                    </div>
+                    <span className={`auth-strength-label s${strength.score}`}>
+                      {strength.label}
+                    </span>
+                  </div>
+                )}
+                <p id="auth-password-hint" className="auth-field-hint">
+                  At least {MIN_PASSWORD_LENGTH} characters. A number or symbol makes it stronger.
+                </p>
+              </>
+            )}
 
             {/* Suppressed while the post-failure hint is up — that panel carries
                 its own "Forgot password?" and two of them on screen is noise. */}
@@ -342,7 +378,18 @@ export default function AuthPage({ theme, setTheme }: Props) {
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   required
                   autoComplete="new-password"
+                  aria-describedby={confirmPassword.length > 0 ? "auth-password-match" : undefined}
                 />
+
+                {confirmPassword.length > 0 && (
+                  <p
+                    id="auth-password-match"
+                    className={`auth-match ${confirmMatches ? "is-ok" : "is-bad"}`}
+                    aria-live="polite"
+                  >
+                    {confirmMatches ? "✓ Passwords match" : "Passwords don't match yet"}
+                  </p>
+                )}
 
                 <div className="auth-tos-row">
                   <input
