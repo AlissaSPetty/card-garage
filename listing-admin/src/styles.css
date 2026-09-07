@@ -6584,7 +6584,11 @@ html[data-theme="dark"] .db-card-name {
 .db-msrp-row {
   display: flex;
   align-items: baseline;
-  gap: 7px;
+  /* Wrap on narrow (mobile) tiles: the multiple is nowrap + margin-left:auto,
+     so without this it spills past the bordered box instead of dropping to a
+     second line inside it. row-gap keeps the wrapped multiple legible. */
+  flex-wrap: wrap;
+  gap: 4px 7px;
   margin-top: 6px;
   padding: 5px 8px;
   border-radius: 4px;
@@ -6605,6 +6609,7 @@ html[data-theme="dark"] .db-card-name {
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--neutral-900);
+  min-width: 0;
 }
 
 html[data-theme="dark"] .db-msrp-value {
