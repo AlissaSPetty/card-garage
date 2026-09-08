@@ -7629,6 +7629,12 @@ html[data-theme="dark"] .cd-pl-col-value {
 }
 
 .db-chip--category.db-chip--active {
+  /* Re-assert the accent fill + border here: `.db-chip--category` sets its own
+     surface-hi background at equal specificity and later source order than the
+     base `.db-chip--active`, so without this the active chip keeps the light
+     (#fff) surface and the #f8f8f6 text becomes invisible in light mode. */
+  background: var(--cg-accent, var(--pk-blue-600));
+  border-color: var(--cg-accent, var(--pk-blue-600));
   color: #f8f8f6;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--cg-accent, var(--pk-blue-600)) 26%, transparent);
 }
