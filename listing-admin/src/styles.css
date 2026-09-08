@@ -10536,6 +10536,14 @@ html[data-theme="dark"] .cg-cd {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 .cg-sh-root {
+  /* No box of its own: this wrapper only hosts the --sh-* tokens (which inherit
+     through display:contents). Collapsing it out of the box tree makes the
+     header (.cg-sh) a direct child of #root, whose box spans the whole page —
+     the containing block a position:sticky header needs to actually pin. When
+     .cg-sh-root generated a real box it wrapped only the header, so the sticky
+     containing block was header-height-only and the bar un-stuck the instant
+     you scrolled (issue #25 — search bar not pinned on mobile). */
+  display: contents;
   /* light (default) tokens */
   --sh-accent: oklch(58% 0.19 300);
   --sh-accent-bg: oklch(60% 0.19 300);
