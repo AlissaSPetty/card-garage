@@ -370,6 +370,62 @@ html[data-theme="dark"] .auth-method-toggle button.active {
   flex-wrap: wrap;
 }
 
+/* Inline sign-up password guidance (issue #11) — min-length hint, a lightweight
+   strength meter, and a live match indicator. Presentational only; the hard
+   gate is validateNewPassword() on submit. Mirrors the /settings meter but with
+   the auth surface's own theme-aware tokens. */
+.auth-field-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  color: var(--neutral-700);
+}
+
+.auth-strength {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.45rem;
+}
+
+.auth-strength-bar {
+  flex: 1;
+  display: flex;
+  gap: 3px;
+  height: 5px;
+}
+
+.auth-strength-seg {
+  flex: 1;
+  border-radius: 3px;
+  background: var(--neutral-200);
+}
+
+.auth-strength-seg.is-on.s1 { background: var(--pk-red-700); }
+.auth-strength-seg.is-on.s2 { background: oklch(78% 0.13 85); }
+.auth-strength-seg.is-on.s3 { background: var(--pk-blue-600); }
+.auth-strength-seg.is-on.s4 { background: var(--pk-green-700); }
+
+.auth-strength-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  min-width: 3rem;
+  text-align: right;
+}
+
+.auth-strength-label.s1 { color: var(--pk-red-700); }
+.auth-strength-label.s2 { color: oklch(60% 0.13 85); }
+.auth-strength-label.s3 { color: var(--pk-blue-600); }
+.auth-strength-label.s4 { color: var(--pk-green-700); }
+
+.auth-match {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.auth-match.is-ok { color: var(--pk-green-700); }
+.auth-match.is-bad { color: var(--neutral-700); }
+
 /* —— Billing / Settings pages ——
    These class names shipped with BillingPage.tsx and SettingsPage.tsx but had
    no rules at all until 2026-07-27 — both pages rendered with browser defaults.

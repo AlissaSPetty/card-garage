@@ -10,13 +10,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import AuthPage from "./AuthPage";
 
 const signInWithPassword = vi.fn();
+const signUp = vi.fn((..._a: unknown[]) => Promise.resolve({ error: null }));
 
 vi.mock("./supabaseClient", () => ({
   supabase: {
     auth: {
       signInWithPassword: (...a: unknown[]) => signInWithPassword(...a),
       signInWithOtp: vi.fn(() => Promise.resolve({ error: null })),
-      signUp: vi.fn(() => Promise.resolve({ error: null })),
+      signUp: (...a: unknown[]) => signUp(...a),
       resetPasswordForEmail: vi.fn(() => Promise.resolve({ error: null })),
     },
   },
@@ -99,5 +100,69 @@ describe("failed password sign-in", () => {
     await failedSignIn();
     fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
     expect(screen.getByLabelText("Email")).toHaveValue("person@example.com");
+  });
+});
+
+describe("sign-up inline password guidance (issue #11)", () => {
+  /** Switch to the password tab and open the Create account form. */
+  function openSignUp() {
+    renderPage();
+    fireEvent.click(screen.getByRole("tab", { name: "Password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create one" }));
+  }
+
+  it("shows the minimum-length hint on the Create account form", () => {
+    openSignUp();
+    expect(screen.getByText(/At least 8 characters/i)).toBeInTheDocument();
+  });
+
+  it("does not show the min-length hint on the Sign in form", () => {
+    renderPage();
+    fireEvent.click(screen.getByRole("tab", { name: "Password" }));
+    expect(screen.queryByText(/At least 8 characters/i)).toBeNull();
+  });
+
+  it("shows a strength label once a password is typed", () => {
+    openSignUp();
+    // No meter until something is typed.
+    expect(screen.queryByText(/^Weak$|^Fair$|^Good$|^Strong$/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "abc" } });
+    expect(screen.getByText("Weak")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "Abcdefgh1!xyz9" },
+    });
+    expect(screen.getByText("Strong")).toBeInTheDocument();
+  });
+
+  it("gives live match feedback as the confirm field is typed", () => {
+    openSignUp();
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "hunter2000" } });
+    // Nothing until the confirm field has content.
+    expect(screen.queryByText(/Passwords/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "hunter" },
+    });
+    expect(screen.getByText(/Passwords don't match yet/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "hunter2000" },
+    });
+    expect(screen.getByText(/Passwords match/)).toBeInTheDocument();
+  });
+
+  it("blocks a too-short password on submit with shared copy, without calling signUp", () => {
+    openSignUp();
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "new@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "short1" } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), {
+      target: { value: "short1" },
+    });
+    fireEvent.click(screen.getByLabelText(/I agree to the/));
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Password must be at least 8 characters.",
+    );
+    expect(signUp).not.toHaveBeenCalled();
   });
 });
