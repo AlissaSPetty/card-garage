@@ -327,8 +327,19 @@ export default function CollectionPage({ session }: Props) {
               />
               <HighestValueCards
                 lines={scopedLines}
-                title={isSealedScope ? "Highest-value products" : undefined}
-                noun={isSealedScope ? "products" : undefined}
+                // The All scope mixes singles and sealed, so a "cards" heading
+                // lies about the sealed rows it ranks; only Singles is purely
+                // cards. Sealed → products, All → the scope-neutral "holdings".
+                title={
+                  isSealedScope
+                    ? "Highest-value products"
+                    : scope === "all"
+                      ? "Highest-value holdings"
+                      : undefined
+                }
+                noun={
+                  isSealedScope ? "products" : scope === "all" ? "holdings" : undefined
+                }
                 showArt={!isSealedScope}
                 limit={isSealedScope ? 4 : undefined}
                 subtitleFor={isSealedScope ? sealedRankSubtitle : undefined}

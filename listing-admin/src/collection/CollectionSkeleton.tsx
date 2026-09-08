@@ -36,7 +36,13 @@ export default function CollectionSkeleton({ scope = "all" }: { scope?: ScopeMod
 
       <div className="cg-cd-pair">
         <SkeletonSection title="Where value sits" rows={4} />
-        <SkeletonSection title="Highest-value cards" rows={5} />
+        {/* All mixes singles and sealed, so the ranked module is "holdings"
+            there; only the Singles scope is purely cards (mirrors the live
+            title in CollectionPage). */}
+        <SkeletonSection
+          title={scope === "all" ? "Highest-value holdings" : "Highest-value cards"}
+          rows={5}
+        />
       </div>
 
       <div className="cg-cd-breakdowns">

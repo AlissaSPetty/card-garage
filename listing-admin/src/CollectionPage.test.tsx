@@ -190,6 +190,9 @@ describe("CollectionPage", () => {
       "Value history",
       "Value confidence",
       "Where value sits",
+      // The All scope mixes singles and sealed, so the ranked module is
+      // scope-neutral "holdings" here, never the misleading "cards".
+      "Highest-value holdings",
       "Highest-value series",
       "Movers today",
       "Sell or grade",
@@ -197,6 +200,9 @@ describe("CollectionPage", () => {
     ]) {
       expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
     }
+    expect(
+      screen.queryByRole("heading", { name: "Highest-value cards" }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps the methodology disclosure on the page", () => {
