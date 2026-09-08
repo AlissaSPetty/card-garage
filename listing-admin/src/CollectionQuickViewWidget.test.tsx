@@ -234,6 +234,18 @@ describe("CollectionQuickViewWidget summary column", () => {
     expect(screen.getByText("▲ +8%")).toBeInTheDocument();
   });
 
+  // The value silently follows the catalog scope (issue #9), so the label names
+  // that scope inline — "· Singles" in singles mode, "· Sealed" in sealed mode.
+  it("labels the portfolio value with its catalog scope", () => {
+    renderWidget(makeData(), { catalogMode: "singles" });
+    expect(screen.getByText("· Singles")).toBeInTheDocument();
+  });
+
+  it("labels the value 'Sealed' in sealed mode", () => {
+    renderWidget(makeData(), { catalogMode: "sealed" });
+    expect(screen.getByText("· Sealed")).toBeInTheDocument();
+  });
+
   it("sets the sparkline beside the figure, with no month labels", () => {
     renderWidget();
     const split = document.querySelector(".cg-cw-value-split");
@@ -459,6 +471,7 @@ describe("CollectionQuickViewWidget desktop layout", () => {
     expect(screen.getByText("Cards owned")).toBeInTheDocument();
     expect(screen.getByText("Sets tracked")).toBeInTheDocument();
     expect(screen.getByText("Portfolio value")).toBeInTheDocument();
+    expect(screen.getByText("· Singles")).toBeInTheDocument();
     expect(screen.getByText("$1,235")).toBeInTheDocument();
     expect(screen.getByText("Biggest movers & drops")).toBeInTheDocument();
     expect(screen.getByText("Most valuable")).toBeInTheDocument();

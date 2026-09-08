@@ -312,14 +312,28 @@ function ChangeBadge({ changePct30d }: { changePct30d: number }) {
  * to spare. Month labels are dropped; the "30d" badge already names the
  * window. The split wraps back to two rows below ~110px of graph width.
  */
-function ValueBlock({ data, compact = false }: { data: CollectionQuickViewData; compact?: boolean }) {
+function ValueBlock({
+  data,
+  scopeLabel,
+  compact = false,
+}: {
+  data: CollectionQuickViewData;
+  /** "Singles" / "Sealed" — the catalog scope this value is limited to. The
+   *  same collection reads very differently between the dashboard widget
+   *  (scoped) and /collection's All total, so the scope is named inline rather
+   *  than left silent (issue #9). */
+  scopeLabel: string;
+  compact?: boolean;
+}) {
   const hasSparkline = data.sparkline.length >= 2;
 
   if (compact) {
     return (
       <div className="cg-cw-block cg-cw-value-split">
         <div className="cg-cw-value-figs">
-          <div className="cg-cw-value-label">Portfolio value</div>
+          <div className="cg-cw-value-label">
+            Portfolio value <span className="cg-cw-value-scope">· {scopeLabel}</span>
+          </div>
           <div className="cg-cw-value-row">
             <span className="cg-cw-value-fig cg-cw-value-fig--compact">
               {fmtWholeDollars(data.totalValueCents)}
@@ -338,7 +352,9 @@ function ValueBlock({ data, compact = false }: { data: CollectionQuickViewData; 
 
   return (
     <div className="cg-cw-block">
-      <div className="cg-cw-value-label">Portfolio value</div>
+      <div className="cg-cw-value-label">
+        Portfolio value <span className="cg-cw-value-scope">· {scopeLabel}</span>
+      </div>
       <div className="cg-cw-value-fig">{fmtWholeDollars(data.totalValueCents)}</div>
       {data.changePct30d != null && (
         <div className="cg-cw-value-change-row">
@@ -409,7 +425,7 @@ function MobileBody({ data, isSealed }: { data: CollectionQuickViewData; isSeale
   return (
     <div className="cg-cw-main">
       <div className="cg-cw-summary">
-        <ValueBlock data={data} compact />
+        <ValueBlock data={data} scopeLabel={isSealed ? "Sealed" : "Singles"} compact />
       </div>
 
       {/* Toggle bar (design 3a §4) + the active tabbed panel (§5a/§5b) */}
@@ -532,7 +548,7 @@ function DesktopBody({ data, isSealed }: { data: CollectionQuickViewData; isSeal
       </div>
 
       <div className="cg-cw-value-col">
-        <ValueBlock data={data} />
+        <ValueBlock data={data} scopeLabel={isSealed ? "Sealed" : "Singles"} />
 
         {biggestMoves.length > 0 && (
           <div className="cg-cw-block">
