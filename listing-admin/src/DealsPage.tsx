@@ -19,6 +19,8 @@ const SORT_LABELS: Record<DealFilters["sort"], string> = {
   discount: "Biggest discount",
   savings: "Most saved",
   price: "Cheapest first",
+  newest: "Most recently seen",
+  oldest: "Oldest deal seen",
 };
 
 /**

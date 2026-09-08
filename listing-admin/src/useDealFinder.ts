@@ -52,7 +52,7 @@ export type DealRow = {
 const DEAL_SELECT =
   "pokemon_card_image_id, card_type, name, card_set, card_number, series, rarity, image_url, tcgplayer_price_cents, bin_price_cents, bin_listing_url, bin_ebay_item_id, bin_updated_at, sold_avg_cents, sold_sample_size, sold_source, sold_checked_at, savings_cents, discount_pct, bin_condition";
 
-export type DealSort = "discount" | "savings" | "price";
+export type DealSort = "discount" | "savings" | "price" | "newest" | "oldest";
 
 export type DealFilters = {
   /** Minimum discount percent (the view floors at 20). */
@@ -96,12 +96,18 @@ export function useDealFinder(filters: DealFilters) {
         q = q.gte("sold_sample_size", filters.minSampleSize);
       }
 
+      // "newest"/"oldest" sort on bin_updated_at — the listing's last-seen
+      // time, the same value DealCard renders as "seen X ago".
       q =
         filters.sort === "savings"
           ? q.order("savings_cents", { ascending: false })
           : filters.sort === "price"
             ? q.order("bin_price_cents", { ascending: true })
-            : q.order("discount_pct", { ascending: false });
+            : filters.sort === "newest"
+              ? q.order("bin_updated_at", { ascending: false })
+              : filters.sort === "oldest"
+                ? q.order("bin_updated_at", { ascending: true })
+                : q.order("discount_pct", { ascending: false });
 
       const { data, error } = await q.limit(PAGE_SIZE);
       if (error) throw new Error(error.message);
