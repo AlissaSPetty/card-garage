@@ -197,7 +197,6 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
         error?: string;
       }>("collection-invite", {
         body: { collection_id: collectionId, invited_email: email },
-        headers: { Authorization: `Bearer ${session.access_token}` },
       });
       if (error) {
         // A non-2xx arrives as a FunctionsHttpError whose own message is

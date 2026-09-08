@@ -427,9 +427,11 @@ verify_jwt = false
 [functions.report-issue]
 verify_jwt = false
 
-# collection-invite requires a signed-in caller (binder owner) — verify_jwt=true (the default).
+# collection-invite requires a signed-in caller (binder owner). verify_jwt=false so the
+# supabase-js fetch wrapper can auto-inject the live session token; the function enforces
+# auth itself via Bearer + getUser() (same pattern as every other function here).
 [functions.collection-invite]
-verify_jwt = true
+verify_jwt = false
 
 [edge_runtime]
 enabled = true
