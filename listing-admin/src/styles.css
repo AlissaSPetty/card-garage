@@ -4059,6 +4059,20 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   font-weight: 600;
 }
 
+.deal-card-condition {
+  display: flex;
+}
+
+.deal-card-condition-badge {
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--cg-text, inherit);
+  background: var(--cg-surface-2, rgba(128, 128, 128, 0.16));
+  border: 1px solid var(--cg-border, rgba(128, 128, 128, 0.28));
+}
+
 .deal-card-prices {
   display: flex;
   align-items: baseline;

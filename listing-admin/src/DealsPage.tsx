@@ -133,8 +133,9 @@ export default function DealsPage({ session }: Props) {
 
         <p className="text-muted text-sm cd-section-note">
           Listing prices and sold comps are collected at different times and eBay listings
-          can end at any moment — always check the live listing before buying. Condition,
-          shipping, and seller reputation are not factored in.
+          can end at any moment — always check the live listing before buying. The condition
+          shown is eBay&apos;s own label for the listing (blank when eBay doesn&apos;t report
+          one); shipping and seller reputation are not factored in.
         </p>
       </main>
     </div>
