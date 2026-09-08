@@ -358,6 +358,23 @@ export function isAskingSource(source: string | null | undefined): boolean {
 }
 
 /**
+ * The "N sales" / "N listings" sub-line under a catalog tile's sold value.
+ * A `browse_estimate` sample is a count of ACTIVE ASKING listings (capped at
+ * eBay Browse's 25-item page size), NOT sold transactions — labeling it
+ * "N sales" mislabels asking data as sold data on the most-viewed surface.
+ * Asking sources count "listings"; every other source (real sold + legacy)
+ * keeps "sales". Mirrors the asking-vs-sold split in `soldMetaDescriptionPhrase`.
+ */
+export function soldSampleCountLabel(
+  source: string | null | undefined,
+  sampleSize: number | null | undefined,
+): string {
+  const n = sampleSize ?? 0;
+  const noun = isAskingSource(source) ? "listing" : "sale";
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/**
  * Above this many real sold events, a comp modestly over the plausibility band
  * is trusted as a genuine sold price (TCGplayer market lagging real demand —
  * e.g. Eevee-173 selling at ~4.5x a $13 TCG market on n=204) rather than dimmed

@@ -15,6 +15,7 @@
  */
 import { AnchoredPopover, useAnchoredPopover } from "./ui/AnchoredPopover";
 import {
+  soldSampleCountLabel,
   soldSourceMeta,
   soldStaleness,
   soldTrustTooltip,
@@ -114,7 +115,7 @@ function ReceiptBody({
         <li>
           {hasSample ? (
             <>
-              Based on {receipt.sampleSize} sale{receipt.sampleSize === 1 ? "" : "s"}.
+              Based on {soldSampleCountLabel(receipt.source, receipt.sampleSize)}.
               {thin && <em> Thin sample — lowers confidence.</em>}
             </>
           ) : (

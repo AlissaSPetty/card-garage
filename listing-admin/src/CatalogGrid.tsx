@@ -13,6 +13,7 @@ import { msrpComparison } from "./msrpComparison";
 import {
   soldCompFlaggedForFinish,
   SOLD_COMP_FLAGGED_TITLE,
+  soldSampleCountLabel,
   soldSourceMeta,
   soldSourceTooltip,
   soldStaleness,
@@ -519,7 +520,7 @@ export default function CatalogGrid({
                           </div>
                           {soldPriced && (
                             <div className="db-sold-sub">
-                              {soldComp!.sample_size} sale{soldComp!.sample_size === 1 ? "" : "s"} · {formatRelativeAgo(soldComp!.updated_at)}
+                              {soldSampleCountLabel(soldComp!.source, soldComp!.sample_size)} · {formatRelativeAgo(soldComp!.updated_at)}
                             </div>
                           )}
                         </div>
@@ -682,7 +683,7 @@ export default function CatalogGrid({
                               {soldSourceBadge.label}
                             </span>
                           )}{" "}
-                          {soldComp!.sample_size} sale{soldComp!.sample_size === 1 ? "" : "s"} · {formatRelativeAgo(soldComp!.updated_at)}
+                          {soldSampleCountLabel(soldComp!.source, soldComp!.sample_size)} · {formatRelativeAgo(soldComp!.updated_at)}
                         </div>
                       )}
                     </div>
