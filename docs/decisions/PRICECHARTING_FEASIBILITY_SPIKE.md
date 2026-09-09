@@ -1,12 +1,12 @@
 # PriceCharting as a second real-sold source — feasibility spike
 
 **Status: SHIPPED (2026-09-09) — code merged, migrations applied to prod, `PRICECHARTING_API_KEY`
-secret set in Vault.** This file is the evidence trail for *why* the source was bought; the live
-reference is the **PriceCharting row in `CLAUDE.md` "Where to Start"** and **`docs/DATA_FLOWS.md` §2**
-— CLAUDE.md wins on any disagreement. Open follow-on: `sold_comp_ratio_ok()` still gates `/deals` for
-vintage comps whose ungraded value diverges sharply from TCGplayer (e.g. Shining Charizard raw $1,495
-vs TCG $6,166 = 0.24×) — those comps write and display correctly but render dimmed and are excluded
-from deals until an operator decision widens or exempts PriceCharting from that gate.
+secret set in Vault. Open follow-on CLOSED (2026-09-09, `20261051000000`): PriceCharting is now
+exempt from the `sold_comp_ratio_ok()` gate in `market_deal_finder` — vintage comps whose ungraded
+value sits below the TCGplayer-anchored [0.25, 4.0] band (e.g. Shining Charizard raw $1,368 vs TCG
+$6,166 = 0.22×) now surface in `/deals`. Read-time dim flag unchanged.** This file is the evidence
+trail for *why* the source was bought; the live reference is the **PriceCharting row in `CLAUDE.md`
+"Where to Start"** and **`docs/DATA_FLOWS.md` §2** — CLAUDE.md wins on any disagreement.
 **Date:** 2026-08-30 (spike) / 2026-09-09 (built + shipped) · **Owner:** card-garage lead session ·
 **Recommendation at the time:** GO — accepted.
 
