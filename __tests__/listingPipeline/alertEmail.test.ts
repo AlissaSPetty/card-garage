@@ -128,6 +128,29 @@ describe("composeAlertEmail", () => {
     }
   });
 
+  it("names PriceCharting and omits the sale-count clause when none is published", () => {
+    // PriceCharting returns a bare current aggregate — no count exists, so
+    // market_sold_comps.sample_size is NULL. The line must name the vendor and
+    // must NOT invent "(0 sales)" / "(1 sale)" under a real price.
+    const pc: DueSoldAlert = { ...sold, source: "pricecharting", sample_size: null };
+    const { text } = composeAlertEmail({ sold: [pc], hotMover: [], graded: [] }, "");
+    expect(text).toContain(
+      "Charizard (Holo) sold above your $50.00 threshold — recent sold average $61.50 via PriceCharting",
+    );
+    expect(text).not.toContain("sale");
+    expect(text).not.toContain("eBay sold average");
+  });
+
+  it("omits the sale-count clause for ANY source with a null count", () => {
+    const { text } = composeAlertEmail(
+      { sold: [{ ...sold, source: "observed", sample_size: null }], hotMover: [], graded: [] },
+      "",
+    );
+    expect(text).toContain("recent eBay sold average $61.50");
+    expect(text).not.toContain("(0 sales)");
+    expect(text).not.toContain("(1 sale)");
+  });
+
   it("claims no provenance for an unexpected/null source", () => {
     const { text } = composeAlertEmail(
       { sold: [{ ...sold, source: null }], hotMover: [], graded: [] },

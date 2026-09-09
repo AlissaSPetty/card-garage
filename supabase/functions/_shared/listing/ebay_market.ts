@@ -10,8 +10,17 @@ import { MAX_BROWSE_PRICE_CENTS, MAX_SHIPPING_USD } from "./plausibility.ts";
 /** Result of a sold-comps fetch, regardless of which source produced it. */
 export type SoldCompsFetchResult = {
   averageCents: number | null;
-  sampleSize: number;
-  /** Where the value came from: observed | pokemonpricetracker | browse_estimate | none. */
+  /**
+   * How many sold listings back averageCents.
+   *   0    = verified empty (we looked, there were no sales) — the ONLY value
+   *          that makes processSoldFinish() treat the result as a clean empty.
+   *   null = the SOURCE provides no count (PriceCharting returns a bare current
+   *          aggregate: no sample size, no sale count, no recency). Never
+   *          fabricate a 1 for this case — see soldSampleCountLabel() and
+   *          market_sold_comps.sample_size's comment (20261050000000).
+   */
+  sampleSize: number | null;
+  /** Where the value came from: observed | pokemonpricetracker | pricecharting | browse_estimate | none. */
   source: string;
   minCents?: number | null;
   maxCents?: number | null;

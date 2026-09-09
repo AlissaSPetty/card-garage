@@ -364,11 +364,13 @@ export default function CatalogGrid({
                 const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                 const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c, soldComp ? { source: soldComp.source, sampleSize: soldComp.sample_size } : undefined);
                 const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
-                // At-a-glance source badge (Asking / Sold / Est.) + sample/recency,
-                // matching CardPricingPanel — so an asking estimate isn't mistaken
-                // for a sold price without opening the trust receipt. Only when a
-                // real value backs it (sample_size > 0).
-                const soldPriced = !!soldComp && soldComp.sample_size > 0;
+                // At-a-glance source badge (Asking / Sold / Est. / PriceCharting)
+                // + sample/recency, matching CardPricingPanel — so an asking
+                // estimate isn't mistaken for a sold price without opening the
+                // trust receipt. Only when a real value backs it: sample_size 0
+                // is a verified-empty placeholder, but NULL means the source
+                // publishes no count (PriceCharting) and the price is real.
+                const soldPriced = !!soldComp && soldComp.sample_size !== 0;
                 const soldSourceBadge = soldPriced ? soldSourceMeta(soldComp!.source, soldComp!.source_confidence) : null;
                 const ownedTotal = cardOwnedTotal(c.id, finishes, collectionQuantities);
                 const psa10Cents = !isSealedMode ? (psa10HintsQuery.data?.[c.id] ?? null) : null;
@@ -520,7 +522,7 @@ export default function CatalogGrid({
                           </div>
                           {soldPriced && (
                             <div className="db-sold-sub">
-                              {soldSampleCountLabel(soldComp!.source, soldComp!.sample_size)} · {formatRelativeAgo(soldComp!.updated_at)}
+                              {[soldSampleCountLabel(soldComp!.source, soldComp!.sample_size), formatRelativeAgo(soldComp!.updated_at)].filter(Boolean).join(" · ")}
                             </div>
                           )}
                         </div>
@@ -625,11 +627,13 @@ export default function CatalogGrid({
                 const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                 const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c, soldComp ? { source: soldComp.source, sampleSize: soldComp.sample_size } : undefined);
                 const soldTrust = soldComp ? soldTrustFor(soldComp, soldComp.card_type ?? primaryFinish, c) : null;
-                // At-a-glance source badge (Asking / Sold / Est.) + sample/recency,
-                // matching CardPricingPanel — so an asking estimate isn't mistaken
-                // for a sold price without opening the trust receipt. Only when a
-                // real value backs it (sample_size > 0).
-                const soldPriced = !!soldComp && soldComp.sample_size > 0;
+                // At-a-glance source badge (Asking / Sold / Est. / PriceCharting)
+                // + sample/recency, matching CardPricingPanel — so an asking
+                // estimate isn't mistaken for a sold price without opening the
+                // trust receipt. Only when a real value backs it: sample_size 0
+                // is a verified-empty placeholder, but NULL means the source
+                // publishes no count (PriceCharting) and the price is real.
+                const soldPriced = !!soldComp && soldComp.sample_size !== 0;
                 const soldSourceBadge = soldPriced ? soldSourceMeta(soldComp!.source, soldComp!.source_confidence) : null;
                 return (
                   <div
@@ -683,7 +687,7 @@ export default function CatalogGrid({
                               {soldSourceBadge.label}
                             </span>
                           )}{" "}
-                          {soldSampleCountLabel(soldComp!.source, soldComp!.sample_size)} · {formatRelativeAgo(soldComp!.updated_at)}
+                          {[soldSampleCountLabel(soldComp!.source, soldComp!.sample_size), formatRelativeAgo(soldComp!.updated_at)].filter(Boolean).join(" · ")}
                         </div>
                       )}
                     </div>

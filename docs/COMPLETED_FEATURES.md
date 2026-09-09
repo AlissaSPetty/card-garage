@@ -21,6 +21,86 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## PriceCharting — a second real-sold price source
+
+**What it does (user's view).** Cards that had no eBay sold price at all can now show one.
+Vintage chase cards, Worlds/staff/prerelease promos, error cards and Professor-Program
+rewards — the tail our existing sold vendor structurally misses — get an ungraded market
+value sourced from PriceCharting, an aggregator of eBay sold and auction-house sales. The
+number carries its own **"PriceCharting"** badge everywhere it appears, never folded into
+"eBay sold", and it deliberately shows **no sale count**, because PriceCharting publishes
+none. It counts as a real sold price: it can back a deal and it can trigger a sold-price
+alert.
+
+**Completion date.** 2026-09-09.
+
+**Why.** Every recent data-trust fix hit the same wall: real-sold *supply*, not query quality
+or throughput, is the binding constraint. Two measurements settled it — re-running 388
+high-value cards after fixing the eBay search query produced **12** real sold comps, and a
+24-card clean-name enqueue produced **0**. More enqueuing cannot manufacture data the
+vendors do not have. A hard sample of 12 cards our PPT leg returned nothing for found ~10
+covered on PriceCharting with real ungraded values. Full evidence:
+`docs/PRICECHARTING_FEASIBILITY_SPIKE.md`.
+
+**Surfaces it touches.**
+- New shared Deno client `supabase/functions/_shared/listing/pokemon_price_charting.ts`
+  (`/api/products` search + `/api/product` fetch; fail-soft when `PRICECHARTING_API_KEY` is
+  unset).
+- New fallback leg `tryPriceChartingSoldFallback()` in
+  `_shared/listing/market_sold_comps_ingest_card.ts`, third in the chain
+  (observed → PPT → **PriceCharting** → Browse). Invariant #1 holds: the queue worker is
+  still the only writer of `market_sold_comps`.
+- Migrations `20261048000000` (mapping table `pokemon_card_pricecharting_id`),
+  `20261049000000` (`pricecharting_api_budget` + `consume_pricecharting_call()`, 500/day),
+  `20261050000000` (`is_real_sold_source()` gains `'pricecharting'`; `sample_size` made
+  nullable; `market_deal_finder` + `due_sold_threshold_alerts()` widened accordingly).
+- Honesty layer: `listing-admin/src/soldCompSource.ts` (badge, description phrase, trust
+  tier, `REAL_SOLD_SOURCES`), plus the null-count handling that rippled into `CatalogGrid`,
+  `CardPricingPanel`, `AlertsTable`, `DealCard`, `useDealFinder`, `usePortfolioValuation`,
+  `collection/HoldingsList`, `collection/sealedMetrics` and the alert email composer.
+
+**Three decisions worth knowing.**
+1. **The write guard is bypassed on purpose.** PriceCharting values legitimately diverge
+   4–20× from TCGplayer on vintage (Shining Charizard raw: PriceCharting $1,368 vs our TCG
+   $6,166). Running them through the TCG-ratio guard would have silently rejected exactly
+   the tail the source was bought for — and the failure would have looked like "PriceCharting
+   has no coverage". The only value gate is an integer plausibility bound.
+2. **`sample_size` is NULL, not 0 or 1.** `0` already means "we looked and there were no
+   sales" throughout this codebase, and `1` would fabricate a sale. The column was made
+   nullable so "the source publishes no count" is representable, and every
+   `sample_size > 0` predicate that meant "not a placeholder" moved to
+   `is distinct from 0`.
+3. **One price, one finish.** PriceCharting has no finish concept, so its single number is
+   written to one target finish (Holo if the card has a holo printing, else Normal) and
+   every other finish is skipped before any API call.
+
+**How it was verified.** `npm test` (root Jest) — 320 tests including 24 new shared-client
+cases and 14 new fallback-leg cases, one of which asserts the TCG-ratio write guard is
+**never** called on this path. `npx vitest run` in `listing-admin` — 899 tests, including new
+badge / description-phrase / sample-label cases. `npx tsc --noEmit` in `listing-admin` is
+clean.
+
+**What is NOT verified.**
+- **No migration has been applied.** All three are unexecuted SQL; `supabase db push` is a
+  manual operator step.
+- **No live PriceCharting API call has been made from this code.** The client was written
+  against the documented + probed response shapes and is exercised only against fixtures.
+  The subscription/token also has to exist before anything runs — the leg is inert without
+  `PRICECHARTING_API_KEY`.
+- **No coverage measurement against the real tail.** The spike's §8.6 ("how many of the 326
+  uncomped cards gain a value, and how close to reality") is the one build item deliberately
+  left open; it needs live data.
+- **No browser pass.** The "PriceCharting" badge, the missing sale-count line, and the deal
+  card's shortened caption have not been looked at in a browser.
+- **Two follow-on operator decisions are open, not oversights.** (a) A PriceCharting comp far
+  from the TCGplayer price still renders dimmed as "under review" and is excluded from
+  `/deals` by the existing `sold_comp_ratio_ok` gate — i.e. the divergent vintage tail is
+  stored and shown, but flagged. (b) `/deals` defaults its "Comp confidence" filter to
+  "2+ sales", which an unknown count cannot satisfy, so PriceCharting deals appear only at
+  the "Any / not published" setting.
+
+---
+
 ## Collaborative binders (collect-with-friends)
 
 **What it does (user's view).** Users can create named binders (up to 5 free / 10 paid) and

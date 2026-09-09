@@ -15,7 +15,8 @@ export type MarketSoldCompRow = {
   pokemon_card_image_id: string | null;
   card_type: string;
   average_price_cents: number | null;
-  sample_size: number;
+  /** NULL = the source publishes no count (PriceCharting); 0 = verified empty. */
+  sample_size: number | null;
   updated_at: string;
   source: string | null;
   source_confidence: number | null;

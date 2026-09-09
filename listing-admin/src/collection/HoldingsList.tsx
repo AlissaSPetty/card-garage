@@ -472,10 +472,15 @@ function trustTitle(line: PortfolioLine, label: string): string {
       ? "No eBay sold comp yet — valued from the TCGplayer market price, TCGplayer's own average of recent sales there."
       : "No eBay sold comp, and no TCGplayer market price — this value rests on an asking price, not a sale.";
   }
+  // NULL is not zero: some real sold sources publish no count at all
+  // (PriceCharting returns a bare aggregate). Saying "no sales recorded" there
+  // would be a false claim about the market, not a caveat about the source.
   const sample =
-    trust.sampleSize > 0
-      ? `${trust.sampleSize} sale${trust.sampleSize === 1 ? "" : "s"}`
-      : "no sales recorded";
+    trust.sampleSize == null
+      ? "sale count not published by the source"
+      : trust.sampleSize > 0
+        ? `${trust.sampleSize} sale${trust.sampleSize === 1 ? "" : "s"}`
+        : "no sales recorded";
   return `Confidence: ${label} — ${sample}, last checked ${new Date(
     trust.checkedAt,
   ).toLocaleDateString()}.`;

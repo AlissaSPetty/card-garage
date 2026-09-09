@@ -289,7 +289,9 @@ export type SealedCompsBasis = {
  */
 export function sealedCompsBasis(line: PortfolioLine): SealedCompsBasis {
   const trust = line.soldTrust;
-  if (trust == null || trust.sampleSize <= 0) {
+  // sampleSize NULL means the source publishes no count, NOT that there are no
+  // comps — only an explicit 0 is a verified-empty placeholder.
+  if (trust == null || (trust.sampleSize != null && trust.sampleSize <= 0)) {
     // No eBay comp is NOT the same as no price: a TCGplayer market price is
     // TCGplayer's own sales average, so the row says which of the two it is.
     const tcgMarket = tcgMarketBackedBasis(line.tcgBasis) && line.tcgUnitCents != null;
@@ -313,6 +315,18 @@ export function sealedCompsBasis(line: PortfolioLine): SealedCompsBasis {
   }
 
   const n = trust.sampleSize;
+  if (n == null) {
+    // Unreachable for sealed today (PriceCharting is singles-only), but the
+    // honest branch exists so a future sealed source cannot silently print a
+    // count it never published.
+    return {
+      label: "sold-derived value",
+      title:
+        "Priced from a third-party sold-derived aggregate. The source publishes no sale count, so how much evidence sits behind it is unknown.",
+      hasComps: true,
+      isAsking: false,
+    };
+  }
   const plural = `${n} sold ${n === 1 ? "comp" : "comps"}`;
   if (trust.source === "observed" && (trust.confidence ?? 0) >= 0.9) {
     return {

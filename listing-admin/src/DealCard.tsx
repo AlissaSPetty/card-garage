@@ -51,9 +51,19 @@ export default function DealCard({
         </div>
 
         <div className="text-muted text-sm">
-          Saves {fmtCents(deal.savings_cents)} · comp from {deal.sold_sample_size} sale
-          {deal.sold_sample_size === 1 ? "" : "s"} · listing seen{" "}
-          {formatRelativeAgo(deal.bin_updated_at)}
+          {/* The comp is always a REAL sold source (market_deal_finder gates on
+              is_real_sold_source), but not every real source publishes a sale
+              count — PriceCharting returns a bare aggregate, so sold_sample_size
+              is NULL there. Drop the clause rather than print "from null sales". */}
+          {[
+            `Saves ${fmtCents(deal.savings_cents)}`,
+            deal.sold_sample_size != null
+              ? `comp from ${deal.sold_sample_size} sale${deal.sold_sample_size === 1 ? "" : "s"}`
+              : null,
+            `listing seen ${formatRelativeAgo(deal.bin_updated_at)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </div>
       </div>
 

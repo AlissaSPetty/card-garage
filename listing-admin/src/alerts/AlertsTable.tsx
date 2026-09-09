@@ -108,8 +108,11 @@ export default function AlertsTable({
               // badge). browse_estimate rows still reach this display path (only
               // alert FIRING is gated to real sold), so the badge is what keeps
               // an asking value from reading as a sold one here.
+              // sampleSize 0 = verified-empty placeholder (no value to badge).
+              // NULL means the source publishes no count (PriceCharting) while
+              // the price is real, so it must still carry its badge.
               const soldBadge =
-                row.source != null && row.sampleSize != null && row.sampleSize > 0
+                row.source != null && row.sampleSize !== 0
                   ? soldSourceMeta(row.source, null)
                   : null;
               const soldFlagged =
