@@ -500,13 +500,7 @@ async function tryPptSoldFallback(
     };
   }
   if (result.kind === "empty") {
-    // Verified: PPT has graded data for the card but no raw/ungraded sales.
-    return {
-      averageCents: null,
-      sampleSize: 0,
-      source: "pokemonpricetracker",
-      raw: { reason: "ppt_no_ungraded_sales" },
-    };
+    return null;
   }
   // Card not in PPT's database — cache the miss so retries don't re-burn
   // credits for 7 days. Other "unavailable" reasons (rate limit, transient
