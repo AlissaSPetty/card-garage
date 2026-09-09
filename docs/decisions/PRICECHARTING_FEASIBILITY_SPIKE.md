@@ -1,11 +1,13 @@
 # PriceCharting as a second real-sold source — feasibility spike
 
-**Status: BUILT (2026-09-09) — code merged, migrations NOT yet applied.** Move this file to
-`docs/decisions/` once the migrations are pushed and the first coverage measurement lands (§8.6 is the
-one build item deliberately left open). The live reference is now the **PriceCharting row in `CLAUDE.md`
-"Where to Start"** and **`docs/DATA_FLOWS.md` §2** — CLAUDE.md wins on any disagreement with this file,
-which is preserved as the evidence trail for *why* the source was bought, not as a spec.
-**Date:** 2026-08-30 (spike) / 2026-09-09 (built) · **Owner:** card-garage lead session ·
+**Status: SHIPPED (2026-09-09) — code merged, migrations applied to prod, `PRICECHARTING_API_KEY`
+secret set in Vault.** This file is the evidence trail for *why* the source was bought; the live
+reference is the **PriceCharting row in `CLAUDE.md` "Where to Start"** and **`docs/DATA_FLOWS.md` §2**
+— CLAUDE.md wins on any disagreement. Open follow-on: `sold_comp_ratio_ok()` still gates `/deals` for
+vintage comps whose ungraded value diverges sharply from TCGplayer (e.g. Shining Charizard raw $1,495
+vs TCG $6,166 = 0.24×) — those comps write and display correctly but render dimmed and are excluded
+from deals until an operator decision widens or exempts PriceCharting from that gate.
+**Date:** 2026-08-30 (spike) / 2026-09-09 (built + shipped) · **Owner:** card-garage lead session ·
 **Recommendation at the time:** GO — accepted.
 
 **What shipped vs. what this doc guessed.** Three of §6's guesses were settled by the build and this doc
