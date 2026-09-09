@@ -19,6 +19,11 @@ import {
   type PptGradedResult,
 } from "./pokemon_price_tracker.ts";
 import {
+  fetchPricechartingLoosePrice,
+  priceChartingApiKey,
+  searchPriceCharting,
+} from "./pokemon_price_charting.ts";
+import {
   canonicalMarketRssTitle,
   canonicalSealedRssTitle,
   ebayCompSearchQuery,
@@ -26,6 +31,7 @@ import {
   ebaySealedSearchQuery,
   isSealedProduct,
   sealedSoldBaselineCents,
+  stripNameQualifiers,
   type PokemonCardCompSource,
 } from "./market_comps.ts";
 import { ingestBrowseListingsForFinish } from "./market_comps_ingest_card.ts";
@@ -520,6 +526,201 @@ async function tryPptSoldFallback(
   return null;
 }
 
+/**
+ * Confidence recorded on a PriceCharting comp.
+ *
+ * 0.75 = transaction-derived (eBay-sold + auction-house aggregate), but a
+ * VENDOR aggregate with no sample size, no recency and no history we can audit
+ * — materially better than an asking-price estimate, materially weaker than a
+ * sampled comp we can show a sale count for. It is a constant, not a computed
+ * score: nothing in the response varies, so anything finer would be invented
+ * precision.
+ */
+export const PRICECHARTING_SOURCE_CONFIDENCE = 0.75;
+
+/**
+ * The ONE finish a PriceCharting value may be written to.
+ *
+ * PriceCharting stores ONE ungraded price per product — it has no finish
+ * concept at all. Writing that number to every active finish would duplicate a
+ * single figure across Normal/Holo/Reverse Holo rows that genuinely trade
+ * apart, which is the same "one number, many finish rows" mistake the PPT leg's
+ * primary-finish gate exists to prevent. Holo first because a card that HAS a
+ * holo printing is overwhelmingly traded as the holo (and the vintage chase
+ * tail this source exists for is holo by construction); Normal otherwise.
+ *
+ * Pure + exported for Jest.
+ */
+export function priceChartingTargetFinish(
+  card: PokemonCardCompSource,
+): MarketCardType {
+  // Same scope guard the other legs use: when the pricing columns were not
+  // selected we must not read an absent JSON as "no finishes" — fall back to
+  // the same list prepareCardSoldFinishes() would have processed.
+  const activeFinishes = cardHasTcgPricingScope(card)
+    ? tcgplayerActiveFinishes(card)
+    : marketCompFinishesFallback();
+  if (activeFinishes.includes("Holo")) return "Holo";
+  if (activeFinishes.includes("Normal")) return "Normal";
+  return activeFinishes[0] ?? "Normal";
+}
+
+/**
+ * PriceCharting fallback (3rd in chain: observed → PPT → PriceCharting →
+ * Browse). The SECOND real-sold vendor, added 2026-09-09 — see
+ * docs/PRICECHARTING_FEASIBILITY_SPIKE.md and the module docblock of
+ * pokemon_price_charting.ts.
+ *
+ * Placed AFTER PPT (PPT stays the primary real-sold source, and it carries a
+ * sample count and history PriceCharting does not) and BEFORE Browse (a
+ * transaction-derived aggregate always beats a median of ASKING listings).
+ *
+ * Mapping is resolve-once: the catalog→PriceCharting-id search is rate-limited,
+ * unstable to re-run and ambiguous on the promo/staff tail, so the answer —
+ * INCLUDING "no match" — is cached in pokemon_card_pricecharting_id. See that
+ * table's migration (20261048000000) for the three-state semantics.
+ *
+ * ---------------------------------------------------------------------------
+ * NO WRITE GUARD — THIS IS DELIBERATE AND LOAD-BEARING. DO NOT "FIX" IT.
+ * ---------------------------------------------------------------------------
+ * The value is NOT run through pptSoldAcceptable() / the 4x–8x TCG-ratio band.
+ * That guard is anchored on the TCGplayer price, and PriceCharting's whole
+ * value is that it diverges from TCGplayer on exactly the cards this source
+ * exists to serve: measured on Shining Charizard (Neo Destiny), PriceCharting
+ * raw $1,368 vs our TCG price $6,166 — a 0.22x ratio the guard would refuse.
+ * Applying the guard would silently reject the entire tail the integration was
+ * bought for, and the refusal would look like "PriceCharting has no coverage".
+ * The only value gate is the (0, MAX_PLAUSIBLE_PRICE] bound inside
+ * extractLoosePriceCents() — the same posture as persistPptGradedData(), where
+ * graded prices legitimately sit 10–30x the raw baseline.
+ *
+ * (The READ-time plausibility flag is a separate mechanism and is NOT bypassed:
+ * a stored PriceCharting comp far from TCGplayer still renders dimmed as "under
+ * review", which is an honest statement, and market_deal_finder's
+ * sold_comp_ratio_ok gate still keeps it out of /deals. Changing that is a
+ * display-trust decision for the operator, not this leg's business.)
+ *
+ * Returns null (fall through to Browse) when: the token is unset, the card is
+ * sealed, this is not the target finish, the card has no match, the budget is
+ * spent, or PriceCharting has no ungraded value. Never returns the clean-empty
+ * shape — "PriceCharting doesn't have it" is not evidence that no sales exist,
+ * and claiming a verified empty would park the card dormant on that non-claim.
+ */
+export async function tryPriceChartingSoldFallback(
+  admin: ServiceAdmin,
+  card: PokemonCardCompSource,
+  cardType: MarketCardType,
+  sealed: boolean,
+  bucket = "sweep",
+): Promise<SoldCompsFetchResult | null> {
+  const token = priceChartingApiKey();
+  if (!token) return null;
+
+  // Singles only. PriceCharting does catalogue sealed product, but our sealed
+  // rows have no collector number to disambiguate a full-text search and the
+  // sealed sold path already has a working query + MSRP-anchored guard. Adding
+  // an unguarded vendor aggregate there is a separate decision with its own
+  // evidence requirement.
+  if (sealed) return null;
+
+  // One price per product → exactly one finish row. Skip every other finish
+  // entirely, so we never spend a call we would refuse to write.
+  if (cardType !== priceChartingTargetFinish(card)) return null;
+
+  const name = (card.name ?? "").trim();
+  if (!name) return null;
+
+  // ---- resolve-once mapping -------------------------------------------------
+  const { data: mapRow, error: mapErr } = await admin
+    .from("pokemon_card_pricecharting_id")
+    .select("pricecharting_id")
+    .eq("pokemon_card_image_id", card.id)
+    .maybeSingle();
+  if (mapErr) {
+    console.error("pricecharting id map read error:", mapErr.message);
+    return null;
+  }
+
+  let pricechartingId: string | null;
+  if (mapRow) {
+    // A row with a NULL id is the negative cache: searched, nothing matched.
+    // Deleting the row is how an operator forces a re-search.
+    pricechartingId = mapRow.pricecharting_id ?? null;
+    if (!pricechartingId) return null;
+  } else {
+    // Never searched. One /api/products call, then remember the answer either
+    // way so this card is never searched again.
+    const { data: searchBudgetOk, error: searchBudgetErr } = await admin
+      .rpc("consume_pricecharting_call", { p_bucket: bucket, p_cost: 1 });
+    if (searchBudgetErr) {
+      console.error("consume_pricecharting_call error:", searchBudgetErr.message);
+      return null;
+    }
+    if (searchBudgetOk === false) return null;
+
+    // Strip TCGplayer's "(...)"/"[...]" print-run qualifiers: PriceCharting tags
+    // the same cards differently ("[Professor Program]" vs "(National
+    // Championships) [Staff]"), so the qualifier text is noise in a full-text
+    // query. Same helper the eBay query builder uses.
+    const query = stripNameQualifiers(name);
+    const match = await searchPriceCharting(token, query, card.card_set ?? null);
+
+    const { error: insErr } = await admin
+      .from("pokemon_card_pricecharting_id")
+      .upsert({
+        pokemon_card_image_id: card.id,
+        pricecharting_id: match?.id ?? null,
+        search_query: [query, (card.card_set ?? "").trim()].filter(Boolean).join(" "),
+        matched_name: match?.name ?? null,
+        low_confidence: match?.lowConfidence ?? false,
+        resolved_at: new Date().toISOString(),
+      }, { onConflict: "pokemon_card_image_id" });
+    if (insErr) {
+      // Best-effort: a cache-write failure must not fail the queue item. The
+      // card is simply searched again on its next refresh.
+      console.error("pricecharting id map write:", insErr.message);
+    }
+
+    pricechartingId = match?.id ?? null;
+    if (!pricechartingId) return null;
+  }
+
+  // ---- fetch the ungraded value --------------------------------------------
+  const { data: budgetOk, error: budgetErr } = await admin
+    .rpc("consume_pricecharting_call", { p_bucket: bucket, p_cost: 1 });
+  if (budgetErr) {
+    console.error("consume_pricecharting_call error:", budgetErr.message);
+    return null;
+  }
+  if (budgetOk === false) return null;
+
+  const looseCents = await fetchPricechartingLoosePrice(token, pricechartingId);
+  if (looseCents == null) return null;
+
+  console.log("[pricecharting_sold_fallback]", JSON.stringify({
+    card: card.id,
+    cardType,
+    pricecharting_id: pricechartingId,
+    loose_cents: looseCents,
+  }));
+
+  return {
+    averageCents: looseCents,
+    // NOT 0 (that means "verified empty") and NOT 1 (that fabricates a sale).
+    // The API returns no count at all — see market_sold_comps.sample_size.
+    sampleSize: null,
+    source: "pricecharting",
+    minCents: null,
+    maxCents: null,
+    mostRecentSoldCents: null,
+    // No recency either: the value is a current aggregate with no last-sold
+    // date. Leaving this null keeps the "as of" surfaces honest.
+    mostRecentSoldEndAt: null,
+    sourceConfidence: PRICECHARTING_SOURCE_CONFIDENCE,
+    raw: { source: "pricecharting", pricecharting_id: pricechartingId },
+  };
+}
+
 function ebayBrowseCertId(): string | null {
   const g = globalThis as { Deno?: { env: { get: (k: string) => string | undefined } } };
   return g.Deno?.env.get("EBAY_CERT_ID")?.trim() ?? null;
@@ -752,10 +953,14 @@ export async function processSoldFinish(
   const cardSet = (card.card_set ?? "").trim();
 
   // eBay Finding API was decommissioned 2025-02-05 — skip it entirely and go
-  // straight to the fallback chain: observed sales → PPT → Browse BIN estimate.
+  // straight to the fallback chain: observed sales → PPT → PriceCharting →
+  // Browse BIN estimate. PriceCharting sits after PPT (which carries a sample
+  // count and history it does not) and before Browse (a transaction-derived
+  // aggregate always beats a median of ASKING listings).
   const fallback =
     (await tryObservedSoldFallback(admin, card, cardType, sealed)) ??
     (await tryPptSoldFallback(admin, card, cardType, sealed, pptBucket)) ??
+    (await tryPriceChartingSoldFallback(admin, card, cardType, sealed, pptBucket)) ??
     (await tryBrowseSoldFallback(admin, appId, card, cardType, sealed));
   if (!fallback) {
     errors.push(`${card.id} ${cardType}: no_sold_data_source_available`);
@@ -779,6 +984,12 @@ export async function processSoldFinish(
 
   // A 0-sample result is a verified clean empty — the fallbacks return sampleSize=0
   // for confirmed no-data (observed summary too sparse, PPT no sales, Browse no items).
+  //
+  // sampleSize NULL is NOT an empty result: it means the source that produced
+  // the value provides no count (PriceCharting returns a bare current
+  // aggregate). Every branch below therefore keys on isEmptyResult rather than
+  // on `sampleSize > 0`, which would read NULL as false and both drop the
+  // source label and skip the snapshot for a perfectly good price.
   const isEmptyResult = sold.sampleSize === 0;
 
   if (isEmptyResult && existing) {
@@ -809,8 +1020,8 @@ export async function processSoldFinish(
           max_price_cents: sold.maxCents ?? null,
           most_recent_sold_price_cents: sold.mostRecentSoldCents ?? null,
           most_recent_sold_end_at: sold.mostRecentSoldEndAt ?? null,
-          source: sold.sampleSize > 0 ? sold.source : null,
-          source_confidence: sold.sampleSize > 0 ? (sold.sourceConfidence ?? null) : null,
+          source: isEmptyResult ? null : sold.source,
+          source_confidence: isEmptyResult ? null : (sold.sourceConfidence ?? null),
           updated_at: nowIso,
           last_checked_at: nowIso,
           last_verified_empty_at: null,
@@ -828,7 +1039,7 @@ export async function processSoldFinish(
     // Insert snapshot only for real data whose values changed.
     if (
       recordSnapshots &&
-      sold.sampleSize > 0 &&
+      !isEmptyResult &&
       (sold.averageCents !== prevAverageCents || sold.sampleSize !== prevSampleSize)
     ) {
       const { error: snapErr } = await admin

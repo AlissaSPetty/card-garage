@@ -8,6 +8,7 @@ import {
   soldCompRealSoldTrusted,
   soldMetaDescriptionPhrase,
   soldSampleCountLabel,
+  soldSourceMeta,
   soldSourceTooltip,
   soldTrustAssessment,
   soldTrustFor,
@@ -107,6 +108,9 @@ describe("soldCompRealSoldTrusted / high-sample carve-out", () => {
     expect(isRealSoldSource("pokemonpricetracker_history")).toBe(true);
     expect(isRealSoldSource("observed")).toBe(true);
     expect(isRealSoldSource("finding_api")).toBe(true);
+    // PriceCharting is transaction-derived (operator decision 2026-09-09) —
+    // MUST agree with SQL public.is_real_sold_source() (20261050000000).
+    expect(isRealSoldSource("pricecharting")).toBe(true);
     expect(isRealSoldSource("browse_estimate")).toBe(false);
     expect(isRealSoldSource("legacy")).toBe(false);
     expect(isRealSoldSource(null)).toBe(false);
@@ -133,8 +137,17 @@ describe("soldCompRealSoldTrusted / high-sample carve-out", () => {
     expect(soldSampleCountLabel("finding_api", 3)).toBe("3 sales");
     expect(soldSampleCountLabel("legacy", 5)).toBe("5 sales");
     expect(soldSampleCountLabel(null, 2)).toBe("2 sales");
-    // Nullish sample size falls back to 0 (plural).
-    expect(soldSampleCountLabel("browse_estimate", null)).toBe("0 listings");
+    // Zero is a real, sayable count (a verified-empty placeholder).
+    expect(soldSampleCountLabel("browse_estimate", 0)).toBe("0 listings");
+  });
+
+  it("returns null when no count exists rather than printing '0 sales'", () => {
+    // PriceCharting publishes no sale count at all; sample_size is NULL. The
+    // old `?? 0` printed "0 sales" under a real price, which reads as "we found
+    // no sales" — the exact fabrication this helper exists to prevent.
+    expect(soldSampleCountLabel("pricecharting", null)).toBe(null);
+    expect(soldSampleCountLabel("pricecharting", undefined)).toBe(null);
+    expect(soldSampleCountLabel("browse_estimate", null)).toBe(null);
   });
 
   it("trusts a well-sampled real-sold comp in the (4x, 8x] high band", () => {
@@ -398,18 +411,59 @@ describe("soldMetaDescriptionPhrase", () => {
     expect(soldMetaDescriptionPhrase("something_new", 9000, 8, fmt)).toBe(null);
   });
 
-  it("stays silent without a price or a real sample", () => {
+  it("stays silent without a price or with a verified-empty sample", () => {
     expect(soldMetaDescriptionPhrase("observed", null, 8, fmt)).toBe(null);
     expect(soldMetaDescriptionPhrase("observed", 9000, 0, fmt)).toBe(null);
-    expect(soldMetaDescriptionPhrase("observed", 9000, null, fmt)).toBe(null);
+    // A NULL count is "the source publishes none", not "no sales" — a source
+    // with a deliberate phrase still gets one. An unknown source stays silent
+    // via the default arm regardless.
+    expect(soldMetaDescriptionPhrase("legacy", 9000, null, fmt)).toBe(null);
+  });
+
+  it("names PriceCharting and never implies a sale count it does not publish", () => {
+    const phrase = soldMetaDescriptionPhrase("pricecharting", 136825, null, fmt);
+    expect(phrase).toBe("Ungraded sold average $1368.25 via PriceCharting.");
+    expect(phrase).not.toContain("sale count");
+    expect(phrase).not.toMatch(/\d+ sales?/);
   });
 
   it("covers every source the badge map knows, so a new one cannot slip out untranslated", () => {
     // Any source that renders a badge must have a deliberate phrase decision —
     // either a sentence or an explicit null. The default arm makes new sources
     // silent by default, which is the safe direction.
-    for (const source of ["browse_estimate", "observed", "pokemonpricetracker"]) {
+    for (const source of ["browse_estimate", "observed", "pokemonpricetracker", "pricecharting"]) {
       expect(soldMetaDescriptionPhrase(source, 1000, 5, fmt)).toBeTypeOf("string");
     }
+  });
+});
+
+describe("PriceCharting source (2026-09-09)", () => {
+  it("gets its own named badge — never folded into 'eBay sold' or 'Est.'", () => {
+    const meta = soldSourceMeta("pricecharting", null);
+    expect(meta?.label).toBe("PriceCharting");
+    // Transaction-derived, so it styles as sold rather than as an estimate.
+    expect(meta?.variant).toBe("sold");
+    expect(meta?.title).toContain("PriceCharting");
+  });
+
+  it("rates as a third-party sold aggregate and says the count is unpublished", () => {
+    const a = soldTrustAssessment({
+      source: "pricecharting",
+      confidence: 0.75,
+      sampleSize: null,
+      updatedAt: new Date().toISOString(),
+      flagged: false,
+    });
+    expect(a.tier).toBe("medium");
+    expect(a.reasons.join(" ")).toContain("PriceCharting");
+    // A NULL count must not trip the thin-sample degrade — there is no sample
+    // to call thin, and "0 sales" is not what NULL means.
+    expect(a.reasons.join(" ")).not.toContain("only 0");
+  });
+
+  it("omits the sample sentence from the tooltip when no count is published", () => {
+    const tip = soldSourceTooltip("pricecharting", 0.75, null);
+    expect(tip).toContain("PriceCharting");
+    expect(tip).not.toContain("Based on");
   });
 });

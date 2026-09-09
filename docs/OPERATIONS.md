@@ -77,6 +77,7 @@ Vault secrets: `listing_cron_secret`, `supabase_functions_base_url`, `data_healt
 - `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` — inter-call spacing, default 3000
 - `MARKET_SOLD_COMPS_TIME_BUDGET_MS` — worker wall-clock budget, default 100000, clamp [10s, 140s]
 - `POKEMONPRICETRACKER_API_KEY` — enables the PPT sold-data fallback (free tier 100 credits/day); integration is inert without it
+- `PRICECHARTING_API_KEY` — 40-character token from the PriceCharting Premium ($6/mo "API Access") subscription page; enables the PriceCharting sold-comp fallback leg (3rd in the chain, after PPT). **Inert and fail-soft without it** — the leg returns null and the item falls through to Browse, exactly like the PPT client. Budgeted by `consume_pricecharting_call()` at 500 calls/day (`pricecharting_api_budget`), well under the vendor's 1-call/sec limit.
 - `STRIPE_SECRET_KEY` — Stripe server-side API key (test or live); required for all three Stripe edge functions
 - `STRIPE_WEBHOOK_SECRET` — signing secret for `stripe-webhook`; get from Stripe Dashboard after registering the webhook endpoint
 - `STRIPE_SELLER_PRO_MONTHLY_PRICE_ID` — Stripe Price ID for Seller Pro $12/mo; required for `stripe-create-checkout`

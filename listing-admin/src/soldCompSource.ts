@@ -40,6 +40,16 @@ const SOLD_SOURCE_META: Record<string, SoldSourceMeta> = {
       "PokemonPriceTracker's backfilled historical sold aggregate — third-party data, not independently confirmed",
     variant: "estimate",
   },
+  // Second real-sold vendor (2026-09-09). Named, not folded into "eBay sold":
+  // it IS transaction-derived (eBay-sold + auction-house), but it is a vendor's
+  // current aggregate with NO sale count, no recency and no history we can
+  // audit, so the badge says whose number it is.
+  pricecharting: {
+    label: "PriceCharting",
+    title:
+      "Ungraded sold-derived value from PriceCharting — a third-party aggregator of eBay and auction-house sales. No sale count is published for it",
+    variant: "sold",
+  },
   // legacy rows only — no new writes.
   marketplace_insights: {
     label: "eBay sold",
@@ -120,9 +130,13 @@ export function soldMetaDescriptionPhrase(
   sampleSize: number | null | undefined,
   fmtCents: (cents: number) => string,
 ): string | null {
-  if (averagePriceCents == null || sampleSize == null || sampleSize <= 0) {
-    return null;
-  }
+  if (averagePriceCents == null) return null;
+  // sample_size 0 = verified empty (there is no value to describe). NULL is
+  // different: it means the SOURCE publishes no count (PriceCharting), and a
+  // missing count is not a reason to withhold a real price. Sources that do
+  // carry a count always send a number, so this only ever admits the
+  // no-count sources — every other null-source row still falls to `default`.
+  if (sampleSize != null && sampleSize <= 0) return null;
   const price = fmtCents(averagePriceCents);
   switch (source) {
     case "browse_estimate":
@@ -137,6 +151,10 @@ export function soldMetaDescriptionPhrase(
     case "pokemonpricetracker_history":
       // Sold data, but a third party's aggregate rather than ours.
       return `Ungraded sold average ${price} (PokemonPriceTracker).`;
+    case "pricecharting":
+      // Sold-DERIVED, and named. No "(N sales)" clause is possible or implied —
+      // PriceCharting publishes no count.
+      return `Ungraded sold average ${price} via PriceCharting.`;
     default:
       // Unknown/legacy source: we cannot vouch for what it measures, so we
       // say nothing rather than guess. Silence is the safe default here.
@@ -195,6 +213,14 @@ function soldTrustBase(
     case "pokemonpricetracker":
     case "pokemonpricetracker_history":
       return { tier: "medium", reason: "third-party sold aggregate (PokemonPriceTracker)" };
+    // Same tier as PPT: transaction-derived but a vendor's aggregate. It sits
+    // below PPT within that tier in spirit (no sale count is published), which
+    // the reason line says outright rather than inventing a fourth tier for.
+    case "pricecharting":
+      return {
+        tier: "medium",
+        reason: "third-party sold aggregate (PriceCharting) — no sale count published",
+      };
     case "browse_estimate":
       return { tier: "low", reason: "asking prices, not sold data" };
     default:
@@ -334,6 +360,10 @@ export function soldCompFinishBaselineCents(
 const REAL_SOLD_SOURCES = new Set([
   "pokemonpricetracker",
   "pokemonpricetracker_history",
+  // Sold-DERIVED aggregate (eBay sold + auction house). Operator decision
+  // 2026-09-09: it counts as real sold and is eligible for deals + alerts.
+  // MUST stay in sync with SQL public.is_real_sold_source() (20261050000000).
+  "pricecharting",
   "observed",
   "finding_api",
   "marketplace_insights",
@@ -364,12 +394,19 @@ export function isAskingSource(source: string | null | undefined): boolean {
  * "N sales" mislabels asking data as sold data on the most-viewed surface.
  * Asking sources count "listings"; every other source (real sold + legacy)
  * keeps "sales". Mirrors the asking-vs-sold split in `soldMetaDescriptionPhrase`.
+ *
+ * Returns NULL when there is no count to show — `sample_size` is NULL because
+ * the source publishes none (PriceCharting returns a bare current aggregate).
+ * Callers must render nothing for null; the previous `?? 0` would have printed
+ * "0 sales" under a real price, which reads as "we found no sales" and is the
+ * exact fabrication this helper exists to prevent.
  */
 export function soldSampleCountLabel(
   source: string | null | undefined,
   sampleSize: number | null | undefined,
-): string {
-  const n = sampleSize ?? 0;
+): string | null {
+  if (sampleSize == null) return null;
+  const n = sampleSize;
   const noun = isAskingSource(source) ? "listing" : "sale";
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
@@ -453,11 +490,17 @@ export function soldCompFlaggedForFinish(
   return true;
 }
 
-/** Minimal `market_sold_comps` row shape shared by the grid and detail page. */
+/**
+ * Minimal `market_sold_comps` row shape shared by the grid and detail page.
+ *
+ * `sample_size` is nullable since 20261050000000: NULL means the source
+ * publishes no count (PriceCharting), which is distinct from 0 = verified
+ * empty. Never coerce a NULL to 0 for display.
+ */
 export type SoldTrustRow = {
   source: string | null;
   source_confidence: number | null;
-  sample_size: number;
+  sample_size: number | null;
   updated_at: string;
   average_price_cents: number | null;
 };

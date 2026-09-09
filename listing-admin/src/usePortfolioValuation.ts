@@ -53,7 +53,8 @@ type SoldCompRow = {
   average_price_cents: number | null;
   source: string | null;
   source_confidence: number | null;
-  sample_size: number;
+  /** NULL = the source publishes no count (PriceCharting); 0 = verified empty. */
+  sample_size: number | null;
   updated_at: string;
   last_checked_at: string | null;
 };
@@ -83,7 +84,13 @@ const LOTS_PAGE_SIZE = 1000;
 export type SoldTrustInputs = {
   source: string | null;
   confidence: number | null;
-  sampleSize: number;
+  /**
+   * NULL when the comp's source publishes no sale count (PriceCharting). Kept
+   * null rather than coerced to 0 — 0 means "verified empty", and a downstream
+   * reader must not mistake "no count published" for "no sales found".
+   * soldTrustAssessment() already treats both as "no thin-sample degrade".
+   */
+  sampleSize: number | null;
   /** Last time the stored VALUE changed. */
   updatedAt: string;
   /** coalesce(last_checked_at, updated_at) — last time we looked at all. */
@@ -262,7 +269,7 @@ function soldTrustInputsFrom(row: SoldCompRow | undefined): SoldTrustInputs | nu
   return {
     source: row.source,
     confidence: row.source_confidence,
-    sampleSize: row.sample_size ?? 0,
+    sampleSize: row.sample_size ?? null,
     updatedAt: row.updated_at,
     checkedAt: row.last_checked_at ?? row.updated_at,
   };

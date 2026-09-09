@@ -46,6 +46,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ---
 
+## pricecharting-integration
+- Status: in-progress
+- Owner: card-garage (lead, this session) — IC `pricecharting-ic` doing the work
+- Updated: 2026-09-09T00:10Z
+- Task: Add PriceCharting as a second real-sold source (operator decisions 2026-09-09: real sold ✓, Holo-first finish targeting ✓, PRICECHARTING_API_KEY secret). IC building: shared client, mapping table, fallback leg in queue worker, badge + is_real_sold_source() sync, budget counter, tests.
+- Next: await IC deliverable; lead verifies (tsc clean, vitest+jest green, reads full diff)
+- Blocker: none
+
 ## collab-binders-downgrade
 - Status: in-progress
 - Owner: card-garage (lead, this session) — IC `collab-binders-downgrade-ic` doing the work

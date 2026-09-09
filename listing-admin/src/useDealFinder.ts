@@ -31,7 +31,12 @@ export type DealRow = {
   bin_ebay_item_id: string | null;
   bin_updated_at: string;
   sold_avg_cents: number;
-  sold_sample_size: number;
+  /**
+   * NULL when the comp's source publishes no sale count (PriceCharting returns
+   * a bare current aggregate). The comp is still a REAL sold source — the view
+   * gates on is_real_sold_source — the COUNT is simply unknown.
+   */
+  sold_sample_size: number | null;
   sold_source: string | null;
   sold_checked_at: string;
   savings_cents: number;
@@ -48,7 +53,15 @@ export type DealFilters = {
   minDiscountPct: number;
   /** Ignore listings under this price — sub-$5 "deals" are noise for most sellers. */
   minPriceCents: number;
-  /** Require at least this many observed sales behind the comp. */
+  /**
+   * Require at least this many observed sales behind the comp.
+   *
+   * <= 1 means "don't filter" (the UI's "Any sale count" option) and is applied
+   * as NO predicate at all — a `.gte(col, 1)` would drop rows whose comp source
+   * publishes no count (PriceCharting), which is not what "any" means. At 2+ the
+   * user IS asserting an evidence floor, so an unknown count legitimately fails
+   * it: we cannot claim a comp meets a bar when nobody published the number.
+   */
   minSampleSize: number;
   sort: DealSort;
 };
@@ -70,8 +83,12 @@ export function useDealFinder(filters: DealFilters) {
         .from("market_deal_finder")
         .select(DEAL_SELECT)
         .gte("discount_pct", filters.minDiscountPct)
-        .gte("bin_price_cents", filters.minPriceCents)
-        .gte("sold_sample_size", filters.minSampleSize);
+        .gte("bin_price_cents", filters.minPriceCents);
+
+      // See DealFilters.minSampleSize: "any" must not become a NOT NULL filter.
+      if (filters.minSampleSize > 1) {
+        q = q.gte("sold_sample_size", filters.minSampleSize);
+      }
 
       q =
         filters.sort === "savings"

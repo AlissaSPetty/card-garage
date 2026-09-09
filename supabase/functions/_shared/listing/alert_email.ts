@@ -21,14 +21,19 @@ export type DueSoldAlert = {
   threshold_cents: number;
   card_name: string;
   average_price_cents: number;
-  sample_size: number;
+  /**
+   * NULL when the comp's source publishes no sale count (PriceCharting returns
+   * a bare current aggregate — market_sold_comps.sample_size, 20261050000000).
+   * The "(N sales)" clause is omitted entirely in that case; never print a 0.
+   */
+  sample_size: number | null;
   /**
    * market_sold_comps.source backing the value. due_sold_threshold_alerts()
    * only ever emits a REAL sold source (20261021000000 gates on
    * is_real_sold_source), so this is one of observed / finding_api /
    * marketplace_insights (our own or legacy eBay sold data) or
-   * pokemonpricetracker[_history] (third-party aggregate) — used only to word
-   * the line honestly. Null-tolerant for defence in depth.
+   * pokemonpricetracker[_history] / pricecharting (third-party aggregates) —
+   * used only to word the line honestly. Null-tolerant for defence in depth.
    */
   source: string | null;
 };
@@ -95,19 +100,29 @@ function alertCount(bundle: UserAlertBundle): number {
  * sources, so browse_estimate/asking never reaches here; an unexpected/null
  * source degrades to a plain "recent sold average" that claims no provenance.
  */
-function soldAverageClause(source: string | null, priceCents: number, sampleSize: number): string {
+function soldAverageClause(
+  source: string | null,
+  priceCents: number,
+  sampleSize: number | null,
+): string {
   const price = fmtCents(priceCents);
-  const n = `${sampleSize} sale${sampleSize === 1 ? "" : "s"}`;
+  // A source that publishes no count (PriceCharting) gets no count clause —
+  // printing "(0 sales)" or "(1 sale)" under a real price would invent evidence.
+  const n = sampleSize == null
+    ? ""
+    : ` (${sampleSize} sale${sampleSize === 1 ? "" : "s"})`;
   switch (source) {
     case "observed":
     case "finding_api":
     case "marketplace_insights":
-      return `recent eBay sold average ${price} (${n})`;
+      return `recent eBay sold average ${price}${n}`;
     case "pokemonpricetracker":
     case "pokemonpricetracker_history":
-      return `recent sold average ${price} via PokemonPriceTracker (${n})`;
+      return `recent sold average ${price} via PokemonPriceTracker${n}`;
+    case "pricecharting":
+      return `recent sold average ${price} via PriceCharting${n}`;
     default:
-      return `recent sold average ${price} (${n})`;
+      return `recent sold average ${price}${n}`;
   }
 }
 

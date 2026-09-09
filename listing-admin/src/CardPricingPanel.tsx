@@ -35,7 +35,8 @@ export type PricingCardInfo = {
 export type SoldCompDisplayRow = {
   card_type: string;
   average_price_cents: number | null;
-  sample_size: number;
+  /** NULL = the source publishes no count (PriceCharting); 0 = verified empty. */
+  sample_size: number | null;
   updated_at: string;
   source: string | null;
   source_confidence: number | null;
@@ -165,7 +166,9 @@ export default function CardPricingPanel({
   const trustTiers: SoldTrustTier[] = [];
   for (const finish of activeFinishes) {
     const row = soldByFinish[finish];
-    if (row && row.sample_size > 0) {
+    // sample_size 0 = verified-empty placeholder (no value to rate). NULL means
+    // the source publishes no count but the price is real — rate it.
+    if (row && row.sample_size !== 0) {
       trustTiers.push(soldTrustFor(row, finish, card).assessment.tier);
     }
   }
@@ -248,7 +251,7 @@ export default function CardPricingPanel({
                       >
                         <div className="cd-price-source-head">
                           <span className="cd-price-source-name">eBay Sold</span>
-                          {sourceMeta && soldRow && soldRow.sample_size > 0 && (
+                          {sourceMeta && soldRow && soldRow.sample_size !== 0 && (
                             <span
                               className={`sold-source-badge sold-source-badge--${sourceMeta.variant}`}
                               title={
@@ -263,7 +266,7 @@ export default function CardPricingPanel({
                         </div>
                         {soldLoading ? (
                           <div className="skeleton-block skeleton-block--cell" style={{ marginTop: 6 }} />
-                        ) : soldRow && soldRow.sample_size > 0 ? (
+                        ) : soldRow && soldRow.sample_size !== 0 ? (
                           <>
                             <div className="cd-price-source-value-row">
                               <span
@@ -275,10 +278,18 @@ export default function CardPricingPanel({
                               {trust && <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />}
                             </div>
                             <div className="cd-price-source-sub">
-                              {formatRelativeAgo(soldRow.updated_at)} ·{" "}
-                              <span className="cd-price-source-sample-count">
-                                {soldRow.sample_size} verified sale{soldRow.sample_size === 1 ? "" : "s"}
-                              </span>
+                              {formatRelativeAgo(soldRow.updated_at)}
+                              {/* No count is published for every source (PriceCharting
+                                  returns a bare aggregate) — print nothing rather
+                                  than "0 verified sales" under a real price. */}
+                              {soldRow.sample_size != null && (
+                                <>
+                                  {" · "}
+                                  <span className="cd-price-source-sample-count">
+                                    {soldRow.sample_size} verified sale{soldRow.sample_size === 1 ? "" : "s"}
+                                  </span>
+                                </>
+                              )}
                             </div>
                           </>
                         ) : soldRow?.last_checked_at ? (

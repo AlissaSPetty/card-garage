@@ -1,10 +1,27 @@
 # PriceCharting as a second real-sold source — feasibility spike
 
-**Status:** OPEN decision — spike complete, awaiting operator green-light. Revisit to build.
-**Date:** 2026-08-30 · **Owner:** card-garage lead session · **Recommendation:** GO (spike-first, then build behind operator sign-off).
+**Status: BUILT (2026-09-09) — code merged, migrations NOT yet applied.** Move this file to
+`docs/decisions/` once the migrations are pushed and the first coverage measurement lands (§8.6 is the
+one build item deliberately left open). The live reference is now the **PriceCharting row in `CLAUDE.md`
+"Where to Start"** and **`docs/DATA_FLOWS.md` §2** — CLAUDE.md wins on any disagreement with this file,
+which is preserved as the evidence trail for *why* the source was bought, not as a spec.
+**Date:** 2026-08-30 (spike) / 2026-09-09 (built) · **Owner:** card-garage lead session ·
+**Recommendation at the time:** GO — accepted.
 
-This is a pending-decision doc (like `SNAPSHOT_RETENTION_DECISION.md`), not a settled plan record — it does
-NOT belong in `docs/decisions/` until built. Read `CLAUDE.md` first; this assumes the sold-comp subsystem
+**What shipped vs. what this doc guessed.** Three of §6's guesses were settled by the build and this doc
+still states the guess; trust the built behaviour:
+1. **Graded is impossible at our tier.** §4 sketched a graded ladder mapped onto PriceCharting's
+   video-game field names. A live API test on 2026-09-09 confirmed the Premium ($6/mo) tier returns
+   **NO graded fields at all** — `loose-price` (ungraded, integer pennies) is the ONLY relevant field.
+   The integration is entirely ungraded; do not build a graded path from §4's ladder.
+2. **The trust-model call (§7.2) was answered YES.** `'pricecharting'` is a real sold source in both SQL
+   `is_real_sold_source()` and TS `REAL_SOLD_SOURCES`, eligible for deals and sold-threshold alerts, with
+   its own "PriceCharting" badge.
+3. **"No sample size" became a NULLABLE COLUMN, not a flag.** §6 said "sample null / a dedicated flag";
+   the build made `market_sold_comps.sample_size` genuinely nullable, because `0` already means
+   *verified empty* everywhere in this codebase and `1` would fabricate a sale. See the CLAUDE.md row.
+
+Read `CLAUDE.md` first; this assumes the sold-comp subsystem
 (`docs/DATA_FLOWS.md` §2, `market_sold_comps_ingest_card.ts`, the finish tri-sync, invariants #1/#2/#9).
 
 ---
@@ -160,7 +177,7 @@ calls at 1/sec cover our volume). So the recurring cost of this integration is *
    badged as sold-derived.
 3. **Scope of the first build:** tail-only (cards PPT can't serve — highest ROI, lowest cost) vs broader. Recommend tail-only first, measure, then widen.
 
-## 8. Build scope (once green-lit)
+## 8. Build scope (once green-lit) — ALL BUILT 2026-09-09 EXCEPT #6's coverage measurement
 
 1. Vault secret + a `pokemon-price-charting.ts` shared client (`/api/products` search + `/api/product` fetch,
    pinned, pennies passthrough).

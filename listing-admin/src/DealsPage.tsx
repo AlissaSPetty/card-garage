@@ -80,7 +80,7 @@ export default function DealsPage({ session }: Props) {
               onChange={(e) => set({ minSampleSize: Number(e.target.value) })}
             >
               {[
-                [1, "Any sale count"],
+                [1, "Any / not published"],
                 [2, "2+ sales"],
                 [5, "5+ sales"],
               ].map(([v, label]) => (
