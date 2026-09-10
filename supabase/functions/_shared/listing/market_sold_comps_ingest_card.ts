@@ -19,6 +19,7 @@ import {
   type PptGradedResult,
 } from "./pokemon_price_tracker.ts";
 import {
+  cardNumberMatchesProductName,
   consoleNameMatchesCardSet,
   fetchPricechartingLoosePrice,
   priceChartingApiKey,
@@ -669,6 +670,18 @@ export async function tryPriceChartingSoldFallback(
       }));
     }
 
+    const cardNumMismatch = !cardNumberMatchesProductName(
+      match?.name ?? null,
+      card.card_number ?? null,
+    );
+    if (cardNumMismatch) {
+      console.log("[pricecharting_card_number_mismatch]", JSON.stringify({
+        card: card.id,
+        matched_name: match?.name ?? null,
+        card_number: card.card_number ?? null,
+      }));
+    }
+
     const { error: insErr } = await admin
       .from("pokemon_card_pricecharting_id")
       .upsert({
@@ -676,9 +689,10 @@ export async function tryPriceChartingSoldFallback(
         pricecharting_id: match?.id ?? null,
         search_query: [query, (card.card_set ?? "").trim()].filter(Boolean).join(" "),
         matched_name: match?.name ?? null,
-        low_confidence: match?.lowConfidence ?? false,
         console_name: match?.consoleName ?? null,
+        low_confidence: match?.lowConfidence ?? false,
         console_name_mismatch: consoleMismatch,
+        card_number_mismatch: cardNumMismatch,
         resolved_at: new Date().toISOString(),
       }, { onConflict: "pokemon_card_image_id" });
     if (insErr) {

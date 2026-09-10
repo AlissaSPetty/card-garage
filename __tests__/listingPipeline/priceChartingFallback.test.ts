@@ -140,6 +140,11 @@ const SEARCH_HIT_WRONG_SET = {
   status: "success",
   products: [{ id: "9999", "product-name": "Charizard #4", "console-name": "Pokemon Base Set 2", "loose-price": 80_000 }],
 };
+/** Same set, same name, but PriceCharting embeds a different card number (#25 vs catalog 4/102). */
+const SEARCH_HIT_WRONG_NUMBER = {
+  status: "success",
+  products: [{ id: "9999", "product-name": "Charizard #25", "console-name": "Pokemon Base Set" }],
+};
 const SEARCH_MISS = { status: "success", products: [] };
 const PRODUCT = { status: "success", id: "6910", "loose-price": 136_825 };
 
@@ -232,9 +237,11 @@ describe("tryPriceChartingSoldFallback", () => {
       table: "pokemon_card_pricecharting_id",
       pokemon_card_image_id: "card-holo",
       pricecharting_id: "6910",
-      low_confidence: false,
       console_name: "Pokemon Base Set",
+      low_confidence: false,
       console_name_mismatch: false,
+      // "#4" matches catalog "4/102" → no mismatch.
+      card_number_mismatch: false,
     });
     // The search query drops TCGplayer's print-run qualifiers, which
     // PriceCharting tags differently.
@@ -268,6 +275,27 @@ describe("tryPriceChartingSoldFallback", () => {
     // Still returns the price — mismatch is a flag for review, not a refusal.
     expect(result?.averageCents).toBe(80_000);
     expect(log.mock.calls.some((c) => c[0] === "[pricecharting_console_name_mismatch]")).toBe(true);
+  });
+
+  it("sets card_number_mismatch=true and still stores the value when the product-name number differs from the catalog card_number", async () => {
+    const stub = makeAdmin({ mapRow: null });
+    // SEARCH_HIT_WRONG_NUMBER: product-name "#25" vs HOLO_CARD.card_number "4/102" → mismatch.
+    mockFetchSequence([SEARCH_HIT_WRONG_NUMBER, PRODUCT]);
+
+    const result = await tryPriceChartingSoldFallback(
+      asAdmin(stub),
+      HOLO_CARD,
+      "Holo",
+      false,
+    );
+
+    expect(stub.upserts).toHaveLength(1);
+    expect(stub.upserts[0]).toMatchObject({
+      table: "pokemon_card_pricecharting_id",
+      card_number_mismatch: true,
+    });
+    // NOT a refusal — the value is stored, the flag is the verification handle.
+    expect(result?.averageCents).toBe(136_825);
   });
 
   it("records a NO-MATCH search as a null id so the card is never re-searched", async () => {
