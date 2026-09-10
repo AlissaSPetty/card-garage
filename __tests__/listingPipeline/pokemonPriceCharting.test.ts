@@ -1,4 +1,5 @@
 import {
+  consoleNameMatchesCardSet,
   extractLoosePriceCents,
   extractPriceChartingMatch,
   fetchPricechartingLoosePrice,
@@ -102,23 +103,58 @@ describe("searchMatchIsLowConfidence", () => {
   });
 });
 
+describe("consoleNameMatchesCardSet", () => {
+  it("matches after stripping the 'Pokemon ' prefix", () => {
+    expect(consoleNameMatchesCardSet("Pokemon Neo Destiny", "Neo Destiny")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon Base Set", "Base Set")).toBe(true);
+  });
+
+  it("is case- and whitespace-insensitive", () => {
+    expect(consoleNameMatchesCardSet("POKEMON NEO DESTINY", "neo destiny")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon  Base  Set", "Base Set")).toBe(true);
+  });
+
+  it("returns false when the set names differ — a wrong-printing signal", () => {
+    expect(consoleNameMatchesCardSet("Pokemon Neo Destiny", "Base Set")).toBe(false);
+    expect(consoleNameMatchesCardSet("Pokemon Base Set", "Neo Destiny")).toBe(false);
+  });
+
+  it("returns true (no signal) when either value is absent", () => {
+    expect(consoleNameMatchesCardSet(null, "Neo Destiny")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon Neo Destiny", null)).toBe(true);
+    expect(consoleNameMatchesCardSet(null, null)).toBe(true);
+  });
+
+  it("flags known promo naming differences (acceptable — those rows need review anyway)", () => {
+    // PriceCharting: "Pokemon Black Star Promo", our catalog: "Black Star Promos"
+    expect(consoleNameMatchesCardSet("Pokemon Black Star Promo", "Black Star Promos")).toBe(false);
+  });
+});
+
 describe("extractPriceChartingMatch", () => {
-  it("takes the top hit's id and product-name, and extracts loose-price", () => {
+  it("takes the top hit's id, product-name, console-name, and loose-price", () => {
     expect(extractPriceChartingMatch(SEARCH_BODY)).toEqual({
       id: "6910",
       name: "Shining Charizard #107",
       lowConfidence: false,
       loosePriceCents: 136825,
+      consoleName: "Pokemon Neo Destiny",
     });
   });
 
-  it("flags a low-confidence top-1 pick; loosePriceCents is null when search hit has no price", () => {
+  it("flags a low-confidence top-1 pick; consoleName is extracted, loosePriceCents null when absent", () => {
     expect(extractPriceChartingMatch(AMBIGUOUS_SEARCH_BODY)).toEqual({
       id: "111",
       name: "Judge [Professor Program]",
       lowConfidence: true,
       loosePriceCents: null,
+      consoleName: "Pokemon Promo",
     });
+  });
+
+  it("consoleName is null when the hit has no console-name field", () => {
+    const m = extractPriceChartingMatch({ products: [{ id: "1", "product-name": "X" }] });
+    expect(m?.consoleName).toBeNull();
   });
 
   it("coerces a numeric id to a string", () => {
@@ -175,6 +211,7 @@ describe("searchPriceCharting", () => {
       name: "Shining Charizard #107",
       lowConfidence: false,
       loosePriceCents: 136825,
+      consoleName: "Pokemon Neo Destiny",
     });
     const url = String(fetchMock.mock.calls[0][0]);
     expect(url).toContain("/api/products");

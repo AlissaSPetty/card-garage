@@ -130,10 +130,15 @@ function mockFetchSequence(bodies: unknown[]) {
   return fn;
 }
 
-// /api/products returns loose-price inline — same field, same pennies format.
+// /api/products returns loose-price and console-name inline.
+// HOLO_CARD has card_set "Base Set" -> "Pokemon Base Set" matches -> no mismatch.
 const SEARCH_HIT = {
   status: "success",
   products: [{ id: "6910", "product-name": "Charizard #4", "console-name": "Pokemon Base Set", "loose-price": 136_825 }],
+};
+const SEARCH_HIT_WRONG_SET = {
+  status: "success",
+  products: [{ id: "9999", "product-name": "Charizard #4", "console-name": "Pokemon Base Set 2", "loose-price": 80_000 }],
 };
 const SEARCH_MISS = { status: "success", products: [] };
 const PRODUCT = { status: "success", id: "6910", "loose-price": 136_825 };
@@ -220,6 +225,8 @@ describe("tryPriceChartingSoldFallback", () => {
       pokemon_card_image_id: "card-holo",
       pricecharting_id: "6910",
       low_confidence: false,
+      console_name: "Pokemon Base Set",
+      console_name_mismatch: false,
     });
     // The search query drops TCGplayer's print-run qualifiers, which
     // PriceCharting tags differently.
@@ -231,6 +238,28 @@ describe("tryPriceChartingSoldFallback", () => {
       fn: "consume_pricecharting_call",
       args: { p_bucket: "sweep", p_cost: 1 },
     });
+  });
+
+  it("stores console_name_mismatch=true and logs when console-name doesn't match card_set", async () => {
+    const stub = makeAdmin({ mapRow: null });
+    mockFetchSequence([SEARCH_HIT_WRONG_SET]);
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+
+    const result = await tryPriceChartingSoldFallback(
+      asAdmin(stub),
+      HOLO_CARD,
+      "Holo",
+      false,
+    );
+
+    expect(stub.upserts[0]).toMatchObject({
+      pricecharting_id: "9999",
+      console_name: "Pokemon Base Set 2",
+      console_name_mismatch: true,
+    });
+    // Still returns the price — mismatch is a flag for review, not a refusal.
+    expect(result?.averageCents).toBe(80_000);
+    expect(log.mock.calls.some((c) => c[0] === "[pricecharting_console_name_mismatch]")).toBe(true);
   });
 
   it("records a NO-MATCH search as a null id so the card is never re-searched", async () => {

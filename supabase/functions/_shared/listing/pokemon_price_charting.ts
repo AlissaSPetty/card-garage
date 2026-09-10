@@ -65,6 +65,12 @@ export type PriceChartingMatch = {
    * Callers should use this and skip the second /api/product fetch.
    */
   loosePriceCents: number | null;
+  /**
+   * PriceCharting's `console-name` for the matched product (e.g. "Pokemon Neo
+   * Destiny"). Used to detect set mismatches: after stripping the "Pokemon "
+   * prefix, it should equal our catalog's card_set. Null when absent.
+   */
+  consoleName: string | null;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -97,6 +103,27 @@ export function searchMatchIsLowConfidence(
 }
 
 /**
+ * True when PriceCharting's console-name is consistent with our catalog's
+ * card_set. Strips the "Pokemon " prefix from console-name (case-insensitive)
+ * before comparing, since PriceCharting always includes it and we don't.
+ *
+ * Returns true (no mismatch flagged) when either value is absent — absence is
+ * not a set mismatch, just missing data. The mismatch signal is only meaningful
+ * when both sides are present.
+ *
+ * Pure + exported for Jest.
+ */
+export function consoleNameMatchesCardSet(
+  consoleName: string | null,
+  cardSet: string | null,
+): boolean {
+  if (!consoleName || !cardSet) return true;
+  const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+  const pcSet = normalize(consoleName.replace(/^pokemon\s+/i, ""));
+  return pcSet === normalize(cardSet);
+}
+
+/**
  * Pull the best match out of a /api/products response envelope.
  * Pure + exported for Jest. Returns null rather than guessing when the shape is
  * unrecognized or the top hit carries no usable id — the mapping table records
@@ -123,6 +150,11 @@ export function extractPriceChartingMatch(body: unknown): PriceChartingMatch | n
     .map((r) => (typeof r["product-name"] === "string" ? r["product-name"] as string : ""))
     .filter((n) => n !== "");
 
+  const consoleNameRaw = top["console-name"];
+  const consoleName = typeof consoleNameRaw === "string" && consoleNameRaw.trim()
+    ? consoleNameRaw.trim()
+    : null;
+
   return {
     id: idStr,
     name,
@@ -130,6 +162,7 @@ export function extractPriceChartingMatch(body: unknown): PriceChartingMatch | n
     // The search response already includes loose-price — extract it here so the
     // caller can skip the second /api/product fetch on first pass.
     loosePriceCents: extractLoosePriceCents(top),
+    consoleName,
   };
 }
 

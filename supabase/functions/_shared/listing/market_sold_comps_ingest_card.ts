@@ -19,6 +19,7 @@ import {
   type PptGradedResult,
 } from "./pokemon_price_tracker.ts";
 import {
+  consoleNameMatchesCardSet,
   fetchPricechartingLoosePrice,
   priceChartingApiKey,
   searchPriceCharting,
@@ -662,6 +663,19 @@ export async function tryPriceChartingSoldFallback(
     const query = stripNameQualifiers(name);
     const match = await searchPriceCharting(token, query, card.card_set ?? null);
 
+    const consoleMismatch = !consoleNameMatchesCardSet(
+      match?.consoleName ?? null,
+      card.card_set ?? null,
+    );
+    if (consoleMismatch && match?.consoleName) {
+      console.log("[pricecharting_console_name_mismatch]", JSON.stringify({
+        card: card.id,
+        card_set: card.card_set,
+        console_name: match.consoleName,
+        matched_id: match.id,
+      }));
+    }
+
     const { error: insErr } = await admin
       .from("pokemon_card_pricecharting_id")
       .upsert({
@@ -670,6 +684,8 @@ export async function tryPriceChartingSoldFallback(
         search_query: [query, (card.card_set ?? "").trim()].filter(Boolean).join(" "),
         matched_name: match?.name ?? null,
         low_confidence: match?.lowConfidence ?? false,
+        console_name: match?.consoleName ?? null,
+        console_name_mismatch: consoleMismatch,
         resolved_at: new Date().toISOString(),
       }, { onConflict: "pokemon_card_image_id" });
     if (insErr) {
