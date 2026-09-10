@@ -58,6 +58,13 @@ export type PriceChartingMatch = {
    * flagging it is what makes a verification pass possible.
    */
   lowConfidence: boolean;
+  /**
+   * `loose-price` already extracted from the search response (the /api/products
+   * endpoint returns the same field as /api/product). Non-null when the search
+   * hit carries a usable ungraded price, null when it is absent/zero/implausible.
+   * Callers should use this and skip the second /api/product fetch.
+   */
+  loosePriceCents: number | null;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -116,7 +123,14 @@ export function extractPriceChartingMatch(body: unknown): PriceChartingMatch | n
     .map((r) => (typeof r["product-name"] === "string" ? r["product-name"] as string : ""))
     .filter((n) => n !== "");
 
-  return { id: idStr, name, lowConfidence: searchMatchIsLowConfidence(names) };
+  return {
+    id: idStr,
+    name,
+    lowConfidence: searchMatchIsLowConfidence(names),
+    // The search response already includes loose-price — extract it here so the
+    // caller can skip the second /api/product fetch on first pass.
+    loosePriceCents: extractLoosePriceCents(top),
+  };
 }
 
 /**

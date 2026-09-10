@@ -20,7 +20,9 @@ import {
 const SEARCH_BODY = {
   status: "success",
   products: [
-    { id: "6910", "product-name": "Shining Charizard #107", "console-name": "Pokemon Neo Destiny" },
+    // The /api/products endpoint returns loose-price inline — the same field
+    // /api/product returns, in the same integer-pennies format.
+    { id: "6910", "product-name": "Shining Charizard #107", "console-name": "Pokemon Neo Destiny", "loose-price": 136825 },
     { id: "6911", "product-name": "Dark Tyranitar #29", "console-name": "Pokemon Neo Destiny" },
   ],
 };
@@ -101,19 +103,21 @@ describe("searchMatchIsLowConfidence", () => {
 });
 
 describe("extractPriceChartingMatch", () => {
-  it("takes the top hit's id and product-name", () => {
+  it("takes the top hit's id and product-name, and extracts loose-price", () => {
     expect(extractPriceChartingMatch(SEARCH_BODY)).toEqual({
       id: "6910",
       name: "Shining Charizard #107",
       lowConfidence: false,
+      loosePriceCents: 136825,
     });
   });
 
-  it("flags a low-confidence top-1 pick", () => {
+  it("flags a low-confidence top-1 pick; loosePriceCents is null when search hit has no price", () => {
     expect(extractPriceChartingMatch(AMBIGUOUS_SEARCH_BODY)).toEqual({
       id: "111",
       name: "Judge [Professor Program]",
       lowConfidence: true,
+      loosePriceCents: null,
     });
   });
 
@@ -170,6 +174,7 @@ describe("searchPriceCharting", () => {
       id: "6910",
       name: "Shining Charizard #107",
       lowConfidence: false,
+      loosePriceCents: 136825,
     });
     const url = String(fetchMock.mock.calls[0][0]);
     expect(url).toContain("/api/products");

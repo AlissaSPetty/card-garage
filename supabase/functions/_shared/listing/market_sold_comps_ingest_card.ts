@@ -636,6 +636,9 @@ export async function tryPriceChartingSoldFallback(
   }
 
   let pricechartingId: string | null;
+  // Set on a first-pass search: the search response already includes loose-price,
+  // so the second /api/product fetch is skipped when this is non-null.
+  let searchCacheCents: number | null = null;
   if (mapRow) {
     // A row with a NULL id is the negative cache: searched, nothing matched.
     // Deleting the row is how an operator forces a re-search.
@@ -677,18 +680,26 @@ export async function tryPriceChartingSoldFallback(
 
     pricechartingId = match?.id ?? null;
     if (!pricechartingId) return null;
+    searchCacheCents = match?.loosePriceCents ?? null;
   }
 
-  // ---- fetch the ungraded value --------------------------------------------
-  const { data: budgetOk, error: budgetErr } = await admin
-    .rpc("consume_pricecharting_call", { p_bucket: bucket, p_cost: 1 });
-  if (budgetErr) {
-    console.error("consume_pricecharting_call error:", budgetErr.message);
-    return null;
+  // ---- resolve the ungraded value ------------------------------------------
+  // On a first-pass search the price is already in the search response — use
+  // it directly and skip the second /api/product fetch. On a cached-mapping
+  // pass (only a stored id, no fresh search) we still need the fetch call.
+  let looseCents: number | null;
+  if (searchCacheCents != null) {
+    looseCents = searchCacheCents;
+  } else {
+    const { data: budgetOk, error: budgetErr } = await admin
+      .rpc("consume_pricecharting_call", { p_bucket: bucket, p_cost: 1 });
+    if (budgetErr) {
+      console.error("consume_pricecharting_call error:", budgetErr.message);
+      return null;
+    }
+    if (budgetOk === false) return null;
+    looseCents = await fetchPricechartingLoosePrice(token, pricechartingId);
   }
-  if (budgetOk === false) return null;
-
-  const looseCents = await fetchPricechartingLoosePrice(token, pricechartingId);
   if (looseCents == null) return null;
 
   console.log("[pricecharting_sold_fallback]", JSON.stringify({

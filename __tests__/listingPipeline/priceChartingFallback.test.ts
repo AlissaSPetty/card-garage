@@ -130,9 +130,10 @@ function mockFetchSequence(bodies: unknown[]) {
   return fn;
 }
 
+// /api/products returns loose-price inline — same field, same pennies format.
 const SEARCH_HIT = {
   status: "success",
-  products: [{ id: "6910", "product-name": "Charizard #4", "console-name": "Pokemon Base Set" }],
+  products: [{ id: "6910", "product-name": "Charizard #4", "console-name": "Pokemon Base Set", "loose-price": 136_825 }],
 };
 const SEARCH_MISS = { status: "success", products: [] };
 const PRODUCT = { status: "success", id: "6910", "loose-price": 136_825 };
@@ -200,9 +201,11 @@ describe("tryPriceChartingSoldFallback", () => {
     expect(stub.admin.from).not.toHaveBeenCalled();
   });
 
-  it("(b) resolves and STORES the mapping on the first call, then returns the price", async () => {
+  it("(b) resolves and STORES the mapping on the first call, returns price from search — ONE api call total", async () => {
     const stub = makeAdmin({ mapRow: null });
-    mockFetchSequence([SEARCH_HIT, PRODUCT]);
+    // Only one fetch: the search. The price is in the search response so the
+    // second /api/product call is skipped entirely on first pass.
+    mockFetchSequence([SEARCH_HIT]);
 
     const result = await tryPriceChartingSoldFallback(
       asAdmin(stub),
@@ -222,6 +225,12 @@ describe("tryPriceChartingSoldFallback", () => {
     // PriceCharting tags differently.
     expect(stub.upserts[0].search_query).toBe("Charizard - 4/102 Base Set");
     expect(result?.averageCents).toBe(136_825);
+    // Only ONE budget unit consumed: the search call. No second /api/product fetch.
+    expect(stub.rpcCalls).toHaveLength(1);
+    expect(stub.rpcCalls[0]).toEqual({
+      fn: "consume_pricecharting_call",
+      args: { p_bucket: "sweep", p_cost: 1 },
+    });
   });
 
   it("records a NO-MATCH search as a null id so the card is never re-searched", async () => {
