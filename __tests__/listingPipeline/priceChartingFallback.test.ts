@@ -188,13 +188,21 @@ describe("tryPriceChartingSoldFallback", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("skips sealed products entirely", async () => {
-    const stub = makeAdmin({});
-    const sealed: PokemonCardCompSource = { ...NORMAL_ONLY_CARD, card_number: "" };
-    expect(
-      await tryPriceChartingSoldFallback(asAdmin(stub), sealed, "Normal", true),
-    ).toBeNull();
-    expect(stub.admin.from).not.toHaveBeenCalled();
+  it("processes sealed products — no sealed guard, mapping read proceeds", async () => {
+    // Sealed = blank card_number. The function no longer skips sealed; it reads
+    // the mapping table the same way it does for singles.
+    const stub = makeAdmin({ mapRow: { pricecharting_id: "6910" } });
+    mockFetchSequence([PRODUCT]);
+
+    const result = await tryPriceChartingSoldFallback(
+      asAdmin(stub),
+      { ...NORMAL_ONLY_CARD, card_number: "" },
+      "Normal",
+      true,
+    );
+
+    expect(stub.admin.from).toHaveBeenCalled();
+    expect(result?.averageCents).toBe(136_825);
   });
 
   it("is inert when PRICECHARTING_API_KEY is unset", async () => {

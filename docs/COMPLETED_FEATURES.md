@@ -21,6 +21,72 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## PriceCharting improvements: 1-call path, 15 k/day budget, set-mismatch flag
+
+**What it does (user's view).** Three improvements to the PriceCharting integration on top of
+the 2026-09-09 initial ship. The changes are invisible to most users but increase the depth of
+coverage and the quality of the operator's audit trail:
+
+1. **1-call path on first pass.** Resolving a card's PriceCharting id (the search call) and
+   reading its price are no longer two round trips. The `/api/products` search response already
+   carries `loose-price`; the code now extracts it there and skips the second `/api/product`
+   fetch on a card's first encounter (subsequent passes were already one call).
+
+2. **15 k/day budget.** The 500-call daily cap was a conservative hold at initial ship; it is
+   now raised to 15,000. That is still far under the vendor's 86,400/day rate limit and leaves
+   the integration room to reach unmapped cards without throttling.
+
+3. **Set-mismatch detection.** The mapping row now stores **`console_name`** (PriceCharting's
+   set identifier, e.g. `"Pokemon Neo Destiny"`) and **`console_name_mismatch`** — `true` when
+   the PriceCharting console-name differs from our catalog's `card_set` after stripping the
+   `"Pokemon "` prefix. A mismatch means the top-1 search result is likely the wrong printing
+   of the card. Like `low_confidence`, this is a flag for the operator verification pass, not a
+   refusal; the price is still stored and used.
+
+Also shipped this branch (prior to the improvements above): **`20261051000000`** exempts
+`source = 'pricecharting'` from the `sold_comp_ratio_ok` ratio gate in `market_deal_finder`.
+Vintage ungraded values legitimately sit below TCGplayer (raw market vs. graded/high-end
+demand), so the gate would reject exactly the tail PriceCharting exists for. This resolves open
+item (a) in the prior entry.
+
+**Completion date.** 2026-09-10.
+
+**Commits on this branch.** `678c2ae` (1-call fix + budget cap), `b1225de` (console_name +
+mismatch flag), `702b256` (ratio gate exemption), `860d1a3` (PPT empty-result no-block fix),
+`1e22e45` (docs).
+
+**Surfaces it touches.**
+- `supabase/functions/_shared/listing/pokemon_price_charting.ts` — `PriceChartingMatch` gains
+  `loosePriceCents` and `consoleName`; `extractPriceChartingMatch()` extracts both; new exported
+  pure function `consoleNameMatchesCardSet()`.
+- `supabase/functions/_shared/listing/market_sold_comps_ingest_card.ts` —
+  `tryPriceChartingSoldFallback()` uses `loosePriceCents` from the search result on first pass
+  (one API call, not two); upsert now stores `console_name` and `console_name_mismatch`.
+- Migration `20261051000000` — `market_deal_finder` exempts `source = 'pricecharting'` from the
+  ratio gate; view restated.
+- Migration `20261052000000` — budget column default 500 → 15,000; `consume_pricecharting_call()`
+  restated with `coalesce(…, 15000)` fallback; invariant #9 revoke/grant re-asserted.
+- Migration `20261053000000` — `console_name text` + `console_name_mismatch boolean NOT NULL
+  DEFAULT false` on `pokemon_card_pricecharting_id`; partial index
+  `idx_pricecharting_id_console_name_mismatch` for the verification pass.
+
+**How it was verified.** `npm test` (root Jest) — 329 tests passing, including 30 shared-client
+cases and 15 fallback-leg cases. 1-call behavior is asserted by a test that provides only one
+fetch mock and confirms exactly one RPC budget call. The `console_name_mismatch=true` path is
+tested end-to-end (search with a wrong-set hit → upsert flag, log line, price returned). Both
+migrations applied to prod.
+
+**What is NOT verified.**
+- The `console_name_mismatch` flag has not been spot-checked against live mapping rows. Rows
+  minted before `20261053000000` have `console_name_mismatch = false` (default) even though they
+  were not evaluated — only new searches set the flag.
+- The 1-call saving has not been measured in live traffic; the behavior is covered by tests only.
+- Open from the prior entry: **(b)** `/deals` defaults its "Comp confidence" filter to "2+ sales",
+  which an unknown count cannot satisfy — PriceCharting deals appear only at the
+  "Any / not published" setting.
+
+---
+
 ## PriceCharting — a second real-sold price source
 
 **What it does (user's view).** Cards that had no eBay sold price at all can now show one.

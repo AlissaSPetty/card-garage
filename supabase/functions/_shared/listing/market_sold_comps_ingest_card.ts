@@ -595,9 +595,9 @@ export function priceChartingTargetFinish(
  * sold_comp_ratio_ok gate still keeps it out of /deals. Changing that is a
  * display-trust decision for the operator, not this leg's business.)
  *
- * Returns null (fall through to Browse) when: the token is unset, the card is
- * sealed, this is not the target finish, the card has no match, the budget is
- * spent, or PriceCharting has no ungraded value. Never returns the clean-empty
+ * Returns null (fall through to Browse) when: the token is unset, this is not
+ * the target finish, the card has no match, the budget is spent, or
+ * PriceCharting has no ungraded value. Never returns the clean-empty
  * shape — "PriceCharting doesn't have it" is not evidence that no sales exist,
  * and claiming a verified empty would park the card dormant on that non-claim.
  */
@@ -610,13 +610,6 @@ export async function tryPriceChartingSoldFallback(
 ): Promise<SoldCompsFetchResult | null> {
   const token = priceChartingApiKey();
   if (!token) return null;
-
-  // Singles only. PriceCharting does catalogue sealed product, but our sealed
-  // rows have no collector number to disambiguate a full-text search and the
-  // sealed sold path already has a working query + MSRP-anchored guard. Adding
-  // an unguarded vendor aggregate there is a separate decision with its own
-  // evidence requirement.
-  if (sealed) return null;
 
   // One price per product → exactly one finish row. Skip every other finish
   // entirely, so we never spend a call we would refuse to write.
