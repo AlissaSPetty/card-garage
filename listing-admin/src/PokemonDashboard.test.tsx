@@ -438,6 +438,36 @@ describe("PokemonDashboard", () => {
     });
   });
 
+  it("hides Home-only surfaces and reuses the filter toolbar when scoped to a set (drill-in props)", async () => {
+    render(
+      harness(
+        <PokemonDashboard
+          session={null}
+          theme="light"
+          setTheme={() => {}}
+          onSignOut={() => {}}
+          showHot24={false}
+          showCollectionQuickView={false}
+          showIntro={false}
+          initialCardSet={{ series: "me", card_set: "ME05: Pitch Black", mode: "singles" }}
+        />,
+      ),
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Loading catalog…/)).not.toBeInTheDocument();
+    });
+    // Intro (Import CSV) is off for the drill-in.
+    expect(screen.queryByRole("button", { name: "Import CSV" })).not.toBeInTheDocument();
+    // Hot 24 is off.
+    expect(screen.queryByText("Hot 24")).not.toBeInTheDocument();
+    // The full filter toolbar still renders unchanged (Regression Guard: the
+    // whole PokemonDashboard grid is reused, not a stripped copy).
+    expect(await screen.findByLabelText("Series")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Name or number/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Reset all filters/ })).toBeInTheDocument();
+  });
+
   it("sorts sealed products by release date by default and offers no name sort", async () => {
     mockFrom.mockImplementation((table: string) => {
       if (table === "pokemon_sealed_products_browse") {

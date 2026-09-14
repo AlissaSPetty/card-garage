@@ -123,12 +123,34 @@ type PokemonIngestResponse = {
 };
 
 
+/**
+ * A set to open the grid scoped to (the /sets drill-in, Phase 4). `card_set`
+ * alone identifies a set catalog-wide and scopes the grid, so `series` (a series
+ * GROUP key for singles; unused/"" for sealed) is only there to pre-select the
+ * toolbar dropdown and may be "".
+ */
+export type InitialCardSet = {
+  series: string;
+  card_set: string;
+  mode: "singles" | "sealed";
+};
+
 export type PokemonDashboardProps = {
   /** null = logged-out visitor (public browsing, 2026-07-16). */
   session: Session | null;
   theme: Theme;
   setTheme: React.Dispatch<React.SetStateAction<Theme>>;
   onSignOut: () => void | Promise<void>;
+  /**
+   * Additive display props (Phase 4). Every default preserves today's full
+   * dashboard behavior, so nothing that renders <PokemonDashboard> without them
+   * changes. The /sets drill-in passes showHot24/showCollectionQuickView/showIntro
+   * = false and an initialCardSet to reuse the entire filter toolbar + grid.
+   */
+  showHot24?: boolean;
+  showCollectionQuickView?: boolean;
+  showIntro?: boolean;
+  initialCardSet?: InitialCardSet | null;
 };
 
 // ── Instant grid load: cached newest-set default filters (2026-07-19) ──────
@@ -185,7 +207,15 @@ function writeCachedDefaultFilters(v: CachedDefaultFilters) {
 export default function PokemonDashboard({
   session,
   theme,
+  showHot24 = true,
+  showCollectionQuickView = true,
+  showIntro = true,
+  initialCardSet = null,
 }: PokemonDashboardProps) {
+  // A singles drill-in seeds the singles filters + skips newest-default
+  // resolution; a sealed drill-in opens in sealed mode with the set pre-picked.
+  const singlesDrillIn = initialCardSet?.mode === "singles" ? initialCardSet : null;
+  const sealedDrillIn = initialCardSet?.mode === "sealed" ? initialCardSet : null;
   const queryClient = useQueryClient();
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -225,7 +255,9 @@ export default function PokemonDashboard({
   // Catalog mode — singles vs. sealed products. Deliberately NOT persisted
   // (localStorage/URL): filters reset every time the dashboard is left and
   // returned to, and the mode toggle resets both modes' filters (2026-07-18).
-  const [catalogMode, setCatalogMode] = useState<"singles" | "sealed">("singles");
+  const [catalogMode, setCatalogMode] = useState<"singles" | "sealed">(
+    initialCardSet?.mode ?? "singles",
+  );
 
   const [pokemonCardsPage, setPokemonCardsPage] = useState(1);
   // Cached newest-set default (see module header note): when present, apply it
@@ -238,22 +270,33 @@ export default function PokemonDashboard({
   // grid's default is a NARROWED view, so "series is set" is not evidence the
   // user filtered anything. Null until the cache or the RPC resolves one.
   const [defaultViewFilters, setDefaultViewFilters] = useState<CachedDefaultFilters | null>(
-    () => readCachedDefaultFilters(),
+    () =>
+      singlesDrillIn
+        ? { series: singlesDrillIn.series, card_set: singlesDrillIn.card_set }
+        : readCachedDefaultFilters(),
   );
   const rememberDefaultFilters = useCallback((v: CachedDefaultFilters) => {
     writeCachedDefaultFilters(v);
     setDefaultViewFilters(v);
   }, []);
-  const [pokemonCardFilters, setPokemonCardFilters] = useState<PokemonCardFilters>(() =>
-    cachedDefaultFilters
+  const [pokemonCardFilters, setPokemonCardFilters] = useState<PokemonCardFilters>(() => {
+    if (singlesDrillIn) {
+      return {
+        ...EMPTY_POKEMON_CARD_FILTERS,
+        series: singlesDrillIn.series,
+        card_set: singlesDrillIn.card_set,
+        sort: SINGLES_DEFAULT_SORT,
+      };
+    }
+    return cachedDefaultFilters
       ? {
           ...EMPTY_POKEMON_CARD_FILTERS,
           series: cachedDefaultFilters.series,
           card_set: cachedDefaultFilters.card_set,
           sort: SINGLES_DEFAULT_SORT,
         }
-      : { ...EMPTY_POKEMON_CARD_FILTERS },
-  );
+      : { ...EMPTY_POKEMON_CARD_FILTERS };
+  });
   const pokemonCardFiltersRef = useRef(pokemonCardFilters);
   pokemonCardFiltersRef.current = pokemonCardFilters;
   // Search debounce (see SEARCH_DEBOUNCE_MS note): the grid query stays
@@ -271,8 +314,13 @@ export default function PokemonDashboard({
   const gridSearchSettled =
     debouncedGridName.trim() === pokemonCardFilters.name.trim() &&
     debouncedGridCardNumber.trim() === pokemonCardFilters.card_number.trim();
-  const hasAutoSelectedNewestRef = useRef(false);
-  const [filtersReady, setFiltersReady] = useState(cachedDefaultFilters !== null);
+  // A singles drill-in already knows its set, so mark the newest-default
+  // resolution as "done" (its RPC effect early-returns without stomping the
+  // seeded set) and unblock the grid query immediately.
+  const hasAutoSelectedNewestRef = useRef(singlesDrillIn !== null);
+  const [filtersReady, setFiltersReady] = useState(
+    singlesDrillIn !== null || cachedDefaultFilters !== null,
+  );
 
   const pokemonCardsPageRef = useRef(pokemonCardsPage);
   pokemonCardsPageRef.current = pokemonCardsPage;
@@ -373,6 +421,18 @@ export default function PokemonDashboard({
     },
     [],
   );
+
+  // Singles drill-in (/sets): the newest-default RPC effect early-returns
+  // (hasAutoSelectedNewestRef is pre-set), so it never loads the Set dropdown
+  // options for the seeded series — do it once here so the toolbar reflects the
+  // scoped set. Runs once; user interaction reloads options normally after.
+  const initialSetOptionsLoadedRef = useRef(false);
+  useEffect(() => {
+    if (initialSetOptionsLoadedRef.current || !singlesDrillIn) return;
+    initialSetOptionsLoadedRef.current = true;
+    void loadCardSetsForSeriesGroup(singlesDrillIn.series);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const updatePokemonCardFilter = useCallback(
     <K extends keyof PokemonCardFilters>(key: K, value: string) => {
@@ -714,8 +774,8 @@ export default function PokemonDashboard({
   // Series/Set dropdowns — one-way scoping (2026-07-25): the selected series
   // scopes the Set options (and clears the chosen set), but a chosen set
   // NEVER scopes the Series options.
-  const [sealedSeries, setSealedSeries] = useState("");
-  const [sealedSet, setSealedSet] = useState("");
+  const [sealedSeries, setSealedSeries] = useState(sealedDrillIn?.series ?? "");
+  const [sealedSet, setSealedSet] = useState(sealedDrillIn?.card_set ?? "");
   const [sealedSort, setSealedSort] = useState<SealedSortOption>(SEALED_DEFAULT_SORT);
   const [sealedPage, setSealedPage] = useState(1);
   const debouncedSealedName = useDebouncedValue(sealedName, SEARCH_DEBOUNCE_MS);
@@ -1219,6 +1279,7 @@ export default function PokemonDashboard({
     <div className="app-shell">
 
       {/* ── Page intro + collection import ─────────────────────────────────── */}
+      {showIntro && (
       <div className="db-intro">
         <div className="db-intro-copy">
           <p className="app-header-hero-tagline">Skip the estimate. See the trade.</p>
@@ -1244,6 +1305,7 @@ export default function PokemonDashboard({
           <span className="db-csv-import-label">Import CSV</span>
         </button>
       </div>
+      )}
 
       <section className="section-spaced">
 
@@ -1258,11 +1320,13 @@ export default function PokemonDashboard({
         )}
 
         {/* ── My Collection Portfolio: Collection Quick View widget ────────── */}
-        <CollectionQuickViewWidget
-          userId={sessionUserId}
-          catalogMode={catalogMode}
-          collectionId={activeCollection.collectionId}
-        />
+        {showCollectionQuickView && (
+          <CollectionQuickViewWidget
+            userId={sessionUserId}
+            catalogMode={catalogMode}
+            collectionId={activeCollection.collectionId}
+          />
+        )}
 
         {showCsvImport && sessionUserId && (
           <Suspense fallback={null}>
@@ -1283,7 +1347,7 @@ export default function PokemonDashboard({
             Shown in both catalog modes — Hot 24 tracks TCGplayer singles
             movers, and staying mounted keeps its collapse toggle available
             when browsing sealed products too. */}
-        {hotIds.length > 0 && (
+        {showHot24 && hotIds.length > 0 && (
           <>
             <section className={`hot-movers-section db-hot-section cg-panel${hotCollapsed ? " db-hot-section--collapsed" : ""}`} aria-label="Hot 24 — top price movers">
               {/* Shares the .cg-panel-* chrome with the collection quick view so

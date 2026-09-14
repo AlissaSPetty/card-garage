@@ -13,7 +13,6 @@ import { fetchListingCatalogStatus, LISTING_CATALOG_STATUS_QUERY_KEY } from "./l
 import { queryClient } from "./queryClient";
 import { supabase } from "./supabaseClient";
 import { useIsOperator } from "./useIsOperator";
-import PokemonDashboard from "./PokemonDashboard";
 import AuthPage from "./AuthPage";
 import ThemeToggle from "./ThemeToggle";
 import SiteHeader from "./SiteHeader";
@@ -78,6 +77,7 @@ const ResetPasswordPage = lazy(() => import("./ResetPasswordPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AcceptInvitePage = lazy(() => import("./AcceptInvitePage"));
 const PublicBinderPage = lazy(() => import("./PublicBinderPage"));
+const SetsDirectoryPage = lazy(() => import("./SetsDirectoryPage"));
 
 const url = import.meta.env.VITE_SUPABASE_URL ?? "";
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -342,13 +342,13 @@ export default function App() {
           path="/reset-password"
           element={<ResetPasswordPage theme={theme} setTheme={setTheme} />}
         />
-        {/* TODO(Phase 4): replace with the real SetsDirectoryPage. For now the
-            /sets route renders PokemonDashboard so the new header nav link
-            resolves to a working page. Public, like the catalog. */}
+        {/* Sets directory (Phase 4, D5) — domain-aware set-tile directory; a
+            ?set= drill-in reuses the full PokemonDashboard grid scoped to a set.
+            Public, like the catalog. */}
         <Route
           path="/sets"
           element={
-            <PokemonDashboard
+            <SetsDirectoryPage
               session={session}
               theme={theme}
               setTheme={setTheme}
@@ -356,17 +356,9 @@ export default function App() {
             />
           }
         />
-        <Route
-          path="*"
-          element={
-            <PokemonDashboard
-              session={session}
-              theme={theme}
-              setTheme={setTheme}
-              onSignOut={signOut}
-            />
-          }
-        />
+        {/* Unknown paths land on Home (the app's landing surface since Phase 3)
+            rather than a stale dashboard fallback — a clean 404 behavior. */}
+        <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
     </>

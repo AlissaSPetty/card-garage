@@ -77,6 +77,9 @@ vi.mock("./SearchPage", () => ({
   default: () => <div>search-page</div>,
 }));
 vi.mock("./DealsPage", () => ({ default: () => <div>deals-page</div> }));
+vi.mock("./SetsDirectoryPage", () => ({
+  default: () => <div>sets-directory-page</div>,
+}));
 
 import { useLocation } from "react-router-dom";
 function LocationProbe() {
@@ -161,12 +164,20 @@ describe("App routing — logged out (public browsing)", () => {
     expect(screen.getByTestId("location")).toHaveTextContent("/search?q=charizard");
   });
 
-  it("renders /sets (Phase 2 placeholder → dashboard) without a session (public)", async () => {
+  it("renders the sets directory at /sets without a session (public)", async () => {
     renderAt("/sets");
     await waitFor(() => {
-      expect(screen.getByText("dashboard-page")).toBeInTheDocument();
+      expect(screen.getByText("sets-directory-page")).toBeInTheDocument();
     });
     expect(screen.getByTestId("location")).toHaveTextContent("/sets");
+  });
+
+  it("sends an unknown path to Home (catch-all → /)", async () => {
+    renderAt("/totally-unknown-path");
+    await waitFor(() => {
+      expect(screen.getByText("home-page")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("location")).toHaveTextContent("/");
   });
 });
 

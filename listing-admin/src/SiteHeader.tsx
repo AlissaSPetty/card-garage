@@ -332,6 +332,23 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // Build the /search target for a term. When ALREADY on /search we preserve the
+  // page's other query params (tab + per-group filters + page — SearchPage keeps
+  // them in the URL, Phase 4) and only swap ?q=, so refining a search in place
+  // doesn't blow away the active tab/filters. From any other route there are no
+  // such params to keep, so it's the bare /search?q=. An empty term exits to home
+  // (on /search) or the bare results page (elsewhere).
+  const buildSearchTarget = (term: string): string => {
+    const onSearch = location.pathname === "/search";
+    if (!term) return onSearch ? "/" : "/search";
+    if (onSearch) {
+      const params = new URLSearchParams(location.search);
+      params.set("q", term);
+      return `/search?${params.toString()}`;
+    }
+    return `/search?q=${encodeURIComponent(term)}`;
+  };
+
   // Live search: as the user types, route to the dedicated /search results page
   // (debounced). Once already on /search, keystrokes replace the entry so they
   // don't flood browser history. The header persists across routes, so the
@@ -355,7 +372,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     const id = window.setTimeout(() => {
       // Reaching here with no term means we're on /search and it had a query
       // (the guards above cover every other empty case) → go home.
-      navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/", { replace: onSearch });
+      navigate(buildSearchTarget(q), { replace: onSearch });
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(id);
   }, [searchTerm, location.pathname, location.search, navigate]);
@@ -412,9 +429,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     setDrawerOpen(false);
     // Submitting an empty field from /search exits home (matches the live-clear
     // behavior); from anywhere else it lands on the bare results page.
-    navigate(q ? `/search?q=${encodeURIComponent(q)}` : onSearchPage ? "/" : "/search", {
-      replace: onSearchPage,
-    });
+    navigate(buildSearchTarget(q), { replace: onSearchPage });
   };
 
   const pickScope = (scope: CollectionScopePref) => {

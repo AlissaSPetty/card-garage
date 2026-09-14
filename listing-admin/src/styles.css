@@ -12847,3 +12847,135 @@ html[data-theme="dark"] .cg-binder-archived {
     grid-template-columns: 1fr;
   }
 }
+
+/* ── Sets directory (Phase 4, D5) ──────────────────────────────────────────── */
+.cg-sets {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.cg-sets-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cg-sets-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+}
+
+.cg-sets-tile {
+  display: flex;
+}
+
+.cg-sets-tile-link {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 8px;
+  padding: 12px;
+  background: var(--cg-surface);
+  border: 1px solid var(--cg-border);
+  border-radius: var(--radius-panel);
+  text-decoration: none;
+  color: var(--cg-text);
+}
+
+.cg-sets-tile-link:hover {
+  border-color: var(--cg-accent);
+}
+
+.cg-sets-tile-link:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+}
+
+.cg-sets-tile-art {
+  aspect-ratio: 3 / 4;
+  background: var(--cg-photo);
+  border-radius: var(--radius-art);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cg-sets-tile-art img,
+.cg-sets-tile-art .db-grad-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.cg-sets-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cg-sets-tile-status {
+  align-self: flex-start;
+  font-size: 0.66rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--cg-accent-soft);
+  color: var(--cg-accent);
+}
+
+.cg-sets-tile-status.is-upcoming {
+  background: var(--cg-petrol);
+  color: var(--cg-surface);
+}
+
+.cg-sets-tile-name {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  color: var(--cg-text);
+}
+
+.cg-sets-tile-series {
+  font-size: 0.78rem;
+  color: var(--cg-text-muted);
+}
+
+.cg-sets-tile-date {
+  font-size: 0.78rem;
+  color: var(--cg-text-muted);
+}
+
+/* Drill-in nav bar (above the reused PokemonDashboard grid) */
+.cg-sets-drill-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 4px 0 0;
+}
+
+.cg-sets-drill-back,
+.cg-sets-drill-checklist {
+  color: var(--cg-accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.cg-sets-drill-back:hover,
+.cg-sets-drill-checklist:hover {
+  text-decoration: underline;
+}
+
+.cg-sets-drill-title {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  color: var(--cg-text);
+  margin-right: auto;
+}

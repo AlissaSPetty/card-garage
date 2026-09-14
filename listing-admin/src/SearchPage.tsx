@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -81,6 +81,35 @@ const TREND_LABELS: Record<TrendFilterOption, string> = {
   down: "Down",
 };
 
+// ── URL-param coercers: an unknown/absent value falls back to today's default,
+// so old links and hand-edited URLs stay backward-compatible (Phase 4).
+const CARD_SORTS: ReadonlySet<string> = new Set<CardSortOption>([
+  "name_asc", "name_desc", "price_low", "price_high", "card_number_asc", "card_number_desc", "relevance",
+]);
+function coerceCardSort(v: string | null): CardSortOption {
+  return v && CARD_SORTS.has(v) ? (v as CardSortOption) : "relevance";
+}
+const SEALED_SORTS: ReadonlySet<string> = new Set<SealedSortOption>([
+  "release_old", "release_new", "price_low", "price_high",
+]);
+function coerceSealedSort(v: string | null): SealedSortOption {
+  return v && SEALED_SORTS.has(v) ? (v as SealedSortOption) : SEALED_DEFAULT_SORT;
+}
+function coerceOwned(v: string | null): OwnedFilterOption {
+  return v === "owned" || v === "not_owned" ? v : "all";
+}
+function coerceTrend(v: string | null): TrendFilterOption {
+  return v === "up" || v === "down" ? v : "all";
+}
+const SEALED_CATS: ReadonlySet<string> = new Set(SEALED_CATEGORY_TABS.map((t) => t.key));
+function coerceSealedCat(v: string | null): SealedHotTab {
+  return v && SEALED_CATS.has(v) ? (v as SealedHotTab) : "all";
+}
+function coercePage(v: string | null): number {
+  const n = v ? parseInt(v, 10) : 1;
+  return Number.isFinite(n) && n >= 1 ? n : 1;
+}
+
 /**
  * Dedicated search results page. The global site-header search routes here as
  * /search?q=<term> (it no longer seeds the dashboard's own browse filters).
@@ -93,21 +122,15 @@ const TREND_LABELS: Record<TrendFilterOption, string> = {
  * Grid, and the section filters AND on top of it.
  */
 export default function SearchPage({ session }: Props) {
-  // Read-only here: the global site header owns the search input on /search
-  // (it acts as the single search bar), routing the term in via ?q=.
-  const [searchParams] = useSearchParams();
+  // The global site header owns the `q` input; this page owns the active tab +
+  // per-group filters + page as URL state (Phase 4), so reload / share / back
+  // restore the full view. Absent params fall back to today's defaults.
+  const [searchParams, setSearchParams] = useSearchParams();
   const q = searchParams.get("q") ?? "";
   const trimmed = q.trim();
   const enabled = trimmed.length > 0;
 
   const { view, setView } = useCatalogView();
-  const [singlesPage, setSinglesPage] = useState(1);
-  const [sealedPage, setSealedPage] = useState(1);
-  // Cards and sealed are shown one at a time behind a segmented toggle (both
-  // queries still run so the tab counts are live) — stacking both sections
-  // buried the sealed results below the fold. Defaults to Cards; the choice
-  // persists across searches so a sealed shopper isn't bounced back each query.
-  const [activeTab, setActiveTab] = useState<"cards" | "sealed">("cards");
 
   const sessionUserId = session?.user?.id;
   const { isOperator } = useIsOperator(sessionUserId);
@@ -150,23 +173,142 @@ export default function SearchPage({ session }: Props) {
     return Array.from(seen);
   }, [collectionQuantities.data]);
 
-  // ── Singles section filters ────────────────────────────────────────────────
-  const [singlesSeries, setSinglesSeries] = useState(""); // series GROUP key
-  const [singlesSet, setSinglesSet] = useState("");
-  const [singlesCardNumber, setSinglesCardNumber] = useState("");
-  // The page is search-driven, so the initial sort is relevance (newest-set-
-  // first); picking a Series/Set switches to the browse default, and the chips
-  // pick an explicit order.
-  const [singlesSort, setSinglesSort] = useState<CardSortOption>("relevance");
-  const [singlesOwned, setSinglesOwned] = useState<OwnedFilterOption>("all");
-  const [trendFilter, setTrendFilter] = useState<TrendFilterOption>("all");
+  // ── URL-derived view state + setters ────────────────────────────────────────
+  const setParams = useCallback(
+    (mut: (p: URLSearchParams) => void, opts?: { replace?: boolean }) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          mut(next);
+          return next;
+        },
+        { replace: opts?.replace ?? false },
+      );
+    },
+    [setSearchParams],
+  );
+  // Write a param, or drop it when it equals its default — keeps URLs clean and
+  // preserves the "absent = default" backward-compat contract.
+  const assign = (p: URLSearchParams, key: string, value: string, dflt: string) => {
+    if (value === dflt || value === "") p.delete(key);
+    else p.set(key, value);
+  };
+  const setPageParam = (p: URLSearchParams, key: string, n: number) => {
+    if (n <= 1) p.delete(key);
+    else p.set(key, String(n));
+  };
 
-  // ── Sealed section filters ─────────────────────────────────────────────────
-  const [sealedSeries, setSealedSeries] = useState("");
-  const [sealedSet, setSealedSet] = useState("");
-  const [sealedCategory, setSealedCategory] = useState<SealedHotTab>("all");
-  const [sealedSort, setSealedSort] = useState<SealedSortOption>(SEALED_DEFAULT_SORT);
-  const [sealedOwned, setSealedOwned] = useState<OwnedFilterOption>("all");
+  // Cards and sealed are shown one at a time behind a segmented toggle (both
+  // queries still run so the tab counts are live). Defaults to Cards.
+  const activeTab: "cards" | "sealed" = searchParams.get("tab") === "sealed" ? "sealed" : "cards";
+  const setActiveTab = (tab: "cards" | "sealed") => setParams((p) => assign(p, "tab", tab, "cards"));
+
+  // Singles section — search-driven, so the default sort is relevance.
+  const singlesSeries = searchParams.get("cseries") ?? ""; // series GROUP key
+  const singlesSet = searchParams.get("cset") ?? "";
+  const singlesCardNumber = searchParams.get("cnum") ?? "";
+  const singlesSort = coerceCardSort(searchParams.get("csort"));
+  const singlesOwned = coerceOwned(searchParams.get("cowned"));
+  const trendFilter = coerceTrend(searchParams.get("ctrend"));
+  const singlesPage = coercePage(searchParams.get("cpage"));
+
+  // Sealed section
+  const sealedSeries = searchParams.get("sseries") ?? "";
+  const sealedSet = searchParams.get("sset") ?? "";
+  const sealedCategory = coerceSealedCat(searchParams.get("scat"));
+  const sealedSort = coerceSealedSort(searchParams.get("ssort"));
+  const sealedOwned = coerceOwned(searchParams.get("sowned"));
+  const sealedPage = coercePage(searchParams.get("spage"));
+
+  // Singles setters — picking a browse scope leaves relevance behind for the
+  // price default (mirrors the dashboard); each filter change resets its page.
+  const pickSinglesSeries = (value: string) =>
+    setParams((p) => {
+      assign(p, "cseries", value, "");
+      p.delete("cset");
+      if (singlesSort === "relevance") assign(p, "csort", SINGLES_DEFAULT_SORT, "relevance");
+      p.delete("cpage");
+    });
+  const pickSinglesSet = (value: string) =>
+    setParams((p) => {
+      assign(p, "cset", value, "");
+      if (singlesSort === "relevance") assign(p, "csort", SINGLES_DEFAULT_SORT, "relevance");
+      p.delete("cpage");
+    });
+  const setSinglesCardNumber = (value: string) =>
+    // replace: a text input must not push one history entry per keystroke.
+    setParams(
+      (p) => {
+        assign(p, "cnum", value, "");
+        p.delete("cpage");
+      },
+      { replace: true },
+    );
+  const setSinglesSort = (value: CardSortOption) =>
+    setParams((p) => {
+      assign(p, "csort", value, "relevance");
+      p.delete("cpage");
+    });
+  const setSinglesOwned = (value: OwnedFilterOption) =>
+    setParams((p) => {
+      assign(p, "cowned", value, "all");
+      p.delete("cpage");
+    });
+  // Trend filters the current page client-side, so it doesn't reset the page.
+  const setTrendFilter = (value: TrendFilterOption) =>
+    setParams((p) => assign(p, "ctrend", value, "all"));
+  const setSinglesPage = (n: number | ((p: number) => number)) =>
+    setParams((p) => setPageParam(p, "cpage", typeof n === "function" ? n(singlesPage) : n));
+  const resetSinglesFilters = () =>
+    setParams((p) => {
+      for (const k of ["cseries", "cset", "cnum", "csort", "cowned", "ctrend", "cpage"]) p.delete(k);
+    });
+
+  // Sealed setters
+  const setSealedSeries = (value: string) =>
+    setParams((p) => {
+      assign(p, "sseries", value, "");
+      p.delete("sset");
+      p.delete("spage");
+    });
+  const setSealedSet = (value: string) =>
+    setParams((p) => {
+      assign(p, "sset", value, "");
+      p.delete("spage");
+    });
+  const setSealedCategory = (value: SealedHotTab) =>
+    setParams((p) => {
+      assign(p, "scat", value, "all");
+      p.delete("spage");
+    });
+  const setSealedSort = (value: SealedSortOption) =>
+    setParams((p) => {
+      assign(p, "ssort", value, SEALED_DEFAULT_SORT);
+      p.delete("spage");
+    });
+  const setSealedOwned = (value: OwnedFilterOption) =>
+    setParams((p) => assign(p, "sowned", value, "all"));
+  const setSealedPage = (n: number | ((p: number) => number)) =>
+    setParams((p) => setPageParam(p, "spage", typeof n === "function" ? n(sealedPage) : n));
+  const resetSealedFilters = () =>
+    setParams((p) => {
+      for (const k of ["sseries", "sset", "scat", "ssort", "sowned", "spage"]) p.delete(k);
+    });
+
+  // When the header changes the query, reset both sections to page 1 (guarded
+  // by a ref so it fires only on a real q change, never on our own writes).
+  const prevTrimmedRef = useRef(trimmed);
+  useEffect(() => {
+    if (prevTrimmedRef.current === trimmed) return;
+    prevTrimmedRef.current = trimmed;
+    setParams(
+      (p) => {
+        p.delete("cpage");
+        p.delete("spage");
+      },
+      { replace: true },
+    );
+  }, [trimmed, setParams]);
 
   // ── Filter option data ──────────────────────────────────────────────────────
   const seriesGroupsQuery = useQuery({
@@ -229,38 +371,6 @@ export default function SearchPage({ session }: Props) {
   const sealedSeriesOptions = sealedSeriesOptionsQuery.data ?? [];
   const sealedSetOptions = sealedSetOptionsQuery.data ?? [];
 
-  // ── Filter mutators (mirror the dashboard's sort transitions) ───────────────
-  const pickSinglesSeries = (value: string) => {
-    setSinglesSeries(value);
-    setSinglesSet("");
-    // Picking a browse scope leaves relevance behind for the price default.
-    setSinglesSort((prev) => (prev === "relevance" ? SINGLES_DEFAULT_SORT : prev));
-    setSinglesPage(1);
-  };
-  const pickSinglesSet = (value: string) => {
-    setSinglesSet(value);
-    setSinglesSort((prev) => (prev === "relevance" ? SINGLES_DEFAULT_SORT : prev));
-    setSinglesPage(1);
-  };
-
-  const resetSinglesFilters = () => {
-    setSinglesSeries("");
-    setSinglesSet("");
-    setSinglesCardNumber("");
-    setSinglesSort("relevance");
-    setSinglesOwned("all");
-    setTrendFilter("all");
-    setSinglesPage(1);
-  };
-  const resetSealedFilters = () => {
-    setSealedSeries("");
-    setSealedSet("");
-    setSealedCategory("all");
-    setSealedSort(SEALED_DEFAULT_SORT);
-    setSealedOwned("all");
-    setSealedPage(1);
-  };
-
   const singlesFilterCount =
     (singlesSeries.trim() !== "" ? 1 : 0) +
     (singlesSet.trim() !== "" ? 1 : 0) +
@@ -274,14 +384,6 @@ export default function SearchPage({ session }: Props) {
     (sealedCategory !== "all" ? 1 : 0) +
     (sealedSort !== SEALED_DEFAULT_SORT ? 1 : 0) +
     (sealedOwned !== "all" ? 1 : 0);
-
-  // Reset each section to page 1 when the query or its filters change.
-  useEffect(() => {
-    setSinglesPage(1);
-  }, [trimmed, singlesSeries, singlesSet, singlesCardNumber, singlesSort, singlesOwned]);
-  useEffect(() => {
-    setSealedPage(1);
-  }, [trimmed, sealedSeries, sealedSet, sealedCategory, sealedSort]);
 
   // A group filter with no set can only be applied once the group's raw series
   // values are known — mirrors the dashboard's seriesValuesResolved gate.
@@ -600,7 +702,7 @@ export default function SearchPage({ session }: Props) {
                     <select
                       value={sealedSeries}
                       disabled={sealedSeriesOptionsQuery.isPending}
-                      onChange={(e) => { setSealedSeries(e.target.value); setSealedSet(""); }}
+                      onChange={(e) => setSealedSeries(e.target.value)}
                       aria-label="Series"
                       aria-busy={sealedSeriesOptionsQuery.isPending}
                     >
