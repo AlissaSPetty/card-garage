@@ -67,47 +67,22 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   UI OVERHAUL — PALETTE TOKENS (Phase 1, 2026-09-14)
-   Semantic --cg-* tokens driven by <html data-theme × data-palette>. Values are
-   verbatim from design/tokens.json (citron | lilac | cherry × light | dark).
-   Three CANDIDATE palettes, swappable via the dev-only compare control; the
-   final pick is deferred (see UI_OVERHAUL_PLAN.md §1, B5).
+   UI OVERHAUL — PALETTE TOKENS ("Ink + lilac", locked in 2026-09-14)
+   Semantic --cg-* core tokens. "Ink + lilac" is the single permanent palette
+   (the Phase 1 citron/cherry candidates + the dev palette switcher were removed).
+   Light values live unconditionally in :root; dark overrides live in the
+   html[data-theme="dark"] block further down.
 
-   Core tokens are set per palette below. Derived extras (accent-hover, label,
-   meta, surface-hi, …) and the legacy structural bridges reference the core
-   tokens once (in the trailing :root block) so they follow whichever palette
-   and theme is active. --cg-action / --cg-action-ink (filled-button fill + its
-   own foreground) are SEPARATE from --cg-accent (text/icon/link): the handoff
-   forbids reusing a text accent as a button fill without its own foreground
-   (cherry breaks otherwise).
+   Derived extras (accent-hover, label, meta, surface-hi, …) and the legacy
+   structural bridges reference these core tokens once (in the trailing :root
+   block) so they follow the active theme. --cg-action / --cg-action-ink
+   (filled-button fill + its own foreground) are SEPARATE from --cg-accent
+   (text/icon/link): the handoff forbids reusing a text accent as a button fill
+   without its own foreground.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* Citron (Graphite + citron) — default, light */
-:root,
-html[data-palette="citron"] {
-  --cg-bg: #f3f4f2;
-  --cg-surface: #ffffff;
-  --cg-text: #252a29;
-  --cg-text-muted: #606862;
-  --cg-border: #dce0da;
-  --cg-accent: #414d13;
-  --cg-accent-soft: #eef3d1;
-  --cg-action: #d5ed54;
-  --cg-action-ink: #29310e;
-  --cg-success: #246d55;
-  --cg-danger: #af3c68;
-  --cg-danger-ink: #ffffff;
-  --cg-photo: #e9ece6;
-  --cg-trim: #d5ed54;
-  --cg-petrol: #353d37;
-  --cg-label-bg: #e9ede3;
-  --cg-chart-purple: #8b5cf6;
-  --cg-chart-orange: #c76a16;
-  --cg-chart-blue: #277ab4;
-}
-
-/* Lilac (Ink + lilac) — light */
-html[data-palette="lilac"] {
+/* Ink + lilac — light */
+:root {
   --cg-bg: #f3f2f7;
   --cg-surface: #ffffff;
   --cg-text: #272338;
@@ -127,102 +102,6 @@ html[data-palette="lilac"] {
   --cg-chart-purple: #8b5cf6;
   --cg-chart-orange: #c76a16;
   --cg-chart-blue: #277ab4;
-}
-
-/* Cherry (Chalk + cherry) — light */
-html[data-palette="cherry"] {
-  --cg-bg: #f6f4f4;
-  --cg-surface: #ffffff;
-  --cg-text: #2e272c;
-  --cg-text-muted: #71636a;
-  --cg-border: #e5dcdf;
-  --cg-accent: #af2146;
-  --cg-accent-soft: #f9e6ec;
-  --cg-action: #af2146;
-  --cg-action-ink: #ffffff;
-  --cg-success: #246d55;
-  --cg-danger: #af3c68;
-  --cg-danger-ink: #ffffff;
-  --cg-photo: #eee7ea;
-  --cg-trim: #ce315b;
-  --cg-petrol: #48333d;
-  --cg-label-bg: #f0e7eb;
-  --cg-chart-purple: #8b5cf6;
-  --cg-chart-orange: #c76a16;
-  --cg-chart-blue: #277ab4;
-}
-
-/* Citron — dark. The full dark-mode remap (neutral / pk / btn / fonts) lives in
-   the html[data-theme="dark"] block further down; this only overrides the core
-   --cg-* palette values + new tokens so lilac/cherry dark can override in turn.
-   Kept as an explicit [data-palette="citron"] block (higher specificity than a
-   bare palette selector) so it wins for citron-dark. */
-html[data-theme="dark"][data-palette="citron"] {
-  --cg-bg: #171b18;
-  --cg-surface: #222823;
-  --cg-text: #f1f4e9;
-  --cg-text-muted: #b5c0b1;
-  --cg-border: #3a443a;
-  --cg-accent: #d5ed54;
-  --cg-accent-soft: #374127;
-  --cg-action: #d5ed54;
-  --cg-action-ink: #29310e;
-  --cg-success: #87d5b5;
-  --cg-danger: #ffa4c5;
-  --cg-danger-ink: #42212f;
-  --cg-photo: #2e352e;
-  --cg-trim: #d5ed54;
-  --cg-petrol: #bac7b4;
-  --cg-label-bg: #2e382b;
-  --cg-chart-purple: #b49bff;
-  --cg-chart-orange: #ffb56b;
-  --cg-chart-blue: #75baff;
-}
-
-/* Lilac — dark */
-html[data-theme="dark"][data-palette="lilac"] {
-  --cg-bg: #191623;
-  --cg-surface: #252031;
-  --cg-text: #f4efff;
-  --cg-text-muted: #bcb2ce;
-  --cg-border: #42364f;
-  --cg-accent: #ceb2ff;
-  --cg-accent-soft: #3b2c51;
-  --cg-action: #ceb2ff;
-  --cg-action-ink: #322046;
-  --cg-success: #87d5b5;
-  --cg-danger: #ffa4c5;
-  --cg-danger-ink: #42212f;
-  --cg-photo: #30283f;
-  --cg-trim: #ceb2ff;
-  --cg-petrol: #c2b0d5;
-  --cg-label-bg: #32283f;
-  --cg-chart-purple: #b49bff;
-  --cg-chart-orange: #ffb56b;
-  --cg-chart-blue: #75baff;
-}
-
-/* Cherry — dark */
-html[data-theme="dark"][data-palette="cherry"] {
-  --cg-bg: #20171c;
-  --cg-surface: #2d2229;
-  --cg-text: #fff0f5;
-  --cg-text-muted: #c9b3bf;
-  --cg-border: #4d3743;
-  --cg-accent: #ff9db6;
-  --cg-accent-soft: #4b2b3a;
-  --cg-action: #ff9db6;
-  --cg-action-ink: #42212f;
-  --cg-success: #87d5b5;
-  --cg-danger: #ffa4c5;
-  --cg-danger-ink: #42212f;
-  --cg-photo: #3a2a33;
-  --cg-trim: #ff88a7;
-  --cg-petrol: #d0afbe;
-  --cg-label-bg: #3b2933;
-  --cg-chart-purple: #b49bff;
-  --cg-chart-orange: #ffb56b;
-  --cg-chart-blue: #75baff;
 }
 
 /* Derived extras + legacy structural bridges — defined once, referencing the
@@ -1564,30 +1443,26 @@ html[data-theme="dark"] .tcgplayer-delta-flat {
 html[data-theme="dark"] {
   color-scheme: dark;
 
-  /* UI overhaul (Phase 1): dark-mode core --cg-* values default to CITRON-dark
-     (design/tokens.json). This bare [data-theme="dark"] block is the fallback
-     for "dark with no data-palette attr"; the explicit
-     [data-theme="dark"][data-palette="citron|lilac|cherry"] blocks above win
-     when a palette attr is present. The derived extras (accent-hover, label,
-     meta, surface-hi, accent-gray, tcg-accent) are NO LONGER defined here — the
-     trailing :root block derives them from these core tokens so they follow the
-     active palette in dark too. */
-  --cg-bg: #171b18;
-  --cg-surface: #222823;
-  --cg-border: #3a443a;
-  --cg-text: #f1f4e9;
-  --cg-text-muted: #b5c0b1;
-  --cg-accent: #d5ed54;
-  --cg-accent-soft: #374127;
-  --cg-action: #d5ed54;
-  --cg-action-ink: #29310e;
+  /* UI overhaul: dark-mode core --cg-* values for the single "Ink + lilac"
+     palette. The derived extras (accent-hover, label, meta, surface-hi,
+     accent-gray, tcg-accent) are NOT defined here — the trailing :root block
+     derives them from these core tokens so they follow the active theme. */
+  --cg-bg: #191623;
+  --cg-surface: #252031;
+  --cg-border: #42364f;
+  --cg-text: #f4efff;
+  --cg-text-muted: #bcb2ce;
+  --cg-accent: #ceb2ff;
+  --cg-accent-soft: #3b2c51;
+  --cg-action: #ceb2ff;
+  --cg-action-ink: #322046;
   --cg-success: #87d5b5;
   --cg-danger: #ffa4c5;
   --cg-danger-ink: #42212f;
-  --cg-photo: #2e352e;
-  --cg-trim: #d5ed54;
-  --cg-petrol: #bac7b4;
-  --cg-label-bg: #2e382b;
+  --cg-photo: #30283f;
+  --cg-trim: #ceb2ff;
+  --cg-petrol: #c2b0d5;
+  --cg-label-bg: #32283f;
   --cg-chart-purple: #b49bff;
   --cg-chart-orange: #ffb56b;
   --cg-chart-blue: #75baff;

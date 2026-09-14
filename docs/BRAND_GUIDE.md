@@ -9,19 +9,14 @@
 > - **New self-hosted faces** — **Bricolage Grotesque** (display), **Public Sans** (body),
 >   **IBM Plex Mono** (numeric/data), replacing Space Grotesk / Space Mono (dark) and Inter /
 >   Nunito (light). Applied in BOTH themes via the base `:root` font tokens. See §4.
-> - **Palette-agnostic semantic tokens.** The `--cg-*` (component) and `--sh-*` (header) tokens
->   are now driven by `<html data-theme × data-palette>`. **Three CANDIDATE palettes** —
->   `citron` (default), `lilac`, `cherry` — are defined for both themes from
->   `/tmp/cg_ui_handoff/.../design/tokens.json`; the **final pick is deferred** and swaps behind a
->   **dev-only** compare control (`src/dev/DesignControls.tsx`, never ships). Values are candidates,
->   not the finalized brand.
+> - **Semantic-token palette — LOCKED to "Ink + lilac" (2026-09-14 operator decision).** The
+>   `--cg-*` (component) and `--sh-*` (header) tokens are defined unconditionally in `:root` (light)
+>   and `html[data-theme="dark"]` (dark) using the lilac values. The earlier candidate-palette
+>   machinery (`data-palette`, `palette.ts`, the dev `DesignControls` switcher, and the citron/cherry
+>   value sets) has been **removed** — there is one palette now. See the palette table below.
 > - **Filled-button split:** `--cg-action` / `--cg-action-ink` (filled-button fill + its own
->   foreground) are now SEPARATE from `--cg-accent` (text/icon/link). A text accent must never be a
->   button fill without its own paired ink — **cherry breaks otherwise** (its accent is a dark red
->   used both as link text and as the button fill, but with white ink). See §3 and §6.
->
-> The tables below still cite the pre-overhaul dark violet values; they are the *shape* of the
-> token system, not the current candidate hex. Re-cite them once the palette is finalized.
+>   foreground) are SEPARATE from `--cg-accent` (text/icon/link). A text accent must never be a
+>   button fill without its own paired ink. See §3 and §6.
 
 ---
 
@@ -95,7 +90,7 @@ palette and theme — the dark block no longer hardcodes them.
 
 | Token | Role |
 |---|---|
-| `--cg-action` | Filled-button / filled-control **background** (bright citron / lilac / cherry) |
+| `--cg-action` | Filled-button / filled-control **background** (lilac `#c9afff` light / `#ceb2ff` dark) |
 | `--cg-action-ink` | Foreground **on** `--cg-action` (its paired dark/light ink) |
 | `--cg-accent-soft` | Tinted accent fill (pressed chip, focus ring, header tint) |
 | `--cg-photo` | Art-mat background behind card imagery |
@@ -110,18 +105,23 @@ use `--cg-action` + `--cg-action-ink`; text, links, icons and borders use `--cg-
 text accent as a fill without its own foreground fails contrast on cherry (and on any palette whose
 accent is dark-in-light / bright-in-dark).
 
-### Candidate palettes (final pick deferred — B5)
+### Palette — Ink + lilac (LOCKED 2026-09-14)
 
-Three swappable palettes, each defined for light + dark. Default is **citron**. Switch via the
-dev-only control (`data-palette` on `<html>`, persisted to `localStorage["listing-admin-palette"]`).
+The single palette, defined for light + dark. No `data-palette` attribute, no switcher — the values
+live in `:root` / `html[data-theme="dark"]` in `styles.css`.
 
-| Palette | Light accent | Light action | Dark accent | Feel |
-|---|---|---|---|---|
-| **citron** (default) | `#414d13` olive | `#d5ed54` citron | `#d5ed54` citron | Graphite + citron |
-| **lilac** | `#6243a8` | `#c9afff` | `#ceb2ff` | Ink + lilac |
-| **cherry** | `#af2146` | `#af2146` (ink `#fff`) | `#ff9db6` | Chalk + cherry |
+| | Light | Dark |
+|---|---|---|
+| bg / surface | `#f3f2f7` / `#ffffff` | `#191623` / `#252031` |
+| text / muted | `#272338` / `#696276` | `#f4efff` / `#bcb2ce` |
+| border | `#e0dce9` | `#42364f` |
+| accent (text/link) | `#6243a8` | `#ceb2ff` |
+| action / action-ink (button) | `#c9afff` / `#322046` | `#ceb2ff` / `#322046` |
+| success / danger | `#246d55` / `#af3c68` | `#87d5b5` / `#ffa4c5` |
+| danger-ink | `#ffffff` | `#42212f` |
+| trim / petrol | `#c9afff` / `#403251` | `#ceb2ff` / `#c2b0d5` |
 
-Exact per-token values live in `styles.css`; the source numbers are the handoff `tokens.json`.
+Exact per-token values live in `styles.css`.
 
 ### Color-meaning rules (must preserve)
 

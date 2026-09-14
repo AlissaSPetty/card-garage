@@ -21,7 +21,7 @@ to **this** file; the handoff is visual/interaction reference only, real product
 | D4 | **Home** — full landing dashboard (latest release + collection snapshot + Top 24 + discovery links + partner offers). Browsable grid moves off `/` to Sets/Search. Partner offers **on Home** = yes. |
 | D5 | **Sets directory** `/sets` — set-tile directory (latest / upcoming / past) → drill-in = filtered grid + checklist. Reuses `CatalogGrid` + `SetCompletionPage`. |
 | D6 | **Top 24** — 4 slides × 6 items paginated carousel (dots, prev/next disabled at ends, keyboard arrows/Home/End, swipe, no auto-rotate, reduced-motion). Replaces the scroll strip. **Losing** the persisted "collapse Hot 24" toggle is accepted. |
-| D7 | **Palette** — palette-agnostic **semantic tokens**; all 3 candidate palettes swappable behind a **dev-only** control; final pick deferred. Dev toggle must never ship. |
+| D7 | **Palette** — ~~3 candidates behind a dev toggle~~ **RESOLVED 2026-09-14: locked to Ink + lilac.** `--cg-*` values live unconditionally in `:root`/dark; the citron/cherry sets, `data-palette`, `palette.ts`, and the dev `DesignControls` switcher were removed. |
 | D8 | **Fonts** — adopt Bricolage Grotesque (display) + Public Sans (body) + IBM Plex Mono (numeric), self-hosted. Update `BRAND_GUIDE.md` + invariant #10 in the same change. |
 | D9 | **Alerts** — build the UI to the handoff shape, but backend (pause/resume, % threshold + stored baseline, edit) is **deferred**. Build **$ alerts fully**; render the **% option disabled** with a "coming soon" reason. Do not fake persistence. |
 | D10 | Sealed detail uses sealed terminology (not "Raw Cards / Graded"). |
@@ -43,7 +43,7 @@ to **this** file; the handoff is visual/interaction reference only, real product
 - **B2 Graded-binder rule** (§9.3): keep current server behavior (graded entry restricted per RLS; import copies verbatim). No UI change asserting a new rule.
 - **B3 Free-tier limits** (§4): keep current `tierConfig.ts` values (free: 0 alerts, 5 collections, 1 private binder, 1 collaborator; history = paid-only binary). No new caps.
 - **B4 % alert semantics** (§9.4): deferred per D9 — % control disabled.
-- **B5 Final palette pick** (D7): dev toggle; operator chooses after a rendered compare pass.
+- **B5 Final palette pick** (D7): ✅ RESOLVED 2026-09-14 — Ink + lilac locked; switcher infra removed.
 - **B6 Fonts network fetch**: if Google Fonts is unreachable in the build env, self-hosting the 3 families is blocked; fall back to system stacks + flag, do NOT re-introduce a render-blocking `<link>`.
 
 ---

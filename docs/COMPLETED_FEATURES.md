@@ -26,7 +26,7 @@ records kept for the paper trail their migrations cite).
 **Landed:** 2026-09-14 on branch `09-14-ui-overhaul` (commits `82b18a9`→ docs commit). **NOT merged to `main`, NOT `supabase db push`'d (no migrations — frontend-only), NO browser pass yet.**
 
 **What it does (user's view).** Implements the Card Garage UI handoff (`docs/decisions/UI_OVERHAUL_PLAN.md`) as a reskin + information-architecture reorganization, not a feature cut:
-- **New look:** semantic-token color system with 3 candidate palettes (Graphite+citron default, Ink+lilac, Chalk+cherry) swappable in dev only; new type — Bricolage Grotesque (display) + Public Sans (body) + IBM Plex Mono (numeric), self-hosted.
+- **New look:** semantic-token color system locked to the **Ink + lilac** palette (2026-09-14 operator decision — the citron/cherry candidates + the dev palette switcher were removed); new type — Bricolage Grotesque (display) + Public Sans (body) + IBM Plex Mono (numeric), self-hosted.
 - **New shell:** two-row sticky header with a Cards/Sealed domain switch, an always-visible active-binder control, Cmd/Ctrl+K search; the mobile bottom tab bar is replaced by an adaptive header.
 - **New Home (`/`):** domain-aware landing — real latest release, binder-scoped collection snapshot, a 4×6 Top 24 carousel (dots/keyboard/swipe/reduced-motion + expandable price evidence), discovery links, and prominent affiliate partner offers.
 - **New discovery:** `/sets` set directory (Latest/Upcoming/Past) drilling into the filtered grid + checklist; the browse grid moved off `/`. `/search` gained shareable URL state.
@@ -38,7 +38,7 @@ records kept for the paper trail their migrations cite).
 
 **Verified:** `tsc --noEmit` clean; **956 vitest passing**; `vite build` succeeds — at each of the 8 phases. Citron (default palette) passes WCAG AA on all core color pairs, light + dark.
 
-**NOT verified / open:** no rendered browser pass (Chrome unavailable in-session); **final palette not chosen** (dev toggle only — operator to pick after a rendered compare, then remove the review control's role note); lilac/cherry contrast not signed off; sealed Home shows "Notable sealed products by value" rather than a Top 24 (no trustworthy sealed price-movement source — operator to confirm treatment); residual legacy `--pk-blue-*` in deep card-detail body rules still shows in the legacy-light theme only (dark canonical unaffected); populated-account/mobile/keyboard flows want a manual pass. Backend deferrals (per plan): alert pause/resume + % threshold/baseline, lot-decrement policy, graded-binder rule, Free-tier limit re-verification — all left at current behavior pending operator decisions.
+**NOT verified / open:** no rendered browser pass (Chrome unavailable in-session); palette **locked to Ink + lilac** (citron passed WCAG AA in code; lilac's per-pair contrast should be re-confirmed in-browser); sealed Home shows "Notable sealed products by value" rather than a Top 24 (no trustworthy sealed price-movement source — operator to confirm treatment); residual legacy `--pk-blue-*` in deep card-detail body rules still shows in the legacy-light theme only (dark canonical unaffected); populated-account/mobile/keyboard flows want a manual pass. Backend deferrals (per plan): alert pause/resume + % threshold/baseline, lot-decrement policy, graded-binder rule, Free-tier limit re-verification — all left at current behavior pending operator decisions.
 
 ## PriceCharting improvements: 1-call path, 15 k/day budget, set-mismatch flag
 

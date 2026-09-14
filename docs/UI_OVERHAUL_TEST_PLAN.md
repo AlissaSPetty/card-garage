@@ -9,22 +9,19 @@ tests cannot: rendering, fonts, contrast, keyboard/touch, and real data states.
 
 - [ ] `cd listing-admin && npm run dev`, open the local URL.
 - [ ] Sign in with a **populated** account (has holdings/lots/alerts/binders) AND separately test a **fresh/empty** account and **logged-out**.
-- [ ] Confirm the dev **DesignControls** widget appears (corner) in dev — palette + theme switch. Confirm it is **absent** in a production build (`npm run build && npm run preview`).
 - [ ] Fonts load: headings = Bricolage Grotesque, body = Public Sans, prices/ranks = IBM Plex Mono (tabular). No FOUT flash to system fonts on reload.
 
-## Palette × theme matrix
-Run the **core screens** (Home, Sets, a card detail, Collection, Deals, Alerts, Settings) under each combination. Default palette = **citron**; lilac/cherry are candidates (not signed off).
+## Palette (Ink + lilac, locked) × theme
+Palette is locked to **Ink + lilac** (no switcher). Run the **core screens** (Home, Sets, a card detail, Collection, Deals, Alerts, Settings) in **light** and **dark**.
 
 | | Light | Dark |
 |---|---|---|
-| Graphite + citron (default) | [ ] | [ ] |
 | Ink + lilac | [ ] | [ ] |
-| Chalk + cherry | [ ] | [ ] |
 
-- [ ] Filled buttons use the action color with a legible foreground (not the text-accent) — check especially **cherry** (dark ink bug class).
-- [ ] Danger buttons (delete binder, delete account) are legible in **dark** (was white-on-pink).
+- [ ] Filled buttons use `--cg-action` lilac with a legible `--cg-action-ink` foreground (not the text-accent).
+- [ ] Danger buttons (delete binder, delete account) are legible in **dark** (`--cg-danger-ink` on the light-pink danger — was white-on-pink).
 - [ ] Gains are green **with** ▲/＋; losses red **with** ▼/－ — never color alone. Verify with a colorblind simulator.
-- [ ] No raw/legacy blue leaking under a non-citron palette (spot deep card-detail body — a known legacy-light residual is acceptable/flagged).
+- [ ] No raw/legacy blue leaking (spot deep card-detail body — a known legacy-light residual is acceptable/flagged).
 - [ ] Theme persists across reload; respects system preference on a fresh profile.
 
 ## Phase 2 — Shell / navigation
@@ -95,7 +92,7 @@ Run the **core screens** (Home, Sets, a card detail, Collection, Deals, Alerts, 
 - [ ] Screen reader: headings hierarchical; tabs/panels associated; status announced after add/adjust/delete; icon-only controls have names.
 - [ ] Touch targets ≥ 44px on mobile; mobile text inputs ≥ 16px (no iOS zoom).
 - [ ] No color-only meaning anywhere; reduced-motion respected.
-- [ ] Contrast (default citron) AA — verified in code; re-check the chosen palette in-browser before landing.
+- [ ] Contrast (Ink + lilac) AA — re-check the locked palette's core pairs in-browser before landing.
 
 ## Responsive
 Test at **320 / 375 / 768 / 1024 / wide**, light + dark:
@@ -112,4 +109,4 @@ Test at **320 / 375 / 768 / 1024 / wide**, light + dark:
 - [ ] Feedback FAB + operator `/admin` untouched · entitlement server-derived · dev toggles absent from prod build
 
 ## Sign-off
-- [ ] All palettes/themes reviewed · [ ] all phases pass · [ ] a11y pass · [ ] responsive pass · [ ] regression guard green · [ ] **final palette chosen** and the review control's "not final" note removed.
+- [ ] Ink + lilac reviewed in light + dark · [ ] all phases pass · [ ] a11y pass · [ ] responsive pass · [ ] regression guard green.
