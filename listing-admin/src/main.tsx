@@ -40,6 +40,12 @@ if (el) {
         persistOptions={{
           persister: queryPersister,
           maxAge: 1000 * 60 * 60 * 24,
+          // Discard any persisted cache written by a different build. Query
+          // shapes change across releases (esp. this UI overhaul), and
+          // hydrating an incompatible entry can throw and blank the app on
+          // first paint. Keying the buster to the build SHA means a stale cache
+          // is dropped (one cheap refetch) instead of restored into new code.
+          buster: __APP_COMMIT__,
           dehydrateOptions: {
             // Never persist per-user collection data to IndexedDB: even with
             // the userId in the key, there is no reason for it to outlive the
