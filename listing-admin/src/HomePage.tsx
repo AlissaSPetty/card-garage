@@ -522,13 +522,15 @@ function LatestReleaseFeature({
 function SealedHighlights() {
   const headingId = "cg-home-sealed-highlights";
   const query = useQuery({
-    queryKey: ["home-sealed-highlights-v2"],
+    queryKey: ["home-sealed-highlights-v3"],
     staleTime: 1000 * 60 * 15,
     queryFn: async () => {
-      // Find the 2 most recently released distinct sealed sets.
+      const today = new Date().toISOString().slice(0, 10);
+      // Find the 2 most recently released distinct sealed sets (released sets only).
       const { data: probe } = await supabase
         .from("pokemon_sealed_products_browse")
         .select("card_set")
+        .lte("set_release_date", today)
         .order("set_release_date", { ascending: false, nullsFirst: false })
         .limit(60);
       const recentSets: string[] = [];
@@ -539,11 +541,12 @@ function SealedHighlights() {
         }
       }
       if (recentSets.length === 0) return [];
-      // Top products from those 2 sets by price.
+      // Top products from those 2 released sets by price.
       const { data, error } = await supabase
         .from("pokemon_sealed_products_browse")
         .select("id, name, image_url, tcgplayer_price_cents")
         .in("card_set", recentSets)
+        .lte("set_release_date", today)
         .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
         .limit(12);
       if (error) throw error;

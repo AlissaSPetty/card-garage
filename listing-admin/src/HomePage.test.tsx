@@ -57,7 +57,7 @@ vi.mock("./pokemonDashboardGridFetch", () => ({
 const rpcMock = vi.fn();
 function makeBuilder(result: unknown) {
   const b: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "or", "not", "neq", "order", "limit", "in", "gt"]) {
+  for (const m of ["select", "eq", "or", "not", "neq", "order", "limit", "in", "gt", "lte"]) {
     b[m] = vi.fn(() => b);
   }
   // maybeSingle() resolves with the first element (or null) wrapped in {data, error}
