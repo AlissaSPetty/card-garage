@@ -20,6 +20,16 @@ import SiteHeader from "./SiteHeader";
 import FeedbackButton from "./FeedbackButton";
 
 /**
+ * Dev-only palette + theme compare control (UI_OVERHAUL_PLAN.md §1e). The lazy
+ * import is gated on `import.meta.env.DEV`, which Vite statically replaces with
+ * `false` in a production build — so the dynamic import is unreachable and the
+ * whole `dev/DesignControls` chunk is dropped from the prod bundle. Never ships.
+ */
+const DesignControls = import.meta.env.DEV
+  ? lazy(() => import("./dev/DesignControls"))
+  : null;
+
+/**
  * The global site header (SiteHeader) is chrome above every route EXCEPT the
  * auth surfaces, which carry their own minimal theme toolbar and must not show
  * app nav to a logged-out visitor mid-auth.
@@ -188,6 +198,11 @@ export default function App() {
         onSignOut={signOut}
       />
       <FeedbackGate session={session} />
+      {DesignControls && (
+        <Suspense fallback={null}>
+          <DesignControls theme={theme} setTheme={setTheme} />
+        </Suspense>
+      )}
       <Suspense fallback={<p className="text-muted text-sm">Loading page…</p>}>
         <Routes>
         <Route

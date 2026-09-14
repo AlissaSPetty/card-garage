@@ -46,6 +46,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ---
 
+## ui-overhaul
+- Status: in-progress
+- Owner: card-garage (lead, this session) — delegating phases to IC agents
+- Updated: 2026-09-14T04:51Z
+- Task: Implement the `09-14-ui-overhaul` per `docs/decisions/UI_OVERHAUL_PLAN.md` (Card Garage UI handoff). Reskin (semantic tokens + Bricolage/Public Sans/IBM Plex Mono) + IA reorg (domain switch on Home+Sets, persistent binder, new Home dashboard, /sets directory, 4×6 Top24 carousel, adaptive header dropping bottom tab bar, research tabs, sealed terminology). Backend deferred for % alerts; product decisions B1–B4 default to preserve-current. Branch `09-14-ui-overhaul`.
+- Next: Phase 1 (token/type foundation) via ic-specialist; lead verifies tsc + vitest run + vite build before fanning out.
+- Blocker: none (B5 palette pick + B6 font-fetch surface later; no push/db-push without operator)
+
 ## pricecharting-integration
 - Status: in-progress
 - Owner: card-garage (lead, this session) — IC `pricecharting-ic` doing the work

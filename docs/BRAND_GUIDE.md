@@ -2,7 +2,26 @@
 
 > **Scope & authority.** This documents the **canonical Card Garage brand: the dark theme** (`--cg-*` palette, Space Grotesk / Space Mono). The light theme is a **legacy surface** kept running until it is migrated to the dark identity — it is documented here as legacy, not as an equal brand. Every value below is cited to the file it lives in; if you change a token, update its `file:line` here in the same commit.
 >
-> Source-of-truth files: `listing-admin/src/styles.css` (tokens), `listing-admin/src/fonts.css` (fonts), `listing-admin/src/theme.ts` (theme switch), `listing-admin/src/SiteHeader.tsx` + its CSS (wordmark), `listing-admin/src/AdminPage.tsx` (chart color→meaning), `docs/design/DESIGN_TOKENS.md` (token index), `docs/brand-guidelines-extracted/design_handoff_card_detail/Card Garage Brand Guidelines.dc.html` (v1 voice/positioning — **partly stale, see §8**).
+> Source-of-truth files: `listing-admin/src/styles.css` (tokens), `listing-admin/src/fonts.css` (fonts), `listing-admin/src/theme.ts` (theme switch), `listing-admin/src/palette.ts` (palette switch), `listing-admin/src/SiteHeader.tsx` + its CSS (wordmark), `listing-admin/src/AdminPage.tsx` (chart color→meaning), `docs/design/DESIGN_TOKENS.md` (token index), `docs/brand-guidelines-extracted/design_handoff_card_detail/Card Garage Brand Guidelines.dc.html` (v1 voice/positioning — **partly stale, see §8**).
+
+> **⚠ UI OVERHAUL IN PROGRESS (2026-09-14, branch `09-14-ui-overhaul`, Phase 1).**
+> The brand is being reskinned per `docs/decisions/UI_OVERHAUL_PLAN.md`. Landed in Phase 1:
+> - **New self-hosted faces** — **Bricolage Grotesque** (display), **Public Sans** (body),
+>   **IBM Plex Mono** (numeric/data), replacing Space Grotesk / Space Mono (dark) and Inter /
+>   Nunito (light). Applied in BOTH themes via the base `:root` font tokens. See §4.
+> - **Palette-agnostic semantic tokens.** The `--cg-*` (component) and `--sh-*` (header) tokens
+>   are now driven by `<html data-theme × data-palette>`. **Three CANDIDATE palettes** —
+>   `citron` (default), `lilac`, `cherry` — are defined for both themes from
+>   `/tmp/cg_ui_handoff/.../design/tokens.json`; the **final pick is deferred** and swaps behind a
+>   **dev-only** compare control (`src/dev/DesignControls.tsx`, never ships). Values are candidates,
+>   not the finalized brand.
+> - **Filled-button split:** `--cg-action` / `--cg-action-ink` (filled-button fill + its own
+>   foreground) are now SEPARATE from `--cg-accent` (text/icon/link). A text accent must never be a
+>   button fill without its own paired ink — **cherry breaks otherwise** (its accent is a dark red
+>   used both as link text and as the button fill, but with white ink). See §3 and §6.
+>
+> The tables below still cite the pre-overhaul dark violet values; they are the *shape* of the
+> token system, not the current candidate hex. Re-cite them once the palette is finalized.
 
 ---
 
@@ -66,6 +85,44 @@ Defined in `listing-admin/src/styles.css` under `html[data-theme="dark"]` (`styl
 | `--cg-accent-gray` | `#b8b8b8` | Neutral / descending remainder of a breakdown |
 | `--cg-tcg-accent` | → `--cg-accent` | **Single swap point** for a future non-Pokémon TCG. Pokémon = violet; a new TCG overrides only this token + its label (`styles.css:1336`–`1338`). |
 
+### New semantic tokens (UI overhaul, Phase 1)
+
+Added for the handoff, defined per palette × theme in `styles.css` (the palette-token
+section after the base `:root`). Derived extras (`--cg-accent-hover`, `--cg-action-hover`,
+`--cg-label`, `--cg-meta`, `--cg-surface-hi`, `--cg-accent-gray`, `--cg-tcg-accent`) are now
+computed **once** from the core tokens (in a trailing `:root` block) so they follow the active
+palette and theme — the dark block no longer hardcodes them.
+
+| Token | Role |
+|---|---|
+| `--cg-action` | Filled-button / filled-control **background** (bright citron / lilac / cherry) |
+| `--cg-action-ink` | Foreground **on** `--cg-action` (its paired dark/light ink) |
+| `--cg-accent-soft` | Tinted accent fill (pressed chip, focus ring, header tint) |
+| `--cg-photo` | Art-mat background behind card imagery |
+| `--cg-trim` | Garage trim stripe |
+| `--cg-petrol` | Dark structural accent (top rules, brand-gradient end) |
+| `--cg-label-bg` | Compartment / label chip background (distinct from `--cg-label`, a text color) |
+| `--cg-chart-purple` / `-orange` / `-blue` | Chart series hues |
+| geometry: `--radius-panel 8px` / `--radius-control 5px` / `--radius-search 7px` / `--radius-art 6px` | Panel / control / search / artwork radii |
+
+**`--cg-action` vs `--cg-accent` (must preserve):** filled buttons/CTAs and filled selected states
+use `--cg-action` + `--cg-action-ink`; text, links, icons and borders use `--cg-accent`. Reusing the
+text accent as a fill without its own foreground fails contrast on cherry (and on any palette whose
+accent is dark-in-light / bright-in-dark).
+
+### Candidate palettes (final pick deferred — B5)
+
+Three swappable palettes, each defined for light + dark. Default is **citron**. Switch via the
+dev-only control (`data-palette` on `<html>`, persisted to `localStorage["listing-admin-palette"]`).
+
+| Palette | Light accent | Light action | Dark accent | Feel |
+|---|---|---|---|---|
+| **citron** (default) | `#414d13` olive | `#d5ed54` citron | `#d5ed54` citron | Graphite + citron |
+| **lilac** | `#6243a8` | `#c9afff` | `#ceb2ff` | Ink + lilac |
+| **cherry** | `#af2146` | `#af2146` (ink `#fff`) | `#ff9db6` | Chalk + cherry |
+
+Exact per-token values live in `styles.css`; the source numbers are the handoff `tokens.json`.
+
 ### Color-meaning rules (must preserve)
 
 - **Green = a positive/verified thing only** — price-up, real sold evidence, or (in sealed charts) Elite Trainer Boxes. **Never use green for a non-gain.**
@@ -86,19 +143,19 @@ The light `:root` block (`styles.css:40`–`46`, tokens above) uses **Inter** (b
 
 Self-hosted, OFL-licensed woff2 in `listing-admin/public/fonts/`, declared in `listing-admin/src/fonts.css`.
 
-### Canonical (dark) — `styles.css:1389`–`1391`
+### Canonical (both themes, UI overhaul — base `:root` and re-asserted in the dark block)
 
 | Token | Family | Use |
 |---|---|---|
-| `--font-body` | **Space Grotesk** | Body text |
-| `--font-display` | **Space Grotesk** | Headings, display, buttons |
-| `--font-mono` | **Space Mono** | Prices, tables, data, the kicker |
+| `--font-body` | **Public Sans** | Body text |
+| `--font-display` | **Bricolage Grotesque** | Headings, display, buttons, header chrome |
+| `--font-mono` | **IBM Plex Mono** | Prices, tables, data, the kicker (keep `font-variant-numeric: tabular-nums`) |
 
-**Weights available** (`fonts.css`): Space Grotesk 500 / 600 / 700; Space Mono 400 / 700.
+**Weights bundled** (`fonts.css`, self-hosted woff2, latin + latin-ext, `font-display: swap`):
+Bricolage Grotesque 400 / 500; Public Sans 400 / 500; IBM Plex Mono 400 / 500.
 
-### Legacy (light) — `styles.css:44`–`46`
-
-Inter (body/mono) + Nunito (display, 700/800). Migrate away, don't build on.
+The old Space Grotesk / Space Mono (dark) and Inter / Nunito (light) `@font-face` blocks + woff2
+files are **retained for now** (no token references them; cleanup is a later overhaul phase).
 
 ### ⚠ Retired: mechanical / condensed display face
 

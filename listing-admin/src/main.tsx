@@ -6,6 +6,7 @@ import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client
 import App from "./App";
 import { PersistHydrationGate } from "./PersistHydrationGate";
 import { initThemeFromStorage } from "./theme";
+import { initPaletteFromStorage } from "./palette";
 import { queryClient, queryPersister } from "./queryClient";
 import { USER_COLLECTION_QUERY_PREFIX } from "./useCollection";
 import { USER_GRADED_COLLECTION_QUERY_PREFIX } from "./useGradedCollection";
@@ -22,6 +23,7 @@ import "./fonts.css";
 import "./styles.css";
 
 initThemeFromStorage();
+initPaletteFromStorage();
 
 /**
  * useBinder.ts exports the key builder rather than the prefix constant, so

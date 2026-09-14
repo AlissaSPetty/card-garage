@@ -41,9 +41,20 @@
   --radius-md: 10px;
   --radius-lg: 14px;
 
-  --font-body: "Inter", system-ui, -apple-system, sans-serif;
-  --font-display: "Nunito", "Inter", sans-serif;
-  --font-mono: "Inter", system-ui, -apple-system, sans-serif;
+  /* UI overhaul geometry tokens (design/tokens.json). Mapped onto the existing
+     --radius-* scale where components already reference it. */
+  --radius-panel: 8px;
+  --radius-control: 5px;
+  --radius-search: 7px;
+  --radius-art: 6px;
+
+  /* UI overhaul brand faces (self-hosted, see fonts.css). Bricolage Grotesque
+     for display/headings, Public Sans for body, IBM Plex Mono for numeric/data.
+     These replace the legacy Inter/Nunito (light) and Space Grotesk/Space Mono
+     (dark) values and apply in BOTH themes. See invariant #10. */
+  --font-body: "Public Sans", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   font-family: var(--font-body);
   line-height: 1.5;
@@ -53,6 +64,186 @@
     radial-gradient(ellipse 90% 55% at 100% -15%, oklch(72% 0.18 300 / 0.10), transparent 45%),
     radial-gradient(ellipse 70% 40% at 0% 100%, oklch(62% 0.18 300 / 0.06), transparent 50%);
   background-attachment: fixed;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   UI OVERHAUL — PALETTE TOKENS (Phase 1, 2026-09-14)
+   Semantic --cg-* tokens driven by <html data-theme × data-palette>. Values are
+   verbatim from design/tokens.json (citron | lilac | cherry × light | dark).
+   Three CANDIDATE palettes, swappable via the dev-only compare control; the
+   final pick is deferred (see UI_OVERHAUL_PLAN.md §1, B5).
+
+   Core tokens are set per palette below. Derived extras (accent-hover, label,
+   meta, surface-hi, …) and the legacy structural bridges reference the core
+   tokens once (in the trailing :root block) so they follow whichever palette
+   and theme is active. --cg-action / --cg-action-ink (filled-button fill + its
+   own foreground) are SEPARATE from --cg-accent (text/icon/link): the handoff
+   forbids reusing a text accent as a button fill without its own foreground
+   (cherry breaks otherwise).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Citron (Graphite + citron) — default, light */
+:root,
+html[data-palette="citron"] {
+  --cg-bg: #f3f4f2;
+  --cg-surface: #ffffff;
+  --cg-text: #252a29;
+  --cg-text-muted: #606862;
+  --cg-border: #dce0da;
+  --cg-accent: #414d13;
+  --cg-accent-soft: #eef3d1;
+  --cg-action: #d5ed54;
+  --cg-action-ink: #29310e;
+  --cg-success: #246d55;
+  --cg-danger: #af3c68;
+  --cg-photo: #e9ece6;
+  --cg-trim: #d5ed54;
+  --cg-petrol: #353d37;
+  --cg-label-bg: #e9ede3;
+  --cg-chart-purple: #8b5cf6;
+  --cg-chart-orange: #c76a16;
+  --cg-chart-blue: #277ab4;
+}
+
+/* Lilac (Ink + lilac) — light */
+html[data-palette="lilac"] {
+  --cg-bg: #f3f2f7;
+  --cg-surface: #ffffff;
+  --cg-text: #272338;
+  --cg-text-muted: #696276;
+  --cg-border: #e0dce9;
+  --cg-accent: #6243a8;
+  --cg-accent-soft: #eee5ff;
+  --cg-action: #c9afff;
+  --cg-action-ink: #322046;
+  --cg-success: #246d55;
+  --cg-danger: #af3c68;
+  --cg-photo: #eae6f2;
+  --cg-trim: #c9afff;
+  --cg-petrol: #403251;
+  --cg-label-bg: #eae5f4;
+  --cg-chart-purple: #8b5cf6;
+  --cg-chart-orange: #c76a16;
+  --cg-chart-blue: #277ab4;
+}
+
+/* Cherry (Chalk + cherry) — light */
+html[data-palette="cherry"] {
+  --cg-bg: #f6f4f4;
+  --cg-surface: #ffffff;
+  --cg-text: #2e272c;
+  --cg-text-muted: #71636a;
+  --cg-border: #e5dcdf;
+  --cg-accent: #af2146;
+  --cg-accent-soft: #f9e6ec;
+  --cg-action: #af2146;
+  --cg-action-ink: #ffffff;
+  --cg-success: #246d55;
+  --cg-danger: #af3c68;
+  --cg-photo: #eee7ea;
+  --cg-trim: #ce315b;
+  --cg-petrol: #48333d;
+  --cg-label-bg: #f0e7eb;
+  --cg-chart-purple: #8b5cf6;
+  --cg-chart-orange: #c76a16;
+  --cg-chart-blue: #277ab4;
+}
+
+/* Citron — dark. The full dark-mode remap (neutral / pk / btn / fonts) lives in
+   the html[data-theme="dark"] block further down; this only overrides the core
+   --cg-* palette values + new tokens so lilac/cherry dark can override in turn.
+   Kept as an explicit [data-palette="citron"] block (higher specificity than a
+   bare palette selector) so it wins for citron-dark. */
+html[data-theme="dark"][data-palette="citron"] {
+  --cg-bg: #171b18;
+  --cg-surface: #222823;
+  --cg-text: #f1f4e9;
+  --cg-text-muted: #b5c0b1;
+  --cg-border: #3a443a;
+  --cg-accent: #d5ed54;
+  --cg-accent-soft: #374127;
+  --cg-action: #d5ed54;
+  --cg-action-ink: #29310e;
+  --cg-success: #87d5b5;
+  --cg-danger: #ffa4c5;
+  --cg-photo: #2e352e;
+  --cg-trim: #d5ed54;
+  --cg-petrol: #bac7b4;
+  --cg-label-bg: #2e382b;
+  --cg-chart-purple: #b49bff;
+  --cg-chart-orange: #ffb56b;
+  --cg-chart-blue: #75baff;
+}
+
+/* Lilac — dark */
+html[data-theme="dark"][data-palette="lilac"] {
+  --cg-bg: #191623;
+  --cg-surface: #252031;
+  --cg-text: #f4efff;
+  --cg-text-muted: #bcb2ce;
+  --cg-border: #42364f;
+  --cg-accent: #ceb2ff;
+  --cg-accent-soft: #3b2c51;
+  --cg-action: #ceb2ff;
+  --cg-action-ink: #322046;
+  --cg-success: #87d5b5;
+  --cg-danger: #ffa4c5;
+  --cg-photo: #30283f;
+  --cg-trim: #ceb2ff;
+  --cg-petrol: #c2b0d5;
+  --cg-label-bg: #32283f;
+  --cg-chart-purple: #b49bff;
+  --cg-chart-orange: #ffb56b;
+  --cg-chart-blue: #75baff;
+}
+
+/* Cherry — dark */
+html[data-theme="dark"][data-palette="cherry"] {
+  --cg-bg: #20171c;
+  --cg-surface: #2d2229;
+  --cg-text: #fff0f5;
+  --cg-text-muted: #c9b3bf;
+  --cg-border: #4d3743;
+  --cg-accent: #ff9db6;
+  --cg-accent-soft: #4b2b3a;
+  --cg-action: #ff9db6;
+  --cg-action-ink: #42212f;
+  --cg-success: #87d5b5;
+  --cg-danger: #ffa4c5;
+  --cg-photo: #3a2a33;
+  --cg-trim: #ff88a7;
+  --cg-petrol: #d0afbe;
+  --cg-label-bg: #3b2933;
+  --cg-chart-purple: #b49bff;
+  --cg-chart-orange: #ffb56b;
+  --cg-chart-blue: #75baff;
+}
+
+/* Derived extras + legacy structural bridges — defined once, referencing the
+   core tokens so they follow the active palette AND theme. The dark block below
+   no longer redefines these (it did, with fixed violet/gray values) so they
+   stay palette-accurate in dark too. */
+:root {
+  /* app-specific accent siblings */
+  --cg-accent-hover: color-mix(in srgb, var(--cg-accent) 84%, var(--cg-text));
+  --cg-action-hover: color-mix(in srgb, var(--cg-action) 88%, var(--cg-text));
+  --cg-accent-gray: var(--cg-text-muted);
+  --cg-surface-hi: color-mix(in srgb, var(--cg-surface) 93%, var(--cg-text));
+  --cg-label: var(--cg-text);
+  --cg-meta: var(--cg-text-muted);
+  --cg-tcg-accent: var(--cg-accent);
+
+  /* legacy tokens pre-existing rules read — bridge them to the palette so the
+     page background, panels, borders and primary text follow the reskin
+     without touching each rule. Re-set (identically) inside the dark block. */
+  --surface: var(--cg-surface);
+  --bg-page: var(--cg-bg);
+  --border-subtle: var(--cg-border);
+  --neutral-950: var(--cg-text);
+
+  /* the legacy light background gradient is violet-tinted; neutralize it so it
+     doesn't clash with the citron/cherry palettes (dark already sets none). */
+  background-image: none;
 }
 
 *,
@@ -1367,31 +1558,32 @@ html[data-theme="dark"] .tcgplayer-delta-flat {
 html[data-theme="dark"] {
   color-scheme: dark;
 
-  /* Card Garage brand refresh (dark mode only) — see DESIGN_HANDOFF.md /
-     the brand guidelines handoff. Neutral gray UI base + violet/light-gray
-     accent pair, TCG-agnostic (violet is specifically today's Pokémon accent). */
-  --cg-bg: #38383e;
-  --cg-surface: #48484f;
-  --cg-surface-hi: #54545b;
-  --cg-border: #5e5e66;
-  --cg-text: #f8f8f6;
-  --cg-text-muted: #bdbdc2;
-  /* Sky-blue label/metadata pair (Sky Blue + Label Font handoff, 2026-07-22):
-     bright tier for section labels & stat headings, muted tier for supporting
-     metadata (timestamps, set info, secondary counts). Replaces the old
-     neutral grays (#8a8a90 / #65656d) in those roles only — --cg-text-muted
-     stays for general muted body copy, and mechanical-font elements keep the
-     lighter token per invariant #10. */
-  --cg-label: oklch(70% 0.1 240);
-  --cg-meta: oklch(62% 0.08 240);
-  --cg-accent: oklch(72% 0.18 300);
-  --cg-accent-hover: oklch(82% 0.14 300);
-  --cg-success: oklch(74% 0.14 160);
-  --cg-accent-gray: #b8b8b8;
-  --cg-danger: #fb7185;
-  /* Swappable per-TCG accent — defaults to violet (Pokémon); a future TCG
-     overrides just this one token/label, nothing else. */
-  --cg-tcg-accent: var(--cg-accent);
+  /* UI overhaul (Phase 1): dark-mode core --cg-* values default to CITRON-dark
+     (design/tokens.json). This bare [data-theme="dark"] block is the fallback
+     for "dark with no data-palette attr"; the explicit
+     [data-theme="dark"][data-palette="citron|lilac|cherry"] blocks above win
+     when a palette attr is present. The derived extras (accent-hover, label,
+     meta, surface-hi, accent-gray, tcg-accent) are NO LONGER defined here — the
+     trailing :root block derives them from these core tokens so they follow the
+     active palette in dark too. */
+  --cg-bg: #171b18;
+  --cg-surface: #222823;
+  --cg-border: #3a443a;
+  --cg-text: #f1f4e9;
+  --cg-text-muted: #b5c0b1;
+  --cg-accent: #d5ed54;
+  --cg-accent-soft: #374127;
+  --cg-action: #d5ed54;
+  --cg-action-ink: #29310e;
+  --cg-success: #87d5b5;
+  --cg-danger: #ffa4c5;
+  --cg-photo: #2e352e;
+  --cg-trim: #d5ed54;
+  --cg-petrol: #bac7b4;
+  --cg-label-bg: #2e382b;
+  --cg-chart-purple: #b49bff;
+  --cg-chart-orange: #ffb56b;
+  --cg-chart-blue: #75baff;
 
   --neutral-950: var(--cg-text);
   --neutral-900: #ededee;
@@ -1437,26 +1629,25 @@ html[data-theme="dark"] {
   --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.4);
   --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.32);
 
-  /* Typography (brand refresh): Space Grotesk for display/headings, Space
-     Mono for prices/data/table content. The Big Shoulders Display
-     "mechanical" accent (--font-mechanical) was retired 2026-07-25 — it read
-     poorly at every size it was used at, so its surfaces now use
-     --font-display. Do not reintroduce it (see invariant #10). */
-  --font-body: "Space Grotesk", "Inter", system-ui, sans-serif;
-  --font-display: "Space Grotesk", "Nunito", "Inter", sans-serif;
-  --font-mono: "Space Mono", "Inter", system-ui, monospace;
+  /* Typography (UI overhaul, Phase 1): brand faces now apply in both themes —
+     Bricolage Grotesque (display) / Public Sans (body) / IBM Plex Mono
+     (numeric/data), replacing the dark block's old Space Grotesk / Space Mono.
+     The retired mechanical face (--font-mechanical) stays gone (invariant #10). */
+  --font-body: "Public Sans", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
-  /* Primary/secondary button skin (brand guidelines §03) — flat violet accent,
-     3px radius, Space Grotesk 700, no gradient/border. Only affects the
-     bare `button`/`button.secondary` rules; buttons that reset their own
-     appearance with a more specific class (toggle rows, icon buttons,
-     etc.) are unaffected, same as in light mode. White text on the violet
-     accent; hover swaps --btn-bg to --cg-accent-hover (rule below). */
+  /* Primary/secondary button skin — flat filled accent, 3px radius, no
+     gradient/border. Uses --cg-action + --cg-action-ink (NOT --cg-accent): the
+     filled fill needs its own contrasting foreground (a bright citron/pink fill
+     with white text fails; action-ink is the paired dark/light ink). Only
+     affects bare `button`/`button.secondary`; class-styled buttons are
+     unaffected. Hover swaps --btn-bg to --cg-action-hover (rule below). */
   --btn-padding: 11px 22px;
   --btn-radius: 3px;
   --btn-border: none;
-  --btn-bg: var(--cg-accent);
-  --btn-text: #f8f8f6;
+  --btn-bg: var(--cg-action);
+  --btn-text: var(--cg-action-ink);
   --btn-font: var(--font-display);
   --btn-font-weight: 700;
   --btn-secondary-bg: transparent;
@@ -1471,11 +1662,11 @@ html[data-theme="dark"] {
   font-family: var(--font-body);
 }
 
-/* Hover on the violet primary button: lighter violet variant. Swaps the
+/* Hover on the primary filled button: a slightly shifted action tint. Swaps the
    custom property (not the background rule) so only buttons whose background
    comes from --btn-bg are affected — class-styled buttons keep their own. */
 html[data-theme="dark"] button:hover:not(:disabled) {
-  --btn-bg: var(--cg-accent-hover);
+  --btn-bg: var(--cg-action-hover);
 }
 
 html[data-theme="dark"] .app-header {
@@ -5942,8 +6133,10 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   cursor: pointer;
 }
 .cg-cw-toggle-btn.is-active {
-  background: var(--cg-accent, oklch(72% 0.18 300));
-  color: oklch(18% 0.1 300);
+  /* filled active toggle → action fill + its paired ink (the old hardcoded dark
+     foreground goes invisible on a palette whose accent is itself dark). */
+  background: var(--cg-action, oklch(72% 0.18 300));
+  color: var(--cg-action-ink, oklch(18% 0.1 300));
 }
 
 /* "Top" tab body (mobile) — the most-valuable rows, matched to the other two
@@ -6420,8 +6613,8 @@ html[data-theme="dark"] .db-catalog-mode-toggle {
 }
 
 html[data-theme="dark"] .db-catalog-mode-toggle button.active {
-  background: var(--cg-accent, oklch(72% 0.18 300));
-  color: #14141c;
+  background: var(--cg-action, oklch(72% 0.18 300));
+  color: var(--cg-action-ink, #14141c);
 }
 
 .db-catalog-mode-toggle button:hover:not(.active) {
@@ -7657,9 +7850,11 @@ html[data-theme="dark"] .cd-pl-col-value {
 }
 
 .db-chip--active {
-  background: var(--cg-accent, var(--pk-blue-600));
-  color: #f8f8f6;
-  border-color: var(--cg-accent, var(--pk-blue-600));
+  /* filled selected chip → action fill + its paired ink (white text fails on a
+     bright citron/lilac/pink fill; action-ink is the correct foreground). */
+  background: var(--cg-action, var(--pk-blue-600));
+  color: var(--cg-action-ink, #f8f8f6);
+  border-color: var(--cg-action, var(--pk-blue-600));
 }
 
 /* Sealed category chips — the primary sort on the sealed dashboard, so the
@@ -7701,11 +7896,11 @@ html[data-theme="dark"] .cd-pl-col-value {
   /* Re-assert the accent fill + border here: `.db-chip--category` sets its own
      surface-hi background at equal specificity and later source order than the
      base `.db-chip--active`, so without this the active chip keeps the light
-     (#fff) surface and the #f8f8f6 text becomes invisible in light mode. */
-  background: var(--cg-accent, var(--pk-blue-600));
-  border-color: var(--cg-accent, var(--pk-blue-600));
-  color: #f8f8f6;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cg-accent, var(--pk-blue-600)) 26%, transparent);
+     (#fff) surface and the text becomes invisible in light mode. */
+  background: var(--cg-action, var(--pk-blue-600));
+  border-color: var(--cg-action, var(--pk-blue-600));
+  color: var(--cg-action-ink, #f8f8f6);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cg-action, var(--pk-blue-600)) 26%, transparent);
 }
 
 .db-chip-filter-row {
@@ -7757,8 +7952,8 @@ html[data-theme="dark"] .cd-pl-col-value {
 }
 
 .db-reset-filters:hover:not(:disabled) {
-  background: var(--cg-accent, var(--pk-blue-600));
-  color: #f8f8f6;
+  background: var(--cg-action, var(--pk-blue-600));
+  color: var(--cg-action-ink, #f8f8f6);
 }
 
 .db-reset-filters:disabled {
@@ -7782,8 +7977,8 @@ html[data-theme="dark"] .cd-pl-col-value {
   padding: 0 4px;
   border-radius: 999px;
   font-size: 0.6rem;
-  background: var(--cg-accent, var(--pk-blue-600));
-  color: #f8f8f6;
+  background: var(--cg-action, var(--pk-blue-600));
+  color: var(--cg-action-ink, #f8f8f6);
 }
 
 .db-reset-filters:hover:not(:disabled) .db-reset-filters-count {
@@ -10592,38 +10787,46 @@ html[data-theme="dark"] .cg-cd {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 .cg-sh-root {
-  /* light (default) tokens */
-  --sh-accent: oklch(58% 0.19 300);
-  --sh-accent-bg: oklch(60% 0.19 300);
-  --sh-accent-hover: oklch(66% 0.17 300);
-  --sh-on-accent: #ffffff;
-  --sh-tint: oklch(60% 0.19 300 / 0.12);
-  --sh-tint-strong: oklch(60% 0.19 300 / 0.16);
-  --sh-surface: #ffffff;
-  --sh-inset: #f1f5f9;
-  --sh-panel: #ffffff;
-  --sh-panel-alt: #f8fafc;
-  --sh-border: #dbe1ea;
-  --sh-border-hover: #b6bec9;
-  --sh-divider: #e6ebf1;
-  --sh-hdr-border: #e2e8f0;
-  --sh-text: #0f172a;
-  --sh-text-2: #64748b;
-  --sh-text-3: #94a3b8;
-  --sh-text-panel: #334155;
-  --sh-danger: #dc2626;
-  --sh-danger-ic: #dc2626;
-  --sh-danger-tint: rgba(220, 38, 38, 0.08);
+  /* UI overhaul (Phase 1): the header now sources ONE set of values from the
+     palette --cg-* tokens, so it matches the active palette AND theme with a
+     single source of truth. Functional colors reference --cg-*; the filled
+     accent surfaces use --cg-action / --cg-action-ink (a bright fill needs its
+     own paired ink), while text/icon accents use --cg-accent. Only the drop
+     shadows genuinely differ by theme (overridden in the dark block below). */
+  --sh-accent: var(--cg-accent);
+  --sh-accent-bg: var(--cg-action);
+  --sh-accent-hover: var(--cg-action-hover);
+  --sh-on-accent: var(--cg-action-ink);
+  --sh-tint: var(--cg-accent-soft);
+  --sh-tint-strong: var(--cg-accent-soft);
+  --sh-surface: var(--cg-surface);
+  --sh-inset: var(--cg-bg);
+  --sh-panel: var(--cg-surface);
+  --sh-panel-alt: var(--cg-surface-hi);
+  --sh-border: var(--cg-border);
+  --sh-border-hover: color-mix(in srgb, var(--cg-border) 55%, var(--cg-text));
+  --sh-divider: var(--cg-border);
+  --sh-hdr-border: var(--cg-border);
+  --sh-text: var(--cg-text);
+  --sh-text-2: var(--cg-text-muted);
+  --sh-text-3: var(--cg-text-muted);
+  --sh-text-panel: var(--cg-text);
+  --sh-danger: var(--cg-danger);
+  --sh-danger-ic: var(--cg-danger);
+  --sh-danger-tint: color-mix(in srgb, var(--cg-danger) 12%, transparent);
   --sh-shadow-pop: 0 18px 44px rgba(15, 23, 42, 0.16);
   --sh-shadow-scroll: 0 8px 22px rgba(15, 23, 42, 0.10);
-  --sh-upgrade-bg: linear-gradient(150deg, oklch(94% 0.05 300), #f8fafc);
-  --sh-upgrade-border: oklch(82% 0.09 300);
-  --sh-upgrade-sub: #6b6480;
-  --sh-brand-grad: linear-gradient(150deg, oklch(58% 0.16 300), oklch(44% 0.12 340));
-  --sh-glyph-text: #ffffff;
+  --sh-upgrade-bg: linear-gradient(150deg, var(--cg-accent-soft), var(--cg-surface));
+  --sh-upgrade-border: var(--cg-border);
+  --sh-upgrade-sub: var(--cg-text-muted);
+  --sh-brand-grad: linear-gradient(150deg, var(--cg-accent), var(--cg-petrol));
+  /* glyph sits on the brand gradient; --cg-surface reads as an inverse of the
+     gradient in both themes (light surface on the dark light-mode grad, dark
+     surface on the lighter dark-mode grad). */
+  --sh-glyph-text: var(--cg-surface);
 
-  --sh-font: "Space Grotesk", "Inter", system-ui, sans-serif;
-  --sh-mono: "Space Mono", "Inter", ui-monospace, monospace;
+  --sh-font: var(--font-display);
+  --sh-mono: var(--font-mono);
 }
 
 /* full-bleed sticky, breaking out of the centered/padded body column */
@@ -10642,34 +10845,10 @@ html[data-theme="dark"] .cg-cd {
 .cg-sh.is-scrolled { box-shadow: var(--sh-shadow-scroll); }
 
 html[data-theme="dark"] .cg-sh-root {
-  --sh-accent: oklch(72% 0.18 300);
-  --sh-accent-bg: oklch(72% 0.18 300);
-  --sh-accent-hover: oklch(82% 0.14 300);
-  --sh-on-accent: oklch(18% 0.1 300);
-  --sh-tint: oklch(72% 0.18 300 / 0.12);
-  --sh-tint-strong: oklch(72% 0.18 300 / 0.18);
-  --sh-surface: #2b2b30;
-  --sh-inset: #232327;
-  --sh-panel: #38383e;
-  --sh-panel-alt: #3d3d43;
-  --sh-border: #5e5e66;
-  --sh-border-hover: #8a8a94;
-  --sh-divider: #48484f;
-  --sh-hdr-border: #3f3f47;
-  --sh-text: #f8f8f6;
-  --sh-text-2: oklch(62% 0.08 240);
-  --sh-text-3: #8a8a94;
-  --sh-text-panel: #dcdce2;
-  --sh-danger: oklch(76% 0.1 25);
-  --sh-danger-ic: oklch(70% 0.17 25);
-  --sh-danger-tint: oklch(30% 0.04 25);
+  /* Only the drop shadows differ by theme now — every color token follows the
+     palette --cg-* values (theme-aware) from the base .cg-sh-root block. */
   --sh-shadow-pop: 0 18px 44px rgba(0, 0, 0, 0.5);
   --sh-shadow-scroll: 0 10px 26px rgba(0, 0, 0, 0.45);
-  --sh-upgrade-bg: linear-gradient(150deg, oklch(38% 0.11 300), #3d3d43);
-  --sh-upgrade-border: oklch(46% 0.1 300);
-  --sh-upgrade-sub: #cdc4dd;
-  --sh-brand-grad: linear-gradient(150deg, oklch(56% 0.16 300), oklch(38% 0.1 340));
-  --sh-glyph-text: oklch(96% 0.02 300);
 }
 
 .cg-sh-inner {
