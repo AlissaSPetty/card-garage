@@ -44,11 +44,16 @@ type CardRow = {
 };
 
 async function fetchBinderByToken(token: string): Promise<BinderHeader | null> {
+  // Archived binders are excluded server-side (D11): an archived-but-public
+  // binder must render the generic unavailable state, never its holdings. The
+  // `.is("archived_at", null)` filter means the row simply doesn't come back —
+  // no private/archived data (holdings, lots, cost) is ever queried past this.
   const { data, error } = await supabase
     .from("user_collections")
     .select("id, name, visibility, user_id")
     .eq("share_token", token)
     .eq("visibility", "public")
+    .is("archived_at", null)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return null;

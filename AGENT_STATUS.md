@@ -49,12 +49,13 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## ui-overhaul
 - Status: in-progress
 - Owner: card-garage (lead, this session) — delegating phases to IC agents
-- Updated: 2026-09-14T06:35Z
+- Updated: 2026-09-14T07:00Z
 - Task: Implement the `09-14-ui-overhaul` per `docs/decisions/UI_OVERHAUL_PLAN.md` (Card Garage UI handoff). Reskin (semantic tokens + Bricolage/Public Sans/IBM Plex Mono) + IA reorg (domain switch on Home+Sets, persistent binder, new Home dashboard, /sets directory, 4×6 Top24 carousel, adaptive header dropping bottom tab bar, research tabs, sealed terminology). Backend deferred for % alerts; product decisions B1–B4 default to preserve-current. Branch `09-14-ui-overhaul`.
 - Progress: P1 tokens/fonts (82b18a9) ✓. P2 shell/header (93da8c2) ✓. P3 Home dashboard ✓ — HomePage at /, domain-aware, latest-release feature, full CollectionQuickViewWidget snapshot, Top24Carousel (4×6, dots/keyboard/swipe/reduced-motion/expandable evidence), discovery links, market_deal_finder partner offers. tsc clean, 933 vitest, build ok. FLAG: sealed has no trustworthy movement source → sealed Home shows 'Notable sealed products by value' instead of a fabricated Top24 (operator to confirm treatment).
 - P4 Sets directory + search URL-state ✓ — real /sets (Latest/Upcoming/Past, domain-aware) drilling into a set via PokemonDashboard reused with additive display props (defaults preserve behavior; full filter toolbar carries through); /search tab+filters+page in URL; catch-all → Home. tsc clean, 939 vitest, build ok.
 - P5 Research detail ✓ — ResearchTabs (WAI-ARIA Price history/Sales/Grading, keyboard), price-history 7/30/90/180 + All, sealed 'Copies' terminology (grading hidden), object-fit art, listings prominence + affiliate disclosure. CardPricingPanel untouched (public-pages-safe). tsc clean, 947 vitest, build ok. DEFER→P8: full legacy color-token sweep of card-detail child rules (some still --pk-blue-*/--neutral-*).
-- Next: Phase 6 (Collection + binders reskin, raw/graded filter, public-binder archived access-state fix) via ic-specialist.
+- P6 Collection + binders ✓ — Ledger light block repointed off legacy --pk-blue-* to palette --cg-*, CSV/pub-binder token sweep; additive Raw/Graded holdings filter; PublicBinderPage archived fix (.is archived_at null → generic unavailable, no private/archived data returned). B1/B2/B3 preserved. tsc clean, 951 vitest, build ok.
+- Next: Phase 7 (Deals + Alerts reskin; $-alerts full, % disabled 'coming soon') via ic-specialist.
 - Blocker: none (B5 palette pick + B6 font-fetch surface later; no push/db-push without operator)
 
 ## pricecharting-integration

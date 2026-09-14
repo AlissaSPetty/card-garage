@@ -1995,15 +1995,15 @@ html[data-theme="dark"] td.price-down {
 }
 
 .db-csv-table th {
-  background: var(--neutral-100);
+  background: var(--cg-label-bg);
   font-size: 0.62rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--neutral-500);
+  color: var(--cg-text-muted);
 }
 
 html[data-theme="dark"] .db-csv-table th {
-  background: rgba(51, 65, 85, 0.4);
+  background: var(--cg-surface-hi);
 }
 
 .db-csv-status {
@@ -2011,11 +2011,11 @@ html[data-theme="dark"] .db-csv-table th {
 }
 
 .db-csv-status--ok {
-  color: var(--pk-green-700);
+  color: var(--cg-success);
 }
 
 .db-csv-status--error {
-  color: var(--danger-600, #dc2626);
+  color: var(--cg-danger);
 }
 
 .db-csv-actions {
@@ -2031,7 +2031,7 @@ html[data-theme="dark"] .db-csv-table th {
   margin: 0;
   font-size: inherit;
   font-family: inherit;
-  color: var(--pk-blue-700);
+  color: var(--cg-accent);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -8401,43 +8401,49 @@ html[data-theme="dark"] .cd-pl-col-value {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 .cg-cd {
+  /* Ledger --cd-* layer, driven entirely by the active palette's --cg-* tokens
+     (Phase 6 reskin) so the collection + binder surfaces follow citron/lilac/
+     cherry in light theme exactly as the dark block below does. */
   /* Surfaces */
-  --cd-surface: var(--surface);
-  --cd-panel: var(--surface);
-  --cd-sunken: var(--neutral-50);
-  --cd-fill: var(--neutral-200);
-  --cd-border: var(--border-subtle);
+  --cd-surface: var(--cg-surface);
+  --cd-panel: var(--cg-surface);
+  --cd-sunken: var(--cg-bg);
+  --cd-fill: var(--cg-label-bg);
+  --cd-border: var(--cg-border);
 
   /* Text */
-  --cd-text: var(--neutral-950);
-  --cd-text-2: var(--neutral-700);
-  --cd-muted: var(--neutral-500);
-  --cd-label: var(--pk-blue-800);
+  --cd-text: var(--cg-text);
+  --cd-text-2: var(--cg-text-muted);
+  --cd-muted: var(--cg-text-muted);
+  --cd-label: var(--cg-label);
 
   /* Semantic */
-  --cd-accent: var(--pk-blue-700);
-  --cd-accent-hover: var(--pk-blue-800);
+  --cd-accent: var(--cg-accent);
+  --cd-accent-hover: var(--cg-accent-hover);
+  /* Light text on the dark light-theme accent fill; --cg-action-ink pairs with
+     --cg-action (the bright fill), not with the --cg-accent text colour. */
   --cd-on-accent: #ffffff;
-  --cd-accent-soft: var(--pk-blue-50);
-  --cd-accent-line: var(--pk-blue-100);
-  --cd-positive: var(--pk-green-700);
-  --cd-positive-soft: var(--pk-green-100);
-  --cd-positive-line: var(--pk-green-100);
-  --cd-negative: var(--pk-red-700);
+  --cd-accent-soft: var(--cg-accent-soft);
+  --cd-accent-line: color-mix(in srgb, var(--cg-accent) 32%, var(--cg-surface));
+  --cd-positive: var(--cg-success);
+  --cd-positive-soft: color-mix(in srgb, var(--cg-success) 14%, var(--cg-surface));
+  --cd-positive-line: color-mix(in srgb, var(--cg-success) 26%, var(--cg-surface));
+  --cd-negative: var(--cg-danger);
+  --cd-negative-soft: color-mix(in srgb, var(--cg-danger) 13%, var(--cg-surface));
 
   /* Ordinal chart ramp — one hue family plus descending neutrals. Bound to
      RANK, never to meaning; every legend row prints its own value because the
      ramp's contrast is too close to carry the reading on its own. */
-  --cd-seg-accent: var(--pk-blue-700);
-  --cd-seg-positive: var(--pk-green-700);
-  --cd-seg-grey1: var(--neutral-400);
-  --cd-seg-grey2: var(--neutral-500);
-  --cd-seg-grey3: var(--neutral-200);
+  --cd-seg-accent: var(--cg-accent);
+  --cd-seg-positive: var(--cg-success);
+  --cd-seg-grey1: color-mix(in srgb, var(--cg-text) 42%, var(--cg-surface));
+  --cd-seg-grey2: color-mix(in srgb, var(--cg-text) 58%, var(--cg-surface));
+  --cd-seg-grey3: color-mix(in srgb, var(--cg-text) 20%, var(--cg-surface));
 
   --cd-radius: 12px;
   --cd-radius-sm: 6px;
 
-  background: var(--bg-page);
+  background: var(--cg-bg);
 }
 
 html[data-theme="dark"] .cg-cd {
@@ -8461,6 +8467,7 @@ html[data-theme="dark"] .cg-cd {
   --cd-positive-soft: oklch(18% 0.07 160);
   --cd-positive-line: oklch(30% 0.09 160);
   --cd-negative: var(--cg-danger);
+  --cd-negative-soft: color-mix(in srgb, var(--cg-danger) 20%, var(--cd-surface));
 
   --cd-seg-accent: var(--cg-accent);
   --cd-seg-positive: var(--cg-success);
@@ -8561,8 +8568,8 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-cd-pill--down {
   color: var(--cd-negative);
-  background: var(--pk-red-100);
-  border-color: var(--pk-red-100);
+  background: var(--cd-negative-soft);
+  border-color: var(--cd-negative-soft);
 }
 .cg-cd-pill--flat {
   color: var(--cd-muted);
@@ -9201,8 +9208,8 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-swatch--grey1, .cg-cd-swatch--est { background: var(--cd-seg-grey1); }
 /* Confidence "Market" band — bound to MEANING, not rank: the accent hue reads
    as a distinct, positive-but-not-confirmed state beside the green "sold comps"
-   and the two greys. Reuses --cd-seg-accent so it is theme-aware in both
-   palettes (light --pk-blue-700 / dark --cg-accent). */
+   and the two greys. Reuses --cd-seg-accent, which follows the active palette's
+   --cg-accent in both themes. */
 .cg-cd-swatch--market { background: var(--cd-seg-accent); }
 .cg-cd-swatch--grey2 { background: var(--cd-seg-grey2); }
 .cg-cd-swatch--grey3, .cg-cd-swatch--stale { background: var(--cd-seg-grey3); }
@@ -9766,6 +9773,27 @@ html[data-theme="dark"] .cg-cd {
   color: var(--cd-on-accent);
 }
 
+/* Raw/graded segmented filter — chip buttons joined into one control so the
+   three read as a single toggle, not three loose chips. */
+.cg-cd-gradefilter {
+  display: inline-flex;
+  gap: 0;
+}
+.cg-cd-gradefilter .cg-cd-chip-btn {
+  border-radius: 0;
+  margin-left: -1px;
+}
+.cg-cd-gradefilter .cg-cd-chip-btn:first-child {
+  border-top-left-radius: var(--cd-radius-sm);
+  border-bottom-left-radius: var(--cd-radius-sm);
+  margin-left: 0;
+}
+.cg-cd-gradefilter .cg-cd-chip-btn:last-child {
+  border-top-right-radius: var(--cd-radius-sm);
+  border-bottom-right-radius: var(--cd-radius-sm);
+}
+.cg-cd-gradefilter .cg-cd-chip-btn.is-active { position: relative; z-index: 1; }
+
 .cg-cd-group-head {
   display: flex;
   align-items: center;
@@ -9866,7 +9894,7 @@ html[data-theme="dark"] .cg-cd {
   gap: 10px;
   font-size: 11.5px;
   color: var(--cd-text-2);
-  background: var(--pk-red-100);
+  background: var(--cd-negative-soft);
   border-radius: var(--cd-radius-sm);
   padding: 8px 12px;
 }
@@ -12439,9 +12467,9 @@ html[data-theme="dark"] .cg-binder-archived {
   width: 100%;
   aspect-ratio: 3 / 4;
   object-fit: contain;
-  background: var(--cg-surface, #27272a);
+  background: var(--cg-photo, var(--cg-surface));
 }
-.cg-pub-binder-img--placeholder { background: var(--cg-surface, #27272a); }
+.cg-pub-binder-img--placeholder { background: var(--cg-photo, var(--cg-surface)); }
 
 .cg-pub-binder-info {
   display: flex;

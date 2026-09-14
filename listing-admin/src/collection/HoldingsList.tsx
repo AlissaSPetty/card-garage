@@ -77,6 +77,22 @@ const SORT_OPTIONS: readonly { value: HoldingsSort; label: string }[] = [
   { value: "recent", label: "Biggest move" },
 ];
 
+/**
+ * Raw/graded holdings filter (handoff §"Collection and holdings"). Additive,
+ * client-side, cards-only: HoldingsList never renders the sealed scope (that is
+ * SealedHoldingsList), and graded holdings only exist for singles, so the chips
+ * are meaningful wherever this list shows — but they only appear once the
+ * collection actually holds a graded slab, so a pure-raw collection sees no
+ * extra noise. Default "all" preserves the current combined view.
+ */
+type GradeFilter = "all" | "raw" | "graded";
+
+const GRADE_FILTERS: readonly { value: GradeFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "raw", label: "Raw" },
+  { value: "graded", label: "Graded" },
+];
+
 export type HoldingsListProps = {
   userId: string;
   lines: readonly PortfolioLine[];
@@ -123,6 +139,7 @@ export default function HoldingsList({
   const [ownedOnly, setOwnedOnly] = useState(false);
   const [grouping, setGrouping] = useState<HoldingsGrouping>("set");
   const [sort, setSort] = useState<HoldingsSort>("value");
+  const [gradeFilter, setGradeFilter] = useState<GradeFilter>("all");
   const [page, setPage] = useState(1);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
@@ -148,10 +165,20 @@ export default function HoldingsList({
     [adjustRaw, adjustGraded],
   );
 
-  const filtered = useMemo(
-    () => sortHoldings(filterHoldings(lines, { query, hideBulk }), sort),
-    [lines, query, hideBulk, sort],
-  );
+  // Only offer the raw/graded chips once a graded slab is actually held —
+  // otherwise they are dead controls on a raw-only collection.
+  const hasGraded = useMemo(() => lines.some(isGraded), [lines]);
+
+  const filtered = useMemo(() => {
+    const base = filterHoldings(lines, { query, hideBulk });
+    // A no-op when hasGraded is false, so the filter can never strip a
+    // raw-only list to empty.
+    const byGrade =
+      gradeFilter === "all"
+        ? base
+        : base.filter((line) => isGraded(line) === (gradeFilter === "graded"));
+    return sortHoldings(byGrade, sort);
+  }, [lines, query, hideBulk, sort, gradeFilter]);
 
   // Page over the flat, filtered, sorted list and group only what is shown —
   // grouping first would make "10 of 418" mean a different thing per group.
@@ -224,6 +251,29 @@ export default function HoldingsList({
             ))}
           </select>
         </label>
+
+        {hasGraded && (
+          <div
+            className="cg-cd-gradefilter"
+            role="group"
+            aria-label="Filter by raw or graded"
+          >
+            {GRADE_FILTERS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={`cg-cd-chip-btn${gradeFilter === option.value ? " is-active" : ""}`}
+                aria-pressed={gradeFilter === option.value}
+                onClick={() => {
+                  setGradeFilter(option.value);
+                  setPage(1);
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <button
           type="button"
