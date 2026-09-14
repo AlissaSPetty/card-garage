@@ -57,9 +57,16 @@ vi.mock("./pokemonDashboardGridFetch", () => ({
 const rpcMock = vi.fn();
 function makeBuilder(result: unknown) {
   const b: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "not", "neq", "order", "limit", "in"]) {
+  for (const m of ["select", "eq", "or", "not", "neq", "order", "limit", "in", "gt"]) {
     b[m] = vi.fn(() => b);
   }
+  // maybeSingle() resolves with the first element (or null) wrapped in {data, error}
+  b["maybeSingle"] = vi.fn(() => {
+    const rows = Array.isArray((result as { data?: unknown }).data)
+      ? ((result as { data: unknown[] }).data[0] ?? null)
+      : null;
+    return Promise.resolve({ data: rows, error: null });
+  });
   (b as { then: unknown }).then = (res: (v: unknown) => unknown) =>
     Promise.resolve(result).then(res);
   return b;
@@ -67,13 +74,15 @@ function makeBuilder(result: unknown) {
 vi.mock("./supabaseClient", () => ({
   supabase: {
     rpc: (...a: unknown[]) => rpcMock(...a),
-    from: () =>
-      makeBuilder({
-        data: [
-          { id: "c1", name: "Rep Card", image_url: null, set_release_date: "2026-09-01" },
-        ],
-        error: null,
-      }),
+    from: (table: string) =>
+      table === "pokemon_series_group"
+        ? makeBuilder({ data: [{ group_display_name: "Mega Evolution" }], error: null })
+        : makeBuilder({
+            data: [
+              { id: "c1", name: "Rep Card", image_url: null, set_release_date: "2026-09-01" },
+            ],
+            error: null,
+          }),
   },
 }));
 
@@ -81,9 +90,22 @@ beforeEach(() => {
   domain = "cards";
   dealsResult = { data: [], isPending: false, error: null };
   rpcMock.mockReset();
-  rpcMock.mockResolvedValue({
-    data: [{ series_group: "Mega Evolution", card_set: "ME01: Test Set" }],
-    error: null,
+  rpcMock.mockImplementation((fn: string) => {
+    if (fn === "list_distinct_pokemon_card_sets_for_series_group") {
+      return Promise.resolve({
+        data: [
+          { card_set: "ME04: Test Set" },
+          { card_set: "ME03: Prior Set" },
+          { card_set: "ME02: Earlier Set" },
+          { card_set: "ME01: First Set" },
+        ],
+        error: null,
+      });
+    }
+    return Promise.resolve({
+      data: [{ series_group: "me", card_set: "ME04: Test Set" }],
+      error: null,
+    });
   });
   fetchSealed.mockReset();
   fetchSealed.mockResolvedValue({

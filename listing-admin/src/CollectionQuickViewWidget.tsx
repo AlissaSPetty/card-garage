@@ -552,7 +552,7 @@ function DesktopBody({ data, isSealed }: { data: CollectionQuickViewData; isSeal
 
         {biggestMoves.length > 0 && (
           <div className="cg-cw-block">
-            <div className="cg-cw-recent-label">Biggest movers &amp; drops</div>
+            <div className="cg-cw-recent-label">Price movers</div>
             <div className="cg-cw-row-list cg-cw-row-list--tight cg-cw-movers-mini">
               {biggestMoves.map((card) => (
                 <MoverRow key={card.listKey} card={card} positive={card.deltaCents > 0} />
@@ -661,7 +661,7 @@ export default function CollectionQuickViewWidget({
           </span>
           <span className="cg-panel-title">Your collection</span>
         </span>
-        <span className="cg-panel-hint">{collapsed ? "Show my stats" : "Hide"}</span>
+        <span className="cg-panel-hint">{collapsed ? "Show stats" : "Collapse"}</span>
       </button>
 
       {collapsed ? null : (
@@ -687,7 +687,7 @@ export default function CollectionQuickViewWidget({
           {data.lastUpdated ? `Updated ${formatRelativeAgo(new Date(data.lastUpdated).toISOString())}` : "Loading…"}
         </span>
         <Link to="/collection" className="cg-cw-footer-link">
-          View full collection <span aria-hidden="true">→</span>
+          View collection <span aria-hidden="true">→</span>
         </Link>
       </div>
         </>

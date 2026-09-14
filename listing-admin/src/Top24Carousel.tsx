@@ -6,14 +6,13 @@ import CardImage from "./CardImage";
 import SoldTrustMeter from "./SoldTrustMeter";
 import { useCollectionQuantities, collectionKey } from "./useCollection";
 import { collectionStepperFinishes } from "./tcgFinishScope";
-import { fmtCents } from "./priceFormat";
+import { fmtCents, formatRelativeAgo } from "./priceFormat";
 import {
   SOLD_COMP_SELECT,
   type MarketSoldCompRow,
 } from "./catalogTile";
 import {
   soldSourceMeta,
-  soldStaleness,
   soldTrustFor,
   soldCompFlaggedForFinish,
   soldSampleCountLabel,
@@ -329,7 +328,7 @@ export default function Top24Carousel({
                   const meta = hasSold
                     ? soldSourceMeta(soldComp!.source, soldComp!.source_confidence)
                     : null;
-                  const staleness = hasSold ? soldStaleness(soldComp!.updated_at) : null;
+
                   const flagged = hasSold
                     ? soldCompFlaggedForFinish(
                         soldComp!.average_price_cents!,
@@ -410,25 +409,23 @@ export default function Top24Carousel({
                                 title={flagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
                               >
                                 {hasSold ? fmtCents(soldComp!.average_price_cents) : "No sold data yet"}
-                                {trust && (
-                                  <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />
-                                )}
                               </span>
-                              {sampleLabel && (
-                                <span className="cg-t24-detail-sub"> · {sampleLabel}</span>
+                              {(trust || sampleLabel) && (
+                                <span className="cg-t24-trust-row">
+                                  {trust && (
+                                    <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />
+                                  )}
+                                  {sampleLabel && (
+                                    <span className="cg-t24-detail-sub">{sampleLabel}</span>
+                                  )}
+                                </span>
                               )}
                             </dd>
                           </div>
-                          {hasSold && staleness && (
+                          {hasSold && (
                             <div className="cg-t24-detail">
-                              <dt>Freshness</dt>
-                              <dd>
-                                {staleness === "fresh"
-                                  ? "Recent"
-                                  : staleness === "aging"
-                                    ? "7–21 days old"
-                                    : "Over 21 days old"}
-                              </dd>
+                              <dt>Comp fetched</dt>
+                              <dd>{formatRelativeAgo(soldComp!.updated_at)}</dd>
                             </div>
                           )}
                           {owned.length > 0 && (

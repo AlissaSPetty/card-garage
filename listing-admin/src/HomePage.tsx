@@ -12,7 +12,7 @@ import { IconChevronLeft, IconChevronRight } from "./ui/icons";
 import DealCard from "./DealCard";
 import { useDealFinder, DEFAULT_DEAL_FILTERS } from "./useDealFinder";
 import { fetchSealedDashboardGrid } from "./pokemonDashboardGridFetch";
-import { stripSetCodePrefix, fmtCents } from "./catalogTile";
+import { stripSetCodePrefix, stripTrailingCardNumber, fmtCents } from "./catalogTile";
 
 /**
  * Home dashboard (UI overhaul Phase 3, D1/D4). The browsable grid moved to
@@ -68,11 +68,25 @@ type TopSetCard = {
 type LatestFeature = {
   setName: string;
   seriesGroup: string | null;
+  seriesKey: string | null;
+  setOrdinal: number | null;
+  seriesTotal: number | null;
   imageUrl: string | null;
   repName: string | null;
   releaseDate: string | null;
   topCards: TopSetCard[];
 };
+
+function ordinalSuffix(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1: return `${n}st`;
+    case 2: return `${n}nd`;
+    case 3: return `${n}rd`;
+    default: return `${n}th`;
+  }
+}
 
 function useLatestCardsFeature(enabled: boolean) {
   return useQuery({
@@ -86,8 +100,41 @@ function useLatestCardsFeature(enabled: boolean) {
         ? (rpc.data[0] as { series_group?: unknown; card_set?: unknown } | undefined)
         : undefined;
       const setName = typeof row?.card_set === "string" ? row.card_set.trim() : "";
-      const seriesGroup = typeof row?.series_group === "string" ? row.series_group.trim() : "";
+      const groupKey = typeof row?.series_group === "string" ? row.series_group.trim() : "";
       if (!setName) return null;
+      // Resolve the human-readable display name and set ordinal for the series.
+      let seriesGroup: string | null = groupKey || null;
+      let setOrdinal: number | null = null;
+      let seriesTotal: number | null = null;
+      if (groupKey) {
+        // The RPC returns coalesce(group_key, raw_series), so groupKey may be
+        // the slug ("mega-evolution") OR the raw series value ("ME") when
+        // unmapped. Match on either column so both cases resolve to the
+        // human-readable display name.
+        const { data: gd } = await supabase
+          .from("pokemon_series_group")
+          .select("group_display_name")
+          .or(`group_key.eq.${groupKey},series.eq.${groupKey}`)
+          .limit(1)
+          .maybeSingle();
+        if (gd && typeof gd.group_display_name === "string") {
+          seriesGroup = gd.group_display_name;
+        }
+        // list_distinct_pokemon_card_sets_for_series_group returns sets newest-first.
+        // The current set's 1-based release order position = total − indexInList.
+        const { data: sets } = await supabase.rpc(
+          "list_distinct_pokemon_card_sets_for_series_group",
+          { p_group_key: groupKey }
+        );
+        if (Array.isArray(sets) && sets.length > 0) {
+          const setNames = sets.map((s: { card_set?: unknown }) =>
+            typeof s.card_set === "string" ? s.card_set : ""
+          );
+          const idx = setNames.indexOf(setName);
+          seriesTotal = sets.length;
+          if (idx >= 0) setOrdinal = sets.length - idx;
+        }
+      }
       // Top 20 SINGLES in the set by value — the first is the representative
       // artwork; all 20 feed the latest-release carousel. Exclude sealed SKUs
       // (blank card_number is the app's sealed discriminator, cf. isSealedProduct)
@@ -113,6 +160,9 @@ function useLatestCardsFeature(enabled: boolean) {
       return {
         setName,
         seriesGroup: seriesGroup || null,
+        seriesKey: groupKey || null,
+        setOrdinal,
+        seriesTotal,
         imageUrl: rep?.image_url ?? null,
         repName: rep?.name ?? null,
         releaseDate: rep?.set_release_date ?? null,
@@ -145,6 +195,9 @@ function useLatestSealedFeature(enabled: boolean) {
       return {
         setName: rep.card_set ?? rep.name,
         seriesGroup: rep.series ?? null,
+        seriesKey: rep.series ?? null,
+        setOrdinal: null,
+        seriesTotal: null,
         imageUrl: rep.image_url ?? null,
         repName: rep.name ?? null,
         releaseDate: rep.set_release_date ?? null,
@@ -230,7 +283,8 @@ function LatestSetCarousel({ cards, setLabel }: { cards: TopSetCard[]; setLabel:
               <span className="cg-home-lsc-art">
                 <CardImage imageUrl={c.imageUrl} name={c.name} seed={c.id} />
               </span>
-              <span className="cg-home-lsc-name">{c.name}</span>
+              <span className="cg-home-lsc-name">{stripTrailingCardNumber(c.name, c.cardNumber)}</span>
+              <span className="cg-home-lsc-number">{c.cardNumber ?? "—"}</span>
               <span className="cg-home-lsc-price">{c.priceCents != null ? fmtCents(c.priceCents) : "—"}</span>
             </Link>
           </li>
@@ -254,12 +308,71 @@ function LatestSetCarousel({ cards, setLabel }: { cards: TopSetCard[]; setLabel:
   );
 }
 
-function LatestReleaseFeature({ domain }: { domain: Domain }) {
+function useSetCompletion(
+  setName: string | null | undefined,
+  userId: string | undefined,
+  collectionId: string | null,
+) {
+  return useQuery({
+    queryKey: ["home-set-completion", setName, userId, collectionId],
+    enabled: !!setName && !!userId,
+    staleTime: 0,
+    queryFn: async () => {
+      if (!setName || !userId) return null;
+      // Total singles in the set (sealed products have blank card_number).
+      const { count: total, error: e1 } = await supabase
+        .from("pokemon_card_images")
+        .select("id", { count: "exact", head: true })
+        .eq("card_set", setName)
+        .not("card_number", "is", null)
+        .neq("card_number", "");
+      if (e1) throw e1;
+      // Cards the user owns at least one copy of in this set.
+      const { data: cardIds, error: e2 } = await supabase
+        .from("pokemon_card_images")
+        .select("id")
+        .eq("card_set", setName)
+        .not("card_number", "is", null)
+        .neq("card_number", "");
+      if (e2) throw e2;
+      const ids = (cardIds ?? []).map((r: { id: string }) => r.id);
+      if (ids.length === 0) return { owned: 0, total: total ?? 0 };
+      let ownedQuery = supabase
+        .from("user_collection_cards")
+        .select("pokemon_card_image_id", { count: "exact", head: true })
+        .in("pokemon_card_image_id", ids)
+        .gt("quantity", 0);
+      ownedQuery = collectionId
+        ? ownedQuery.eq("collection_id", collectionId)
+        : ownedQuery.eq("user_id", userId);
+      const { count: owned, error: e3 } = await ownedQuery;
+      if (e3) throw e3;
+      return { owned: owned ?? 0, total: total ?? 0 };
+    },
+  });
+}
+
+function LatestReleaseFeature({
+  domain,
+  session,
+  collectionId,
+}: {
+  domain: Domain;
+  session: Session | null;
+  collectionId: string | null;
+}) {
   const isCards = domain === "cards";
   const cardsQuery = useLatestCardsFeature(isCards);
   const sealedQuery = useLatestSealedFeature(!isCards);
   const query = isCards ? cardsQuery : sealedQuery;
   const feature = query.data;
+  const userId = session?.user?.id;
+  const completionQuery = useSetCompletion(
+    isCards ? feature?.setName : null,
+    userId,
+    collectionId,
+  );
+  const completion = completionQuery.data;
 
   const headingId = "cg-home-latest";
 
@@ -309,12 +422,38 @@ function LatestReleaseFeature({ domain }: { domain: Domain }) {
             </span>
             <h3 className="cg-home-latest-title">{displaySet}</h3>
             {feature.seriesGroup && (
-              <p className="cg-home-latest-series">{feature.seriesGroup}</p>
+              <p className="cg-home-latest-series">
+                {feature.setOrdinal != null
+                  ? `${ordinalSuffix(feature.setOrdinal)} release in ${feature.seriesGroup}`
+                  : feature.seriesGroup}
+              </p>
             )}
             <p className="cg-home-latest-date">{status.label}</p>
+            {completion && completion.total > 0 && (() => {
+              const pct = Math.round((completion.owned / completion.total) * 100);
+              return (
+                <p className="cg-home-latest-completion">
+                  <span className="cg-home-latest-completion-bar">
+                    <span
+                      className="cg-home-latest-completion-fill"
+                      style={{ width: `${pct}%` }}
+                    >
+                      {pct > 0 && <span className="cg-home-latest-completion-thumb" aria-hidden="true" />}
+                    </span>
+                  </span>
+                  <span className="cg-home-latest-completion-label">
+                    {pct}% complete
+                    <span className="cg-home-latest-completion-count"> ({completion.owned}/{completion.total})</span>
+                  </span>
+                </p>
+              );
+            })()}
             <div className="cg-home-latest-ctas">
-              <Link className="cg-home-btn cg-home-btn--primary" to="/sets">
-                Browse the set
+              <Link
+                className="cg-home-btn cg-home-btn--primary"
+                to={`/sets?set=${encodeURIComponent(feature.setName)}${isCards ? "&mode=singles" : "&mode=sealed"}${feature.seriesKey ? `&series=${encodeURIComponent(feature.seriesKey)}` : ""}`}
+              >
+                Browse Set
               </Link>
               {isCards && (
                 <Link
@@ -323,7 +462,7 @@ function LatestReleaseFeature({ domain }: { domain: Domain }) {
                     feature.seriesGroup ? `&series=${encodeURIComponent(feature.seriesGroup)}` : ""
                   }`}
                 >
-                  View checklist
+                  Set Checklist
                 </Link>
               )}
             </div>
@@ -498,7 +637,10 @@ const PARTNER_OFFER_LIMIT = 4;
 function PartnerOffers({ session }: { session: Session | null }) {
   const headingId = "cg-home-offers";
   const { data, isPending, error } = useDealFinder(DEFAULT_DEAL_FILTERS);
-  const deals = (data ?? []).slice(0, PARTNER_OFFER_LIMIT);
+  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+  const deals = (data ?? [])
+    .filter((d) => new Date(d.bin_updated_at).getTime() >= cutoff)
+    .slice(0, PARTNER_OFFER_LIMIT);
 
   return (
     <section className="cg-home-section cg-home-offers" aria-labelledby={headingId}>
@@ -545,7 +687,11 @@ export default function HomePage({ session }: Props) {
       <main className="cg-home">
         <h1 className="cg-home-h1">Today on Card Garage</h1>
 
-        <LatestReleaseFeature domain={domain} />
+        <LatestReleaseFeature
+          domain={domain}
+          session={session}
+          collectionId={activeCollection.collectionId}
+        />
 
         <CollectionQuickViewWidget
           userId={userId}
