@@ -11,7 +11,7 @@ import CardImage from "./CardImage";
 import { IconChevronLeft, IconChevronRight } from "./ui/icons";
 import DealCard from "./DealCard";
 import { useDealFinder, DEFAULT_DEAL_FILTERS } from "./useDealFinder";
-import { fetchSealedDashboardGrid } from "./pokemonDashboardGridFetch";
+import { fetchSealedDashboardGrid, type PokemonCardImageRow } from "./pokemonDashboardGridFetch";
 import { stripSetCodePrefix, stripTrailingCardNumber, fmtCents } from "./catalogTile";
 
 /**
@@ -180,7 +180,7 @@ function useLatestCardsFeature(enabled: boolean) {
 
 function useLatestSealedFeature(enabled: boolean) {
   return useQuery({
-    queryKey: ["home-latest-sealed"],
+    queryKey: ["home-latest-sealed-v2"],
     enabled,
     staleTime: 1000 * 60 * 15,
     queryFn: async (): Promise<LatestFeature | null> => {
@@ -192,8 +192,37 @@ function useLatestSealedFeature(enabled: boolean) {
       });
       const rep = res.rows[0];
       if (!rep) return null;
+      const setName = rep.card_set ?? rep.name;
+
+      // Top sealed products in the same set by price — feeds the carousel.
+      // `category` (Booster Box, Elite Trainer Box, etc.) slots into cardNumber
+      // for display since card_number is meaningless for sealed products.
+      let topCards: TopSetCard[] = [];
+      if (rep.card_set) {
+        const { data, error: topErr } = await supabase
+          .from("pokemon_sealed_products_browse")
+          .select("id, name, image_url, tcgplayer_price_cents, category")
+          .eq("card_set", rep.card_set)
+          .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
+          .limit(20);
+        if (topErr) throw topErr;
+        topCards = ((data ?? []) as Array<{
+          id: string;
+          name: string;
+          image_url: string | null;
+          tcgplayer_price_cents: number | null;
+          category: string | null;
+        }>).map((p) => ({
+          id: p.id,
+          name: p.name,
+          imageUrl: p.image_url,
+          cardNumber: p.category,
+          priceCents: p.tcgplayer_price_cents,
+        }));
+      }
+
       return {
-        setName: rep.card_set ?? rep.name,
+        setName,
         seriesGroup: rep.series ?? null,
         seriesKey: rep.series ?? null,
         setOrdinal: null,
@@ -201,7 +230,7 @@ function useLatestSealedFeature(enabled: boolean) {
         imageUrl: rep.image_url ?? null,
         repName: rep.name ?? null,
         releaseDate: rep.set_release_date ?? null,
-        topCards: [],
+        topCards,
       };
     },
   });
@@ -212,7 +241,7 @@ function useLatestSealedFeature(enabled: boolean) {
 // "pages" are derived from scrollWidth / clientWidth, so prev/next, ArrowLeft/
 // Right + Home/End, and the dot indicators all agree on how many pages there
 // are and which one is showing — without a fixed items-per-page assumption.
-function LatestSetCarousel({ cards, setLabel }: { cards: TopSetCard[]; setLabel: string }) {
+function LatestSetCarousel({ cards, setLabel, label = "Top cards" }: { cards: TopSetCard[]; setLabel: string; label?: string }) {
   const viewportRef = useRef<HTMLUListElement>(null);
   const [page, setPage] = useState(0);
   const [pageCount, setPageCount] = useState(1);
@@ -259,9 +288,9 @@ function LatestSetCarousel({ cards, setLabel }: { cards: TopSetCard[]; setLabel:
   };
 
   return (
-    <div className="cg-home-lsc" role="group" aria-label={`Top cards in ${setLabel}`}>
+    <div className="cg-home-lsc" role="group" aria-label={`${label} in ${setLabel}`}>
       <div className="cg-home-lsc-head">
-        <span className="cg-home-lsc-label">Top cards</span>
+        <span className="cg-home-lsc-label">{label}</span>
         <div className="cg-home-lsc-nav">
           <button type="button" className="cg-home-lsc-arrow" aria-label="Previous cards" disabled={page <= 0} onClick={() => goToPage(page - 1)}><IconChevronLeft size={16} /></button>
           <button type="button" className="cg-home-lsc-arrow" aria-label="Next cards" disabled={page >= pageCount - 1} onClick={() => goToPage(page + 1)}><IconChevronRight size={16} /></button>
@@ -273,7 +302,7 @@ function LatestSetCarousel({ cards, setLabel }: { cards: TopSetCard[]; setLabel:
         className="cg-home-lsc-track"
         ref={viewportRef}
         tabIndex={0}
-        aria-label={`Top cards in ${setLabel}, page ${page + 1} of ${pageCount}`}
+        aria-label={`${label} in ${setLabel}, page ${page + 1} of ${pageCount}`}
         onKeyDown={onKeyDown}
       >
         {cards.map((c, i) => (
@@ -468,8 +497,12 @@ function LatestReleaseFeature({
             </div>
           </div>
         </div>
-        {isCards && (feature.topCards?.length ?? 0) > 1 && (
-          <LatestSetCarousel cards={feature.topCards ?? []} setLabel={displaySet} />
+        {(feature.topCards?.length ?? 0) > 1 && (
+          <LatestSetCarousel
+            cards={feature.topCards ?? []}
+            setLabel={displaySet}
+            label={isCards ? "Top cards" : "Top products"}
+          />
         )}
       </div>
     </section>
@@ -489,15 +522,32 @@ function LatestReleaseFeature({
 function SealedHighlights() {
   const headingId = "cg-home-sealed-highlights";
   const query = useQuery({
-    queryKey: ["home-sealed-highlights"],
+    queryKey: ["home-sealed-highlights-v2"],
     staleTime: 1000 * 60 * 15,
     queryFn: async () => {
-      const res = await fetchSealedDashboardGrid({
-        page: 1,
-        pageSize: 12,
-        filters: { name: "", category: "all", series: "", card_set: "", sort: "price_high" },
-      });
-      return res.rows;
+      // Find the 2 most recently released distinct sealed sets.
+      const { data: probe } = await supabase
+        .from("pokemon_sealed_products_browse")
+        .select("card_set")
+        .order("set_release_date", { ascending: false, nullsFirst: false })
+        .limit(60);
+      const recentSets: string[] = [];
+      for (const row of (probe ?? []) as Array<{ card_set: string | null }>) {
+        if (row.card_set && !recentSets.includes(row.card_set)) {
+          recentSets.push(row.card_set);
+          if (recentSets.length === 2) break;
+        }
+      }
+      if (recentSets.length === 0) return [];
+      // Top products from those 2 sets by price.
+      const { data, error } = await supabase
+        .from("pokemon_sealed_products_browse")
+        .select("id, name, image_url, tcgplayer_price_cents")
+        .in("card_set", recentSets)
+        .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
+        .limit(12);
+      if (error) throw error;
+      return (data ?? []) as PokemonCardImageRow[];
     },
   });
 
@@ -516,7 +566,7 @@ function SealedHighlights() {
     <section className="cg-home-section" aria-labelledby={headingId}>
       <div className="cg-home-section-head">
         <h2 id={headingId} className="cg-home-h2">Notable sealed products</h2>
-        <p className="cg-home-sub">By TCGplayer market value — sealed price-movement tracking is not available yet.</p>
+        <p className="cg-home-sub">Top products from the 2 most recent releases, by TCGplayer market value.</p>
       </div>
       {query.isPending ? (
         <ul className="cg-t24-grid">

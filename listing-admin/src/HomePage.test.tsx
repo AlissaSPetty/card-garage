@@ -77,6 +77,13 @@ vi.mock("./supabaseClient", () => ({
     from: (table: string) =>
       table === "pokemon_series_group"
         ? makeBuilder({ data: [{ group_display_name: "Mega Evolution" }], error: null })
+        : table === "pokemon_sealed_products_browse"
+        ? makeBuilder({
+            data: [
+              { id: "s1", name: "Booster Box", image_url: null, card_set: "Test Set", set_release_date: "2026-08-01", tcgplayer_price_cents: 12000, category: "Booster Box" },
+            ],
+            error: null,
+          })
         : makeBuilder({
             data: [
               { id: "c1", name: "Rep Card", image_url: null, set_release_date: "2026-09-01" },
@@ -173,8 +180,8 @@ describe("HomePage", () => {
   it("renders partner-offer deal cards when the finder returns deals", async () => {
     dealsResult = {
       data: [
-        { pokemon_card_image_id: "c1", card_type: "Normal" },
-        { pokemon_card_image_id: "c2", card_type: "Holo" },
+        { pokemon_card_image_id: "c1", card_type: "Normal", bin_updated_at: new Date().toISOString() },
+        { pokemon_card_image_id: "c2", card_type: "Holo", bin_updated_at: new Date().toISOString() },
       ],
       isPending: false,
       error: null,
