@@ -269,8 +269,8 @@ function LatestReleaseFeature({ domain }: { domain: Domain }) {
             </div>
           </div>
         </div>
-        {isCards && feature.topCards.length > 1 && (
-          <LatestSetCarousel cards={feature.topCards} setLabel={displaySet} />
+        {isCards && (feature.topCards?.length ?? 0) > 1 && (
+          <LatestSetCarousel cards={feature.topCards ?? []} setLabel={displaySet} />
         )}
       </div>
     </section>
