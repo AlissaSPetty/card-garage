@@ -49,10 +49,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## ui-overhaul
 - Status: in-progress
 - Owner: card-garage (lead, this session) — delegating phases to IC agents
-- Updated: 2026-09-14T05:20Z
+- Updated: 2026-09-14T05:40Z
 - Task: Implement the `09-14-ui-overhaul` per `docs/decisions/UI_OVERHAUL_PLAN.md` (Card Garage UI handoff). Reskin (semantic tokens + Bricolage/Public Sans/IBM Plex Mono) + IA reorg (domain switch on Home+Sets, persistent binder, new Home dashboard, /sets directory, 4×6 Top24 carousel, adaptive header dropping bottom tab bar, research tabs, sealed terminology). Backend deferred for % alerts; product decisions B1–B4 default to preserve-current. Branch `09-14-ui-overhaul`.
-- Progress: Phase 1 (tokens/fonts, commit 82b18a9) ✓. Phase 2 (shell: two-row header, Cards/Sealed domain switch, persistent binder control, bottom-tab-bar removed, Cmd/K, temp /sets route) ✓ — tsc clean, 911 vitest, build ok.
-- Next: Phase 3 (Home dashboard: latest release + collection snapshot + Top24 4×6 carousel + discovery links + market_deal_finder partner offers) via ic-specialist.
+- Progress: P1 tokens/fonts (82b18a9) ✓. P2 shell/header (93da8c2) ✓. P3 Home dashboard ✓ — HomePage at /, domain-aware, latest-release feature, full CollectionQuickViewWidget snapshot, Top24Carousel (4×6, dots/keyboard/swipe/reduced-motion/expandable evidence), discovery links, market_deal_finder partner offers. tsc clean, 933 vitest, build ok. FLAG: sealed has no trustworthy movement source → sealed Home shows 'Notable sealed products by value' instead of a fabricated Top24 (operator to confirm treatment).
+- Next: Phase 4 (Sets directory /sets + /search URL-state) via ic-specialist.
 - Blocker: none (B5 palette pick + B6 font-fetch surface later; no push/db-push without operator)
 
 ## pricecharting-integration

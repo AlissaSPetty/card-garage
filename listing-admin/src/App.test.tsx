@@ -47,6 +47,9 @@ vi.mock("./SiteHeader", () => ({ default: () => null }));
 vi.mock("./FeedbackButton", () => ({ default: () => null }));
 
 // Stub every page so the shell renders without Supabase/query plumbing.
+vi.mock("./HomePage", () => ({
+  default: () => <div>home-page</div>,
+}));
 vi.mock("./PokemonDashboard", () => ({
   default: () => <div>dashboard-page</div>,
 }));
@@ -101,10 +104,10 @@ beforeEach(() => {
 });
 
 describe("App routing — logged out (public browsing)", () => {
-  it("renders the dashboard at / without a session", async () => {
+  it("renders the Home dashboard at / without a session", async () => {
     renderAt("/");
     await waitFor(() => {
-      expect(screen.getByText("dashboard-page")).toBeInTheDocument();
+      expect(screen.getByText("home-page")).toBeInTheDocument();
     });
   });
 
@@ -183,7 +186,7 @@ describe("App routing — signed in", () => {
   it("/auth with a hostile next lands on / (open-redirect guard)", async () => {
     renderAt(`/auth?next=${encodeURIComponent("//evil.com")}`);
     await waitFor(() => {
-      expect(screen.getByText("dashboard-page")).toBeInTheDocument();
+      expect(screen.getByText("home-page")).toBeInTheDocument();
     });
     expect(screen.getByTestId("location")).toHaveTextContent("/");
   });
@@ -208,7 +211,7 @@ describe("App routing — signed in", () => {
   it("signed-in non-operator at /admin bounces to /", async () => {
     renderAt("/admin");
     await waitFor(() => {
-      expect(screen.getByText("dashboard-page")).toBeInTheDocument();
+      expect(screen.getByText("home-page")).toBeInTheDocument();
     });
   });
 });

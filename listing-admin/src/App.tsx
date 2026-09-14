@@ -66,6 +66,7 @@ function FeedbackGate({ session }: { session: Session | null }) {
   return <FeedbackButton session={session} />;
 }
 
+const HomePage = lazy(() => import("./HomePage"));
 const CardDetailPage = lazy(() => import("./CardDetailPage"));
 const AdminPage = lazy(() => import("./AdminPage"));
 const AlertsPage = lazy(() => import("./AlertsPage"));
@@ -205,6 +206,9 @@ export default function App() {
       )}
       <Suspense fallback={<p className="text-muted text-sm">Loading page…</p>}>
         <Routes>
+        {/* Home dashboard (Phase 3). The browsable grid relocated to /sets;
+            this is the domain-aware landing page. Public, like the catalog. */}
+        <Route path="/" element={<HomePage session={session} />} />
         <Route
           path="/auth"
           element={

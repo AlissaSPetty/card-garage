@@ -1,0 +1,168 @@
+import type { ReactElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Session } from "@supabase/supabase-js";
+import HomePage from "./HomePage";
+import type { Domain } from "./domainScope";
+
+// Domain is driven from the header switch; control it per test.
+let domain: Domain = "cards";
+vi.mock("./domainScope", () => ({
+  useDomain: () => [domain, vi.fn()],
+}));
+
+// Chrome / heavy children are stubbed — the smoke test exercises HomePage's own
+// composition (which sections render, and the domain-conditional Top24 vs
+// sealed block), not those components' internals.
+vi.mock("./Top24Carousel", () => ({
+  default: () => <div>top24-stub</div>,
+}));
+vi.mock("./CollectionQuickViewWidget", () => ({
+  default: () => <div>collection-widget-stub</div>,
+}));
+vi.mock("./DealCard", () => ({
+  default: () => <li>deal-card-stub</li>,
+}));
+vi.mock("./CardImage", () => ({
+  default: () => <div>card-image</div>,
+}));
+
+vi.mock("./activeCollection", () => ({
+  useActiveCollection: () => ({
+    collectionId: null,
+    binderId: null,
+    collection: null,
+    isPersonal: true,
+    isResolving: false,
+  }),
+}));
+
+let dealsResult: { data: unknown[]; isPending: boolean; error: unknown } = {
+  data: [],
+  isPending: false,
+  error: null,
+};
+vi.mock("./useDealFinder", () => ({
+  DEFAULT_DEAL_FILTERS: {},
+  useDealFinder: () => dealsResult,
+}));
+
+const fetchSealed = vi.fn();
+vi.mock("./pokemonDashboardGridFetch", () => ({
+  fetchSealedDashboardGrid: (...a: unknown[]) => fetchSealed(...a),
+}));
+
+const rpcMock = vi.fn();
+function makeBuilder(result: unknown) {
+  const b: Record<string, unknown> = {};
+  for (const m of ["select", "eq", "order", "limit", "in"]) {
+    b[m] = vi.fn(() => b);
+  }
+  (b as { then: unknown }).then = (res: (v: unknown) => unknown) =>
+    Promise.resolve(result).then(res);
+  return b;
+}
+vi.mock("./supabaseClient", () => ({
+  supabase: {
+    rpc: (...a: unknown[]) => rpcMock(...a),
+    from: () =>
+      makeBuilder({
+        data: [
+          { id: "c1", name: "Rep Card", image_url: null, set_release_date: "2026-09-01" },
+        ],
+        error: null,
+      }),
+  },
+}));
+
+beforeEach(() => {
+  domain = "cards";
+  dealsResult = { data: [], isPending: false, error: null };
+  rpcMock.mockReset();
+  rpcMock.mockResolvedValue({
+    data: [{ series_group: "Mega Evolution", card_set: "ME01: Test Set" }],
+    error: null,
+  });
+  fetchSealed.mockReset();
+  fetchSealed.mockResolvedValue({
+    rows: [
+      {
+        id: "s1",
+        name: "Booster Box",
+        image_url: null,
+        card_set: "Test Set",
+        series: "ME",
+        set_release_date: "2026-08-01",
+        tcgplayer_price_cents: 12000,
+      },
+    ],
+    total: 1,
+  });
+});
+
+function harness(session: Session | null): ReactElement {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return (
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <HomePage session={session} />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+}
+
+describe("HomePage", () => {
+  it("renders the page H1 and every section heading (cards domain)", async () => {
+    render(harness(null));
+    expect(screen.getByRole("heading", { level: 1, name: "Today on Card Garage" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Latest release" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Discover" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Partner offers" })).toBeInTheDocument();
+    // Partner-offers sponsored disclosure is present near the heading.
+    expect(screen.getByText(/Sponsored · affiliate links/)).toBeInTheDocument();
+  });
+
+  it("shows the Top 24 carousel in the cards domain, not the sealed block", async () => {
+    render(harness(null));
+    expect(screen.getByText("top24-stub")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Notable sealed products" })).toBeNull();
+  });
+
+  it("resolves the latest-release feature to the real newest set", async () => {
+    render(harness(null));
+    // "ME01: Test Set" → set-code prefix stripped for display.
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Test Set" })).toBeInTheDocument();
+    });
+  });
+
+  it("shows the sealed highlights block (not Top 24) in the sealed domain", async () => {
+    domain = "sealed";
+    render(harness(null));
+    expect(screen.getByRole("heading", { name: "Notable sealed products" })).toBeInTheDocument();
+    expect(screen.queryByText("top24-stub")).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByText("Booster Box")).toBeInTheDocument();
+    });
+  });
+
+  it("renders partner-offer deal cards when the finder returns deals", async () => {
+    dealsResult = {
+      data: [
+        { pokemon_card_image_id: "c1", card_type: "Normal" },
+        { pokemon_card_image_id: "c2", card_type: "Holo" },
+      ],
+      isPending: false,
+      error: null,
+    };
+    render(harness(null));
+    expect(screen.getAllByText("deal-card-stub")).toHaveLength(2);
+  });
+
+  it("shows an honest empty note when there are no offers", async () => {
+    render(harness(null));
+    expect(screen.getByText(/No active listings under comp right now/)).toBeInTheDocument();
+  });
+});
