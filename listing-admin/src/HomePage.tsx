@@ -180,7 +180,7 @@ function useLatestCardsFeature(enabled: boolean) {
 
 function useLatestSealedFeature(enabled: boolean) {
   return useQuery({
-    queryKey: ["home-latest-sealed-v2"],
+    queryKey: ["home-latest-sealed-v3"],
     enabled,
     staleTime: 1000 * 60 * 15,
     queryFn: async (): Promise<LatestFeature | null> => {
@@ -193,6 +193,21 @@ function useLatestSealedFeature(enabled: boolean) {
       const rep = res.rows[0];
       if (!rep) return null;
       const setName = rep.card_set ?? rep.name;
+      const rawSeries = rep.series ?? null;
+
+      // Resolve the human-readable series display name (e.g. "ME" → "Mega Evolution").
+      let seriesGroup: string | null = rawSeries;
+      if (rawSeries) {
+        const { data: gd } = await supabase
+          .from("pokemon_series_group")
+          .select("group_display_name")
+          .or(`group_key.eq.${rawSeries},series.eq.${rawSeries}`)
+          .limit(1)
+          .maybeSingle();
+        if (gd && typeof (gd as { group_display_name?: unknown }).group_display_name === "string") {
+          seriesGroup = (gd as { group_display_name: string }).group_display_name;
+        }
+      }
 
       // Top sealed products in the same set by price — feeds the carousel.
       // `category` (Booster Box, Elite Trainer Box, etc.) slots into cardNumber
@@ -223,8 +238,8 @@ function useLatestSealedFeature(enabled: boolean) {
 
       return {
         setName,
-        seriesGroup: rep.series ?? null,
-        seriesKey: rep.series ?? null,
+        seriesGroup,
+        seriesKey: rawSeries,
         setOrdinal: null,
         seriesTotal: null,
         imageUrl: rep.image_url ?? null,
