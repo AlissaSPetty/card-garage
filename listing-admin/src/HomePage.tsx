@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
@@ -55,12 +56,21 @@ function releaseStatus(dateStr: string | null | undefined): {
 
 // ── 1. Latest release feature ───────────────────────────────────────────────
 
+type TopSetCard = {
+  id: string;
+  name: string;
+  imageUrl: string | null;
+  cardNumber: string | null;
+  priceCents: number | null;
+};
+
 type LatestFeature = {
   setName: string;
   seriesGroup: string | null;
   imageUrl: string | null;
   repName: string | null;
   releaseDate: string | null;
+  topCards: TopSetCard[];
 };
 
 function useLatestCardsFeature(enabled: boolean) {
@@ -77,23 +87,41 @@ function useLatestCardsFeature(enabled: boolean) {
       const setName = typeof row?.card_set === "string" ? row.card_set.trim() : "";
       const seriesGroup = typeof row?.series_group === "string" ? row.series_group.trim() : "";
       if (!setName) return null;
-      // Representative artwork = the highest-value card in the set.
+      // Top 20 SINGLES in the set by value — the first is the representative
+      // artwork; all 20 feed the latest-release carousel. Exclude sealed SKUs
+      // (blank card_number is the app's sealed discriminator, cf. isSealedProduct)
+      // so booster-box "cases" don't dominate a cards feature.
       const { data, error } = await supabase
         .from("pokemon_card_images")
-        .select("id, name, image_url, set_release_date")
+        .select("id, name, image_url, card_number, tcgplayer_price_cents, set_release_date")
         .eq("card_set", setName)
+        .not("card_number", "is", null)
+        .neq("card_number", "")
         .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
-        .limit(1);
+        .limit(20);
       if (error) throw error;
-      const rep = (data ?? [])[0] as
-        | { name: string | null; image_url: string | null; set_release_date: string | null }
-        | undefined;
+      const cards = (data ?? []) as Array<{
+        id: string;
+        name: string | null;
+        image_url: string | null;
+        card_number: string | null;
+        tcgplayer_price_cents: number | null;
+        set_release_date: string | null;
+      }>;
+      const rep = cards[0];
       return {
         setName,
         seriesGroup: seriesGroup || null,
         imageUrl: rep?.image_url ?? null,
         repName: rep?.name ?? null,
         releaseDate: rep?.set_release_date ?? null,
+        topCards: cards.map((c) => ({
+          id: c.id,
+          name: c.name ?? "Card",
+          imageUrl: c.image_url,
+          cardNumber: c.card_number,
+          priceCents: c.tcgplayer_price_cents,
+        })),
       };
     },
   });
@@ -119,9 +147,51 @@ function useLatestSealedFeature(enabled: boolean) {
         imageUrl: rep.image_url ?? null,
         repName: rep.name ?? null,
         releaseDate: rep.set_release_date ?? null,
+        topCards: [],
       };
     },
   });
+}
+
+// Horizontal carousel of the newest set's top cards (by value), shown to the
+// right of the release info. A native scroll strip (keyboard + touch for free)
+// with prev/next buttons that scroll it by roughly one card width.
+function LatestSetCarousel({ cards, setLabel }: { cards: TopSetCard[]; setLabel: string }) {
+  const viewportRef = useRef<HTMLUListElement>(null);
+
+  const scrollByCards = (dir: 1 | -1) => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const first = el.querySelector<HTMLElement>(".cg-home-lsc-item");
+    const step = first ? first.offsetWidth + 12 : 160;
+    el.scrollBy({ left: dir * step * 2, behavior: "smooth" });
+  };
+
+  return (
+    <div className="cg-home-lsc" role="group" aria-label={`Top cards in ${setLabel}`}>
+      <div className="cg-home-lsc-head">
+        <span className="cg-home-lsc-label">Top cards</span>
+        <div className="cg-home-lsc-nav">
+          <button type="button" className="cg-home-lsc-arrow" aria-label="Scroll left" onClick={() => scrollByCards(-1)}>‹</button>
+          <button type="button" className="cg-home-lsc-arrow" aria-label="Scroll right" onClick={() => scrollByCards(1)}>›</button>
+        </div>
+      </div>
+      <ul className="cg-home-lsc-track" ref={viewportRef}>
+        {cards.map((c, i) => (
+          <li key={c.id} className="cg-home-lsc-item">
+            <Link to={`/card/${c.id}`} className="cg-home-lsc-link">
+              <span className="cg-home-lsc-rank" aria-hidden="true">#{i + 1}</span>
+              <span className="cg-home-lsc-art">
+                <CardImage imageUrl={c.imageUrl} name={c.name} seed={c.id} />
+              </span>
+              <span className="cg-home-lsc-name">{c.name}</span>
+              <span className="cg-home-lsc-price">{c.priceCents != null ? fmtCents(c.priceCents) : "—"}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function LatestReleaseFeature({ domain }: { domain: Domain }) {
@@ -169,34 +239,39 @@ function LatestReleaseFeature({ domain }: { domain: Domain }) {
     <section className="cg-home-section cg-home-latest" aria-labelledby={headingId}>
       <h2 id={headingId} className="cg-home-h2">Latest release</h2>
       <div className="cg-home-latest-card">
-        <div className="cg-home-latest-art">
-          <CardImage imageUrl={feature.imageUrl} name={feature.repName ?? displaySet} seed={feature.setName} />
-        </div>
-        <div className="cg-home-latest-body">
-          <span className={`cg-home-latest-status${status.upcoming ? " is-upcoming" : ""}`}>
-            {status.upcoming ? "Upcoming" : "New"}
-          </span>
-          <h3 className="cg-home-latest-title">{displaySet}</h3>
-          {feature.seriesGroup && (
-            <p className="cg-home-latest-series">{feature.seriesGroup}</p>
-          )}
-          <p className="cg-home-latest-date">{status.label}</p>
-          <div className="cg-home-latest-ctas">
-            <Link className="cg-home-btn cg-home-btn--primary" to="/sets">
-              Browse the set
-            </Link>
-            {isCards && (
-              <Link
-                className="cg-home-btn"
-                to={`/set?set=${encodeURIComponent(feature.setName)}${
-                  feature.seriesGroup ? `&series=${encodeURIComponent(feature.seriesGroup)}` : ""
-                }`}
-              >
-                View checklist
-              </Link>
+        <div className="cg-home-latest-main">
+          <div className="cg-home-latest-art">
+            <CardImage imageUrl={feature.imageUrl} name={feature.repName ?? displaySet} seed={feature.setName} />
+          </div>
+          <div className="cg-home-latest-body">
+            <span className={`cg-home-latest-status${status.upcoming ? " is-upcoming" : ""}`}>
+              {status.upcoming ? "Upcoming" : "New"}
+            </span>
+            <h3 className="cg-home-latest-title">{displaySet}</h3>
+            {feature.seriesGroup && (
+              <p className="cg-home-latest-series">{feature.seriesGroup}</p>
             )}
+            <p className="cg-home-latest-date">{status.label}</p>
+            <div className="cg-home-latest-ctas">
+              <Link className="cg-home-btn cg-home-btn--primary" to="/sets">
+                Browse the set
+              </Link>
+              {isCards && (
+                <Link
+                  className="cg-home-btn"
+                  to={`/set?set=${encodeURIComponent(feature.setName)}${
+                    feature.seriesGroup ? `&series=${encodeURIComponent(feature.seriesGroup)}` : ""
+                  }`}
+                >
+                  View checklist
+                </Link>
+              )}
+            </div>
           </div>
         </div>
+        {isCards && feature.topCards.length > 1 && (
+          <LatestSetCarousel cards={feature.topCards} setLabel={displaySet} />
+        )}
       </div>
     </section>
   );

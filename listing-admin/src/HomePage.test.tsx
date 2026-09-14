@@ -57,7 +57,7 @@ vi.mock("./pokemonDashboardGridFetch", () => ({
 const rpcMock = vi.fn();
 function makeBuilder(result: unknown) {
   const b: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "order", "limit", "in"]) {
+  for (const m of ["select", "eq", "not", "neq", "order", "limit", "in"]) {
     b[m] = vi.fn(() => b);
   }
   (b as { then: unknown }).then = (res: (v: unknown) => unknown) =>

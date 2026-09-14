@@ -12573,14 +12573,142 @@ html[data-theme="dark"] .cg-binder-archived {
 
 /* 1. Latest release feature */
 .cg-home-latest-card {
-  display: grid;
-  grid-template-columns: 160px 1fr;
-  gap: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 24px;
   padding: 20px;
   background: var(--cg-surface);
   border: 1px solid var(--cg-border);
   border-top: 3px solid var(--cg-trim);
   border-radius: var(--radius-panel);
+}
+
+.cg-home-latest-main {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 18px;
+}
+
+/* ── Latest-set carousel (top cards, to the right of the release info) ─────── */
+.cg-home-lsc {
+  flex: 2 1 340px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-left: 1px solid var(--cg-border);
+  padding-left: 24px;
+}
+
+.cg-home-lsc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cg-home-lsc-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cg-text-muted);
+}
+
+.cg-home-lsc-nav { display: flex; gap: 6px; }
+
+.cg-home-lsc-arrow {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  line-height: 1;
+  border: 1px solid var(--cg-border);
+  border-radius: var(--radius-control);
+  background: var(--cg-surface);
+  color: var(--cg-text);
+}
+
+.cg-home-lsc-arrow:hover { border-color: var(--cg-accent); color: var(--cg-accent); }
+.cg-home-lsc-arrow:focus-visible { outline: 2px solid var(--cg-accent); outline-offset: 2px; }
+
+.cg-home-lsc-track {
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+}
+
+.cg-home-lsc-item {
+  flex: 0 0 118px;
+  scroll-snap-align: start;
+}
+
+.cg-home-lsc-link {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-decoration: none;
+  position: relative;
+}
+
+.cg-home-lsc-rank {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  z-index: 1;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--cg-action-ink);
+  background: var(--cg-action);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.cg-home-lsc-art {
+  aspect-ratio: 3 / 4;
+  background: var(--cg-photo);
+  border-radius: var(--radius-art);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cg-home-lsc-art img,
+.cg-home-lsc-art .db-grad-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.cg-home-lsc-name {
+  font-size: 0.76rem;
+  color: var(--cg-text);
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cg-home-lsc-price {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--cg-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-home-lsc-track { scroll-behavior: auto; }
 }
 
 .cg-home-latest-card--skeleton {
@@ -12972,8 +13100,14 @@ html[data-theme="dark"] .cg-binder-archived {
   .cg-home-disco-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  .cg-home-latest-card {
+  .cg-home-latest-main {
     grid-template-columns: 120px 1fr;
+  }
+  .cg-home-lsc {
+    border-left: none;
+    padding-left: 0;
+    border-top: 1px solid var(--cg-border);
+    padding-top: 16px;
   }
   /* Touch: the 10px carousel dots keep their visual size but gain a ~28px
      invisible hit area (WCAG 2.2 target-size); the gap widens so adjacent
