@@ -96,6 +96,7 @@ html[data-palette="citron"] {
   --cg-action-ink: #29310e;
   --cg-success: #246d55;
   --cg-danger: #af3c68;
+  --cg-danger-ink: #ffffff;
   --cg-photo: #e9ece6;
   --cg-trim: #d5ed54;
   --cg-petrol: #353d37;
@@ -118,6 +119,7 @@ html[data-palette="lilac"] {
   --cg-action-ink: #322046;
   --cg-success: #246d55;
   --cg-danger: #af3c68;
+  --cg-danger-ink: #ffffff;
   --cg-photo: #eae6f2;
   --cg-trim: #c9afff;
   --cg-petrol: #403251;
@@ -140,6 +142,7 @@ html[data-palette="cherry"] {
   --cg-action-ink: #ffffff;
   --cg-success: #246d55;
   --cg-danger: #af3c68;
+  --cg-danger-ink: #ffffff;
   --cg-photo: #eee7ea;
   --cg-trim: #ce315b;
   --cg-petrol: #48333d;
@@ -166,6 +169,7 @@ html[data-theme="dark"][data-palette="citron"] {
   --cg-action-ink: #29310e;
   --cg-success: #87d5b5;
   --cg-danger: #ffa4c5;
+  --cg-danger-ink: #42212f;
   --cg-photo: #2e352e;
   --cg-trim: #d5ed54;
   --cg-petrol: #bac7b4;
@@ -188,6 +192,7 @@ html[data-theme="dark"][data-palette="lilac"] {
   --cg-action-ink: #322046;
   --cg-success: #87d5b5;
   --cg-danger: #ffa4c5;
+  --cg-danger-ink: #42212f;
   --cg-photo: #30283f;
   --cg-trim: #ceb2ff;
   --cg-petrol: #c2b0d5;
@@ -210,6 +215,7 @@ html[data-theme="dark"][data-palette="cherry"] {
   --cg-action-ink: #42212f;
   --cg-success: #87d5b5;
   --cg-danger: #ffa4c5;
+  --cg-danger-ink: #42212f;
   --cg-photo: #3a2a33;
   --cg-trim: #ff88a7;
   --cg-petrol: #d0afbe;
@@ -850,8 +856,8 @@ select:hover {
 input:focus,
 select:focus {
   outline: none;
-  border-color: var(--pk-blue-600);
-  box-shadow: 0 0 0 3px var(--pk-blue-50);
+  border-color: var(--cg-accent, var(--pk-blue-600));
+  box-shadow: 0 0 0 3px var(--cg-accent-soft, var(--pk-blue-50));
 }
 
 button {
@@ -1577,6 +1583,7 @@ html[data-theme="dark"] {
   --cg-action-ink: #29310e;
   --cg-success: #87d5b5;
   --cg-danger: #ffa4c5;
+  --cg-danger-ink: #42212f;
   --cg-photo: #2e352e;
   --cg-trim: #d5ed54;
   --cg-petrol: #bac7b4;
@@ -1869,7 +1876,7 @@ html[data-theme="dark"] td.price-down {
 }
 
 .card-detail-media-button:focus-visible {
-  outline: 2px solid var(--pk-blue-600);
+  outline: 2px solid var(--cg-accent, var(--pk-blue-600));
   outline-offset: 3px;
 }
 
@@ -2275,15 +2282,15 @@ html[data-theme="dark"] .db-csv-table th {
   font-size: 0.8rem;
   font-weight: 700;
   line-height: 1;
-  color: var(--pk-blue-800);
+  color: var(--cg-accent, var(--pk-blue-800));
   background: var(--surface);
-  border: 1px solid var(--pk-blue-600);
+  border: 1px solid var(--cg-accent, var(--pk-blue-600));
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .collection-stepper-button:hover:not(:disabled) {
-  background: var(--pk-blue-50);
+  background: var(--cg-accent-soft, var(--pk-blue-50));
 }
 
 .collection-stepper-button:disabled {
@@ -2316,19 +2323,19 @@ html[data-theme="dark"] .db-csv-table th {
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
-  color: var(--pk-blue-800);
+  color: var(--cg-accent, var(--pk-blue-800));
   background: var(--surface);
-  border: 1px solid var(--pk-blue-600);
+  border: 1px solid var(--cg-accent, var(--pk-blue-600));
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .collection-stepper-quickadd-btn:hover:not(:disabled) {
-  background: var(--pk-blue-50);
+  background: var(--cg-accent-soft, var(--pk-blue-50));
 }
 
 .collection-stepper-quickadd-btn[aria-expanded="true"] {
-  background: var(--pk-blue-50);
+  background: var(--cg-accent-soft, var(--pk-blue-50));
 }
 
 .collection-stepper-quickadd-btn:disabled {
@@ -3683,7 +3690,7 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
 
 .cd-header {
   background: var(--surface);
-  border-bottom: 3px solid var(--pk-yellow-400);
+  border-bottom: 3px solid var(--cg-accent, var(--pk-yellow-400));
   box-shadow: var(--shadow-sm);
 }
 
@@ -3900,8 +3907,8 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
 
 /* Collection panel */
 .cd-collection-panel {
-  background: var(--pk-blue-50);
-  border: 1px solid var(--pk-blue-100);
+  background: var(--cg-accent-soft, var(--pk-blue-50));
+  border: 1px solid var(--cg-border, var(--pk-blue-100));
   border-radius: 8px;
   padding: 10px 12px;
 }
@@ -6973,13 +6980,13 @@ html[data-theme="dark"] .db-card-name {
   display: flex;
   align-items: center;
   gap: 3px;
-  background: rgba(59, 130, 246, 0.1);
-  border: 1px solid rgba(59, 130, 246, 0.22);
+  background: var(--cg-accent-soft, rgba(59, 130, 246, 0.1));
+  border: 1px solid color-mix(in srgb, var(--cg-accent, #3b82f6) 28%, transparent);
   border-radius: 4px;
   padding: 2px 6px 2px 4px;
   font-size: 0.62rem;
   font-weight: 700;
-  color: var(--pk-blue-600);
+  color: var(--cg-accent, var(--pk-blue-600));
 }
 
 /* Card-view owned badge row above the artwork. Always rendered at a fixed
@@ -7111,7 +7118,7 @@ html[data-theme="dark"] .db-card-psa10-label {
   margin-top: 4px;
   font-size: 0.62rem;
   font-weight: 600;
-  color: var(--pk-blue-600);
+  color: var(--cg-accent, var(--pk-blue-600));
 }
 
 /* Owned badge overlaid on the art's top-right, over the blurred backdrop fill.
@@ -7169,7 +7176,7 @@ html[data-theme="dark"] .db-card-psa10-label {
 }
 
 .db-sold-ebay-link:hover {
-  color: var(--pk-blue-600);
+  color: var(--cg-accent, var(--pk-blue-600));
 }
 
 /* Rarity always gets the tile's second line to itself — never truncated
@@ -7361,7 +7368,7 @@ html[data-theme="dark"] .db-list-header {
 }
 
 .db-list-row:last-child { border-bottom: none; }
-.db-list-row:hover { background: rgba(59, 130, 246, 0.04); }
+.db-list-row:hover { background: color-mix(in srgb, var(--cg-accent, #3b82f6) 8%, transparent); }
 .db-list-row--up   { background: rgba(34, 197, 94, 0.025); }
 .db-list-row--down { background: rgba(239, 68, 68, 0.025); }
 .db-list-row--up:hover  { background: rgba(34, 197, 94, 0.05); }
@@ -10199,7 +10206,7 @@ html[data-theme="dark"] .cg-cd {
 
 .cg-cd-btn--danger {
   background: var(--cd-negative);
-  color: #ffffff;
+  color: var(--cg-danger-ink);
 }
 .cg-cd-btn--danger:hover { filter: brightness(1.06); }
 
@@ -10741,7 +10748,7 @@ html[data-theme="dark"] .cg-cd {
 .cg-set-btn--quiet:hover:not(:disabled) { color: var(--cd-text); }
 .cg-set-btn--accent { background: var(--cd-accent); color: var(--cd-on-accent); }
 .cg-set-btn--accent:hover:not(:disabled) { background: var(--cd-accent-hover); }
-.cg-set-btn--danger { background: var(--cd-negative); color: #fff; }
+.cg-set-btn--danger { background: var(--cd-negative); color: var(--cg-danger-ink); }
 .cg-set-btn--danger:hover:not(:disabled) { filter: brightness(1.08); }
 
 .cg-set-linkbtn {
@@ -11447,7 +11454,8 @@ html[data-theme="dark"] .cg-sh-root {
 .cg-sh-brand--sm .cg-sh-glyph { width: 30px; height: 30px; font-size: 11px; }
 .cg-sh-search--mobile { width: 100%; border-radius: 10px; padding: 11px 13px; }
 .cg-sh-search--mobile .cg-sh-search-ph,
-.cg-sh-search--mobile .cg-sh-search-input { font-size: 13px; }
+/* 16px avoids iOS Safari's focus-zoom on text inputs under 16px (a11y §6). */
+.cg-sh-search--mobile .cg-sh-search-input { font-size: 16px; }
 .cg-sh-signin--sm { padding: 7px 13px; font-size: 12px; }
 
 /* ── Mobile adaptive subnav (replaced the bottom tab bar, D3) ───────────── */
@@ -13040,6 +13048,20 @@ html[data-theme="dark"] .cg-binder-archived {
   }
   .cg-home-latest-card {
     grid-template-columns: 120px 1fr;
+  }
+  /* Touch: the 10px carousel dots keep their visual size but gain a ~28px
+     invisible hit area (WCAG 2.2 target-size); the gap widens so adjacent
+     hit areas don't overlap. The 44px prev/next arrows stay the primary nav. */
+  .cg-t24-dots {
+    gap: 20px;
+  }
+  .cg-t24-dot {
+    position: relative;
+  }
+  .cg-t24-dot::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
   }
 }
 
