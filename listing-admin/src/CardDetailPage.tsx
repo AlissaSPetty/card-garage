@@ -66,6 +66,8 @@ import ActiveListingsPanel from "./ActiveListingsPanel";
 import SetCompletionBox from "./SetCompletionBox";
 import SalesVelocityStats from "./SalesVelocityStats";
 import PaidFeatureLock from "./PaidFeatureLock";
+import ResearchTabs, { type ResearchTab } from "./ResearchTabs";
+import { msrpComparison } from "./msrpComparison";
 
 type PokemonCardImageRow = {
   id: string;
@@ -816,6 +818,93 @@ export default function CardDetailPage({
       0,
     ) + ownedGraded.reduce((s, g) => s + g.quantity, 0);
 
+  const sealedProduct = isSealedProduct(card);
+  const hasVelocity = velocity != null && velocity.d90 > 0;
+
+  // Sealed market price (Normal finish) for the MSRP multiple — reuses the same
+  // primary-price resolution the pricing panel uses. No pack-count field exists
+  // in the catalog, so price-per-pack is deliberately omitted (D10: never
+  // fabricate) — only the derivable market/MSRP multiple is shown.
+  const sealedMarketCents = (() => {
+    if (!sealedProduct || !card) return null;
+    const raw = card.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
+    return tcgPrimaryCents(tcgcsvPricesForFinish(raw ?? null, "Normal")) ?? card.tcgplayer_price_cents ?? null;
+  })();
+  const msrpCmp =
+    sealedProduct && card?.retail_price_cents != null
+      ? msrpComparison(card.retail_price_cents, sealedMarketCents)
+      : null;
+
+  // ── Research tabs (D16): Price history · Sales · Grading. Grading is dropped
+  // for sealed products (they can't be graded). Each panel keeps its own
+  // paid/tier gating.
+  const researchTabs: ResearchTab[] = [
+    {
+      id: "history",
+      label: "Price history",
+      panel: (
+        <>
+          {cardId && historyAllowed && (
+            <Suspense fallback={null}>
+              <PriceHistoryChart cardId={cardId} hasGradedData={gradedSummaries.length > 0} />
+            </Suspense>
+          )}
+          {cardId && tierReady && !historyAllowed && (
+            <PaidFeatureLock
+              message="Price history charts are a paid feature."
+              sessionUserId={sessionUserId}
+              signInHref={signInHref}
+            />
+          )}
+        </>
+      ),
+    },
+    {
+      id: "sales",
+      label: "Sales",
+      // While velocity is still loading (null) show nothing — an empty note is
+      // a claim, and we haven't read the data yet.
+      panel: hasVelocity ? (
+        <SalesVelocityStats velocity={velocity} />
+      ) : velocity !== null ? (
+        <p className="text-muted text-sm cd-section-body-pad">
+          No observed sales recorded for this {sealedProduct ? "product" : "card"} in the last 90 days.
+        </p>
+      ) : null,
+    },
+  ];
+  if (!sealedProduct) {
+    researchTabs.push({
+      id: "grading",
+      label: "Grading",
+      panel: (
+        <>
+          <GradedPricesTable
+            tierReady={tierReady}
+            gradedAllowed={gradedAllowed}
+            sessionUserId={sessionUserId}
+            signInHref={signInHref}
+            gradedSummaries={gradedSummaries}
+          />
+          <GradingRoiPanel
+            tierReady={tierReady}
+            gradedAllowed={gradedAllowed}
+            sessionUserId={sessionUserId}
+            signInHref={signInHref}
+            gradedSummaries={gradedSummaries}
+            rawValueCents={roiRawValueCents}
+            ownedCostBasisCents={roiOwnedCostBasisCents}
+          />
+          {gradedAllowed && gradedSummaries.length === 0 && (
+            <p className="text-muted text-sm cd-section-body-pad">
+              No graded sold data for this card yet.
+            </p>
+          )}
+        </>
+      ),
+    });
+  }
+
   return (
     <div className="cd-shell">
 
@@ -960,6 +1049,7 @@ export default function CardDetailPage({
             signInHref={signInHref}
             cardId={cardId}
             card={card}
+            isSealed={sealedProduct}
             collectionFinishes={collectionFinishes}
             collectionQuantities={collectionQuantities.data}
             collectionAdjust={collectionAdjust}
@@ -991,6 +1081,18 @@ export default function CardDetailPage({
               top3Rows={setTop3Rows}
               top3Label={setTop3Label}
             />
+          )}
+
+          {/* Contextual research for sealed products: the completion box is a
+              singles surface and often doesn't render for sealed, so surface a
+              direct link into the set checklist whenever it's missing (D10). */}
+          {sealedProduct && card?.card_set && !setCompletionStats && (
+            <Link
+              to={buildSetCompletionPath(card.series, card.card_set)}
+              className="cd-set-explore"
+            >
+              Explore cards in this set →
+            </Link>
           )}
 
           {/* Artist meta */}
@@ -1104,45 +1206,56 @@ export default function CardDetailPage({
               {card.retail_price_cents != null && (
                 <div className="cd-meta-grid-cell cd-meta-grid-cell--msrp">
                   <span className="cd-meta-grid-label">MSRP</span>
-                  <span className="cd-meta-grid-value">{fmtCents(card.retail_price_cents)}</span>
+                  <span className="cd-meta-grid-value">
+                    {fmtCents(card.retail_price_cents)}
+                    {msrpCmp?.multipleLabel && (
+                      <span className="cd-msrp-multiple"> · {msrpCmp.multipleLabel}</span>
+                    )}
+                  </span>
                 </div>
               )}
             </div>
           )}
 
           {/* ── Pricing (Market Overview) — shared with public pages ── */}
-          <CardPricingPanel
-            card={card}
-            cardLoading={cardLoading}
-            soldLoading={soldLoading}
-            soldByFinish={soldByFinish}
-            activeFinishes={activeFinishes}
-            soldJustUpdated={soldJustUpdated}
-          >
-
-          {/* ── Sales velocity stats ─────────────────────────────────────── */}
-          <SalesVelocityStats velocity={velocity} />
-
-          {cardId && historyAllowed && (
-            <Suspense fallback={null}>
-              <PriceHistoryChart cardId={cardId} hasGradedData={gradedSummaries.length > 0} />
-            </Suspense>
-          )}
-          {cardId && tierReady && !historyAllowed && (
-            <PaidFeatureLock
-              message="Price history charts are a paid feature."
-              sessionUserId={sessionUserId}
-              signInHref={signInHref}
+          <div className="cd-market-overview">
+            <CardPricingPanel
+              card={card}
+              cardLoading={cardLoading}
+              soldLoading={soldLoading}
+              soldByFinish={soldByFinish}
+              activeFinishes={activeFinishes}
+              soldJustUpdated={soldJustUpdated}
             />
-          )}
+          </div>
 
-          </CardPricingPanel>
+          {/* ── Active eBay Listings — surfaced high in the right column
+              (handoff §8): affiliate/ad inventory is financially important, so
+              it sits directly under the price hero, not buried at the bottom. */}
+          <div className="cd-listings">
+            <ActiveListingsPanel
+              binLoading={binLoading}
+              binShowSkeleton={binShowSkeleton}
+              binShowOverlay={binShowOverlay}
+              binError={binError}
+              fetchedMeta={fetchedMeta}
+              cachedNotice={cachedNotice}
+              sessionUserId={sessionUserId}
+              session={session}
+              signInHref={signInHref}
+              cardId={cardId ?? ""}
+              activeFinishes={activeFinishes}
+              binObservations={binObservations}
+              binByFinish={binByFinish}
+              onRetry={() => void fetchBinComps()}
+            />
+          </div>
 
-          {/* Price alerts (POST-04) — moved into the right column (2026-07-21)
-              so it sits beside the pricing data it acts on, instead of being
-              buried below Collection/Set Completion in the narrow left rail.
-              Paired with the owner-count stat (2026-07-21) so the row isn't
-              just a lone alerts form spanning the full column width. */}
+          {/* ── Research: Price history · Sales · Grading (tabs, D16) ────── */}
+          <ResearchTabs tabs={researchTabs} />
+
+          {/* Price alerts (POST-04) paired with the owner-count stat — the
+              "details" row below the research tabs. */}
           <div className="cd-section-row">
             <PriceAlertsPanel
               activeFinishes={activeFinishes}
@@ -1169,44 +1282,6 @@ export default function CardDetailPage({
                 SECURITY DEFINER aggregate rather than a client-side count). */}
             {!cardLoading && card && <OwnerCountPanel ownerCount={ownerCount} />}
           </div>
-
-          {/* ── Graded Prices (per-grade PPT aggregates) ─────────────────── */}
-          <GradedPricesTable
-            tierReady={tierReady}
-            gradedAllowed={gradedAllowed}
-            sessionUserId={sessionUserId}
-            signInHref={signInHref}
-            gradedSummaries={gradedSummaries}
-          />
-
-          {/* ── Grading ROI — conditional net profit per grade ──────────── */}
-          <GradingRoiPanel
-            tierReady={tierReady}
-            gradedAllowed={gradedAllowed}
-            sessionUserId={sessionUserId}
-            signInHref={signInHref}
-            gradedSummaries={gradedSummaries}
-            rawValueCents={roiRawValueCents}
-            ownedCostBasisCents={roiOwnedCostBasisCents}
-          />
-
-          {/* ── Active eBay Listings — flat list ────────────────────────── */}
-          <ActiveListingsPanel
-            binLoading={binLoading}
-            binShowSkeleton={binShowSkeleton}
-            binShowOverlay={binShowOverlay}
-            binError={binError}
-            fetchedMeta={fetchedMeta}
-            cachedNotice={cachedNotice}
-            sessionUserId={sessionUserId}
-            session={session}
-            signInHref={signInHref}
-            cardId={cardId ?? ""}
-            activeFinishes={activeFinishes}
-            binObservations={binObservations}
-            binByFinish={binByFinish}
-            onRetry={() => void fetchBinComps()}
-          />
 
           <div className="cd-body-bottom-spacer" />
         </div>

@@ -3860,19 +3860,23 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
 .cd-art-btn img {
   width: 100%;
   height: auto;
-  border-radius: 10px;
+  /* Contain the scan on a neutral mat so odd aspect ratios (sealed boxes,
+     jumbo/promo scans) letterbox instead of stretching (D14). */
+  object-fit: contain;
+  background: var(--cg-photo);
+  border-radius: var(--radius-art, 6px);
   display: block;
   box-shadow: var(--shadow-md);
 }
 
 .cd-art-btn:focus-visible {
-  outline: 2px solid var(--pk-blue-600);
+  outline: 2px solid var(--cg-accent);
   outline-offset: 3px;
 }
 
 .cd-art-skeleton {
   aspect-ratio: 63 / 88;
-  border-radius: 10px;
+  border-radius: var(--radius-art, 6px);
 }
 
 /* cd-art-placeholder / cd-art-initial / cd-art-fallback-name replaced by
@@ -4099,16 +4103,41 @@ html[data-theme="dark"] .cd-graded-details-toggle {
     display: contents;
   }
 
+  /* Narrow stack order (handoff §"Card and sealed research"):
+     identity → listings → analysis(tabs) → details. */
   .cd-art-wrap {
-    order: -3;
+    order: -5;
   }
 
   .cd-name-block {
-    order: -2;
+    order: -4;
   }
 
   .cd-meta-grid {
+    order: -3;
+  }
+
+  .cd-market-overview {
+    order: -2;
+  }
+
+  .cd-listings {
     order: -1;
+  }
+
+  .cd-research {
+    order: 0;
+  }
+
+  /* Everything else — the left-rail collection/set panels and the alerts +
+     owner-count row — is "details", stacked after the analysis tabs. */
+  .cd-finish-tabs,
+  .cd-collection-panel,
+  .cd-set-completion,
+  .cd-set-explore,
+  .cd-card-meta,
+  .cd-section-row {
+    order: 1;
   }
 }
 
@@ -4238,9 +4267,9 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 
 /* Section cards */
 .cd-section {
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  background: var(--cg-surface);
+  border: 1px solid var(--cg-border);
+  border-radius: var(--radius-panel, 8px);
   overflow: hidden;
   box-shadow: var(--shadow-sm);
 }
@@ -4529,9 +4558,9 @@ html[data-theme="dark"] .cd-grader {
 
 /* PriceHistoryChart wrapper gets cd-section treatment */
 .price-history-chart {
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  background: var(--cg-surface);
+  border: 1px solid var(--cg-border);
+  border-radius: var(--radius-panel, 8px);
   overflow: hidden;
   box-shadow: var(--shadow-sm);
   margin-top: 0;
@@ -4681,6 +4710,126 @@ html[data-theme="dark"] .cd-market-price-value {
 
 .cd-body-bottom-spacer {
   height: 2rem;
+}
+
+/* ── Research tabs (Price history · Sales · Grading — D16) ──────────────────── */
+.cd-research {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cd-tabs-list {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--cg-border);
+}
+
+.cd-tab {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 8px 14px;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--cg-text-muted);
+  cursor: pointer;
+  border-radius: var(--radius-control, 5px) var(--radius-control, 5px) 0 0;
+}
+
+.cd-tab:hover {
+  color: var(--cg-text);
+  background: var(--cg-label-bg);
+}
+
+.cd-tab--active {
+  color: var(--cg-accent);
+  border-bottom-color: var(--cg-accent);
+}
+
+.cd-tab:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+}
+
+.cd-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.cd-tabpanel:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-control, 5px);
+}
+
+/* ── Price-history range controls (7 / 30 / 90 / 180 / All) ─────────────────── */
+.cd-hist-ranges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 1rem 0.5rem;
+}
+
+.cd-hist-range {
+  appearance: none;
+  background: var(--cg-surface);
+  border: 1px solid var(--cg-border);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--cg-text-muted);
+  cursor: pointer;
+}
+
+.cd-hist-range:hover {
+  color: var(--cg-text);
+  border-color: var(--cg-accent);
+}
+
+.cd-hist-range--active {
+  background: var(--cg-accent-soft, var(--cg-label-bg));
+  border-color: var(--cg-accent);
+  color: var(--cg-accent);
+}
+
+.cd-hist-range:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 1px;
+}
+
+/* Affiliate/sponsored disclosure on the active-listings panel (handoff §8). */
+.cd-bin-disclosure {
+  margin: 0;
+  padding: 6px 14px 0;
+}
+
+/* Sealed "Explore cards in this set" link (D10) when the completion box is
+   absent. */
+.cd-set-explore {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--cg-accent);
+  text-decoration: none;
+  padding: 4px 0;
+}
+
+.cd-set-explore:hover {
+  text-decoration: underline;
+}
+
+/* Market/MSRP multiple beside the sealed MSRP cell (reuses msrpComparison). */
+.cd-msrp-multiple {
+  font-size: 0.82em;
+  font-weight: 600;
+  color: var(--cg-text-muted);
 }
 
 /* ── Price sources — per-finish source cards (Card Garage brand handoff,

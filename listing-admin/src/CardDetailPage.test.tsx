@@ -486,6 +486,11 @@ describe("CardDetailPage — graded prices (paid, migration 20260811000000)", ()
   it("paid tier: renders the graded prices table, no locked panel", async () => {
     mockFrom.mockImplementation(buildFromMock({ gradedSummaries: MOCK_GRADED_SUMMARIES }));
     renderPage();
+    // Graded content lives under the Grading research tab (D16) — select it.
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Grading" })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "Grading" }));
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Graded Prices (eBay sold)" })).toBeInTheDocument();
     });
@@ -504,6 +509,11 @@ describe("CardDetailPage — graded prices (paid, migration 20260811000000)", ()
       buildFromMock({ tier: "free", gradedSummaries: MOCK_GRADED_SUMMARIES }),
     );
     renderPage();
+    // The graded lock lives under the Grading research tab (D16) — select it.
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Grading" })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "Grading" }));
     await waitFor(() => {
       expect(
         screen.getByText(/Per-grade eBay sold prices \(PSA \/ CGC \/ BGS \/ SGC\) are a paid feature/),
@@ -520,11 +530,83 @@ describe("CardDetailPage — graded prices (paid, migration 20260811000000)", ()
     mockFrom.mockImplementation(buildFromMock({ gradedSummaries: MOCK_GRADED_SUMMARIES }));
     renderPage(null);
     await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Grading" })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "Grading" }));
+    await waitFor(() => {
       expect(
         screen.getByText(/Per-grade eBay sold prices \(PSA \/ CGC \/ BGS \/ SGC\) are a paid feature/),
       ).toBeInTheDocument();
     });
     expect(mockFrom).not.toHaveBeenCalledWith("graded_card_sold_summaries");
+  });
+});
+
+describe("CardDetailPage — research tabs (D16)", () => {
+  it("defaults to the Price history tab and exposes tab/panel a11y wiring", async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Price history" })).toBeInTheDocument();
+    });
+    const historyTab = screen.getByRole("tab", { name: "Price history" });
+    expect(historyTab).toHaveAttribute("aria-selected", "true");
+    expect(historyTab).toHaveAttribute("tabindex", "0");
+    // The other tabs are present but not selected (roving tabindex).
+    const salesTab = screen.getByRole("tab", { name: "Sales" });
+    expect(salesTab).toHaveAttribute("aria-selected", "false");
+    expect(salesTab).toHaveAttribute("tabindex", "-1");
+    expect(screen.getByRole("tab", { name: "Grading" })).toBeInTheDocument();
+    // aria-controls points at a rendered panel.
+    const panelId = historyTab.getAttribute("aria-controls");
+    expect(panelId).toBeTruthy();
+    expect(document.getElementById(panelId!)).toHaveAttribute("role", "tabpanel");
+  });
+
+  it("moves selection with the Right arrow key (roving tabindex)", async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Price history" })).toBeInTheDocument();
+    });
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Price history" }), { key: "ArrowRight" });
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Sales" })).toHaveAttribute("aria-selected", "true");
+    });
+    expect(screen.getByRole("tab", { name: "Price history" })).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("drops the Grading tab for sealed products (can't be graded)", async () => {
+    const SEALED_CARD = {
+      ...MOCK_CARD,
+      name: "Base Set Booster Box",
+      card_number: null as unknown as string,
+      rarity: null as unknown as string,
+    };
+    mockFrom.mockImplementation(buildFromMock({ card: SEALED_CARD, soldComps: [] }));
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Price history" })).toBeInTheDocument();
+    });
+    expect(screen.getByRole("tab", { name: "Sales" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Grading" })).not.toBeInTheDocument();
+  });
+});
+
+describe("CardDetailPage — sealed collection terminology (D10)", () => {
+  const SEALED_CARD = {
+    ...MOCK_CARD,
+    name: "Base Set Booster Box",
+    card_number: null as unknown as string,
+    rarity: null as unknown as string,
+  };
+
+  it("uses a single 'Copies' holdings section with no Raw Cards / Graded split", async () => {
+    mockFrom.mockImplementation(buildFromMock({ card: SEALED_CARD, soldComps: [] }));
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("Copies")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Raw Cards")).not.toBeInTheDocument();
+    expect(screen.queryByText("Graded")).not.toBeInTheDocument();
   });
 });
 

@@ -43,6 +43,11 @@ export type MyCollectionPanelProps = {
     tcgplayer_prices_by_finish: Record<string, unknown> | null;
     tcgplayer_price_cents: number | null;
   } | null;
+  /**
+   * Sealed products can't be graded (D10): the holdings show as a single
+   * "Copies" section — no "Raw Cards / Graded" split, no graded add form.
+   */
+  isSealed?: boolean;
   collectionFinishes: string[];
   collectionQuantities: CollectionQuantities | undefined;
   collectionAdjust: ReturnType<typeof useCollectionAdjust>;
@@ -93,6 +98,7 @@ export default function MyCollectionPanel({
   signInHref,
   cardId,
   card,
+  isSealed = false,
   collectionFinishes,
   collectionQuantities,
   collectionAdjust,
@@ -227,8 +233,12 @@ export default function MyCollectionPanel({
       <div className="cd-collection-subsection">
         {/* Neutral label (was hardcoded "Holo", which read wrong for a card
             whose active finishes are Normal/Reverse-Holo-only) — the finish
-            name already appears on each add/owned row's own header. */}
-        <div className="cd-collection-subheading cd-collection-subheading--first">Raw Cards</div>
+            name already appears on each add/owned row's own header. Sealed
+            products use "Copies": they can't be graded, so there is no
+            Raw-vs-Graded split to distinguish here (D10). */}
+        <div className="cd-collection-subheading cd-collection-subheading--first">
+          {isSealed ? "Copies" : "Raw Cards"}
+        </div>
         {addSectionOpen && (
           <ul className="cd-collection-add-list">
             {collectionFinishes.map((finish) => (
@@ -367,6 +377,7 @@ export default function MyCollectionPanel({
         })()}
       </div>
 
+      {!isSealed && (
       <div className="cd-collection-subsection">
         <div className="cd-collection-subheading">Graded</div>
         {/* No binder graded RPC exists yet, so the add is refused rather than
@@ -531,6 +542,7 @@ export default function MyCollectionPanel({
           </ul>
         )}
       </div>
+      )}
     </div>
   );
 }

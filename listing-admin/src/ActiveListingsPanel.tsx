@@ -54,6 +54,14 @@ export default function ActiveListingsPanel({
         })()}
       </div>
 
+      {/* Affiliate/sponsored disclosure (handoff §8): the "View on eBay" links
+          are the eBay Partner Network affiliate surface, so every visitor must
+          see that these are sponsored links and where the data comes from. */}
+      <p className="text-muted text-sm cd-bin-disclosure">
+        Sponsored · affiliate links — prices and availability come from eBay
+        {fetchedMeta?.fetchedAt ? `, checked ${formatRelativeAgo(fetchedMeta.fetchedAt)}` : ""}.
+      </p>
+
       {binShowSkeleton && (
         <p className="text-muted text-sm cd-section-body-pad" aria-live="polite">
           Fetching Buy It Now listings from eBay…
