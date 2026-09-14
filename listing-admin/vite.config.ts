@@ -1,6 +1,13 @@
 import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+
+// App version — single source of truth is package.json, surfaced to the client
+// as __APP_VERSION__ (rendered on the Home page).
+const appVersion = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+).version as string;
 
 // Best-effort build-time commit sha, surfaced to the client as __APP_COMMIT__
 // (see FeedbackButton.tsx's diagnostics) — purely informational for whoever
@@ -18,6 +25,7 @@ export default defineConfig({
   server: { port: 5174 },
   define: {
     __APP_COMMIT__: JSON.stringify(appCommit),
+    __APP_VERSION__: JSON.stringify(appVersion),
   },
   test: {
     environment: "jsdom",

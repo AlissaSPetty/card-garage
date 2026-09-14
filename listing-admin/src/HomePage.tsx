@@ -385,6 +385,10 @@ export default function HomePage({ session }: Props) {
         <DiscoveryLinks domain={domain} />
 
         <PartnerOffers session={session} />
+
+        <footer className="cg-home-footer">
+          <span className="cg-home-version">v{__APP_VERSION__}</span>
+        </footer>
       </main>
     </div>
   );

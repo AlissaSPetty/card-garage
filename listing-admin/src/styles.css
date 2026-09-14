@@ -12627,6 +12627,21 @@ html[data-theme="dark"] .cg-binder-archived {
   margin: 0;
 }
 
+.cg-home-footer {
+  margin-top: var(--radius-panel, 8px);
+  padding: 18px 0 4px;
+  border-top: 1px solid var(--cg-border);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cg-home-version {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--cg-text-muted);
+}
+
 .cg-home-note {
   padding: 16px 0;
 }
