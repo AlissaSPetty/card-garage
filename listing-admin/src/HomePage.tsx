@@ -204,7 +204,7 @@ function useLatestSealedFeature(enabled: boolean) {
           .select("id, name, image_url, tcgplayer_price_cents, category")
           .eq("card_set", rep.card_set)
           .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
-          .limit(20);
+          .limit(12);
         if (topErr) throw topErr;
         topCards = ((data ?? []) as Array<{
           id: string;
