@@ -4320,7 +4320,7 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   height: 61px;
   object-fit: contain;
   border-radius: 0.25rem;
-  background: var(--cg-surface-2, rgba(128, 128, 128, 0.12));
+  background: var(--cg-photo);
 }
 
 .deal-card-body {
@@ -4356,8 +4356,9 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   border-radius: 999px;
   font-size: 0.8rem;
   font-weight: 700;
-  color: #fff;
-  background: var(--pk-green-700, oklch(52% 0.14 160));
+  color: var(--cg-success);
+  background: color-mix(in srgb, var(--cg-success) 15%, var(--cg-surface));
+  border: 1px solid color-mix(in srgb, var(--cg-success) 30%, var(--cg-surface));
 }
 
 .deal-card-actions {
@@ -4372,6 +4373,17 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 .deal-card-cta {
   white-space: nowrap;
   text-align: center;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+  border: 1px solid transparent;
+  background: var(--cg-action);
+  color: var(--cg-action-ink);
+}
+.deal-card-cta:hover {
+  background: var(--cg-action-hover);
 }
 
 /* Mark-sold button — secondary to the affiliate "View on eBay" CTA. */
@@ -4410,16 +4422,16 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   line-height: 1.25;
 }
 .deal-card-sold--verified {
-  border-color: var(--pk-green-700, oklch(52% 0.14 160));
+  border-color: var(--cg-success);
 }
 .deal-card-sold--verified .deal-card-sold-label {
-  color: var(--pk-green-700, oklch(52% 0.14 160));
+  color: var(--cg-success);
 }
 .deal-card-sold--unverified {
-  border-color: var(--cg-amber, oklch(70% 0.15 75));
+  border-color: var(--cg-chart-orange);
 }
 .deal-card-sold--error {
-  border-color: var(--cg-danger, oklch(58% 0.2 25));
+  border-color: var(--cg-danger);
 }
 .deal-card-sold-retry {
   align-self: flex-start;
@@ -4427,7 +4439,7 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   padding: 0;
   background: none;
   border: none;
-  color: var(--cg-link, inherit);
+  color: var(--cg-accent);
   font-size: 0.8rem;
   font-weight: 600;
   text-decoration: underline;
@@ -10331,7 +10343,7 @@ html[data-theme="dark"] .cg-cd {
   border-radius: 3px;
 }
 .cg-cd-alert-chip:hover .cg-cd-alert-chip-x { opacity: 0.9; }
-.cg-cd-alert-chip-x:hover { background: rgba(255, 255, 255, 0.14); }
+.cg-cd-alert-chip-x:hover { background: color-mix(in srgb, var(--cd-text) 12%, transparent); }
 .cg-cd-alert-addchip {
   font-family: var(--font-mono);
   font-weight: 700;
@@ -10373,6 +10385,21 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-cd-alert-dirseg-btn.is-active {
   background: var(--cd-accent); color: var(--cd-on-accent); border-color: transparent;
+}
+/* Unit ($/%) toggle. % is deferred (no threshold_cents-percent column exists),
+   so its button ships disabled with a visible "coming soon" hint and never
+   submits — see AlertAddForm / NewAlertPopover. */
+.cg-cd-alert-unitseg { display: inline-flex; gap: 4px; }
+.cg-cd-alert-unitseg-btn:disabled,
+.cg-cd-alert-dirseg-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.cg-cd-alert-unithint {
+  font-family: var(--font-body);
+  font-size: 11px;
+  color: var(--cd-muted);
+  font-style: italic;
 }
 .cg-cd-alert-draft-dollar { font-family: var(--font-mono); font-weight: 700; color: var(--cd-muted); }
 .cg-cd-alert-addform input[type="number"],
@@ -10501,9 +10528,9 @@ html[data-theme="dark"] .cg-cd {
   cursor: pointer;
   transition: color 0.12s ease, transform 0.08s ease;
 }
-.cg-cd-alert-star:hover { color: var(--pk-yellow-500, #f5a623); }
+.cg-cd-alert-star:hover { color: var(--cg-accent); }
 .cg-cd-alert-star:active { transform: scale(0.9); }
-.cg-cd-alert-star.is-active { color: var(--pk-yellow-500, #f5a623); }
+.cg-cd-alert-star.is-active { color: var(--cg-accent); }
 
 /* ── Row actions: EDIT + Mark sold ───────────────────────────────────────────
    The actions cell stacks the EDIT toggle above a "Mark sold" affordance that

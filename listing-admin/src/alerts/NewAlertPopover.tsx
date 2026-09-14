@@ -16,7 +16,13 @@ import type { useCreateAlert } from "../useAlerts";
  * exclude owned cards (its collection-quick-add default would). Thresholds are
  * stored against a plain finish `card_type`; the evaluator compares them to the
  * sold average (migration 20260710000000).
+ *
+ * The draft offers a $/% unit toggle, but % is DISABLED (D9 / B4): there is no
+ * percent column or stored baseline in `alert_subscriptions`, so a percent alert
+ * cannot persist. The popover only ever creates a dollar alert.
  */
+
+const PERCENT_SOON_HINT = "% targets are coming soon — use a dollar target for now";
 
 export type NewAlertPopoverProps = {
   createAlert: ReturnType<typeof useCreateAlert>;
@@ -155,6 +161,21 @@ export default function NewAlertPopover({ createAlert, alertedCardIds, onClose }
                   >
                     <span className="cg-cd-alert-draft-word">
                       {draft.side === "up" ? "↑ ABOVE" : "↓ BELOW"}
+                    </span>
+                    <span className="cg-cd-alert-unitseg" role="group" aria-label="Target type">
+                      <button type="button" className="cg-cd-alert-dirseg-btn is-active" aria-pressed={true}>
+                        $
+                      </button>
+                      <button
+                        type="button"
+                        className="cg-cd-alert-dirseg-btn"
+                        disabled
+                        aria-disabled="true"
+                        aria-pressed={false}
+                        title={PERCENT_SOON_HINT}
+                      >
+                        %
+                      </button>
                     </span>
                     <span className="cg-cd-alert-draft-dollar">$</span>
                     <input

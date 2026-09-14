@@ -16,7 +16,15 @@ import type { useCreateAlert } from "../useAlerts";
  * RLS policy (migration 20260710000000 grants select/insert/delete only) — the
  * editor's "edit" is remove-the-chip-then-add, which is what the row's chip ✕
  * plus this form together provide.
+ *
+ * The $/% unit toggle offers a percent target, but the % option is DISABLED
+ * (UI-overhaul decision D9 / deferral B4): `alert_subscriptions` has only a
+ * `threshold_cents` column — no percent field or stored baseline — so a percent
+ * alert has nowhere to persist. The toggle is a signposted "coming soon"; the
+ * form always submits a dollar (`sold_above` / `sold_below`) alert.
  */
+
+const PERCENT_SOON_HINT = "% targets are coming soon — use a dollar target for now";
 export default function AlertAddForm({
   row,
   createAlert,
@@ -91,6 +99,27 @@ export default function AlertAddForm({
           </button>
         ))}
       </span>
+      {/* $/% unit toggle — % is deferred (no percent column exists), so it
+          ships disabled with a visible reason and never submits (D9 / B4). */}
+      <span className="cg-cd-alert-unitseg" role="group" aria-label="Target type">
+        <button
+          type="button"
+          className="cg-cd-alert-dirseg-btn is-active"
+          aria-pressed={true}
+        >
+          $
+        </button>
+        <button
+          type="button"
+          className="cg-cd-alert-dirseg-btn"
+          disabled
+          aria-disabled="true"
+          aria-pressed={false}
+          title={PERCENT_SOON_HINT}
+        >
+          %
+        </button>
+      </span>
       <span className="cg-cd-alert-draft-dollar">$</span>
       <input
         ref={priceRef}
@@ -128,6 +157,7 @@ export default function AlertAddForm({
         </span>
       )}
       {error && <span className="cg-cd-alert-draft-err">{error}</span>}
+      <span className="cg-cd-alert-unithint">{PERCENT_SOON_HINT}</span>
       <p className="cg-cd-alert-addform-note">
         Compared against the market sold average, not one listing · 24-hour cooldown per alert.
       </p>
