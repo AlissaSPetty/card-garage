@@ -10880,6 +10880,13 @@ html[data-theme="dark"] .cg-cd {
      accent surfaces use --cg-action / --cg-action-ink (a bright fill needs its
      own paired ink), while text/icon accents use --cg-accent. Only the drop
      shadows genuinely differ by theme (overridden in the dark block below). */
+  /* The header lives in this token-holder, which App mounts as a sibling ABOVE
+     the routed page content. Without this, .cg-sh's `position: sticky` would
+     stick within .cg-sh-root's own (header-height) box and scroll away at once.
+     `display: contents` removes this box so .cg-sh's containing block becomes
+     #root (which spans header + page content), giving top:0 the full page to
+     pin against. Custom properties below still inherit through a contents box. */
+  display: contents;
   --sh-accent: var(--cg-accent);
   --sh-accent-bg: var(--cg-action);
   --sh-accent-hover: var(--cg-action-hover);
