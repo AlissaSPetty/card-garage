@@ -12725,6 +12725,7 @@ html[data-theme="dark"] .cg-binder-archived {
 .cg-home-lsc-art {
   aspect-ratio: 3 / 4;
   background: var(--cg-photo);
+  border: 1px solid var(--cg-border);
   border-radius: var(--radius-art);
   overflow: hidden;
   display: flex;
@@ -12780,6 +12781,7 @@ html[data-theme="dark"] .cg-binder-archived {
 .cg-home-latest-art {
   aspect-ratio: 3 / 4;
   background: var(--cg-photo);
+  border: 1px solid var(--cg-border);
   border-radius: var(--radius-art);
   overflow: hidden;
   display: flex;
