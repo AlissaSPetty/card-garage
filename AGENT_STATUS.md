@@ -47,9 +47,9 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ---
 
 ## ui-overhaul
-- Status: in-progress
+- Status: paused
 - Owner: card-garage (lead, this session) — delegating phases to IC agents
-- Updated: 2026-09-14T07:45Z
+- Updated: 2026-09-14T08:00Z
 - Task: Implement the `09-14-ui-overhaul` per `docs/decisions/UI_OVERHAUL_PLAN.md` (Card Garage UI handoff). Reskin (semantic tokens + Bricolage/Public Sans/IBM Plex Mono) + IA reorg (domain switch on Home+Sets, persistent binder, new Home dashboard, /sets directory, 4×6 Top24 carousel, adaptive header dropping bottom tab bar, research tabs, sealed terminology). Backend deferred for % alerts; product decisions B1–B4 default to preserve-current. Branch `09-14-ui-overhaul`.
 - Progress: P1 tokens/fonts (82b18a9) ✓. P2 shell/header (93da8c2) ✓. P3 Home dashboard ✓ — HomePage at /, domain-aware, latest-release feature, full CollectionQuickViewWidget snapshot, Top24Carousel (4×6, dots/keyboard/swipe/reduced-motion/expandable evidence), discovery links, market_deal_finder partner offers. tsc clean, 933 vitest, build ok. FLAG: sealed has no trustworthy movement source → sealed Home shows 'Notable sealed products by value' instead of a fabricated Top24 (operator to confirm treatment).
 - P4 Sets directory + search URL-state ✓ — real /sets (Latest/Upcoming/Past, domain-aware) drilling into a set via PokemonDashboard reused with additive display props (defaults preserve behavior; full filter toolbar carries through); /search tab+filters+page in URL; catch-all → Home. tsc clean, 939 vitest, build ok.
@@ -57,7 +57,9 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - P6 Collection + binders ✓ — Ledger light block repointed off legacy --pk-blue-* to palette --cg-*, CSV/pub-binder token sweep; additive Raw/Graded holdings filter; PublicBinderPage archived fix (.is archived_at null → generic unavailable, no private/archived data returned). B1/B2/B3 preserved. tsc clean, 951 vitest, build ok.
 - P7 Deals + Alerts ✓ — deals/alerts token sweep; alerts $ flow full; disabled '% coming soon' unit toggle (no percent state, submit hardcodes $ — proven by test); tabs/wishlist★/sparkline/deal-fed-marksold/non-removable-hot-chips/cap-gating preserved. No backend changes. tsc clean, 956 vitest, build ok.
 - P8 cross-cutting finalize ✓ — added --cg-danger-ink (fixes dark white-on-pink danger button 1.85→7.63:1), citron passes AA on all core pairs, card-detail/tile/global-input token sweep, states audit clean (no empty-on-error), a11y fixes (16px mobile input, carousel touch targets, focus rings). tsc clean, 956 vitest, build ok. Residual legacy-light --pk-blue-* in deep card-detail body = documented follow-up (dark canonical unaffected).
-- Next: Phase 9 docs finalize (lead: CLAUDE.md routes/components, FRONTEND.md, COMPLETED_FEATURES.md) + final full verification. Then hand back to operator for palette pick (B5) + browser pass + landing decision.
+- P9 docs finalize ✓ (CLAUDE.md App.tsx bullet, FRONTEND.md overhaul section, COMPLETED_FEATURES.md entry). ALL 8 build phases done on branch, 9 commits (82b18a9..). FINAL VERIFY: tsc clean, 956 vitest + 329 jest pass, build ok.
+- Next: AWAITING OPERATOR — (1) pick final palette after a rendered compare (dev DesignControls), (2) browser/QA pass (no Chrome in-session), (3) landing/merge approval (not pushed to main), (4) backend deferrals B1–B4 + sealed-Top24 treatment when decided.
+- Blocker: needs operator — palette pick + browser pass + merge approval; no push to main / no supabase db push without it.
 - Blocker: none (B5 palette pick + B6 font-fetch surface later; no push/db-push without operator)
 
 ## pricecharting-integration
