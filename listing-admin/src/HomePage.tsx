@@ -279,6 +279,33 @@ function SealedHighlights() {
 
 // ── 4. Discovery links ───────────────────────────────────────────────────────
 
+// Inline glyphs for the Discover tiles — one per destination so the buttons
+// read at a glance. Same idiom as ui/icons.tsx (viewBox 24, currentColor stroke,
+// round caps); kept local since these set/promo/box/tag shapes aren't in the
+// shared kit.
+const DISCO_SVG = {
+  // Latest sets — sparkle
+  sparkle: "M12 3l1.6 4.9L18.5 9.5l-4.9 1.6L12 16l-1.6-4.9L5.5 9.5l4.9-1.6zM19 15l.7 2.1 2.1.7-2.1.7-.7 2.1-.7-2.1-2.1-.7 2.1-.7z",
+  // Browse all sets — stacked layers
+  layers: "M12 3 2.5 8 12 13l9.5-5zM3 12.5 12 17l9-4.5M3 16.5 12 21l9-4.5",
+  // Promos & specials — star
+  star: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 17l-5.2 2.6 1-5.8L3.5 9.7l5.9-.9z",
+  // Sealed categories — box / package
+  box: "M12 3 3.5 7.5v9L12 21l8.5-4.5v-9zM3.5 7.5 12 12l8.5-4.5M12 12v9",
+  // Deals — tag
+  tag: "M20.6 13.4l-7.2 7.2a1.8 1.8 0 0 1-2.6 0l-7-7A1.8 1.8 0 0 1 3.3 12V4.3A1 1 0 0 1 4.3 3.3H12a1.8 1.8 0 0 1 1.3.5l7.3 7.3a1.8 1.8 0 0 1 0 2.3zM7.8 7.8h.01",
+} as const;
+
+function DiscoIcon({ glyph }: { glyph: keyof typeof DISCO_SVG }) {
+  return (
+    <span className="cg-home-disco-ic" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+        <path d={DISCO_SVG[glyph]} />
+      </svg>
+    </span>
+  );
+}
+
 function DiscoveryLinks({ domain }: { domain: Domain }) {
   const headingId = "cg-home-discovery";
   const isCards = domain === "cards";
@@ -287,27 +314,42 @@ function DiscoveryLinks({ domain }: { domain: Domain }) {
       <h2 id={headingId} className="cg-home-h2">Discover</h2>
       <div className="cg-home-disco-grid">
         <Link className="cg-home-disco-link" to="/sets">
-          <span className="cg-home-disco-title">Latest sets</span>
-          <span className="cg-home-disco-sub">The newest {isCards ? "card" : "sealed"} sets</span>
+          <DiscoIcon glyph="sparkle" />
+          <span className="cg-home-disco-text">
+            <span className="cg-home-disco-title">Latest sets</span>
+            <span className="cg-home-disco-sub">The newest {isCards ? "card" : "sealed"} sets</span>
+          </span>
         </Link>
         <Link className="cg-home-disco-link" to="/sets">
-          <span className="cg-home-disco-title">Browse all sets</span>
-          <span className="cg-home-disco-sub">Every set, newest to oldest</span>
+          <DiscoIcon glyph="layers" />
+          <span className="cg-home-disco-text">
+            <span className="cg-home-disco-title">Browse all sets</span>
+            <span className="cg-home-disco-sub">Every set, newest to oldest</span>
+          </span>
         </Link>
         {isCards ? (
           <Link className="cg-home-disco-link" to="/search?q=promo">
-            <span className="cg-home-disco-title">Promos &amp; specials</span>
-            <span className="cg-home-disco-sub">Special collections and promo cards</span>
+            <DiscoIcon glyph="star" />
+            <span className="cg-home-disco-text">
+              <span className="cg-home-disco-title">Promos &amp; specials</span>
+              <span className="cg-home-disco-sub">Special collections and promo cards</span>
+            </span>
           </Link>
         ) : (
           <Link className="cg-home-disco-link" to="/sets">
-            <span className="cg-home-disco-title">Sealed categories</span>
-            <span className="cg-home-disco-sub">Booster boxes, ETBs, bundles &amp; more</span>
+            <DiscoIcon glyph="box" />
+            <span className="cg-home-disco-text">
+              <span className="cg-home-disco-title">Sealed categories</span>
+              <span className="cg-home-disco-sub">Booster boxes, ETBs, bundles &amp; more</span>
+            </span>
           </Link>
         )}
         <Link className="cg-home-disco-link" to="/deals">
-          <span className="cg-home-disco-title">Deals</span>
-          <span className="cg-home-disco-sub">Active listings under comp</span>
+          <DiscoIcon glyph="tag" />
+          <span className="cg-home-disco-text">
+            <span className="cg-home-disco-title">Deals</span>
+            <span className="cg-home-disco-sub">Active listings under comp</span>
+          </span>
         </Link>
       </div>
     </section>

@@ -12891,8 +12891,9 @@ html[data-theme="dark"] .cg-binder-archived {
 
 .cg-home-disco-link {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
   padding: 16px;
   min-height: 44px;
   background: var(--cg-surface);
@@ -12902,9 +12903,37 @@ html[data-theme="dark"] .cg-binder-archived {
   text-decoration: none;
 }
 
+.cg-home-disco-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-control);
+  background: var(--cg-accent-soft);
+  color: var(--cg-accent);
+}
+
+.cg-home-disco-ic svg {
+  width: 20px;
+  height: 20px;
+}
+
+.cg-home-disco-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
 .cg-home-disco-link:hover {
   border-color: var(--cg-accent);
   border-left-color: var(--cg-accent);
+}
+
+.cg-home-disco-link:hover .cg-home-disco-ic {
+  background: var(--cg-accent);
+  color: var(--cg-surface);
 }
 
 .cg-home-disco-link:focus-visible {
