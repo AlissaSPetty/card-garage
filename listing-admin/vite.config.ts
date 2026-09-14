@@ -22,7 +22,11 @@ try {
 
 export default defineConfig({
   plugins: [react()],
-  server: { port: 5174 },
+  // host:true binds all interfaces (IPv4 0.0.0.0 + IPv6) rather than the default
+  // "localhost", which on recent Node can resolve to ::1 ONLY — leaving
+  // 127.0.0.1:5174 refused and the app "not loading" for browsers that reach
+  // localhost over IPv4. Config changes need a dev-server restart to apply.
+  server: { host: true, port: 5174 },
   define: {
     __APP_COMMIT__: JSON.stringify(appCommit),
     __APP_VERSION__: JSON.stringify(appVersion),
