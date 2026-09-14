@@ -12590,16 +12590,16 @@ html[data-theme="dark"] .cg-binder-archived {
 }
 
 .cg-home-latest-main {
-  flex: 1 1 300px;
+  flex: 1 1 360px;
   min-width: 0;
   /* Center the art + info block vertically: the box is as tall as the (taller)
      carousel column, so without this the left side sits top-aligned with a gap
      beneath it. */
   align-self: center;
   display: grid;
-  grid-template-columns: 140px 1fr;
+  grid-template-columns: 180px 1fr;
   align-items: center;
-  gap: 18px;
+  gap: 22px;
 }
 
 /* ── Latest-set carousel (top cards, to the right of the release info) ─────── */
@@ -12784,7 +12784,7 @@ html[data-theme="dark"] .cg-binder-archived {
 .cg-home-latest-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .cg-home-latest-status {
@@ -12806,20 +12806,21 @@ html[data-theme="dark"] .cg-binder-archived {
 
 .cg-home-latest-title {
   font-family: var(--font-display);
-  font-size: 1.3rem;
+  font-size: 1.5rem;
+  line-height: 1.2;
   margin: 2px 0 0;
   color: var(--cg-text);
 }
 
 .cg-home-latest-series {
   color: var(--cg-text-muted);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   margin: 0;
 }
 
 .cg-home-latest-date {
   color: var(--cg-text);
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   margin: 0;
 }
 
