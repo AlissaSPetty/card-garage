@@ -12597,9 +12597,9 @@ html[data-theme="dark"] .cg-binder-archived {
      beneath it. */
   align-self: center;
   display: grid;
-  grid-template-columns: 180px 1fr;
+  grid-template-columns: 220px 1fr;
   align-items: center;
-  gap: 22px;
+  gap: 24px;
 }
 
 /* ── Latest-set carousel (top cards, to the right of the release info) ─────── */
@@ -12784,7 +12784,7 @@ html[data-theme="dark"] .cg-binder-archived {
 .cg-home-latest-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .cg-home-latest-status {
@@ -12806,28 +12806,28 @@ html[data-theme="dark"] .cg-binder-archived {
 
 .cg-home-latest-title {
   font-family: var(--font-display);
-  font-size: 1.5rem;
-  line-height: 1.2;
+  font-size: 1.75rem;
+  line-height: 1.15;
   margin: 2px 0 0;
   color: var(--cg-text);
 }
 
 .cg-home-latest-series {
   color: var(--cg-text-muted);
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   margin: 0;
 }
 
 .cg-home-latest-date {
   color: var(--cg-text);
-  font-size: 0.95rem;
+  font-size: 1rem;
   margin: 0;
 }
 
 .cg-home-latest-ctas {
   display: flex;
   gap: 10px;
-  margin-top: 10px;
+  margin-top: 14px;
   flex-wrap: wrap;
 }
 
