@@ -29,8 +29,31 @@ vi.mock("./useHeaderBadges", () => ({
   useDealsBadgeCount: () => 0,
   useAlertsBadgeCount: () => 0,
 }));
-// useDismiss wires document listeners we don't exercise here — no-op it.
-vi.mock("./ui", () => ({ useDismiss: () => {} }));
+// The shared UI primitives wire document/portal machinery we don't exercise
+// here (the binder popover is never opened in these tests) — stub the three
+// pieces SiteHeader imports so no QueryClient/portal plumbing is needed.
+vi.mock("./ui", () => ({
+  useDismiss: () => {},
+  useAnchoredPopover: () => ({
+    pos: null,
+    ref: { current: null },
+    open: () => {},
+    close: () => {},
+    isOpen: false,
+  }),
+  AnchoredPopover: () => null,
+}));
+// The persistent binder control resolves the active collection via a useQuery;
+// stub it so these tests need no QueryClientProvider.
+vi.mock("./activeCollection", () => ({
+  useActiveCollection: () => ({
+    collectionId: null,
+    binderId: null,
+    collection: null,
+    isPersonal: true,
+    isResolving: false,
+  }),
+}));
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -161,5 +184,40 @@ describe("SiteHeader live search", () => {
     fireEvent.click(screen.getAllByText("Deals")[0]);
     expect(loc()).toBe("/deals");
     expect(searchBox().value).toBe("");
+  });
+
+  it("focuses the search field on Cmd/Ctrl+K (D12)", () => {
+    render(<Harness />);
+    const input = searchBox();
+    expect(document.activeElement).not.toBe(input);
+    act(() => {
+      fireEvent.keyDown(window, { key: "k", metaKey: true });
+    });
+    expect(document.activeElement).toBe(input);
+  });
+});
+
+describe("SiteHeader structure (Phase 2 shell)", () => {
+  it("renders the Cards/Sealed domain switch (D1)", () => {
+    render(<Harness />);
+    expect(screen.getAllByRole("button", { name: "Cards" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Sealed" }).length).toBeGreaterThan(0);
+  });
+
+  it("adds Home and Sets nav items", () => {
+    render(<Harness />);
+    expect(screen.getAllByRole("link", { name: "Home" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Sets" }).length).toBeGreaterThan(0);
+  });
+
+  it("renders the persistent binder control", () => {
+    render(<Harness />);
+    // Signed out → a sign-in link labelled for the collection.
+    expect(screen.getAllByLabelText(/My Collection/).length).toBeGreaterThan(0);
+  });
+
+  it("no longer renders the mobile bottom tab bar (D3)", () => {
+    const { container } = render(<Harness />);
+    expect(container.querySelector(".cg-sh-tabbar")).toBeNull();
   });
 });

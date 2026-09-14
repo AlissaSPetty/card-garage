@@ -338,6 +338,20 @@ export default function App() {
           path="/reset-password"
           element={<ResetPasswordPage theme={theme} setTheme={setTheme} />}
         />
+        {/* TODO(Phase 4): replace with the real SetsDirectoryPage. For now the
+            /sets route renders PokemonDashboard so the new header nav link
+            resolves to a working page. Public, like the catalog. */}
+        <Route
+          path="/sets"
+          element={
+            <PokemonDashboard
+              session={session}
+              theme={theme}
+              setTheme={setTheme}
+              onSignOut={signOut}
+            />
+          }
+        />
         <Route
           path="*"
           element={

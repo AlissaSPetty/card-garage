@@ -9886,7 +9886,8 @@ html[data-theme="dark"] .cg-cd {
 /* ═══ Mobile (390px reference canvas) ══════════════════════════════════════ */
 
 @media (max-width: 640px) {
-  .cg-cd-main { padding-bottom: 84px; }
+  /* The bottom tab bar was removed (D3); a small bottom breathing gap remains. */
+  .cg-cd-main { padding-bottom: 24px; }
   .cg-cd-header { padding: 14px 16px; gap: 10px; }
   .cg-cd-title { font-size: 17px; }
   .cg-cd-methodology { font-size: 10.5px; }
@@ -10844,6 +10845,12 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-sh.is-scrolled { box-shadow: var(--sh-shadow-scroll); }
 
+/* Keep in-page anchor targets (e.g. /settings#set-sec-plan) clear of the
+   sticky header rather than hidden beneath it. Sized to the two-row desktop
+   header; the mobile header is taller (block below). */
+html { scroll-padding-top: 150px; }
+@media (max-width: 899px) { html { scroll-padding-top: 190px; } }
+
 html[data-theme="dark"] .cg-sh-root {
   /* Only the drop shadows differ by theme now — every color token follows the
      palette --cg-* values (theme-aware) from the base .cg-sh-root block. */
@@ -10899,27 +10906,24 @@ html[data-theme="dark"] .cg-sh-root {
 }
 
 /* ── Desktop nav ───────────────────────────────────────────────────────── */
-/* Two stacked rows (nav on top, search on its own row below) at ~double the
-   old single-row height. */
-.cg-sh-desktop { display: flex; flex-direction: column; min-height: 128px; box-sizing: border-box; padding-block: 16px; }
+/* Two stacked rows: brand + domain switch + search + account on top, the
+   subnav + persistent binder control below (UI overhaul Phase 2). */
+.cg-sh-desktop { display: flex; flex-direction: column; box-sizing: border-box; padding-block: 14px; }
 .cg-sh-deskrow { display: flex; align-items: center; }
-/* Hug the content (min-height keeps a comfortable nav click target) so the bar
-   below sits with equal space above and beneath it — a fixed-height row left
-   extra centered whitespace above the bar that the padding below couldn't match. */
-.cg-sh-deskrow--main { gap: 26px; min-height: 44px; }
-/* Light gray bar separating the nav row from the search row — matched spacing
-   above (margin) and below (padding). */
-.cg-sh-deskrow--search { border-top: 1px solid var(--sh-divider); margin-top: 16px; padding-top: 16px; }
-.cg-sh-nav { display: flex; align-items: stretch; gap: 2px; height: 100%; flex: none; }
-.cg-sh-navitem-wrap { display: flex; height: 100%; }
+.cg-sh-deskrow--main { gap: 20px; min-height: 44px; }
+/* Divider between the top (brand/search) row and the subnav row. */
+.cg-sh-deskrow--sub { border-top: 1px solid var(--sh-divider); margin-top: 14px; padding-top: 12px; min-height: 40px; gap: 12px; }
+.cg-sh-nav { display: flex; align-items: stretch; gap: 2px; flex: none; }
+.cg-sh-navitem-wrap { display: flex; }
 .cg-sh-navitem {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 0 15px;
-  height: 100%;
+  padding: 6px 13px;
+  border-radius: 6px;
   border-bottom: 2px solid transparent;
 }
+.cg-sh-navitem:hover { background: var(--sh-panel-alt); }
 .cg-sh-navitem.is-active { border-bottom-color: var(--sh-accent); }
 .cg-sh-navitem-label { font: 500 13px var(--sh-font); color: var(--sh-text-2); white-space: nowrap; }
 .cg-sh-navitem.is-active .cg-sh-navitem-label { font-weight: 600; color: var(--sh-text); }
@@ -10958,6 +10962,63 @@ html[data-theme="dark"] .cg-sh-root {
 
 .cg-sh-spacer { flex: 1; min-width: 0; }
 
+/* ── Domain switch (Cards / Sealed, D1) ────────────────────────────────── */
+.cg-sh-domains {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  flex: none;
+  padding: 3px;
+  border: 1px solid var(--sh-border);
+  border-radius: 8px;
+  background: var(--sh-inset);
+}
+.cg-sh-domain {
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  padding: 6px 13px;
+  font: 600 12px var(--sh-font);
+  color: var(--sh-text-2);
+  border-bottom: 2px solid transparent;
+}
+.cg-sh-domain:hover { color: var(--sh-text); }
+.cg-sh-domain.is-active {
+  color: var(--sh-text);
+  background: var(--sh-surface);
+  /* Garage trim underline on the active domain. */
+  border-bottom-color: var(--cg-trim, var(--sh-accent));
+}
+
+/* ── Persistent binder control (D2) ────────────────────────────────────── */
+.cg-sh-bindertrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  max-width: 260px;
+  padding: 7px 12px;
+  border: 1px solid var(--sh-border);
+  border-radius: 8px;
+  background: var(--sh-inset);
+  color: var(--sh-text);
+}
+.cg-sh-bindertrigger:hover,
+.cg-sh-bindertrigger.is-open { border-color: var(--sh-border-hover); }
+.cg-sh-bindertrigger.is-open { box-shadow: 0 0 0 3px var(--sh-tint); }
+.cg-sh-binder-ic { display: flex; font-size: 15px; color: var(--sh-accent); flex: none; }
+.cg-sh-binder-name {
+  font: 600 13px var(--sh-font);
+  color: var(--sh-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cg-sh-binder-caret { display: flex; font-size: 10px; color: var(--sh-text-3); flex: none; }
+/* Portalled to <body> by AnchoredPopover with viewport (fixed) coordinates, so
+   it must be position:fixed — not the .cg-sh-pop absolute default. */
+.cg-sh-binderpop { position: fixed; width: 268px; padding-bottom: 6px; z-index: 10000; }
+
 /* ── Search ────────────────────────────────────────────────────────────── */
 .cg-sh-search {
   display: flex;
@@ -10972,10 +11033,10 @@ html[data-theme="dark"] .cg-sh-root {
   text-align: left;
 }
 .cg-sh-search:hover { border-color: var(--sh-border-hover); }
-/* Expanding search: compact by default, widens on focus / while it holds a
-   term / on the /search page (is-expanded, set in SiteHeader). */
-.cg-sh-search--desktop { width: 260px; max-width: 100%; transition: width 0.18s ease, border-color 0.15s ease; }
-.cg-sh-search--desktop.is-expanded { width: 560px; }
+/* Row-1 global search: grows to fill the space between the domain switch and
+   the account area. is-expanded (focus / holds a term / on /search) lifts the
+   border to the hover tone as a subtle focus cue. */
+.cg-sh-search--desktop { flex: 1; width: auto; min-width: 200px; max-width: 640px; transition: border-color 0.15s ease; }
 .cg-sh-search--desktop.is-expanded { border-color: var(--sh-border-hover); }
 .cg-sh-search-ic { color: var(--sh-text-2); font-size: 15px; display: flex; }
 .cg-sh-search-ph { font: 500 12px var(--sh-font); color: var(--sh-text-3); flex: 1; }
@@ -11185,30 +11246,56 @@ html[data-theme="dark"] .cg-sh-root {
 .cg-sh-search--mobile .cg-sh-search-input { font-size: 13px; }
 .cg-sh-signin--sm { padding: 7px 13px; font-size: 12px; }
 
-/* ── Mobile bottom tab bar ─────────────────────────────────────────────── */
-.cg-sh-tabbar { display: none; }
-.cg-sh-tab {
-  flex: 1;
+/* ── Mobile adaptive subnav (replaced the bottom tab bar, D3) ───────────── */
+/* An in-header icon row: the nav collapses to icon buttons (each keeps its
+   accessible name via aria-label; the visible label hides at ≤620px so the
+   binder name keeps room on the row) with the persistent binder control at the
+   end. */
+.cg-sh-mobile-nav {
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 4px 0;
-  color: var(--sh-tab-inactive, oklch(58% 0.06 240));
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
-.cg-sh-tab-ic { position: relative; font-size: 20px; display: flex; }
-.cg-sh-tab-label { font: 500 10px var(--sh-font); }
-.cg-sh-tab.is-active { color: var(--sh-accent); }
-.cg-sh-tab.is-active .cg-sh-tab-label { font-weight: 700; }
-.cg-sh-tab-dot {
+.cg-sh-mnav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border-bottom: 2px solid transparent;
+  color: var(--sh-text-2);
+}
+.cg-sh-mnav:hover { background: var(--sh-panel-alt); }
+.cg-sh-mnav.is-active { color: var(--sh-text); border-bottom-color: var(--sh-accent); }
+.cg-sh-mnav-ic { position: relative; display: flex; font-size: 20px; }
+.cg-sh-mnav.is-active .cg-sh-mnav-ic { color: var(--sh-accent); }
+.cg-sh-mnav-label { font: 600 12px var(--sh-font); white-space: nowrap; }
+.cg-sh-mnav-dot {
   position: absolute;
   top: -2px;
-  right: -6px;
+  right: -4px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--sh-accent);
   border: 1px solid var(--sh-surface);
+}
+/* Binder control sits at the end of the mobile subnav, keeping the active
+   binder name visible (never icon-only) and taking the remaining width. */
+.cg-sh-mobile-nav .cg-sh-bindertrigger--mobile {
+  margin-left: auto;
+  min-height: 44px;
+  min-width: 0;
+}
+/* ≤620px: collapse the nav items to icon-only, freeing the row for the binder
+   name. The label keeps its accessible name via the button's aria-label. */
+@media (max-width: 620px) {
+  .cg-sh-mnav-label { display: none; }
+  .cg-sh-mnav { padding: 0 12px; }
 }
 
 /* ── Mobile drawer ─────────────────────────────────────────────────────── */
@@ -11299,19 +11386,6 @@ html[data-theme="dark"] .cg-sh-root {
   .cg-sh-mobile { display: flex; }
   .cg-sh-inner { padding-inline: 14px; }
   .cg-sh { margin-bottom: 0.75rem; }
-  .cg-sh-tabbar {
-    display: flex;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 90;
-    background: var(--sh-surface);
-    border-top: 1px solid var(--sh-hdr-border);
-    padding: 8px 6px calc(8px + env(safe-area-inset-bottom, 10px));
-    font-family: var(--sh-font);
-  }
-  body { padding-bottom: 80px; }
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -11731,14 +11805,12 @@ html[data-theme="dark"] .cg-sh-root {
 .cg-fb-hint { font: 600 11px "Space Mono"; color: var(--cd-muted); }
 .cg-fb-footer-actions { display: flex; gap: 9px; }
 
-/* Mobile: the app pins a fixed bottom tab bar (~80px incl. safe-area) under
-   900px — see .cg-sh-tabbar / `body { padding-bottom: 80px }`. Lift the FAB
-   above it rather than let the two overlap, and drop the text label so the
-   button stays a thumb-sized circle instead of a wide pill crowding the
-   corner. */
+/* Mobile: the bottom tab bar was removed (D3), so the FAB sits at the normal
+   corner offset (plus safe-area). Drop the text label so the button stays a
+   thumb-sized circle instead of a wide pill crowding the corner. */
 @media (max-width: 899px) {
   .cg-fb-fab {
-    bottom: calc(80px + 14px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     right: 14px;
     padding: 13px;
     min-width: 44px;

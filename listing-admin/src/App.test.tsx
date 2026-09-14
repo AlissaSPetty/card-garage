@@ -157,6 +157,14 @@ describe("App routing — logged out (public browsing)", () => {
     });
     expect(screen.getByTestId("location")).toHaveTextContent("/search?q=charizard");
   });
+
+  it("renders /sets (Phase 2 placeholder → dashboard) without a session (public)", async () => {
+    renderAt("/sets");
+    await waitFor(() => {
+      expect(screen.getByText("dashboard-page")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("location")).toHaveTextContent("/sets");
+  });
 });
 
 describe("App routing — signed in", () => {
