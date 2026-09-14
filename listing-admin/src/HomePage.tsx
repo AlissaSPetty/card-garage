@@ -8,6 +8,7 @@ import { useActiveCollection } from "./activeCollection";
 import CollectionQuickViewWidget from "./CollectionQuickViewWidget";
 import Top24Carousel from "./Top24Carousel";
 import CardImage from "./CardImage";
+import { IconChevronLeft, IconChevronRight } from "./ui/icons";
 import DealCard from "./DealCard";
 import { useDealFinder, DEFAULT_DEAL_FILTERS } from "./useDealFinder";
 import { fetchSealedDashboardGrid } from "./pokemonDashboardGridFetch";
@@ -209,8 +210,8 @@ function LatestSetCarousel({ cards, setLabel }: { cards: TopSetCard[]; setLabel:
       <div className="cg-home-lsc-head">
         <span className="cg-home-lsc-label">Top cards</span>
         <div className="cg-home-lsc-nav">
-          <button type="button" className="cg-home-lsc-arrow" aria-label="Previous cards" disabled={page <= 0} onClick={() => goToPage(page - 1)}>‹</button>
-          <button type="button" className="cg-home-lsc-arrow" aria-label="Next cards" disabled={page >= pageCount - 1} onClick={() => goToPage(page + 1)}>›</button>
+          <button type="button" className="cg-home-lsc-arrow" aria-label="Previous cards" disabled={page <= 0} onClick={() => goToPage(page - 1)}><IconChevronLeft size={16} /></button>
+          <button type="button" className="cg-home-lsc-arrow" aria-label="Next cards" disabled={page >= pageCount - 1} onClick={() => goToPage(page + 1)}><IconChevronRight size={16} /></button>
         </div>
       </div>
       {/* Focusable scroll region: arrow keys bubble here from a focused card

@@ -12629,13 +12629,14 @@ html[data-theme="dark"] .cg-binder-archived {
   height: 30px;
   display: grid;
   place-items: center;
-  font-size: 16px;
-  line-height: 1;
+  padding: 0;
   border: 1px solid var(--cg-border);
   border-radius: var(--radius-control);
   background: var(--cg-surface);
   color: var(--cg-text);
 }
+
+.cg-home-lsc-arrow svg { display: block; }
 
 .cg-home-lsc-arrow:hover:not(:disabled) { border-color: var(--cg-accent); color: var(--cg-accent); }
 .cg-home-lsc-arrow:focus-visible { outline: 2px solid var(--cg-accent); outline-offset: 2px; }
