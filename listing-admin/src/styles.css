@@ -12536,6 +12536,15 @@ html[data-theme="dark"] .cg-binder-archived {
   flex-wrap: wrap;
 }
 
+.cg-home-view-all {
+  font-size: 0.82rem;
+  color: var(--cg-text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  align-self: center;
+}
+.cg-home-view-all:hover { color: var(--cg-accent); }
+
 .cg-home-sponsored {
   font-variant: small-caps;
   letter-spacing: 0.02em;

@@ -454,7 +454,12 @@ function LatestReleaseFeature({
 
   return (
     <section className="cg-home-section cg-home-latest" aria-labelledby={headingId}>
-      <h2 id={headingId} className="cg-home-h2">Latest release</h2>
+      <div className="cg-home-section-head">
+        <h2 id={headingId} className="cg-home-h2">Latest release</h2>
+        <Link to={isCards ? "/sets?mode=singles" : "/sets?mode=sealed"} className="cg-home-view-all">
+          {isCards ? "View all cards" : "View all products"} <span aria-hidden="true">→</span>
+        </Link>
+      </div>
       <div className="cg-home-latest-card">
         <div className="cg-home-latest-main">
           <div className="cg-home-latest-art">
