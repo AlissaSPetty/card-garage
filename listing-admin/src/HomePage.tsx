@@ -557,11 +557,11 @@ function DiscoveryLinks({ domain }: { domain: Domain }) {
             <span className="cg-home-disco-sub">The newest {isCards ? "card" : "sealed"} sets</span>
           </span>
         </Link>
-        <Link className="cg-home-disco-link" to="/sets">
+        <Link className="cg-home-disco-link" to="/catalog">
           <DiscoIcon glyph="layers" />
           <span className="cg-home-disco-text">
-            <span className="cg-home-disco-title">Browse all sets</span>
-            <span className="cg-home-disco-sub">Every set, newest to oldest</span>
+            <span className="cg-home-disco-title">Browse all cards</span>
+            <span className="cg-home-disco-sub">Every card across all sets</span>
           </span>
         </Link>
         {isCards ? (
