@@ -12637,16 +12637,18 @@ html[data-theme="dark"] .cg-binder-archived {
 }
 
 .cg-home-latest-main {
-  flex: 1 1 360px;
+  /* grow: 0 — this column shouldn't compete with the carousel for extra
+     space, it should stay close to its content width. */
+  flex: 0 1 260px;
   min-width: 0;
-  /* Center the art + info block vertically: the box is as tall as the (taller)
-     carousel column, so without this the left side sits top-aligned with a gap
-     beneath it. */
+  /* Center the stack vertically: the box is as tall as the (taller) carousel
+     column, so without this it sits top-aligned with a gap beneath it. */
   align-self: center;
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 24px;
+  gap: 20px;
+  padding-bottom: 12px;
 }
 
 /* ── Latest-set carousel (top cards, to the right of the release info) ─────── */
@@ -12827,6 +12829,8 @@ html[data-theme="dark"] .cg-binder-archived {
 }
 
 .cg-home-latest-art {
+  width: 100%;
+  max-width: 200px;
   aspect-ratio: 3 / 4;
   background: var(--cg-photo);
   border: 1px solid var(--cg-border);
@@ -12846,10 +12850,16 @@ html[data-theme="dark"] .cg-binder-archived {
 
 /* A set logo is a wide wordmark, not a portrait card — the 3/4 box above
    (sized for card art) leaves it stranded in a mostly-empty tall column.
-   Applied only when useSetImages resolved a logo for the featured set. */
+   Applied only when useSetImages resolved a logo for the featured set.
+   No border/background/radius here on purpose: the logo should read as a
+   floating mark, not a framed photo like the card-art fallback above. */
 .cg-home-latest-art--logo {
+  max-width: 260px;
   aspect-ratio: 3 / 2;
   padding: 16px;
+  background: none;
+  border: none;
+  border-radius: 0;
 }
 
 .cg-home-latest-art--logo img {
@@ -12859,109 +12869,21 @@ html[data-theme="dark"] .cg-binder-archived {
 .cg-home-latest-body {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 10px;
   min-width: 0;
-}
-
-.cg-home-latest-status {
-  align-self: flex-start;
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--cg-accent-soft);
-  color: var(--cg-accent);
-}
-
-.cg-home-latest-status.is-upcoming {
-  background: var(--cg-petrol);
-  color: var(--cg-surface);
-}
-
-.cg-home-latest-title {
-  font-family: var(--font-display);
-  font-size: 1.75rem;
-  line-height: 1.15;
-  margin: 2px 0 0;
-  color: var(--cg-text);
-}
-
-/* Set symbol inline in the Latest-release hero title. The base `.db-set-symbol`
-   is a fixed 16px, sized for tile subtext; against this 1.75rem display title
-   it has to scale with the type instead. */
-.cg-home-latest-title .cg-home-latest-symbol {
-  height: 0.95em;
-  width: auto;
-  margin-right: 8px;
-  vertical-align: -0.08em;
-}
-
-.cg-home-latest-series {
-  color: var(--cg-text-muted);
-  font-size: 0.95rem;
-  margin: 0;
 }
 
 .cg-home-latest-date {
   color: var(--cg-text);
   font-size: 1rem;
   margin: 0;
-}
-
-.cg-home-latest-completion {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin: 0;
-}
-
-.cg-home-latest-completion-bar {
-  position: relative;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--cg-border);
-  /* overflow visible so the thumb can poke above the track */
-  overflow: visible;
-}
-
-.cg-home-latest-completion-fill {
-  display: block;
-  position: relative;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--cg-accent);
-  transition: width 0.4s ease;
-  min-width: 6px;
-}
-
-.cg-home-latest-completion-thumb {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translate(50%, -50%);
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--cg-accent);
-  border: 2px solid var(--cg-surface);
-  box-shadow: 0 0 0 1.5px var(--cg-accent), 0 0 6px 1px color-mix(in srgb, var(--cg-accent) 40%, transparent);
-}
-
-.cg-home-latest-completion-label {
-  font-size: 0.78rem;
-  color: var(--cg-text-muted);
-}
-
-.cg-home-latest-completion-count {
-  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .cg-home-latest-ctas {
   display: flex;
   gap: 10px;
-  margin-top: 14px;
 }
 
 .cg-home-latest-ctas .cg-home-btn {
@@ -13299,8 +13221,11 @@ html[data-theme="dark"] .cg-binder-archived {
   .cg-home-disco-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  .cg-home-latest-main {
-    grid-template-columns: 120px minmax(0, 1fr);
+  .cg-home-latest-art {
+    max-width: 160px;
+  }
+  .cg-home-latest-art--logo {
+    max-width: 220px;
   }
   .cg-home-latest-ctas {
     flex-wrap: wrap;

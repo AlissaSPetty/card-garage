@@ -187,18 +187,6 @@ describe("SetsDirectoryPage", () => {
     expect(container.querySelector(".cg-sets-tile-art .db-grad-art")).not.toBeNull();
   });
 
-  it("shows the featured set's symbol beside the Latest hero title", async () => {
-    setImages = new Map([["Base Set", { symbolUrl: "https://img/base1-symbol.webp" }]]);
-    const { container } = render(harness("/sets"));
-
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Base Set" })).toBeInTheDocument();
-    });
-    const symbol = container.querySelector<HTMLImageElement>(".cg-home-latest-title img");
-    expect(symbol).toHaveAttribute("src", "https://img/base1-symbol.webp");
-    // Still just the set name to a screen reader.
-    expect(screen.getByRole("heading", { name: "Base Set" })).toBeInTheDocument();
-  });
 
   it("renders the drill-in (reused dashboard grid) for ?set=", async () => {
     render(harness("/sets?set=Base%20Set&mode=singles&series=base"));

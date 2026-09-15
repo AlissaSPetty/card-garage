@@ -169,34 +169,12 @@ describe("HomePage", () => {
 
   it("resolves the latest-release feature to the real newest set", async () => {
     render(harness(null));
-    // "ME01: Test Set" → set-code prefix stripped for display.
+    // The hero carries no title copy — the CTA link (encoding the raw
+    // "ME04: Test Set" card_set) is what proves the right set resolved.
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Test Set" })).toBeInTheDocument();
+      const link = screen.getByRole("link", { name: "Browse Set" });
+      expect(link.getAttribute("href")).toContain(encodeURIComponent("ME04: Test Set"));
     });
-  });
-
-  it("shows the latest set's symbol beside the hero title when one resolved", async () => {
-    // Keyed on the RAW card_set (the pokemon_set_images PK), not the stripped
-    // display name — getting that wrong silently renders nothing.
-    setImages = new Map([["ME04: Test Set", { symbolUrl: "https://img/me04-symbol.webp" }]]);
-    const { container } = render(harness(null));
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Test Set" })).toBeInTheDocument();
-    });
-    const symbol = container.querySelector<HTMLImageElement>(".cg-home-latest-title img");
-    expect(symbol).not.toBeNull();
-    expect(symbol).toHaveAttribute("src", "https://img/me04-symbol.webp");
-    // Decorative: the heading's accessible name is still just the set name.
-    expect(symbol).toHaveAttribute("aria-hidden");
-    expect(screen.getByRole("heading", { name: "Test Set" })).toBeInTheDocument();
-  });
-
-  it("renders no hero symbol when the set has no image", async () => {
-    const { container } = render(harness(null));
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Test Set" })).toBeInTheDocument();
-    });
-    expect(container.querySelector(".cg-home-latest-title img")).toBeNull();
   });
 
   it("shows the sealed highlights block (not Top 24) in the sealed domain", async () => {

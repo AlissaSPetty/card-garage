@@ -10,7 +10,6 @@ import { fetchSealedDashboardGrid } from "./pokemonDashboardGridFetch";
 import { stripSetCodePrefix } from "./catalogTile";
 import CardImage from "./CardImage";
 import { useSetImages, type SetImageUrls } from "./useSetImages";
-import { SetTitleWithIcon } from "./SetTitleWithIcon";
 import { LatestSetCarousel, type TopSetCard } from "./LatestSetCarousel";
 import PokemonDashboard, { type InitialCardSet } from "./PokemonDashboard";
 
@@ -385,9 +384,6 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
             />
           </div>
           <div className="cg-home-latest-body">
-            <span className="cg-home-latest-status">New</span>
-            <SetTitleWithIcon cardSet={f.card_set} title={displaySet} />
-            {f.seriesLabel && <p className="cg-home-latest-series">{f.seriesLabel}</p>}
             <p className="cg-home-latest-date">{status ? `Released ${status}` : "Release date to be announced"}</p>
             <div className="cg-home-latest-ctas">
               <Link

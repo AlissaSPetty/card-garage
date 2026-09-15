@@ -9,7 +9,6 @@ import CollectionQuickViewWidget from "./CollectionQuickViewWidget";
 import Top24Carousel from "./Top24Carousel";
 import CardImage from "./CardImage";
 import { useSetImages } from "./useSetImages";
-import { SetTitleWithIcon } from "./SetTitleWithIcon";
 import DealCard from "./DealCard";
 import { useDealFinder, DEFAULT_DEAL_FILTERS } from "./useDealFinder";
 import { fetchSealedDashboardGrid, type PokemonCardImageRow } from "./pokemonDashboardGridFetch";
@@ -63,24 +62,11 @@ type LatestFeature = {
   setName: string;
   seriesGroup: string | null;
   seriesKey: string | null;
-  setOrdinal: number | null;
-  seriesTotal: number | null;
   imageUrl: string | null;
   repName: string | null;
   releaseDate: string | null;
   topCards: TopSetCard[];
 };
-
-function ordinalSuffix(n: number): string {
-  const mod100 = n % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
-  switch (n % 10) {
-    case 1: return `${n}st`;
-    case 2: return `${n}nd`;
-    case 3: return `${n}rd`;
-    default: return `${n}th`;
-  }
-}
 
 function useLatestCardsFeature(enabled: boolean) {
   return useQuery({
@@ -96,10 +82,9 @@ function useLatestCardsFeature(enabled: boolean) {
       const setName = typeof row?.card_set === "string" ? row.card_set.trim() : "";
       const groupKey = typeof row?.series_group === "string" ? row.series_group.trim() : "";
       if (!setName) return null;
-      // Resolve the human-readable display name and set ordinal for the series.
+      // Resolve the human-readable series display name (still needed for the
+      // "Set Checklist" CTA's ?series= query param).
       let seriesGroup: string | null = groupKey || null;
-      let setOrdinal: number | null = null;
-      let seriesTotal: number | null = null;
       if (groupKey) {
         // The RPC returns coalesce(group_key, raw_series), so groupKey may be
         // the slug ("mega-evolution") OR the raw series value ("ME") when
@@ -113,20 +98,6 @@ function useLatestCardsFeature(enabled: boolean) {
           .maybeSingle();
         if (gd && typeof gd.group_display_name === "string") {
           seriesGroup = gd.group_display_name;
-        }
-        // list_distinct_pokemon_card_sets_for_series_group returns sets newest-first.
-        // The current set's 1-based release order position = total − indexInList.
-        const { data: sets } = await supabase.rpc(
-          "list_distinct_pokemon_card_sets_for_series_group",
-          { p_group_key: groupKey }
-        );
-        if (Array.isArray(sets) && sets.length > 0) {
-          const setNames = sets.map((s: { card_set?: unknown }) =>
-            typeof s.card_set === "string" ? s.card_set : ""
-          );
-          const idx = setNames.indexOf(setName);
-          seriesTotal = sets.length;
-          if (idx >= 0) setOrdinal = sets.length - idx;
         }
       }
       // Top 20 SINGLES in the set by value — the first is the representative
@@ -155,8 +126,6 @@ function useLatestCardsFeature(enabled: boolean) {
         setName,
         seriesGroup: seriesGroup || null,
         seriesKey: groupKey || null,
-        setOrdinal,
-        seriesTotal,
         imageUrl: rep?.image_url ?? null,
         repName: rep?.name ?? null,
         releaseDate: rep?.set_release_date ?? null,
@@ -234,8 +203,6 @@ function useLatestSealedFeature(enabled: boolean) {
         setName,
         seriesGroup,
         seriesKey: rawSeries,
-        setOrdinal: null,
-        seriesTotal: null,
         imageUrl: rep.image_url ?? null,
         repName: rep.name ?? null,
         releaseDate: rep.set_release_date ?? null,
@@ -245,71 +212,12 @@ function useLatestSealedFeature(enabled: boolean) {
   });
 }
 
-function useSetCompletion(
-  setName: string | null | undefined,
-  userId: string | undefined,
-  collectionId: string | null,
-) {
-  return useQuery({
-    queryKey: ["home-set-completion", setName, userId, collectionId],
-    enabled: !!setName && !!userId,
-    staleTime: 0,
-    queryFn: async () => {
-      if (!setName || !userId) return null;
-      // Total singles in the set (sealed products have blank card_number).
-      const { count: total, error: e1 } = await supabase
-        .from("pokemon_card_images")
-        .select("id", { count: "exact", head: true })
-        .eq("card_set", setName)
-        .not("card_number", "is", null)
-        .neq("card_number", "");
-      if (e1) throw e1;
-      // Cards the user owns at least one copy of in this set.
-      const { data: cardIds, error: e2 } = await supabase
-        .from("pokemon_card_images")
-        .select("id")
-        .eq("card_set", setName)
-        .not("card_number", "is", null)
-        .neq("card_number", "");
-      if (e2) throw e2;
-      const ids = (cardIds ?? []).map((r: { id: string }) => r.id);
-      if (ids.length === 0) return { owned: 0, total: total ?? 0 };
-      let ownedQuery = supabase
-        .from("user_collection_cards")
-        .select("pokemon_card_image_id", { count: "exact", head: true })
-        .in("pokemon_card_image_id", ids)
-        .gt("quantity", 0);
-      ownedQuery = collectionId
-        ? ownedQuery.eq("collection_id", collectionId)
-        : ownedQuery.eq("user_id", userId);
-      const { count: owned, error: e3 } = await ownedQuery;
-      if (e3) throw e3;
-      return { owned: owned ?? 0, total: total ?? 0 };
-    },
-  });
-}
-
-function LatestReleaseFeature({
-  domain,
-  session,
-  collectionId,
-}: {
-  domain: Domain;
-  session: Session | null;
-  collectionId: string | null;
-}) {
+function LatestReleaseFeature({ domain }: { domain: Domain }) {
   const isCards = domain === "cards";
   const cardsQuery = useLatestCardsFeature(isCards);
   const sealedQuery = useLatestSealedFeature(!isCards);
   const query = isCards ? cardsQuery : sealedQuery;
   const feature = query.data;
-  const userId = session?.user?.id;
-  const completionQuery = useSetCompletion(
-    isCards ? feature?.setName : null,
-    userId,
-    collectionId,
-  );
-  const completion = completionQuery.data;
 
   const headingId = "cg-home-latest";
 
@@ -375,37 +283,7 @@ function LatestReleaseFeature({
             />
           </div>
           <div className="cg-home-latest-body">
-            <span className={`cg-home-latest-status${status.upcoming ? " is-upcoming" : ""}`}>
-              {status.upcoming ? "Upcoming" : "New"}
-            </span>
-            <SetTitleWithIcon cardSet={feature.setName} title={displaySet} />
-            {feature.seriesGroup && (
-              <p className="cg-home-latest-series">
-                {feature.setOrdinal != null
-                  ? `${ordinalSuffix(feature.setOrdinal)} release in ${feature.seriesGroup}`
-                  : feature.seriesGroup}
-              </p>
-            )}
             <p className="cg-home-latest-date">{status.label}</p>
-            {completion && completion.total > 0 && (() => {
-              const pct = Math.round((completion.owned / completion.total) * 100);
-              return (
-                <p className="cg-home-latest-completion">
-                  <span className="cg-home-latest-completion-bar">
-                    <span
-                      className="cg-home-latest-completion-fill"
-                      style={{ width: `${pct}%` }}
-                    >
-                      {pct > 0 && <span className="cg-home-latest-completion-thumb" aria-hidden="true" />}
-                    </span>
-                  </span>
-                  <span className="cg-home-latest-completion-label">
-                    {pct}% complete
-                    <span className="cg-home-latest-completion-count"> ({completion.owned}/{completion.total})</span>
-                  </span>
-                </p>
-              );
-            })()}
             <div className="cg-home-latest-ctas">
               <Link
                 className="cg-home-btn cg-home-btn--primary"
@@ -669,11 +547,7 @@ export default function HomePage({ session }: Props) {
       <main className="cg-home">
         <h1 className="cg-home-h1">Today on Card Garage</h1>
 
-        <LatestReleaseFeature
-          domain={domain}
-          session={session}
-          collectionId={activeCollection.collectionId}
-        />
+        <LatestReleaseFeature domain={domain} />
 
         <CollectionQuickViewWidget
           userId={userId}
