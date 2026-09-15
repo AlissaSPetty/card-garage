@@ -12606,7 +12606,7 @@ html[data-theme="dark"] .cg-binder-archived {
      beneath it. */
   align-self: center;
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 220px minmax(0, 1fr);
   align-items: center;
   gap: 24px;
 }
@@ -12615,6 +12615,7 @@ html[data-theme="dark"] .cg-binder-archived {
 .cg-home-lsc {
   flex: 2 1 340px;
   min-width: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -12809,6 +12810,7 @@ html[data-theme="dark"] .cg-binder-archived {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .cg-home-latest-status {
@@ -13238,7 +13240,13 @@ html[data-theme="dark"] .cg-binder-archived {
     grid-template-columns: repeat(2, 1fr);
   }
   .cg-home-latest-main {
-    grid-template-columns: 120px 1fr;
+    grid-template-columns: 120px minmax(0, 1fr);
+  }
+  .cg-home-latest-ctas {
+    flex-wrap: wrap;
+  }
+  .cg-home-latest-ctas .cg-home-btn {
+    flex: 1 1 auto;
   }
   .cg-home-lsc {
     border-left: none;

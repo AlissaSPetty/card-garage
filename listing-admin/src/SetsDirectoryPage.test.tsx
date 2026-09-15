@@ -73,20 +73,28 @@ beforeEach(() => {
       };
     }
     if (table === "pokemon_card_images") {
+      const limitMock = vi.fn().mockResolvedValue({
+        data: [{ name: "Charizard", image_url: null, set_release_date: "1999-01-09", card_number: "4/102", tcgplayer_price_cents: 5000, id: "abc" }],
+        error: null,
+      });
+      const orderMock = vi.fn().mockReturnValue({ limit: limitMock });
+      const neqMock = vi.fn().mockReturnValue({ order: orderMock });
+      const notMock = vi.fn().mockReturnValue({ neq: neqMock });
       return {
         select: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            order: vi.fn().mockReturnValue({
-              limit: vi.fn().mockResolvedValue({
-                data: [{ name: "Charizard", image_url: null, set_release_date: "1999-01-09" }],
-                error: null,
-              }),
-            }),
-          }),
+          eq: vi.fn().mockReturnValue({ not: notMock }),
         }),
       };
     }
-    return { select: vi.fn().mockResolvedValue({ data: [], error: null }) };
+    // Generic builder stub: supports arbitrary .method() chains ending in a promise.
+    const chainable: Record<string, unknown> = {};
+    const stub = vi.fn().mockReturnValue(chainable);
+    ["select","eq","neq","not","or","order","limit","lte","maybeSingle","single"].forEach(
+      m => { chainable[m] = stub; }
+    );
+    (chainable as { then: (r: (v: {data: null; error: null}) => unknown) => Promise<unknown> }).then =
+      (resolve) => Promise.resolve({ data: null, error: null }).then(resolve);
+    return { select: stub };
   });
 });
 
@@ -112,7 +120,7 @@ describe("SetsDirectoryPage", () => {
 
     // Featured latest set (from newest_default_grid_group_filters).
     await waitFor(() => {
-      expect(screen.getByRole("link", { name: /Browse the set/ })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /Browse Set/ })).toBeInTheDocument();
     });
     expect(screen.getByRole("heading", { name: "Latest" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Upcoming" })).toBeInTheDocument();

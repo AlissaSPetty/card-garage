@@ -379,7 +379,7 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
                 className="cg-home-btn cg-home-btn--primary"
                 to={drillHref(f.card_set, domain, f.seriesGroupKey)}
               >
-                Browse the set
+                Browse Set
               </Link>
               {isCards && (
                 <Link
@@ -388,7 +388,7 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
                     f.seriesLabel ? `&series=${encodeURIComponent(f.seriesLabel)}` : ""
                   }`}
                 >
-                  View checklist
+                  Set Checklist
                 </Link>
               )}
             </div>
