@@ -64,6 +64,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: needs operator — palette pick + browser pass (run UI_OVERHAUL_TEST_PLAN.md) + merge approval; no push to main / no supabase db push without it.
 - Blocker: none (B5 palette pick + B6 font-fetch surface later; no push/db-push without operator)
 
+## ui-overhaul-set-images
+- Status: in-progress
+- Owner: card-garage (lead, this session) — IC `set-images-ic` doing the work
+- Updated: 2026-09-15T19:30Z
+- Task: Bring the already-landed TCGdex set-logo/symbol feature (main commits 15e064f/4bca317/7661d69 — pokemon_set_images table + useSetImages hook, currently wired only into CatalogGrid/SetCompletionBox/SetCompletionPanel/SetCompletionPage) onto branch `ui-overhaul-set-images`, then extend it into the UI-overhaul-only surfaces that predate it: SetsDirectoryPage.tsx SetTile grid (replace the `CardImage(imageUrl=null)` placeholder with the set logo/symbol), the shared "Latest" hero in HomePage.tsx + SetsDirectoryPage.tsx (symbol beside the set title), and CardDetailPage.tsx's set-name link/meta value. Stretch (only if time allows): LatestSetCarousel.tsx header, DealCard.tsx, PublicBinderPage.tsx. Skip native <select> dropdowns, AdminPage.tsx table, CollectionCsvImportModal.tsx per audit.
+- Next: await IC deliverable; lead verifies (tsc clean, vitest green, reads full diff, no push to main)
+- Blocker: none
+
 ## pricecharting-integration
 - Status: in-progress
 - Owner: card-garage (lead, this session) — IC `pricecharting-ic` doing the work
