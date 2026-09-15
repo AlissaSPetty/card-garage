@@ -65,11 +65,12 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none (B5 palette pick + B6 font-fetch surface later; no push/db-push without operator)
 
 ## ui-overhaul-set-images
-- Status: in-progress
-- Owner: card-garage (lead, this session) — IC `set-images-ic` doing the work
-- Updated: 2026-09-15T19:30Z
-- Task: Bring the already-landed TCGdex set-logo/symbol feature (main commits 15e064f/4bca317/7661d69 — pokemon_set_images table + useSetImages hook, currently wired only into CatalogGrid/SetCompletionBox/SetCompletionPanel/SetCompletionPage) onto branch `ui-overhaul-set-images`, then extend it into the UI-overhaul-only surfaces that predate it: SetsDirectoryPage.tsx SetTile grid (replace the `CardImage(imageUrl=null)` placeholder with the set logo/symbol), the shared "Latest" hero in HomePage.tsx + SetsDirectoryPage.tsx (symbol beside the set title), and CardDetailPage.tsx's set-name link/meta value. Stretch (only if time allows): LatestSetCarousel.tsx header, DealCard.tsx, PublicBinderPage.tsx. Skip native <select> dropdowns, AdminPage.tsx table, CollectionCsvImportModal.tsx per audit.
-- Next: await IC deliverable; lead verifies (tsc clean, vitest green, reads full diff, no push to main)
+- Status: done
+- Owner: card-garage (lead, this session) — IC `set-images-ic` did the work, lead verified
+- Updated: 2026-09-15T19:45Z
+- Task: Bring the already-landed TCGdex set-logo/symbol feature (main commits 15e064f/4bca317/7661d69) onto branch `ui-overhaul-set-images`, then extend it into the UI-overhaul-only surfaces that predated it.
+- Result: `c9ddd77` merged origin/main (one conflict, docs/COMPLETED_FEATURES.md, resolved keeping both entries). `69117ec` added SetTitleWithIcon.tsx (shared symbol/title leaf), wired set logo/symbol into SetsDirectoryPage's SetTile grid (batched once in SetTileGrid, replacing the always-placeholder art), the Latest hero on `/` and `/sets`, and CardDetailPage's set-completion tag. Stretch items (LatestSetCarousel, DealCard, PublicBinderPage) intentionally skipped, per plan. Lead independently re-ran `tsc --noEmit` (clean) and `vitest run` (995 passed / 2 failed — both in CollectionQuickViewWidget.test.tsx, confirmed pre-existing and unrelated via git log on that file, not touched by any set-images commit). Diff reviewed by hand (SetTitleWithIcon.tsx, SetsDirectoryPage.tsx, CardDetailPage.tsx, HomePage.tsx) — clean, matches plan, decorative `alt=""`/`aria-hidden` on every inline symbol so no accessible-name regressions.
+- Next: awaiting operator landing decision — nothing pushed, `main` untouched, no migrations run (none needed). No browser/visual pass has been done (no browser tooling available this session).
 - Blocker: none
 
 ## pricecharting-integration
