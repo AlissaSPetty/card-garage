@@ -9,6 +9,8 @@ import { fetchSeriesGroups, type SeriesGroup } from "./seriesGroups";
 import { fetchSealedDashboardGrid } from "./pokemonDashboardGridFetch";
 import { stripSetCodePrefix } from "./catalogTile";
 import CardImage from "./CardImage";
+import { useSetImages, type SetImageUrls } from "./useSetImages";
+import { SetTitleWithIcon } from "./SetTitleWithIcon";
 import { LatestSetCarousel, type TopSetCard } from "./LatestSetCarousel";
 import PokemonDashboard, { type InitialCardSet } from "./PokemonDashboard";
 
@@ -371,7 +373,7 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
           </div>
           <div className="cg-home-latest-body">
             <span className="cg-home-latest-status">New</span>
-            <h3 className="cg-home-latest-title">{displaySet}</h3>
+            <SetTitleWithIcon cardSet={f.card_set} title={displaySet} />
             {f.seriesLabel && <p className="cg-home-latest-series">{f.seriesLabel}</p>}
             <p className="cg-home-latest-date">{status ? `Released ${status}` : "Release date to be announced"}</p>
             <div className="cg-home-latest-ctas">
@@ -412,18 +414,36 @@ function SetTile({
   set,
   domain,
   upcoming,
+  images,
 }: {
   set: DirSet;
   domain: Domain;
   upcoming: boolean;
+  /** Resolved from the ONE batched lookup in SetTileGrid; undefined = no image. */
+  images?: SetImageUrls;
 }) {
   const displaySet = stripSetCodePrefix(set.card_set);
   const date = fmtSetDate(set.releaseDate);
+  // Logo first (it carries the set's own wordmark), symbol as the fallback.
+  // Neither exists for ~a third of sets, which is what CardImage still covers.
+  const art = images?.logoUrl ?? images?.symbolUrl;
   return (
     <li className="cg-sets-tile">
       <Link className="cg-sets-tile-link" to={drillHref(set.card_set, domain, set.seriesGroupKey)}>
         <div className="cg-sets-tile-art">
-          <CardImage imageUrl={null} name={displaySet} seed={set.card_set} showName={false} />
+          {art ? (
+            // Decorative: the set name is printed in the tile body below, so
+            // the link's accessible name is unchanged by this image.
+            <img
+              src={art}
+              alt=""
+              aria-hidden
+              loading="lazy"
+              className={`cg-sets-tile-logo${images?.logoUrl ? "" : " cg-sets-tile-logo--symbol"}`}
+            />
+          ) : (
+            <CardImage imageUrl={null} name={displaySet} seed={set.card_set} showName={false} />
+          )}
         </div>
         <div className="cg-sets-tile-body">
           <span className={`cg-sets-tile-status${upcoming ? " is-upcoming" : ""}`}>
@@ -447,10 +467,20 @@ function SetTileGrid({
   domain: Domain;
   upcoming?: boolean;
 }) {
+  // ONE batched lookup for the whole grid — the hook dedups and sorts the key,
+  // so a per-tile call would be the same data fetched N times.
+  const cardSets = useMemo(() => sets.map((s) => s.card_set), [sets]);
+  const setImages = useSetImages(cardSets);
   return (
     <ul className="cg-sets-grid">
       {sets.map((s) => (
-        <SetTile key={s.card_set} set={s} domain={domain} upcoming={upcoming} />
+        <SetTile
+          key={s.card_set}
+          set={s}
+          domain={domain}
+          upcoming={upcoming}
+          images={setImages.get(s.card_set)}
+        />
       ))}
     </ul>
   );

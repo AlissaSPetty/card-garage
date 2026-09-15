@@ -4070,6 +4070,15 @@ html[data-theme="dark"] .cd-tag {
   background: rgba(51, 65, 85, 0.5);
 }
 
+/* Set symbol inside the set-completion tag. The tag is 0.67rem, so the base
+   16px `.db-set-symbol` would tower over its own text — scale with the type. */
+.cd-tag .cd-tag-set-symbol {
+  height: 1.15em;
+  width: auto;
+  margin-right: 4px;
+  vertical-align: -0.2em;
+}
+
 .cd-rarity {
   font-size: 0.7rem;
   font-weight: 600;
@@ -12867,6 +12876,16 @@ html[data-theme="dark"] .cg-binder-archived {
   color: var(--cg-text);
 }
 
+/* Set symbol inline in the Latest-release hero title. The base `.db-set-symbol`
+   is a fixed 16px, sized for tile subtext; against this 1.75rem display title
+   it has to scale with the type instead. */
+.cg-home-latest-title .cg-home-latest-symbol {
+  height: 0.95em;
+  width: auto;
+  margin-right: 8px;
+  vertical-align: -0.08em;
+}
+
 .cg-home-latest-series {
   color: var(--cg-text-muted);
   font-size: 0.95rem;
@@ -13371,6 +13390,26 @@ html[data-theme="dark"] .cg-binder-archived {
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+
+/* TCGdex set logo/symbol filling a directory tile's 3:4 art slot. The generic
+   rule above stretches artwork edge-to-edge, which is right for card art and
+   wrong for a wide transparent wordmark — so a set image is contained and
+   inset instead, and can never distort (object-fit: contain + auto width).
+   A symbol (square, low-detail) is capped smaller than a logo so it reads as
+   an icon rather than a blown-up sprite. Sizing mirrors `.cd-set-logo`'s
+   height-cap approach; see the 4bca317 block near `.db-set-symbol`. */
+.cg-sets-tile-art .cg-sets-tile-logo {
+  width: auto;
+  height: auto;
+  max-width: 80%;
+  max-height: 60%;
+  object-fit: contain;
+}
+
+.cg-sets-tile-art .cg-sets-tile-logo--symbol {
+  max-width: 45%;
+  max-height: 45%;
 }
 
 .cg-sets-tile-body {

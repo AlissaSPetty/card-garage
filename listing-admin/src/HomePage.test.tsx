@@ -29,6 +29,13 @@ vi.mock("./CardImage", () => ({
   default: () => <div>card-image</div>,
 }));
 
+// TCGdex set images. Absence is the normal case (68 of ~217 sets carry none),
+// so the default is an empty map and each test opts in.
+let setImages = new Map<string, { logoUrl?: string; symbolUrl?: string }>();
+vi.mock("./useSetImages", () => ({
+  useSetImages: () => setImages,
+}));
+
 vi.mock("./activeCollection", () => ({
   useActiveCollection: () => ({
     collectionId: null,
@@ -95,6 +102,7 @@ vi.mock("./supabaseClient", () => ({
 
 beforeEach(() => {
   domain = "cards";
+  setImages = new Map();
   dealsResult = { data: [], isPending: false, error: null };
   rpcMock.mockReset();
   rpcMock.mockImplementation((fn: string) => {
@@ -165,6 +173,30 @@ describe("HomePage", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Test Set" })).toBeInTheDocument();
     });
+  });
+
+  it("shows the latest set's symbol beside the hero title when one resolved", async () => {
+    // Keyed on the RAW card_set (the pokemon_set_images PK), not the stripped
+    // display name — getting that wrong silently renders nothing.
+    setImages = new Map([["ME04: Test Set", { symbolUrl: "https://img/me04-symbol.webp" }]]);
+    const { container } = render(harness(null));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Test Set" })).toBeInTheDocument();
+    });
+    const symbol = container.querySelector<HTMLImageElement>(".cg-home-latest-title img");
+    expect(symbol).not.toBeNull();
+    expect(symbol).toHaveAttribute("src", "https://img/me04-symbol.webp");
+    // Decorative: the heading's accessible name is still just the set name.
+    expect(symbol).toHaveAttribute("aria-hidden");
+    expect(screen.getByRole("heading", { name: "Test Set" })).toBeInTheDocument();
+  });
+
+  it("renders no hero symbol when the set has no image", async () => {
+    const { container } = render(harness(null));
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Test Set" })).toBeInTheDocument();
+    });
+    expect(container.querySelector(".cg-home-latest-title img")).toBeNull();
   });
 
   it("shows the sealed highlights block (not Top 24) in the sealed domain", async () => {

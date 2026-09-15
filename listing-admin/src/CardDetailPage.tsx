@@ -53,6 +53,8 @@ import { collectionKeyPart, useActiveCollection } from "./activeCollection";
 import { useCollectionCapabilities } from "./useCollectionCapabilities";
 import { collectionWriteGate } from "./collectionWriteGate";
 import CardImage from "./CardImage";
+import { useSetImages } from "./useSetImages";
+import { SetSymbol } from "./SetTitleWithIcon";
 import { formatCardNumberDisplay } from "./cardNumberFormat";
 import type { BinObservationRow, BinRow } from "./binListing";
 import MyCollectionPanel from "./MyCollectionPanel";
@@ -624,6 +626,15 @@ export default function CardDetailPage({
     return { rank: idx + 1, total: setValueRankQuery.data.length };
   }, [card, setValueRankQuery.data]);
 
+  // Set symbol for the set-completion tag below the card name. Scoped to this
+  // one set; a set with no TCGdex image simply renders no <img> (the tag's text
+  // is the label either way — the symbol is decorative).
+  // The hook is called unconditionally (rules of hooks) — it no-ops on an empty
+  // key list while the card is still loading.
+  const setImageKeys = useMemo(() => (card?.card_set ? [card.card_set] : []), [card?.card_set]);
+  const setImages = useSetImages(setImageKeys);
+  const setSymbolUrl = card?.card_set ? setImages.get(card.card_set)?.symbolUrl : undefined;
+
   const collectionFinishes = useMemo((): string[] => {
     if (!cardId) return [];
     // Graded lots carry a placeholder card_type — they belong to the graded
@@ -1152,6 +1163,7 @@ export default function CardDetailPage({
                       className="cd-tag"
                       title="View set completion"
                     >
+                      <SetSymbol symbolUrl={setSymbolUrl} className="cd-tag-set-symbol" />
                       {stripSetCodePrefix(card.card_set)}
                     </Link>
                   )}

@@ -32,7 +32,15 @@ vi.mock("./pokemonDashboardGridFetch", () => ({
   fetchSealedDashboardGrid: vi.fn(),
 }));
 
+// TCGdex set images. Absence is the normal case (68 of ~217 sets carry none),
+// so the default is an empty map and each test opts in.
+let setImages = new Map<string, { logoUrl?: string; symbolUrl?: string }>();
+vi.mock("./useSetImages", () => ({
+  useSetImages: () => setImages,
+}));
+
 beforeEach(() => {
+  setImages = new Map();
   mockRpc.mockReset();
   mockFrom.mockReset();
 
@@ -134,6 +142,62 @@ describe("SetsDirectoryPage", () => {
       const past = screen.getByRole("link", { name: /Jungle/ });
       expect(past).toHaveAttribute("href", expect.stringContaining("/sets?set=Jungle"));
     });
+  });
+
+  it("renders a past set's logo as its tile art, preferring logo over symbol", async () => {
+    setImages = new Map([
+      ["Jungle", { logoUrl: "https://img/jungle-logo.webp", symbolUrl: "https://img/jungle-sym.webp" }],
+    ]);
+    const { container } = render(harness("/sets"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: /Jungle/ })).toBeInTheDocument();
+    });
+    const art = container.querySelector<HTMLImageElement>(".cg-sets-tile-art img.cg-sets-tile-logo");
+    expect(art).not.toBeNull();
+    expect(art).toHaveAttribute("src", "https://img/jungle-logo.webp");
+    // Logo, not symbol → no size-down modifier.
+    expect(art).not.toHaveClass("cg-sets-tile-logo--symbol");
+    // The gradient placeholder must give way rather than render behind it.
+    expect(container.querySelector(".cg-sets-tile-art .db-grad-art")).toBeNull();
+    // Decorative — the tile body still carries the set name, so the link's
+    // accessible name is unchanged.
+    expect(art).toHaveAttribute("aria-hidden");
+  });
+
+  it("falls back to the symbol (sized down) when a set has no logo", async () => {
+    setImages = new Map([["Jungle", { symbolUrl: "https://img/jungle-sym.webp" }]]);
+    const { container } = render(harness("/sets"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: /Jungle/ })).toBeInTheDocument();
+    });
+    const art = container.querySelector<HTMLImageElement>(".cg-sets-tile-art img.cg-sets-tile-logo");
+    expect(art).toHaveAttribute("src", "https://img/jungle-sym.webp");
+    expect(art).toHaveClass("cg-sets-tile-logo--symbol");
+  });
+
+  it("falls back to the gradient placeholder when a set has no image at all", async () => {
+    const { container } = render(harness("/sets"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: /Jungle/ })).toBeInTheDocument();
+    });
+    expect(container.querySelector(".cg-sets-tile-art img.cg-sets-tile-logo")).toBeNull();
+    expect(container.querySelector(".cg-sets-tile-art .db-grad-art")).not.toBeNull();
+  });
+
+  it("shows the featured set's symbol beside the Latest hero title", async () => {
+    setImages = new Map([["Base Set", { symbolUrl: "https://img/base1-symbol.webp" }]]);
+    const { container } = render(harness("/sets"));
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Base Set" })).toBeInTheDocument();
+    });
+    const symbol = container.querySelector<HTMLImageElement>(".cg-home-latest-title img");
+    expect(symbol).toHaveAttribute("src", "https://img/base1-symbol.webp");
+    // Still just the set name to a screen reader.
+    expect(screen.getByRole("heading", { name: "Base Set" })).toBeInTheDocument();
   });
 
   it("renders the drill-in (reused dashboard grid) for ?set=", async () => {

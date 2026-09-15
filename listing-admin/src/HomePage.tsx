@@ -7,6 +7,7 @@ import { useActiveCollection } from "./activeCollection";
 import CollectionQuickViewWidget from "./CollectionQuickViewWidget";
 import Top24Carousel from "./Top24Carousel";
 import CardImage from "./CardImage";
+import { SetTitleWithIcon } from "./SetTitleWithIcon";
 import DealCard from "./DealCard";
 import { useDealFinder, DEFAULT_DEAL_FILTERS } from "./useDealFinder";
 import { fetchSealedDashboardGrid, type PokemonCardImageRow } from "./pokemonDashboardGridFetch";
@@ -359,7 +360,7 @@ function LatestReleaseFeature({
             <span className={`cg-home-latest-status${status.upcoming ? " is-upcoming" : ""}`}>
               {status.upcoming ? "Upcoming" : "New"}
             </span>
-            <h3 className="cg-home-latest-title">{displaySet}</h3>
+            <SetTitleWithIcon cardSet={feature.setName} title={displaySet} />
             {feature.seriesGroup && (
               <p className="cg-home-latest-series">
                 {feature.setOrdinal != null
