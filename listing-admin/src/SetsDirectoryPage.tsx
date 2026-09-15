@@ -225,6 +225,19 @@ function useLatestFeature(domain: Domain) {
     queryKey: ["sets-directory-latest", domain],
     staleTime: 1000 * 60 * 15,
     queryFn: async (): Promise<FeaturedLatest | null> => {
+      // Shared helper: resolve group_display_name from pokemon_series_group.
+      const resolveDisplayName = async (rawKey: string): Promise<string | null> => {
+        const { data } = await supabase
+          .from("pokemon_series_group")
+          .select("group_display_name")
+          .or(`group_key.eq.${rawKey},series.eq.${rawKey}`)
+          .limit(1)
+          .maybeSingle();
+        return data && typeof (data as { group_display_name?: unknown }).group_display_name === "string"
+          ? (data as { group_display_name: string }).group_display_name
+          : null;
+      };
+
       if (isCards) {
         // Main-tier newest (never a rolling-dated promo), matching Home.
         const rpc = await supabase.rpc("newest_default_grid_group_filters");
@@ -235,19 +248,22 @@ function useLatestFeature(domain: Domain) {
         const setName = typeof row?.card_set === "string" ? row.card_set.trim() : "";
         const groupKey = typeof row?.series_group === "string" ? row.series_group.trim() : "";
         if (!setName) return null;
-        const { data, error } = await supabase
-          .from("pokemon_card_images")
-          .select("name, image_url, set_release_date")
-          .eq("card_set", setName)
-          .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
-          .limit(1);
-        if (error) throw error;
-        const rep = (data ?? [])[0] as
+        const [repResult, displayName] = await Promise.all([
+          supabase
+            .from("pokemon_card_images")
+            .select("name, image_url, set_release_date")
+            .eq("card_set", setName)
+            .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
+            .limit(1),
+          groupKey ? resolveDisplayName(groupKey) : Promise.resolve(null),
+        ]);
+        if (repResult.error) throw repResult.error;
+        const rep = (repResult.data ?? [])[0] as
           | { name: string | null; image_url: string | null; set_release_date: string | null }
           | undefined;
         return {
           card_set: setName,
-          seriesLabel: groupKey || null,
+          seriesLabel: displayName ?? (groupKey || null),
           seriesGroupKey: groupKey,
           releaseDate: rep?.set_release_date ?? null,
           imageUrl: rep?.image_url ?? null,
@@ -261,10 +277,12 @@ function useLatestFeature(domain: Domain) {
       });
       const rep = res.rows[0];
       if (!rep) return null;
+      const rawSeries = rep.series ?? null;
+      const displayName = rawSeries ? await resolveDisplayName(rawSeries) : null;
       return {
         card_set: rep.card_set ?? rep.name,
-        seriesLabel: rep.series ?? null,
-        seriesGroupKey: "",
+        seriesLabel: displayName ?? rawSeries,
+        seriesGroupKey: rawSeries ?? "",
         releaseDate: rep.set_release_date ?? null,
         imageUrl: rep.image_url ?? null,
         repName: rep.name ?? null,
