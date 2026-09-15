@@ -1,4 +1,4 @@
-import { useMemo, type Dispatch, type SetStateAction } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { useQuery } from "@tanstack/react-query";
@@ -9,7 +9,13 @@ import { fetchSeriesGroups, type SeriesGroup } from "./seriesGroups";
 import { fetchSealedDashboardGrid } from "./pokemonDashboardGridFetch";
 import { stripSetCodePrefix } from "./catalogTile";
 import CardImage from "./CardImage";
-import { useSetImages, type SetImageUrls } from "./useSetImages";
+import {
+  useSetImages,
+  useSetImagesQuery,
+  EMPTY_SET_IMAGES,
+  type SetImageMap,
+  type SetImageUrls,
+} from "./useSetImages";
 import { LatestSetCarousel, type TopSetCard } from "./LatestSetCarousel";
 import PokemonDashboard, { type InitialCardSet } from "./PokemonDashboard";
 
@@ -471,15 +477,14 @@ function SetTileGrid({
   sets,
   domain,
   upcoming = false,
+  images,
 }: {
   sets: DirSet[];
   domain: Domain;
   upcoming?: boolean;
+  /** Resolved once, for every set in the directory, by SetsDirectory. */
+  images: SetImageMap;
 }) {
-  // ONE batched lookup for the whole grid — the hook dedups and sorts the key,
-  // so a per-tile call would be the same data fetched N times.
-  const cardSets = useMemo(() => sets.map((s) => s.card_set), [sets]);
-  const setImages = useSetImages(cardSets);
   return (
     <ul className="cg-sets-grid">
       {sets.map((s) => (
@@ -488,7 +493,7 @@ function SetTileGrid({
           set={s}
           domain={domain}
           upcoming={upcoming}
-          images={setImages.get(s.card_set)}
+          images={images.get(s.card_set)}
         />
       ))}
     </ul>
@@ -505,10 +510,46 @@ function SetsDirectory({ domain }: { domain: Domain }) {
   // only read the featured set name here to exclude it from the lists below.
   const latestFeature = useLatestFeature(domain);
   const featuredSet = latestFeature.data?.card_set ?? null;
+
+  // ONE batched lookup for every set in the directory — shared by the tile
+  // grids below AND the "hide special edition sets" filter, so there is
+  // exactly one images fetch for the whole page rather than one per grid.
+  const allCardSets = useMemo(() => active.sets.map((s) => s.card_set), [active.sets]);
+  const imagesQuery = useSetImagesQuery(allCardSets);
+  const setImages: SetImageMap = imagesQuery.data ?? EMPTY_SET_IMAGES;
+  // Distinct from "the map is empty" (a real, resolved answer of "no images")
+  // — this is "we don't know yet". Filtering on an unresolved map would hide
+  // every set for a moment before the real answer pops in.
+  const imagesResolved = imagesQuery.data != null;
+
+  // "Special edition" here means, concretely: no TCGdex logo/symbol — i.e. not
+  // a set TCGdex catalogs as a mainline/major release. Checked by default so
+  // the directory reads as a curated major-release list, not every promo,
+  // starter-deck, or anniversary SKU tcgcsv has ever emitted.
+  const [hideSpecial, setHideSpecial] = useState(true);
+  const isMajorRelease = (s: DirSet) => setImages.has(s.card_set);
+
+  const filteredSets = useMemo(() => {
+    if (!hideSpecial || !imagesResolved) return active.sets;
+    return active.sets.filter(isMajorRelease);
+  }, [active.sets, setImages, hideSpecial, imagesResolved]);
+
   const { upcoming, past } = useMemo(
+    () => bucketSets(filteredSets, featuredSet),
+    [filteredSets, featuredSet],
+  );
+  // Unfiltered buckets, used only to tell "the filter emptied this section"
+  // apart from "this section is just thin" — per section, not page-wide, so
+  // Upcoming (empty for its own reasons) never blames a filter that only
+  // affected Past.
+  const { upcoming: upcomingUnfiltered, past: pastUnfiltered } = useMemo(
     () => bucketSets(active.sets, featuredSet),
     [active.sets, featuredSet],
   );
+  const filterActive = hideSpecial && imagesResolved;
+  const upcomingFilterHidSomething =
+    filterActive && upcoming.length === 0 && upcomingUnfiltered.length > 0;
+  const pastFilterHidSomething = filterActive && past.length === 0 && pastUnfiltered.length > 0;
 
   return (
     <div className="app-shell">
@@ -521,6 +562,15 @@ function SetsDirectory({ domain }: { domain: Domain }) {
           </p>
         </div>
 
+        <label className="cg-sets-filter">
+          <input
+            type="checkbox"
+            checked={hideSpecial}
+            onChange={(e) => setHideSpecial(e.target.checked)}
+          />
+          Hide special edition sets
+        </label>
+
         <LatestFeatureCard domain={domain} />
 
         <section className="cg-home-section" aria-labelledby="cg-sets-upcoming">
@@ -532,9 +582,13 @@ function SetsDirectory({ domain }: { domain: Domain }) {
           ) : upcoming.length === 0 ? (
             // Data is thin — there is no upcoming-sets feed, only future-dated
             // release dates. Nothing resolvable → say so honestly, never fabricate.
-            <p className="cg-home-note">No upcoming sets announced yet.</p>
+            <p className="cg-home-note">
+              {upcomingFilterHidSomething
+                ? "No upcoming major-release sets — try unchecking “Hide special edition sets”."
+                : "No upcoming sets announced yet."}
+            </p>
           ) : (
-            <SetTileGrid sets={upcoming} domain={domain} upcoming />
+            <SetTileGrid sets={upcoming} domain={domain} upcoming images={setImages} />
           )}
         </section>
 
@@ -545,9 +599,13 @@ function SetsDirectory({ domain }: { domain: Domain }) {
           ) : active.isPending ? (
             <p className="cg-home-note">Loading sets…</p>
           ) : past.length === 0 ? (
-            <p className="cg-home-note">No sets to show yet.</p>
+            <p className="cg-home-note">
+              {pastFilterHidSomething
+                ? "No major-release sets to show — try unchecking “Hide special edition sets”."
+                : "No sets to show yet."}
+            </p>
           ) : (
-            <SetTileGrid sets={past} domain={domain} />
+            <SetTileGrid sets={past} domain={domain} images={setImages} />
           )}
         </section>
       </main>

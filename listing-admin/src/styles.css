@@ -13277,6 +13277,23 @@ html[data-theme="dark"] .cg-binder-archived {
   gap: 4px;
 }
 
+.cg-sets-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  font-size: 0.85rem;
+  color: var(--cg-text-muted);
+  cursor: pointer;
+}
+
+.cg-sets-filter input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--cg-accent);
+  cursor: pointer;
+}
+
 .cg-sets-grid {
   list-style: none;
   margin: 0;

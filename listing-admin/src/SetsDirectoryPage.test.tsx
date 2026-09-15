@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SetsDirectoryPage from "./SetsDirectoryPage";
@@ -33,10 +33,15 @@ vi.mock("./pokemonDashboardGridFetch", () => ({
 }));
 
 // TCGdex set images. Absence is the normal case (68 of ~217 sets carry none),
-// so the default is an empty map and each test opts in.
+// so the default is an empty map and each test opts in. useSetImagesQuery
+// always resolves (data is never undefined) so the "hide special edition
+// sets" filter in SetsDirectoryPage sees an already-resolved map, matching
+// what these tests' setImages Map already represents.
 let setImages = new Map<string, { logoUrl?: string; symbolUrl?: string }>();
 vi.mock("./useSetImages", () => ({
   useSetImages: () => setImages,
+  useSetImagesQuery: () => ({ data: setImages }),
+  EMPTY_SET_IMAGES: new Map(),
 }));
 
 beforeEach(() => {
@@ -124,6 +129,10 @@ function harness(path: string): ReactElement {
 
 describe("SetsDirectoryPage", () => {
   it("renders the Latest / Upcoming / Past directory for the Cards domain", async () => {
+    // Jungle carries a TCGdex image, so it survives the default
+    // "hide special edition sets" filter and this test can assert on the
+    // page's base structure independent of that filter.
+    setImages = new Map([["Jungle", { symbolUrl: "https://img/jungle-sym.webp" }]]);
     render(harness("/sets"));
 
     // Featured latest set (from newest_default_grid_group_filters).
@@ -141,6 +150,26 @@ describe("SetsDirectoryPage", () => {
     await waitFor(() => {
       const past = screen.getByRole("link", { name: /Jungle/ });
       expect(past).toHaveAttribute("href", expect.stringContaining("/sets?set=Jungle"));
+    });
+  });
+
+  it("hides a set with no TCGdex image by default, and shows it once unchecked", async () => {
+    // setImages stays empty — Jungle has no logo/symbol, i.e. it isn't a
+    // TCGdex-catalogued major release.
+    render(harness("/sets"));
+
+    expect(screen.getByRole("checkbox", { name: /Hide special edition sets/ })).toBeChecked();
+    await waitFor(() => {
+      expect(
+        screen.getByText(/No major-release sets to show — try unchecking/),
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("link", { name: /Jungle/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Hide special edition sets/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: /Jungle/ })).toBeInTheDocument();
     });
   });
 
@@ -179,6 +208,13 @@ describe("SetsDirectoryPage", () => {
 
   it("falls back to the gradient placeholder when a set has no image at all", async () => {
     const { container } = render(harness("/sets"));
+
+    // Jungle has no TCGdex image, so the default filter hides it — uncheck
+    // to reach the tile and exercise its own fallback rendering.
+    await waitFor(() => {
+      expect(screen.getByRole("checkbox", { name: /Hide special edition sets/ })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Hide special edition sets/ }));
 
     await waitFor(() => {
       expect(screen.getByRole("link", { name: /Jungle/ })).toBeInTheDocument();
