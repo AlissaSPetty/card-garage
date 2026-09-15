@@ -12844,6 +12844,18 @@ html[data-theme="dark"] .cg-binder-archived {
   object-fit: contain;
 }
 
+/* A set logo is a wide wordmark, not a portrait card — the 3/4 box above
+   (sized for card art) leaves it stranded in a mostly-empty tall column.
+   Applied only when useSetImages resolved a logo for the featured set. */
+.cg-home-latest-art--logo {
+  aspect-ratio: 3 / 2;
+  padding: 16px;
+}
+
+.cg-home-latest-art--logo img {
+  padding: 0;
+}
+
 .cg-home-latest-body {
   display: flex;
   flex-direction: column;

@@ -366,7 +366,7 @@ function LatestReleaseFeature({
       </div>
       <div className="cg-home-latest-card">
         <div className="cg-home-latest-main">
-          <div className="cg-home-latest-art">
+          <div className={`cg-home-latest-art${featureLogoUrl ? " cg-home-latest-art--logo" : ""}`}>
             <CardImage
               imageUrl={featureLogoUrl ?? feature.imageUrl}
               name={feature.repName ?? displaySet}
