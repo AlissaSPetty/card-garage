@@ -93,6 +93,14 @@ vi.mock("./collection/useQuickAddSearch", () => ({
   useQuickAdd: () => ({ mutate: vi.fn(), isPending: false, error: null }),
 }));
 
+// SetCompletionPanel asks for its sets' logo/symbol images, which is a useQuery
+// of its own, and this file deliberately has no QueryClient. The images are
+// decorative (the set name is the label), so an empty map is the honest stub —
+// it is also the real hook's result for a set with no TCGdex image.
+vi.mock("./useSetImages", () => ({
+  useSetImages: () => new Map(),
+}));
+
 vi.mock("./collection/useSealedInsights", () => ({
   useSealedInsights: () => ({
     metaByCardId: sealedMeta,

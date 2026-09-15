@@ -7027,6 +7027,35 @@ html[data-theme="dark"] .db-card-psa10-label {
   overflow: hidden;
 }
 
+/* Set symbol inline image (catalog tiles + set-completion rows).
+   Decorative: the set NAME beside it is the accessible label, so every
+   <img> is alt="" + aria-hidden. The TCGdex assets are transparent webp,
+   so no per-theme filter is needed — they read on light and dark alike. */
+.db-set-symbol {
+  display: inline-block;
+  vertical-align: middle;
+  height: 16px;
+  width: auto;
+  margin-right: 4px;
+  object-fit: contain;
+}
+.db-set-symbol--list {
+  height: 14px;
+}
+
+/* Set logo in the SetCompletionBox header. That header is a flex row
+   (space-between), so the logo sits inline with a right margin rather than
+   the block/margin-bottom treatment a stacked header would use, and is
+   height-capped so it can't outgrow the 0.8rem heading beside it. */
+.cd-set-logo {
+  flex: 0 0 auto;
+  height: 24px;
+  width: auto;
+  max-width: 120px;
+  object-fit: contain;
+  margin-right: 8px;
+}
+
 /* Outbound "search sold on eBay" arrow on the grid's eBay Sold rows. */
 .db-sold-ebay-link {
   /* Rendered as a <button> (nested-anchor fix) — neutralize button chrome

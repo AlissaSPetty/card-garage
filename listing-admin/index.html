@@ -15,24 +15,33 @@
       // (src/earlyDefaultFilters.ts); resolves null on any failure so the
       // app falls back to its own supabase.rpc call. The anon key is public
       // by design (it ships in the JS bundle already).
-      window.__earlyDefaultFilters = fetch(
-        "%VITE_SUPABASE_URL%/rest/v1/rpc/newest_default_grid_group_filters",
-        {
-          method: "POST",
-          headers: {
-            apikey: "%VITE_SUPABASE_ANON_KEY%",
-            authorization: "Bearer %VITE_SUPABASE_ANON_KEY%",
-            "content-type": "application/json",
-          },
-          body: "{}",
-        },
-      )
-        .then(function (r) {
-          return r.ok ? r.json() : null;
-        })
-        .catch(function () {
-          return null;
-        });
+      // Guard: if VITE_SUPABASE_URL wasn't substituted (e.g. .env missing in a
+      // worktree), the literal "%VITE_SUPABASE_URL%" would become a relative URL
+      // request to the dev server. Node.js v26's URL parser leaves the raw %V
+      // sequence un-encoded, then decodeURI throws "URI malformed" inside Vite's
+      // viteServeStaticMiddleware — showing an error overlay even though the app
+      // can still fall back to its own supabase.rpc call.
+      var _surl = "%VITE_SUPABASE_URL%";
+      window.__earlyDefaultFilters = (_surl && _surl.charAt(0) !== "%")
+        ? fetch(
+            _surl + "/rest/v1/rpc/newest_default_grid_group_filters",
+            {
+              method: "POST",
+              headers: {
+                apikey: "%VITE_SUPABASE_ANON_KEY%",
+                authorization: "Bearer %VITE_SUPABASE_ANON_KEY%",
+                "content-type": "application/json",
+              },
+              body: "{}",
+            },
+          )
+            .then(function (r) {
+              return r.ok ? r.json() : null;
+            })
+            .catch(function () {
+              return null;
+            })
+        : Promise.resolve(null);
     </script>
   </head>
   <body>

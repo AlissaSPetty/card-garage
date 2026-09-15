@@ -12,6 +12,7 @@ import {
 } from "./CollectionPrimitives";
 import { setCompletion, type CompletionMode, type SetCompletionRow } from "./collectionMetrics";
 import { ownedCardNumbersBySet, type SetCatalogEntry } from "./useCollectionInsights";
+import { useSetImages } from "../useSetImages";
 
 /**
  * SetCompletionPanel.tsx — module 9 of the Ledger design.
@@ -69,6 +70,12 @@ export default function SetCompletionPanel({
     return out.sort((a, b) => b.pct - a.pct);
   }, [lines, catalogBySet, mode]);
 
+  // Keyed on every row, not just the visible slice, so expanding the list
+  // doesn't re-issue the lookup. `setName` IS the `card_set` value, which is
+  // the PK of pokemon_set_images. A set with no image has no Map entry.
+  const setCardSets = useMemo(() => rows.map((r) => r.setName), [rows]);
+  const setImages = useSetImages(setCardSets);
+
   const visible = expanded ? rows : rows.slice(0, COLLAPSED_ROWS);
   const nearest = rows.find((row) => row.pct < 100 && row.remaining <= 15);
 
@@ -113,7 +120,17 @@ export default function SetCompletionPanel({
           {visible.map((row) => (
             <li key={row.setName} className="cg-cd-completion-item">
               <div className="cg-cd-completion-head">
-                <span className="cg-cd-completion-name">{row.setName}</span>
+                <span className="cg-cd-completion-name">
+                  {setImages.get(row.setName)?.symbolUrl && (
+                    <img
+                      src={setImages.get(row.setName)!.symbolUrl}
+                      alt=""
+                      aria-hidden
+                      className="db-set-symbol"
+                    />
+                  )}
+                  {row.setName}
+                </span>
                 <span className="cg-cd-completion-pct">{Math.round(row.pct)}%</span>
               </div>
               <MeterBar pct={row.pct} tone="accent" size="lg" />

@@ -7,6 +7,7 @@ import { collectionKey } from "./useCollection";
 import { collectionStepperFinishes, primaryPriceCentsForFinish, type TcgFinish } from "./tcgFinishScope";
 import { fetchSetValueRankIds, type PokemonCardImageRow } from "./pokemonDashboardGridFetch";
 import { useQuickAdjustLot } from "./useCollectionLots";
+import { useSetImages } from "./useSetImages";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
 import { msrpComparison } from "./msrpComparison";
@@ -265,6 +266,15 @@ export default function CatalogGrid({
     },
   });
 
+  // Set symbols for the on-screen rows (decorative — the set NAME stays the
+  // accessible label). Missing sets simply have no Map entry: 68 of 217 sets
+  // carry no TCGdex image, so absence is the normal case, not an error.
+  const cardSets = useMemo(
+    () => [...new Set(rows.map((r) => r.card_set).filter(Boolean))] as string[],
+    [rows],
+  );
+  const setImages = useSetImages(cardSets);
+
   return (
     <>
       {/* ── Loading state ────────────────────────────────────────────────── */}
@@ -455,6 +465,14 @@ export default function CatalogGrid({
                           {isSealedMode
                             ? c.card_set
                             : <span className="db-card-sub-set">
+                                {c.card_set && setImages.get(c.card_set)?.symbolUrl && (
+                                  <img
+                                    src={setImages.get(c.card_set)!.symbolUrl}
+                                    alt=""
+                                    aria-hidden
+                                    className="db-set-symbol"
+                                  />
+                                )}
                                 {c.card_set ? stripSetCodePrefix(c.card_set) : "—"} · {c.rarity ?? "—"}
                               </span>}
                         </div>
@@ -666,7 +684,18 @@ export default function CatalogGrid({
                       <div className="db-list-sub">
                         {isSealedMode
                           ? c.card_set
-                          : <>{c.rarity ? `${c.rarity} · ` : ""}{c.card_set ? stripSetCodePrefix(c.card_set) : "—"}</>}
+                          : <>
+                              {c.rarity ? `${c.rarity} · ` : ""}
+                              {c.card_set && setImages.get(c.card_set)?.symbolUrl && (
+                                <img
+                                  src={setImages.get(c.card_set)!.symbolUrl}
+                                  alt=""
+                                  aria-hidden
+                                  className="db-set-symbol db-set-symbol--list"
+                                />
+                              )}
+                              {c.card_set ? stripSetCodePrefix(c.card_set) : "—"}
+                            </>}
                       </div>
                     </div>
                     <div className="db-list-col--ebay">
