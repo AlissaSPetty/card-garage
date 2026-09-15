@@ -9,6 +9,7 @@ import { fetchSeriesGroups, type SeriesGroup } from "./seriesGroups";
 import { fetchSealedDashboardGrid } from "./pokemonDashboardGridFetch";
 import { stripSetCodePrefix } from "./catalogTile";
 import CardImage from "./CardImage";
+import { LatestSetCarousel, type TopSetCard } from "./HomePage";
 import PokemonDashboard, { type InitialCardSet } from "./PokemonDashboard";
 
 /**
@@ -217,6 +218,7 @@ type FeaturedLatest = {
   releaseDate: string | null;
   imageUrl: string | null;
   repName: string | null;
+  topCards: TopSetCard[];
 };
 
 function useLatestFeature(domain: Domain) {
@@ -251,16 +253,21 @@ function useLatestFeature(domain: Domain) {
         const [repResult, displayName] = await Promise.all([
           supabase
             .from("pokemon_card_images")
-            .select("name, image_url, set_release_date")
+            .select("id, name, image_url, card_number, tcgplayer_price_cents, set_release_date")
             .eq("card_set", setName)
+            .not("card_number", "is", null)
+            .neq("card_number", "")
             .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
-            .limit(1),
+            .limit(20),
           groupKey ? resolveDisplayName(groupKey) : Promise.resolve(null),
         ]);
         if (repResult.error) throw repResult.error;
-        const rep = (repResult.data ?? [])[0] as
-          | { name: string | null; image_url: string | null; set_release_date: string | null }
-          | undefined;
+        const cards = (repResult.data ?? []) as Array<{
+          id: string; name: string | null; image_url: string | null;
+          card_number: string | null; tcgplayer_price_cents: number | null;
+          set_release_date: string | null;
+        }>;
+        const rep = cards[0];
         return {
           card_set: setName,
           seriesLabel: displayName ?? (groupKey || null),
@@ -268,6 +275,11 @@ function useLatestFeature(domain: Domain) {
           releaseDate: rep?.set_release_date ?? null,
           imageUrl: rep?.image_url ?? null,
           repName: rep?.name ?? null,
+          topCards: cards.map((c) => ({
+            id: c.id, name: c.name ?? "Card",
+            imageUrl: c.image_url, cardNumber: c.card_number,
+            priceCents: c.tcgplayer_price_cents,
+          })),
         };
       }
       const res = await fetchSealedDashboardGrid({
@@ -278,14 +290,35 @@ function useLatestFeature(domain: Domain) {
       const rep = res.rows[0];
       if (!rep) return null;
       const rawSeries = rep.series ?? null;
-      const displayName = rawSeries ? await resolveDisplayName(rawSeries) : null;
+      const cardSet = rep.card_set ?? null;
+      const today = new Date().toISOString().slice(0, 10);
+      const [displayName, topResult] = await Promise.all([
+        rawSeries ? resolveDisplayName(rawSeries) : Promise.resolve(null),
+        cardSet
+          ? supabase
+              .from("pokemon_sealed_products_browse")
+              .select("id, name, image_url, tcgplayer_price_cents, category")
+              .eq("card_set", cardSet)
+              .lte("set_release_date", today)
+              .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
+              .limit(12)
+          : Promise.resolve({ data: null, error: null }),
+      ]);
+      const topCards = ((topResult.data ?? []) as Array<{
+        id: string; name: string; image_url: string | null;
+        tcgplayer_price_cents: number | null; category: string | null;
+      }>).map((p) => ({
+        id: p.id, name: p.name, imageUrl: p.image_url,
+        cardNumber: p.category, priceCents: p.tcgplayer_price_cents,
+      }));
       return {
-        card_set: rep.card_set ?? rep.name,
+        card_set: cardSet ?? rep.name,
         seriesLabel: displayName ?? rawSeries,
         seriesGroupKey: rawSeries ?? "",
         releaseDate: rep.set_release_date ?? null,
         imageUrl: rep.image_url ?? null,
         repName: rep.name ?? null,
+        topCards,
       };
     },
   });
@@ -332,33 +365,42 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
         </Link>
       </div>
       <div className="cg-home-latest-card">
-        <div className="cg-home-latest-art">
-          <CardImage imageUrl={f.imageUrl} name={f.repName ?? displaySet} seed={f.card_set} />
-        </div>
-        <div className="cg-home-latest-body">
-          <span className="cg-home-latest-status">New</span>
-          <h3 className="cg-home-latest-title">{displaySet}</h3>
-          {f.seriesLabel && <p className="cg-home-latest-series">{f.seriesLabel}</p>}
-          <p className="cg-home-latest-date">{status ? `Released ${status}` : "Release date to be announced"}</p>
-          <div className="cg-home-latest-ctas">
-            <Link
-              className="cg-home-btn cg-home-btn--primary"
-              to={drillHref(f.card_set, domain, f.seriesGroupKey)}
-            >
-              Browse the set
-            </Link>
-            {isCards && (
+        <div className="cg-home-latest-main">
+          <div className="cg-home-latest-art">
+            <CardImage imageUrl={f.imageUrl} name={f.repName ?? displaySet} seed={f.card_set} />
+          </div>
+          <div className="cg-home-latest-body">
+            <span className="cg-home-latest-status">New</span>
+            <h3 className="cg-home-latest-title">{displaySet}</h3>
+            {f.seriesLabel && <p className="cg-home-latest-series">{f.seriesLabel}</p>}
+            <p className="cg-home-latest-date">{status ? `Released ${status}` : "Release date to be announced"}</p>
+            <div className="cg-home-latest-ctas">
               <Link
-                className="cg-home-btn"
-                to={`/set?set=${encodeURIComponent(f.card_set)}${
-                  f.seriesLabel ? `&series=${encodeURIComponent(f.seriesLabel)}` : ""
-                }`}
+                className="cg-home-btn cg-home-btn--primary"
+                to={drillHref(f.card_set, domain, f.seriesGroupKey)}
               >
-                View checklist
+                Browse the set
               </Link>
-            )}
+              {isCards && (
+                <Link
+                  className="cg-home-btn"
+                  to={`/set?set=${encodeURIComponent(f.card_set)}${
+                    f.seriesLabel ? `&series=${encodeURIComponent(f.seriesLabel)}` : ""
+                  }`}
+                >
+                  View checklist
+                </Link>
+              )}
+            </div>
           </div>
         </div>
+        {(f.topCards?.length ?? 0) > 1 && (
+          <LatestSetCarousel
+            cards={f.topCards}
+            setLabel={displaySet}
+            label={isCards ? "Top cards" : "Top products"}
+          />
+        )}
       </div>
     </section>
   );

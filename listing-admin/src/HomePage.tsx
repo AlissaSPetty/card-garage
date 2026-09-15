@@ -57,7 +57,7 @@ function releaseStatus(dateStr: string | null | undefined): {
 
 // ── 1. Latest release feature ───────────────────────────────────────────────
 
-type TopSetCard = {
+export type TopSetCard = {
   id: string;
   name: string;
   imageUrl: string | null;
@@ -256,7 +256,7 @@ function useLatestSealedFeature(enabled: boolean) {
 // "pages" are derived from scrollWidth / clientWidth, so prev/next, ArrowLeft/
 // Right + Home/End, and the dot indicators all agree on how many pages there
 // are and which one is showing — without a fixed items-per-page assumption.
-function LatestSetCarousel({ cards, setLabel, label = "Top cards" }: { cards: TopSetCard[]; setLabel: string; label?: string }) {
+export function LatestSetCarousel({ cards, setLabel, label = "Top cards" }: { cards: TopSetCard[]; setLabel: string; label?: string }) {
   const viewportRef = useRef<HTMLUListElement>(null);
   const [page, setPage] = useState(0);
   const [pageCount, setPageCount] = useState(1);
