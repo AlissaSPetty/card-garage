@@ -1,8 +1,10 @@
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { buildSetCompletionPath, type SetValueRankRow } from "./pokemonDashboardGridFetch";
 import { formatCardNumberDisplay } from "./cardNumberFormat";
 import { fmtCents } from "./priceFormat";
 import CardImage from "./CardImage";
+import { useSetImages } from "./useSetImages";
 
 export type SetCompletionStats = {
   total: number;
@@ -30,9 +32,14 @@ export default function SetCompletionBox({
   top3Label,
 }: SetCompletionBoxProps) {
   const pct = (stats.owned / stats.total) * 100;
+  // The set logo is an enrichment, not the label: the set name is still
+  // printed below, and a set with no TCGdex image simply renders no <img>.
+  const setImageKeys = useMemo(() => [card_set], [card_set]);
+  const logoUrl = useSetImages(setImageKeys).get(card_set)?.logoUrl;
   return (
     <div className="cd-set-completion">
       <div className="cd-set-completion-head">
+        {logoUrl && <img src={logoUrl} alt={card_set} className="cd-set-logo" />}
         <span className="cd-collection-heading">Set Completion</span>
         <span className="cd-set-completion-fraction">
           {stats.owned}/{stats.total}
