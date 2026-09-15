@@ -394,9 +394,9 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none — deliberate pause awaiting operator landing decision (not a stall).
 
 ## tcgdex-set-images
-- Status: in-progress
+- Status: done
 - Owner: card-garage (lead, this session)
-- Updated: 2026-09-15T13:45Z
+- Updated: 2026-09-15T14:05Z
 - Task: Associate TCGdex set logo/symbol images (uploaded to Supabase Storage bucket `pokemon-sets`, path `tcgdex-set-images/{tcgdexSetId}-{logo|symbol}.webp`, 282 files) with the catalog's sets. Operator run-mode = Agent-Teams (a). NEW TABLE + migration + seed backfill; frontend display is a separate follow-up.
 - Context (lead-investigated, read-only): No sets table — a set is the `card_set` text (tcgcsv group name) on `pokemon_card_images`. No existing set-image column anywhere. NO TCGdex-ID linkage in the schema → name-based mapping required. Pattern to mirror: `pokemon_set_display` / `set_release_date_override` (curated table, PK `card_set text`, product-data RLS).
 - Mapping (lead-produced, saved to `listing-pipeline/tcgdex-set-image-map.tsv`): 217 distinct card_set → 149 get an image (118 normalized-name auto-match + 31 hand-curated: EX era, promos, SM/XY base sets, Pokemon GO→swsh10.5, etc.). 68 skipped (correct: TCG Pocket sets not in physical catalog, trainer kits, McDonald's w/ no TCGdex image, one-off products). Verified against live API + the 282 bucket files.
@@ -407,3 +407,5 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - OPERATOR DECISION 2026-09-15: bucket `pokemon-sets` STAYS PRIVATE (accessed only via the site). No migration change needed — the table already stores Storage PATHS, not URLs, which is exactly right for private+signed-URL access. Consequence for the (separate) frontend follow-up: it must mint SIGNED URLs (not public URLs), which needs a `storage.objects` SELECT RLS policy for anon+authenticated scoped to `bucket_id='pokemon-sets'` (the catalog is public to logged-out users), then batch `createSignedUrls` per grid page + client-cache the results until near expiry. Local `supabase db reset` applied the migration cleanly (operator-confirmed).
 - Next: PAUSED for operator landing — (1) keep/drop the 2 judgment rows (default keep), (2) approve commit. Nothing committed/pushed; no `supabase db push` without approval. Frontend display is a separate follow-up workstream (signed-URL approach per the decision above).
 - Blocker: none — deliberate pause awaiting operator landing decision (not a stall).
+- LANDED (git) 2026-09-15: operator approved commit+push. Commit `15e064f` on origin/main (7 files, +688) after a clean rebase over 2 incoming PriceCharting commits (migrations 20261056/57 — no number collision with 20261055). Bucket stays PRIVATE (operator decision); table stores paths, no change. **Prod DB NOT yet migrated** — `supabase db push` is the operator's step and will apply 55+56+57 (flagged). Frontend display = separate follow-up (signed-URL approach).
+
