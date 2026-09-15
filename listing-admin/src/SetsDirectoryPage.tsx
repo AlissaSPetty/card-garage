@@ -330,6 +330,14 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
   const isCards = domain === "cards";
   const query = useLatestFeature(domain);
   const headingId = "cg-sets-latest";
+  // useSetImages itself must run unconditionally on every render (rules of
+  // hooks) — the key list is just empty (and the hook a no-op) until
+  // query.data resolves. Same pattern as CardDetailPage.tsx's
+  // setImageKeys/setImages.
+  const featureCardSet = query.data?.card_set;
+  const featureSetKeys = useMemo(() => (featureCardSet ? [featureCardSet] : []), [featureCardSet]);
+  const featureSetImages = useSetImages(featureSetKeys);
+  const featureLogoUrl = featureCardSet ? featureSetImages.get(featureCardSet)?.logoUrl : undefined;
 
   if (query.isError) {
     return (
@@ -369,7 +377,12 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
       <div className="cg-home-latest-card">
         <div className="cg-home-latest-main">
           <div className="cg-home-latest-art">
-            <CardImage imageUrl={f.imageUrl} name={f.repName ?? displaySet} seed={f.card_set} />
+            <CardImage
+              imageUrl={featureLogoUrl ?? f.imageUrl}
+              name={f.repName ?? displaySet}
+              alt={featureLogoUrl ? displaySet : undefined}
+              seed={f.card_set}
+            />
           </div>
           <div className="cg-home-latest-body">
             <span className="cg-home-latest-status">New</span>

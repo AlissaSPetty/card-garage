@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
@@ -7,6 +8,7 @@ import { useActiveCollection } from "./activeCollection";
 import CollectionQuickViewWidget from "./CollectionQuickViewWidget";
 import Top24Carousel from "./Top24Carousel";
 import CardImage from "./CardImage";
+import { useSetImages } from "./useSetImages";
 import { SetTitleWithIcon } from "./SetTitleWithIcon";
 import DealCard from "./DealCard";
 import { useDealFinder, DEFAULT_DEAL_FILTERS } from "./useDealFinder";
@@ -311,6 +313,17 @@ function LatestReleaseFeature({
 
   const headingId = "cg-home-latest";
 
+  // The set's own logo, when TCGdex has one, reads better as the hero image
+  // than a single representative card — it identifies the release at a
+  // glance instead of one arbitrary pull. Falls back to the card art (and
+  // CardImage's own gradient fallback) when no logo exists for this set.
+  // useSetImages must run unconditionally (rules of hooks) — ahead of the
+  // early returns below, with an empty key list until feature resolves.
+  const featureSetName = feature?.setName;
+  const featureSetKeys = useMemo(() => (featureSetName ? [featureSetName] : []), [featureSetName]);
+  const featureSetImages = useSetImages(featureSetKeys);
+  const featureLogoUrl = featureSetName ? featureSetImages.get(featureSetName)?.logoUrl : undefined;
+
   if (query.isError) {
     return (
       <section className="cg-home-section cg-home-latest" aria-labelledby={headingId}>
@@ -354,7 +367,12 @@ function LatestReleaseFeature({
       <div className="cg-home-latest-card">
         <div className="cg-home-latest-main">
           <div className="cg-home-latest-art">
-            <CardImage imageUrl={feature.imageUrl} name={feature.repName ?? displaySet} seed={feature.setName} />
+            <CardImage
+              imageUrl={featureLogoUrl ?? feature.imageUrl}
+              name={feature.repName ?? displaySet}
+              alt={featureLogoUrl ? displaySet : undefined}
+              seed={feature.setName}
+            />
           </div>
           <div className="cg-home-latest-body">
             <span className={`cg-home-latest-status${status.upcoming ? " is-upcoming" : ""}`}>
