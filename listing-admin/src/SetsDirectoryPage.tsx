@@ -9,7 +9,7 @@ import { fetchSeriesGroups, type SeriesGroup } from "./seriesGroups";
 import { fetchSealedDashboardGrid } from "./pokemonDashboardGridFetch";
 import { stripSetCodePrefix } from "./catalogTile";
 import CardImage from "./CardImage";
-import { LatestSetCarousel, type TopSetCard } from "./HomePage";
+import { LatestSetCarousel, type TopSetCard } from "./LatestSetCarousel";
 import PokemonDashboard, { type InitialCardSet } from "./PokemonDashboard";
 
 /**
