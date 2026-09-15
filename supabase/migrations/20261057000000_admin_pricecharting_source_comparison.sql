@@ -59,6 +59,7 @@ left join public.pokemon_card_pricecharting_id map
   on  map.pokemon_card_image_id = pci.id
 where ppt.average_price_cents is not null
   and pc.average_price_cents  is not null
+  and (select public.is_operator())
 order by
   -- Divergent rows first, then by absolute dollar difference.
   divergent desc nulls last,
@@ -67,15 +68,9 @@ order by
 comment on view public.admin_pricecharting_source_comparison is
   'Operator surface: cards where both PPT and PriceCharting have written a sold comp. Agreement (ratio 0.5–2.0) is expected and healthy; outside that band warrants a look at the PriceCharting mapping or PPT coverage.';
 
--- Invariant #8: operator-only.
-drop policy if exists pricecharting_source_comparison_operator
-  on public.admin_pricecharting_source_comparison;
-
+-- Invariant #8: operator-only — enforced via WHERE (select public.is_operator())
+-- in the view body above. Views don't support RLS policies; the WHERE clause
+-- predicate fires as the querying role, so a non-operator gets zero rows.
 alter view public.admin_pricecharting_source_comparison owner to postgres;
-
-create policy pricecharting_source_comparison_operator
-  on public.admin_pricecharting_source_comparison
-  for select
-  using ((select public.is_operator()));
 
 grant select on public.admin_pricecharting_source_comparison to authenticated;
