@@ -428,12 +428,10 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
 function SetTile({
   set,
   domain,
-  upcoming,
   images,
 }: {
   set: DirSet;
   domain: Domain;
-  upcoming: boolean;
   /** Resolved from the ONE batched lookup in SetTileGrid; undefined = no image. */
   images?: SetImageUrls;
 }) {
@@ -461,9 +459,6 @@ function SetTile({
           )}
         </div>
         <div className="cg-sets-tile-body">
-          <span className={`cg-sets-tile-status${upcoming ? " is-upcoming" : ""}`}>
-            {upcoming ? "Upcoming" : date ? "Released" : "Undated"}
-          </span>
           <span className="cg-sets-tile-name">{displaySet}</span>
           {set.seriesLabel && <span className="cg-sets-tile-series">{set.seriesLabel}</span>}
           <span className="cg-sets-tile-date">{date ?? "Release date to be announced"}</span>
@@ -476,12 +471,10 @@ function SetTile({
 function SetTileGrid({
   sets,
   domain,
-  upcoming = false,
   images,
 }: {
   sets: DirSet[];
   domain: Domain;
-  upcoming?: boolean;
   /** Resolved once, for every set in the directory, by SetsDirectory. */
   images: SetImageMap;
 }) {
@@ -492,7 +485,6 @@ function SetTileGrid({
           key={s.card_set}
           set={s}
           domain={domain}
-          upcoming={upcoming}
           images={images.get(s.card_set)}
         />
       ))}
@@ -522,33 +514,25 @@ function SetsDirectory({ domain }: { domain: Domain }) {
   // every set for a moment before the real answer pops in.
   const imagesResolved = imagesQuery.data != null;
 
-  // "Special edition" here means, concretely: no TCGdex logo/symbol — i.e. not
-  // a set TCGdex catalogs as a mainline/major release. Checked by default so
-  // the directory reads as a curated major-release list, not every promo,
-  // starter-deck, or anniversary SKU tcgcsv has ever emitted.
-  const [hideSpecial, setHideSpecial] = useState(true);
-  const isMajorRelease = (s: DirSet) => setImages.has(s.card_set);
-
-  const filteredSets = useMemo(() => {
-    if (!hideSpecial || !imagesResolved) return active.sets;
-    return active.sets.filter(isMajorRelease);
-  }, [active.sets, setImages, hideSpecial, imagesResolved]);
-
-  const { upcoming, past } = useMemo(
-    () => bucketSets(filteredSets, featuredSet),
-    [filteredSets, featuredSet],
-  );
-  // Unfiltered buckets, used only to tell "the filter emptied this section"
-  // apart from "this section is just thin" — per section, not page-wide, so
-  // Upcoming (empty for its own reasons) never blames a filter that only
-  // affected Past.
-  const { upcoming: upcomingUnfiltered, past: pastUnfiltered } = useMemo(
+  const { upcoming, past: pastUnfiltered } = useMemo(
     () => bucketSets(active.sets, featuredSet),
     [active.sets, featuredSet],
   );
+
+  // "Special edition" here means, concretely: no TCGdex logo/symbol — i.e. not
+  // a set TCGdex catalogs as a mainline/major release. Checked by default so
+  // Past sets reads as a curated major-release list, not every promo,
+  // starter-deck, or anniversary SKU tcgcsv has ever emitted. Upcoming is
+  // deliberately NEVER filtered — an announced set with no image yet is still
+  // real news, and there are so few upcoming sets that hiding any is a loss.
+  const [hideSpecial, setHideSpecial] = useState(true);
+  const isMajorRelease = (s: DirSet) => setImages.has(s.card_set);
   const filterActive = hideSpecial && imagesResolved;
-  const upcomingFilterHidSomething =
-    filterActive && upcoming.length === 0 && upcomingUnfiltered.length > 0;
+
+  const past = useMemo(
+    () => (filterActive ? pastUnfiltered.filter(isMajorRelease) : pastUnfiltered),
+    [pastUnfiltered, setImages, filterActive],
+  );
   const pastFilterHidSomething = filterActive && past.length === 0 && pastUnfiltered.length > 0;
 
   return (
@@ -562,15 +546,6 @@ function SetsDirectory({ domain }: { domain: Domain }) {
           </p>
         </div>
 
-        <label className="cg-sets-filter">
-          <input
-            type="checkbox"
-            checked={hideSpecial}
-            onChange={(e) => setHideSpecial(e.target.checked)}
-          />
-          Hide special edition sets
-        </label>
-
         <LatestFeatureCard domain={domain} />
 
         <section className="cg-home-section" aria-labelledby="cg-sets-upcoming">
@@ -582,18 +557,24 @@ function SetsDirectory({ domain }: { domain: Domain }) {
           ) : upcoming.length === 0 ? (
             // Data is thin — there is no upcoming-sets feed, only future-dated
             // release dates. Nothing resolvable → say so honestly, never fabricate.
-            <p className="cg-home-note">
-              {upcomingFilterHidSomething
-                ? "No upcoming major-release sets — try unchecking “Hide special edition sets”."
-                : "No upcoming sets announced yet."}
-            </p>
+            <p className="cg-home-note">No upcoming sets announced yet.</p>
           ) : (
-            <SetTileGrid sets={upcoming} domain={domain} upcoming images={setImages} />
+            <SetTileGrid sets={upcoming} domain={domain} images={setImages} />
           )}
         </section>
 
         <section className="cg-home-section" aria-labelledby="cg-sets-past">
-          <h2 id="cg-sets-past" className="cg-home-h2">Past sets</h2>
+          <div className="cg-sets-section-head">
+            <h2 id="cg-sets-past" className="cg-home-h2">Past sets</h2>
+            <label className="cg-sets-filter">
+              <input
+                type="checkbox"
+                checked={hideSpecial}
+                onChange={(e) => setHideSpecial(e.target.checked)}
+              />
+              Hide Special Edition Sets
+            </label>
+          </div>
           {active.isError ? (
             <p className="cg-home-note" role="alert">Couldn&apos;t load sets right now.</p>
           ) : active.isPending ? (
@@ -601,7 +582,7 @@ function SetsDirectory({ domain }: { domain: Domain }) {
           ) : past.length === 0 ? (
             <p className="cg-home-note">
               {pastFilterHidSomething
-                ? "No major-release sets to show — try unchecking “Hide special edition sets”."
+                ? "No major-release sets to show — try unchecking “Hide Special Edition Sets”."
                 : "No sets to show yet."}
             </p>
           ) : (

@@ -13277,6 +13277,14 @@ html[data-theme="dark"] .cg-binder-archived {
   gap: 4px;
 }
 
+.cg-sets-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .cg-sets-filter {
   display: inline-flex;
   align-items: center;
@@ -13370,23 +13378,6 @@ html[data-theme="dark"] .cg-binder-archived {
   display: flex;
   flex-direction: column;
   gap: 3px;
-}
-
-.cg-sets-tile-status {
-  align-self: flex-start;
-  font-size: 0.66rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--cg-accent-soft);
-  color: var(--cg-accent);
-}
-
-.cg-sets-tile-status.is-upcoming {
-  background: var(--cg-petrol);
-  color: var(--cg-surface);
 }
 
 .cg-sets-tile-name {
