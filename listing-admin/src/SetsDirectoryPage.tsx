@@ -307,7 +307,12 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
   const displaySet = stripSetCodePrefix(f.card_set);
   return (
     <section className="cg-home-section" aria-labelledby={headingId}>
-      <h2 id={headingId} className="cg-home-h2">Latest</h2>
+      <div className="cg-home-section-head">
+        <h2 id={headingId} className="cg-home-h2">Latest</h2>
+        <Link to={isCards ? "/sets?mode=singles" : "/sets?mode=sealed"} className="cg-home-view-all">
+          {isCards ? "View all cards" : "View all products"} <span aria-hidden="true">→</span>
+        </Link>
+      </div>
       <div className="cg-home-latest-card">
         <div className="cg-home-latest-art">
           <CardImage imageUrl={f.imageUrl} name={f.repName ?? displaySet} seed={f.card_set} />
