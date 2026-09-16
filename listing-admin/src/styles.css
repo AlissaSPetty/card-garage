@@ -6747,7 +6747,7 @@ html[data-theme="dark"] .db-view-toggle button:hover:not(.active) {
   border: 2px solid rgba(30, 58, 95, 0.35);
   border-radius: var(--radius-md, 10px);
   overflow: hidden;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
   position: relative;
   padding: 10px;
 }
@@ -6756,9 +6756,29 @@ html[data-theme="dark"] .db-card-tile {
   border-color: var(--cg-border);
 }
 
+/* Playful little "pick up the card" hover: a slight lift + tilt with a springy
+   ease, plus the art zooming in a touch (.db-card-art-img below) — tasteful
+   enough for a pricing grid, not a game UI. */
 .db-card-tile:hover {
-  transform: translateY(-2px);
+  transform: translateY(-4px) scale(1.015) rotate(-0.4deg);
   box-shadow: var(--shadow-md);
+}
+
+.db-card-tile:hover .db-card-art-img {
+  transform: scale(1.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .db-card-tile,
+  .db-card-art-img {
+    transition: box-shadow 0.15s ease;
+  }
+  .db-card-tile:hover {
+    transform: none;
+  }
+  .db-card-tile:hover .db-card-art-img {
+    transform: none;
+  }
 }
 
 .db-card-tile--up  { border-color: rgba(34, 197, 94, 0.55); }
@@ -6805,6 +6825,7 @@ html[data-theme="dark"] .db-card-tile--down { border-color: rgba(239, 68, 68, 0.
      absolute layer behind this img) shows through the padded areas. */
   box-sizing: border-box;
   padding: 12px 0;
+  transition: transform 0.25s ease;
 }
 
 /* Body */
@@ -10839,7 +10860,9 @@ html[data-theme="dark"] .cg-cd {
     width: auto; border-right: none; border-bottom: 1px solid var(--set-border); padding: 16px 0;
   }
   .cg-set-nav-list { flex-direction: row; overflow-x: auto; padding: 0 12px; gap: 4px; }
-  .cg-set-nav-item { border-left: none; border-bottom: 2px solid transparent; border-radius: 6px; white-space: nowrap; }
+  /* Square bottom corners so the active border-bottom reads as a straight
+     line, not a curve following the corner radius. */
+  .cg-set-nav-item { border-left: none; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; white-space: nowrap; }
   .cg-set-nav-item.is-active { border-left: none; border-bottom-color: var(--cd-accent); }
   .cg-set-signedin, .cg-set-nav-footer { display: none; }
   .cg-set-sections { padding: 20px 16px 40px; }
@@ -11007,7 +11030,9 @@ html[data-theme="dark"] .cg-sh-root {
   align-items: center;
   gap: 7px;
   padding: 6px 13px;
-  border-radius: 6px;
+  /* Square bottom corners so the active border-bottom reads as a straight
+     line, not a curve following the corner radius. */
+  border-radius: 6px 6px 0 0;
   border-bottom: 2px solid transparent;
 }
 .cg-sh-navitem:hover { background: var(--sh-panel-alt); }
@@ -11063,7 +11088,9 @@ html[data-theme="dark"] .cg-sh-root {
 .cg-sh-domain {
   border: none;
   background: transparent;
-  border-radius: 6px;
+  /* Square bottom corners so the active border-bottom reads as a straight
+     line, not a curve following the corner radius. */
+  border-radius: 6px 6px 0 0;
   padding: 6px 13px;
   font: 600 12px var(--sh-font);
   color: var(--sh-text-2);
@@ -11358,7 +11385,9 @@ html[data-theme="dark"] .cg-sh-root {
   flex: none;
   min-height: 44px;
   padding: 0 10px;
-  border-radius: 8px;
+  /* Square bottom corners so the active border-bottom reads as a straight
+     line, not a curve following the corner radius. */
+  border-radius: 8px 8px 0 0;
   border-bottom: 2px solid transparent;
   color: var(--sh-text-2);
 }
