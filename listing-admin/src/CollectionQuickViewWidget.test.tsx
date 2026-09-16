@@ -297,7 +297,7 @@ describe("CollectionQuickViewWidget summary column", () => {
 
   it("links the footer to the full collection", () => {
     renderWidget();
-    expect(screen.getByRole("link", { name: /View full collection/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /View collection/ })).toHaveAttribute(
       "href",
       "/collection",
     );
@@ -473,7 +473,7 @@ describe("CollectionQuickViewWidget desktop layout", () => {
     expect(screen.getByText("Portfolio value")).toBeInTheDocument();
     expect(screen.getByText("· Singles")).toBeInTheDocument();
     expect(screen.getByText("$1,235")).toBeInTheDocument();
-    expect(screen.getByText("Biggest movers & drops")).toBeInTheDocument();
+    expect(screen.getByText("Price movers")).toBeInTheDocument();
     expect(screen.getByText("Most valuable")).toBeInTheDocument();
   });
 
