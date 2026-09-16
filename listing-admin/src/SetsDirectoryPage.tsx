@@ -49,6 +49,13 @@ type DirSet = {
   /** series GROUP key (cards) — "" when unknown; scopes the drill-in toolbar. */
   seriesGroupKey: string;
   releaseDate: string | null;
+  /**
+   * false for an announced Cards-domain set that has no singles rows yet (only
+   * sealed pre-order listings, e.g. a set two months out) — there is nothing
+   * for the drill-in to show, so the tile renders without a link rather than
+   * linking to an empty grid. Undefined/true everywhere else.
+   */
+  clickable?: boolean;
 };
 
 function parseSetDate(s: string | null | undefined): number | null {
@@ -73,6 +80,15 @@ function startOfToday(): number {
   return d.getTime();
 }
 
+// Hoisted so the Past-sets sort toggle (newest/oldest first) can reuse the
+// same comparators bucketSets sorts each bucket with by default.
+const byDateDesc = (a: DirSet, b: DirSet) =>
+  (parseSetDate(b.releaseDate) ?? -Infinity) - (parseSetDate(a.releaseDate) ?? -Infinity) ||
+  a.card_set.localeCompare(b.card_set);
+const byDateAsc = (a: DirSet, b: DirSet) =>
+  (parseSetDate(a.releaseDate) ?? Infinity) - (parseSetDate(b.releaseDate) ?? Infinity) ||
+  a.card_set.localeCompare(b.card_set);
+
 /**
  * Split sets into future-dated (Upcoming) and released/undated (Past), newest
  * first. `excludeName` drops the separately-featured "Latest" set so it isn't
@@ -92,12 +108,6 @@ function bucketSets(
     if (t != null && t > today) upcoming.push(s);
     else past.push(s);
   }
-  const byDateDesc = (a: DirSet, b: DirSet) =>
-    (parseSetDate(b.releaseDate) ?? -Infinity) - (parseSetDate(a.releaseDate) ?? -Infinity) ||
-    a.card_set.localeCompare(b.card_set);
-  const byDateAsc = (a: DirSet, b: DirSet) =>
-    (parseSetDate(a.releaseDate) ?? Infinity) - (parseSetDate(b.releaseDate) ?? Infinity) ||
-    a.card_set.localeCompare(b.card_set);
   past.sort(byDateDesc);
   upcoming.sort(byDateAsc);
   return { upcoming, past };
@@ -139,6 +149,33 @@ function useCardsDirectory(enabled: boolean) {
     },
   });
 
+  // pokemon_card_set_summary (above) only carries sets with at least one
+  // singles row (20260825000000's card_number filter), so an announced set
+  // whose tcgcsv listing is still sealed-pre-order-only (no card numbers
+  // published yet, e.g. a set ~2 months from release) never appears there —
+  // it's simply missing from Upcoming rather than showing with no drill-in.
+  // This is a small, separate query straight against pokemon_card_images
+  // (public product data, anon-readable) filtered to future release dates —
+  // that's at most a handful of not-yet-released sets, so scanning for just
+  // those rows is cheap even without a set_release_date index.
+  const futureAnyQuery = useQuery({
+    queryKey: ["sets-directory-cards-future-any"],
+    enabled,
+    staleTime: 1000 * 60 * 15,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("pokemon_card_images")
+        .select("series, card_set, set_release_date")
+        .gt("set_release_date", new Date(startOfToday()).toISOString().slice(0, 10));
+      if (error) throw error;
+      return (data ?? []) as {
+        series: string | null;
+        card_set: string;
+        set_release_date: string | null;
+      }[];
+    },
+  });
+
   const groups = useMemo<SeriesGroup[]>(() => groupsQuery.data ?? [], [groupsQuery.data]);
   const rawToGroup = useMemo(() => {
     const m = new Map<string, SeriesGroup>();
@@ -173,8 +210,36 @@ function useCardsDirectory(enabled: boolean) {
         existing.series = r.series;
       }
     }
+
+    // Fold in announced-but-no-singles-yet sets (see futureAnyQuery above) —
+    // only for card_set names not already covered by the singles summary,
+    // and marked non-clickable since there is no grid to drill into. Built in
+    // a separate map first: `byName.has()` would always be true for a second
+    // row of the same not-yet-covered set, so checking it inline would drop
+    // the max-release-date merge below to dead code.
+    const futureOnly = new Map<string, DirSet>();
+    for (const r of futureAnyQuery.data ?? []) {
+      if (byName.has(r.card_set)) continue;
+      const grp = r.series ? rawToGroup.get(r.series) : undefined;
+      const existing = futureOnly.get(r.card_set);
+      if (!existing) {
+        futureOnly.set(r.card_set, {
+          card_set: r.card_set,
+          series: r.series,
+          seriesLabel: grp?.displayName ?? r.series,
+          seriesGroupKey: grp?.groupKey ?? "",
+          releaseDate: r.set_release_date,
+          clickable: false,
+        });
+        continue;
+      }
+      const te = parseSetDate(existing.releaseDate);
+      const t = parseSetDate(r.set_release_date);
+      if (t != null && (te == null || t > te)) existing.releaseDate = r.set_release_date;
+    }
+    for (const v of futureOnly.values()) byName.set(v.card_set, v);
     return Array.from(byName.values());
-  }, [setsQuery.data, rawToGroup]);
+  }, [setsQuery.data, futureAnyQuery.data, rawToGroup]);
 
   return {
     sets,
@@ -440,30 +505,49 @@ function SetTile({
   // Logo first (it carries the set's own wordmark), symbol as the fallback.
   // Neither exists for ~a third of sets, which is what CardImage still covers.
   const art = images?.logoUrl ?? images?.symbolUrl;
+  const clickable = set.clickable !== false;
+
+  const artNode = (
+    <div className="cg-sets-tile-art">
+      {art ? (
+        // Decorative: the set name is printed in the tile body below, so
+        // the link's accessible name is unchanged by this image.
+        <img
+          src={art}
+          alt=""
+          aria-hidden
+          loading="lazy"
+          className={`cg-sets-tile-logo${images?.logoUrl ? "" : " cg-sets-tile-logo--symbol"}`}
+        />
+      ) : (
+        <CardImage imageUrl={null} name={displaySet} seed={set.card_set} showName={false} />
+      )}
+    </div>
+  );
+  const body = (
+    <div className="cg-sets-tile-body">
+      <span className="cg-sets-tile-name">{displaySet}</span>
+      {set.seriesLabel && <span className="cg-sets-tile-series">{set.seriesLabel}</span>}
+      <span className="cg-sets-tile-date">{date ?? "Release date to be announced"}</span>
+      {!clickable && <span className="cg-sets-tile-soon">Cards not catalogued yet</span>}
+    </div>
+  );
+
   return (
     <li className="cg-sets-tile">
-      <Link className="cg-sets-tile-link" to={drillHref(set.card_set, domain, set.seriesGroupKey)}>
-        <div className="cg-sets-tile-art">
-          {art ? (
-            // Decorative: the set name is printed in the tile body below, so
-            // the link's accessible name is unchanged by this image.
-            <img
-              src={art}
-              alt=""
-              aria-hidden
-              loading="lazy"
-              className={`cg-sets-tile-logo${images?.logoUrl ? "" : " cg-sets-tile-logo--symbol"}`}
-            />
-          ) : (
-            <CardImage imageUrl={null} name={displaySet} seed={set.card_set} showName={false} />
-          )}
+      {clickable ? (
+        <Link className="cg-sets-tile-link" to={drillHref(set.card_set, domain, set.seriesGroupKey)}>
+          {artNode}
+          {body}
+        </Link>
+      ) : (
+        // No drill-in exists yet (announced set, no singles rows) — render the
+        // identical layout as an inert div rather than a Link to nowhere.
+        <div className="cg-sets-tile-link cg-sets-tile-link--static" aria-disabled="true">
+          {artNode}
+          {body}
         </div>
-        <div className="cg-sets-tile-body">
-          <span className="cg-sets-tile-name">{displaySet}</span>
-          {set.seriesLabel && <span className="cg-sets-tile-series">{set.seriesLabel}</span>}
-          <span className="cg-sets-tile-date">{date ?? "Release date to be announced"}</span>
-        </div>
-      </Link>
+      )}
     </li>
   );
 }
@@ -529,10 +613,15 @@ function SetsDirectory({ domain }: { domain: Domain }) {
   const isMajorRelease = (s: DirSet) => setImages.has(s.card_set);
   const filterActive = hideSpecial && imagesResolved;
 
-  const past = useMemo(
-    () => (filterActive ? pastUnfiltered.filter(isMajorRelease) : pastUnfiltered),
-    [pastUnfiltered, setImages, filterActive],
-  );
+  // Past sets default to newest-first (bucketSets already sorts that way);
+  // this just lets the reader flip to oldest-first without re-sorting the
+  // filtered result themselves.
+  const [pastNewestFirst, setPastNewestFirst] = useState(true);
+
+  const past = useMemo(() => {
+    const base = filterActive ? pastUnfiltered.filter(isMajorRelease) : pastUnfiltered;
+    return pastNewestFirst ? base : [...base].sort(byDateAsc);
+  }, [pastUnfiltered, setImages, filterActive, pastNewestFirst]);
   const pastFilterHidSomething = filterActive && past.length === 0 && pastUnfiltered.length > 0;
 
   return (
@@ -566,14 +655,34 @@ function SetsDirectory({ domain }: { domain: Domain }) {
         <section className="cg-home-section" aria-labelledby="cg-sets-past">
           <div className="cg-sets-section-head">
             <h2 id="cg-sets-past" className="cg-home-h2">Past sets</h2>
-            <label className="cg-sets-filter">
-              <input
-                type="checkbox"
-                checked={hideSpecial}
-                onChange={(e) => setHideSpecial(e.target.checked)}
-              />
-              Hide Special Edition Sets
-            </label>
+            <div className="cg-sets-controls">
+              <div className="cg-sets-sort" role="group" aria-label="Sort past sets by release date">
+                <button
+                  type="button"
+                  className={`cg-sets-sort-btn${pastNewestFirst ? " is-active" : ""}`}
+                  aria-pressed={pastNewestFirst}
+                  onClick={() => setPastNewestFirst(true)}
+                >
+                  Newest first
+                </button>
+                <button
+                  type="button"
+                  className={`cg-sets-sort-btn${!pastNewestFirst ? " is-active" : ""}`}
+                  aria-pressed={!pastNewestFirst}
+                  onClick={() => setPastNewestFirst(false)}
+                >
+                  Oldest first
+                </button>
+              </div>
+              <label className="cg-sets-filter">
+                <input
+                  type="checkbox"
+                  checked={hideSpecial}
+                  onChange={(e) => setHideSpecial(e.target.checked)}
+                />
+                Hide Special Edition Sets
+              </label>
+            </div>
           </div>
           {active.isError ? (
             <p className="cg-home-note" role="alert">Couldn&apos;t load sets right now.</p>
