@@ -54,9 +54,15 @@ export const GET: APIRoute = async () => {
   for (const c of (hotCards ?? []) as SitemapCard[]) push(c, "0.9");
   for (const c of (topCards ?? []) as SitemapCard[]) push(c, "0.6");
 
+  // Static pages
+  const staticEntries = [
+    `<url><loc>${base}/how-we-calculate-prices</loc><priority>0.5</priority></url>`,
+  ];
+
   const xml =
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` +
+    staticEntries.join("") +
     entries.join("") +
     `</urlset>`;
 

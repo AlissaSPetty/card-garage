@@ -22,6 +22,8 @@ import SoldTrustMeter from "./SoldTrustMeter";
 import { tcgPrimaryBasis, tcgPriceBadge } from "./tcgPriceBasis";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
+import { soldRangeLabel, isThinSoldSample } from "./catalogTile";
+import { timeAgo } from "./timeAgo";
 
 export type PricingCardInfo = {
   name: string;
@@ -36,6 +38,8 @@ export type PricingCardInfo = {
    * standing silence-on-unknown convention.
    */
   set_release_date?: string | null;
+  /** ISO timestamp of the last TCGplayer price sync for this card. */
+  updated_at?: string | null;
 };
 
 export type SoldCompDisplayRow = {
@@ -293,6 +297,14 @@ export default function CardPricingPanel({
                               </span>
                               {trust && <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />}
                             </div>
+                            {(() => {
+                              const rangeLabel = soldRangeLabel(soldRow.min_price_cents, soldRow.max_price_cents, soldRow.sample_size);
+                              return rangeLabel ? (
+                                <div className="cd-price-source-range">
+                                  Range: {rangeLabel}
+                                </div>
+                              ) : null;
+                            })()}
                             <div className="cd-price-source-sub">
                               {formatRelativeAgo(soldRow.updated_at)}
                               {/* No count is published for every source (PriceCharting
@@ -304,6 +316,9 @@ export default function CardPricingPanel({
                                   <span className="cd-price-source-sample-count">
                                     {soldRow.sample_size} verified sale{soldRow.sample_size === 1 ? "" : "s"}
                                   </span>
+                                  {isThinSoldSample(soldRow.sample_size) && (
+                                    <span className="sold-thin-note"> · thin</span>
+                                  )}
                                 </>
                               )}
                             </div>
@@ -346,6 +361,11 @@ export default function CardPricingPanel({
                             </button>
                           ))}
                         </div>
+                        {card?.updated_at && (
+                          <span className="tcg-last-synced">
+                            Prices updated nightly · synced {timeAgo(card.updated_at)}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>

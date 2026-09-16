@@ -112,6 +112,7 @@ const jsonLd: Record<string, unknown> = {
   ...(card.tcgplayer_product_id != null ? { sku: String(card.tcgplayer_product_id) } : {}),
   brand: { "@type": "Brand", name: "Pokémon TCG" },
   url: `${siteUrl()}${cardPath(card)}`,
+  dateModified: card.updated_at,
   ...(lowCents != null && highCents != null
     ? {
         offers: {
@@ -147,6 +148,10 @@ Astro.response.headers.set(
         {card.rarity && <p class="pub-card-rarity">{card.rarity}</p>}
       </div>
     </div>
+
+    <p class="pub-card-updated">
+      Prices updated <time datetime={card.updated_at}>{card.updated_at.slice(0, 10)}</time>
+    </p>
 
     <CardPricingPanel
       client:visible
@@ -184,5 +189,10 @@ Astro.response.headers.set(
     margin: 0.25rem 0 0;
     color: var(--text-muted, #64748b);
     font-size: 0.85rem;
+  }
+  .pub-card-updated {
+    margin: 0 0 0.75rem;
+    font-size: 0.78rem;
+    color: var(--text-muted, #64748b);
   }
 </style>

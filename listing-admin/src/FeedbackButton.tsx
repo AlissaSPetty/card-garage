@@ -22,13 +22,14 @@ import { Button } from "./ui";
  * everything that leaves the browser).
  */
 
-type FeedbackType = "bug" | "feature" | "improvement" | "other";
+type FeedbackType = "bug" | "feature" | "improvement" | "other" | "data_error";
 
-const FEEDBACK_TYPES: { key: FeedbackType; label: string }[] = [
+const FEEDBACK_TYPES: { key: FeedbackType; label: string; description?: string }[] = [
   { key: "bug", label: "Bug" },
   { key: "feature", label: "Feature" },
   { key: "improvement", label: "Improvement" },
   { key: "other", label: "Other" },
+  { key: "data_error", label: "Wrong price", description: "Price seems incorrect" },
 ];
 
 const MAX_DETAILS_LENGTH = 5000;
@@ -81,6 +82,13 @@ function TypeIcon({ type }: { type: FeedbackType }) {
           <circle cx="12" cy="12" r="9" />
           <line x1="12" y1="16" x2="12" y2="11.5" />
           <line x1="12" y1="8" x2="12.01" y2="8" />
+        </svg>
+      );
+    case "data_error":
+      return (
+        <svg {...common}>
+          <line x1="12" y1="1" x2="12" y2="23" />
+          <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
         </svg>
       );
   }
@@ -287,6 +295,9 @@ export default function FeedbackButton({ session }: { session: Session | null })
                         >
                           <TypeIcon type={opt.key} />
                           <span>{opt.label}</span>
+                          {opt.description && (
+                            <span className="cg-fb-type-desc">{opt.description}</span>
+                          )}
                         </button>
                       ))}
                     </div>
