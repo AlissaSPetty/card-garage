@@ -193,6 +193,40 @@ calls at 1/sec cover our volume). So the recurring cost of this integration is *
    value, and how close to reality).
 7. Docs: CLAUDE.md sold-comps + source rows, `docs/DATA_FLOWS.md` §2, this file → moved to `docs/decisions/`.
 
+### §8.6 Live Prod Measurements — 2026-09-16
+
+Measured via read-only prod queries on 2026-09-16. This closes §8 item 6's outstanding
+"measured coverage pass on the real tail" — the one build-scope item this doc has carried as
+unmeasured since 2026-09-09.
+
+### Landing numbers
+- Total PriceCharting comps written: **4,111** (`select count(*) from market_sold_comps where source = 'pricecharting'`)
+- Cards rescued (no other real-sold source): **4,110** of 4,111 have no PPT/observed/legacy comp — PC is the sole real-sold source for them
+- Median PC/TCG ratio: **1.16×** (PC value is 16% above TCGplayer market on the median mapped card)
+
+### Tail analysis (ratio outliers)
+- >4× TCG: **253 comps** (9.9% of all PC comps)
+- >8× TCG: **165 comps** (6.4%)
+- <0.25× TCG: **244 comps** (9.5%) — vintage ungraded sitting below graded-heavy TCGplayer demand; this is the tail the ratio-gate exemption was created for
+
+### Live deal exposure
+- PC-backed deal rows on /deals: **486**
+- Of those, >4× TCG comp: **66** (13.6%) — fake deals visible to logged-out users; fix in data-fix-phase1-pricecharting workstream (market_deal_finder migration)
+
+### Catalog coverage
+- PriceCharting mapping table rows: **3,847** confirmed-mapped
+- console_name_mismatch=true: **3,188 of 3,847 (82.9%)** — almost entirely era-prefix noise ("SV08: Surging Sparks" vs "Pokemon Surging Sparks"); fix in Phase 1a
+- card_number_mismatch=true: measured separately
+
+### Single-card coverage
+- Singles with real-sold comp: **27.2%** (7,520 of 27,646 TCG-priced singles)
+- Asking-only (browse_estimate): **14.8%** (4,091)
+- No comp at all: **57.9%** (16,009) — these are the primary beneficiaries of PC landing
+
+### Sealed coverage
+- Sealed products with any comp: **80%** (2,038 of 2,561)
+- PC-backed sealed: **51%** of sealed with a comp
+
 ## 9. Sources
 
 - PriceCharting API documentation — https://www.pricecharting.com/api-documentation
