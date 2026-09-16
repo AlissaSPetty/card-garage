@@ -9,8 +9,10 @@ import { isPaidTier } from "./tierConfig";
 import { useProfile } from "./settings/useAccountSettings";
 import { avatarInitials } from "./settings/settingsModel";
 import { useDealsBadgeCount, useAlertsBadgeCount } from "./useHeaderBadges";
-import { writeCollectionScope, type CollectionScopePref } from "./collectionScope";
-import { useDismiss } from "./ui";
+import { writeCollectionScope, useCollectionScope, type CollectionScopePref } from "./collectionScope";
+import { useDomain } from "./domainScope";
+import { useActiveCollection } from "./activeCollection";
+import { useDismiss, AnchoredPopover, useAnchoredPopover } from "./ui";
 import BinderSwitcher from "./BinderSwitcher";
 
 interface Props {
@@ -20,13 +22,21 @@ interface Props {
   onSignOut: () => void | Promise<void>;
 }
 
-type ActivePage = "collection" | "deals" | "alerts" | "settings" | null;
+type ActivePage = "home" | "sets" | "catalog" | "collection" | "deals" | "alerts" | "settings" | null;
 
 // Debounce for live header search — waits for a typing pause before routing.
 const SEARCH_DEBOUNCE_MS = 300;
 
 function activePageFor(pathname: string): ActivePage {
-  if (pathname.startsWith("/collection") || pathname.startsWith("/set")) return "collection";
+  if (pathname === "/") return "home";
+  // "/sets" (the new directory) must win before the SetCompletionPage "/set"
+  // check below, and must NOT swallow "/settings" ("/settings" does not start
+  // with "/sets").
+  if (pathname === "/sets" || pathname.startsWith("/sets/")) return "sets";
+  if (pathname === "/catalog") return "catalog";
+  // "/set" is the exact SetCompletionPage route; matching the bare path keeps
+  // "/settings" out of the collection bucket (it lands in its own branch).
+  if (pathname.startsWith("/collection") || pathname === "/set") return "collection";
   if (pathname.startsWith("/deals")) return "deals";
   if (pathname.startsWith("/alerts")) return "alerts";
   if (pathname.startsWith("/settings")) return "settings";
@@ -39,10 +49,27 @@ function badgeText(n: number): string {
 
 /* ── Inline icons (replace the handoff's Unicode placeholders) ─────────────── */
 const ic = {
+  home: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" />
+    </svg>
+  ),
+  sets: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="7" height="16" rx="1.5" /><rect x="12" y="4" width="4" height="16" rx="1.2" />
+      <path d="M18.5 5.2 21 5.9 18.4 19.4l-2.4-.6" />
+    </svg>
+  ),
   collection: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" />
       <rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </svg>
+  ),
+  binder: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 4h12a2 2 0 0 1 2 2v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4Z" />
+      <path d="M5 8H3M5 12H3M5 16H3" /><path d="M12 4v16" />
     </svg>
   ),
   deals: (
@@ -65,6 +92,12 @@ const ic = {
   billing: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" />
+    </svg>
+  ),
+  catalog: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" />
+      <rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" />
     </svg>
   ),
   search: (
@@ -99,6 +132,120 @@ const ic = {
   ),
 };
 
+type NavItem = { key: ActivePage; to: string; label: string; icon: ReactNode; badge?: number; pill?: boolean };
+
+/**
+ * Cards / Sealed domain switch (D1). Drives the shared `domainScope` — only the
+ * Home + Sets pages read it (later phases). Deliberately NOT the collection
+ * Singles/Sealed scope (that lives in the binder popover below).
+ */
+function DomainSwitch() {
+  const [domain, setDomain] = useDomain();
+  return (
+    <div className="cg-sh-domains" role="group" aria-label="Browse domain">
+      <button
+        type="button"
+        className={`cg-sh-domain${domain === "cards" ? " is-active" : ""}`}
+        aria-pressed={domain === "cards"}
+        onClick={() => setDomain("cards")}
+      >
+        Cards
+      </button>
+      <button
+        type="button"
+        className={`cg-sh-domain${domain === "sealed" ? " is-active" : ""}`}
+        aria-pressed={domain === "sealed"}
+        onClick={() => setDomain("sealed")}
+      >
+        Sealed
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Persistent binder control (D2) — visible on every app page. Shows the active
+ * collection's name (never icon-only on desktop) and opens the BinderSwitcher
+ * in an anchored popover; the Singles/Sealed collection-scope selector lives in
+ * that same popover so no scope UI is lost. Signed-out visitors get a link to
+ * sign in (collection is RequireSession-gated), keeping the control non-broken.
+ */
+function BinderControl({
+  session,
+  variant = "desktop",
+}: {
+  session: Session | null;
+  variant?: "desktop" | "mobile";
+}) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const userId = session?.user?.id;
+  const active = useActiveCollection(userId);
+  const [scope] = useCollectionScope();
+  const { pos, ref, open, close, isOpen } = useAnchoredPopover({ width: 268, estHeight: 440 });
+
+  const cls = `cg-sh-bindertrigger${variant === "mobile" ? " cg-sh-bindertrigger--mobile" : ""}`;
+
+  if (!session) {
+    return (
+      <Link to={signInPath(location.pathname + location.search)} className={cls} aria-label="My Collection — sign in">
+        <span className="cg-sh-binder-ic">{ic.binder}</span>
+        <span className="cg-sh-binder-name">My Collection</span>
+      </Link>
+    );
+  }
+
+  const name = active.isPersonal ? "My Collection" : active.collection?.name ?? "My Collection";
+
+  const pickScope = (next: CollectionScopePref) => {
+    writeCollectionScope(next);
+    close();
+    navigate("/collection");
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        className={`${cls}${isOpen ? " is-open" : ""}`}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        aria-label="Switch collection"
+        onClick={(e) => (isOpen ? close() : open(e))}
+      >
+        <span className="cg-sh-binder-ic">{ic.binder}</span>
+        <span className="cg-sh-binder-name">{name}</span>
+        <span className="cg-sh-binder-caret">{ic.chevron}</span>
+      </button>
+      <AnchoredPopover pos={pos} popRef={ref} className="cg-sh-pop cg-sh-binderpop" role="dialog" ariaLabel="Switch collection">
+        <BinderSwitcher session={session} onPicked={close} />
+        <div className="cg-bs-sep" />
+        <div className="cg-sh-pop-eyebrow">View</div>
+        <div className="cg-sh-viewrows">
+          <button
+            type="button"
+            className={`cg-sh-viewrow${scope === "singles" ? " is-selected" : ""}`}
+            onClick={() => pickScope("singles")}
+          >
+            <span className="cg-sh-dot" />
+            <span className="cg-sh-viewrow-label">Singles</span>
+            {scope === "singles" && <span className="cg-sh-check">{ic.check}</span>}
+          </button>
+          <button
+            type="button"
+            className={`cg-sh-viewrow${scope === "sealed" ? " is-selected" : ""}`}
+            onClick={() => pickScope("sealed")}
+          >
+            <span className="cg-sh-dot" />
+            <span className="cg-sh-viewrow-label">Sealed</span>
+            {scope === "sealed" && <span className="cg-sh-check">{ic.check}</span>}
+          </button>
+        </div>
+      </AnchoredPopover>
+    </>
+  );
+}
+
 export default function SiteHeader({ session, theme, setTheme, onSignOut }: Props) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -121,7 +268,6 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   const avatarUrl = profile?.avatar_url || null;
 
   const [accountOpen, setAccountOpen] = useState(false);
-  const [collectionOpen, setCollectionOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -131,7 +277,6 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   const searchExpanded = searchFocused || searchTerm.trim() !== "" || onSearchPage;
 
   const accountRef = useRef<HTMLDivElement>(null);
-  const collectionRef = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const mobileSearchInputRef = useRef<HTMLInputElement>(null);
@@ -166,24 +311,24 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   // Close every menu on route change.
   useEffect(() => {
     setAccountOpen(false);
-    setCollectionOpen(false);
     setDrawerOpen(false);
   }, [location.pathname]);
 
-  // Dismiss the account menu, the My Collection caret dropdown and the mobile
-  // drawer on outside-pointerdown + Escape (+ resize). None of these closed on
-  // scroll before, so closeOnScroll:false preserves that. The drawer already
-  // has a scrim for outside clicks; useDismiss adds the Escape/resize close it
-  // shared with the popovers in the old hand-rolled effect.
+  // Dismiss the account menu and the mobile drawer on outside-pointerdown +
+  // Escape (+ resize). Neither closed on scroll before, so closeOnScroll:false
+  // preserves that. The drawer already has a scrim for outside clicks; useDismiss
+  // adds the Escape/resize close. (The binder popover has its own dismiss via
+  // useAnchoredPopover.)
   useDismiss({ active: accountOpen, ref: accountRef, onDismiss: () => setAccountOpen(false), closeOnScroll: false });
-  useDismiss({ active: collectionOpen, ref: collectionRef, onDismiss: () => setCollectionOpen(false), closeOnScroll: false });
   useDismiss({ active: drawerOpen, ref: drawerRef, onDismiss: () => setDrawerOpen(false), closeOnScroll: false });
 
-  // "/" focuses the header search field (design shortcut), unless the user is
-  // already typing somewhere.
+  // "/" and Cmd/Ctrl+K focus the header search field (design shortcuts, D12),
+  // unless the user is already typing somewhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const isSlash = e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey;
+      const isCmdK = (e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K");
+      if (!isSlash && !isCmdK) return;
       const el = document.activeElement;
       const tag = el?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || (el as HTMLElement | null)?.isContentEditable) return;
@@ -193,6 +338,23 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // Build the /search target for a term. When ALREADY on /search we preserve the
+  // page's other query params (tab + per-group filters + page — SearchPage keeps
+  // them in the URL, Phase 4) and only swap ?q=, so refining a search in place
+  // doesn't blow away the active tab/filters. From any other route there are no
+  // such params to keep, so it's the bare /search?q=. An empty term exits to home
+  // (on /search) or the bare results page (elsewhere).
+  const buildSearchTarget = (term: string): string => {
+    const onSearch = location.pathname === "/search";
+    if (!term) return onSearch ? "/" : "/search";
+    if (onSearch) {
+      const params = new URLSearchParams(location.search);
+      params.set("q", term);
+      return `/search?${params.toString()}`;
+    }
+    return `/search?q=${encodeURIComponent(term)}`;
+  };
 
   // Live search: as the user types, route to the dedicated /search results page
   // (debounced). Once already on /search, keystrokes replace the entry so they
@@ -217,7 +379,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     const id = window.setTimeout(() => {
       // Reaching here with no term means we're on /search and it had a query
       // (the guards above cover every other empty case) → go home.
-      navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/", { replace: onSearch });
+      navigate(buildSearchTarget(q), { replace: onSearch });
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(id);
   }, [searchTerm, location.pathname, location.search, navigate]);
@@ -274,14 +436,11 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     setDrawerOpen(false);
     // Submitting an empty field from /search exits home (matches the live-clear
     // behavior); from anywhere else it lands on the bare results page.
-    navigate(q ? `/search?q=${encodeURIComponent(q)}` : onSearchPage ? "/" : "/search", {
-      replace: onSearchPage,
-    });
+    navigate(buildSearchTarget(q), { replace: onSearchPage });
   };
 
   const pickScope = (scope: CollectionScopePref) => {
     writeCollectionScope(scope);
-    setCollectionOpen(false);
     setDrawerOpen(false);
     navigate("/collection");
   };
@@ -295,60 +454,25 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
 
   const proBadge = paid ? <span className="cg-sh-pro">◆ PRO</span> : null;
 
-  const collectionNav = (
-    <div className="cg-sh-navitem-wrap" ref={collectionRef}>
-      <div className={`cg-sh-navitem${active === "collection" ? " is-active" : ""}`}>
-        <Link to="/collection" className="cg-sh-navitem-label">My Collection</Link>
-        <button
-          type="button"
-          className={`cg-sh-caret${collectionOpen ? " is-open" : ""}`}
-          aria-label="Switch collection view"
-          aria-expanded={collectionOpen}
-          onClick={() => setCollectionOpen((v) => !v)}
-        >
-          {ic.chevron}
-        </button>
-      </div>
-      {collectionOpen && (
-        <div className="cg-sh-pop cg-sh-viewpop" role="menu">
-          {/* Which collection (personal or a shared binder) sits above which
-              VIEW of it — the binder is the context, singles/sealed the lens.
-              Only mounted for a signed-in user: BinderSwitcher runs a
-              per-user query and this header also renders for anon visitors. */}
-          {session && (
-            <>
-              <BinderSwitcher session={session} onPicked={() => setCollectionOpen(false)} />
-              <div className="cg-bs-sep" />
-            </>
-          )}
-          <div className="cg-sh-pop-eyebrow">View</div>
-          <div className="cg-sh-viewrows">
-            <button type="button" className="cg-sh-viewrow is-selected" onClick={() => pickScope("singles")}>
-              <span className="cg-sh-dot" />
-              <span className="cg-sh-viewrow-label">Singles</span>
-              <span className="cg-sh-check">{ic.check}</span>
-            </button>
-            <button type="button" className="cg-sh-viewrow" onClick={() => pickScope("sealed")}>
-              <span className="cg-sh-dot" />
-              <span className="cg-sh-viewrow-label">Sealed</span>
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  const navItems: NavItem[] = [
+    { key: "home", to: "/", label: "Home", icon: ic.home },
+    { key: "sets", to: "/sets", label: "Sets", icon: ic.sets },
+    { key: "catalog", to: "/catalog", label: "Catalog", icon: ic.catalog },
+    { key: "collection", to: "/collection", label: "My Collection", icon: ic.collection },
+    { key: "deals", to: "/deals", label: "Deals", icon: ic.deals, badge: dealsCount },
+    { key: "alerts", to: "/alerts", label: "Price alerts", icon: ic.alerts, badge: alertsCount, pill: true },
+  ];
 
   const desktopNav = (
     <nav className="cg-sh-nav">
-      {collectionNav}
-      <Link to="/deals" className={`cg-sh-navitem${active === "deals" ? " is-active" : ""}`}>
-        <span className="cg-sh-navitem-label">Deals</span>
-        {dealsCount > 0 && <span className="cg-sh-badge">{badgeText(dealsCount)}</span>}
-      </Link>
-      <Link to="/alerts" className={`cg-sh-navitem${active === "alerts" ? " is-active" : ""}`}>
-        <span className="cg-sh-navitem-label">Price alerts</span>
-        {alertsCount > 0 && <span className="cg-sh-badge cg-sh-badge--pill">{badgeText(alertsCount)}</span>}
-      </Link>
+      {navItems.map((item) => (
+        <Link key={item.to} to={item.to} className={`cg-sh-navitem${active === item.key ? " is-active" : ""}`}>
+          <span className="cg-sh-navitem-label">{item.label}</span>
+          {item.badge != null && item.badge > 0 && (
+            <span className={`cg-sh-badge${item.pill ? " cg-sh-badge--pill" : ""}`}>{badgeText(item.badge)}</span>
+          )}
+        </Link>
+      ))}
     </nav>
   );
 
@@ -374,6 +498,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
         aria-label="Search cards"
         autoComplete="off"
       />
+      <span className="cg-sh-kbd" aria-hidden>/</span>
     </form>
   );
 
@@ -468,15 +593,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     </div>
   );
 
-  /* ── Mobile bottom tab bar ─────────────────────────────────────────────── */
-  const tabs: { key: ActivePage; to: string; label: string; icon: ReactNode; dot?: boolean }[] = [
-    { key: "collection", to: "/collection", label: "Collection", icon: ic.collection },
-    { key: "deals", to: "/deals", label: "Deals", icon: ic.deals },
-    { key: "alerts", to: "/alerts", label: "Alerts", icon: ic.alerts, dot: alertsCount > 0 },
-    { key: "settings", to: "/settings", label: "Settings", icon: ic.settings },
-  ];
-
-  /* ── Mobile drawer ─────────────────────────────────────────────────────── */
+  /* ── Mobile drawer (account / overflow) ────────────────────────────────── */
   const drawer = drawerOpen && (
     <div className="cg-sh-drawer-root">
       <div className="cg-sh-scrim" onClick={() => setDrawerOpen(false)} />
@@ -502,17 +619,30 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
         </div>
 
         <div className="cg-sh-drawer-body">
+          <Link to="/" className={`cg-sh-drawer-item${active === "home" ? " is-active" : ""}`} onClick={() => setDrawerOpen(false)}>
+            <span className="cg-sh-drawer-ic">{ic.home}</span>
+            <span className="cg-sh-drawer-label">Home</span>
+          </Link>
+          <Link to="/sets" className={`cg-sh-drawer-item${active === "sets" ? " is-active" : ""}`} onClick={() => setDrawerOpen(false)}>
+            <span className="cg-sh-drawer-ic">{ic.sets}</span>
+            <span className="cg-sh-drawer-label">Sets</span>
+          </Link>
+          <Link to="/catalog" className={`cg-sh-drawer-item${active === "catalog" ? " is-active" : ""}`} onClick={() => setDrawerOpen(false)}>
+            <span className="cg-sh-drawer-ic">{ic.catalog}</span>
+            <span className="cg-sh-drawer-label">Catalog</span>
+          </Link>
+
+          <div className="cg-sh-drawer-divider" />
+
           <div className={`cg-sh-drawer-item${active === "collection" ? " is-active" : ""}`}>
             <Link to="/collection" className="cg-sh-drawer-item-main" onClick={() => setDrawerOpen(false)}>
               <span className="cg-sh-drawer-ic">{ic.collection}</span>
               <span className="cg-sh-drawer-label">My Collection</span>
             </Link>
           </div>
-          {/* Same switcher as the desktop caret dropdown — a phone user must be
+          {/* Same switcher as the persistent binder control — a phone user must be
               able to see and change which binder they're writing into. */}
-          {session && (
-            <BinderSwitcher session={session} onPicked={() => setDrawerOpen(false)} />
-          )}
+          {session && <BinderSwitcher session={session} onPicked={() => setDrawerOpen(false)} />}
           <button type="button" className="cg-sh-drawer-sub is-selected" onClick={() => pickScope("singles")}>
             <span className="cg-sh-dot" />
             <span className="cg-sh-viewrow-label">Singles</span>
@@ -583,7 +713,8 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     <div className="cg-sh-root">
       <header className={`cg-sh${scrolled ? " is-scrolled" : ""}`}>
         <div className="cg-sh-inner">
-          {/* Desktop bar — two rows: nav on top, search on its own row below. */}
+          {/* Desktop bar — two rows: brand + domain + search + account on top,
+              subnav + persistent binder control below. */}
           <div className="cg-sh-desktop">
             <div className="cg-sh-deskrow cg-sh-deskrow--main">
               <Link to="/" className="cg-sh-brand" onClick={() => setSearchTerm("")}>
@@ -594,16 +725,20 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
                 </span>
               </Link>
               {proBadge}
-              {desktopNav}
-              <div className="cg-sh-spacer" />
+              <DomainSwitch />
+              {searchField}
               {accountArea}
             </div>
-            <div className="cg-sh-deskrow cg-sh-deskrow--search">
-              {searchField}
+            <div className="cg-sh-deskrow cg-sh-deskrow--sub">
+              {desktopNav}
+              <div className="cg-sh-spacer" />
+              <BinderControl session={session} />
             </div>
           </div>
 
-          {/* Mobile top bar (two rows) */}
+          {/* Mobile top bar — brand + menu, then a full-width search row, then an
+              adaptive icon subnav with the binder control (replaces the removed
+              bottom tab bar, D3). */}
           <div className="cg-sh-mobile">
             <div className="cg-sh-mobile-row1">
               <Link to="/" className="cg-sh-brand cg-sh-brand--sm" onClick={() => setSearchTerm("")}>
@@ -641,22 +776,26 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
                 autoComplete="off"
               />
             </form>
+            <div className="cg-sh-mobile-nav">
+              {navItems.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`cg-sh-mnav${active === item.key ? " is-active" : ""}`}
+                  aria-label={item.label}
+                >
+                  <span className="cg-sh-mnav-ic">
+                    {item.icon}
+                    {item.badge != null && item.badge > 0 && <span className="cg-sh-mnav-dot" />}
+                  </span>
+                  <span className="cg-sh-mnav-label">{item.label}</span>
+                </Link>
+              ))}
+              <BinderControl session={session} variant="mobile" />
+            </div>
           </div>
         </div>
       </header>
-
-      {/* Mobile bottom tab bar */}
-      <nav className="cg-sh-tabbar">
-        {tabs.map((t) => (
-          <Link key={t.to} to={t.to} className={`cg-sh-tab${active === t.key ? " is-active" : ""}`}>
-            <span className="cg-sh-tab-ic">
-              {t.icon}
-              {t.dot && <span className="cg-sh-tab-dot" />}
-            </span>
-            <span className="cg-sh-tab-label">{t.label}</span>
-          </Link>
-        ))}
-      </nav>
 
       {drawer}
     </div>

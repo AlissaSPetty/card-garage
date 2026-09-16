@@ -141,7 +141,7 @@ export default function SetCompletionPage({ session }: Props) {
 
   return (
     <div className="app-shell">
-      <main className="billing-page">
+      <main className="billing-page cg-set-checklist-page">
         {!cardSet ? (
           <p className="text-muted">No set specified.</p>
         ) : (
@@ -225,7 +225,7 @@ export default function SetCompletionPage({ session }: Props) {
                       tcgplayer_price_cents: card.tcgplayer_price_cents,
                     });
                     return (
-                      <div key={card.id} className="db-card-tile" style={{ opacity: owned ? 1 : 0.55 }}>
+                      <div key={card.id} className="db-card-tile">
                         <Link to={`/card/${card.id}`} className="db-card-tile-link">
                           <div className="db-card-art">
                             <CardImage

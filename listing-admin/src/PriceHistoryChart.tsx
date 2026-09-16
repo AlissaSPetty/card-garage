@@ -67,11 +67,25 @@ function soldSourceKey(finish: TcgFinish): string {
   return `${soldKey(finish)}__source`;
 }
 
-type ChartPoint = {
+export type ChartPoint = {
   /** YYYY-MM-DD (local); other keys are per-line dollar values or `${soldKey}__source` markers. */
   [key: string]: number | string | undefined;
   day: string;
 };
+
+/** Selectable history window. "all" is the full series — kept alongside the
+ *  fixed windows per the UI-overhaul Regression Guard (§10). */
+export type HistoryRange = 7 | 30 | 90 | 180 | "all";
+
+export const HISTORY_RANGES: ReadonlyArray<{ value: HistoryRange; label: string; aria: string }> = [
+  { value: 7, label: "7D", aria: "7 days" },
+  { value: 30, label: "30D", aria: "30 days" },
+  { value: 90, label: "90D", aria: "90 days" },
+  { value: 180, label: "180D", aria: "180 days" },
+  { value: "all", label: "All", aria: "Full history" },
+];
+
+export const DEFAULT_HISTORY_RANGE: HistoryRange = 90;
 
 function localDayKey(iso: string): string {
   const d = new Date(iso);
@@ -226,6 +240,21 @@ export function buildDailySeries(rows: PriceHistoryRow[]): {
   };
 }
 
+/**
+ * Windows a contiguous daily series to the last `range` days. The full series
+ * is fetched once; this is a pure display filter over it (the query is
+ * unchanged). "all" returns every point — the full-series view stays reachable.
+ */
+export function windowSeriesByDays(points: ChartPoint[], range: HistoryRange): ChartPoint[] {
+  if (range === "all" || points.length === 0) return points;
+  const last = points[points.length - 1].day;
+  const [y, m, d] = last.split("-").map(Number);
+  const cutoff = new Date(y, m - 1, d);
+  cutoff.setDate(cutoff.getDate() - (range - 1));
+  const cutoffKey = localDayKey(cutoff.toISOString());
+  return points.filter((p) => p.day >= cutoffKey);
+}
+
 export type PriceHistoryChartProps = {
   cardId: string;
   /**
@@ -243,6 +272,7 @@ export default function PriceHistoryChart({ cardId, hasGradedData = false }: Pri
   const [gradedRows, setGradedRows] = useState<PriceHistoryRow[] | null>(null);
   // null = default selection (top DEFAULT_VISIBLE_GRADES by sample size)
   const [selectedGrades, setSelectedGrades] = useState<Set<string> | null>(null);
+  const [range, setRange] = useState<HistoryRange>(DEFAULT_HISTORY_RANGE);
 
   useEffect(() => {
     let cancelled = false;
@@ -305,6 +335,10 @@ export default function PriceHistoryChart({ cardId, hasGradedData = false }: Pri
     () => buildDailySeries(mergedRows),
     [mergedRows],
   );
+
+  // Client-side window over the full fetched series — the "All" option keeps
+  // the full-series view (Regression Guard).
+  const windowedPoints = useMemo(() => windowSeriesByDays(points, range), [points, range]);
 
   const visibleGrades = useMemo(() => {
     if (!showGraded) return [];
@@ -385,9 +419,23 @@ export default function PriceHistoryChart({ cardId, hasGradedData = false }: Pri
         </p>
       ) : (
         <div style={{ padding: "0.75rem 0 0.5rem" }}>
+          <div className="cd-hist-ranges" role="group" aria-label="Price history range">
+            {HISTORY_RANGES.map(({ value, label, aria }) => (
+              <button
+                key={String(value)}
+                type="button"
+                className={`cd-hist-range${range === value ? " cd-hist-range--active" : ""}`}
+                aria-pressed={range === value}
+                aria-label={aria}
+                onClick={() => setRange(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <ResponsiveContainer width="100%" height={220}>
             <LineChart
-              data={points}
+              data={windowedPoints}
               margin={{ top: 4, right: 16, bottom: 4, left: 4 }}
             >
               <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.25} />

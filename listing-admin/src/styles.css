@@ -41,9 +41,20 @@
   --radius-md: 10px;
   --radius-lg: 14px;
 
-  --font-body: "Inter", system-ui, -apple-system, sans-serif;
-  --font-display: "Nunito", "Inter", sans-serif;
-  --font-mono: "Inter", system-ui, -apple-system, sans-serif;
+  /* UI overhaul geometry tokens (design/tokens.json). Mapped onto the existing
+     --radius-* scale where components already reference it. */
+  --radius-panel: 8px;
+  --radius-control: 5px;
+  --radius-search: 7px;
+  --radius-art: 6px;
+
+  /* UI overhaul brand faces (self-hosted, see fonts.css). Bricolage Grotesque
+     for display/headings, Public Sans for body, IBM Plex Mono for numeric/data.
+     These replace the legacy Inter/Nunito (light) and Space Grotesk/Space Mono
+     (dark) values and apply in BOTH themes. See invariant #10. */
+  --font-body: "Public Sans", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   font-family: var(--font-body);
   line-height: 1.5;
@@ -53,6 +64,71 @@
     radial-gradient(ellipse 90% 55% at 100% -15%, oklch(72% 0.18 300 / 0.10), transparent 45%),
     radial-gradient(ellipse 70% 40% at 0% 100%, oklch(62% 0.18 300 / 0.06), transparent 50%);
   background-attachment: fixed;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   UI OVERHAUL — PALETTE TOKENS ("Ink + lilac", locked in 2026-09-14)
+   Semantic --cg-* core tokens. "Ink + lilac" is the single permanent palette
+   (the Phase 1 citron/cherry candidates + the dev palette switcher were removed).
+   Light values live unconditionally in :root; dark overrides live in the
+   html[data-theme="dark"] block further down.
+
+   Derived extras (accent-hover, label, meta, surface-hi, …) and the legacy
+   structural bridges reference these core tokens once (in the trailing :root
+   block) so they follow the active theme. --cg-action / --cg-action-ink
+   (filled-button fill + its own foreground) are SEPARATE from --cg-accent
+   (text/icon/link): the handoff forbids reusing a text accent as a button fill
+   without its own foreground.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Ink + lilac — light */
+:root {
+  --cg-bg: #f3f2f7;
+  --cg-surface: #ffffff;
+  --cg-text: #272338;
+  --cg-text-muted: #696276;
+  --cg-border: #e0dce9;
+  --cg-accent: #6243a8;
+  --cg-accent-soft: #eee5ff;
+  --cg-action: #c9afff;
+  --cg-action-ink: #322046;
+  --cg-success: #246d55;
+  --cg-danger: #af3c68;
+  --cg-danger-ink: #ffffff;
+  --cg-photo: #eae6f2;
+  --cg-trim: #c9afff;
+  --cg-petrol: #403251;
+  --cg-label-bg: #eae5f4;
+  --cg-chart-purple: #8b5cf6;
+  --cg-chart-orange: #c76a16;
+  --cg-chart-blue: #277ab4;
+}
+
+/* Derived extras + legacy structural bridges — defined once, referencing the
+   core tokens so they follow the active palette AND theme. The dark block below
+   no longer redefines these (it did, with fixed violet/gray values) so they
+   stay palette-accurate in dark too. */
+:root {
+  /* app-specific accent siblings */
+  --cg-accent-hover: color-mix(in srgb, var(--cg-accent) 84%, var(--cg-text));
+  --cg-action-hover: color-mix(in srgb, var(--cg-action) 88%, var(--cg-text));
+  --cg-accent-gray: var(--cg-text-muted);
+  --cg-surface-hi: color-mix(in srgb, var(--cg-surface) 93%, var(--cg-text));
+  --cg-label: var(--cg-text);
+  --cg-meta: var(--cg-text-muted);
+  --cg-tcg-accent: var(--cg-accent);
+
+  /* legacy tokens pre-existing rules read — bridge them to the palette so the
+     page background, panels, borders and primary text follow the reskin
+     without touching each rule. Re-set (identically) inside the dark block. */
+  --surface: var(--cg-surface);
+  --bg-page: var(--cg-bg);
+  --border-subtle: var(--cg-border);
+  --neutral-950: var(--cg-text);
+
+  /* the legacy light background gradient is violet-tinted; neutralize it so it
+     doesn't clash with the citron/cherry palettes (dark already sets none). */
+  background-image: none;
 }
 
 *,
@@ -451,6 +527,13 @@ html[data-theme="dark"] .auth-method-toggle button.active {
   font-size: 0.9rem;
 }
 
+/* Set Completion (checklist) reuses .billing-page for its frame/spacing but
+   the card grid reads cramped at that 720px cap — let it fill the body's own
+   1180px ceiling (styles.css:143) instead of DealsPage's narrower column. */
+.cg-set-checklist-page {
+  max-width: none;
+}
+
 /* ── Search results page (/search) ─────────────────────────────────────── */
 .search-page {
   display: flex;
@@ -659,8 +742,8 @@ select:hover {
 input:focus,
 select:focus {
   outline: none;
-  border-color: var(--pk-blue-600);
-  box-shadow: 0 0 0 3px var(--pk-blue-50);
+  border-color: var(--cg-accent, var(--pk-blue-600));
+  box-shadow: 0 0 0 3px var(--cg-accent-soft, var(--pk-blue-50));
 }
 
 button {
@@ -1367,31 +1450,29 @@ html[data-theme="dark"] .tcgplayer-delta-flat {
 html[data-theme="dark"] {
   color-scheme: dark;
 
-  /* Card Garage brand refresh (dark mode only) — see DESIGN_HANDOFF.md /
-     the brand guidelines handoff. Neutral gray UI base + violet/light-gray
-     accent pair, TCG-agnostic (violet is specifically today's Pokémon accent). */
-  --cg-bg: #38383e;
-  --cg-surface: #48484f;
-  --cg-surface-hi: #54545b;
-  --cg-border: #5e5e66;
-  --cg-text: #f8f8f6;
-  --cg-text-muted: #bdbdc2;
-  /* Sky-blue label/metadata pair (Sky Blue + Label Font handoff, 2026-07-22):
-     bright tier for section labels & stat headings, muted tier for supporting
-     metadata (timestamps, set info, secondary counts). Replaces the old
-     neutral grays (#8a8a90 / #65656d) in those roles only — --cg-text-muted
-     stays for general muted body copy, and mechanical-font elements keep the
-     lighter token per invariant #10. */
-  --cg-label: oklch(70% 0.1 240);
-  --cg-meta: oklch(62% 0.08 240);
-  --cg-accent: oklch(72% 0.18 300);
-  --cg-accent-hover: oklch(82% 0.14 300);
-  --cg-success: oklch(74% 0.14 160);
-  --cg-accent-gray: #b8b8b8;
-  --cg-danger: #fb7185;
-  /* Swappable per-TCG accent — defaults to violet (Pokémon); a future TCG
-     overrides just this one token/label, nothing else. */
-  --cg-tcg-accent: var(--cg-accent);
+  /* UI overhaul: dark-mode core --cg-* values for the single "Ink + lilac"
+     palette. The derived extras (accent-hover, label, meta, surface-hi,
+     accent-gray, tcg-accent) are NOT defined here — the trailing :root block
+     derives them from these core tokens so they follow the active theme. */
+  --cg-bg: #191623;
+  --cg-surface: #252031;
+  --cg-border: #42364f;
+  --cg-text: #f4efff;
+  --cg-text-muted: #bcb2ce;
+  --cg-accent: #ceb2ff;
+  --cg-accent-soft: #3b2c51;
+  --cg-action: #ceb2ff;
+  --cg-action-ink: #322046;
+  --cg-success: #87d5b5;
+  --cg-danger: #ffa4c5;
+  --cg-danger-ink: #42212f;
+  --cg-photo: #30283f;
+  --cg-trim: #ceb2ff;
+  --cg-petrol: #c2b0d5;
+  --cg-label-bg: #32283f;
+  --cg-chart-purple: #b49bff;
+  --cg-chart-orange: #ffb56b;
+  --cg-chart-blue: #75baff;
 
   --neutral-950: var(--cg-text);
   --neutral-900: #ededee;
@@ -1437,26 +1518,25 @@ html[data-theme="dark"] {
   --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.4);
   --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.32);
 
-  /* Typography (brand refresh): Space Grotesk for display/headings, Space
-     Mono for prices/data/table content. The Big Shoulders Display
-     "mechanical" accent (--font-mechanical) was retired 2026-07-25 — it read
-     poorly at every size it was used at, so its surfaces now use
-     --font-display. Do not reintroduce it (see invariant #10). */
-  --font-body: "Space Grotesk", "Inter", system-ui, sans-serif;
-  --font-display: "Space Grotesk", "Nunito", "Inter", sans-serif;
-  --font-mono: "Space Mono", "Inter", system-ui, monospace;
+  /* Typography (UI overhaul, Phase 1): brand faces now apply in both themes —
+     Bricolage Grotesque (display) / Public Sans (body) / IBM Plex Mono
+     (numeric/data), replacing the dark block's old Space Grotesk / Space Mono.
+     The retired mechanical face (--font-mechanical) stays gone (invariant #10). */
+  --font-body: "Public Sans", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
-  /* Primary/secondary button skin (brand guidelines §03) — flat violet accent,
-     3px radius, Space Grotesk 700, no gradient/border. Only affects the
-     bare `button`/`button.secondary` rules; buttons that reset their own
-     appearance with a more specific class (toggle rows, icon buttons,
-     etc.) are unaffected, same as in light mode. White text on the violet
-     accent; hover swaps --btn-bg to --cg-accent-hover (rule below). */
+  /* Primary/secondary button skin — flat filled accent, 3px radius, no
+     gradient/border. Uses --cg-action + --cg-action-ink (NOT --cg-accent): the
+     filled fill needs its own contrasting foreground (a bright citron/pink fill
+     with white text fails; action-ink is the paired dark/light ink). Only
+     affects bare `button`/`button.secondary`; class-styled buttons are
+     unaffected. Hover swaps --btn-bg to --cg-action-hover (rule below). */
   --btn-padding: 11px 22px;
   --btn-radius: 3px;
   --btn-border: none;
-  --btn-bg: var(--cg-accent);
-  --btn-text: #f8f8f6;
+  --btn-bg: var(--cg-action);
+  --btn-text: var(--cg-action-ink);
   --btn-font: var(--font-display);
   --btn-font-weight: 700;
   --btn-secondary-bg: transparent;
@@ -1471,11 +1551,11 @@ html[data-theme="dark"] {
   font-family: var(--font-body);
 }
 
-/* Hover on the violet primary button: lighter violet variant. Swaps the
+/* Hover on the primary filled button: a slightly shifted action tint. Swaps the
    custom property (not the background rule) so only buttons whose background
    comes from --btn-bg are affected — class-styled buttons keep their own. */
 html[data-theme="dark"] button:hover:not(:disabled) {
-  --btn-bg: var(--cg-accent-hover);
+  --btn-bg: var(--cg-action-hover);
 }
 
 html[data-theme="dark"] .app-header {
@@ -1678,7 +1758,7 @@ html[data-theme="dark"] td.price-down {
 }
 
 .card-detail-media-button:focus-visible {
-  outline: 2px solid var(--pk-blue-600);
+  outline: 2px solid var(--cg-accent, var(--pk-blue-600));
   outline-offset: 3px;
 }
 
@@ -1804,15 +1884,15 @@ html[data-theme="dark"] td.price-down {
 }
 
 .db-csv-table th {
-  background: var(--neutral-100);
+  background: var(--cg-label-bg);
   font-size: 0.62rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--neutral-500);
+  color: var(--cg-text-muted);
 }
 
 html[data-theme="dark"] .db-csv-table th {
-  background: rgba(51, 65, 85, 0.4);
+  background: var(--cg-surface-hi);
 }
 
 .db-csv-status {
@@ -1820,11 +1900,11 @@ html[data-theme="dark"] .db-csv-table th {
 }
 
 .db-csv-status--ok {
-  color: var(--pk-green-700);
+  color: var(--cg-success);
 }
 
 .db-csv-status--error {
-  color: var(--danger-600, #dc2626);
+  color: var(--cg-danger);
 }
 
 .db-csv-actions {
@@ -1840,7 +1920,7 @@ html[data-theme="dark"] .db-csv-table th {
   margin: 0;
   font-size: inherit;
   font-family: inherit;
-  color: var(--pk-blue-700);
+  color: var(--cg-accent);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -2084,15 +2164,15 @@ html[data-theme="dark"] .db-csv-table th {
   font-size: 0.8rem;
   font-weight: 700;
   line-height: 1;
-  color: var(--pk-blue-800);
+  color: var(--cg-accent, var(--pk-blue-800));
   background: var(--surface);
-  border: 1px solid var(--pk-blue-600);
+  border: 1px solid var(--cg-accent, var(--pk-blue-600));
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .collection-stepper-button:hover:not(:disabled) {
-  background: var(--pk-blue-50);
+  background: var(--cg-accent-soft, var(--pk-blue-50));
 }
 
 .collection-stepper-button:disabled {
@@ -2125,19 +2205,19 @@ html[data-theme="dark"] .db-csv-table th {
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
-  color: var(--pk-blue-800);
+  color: var(--cg-accent, var(--pk-blue-800));
   background: var(--surface);
-  border: 1px solid var(--pk-blue-600);
+  border: 1px solid var(--cg-accent, var(--pk-blue-600));
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .collection-stepper-quickadd-btn:hover:not(:disabled) {
-  background: var(--pk-blue-50);
+  background: var(--cg-accent-soft, var(--pk-blue-50));
 }
 
 .collection-stepper-quickadd-btn[aria-expanded="true"] {
-  background: var(--pk-blue-50);
+  background: var(--cg-accent-soft, var(--pk-blue-50));
 }
 
 .collection-stepper-quickadd-btn:disabled {
@@ -3492,7 +3572,7 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
 
 .cd-header {
   background: var(--surface);
-  border-bottom: 3px solid var(--pk-yellow-400);
+  border-bottom: 3px solid var(--cg-accent, var(--pk-yellow-400));
   box-shadow: var(--shadow-sm);
 }
 
@@ -3636,11 +3716,22 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
   gap: 0.625rem;
   position: sticky;
   top: calc(52px + 1.5rem);
+  /* With no cap, a sticky column taller than the viewport (art + finish tabs +
+     My Collection with several owned lots/graded rows + Set Completion) just
+     overflows below the fold — it only "catches up" via whole-page scroll once
+     the right column's content ends below it, which on a short card (or a tall
+     left column) can put the bottom of this column out of reach entirely.
+     Capping the height and scrolling internally makes it reachable regardless
+     of how tall the right column happens to be. */
+  max-height: calc(100vh - 52px - 3rem);
+  overflow-y: auto;
 }
 
 @media (max-width: 820px) {
   .cd-left {
     position: static;
+    max-height: none;
+    overflow-y: visible;
   }
 
   .cd-art-wrap {
@@ -3669,19 +3760,23 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
 .cd-art-btn img {
   width: 100%;
   height: auto;
-  border-radius: 10px;
+  /* Contain the scan on a neutral mat so odd aspect ratios (sealed boxes,
+     jumbo/promo scans) letterbox instead of stretching (D14). */
+  object-fit: contain;
+  background: var(--cg-photo);
+  border-radius: var(--radius-art, 6px);
   display: block;
   box-shadow: var(--shadow-md);
 }
 
 .cd-art-btn:focus-visible {
-  outline: 2px solid var(--pk-blue-600);
+  outline: 2px solid var(--cg-accent);
   outline-offset: 3px;
 }
 
 .cd-art-skeleton {
   aspect-ratio: 63 / 88;
-  border-radius: 10px;
+  border-radius: var(--radius-art, 6px);
 }
 
 /* cd-art-placeholder / cd-art-initial / cd-art-fallback-name replaced by
@@ -3705,8 +3800,8 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
 
 /* Collection panel */
 .cd-collection-panel {
-  background: var(--pk-blue-50);
-  border: 1px solid var(--pk-blue-100);
+  background: var(--cg-accent-soft, var(--pk-blue-50));
+  border: 1px solid var(--cg-border, var(--pk-blue-100));
   border-radius: 8px;
   padding: 10px 12px;
 }
@@ -3908,20 +4003,61 @@ html[data-theme="dark"] .cd-graded-details-toggle {
     display: contents;
   }
 
+  /* Narrow stack order (handoff §"Card and sealed research"):
+     identity → listings → analysis(tabs) → details. */
   .cd-art-wrap {
-    order: -3;
+    order: -5;
   }
 
   .cd-name-block {
-    order: -2;
+    order: -4;
   }
 
   .cd-meta-grid {
+    order: -3;
+  }
+
+  .cd-market-overview {
+    order: -2;
+  }
+
+  .cd-listings {
     order: -1;
+  }
+
+  .cd-research {
+    order: 0;
+  }
+
+  /* Everything else — the left-rail collection/set panels and the alerts +
+     owner-count row — is "details", stacked after the analysis tabs. */
+  .cd-finish-tabs,
+  .cd-collection-panel,
+  .cd-set-completion,
+  .cd-set-explore,
+  .cd-card-meta,
+  .cd-section-row {
+    order: 1;
   }
 }
 
 /* Name block */
+/* Set logo kicker above the card name — the wide wordmark (distinct from the
+   small .db-set-symbol inside the set tag chip below), giving the set brand
+   a presence at the top of the "copy" column instead of only appearing as
+   text in the subtitle/tags. Height-capped and left-aligned like the name
+   itself; a set with no TCGdex logo simply renders nothing here (~1/3 of
+   sets), same absence rule as everywhere else set art shows up. */
+.cd-set-logo-kicker {
+  display: block;
+  height: 36px;
+  width: auto;
+  max-width: 200px;
+  object-fit: contain;
+  object-position: left center;
+  margin: 0 0 8px;
+}
+
 .cd-card-name {
   font-family: var(--font-display);
   font-size: 1.7rem;
@@ -3966,6 +4102,15 @@ html[data-theme="dark"] .cd-set-position--top {
 
 html[data-theme="dark"] .cd-tag {
   background: rgba(51, 65, 85, 0.5);
+}
+
+/* Set symbol inside the set-completion tag. The tag is 0.67rem, so the base
+   16px `.db-set-symbol` would tower over its own text — scale with the type. */
+.cd-tag .cd-tag-set-symbol {
+  height: 1.15em;
+  width: auto;
+  margin-right: 4px;
+  vertical-align: -0.2em;
 }
 
 .cd-rarity {
@@ -4047,9 +4192,9 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 
 /* Section cards */
 .cd-section {
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  background: var(--cg-surface);
+  border: 1px solid var(--cg-border);
+  border-radius: var(--radius-panel, 8px);
   overflow: hidden;
   box-shadow: var(--shadow-sm);
 }
@@ -4100,7 +4245,7 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   height: 61px;
   object-fit: contain;
   border-radius: 0.25rem;
-  background: var(--cg-surface-2, rgba(128, 128, 128, 0.12));
+  background: var(--cg-photo);
 }
 
 .deal-card-body {
@@ -4136,8 +4281,9 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   border-radius: 999px;
   font-size: 0.8rem;
   font-weight: 700;
-  color: #fff;
-  background: var(--pk-green-700, oklch(52% 0.14 160));
+  color: var(--cg-success);
+  background: color-mix(in srgb, var(--cg-success) 15%, var(--cg-surface));
+  border: 1px solid color-mix(in srgb, var(--cg-success) 30%, var(--cg-surface));
 }
 
 .deal-card-actions {
@@ -4152,6 +4298,17 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 .deal-card-cta {
   white-space: nowrap;
   text-align: center;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+  border: 1px solid transparent;
+  background: var(--cg-action);
+  color: var(--cg-action-ink);
+}
+.deal-card-cta:hover {
+  background: var(--cg-action-hover);
 }
 
 /* Mark-sold button — secondary to the affiliate "View on eBay" CTA. */
@@ -4190,16 +4347,16 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   line-height: 1.25;
 }
 .deal-card-sold--verified {
-  border-color: var(--pk-green-700, oklch(52% 0.14 160));
+  border-color: var(--cg-success);
 }
 .deal-card-sold--verified .deal-card-sold-label {
-  color: var(--pk-green-700, oklch(52% 0.14 160));
+  color: var(--cg-success);
 }
 .deal-card-sold--unverified {
-  border-color: var(--cg-amber, oklch(70% 0.15 75));
+  border-color: var(--cg-chart-orange);
 }
 .deal-card-sold--error {
-  border-color: var(--cg-danger, oklch(58% 0.2 25));
+  border-color: var(--cg-danger);
 }
 .deal-card-sold-retry {
   align-self: flex-start;
@@ -4207,7 +4364,7 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   padding: 0;
   background: none;
   border: none;
-  color: var(--cg-link, inherit);
+  color: var(--cg-accent);
   font-size: 0.8rem;
   font-weight: 600;
   text-decoration: underline;
@@ -4338,9 +4495,9 @@ html[data-theme="dark"] .cd-grader {
 
 /* PriceHistoryChart wrapper gets cd-section treatment */
 .price-history-chart {
-  background: var(--surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  background: var(--cg-surface);
+  border: 1px solid var(--cg-border);
+  border-radius: var(--radius-panel, 8px);
   overflow: hidden;
   box-shadow: var(--shadow-sm);
   margin-top: 0;
@@ -4490,6 +4647,126 @@ html[data-theme="dark"] .cd-market-price-value {
 
 .cd-body-bottom-spacer {
   height: 2rem;
+}
+
+/* ── Research tabs (Price history · Sales · Grading — D16) ──────────────────── */
+.cd-research {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cd-tabs-list {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--cg-border);
+}
+
+.cd-tab {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 8px 14px;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--cg-text-muted);
+  cursor: pointer;
+  border-radius: var(--radius-control, 5px) var(--radius-control, 5px) 0 0;
+}
+
+.cd-tab:hover {
+  color: var(--cg-text);
+  background: var(--cg-label-bg);
+}
+
+.cd-tab--active {
+  color: var(--cg-accent);
+  border-bottom-color: var(--cg-accent);
+}
+
+.cd-tab:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+}
+
+.cd-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.cd-tabpanel:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-control, 5px);
+}
+
+/* ── Price-history range controls (7 / 30 / 90 / 180 / All) ─────────────────── */
+.cd-hist-ranges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 1rem 0.5rem;
+}
+
+.cd-hist-range {
+  appearance: none;
+  background: var(--cg-surface);
+  border: 1px solid var(--cg-border);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--cg-text-muted);
+  cursor: pointer;
+}
+
+.cd-hist-range:hover {
+  color: var(--cg-text);
+  border-color: var(--cg-accent);
+}
+
+.cd-hist-range--active {
+  background: var(--cg-accent-soft, var(--cg-label-bg));
+  border-color: var(--cg-accent);
+  color: var(--cg-accent);
+}
+
+.cd-hist-range:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 1px;
+}
+
+/* Affiliate/sponsored disclosure on the active-listings panel (handoff §8). */
+.cd-bin-disclosure {
+  margin: 0;
+  padding: 6px 14px 0;
+}
+
+/* Sealed "Explore cards in this set" link (D10) when the completion box is
+   absent. */
+.cd-set-explore {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--cg-accent);
+  text-decoration: none;
+  padding: 4px 0;
+}
+
+.cd-set-explore:hover {
+  text-decoration: underline;
+}
+
+/* Market/MSRP multiple beside the sealed MSRP cell (reuses msrpComparison). */
+.cd-msrp-multiple {
+  font-size: 0.82em;
+  font-weight: 600;
+  color: var(--cg-text-muted);
 }
 
 /* ── Price sources — per-finish source cards (Card Garage brand handoff,
@@ -4862,11 +5139,32 @@ html[data-theme="dark"] .cd-set-completion {
   background: rgba(15, 23, 42, 0.3);
 }
 
+/* justify-content: space-between only LOOKS like it centers the middle label
+   when the logo and the fraction happen to be near-equal width — any other
+   set (a wider "123/300" fraction, no logo, a taller symbol) visibly pulls it
+   off-center. Take the label out of flow and center it against the row
+   itself instead, so it's centered regardless of its siblings' widths; the
+   fraction (now the only trailing flex item, once the label is absolute) is
+   pushed to the end with margin-left: auto instead of space-between. */
 .cd-set-completion-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  position: relative;
+  min-height: 24px;
   margin-bottom: 8px;
+}
+
+.cd-set-completion-head .cd-collection-heading {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.cd-set-completion-head .cd-set-completion-fraction {
+  margin-left: auto;
 }
 
 .cd-set-completion-fraction {
@@ -5504,19 +5802,17 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 .cg-panel-caret.is-collapsed { transform: rotate(-90deg); }
 .cg-panel-title {
   font-family: var(--font-display, "Space Grotesk", sans-serif);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--cg-label, oklch(70% 0.1 240));
 }
 .cg-panel-hint {
   flex: none;
   font-family: var(--font-display, "Space Grotesk", sans-serif);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   color: var(--cg-text-muted, #a8a8b0);
 }
 .cg-panel-head:hover .cg-panel-hint,
@@ -5536,10 +5832,9 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   /* Labels are Space Grotesk since the 2026-07-22 handoff — the widget root
      is font-mono, which now applies only to prices/numbers here. */
   font-family: var(--font-display, "Space Grotesk", sans-serif);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   color: var(--cg-cw-heading-color);
 }
 
@@ -5631,7 +5926,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 
 .cg-cw-section-label {
   border-bottom: 1px solid var(--cg-border, #5e5e66);
-  padding: 10px 16px;
+  padding: 13px 16px;
 }
 .cg-cw-recent-label {
   margin-bottom: 8px;
@@ -5665,7 +5960,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   text-overflow: ellipsis;
 }
 
-.cg-cw-valuable-col { padding: 14px; min-width: 0; }
+.cg-cw-valuable-col { padding: 16px 18px; min-width: 0; }
 .cg-cw-col-label--spaced { margin-top: 14px; }
 .cg-cw-movers-mini { margin-bottom: 4px; }
 
@@ -5942,8 +6237,10 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   cursor: pointer;
 }
 .cg-cw-toggle-btn.is-active {
-  background: var(--cg-accent, oklch(72% 0.18 300));
-  color: oklch(18% 0.1 300);
+  /* filled active toggle → action fill + its paired ink (the old hardcoded dark
+     foreground goes invisible on a palette whose accent is itself dark). */
+  background: var(--cg-action, oklch(72% 0.18 300));
+  color: var(--cg-action-ink, oklch(18% 0.1 300));
 }
 
 /* "Top" tab body (mobile) — the most-valuable rows, matched to the other two
@@ -5975,7 +6272,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 .cg-cw-stats-panel {
   border-top: 1px solid var(--cg-border, #5e5e66);
   background: var(--cg-surface-2, #3d3d43);
-  padding: 14px 16px 16px;
+  padding: 16px 16px 18px;
 }
 .cg-cw-stats-tiles {
   display: grid;
@@ -5995,10 +6292,9 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   background: var(--cg-surface-2, #3d3d43);
   border: 1px solid var(--cg-border, #5e5e66);
   border-radius: 6px;
-  padding: 10px 12px;
+  padding: 12px 14px;
 }
 .cg-cw-tile-label {
-  letter-spacing: 0.08em;
   margin-bottom: 6px;
 }
 .cg-cw-tile-num {
@@ -6077,24 +6373,22 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 
 .cg-cw-footer {
   border-top: 1px solid var(--cg-border, #5e5e66);
-  padding: 10px 18px;
+  padding: 11px 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   background: var(--cg-bg-2, #33333a);
 }
 .cg-cw-footer-updated {
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
 .cg-cw-footer-link {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-weight: 700;
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.01em;
   color: var(--cg-accent, oklch(72% 0.18 300));
   text-decoration: none;
 }
@@ -6420,8 +6714,8 @@ html[data-theme="dark"] .db-catalog-mode-toggle {
 }
 
 html[data-theme="dark"] .db-catalog-mode-toggle button.active {
-  background: var(--cg-accent, oklch(72% 0.18 300));
-  color: #14141c;
+  background: var(--cg-action, oklch(72% 0.18 300));
+  color: var(--cg-action-ink, #14141c);
 }
 
 .db-catalog-mode-toggle button:hover:not(.active) {
@@ -6517,7 +6811,7 @@ html[data-theme="dark"] .db-view-toggle button:hover:not(.active) {
   border: 2px solid rgba(30, 58, 95, 0.35);
   border-radius: var(--radius-md, 10px);
   overflow: hidden;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
   position: relative;
   padding: 10px;
 }
@@ -6526,9 +6820,29 @@ html[data-theme="dark"] .db-card-tile {
   border-color: var(--cg-border);
 }
 
+/* Playful little "pick up the card" hover: a slight lift + tilt with a springy
+   ease, plus the art zooming in a touch (.db-card-art-img below) — tasteful
+   enough for a pricing grid, not a game UI. */
 .db-card-tile:hover {
-  transform: translateY(-2px);
+  transform: translateY(-4px) scale(1.015) rotate(-0.4deg);
   box-shadow: var(--shadow-md);
+}
+
+.db-card-tile:hover .db-card-art-img {
+  transform: scale(1.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .db-card-tile,
+  .db-card-art-img {
+    transition: box-shadow 0.15s ease;
+  }
+  .db-card-tile:hover {
+    transform: none;
+  }
+  .db-card-tile:hover .db-card-art-img {
+    transform: none;
+  }
 }
 
 .db-card-tile--up  { border-color: rgba(34, 197, 94, 0.55); }
@@ -6575,6 +6889,7 @@ html[data-theme="dark"] .db-card-tile--down { border-color: rgba(239, 68, 68, 0.
      absolute layer behind this img) shows through the padded areas. */
   box-sizing: border-box;
   padding: 12px 0;
+  transition: transform 0.25s ease;
 }
 
 /* Body */
@@ -6619,13 +6934,13 @@ html[data-theme="dark"] .db-card-name {
   display: flex;
   align-items: center;
   gap: 3px;
-  background: rgba(59, 130, 246, 0.1);
-  border: 1px solid rgba(59, 130, 246, 0.22);
+  background: var(--cg-accent-soft, rgba(59, 130, 246, 0.1));
+  border: 1px solid color-mix(in srgb, var(--cg-accent, #3b82f6) 28%, transparent);
   border-radius: 4px;
   padding: 2px 6px 2px 4px;
   font-size: 0.62rem;
   font-weight: 700;
-  color: var(--pk-blue-600);
+  color: var(--cg-accent, var(--pk-blue-600));
 }
 
 /* Card-view owned badge row above the artwork. Always rendered at a fixed
@@ -6757,7 +7072,7 @@ html[data-theme="dark"] .db-card-psa10-label {
   margin-top: 4px;
   font-size: 0.62rem;
   font-weight: 600;
-  color: var(--pk-blue-600);
+  color: var(--cg-accent, var(--pk-blue-600));
 }
 
 /* Owned badge overlaid on the art's top-right, over the blurred backdrop fill.
@@ -6844,7 +7159,7 @@ html[data-theme="dark"] .db-card-psa10-label {
 }
 
 .db-sold-ebay-link:hover {
-  color: var(--pk-blue-600);
+  color: var(--cg-accent, var(--pk-blue-600));
 }
 
 /* Rarity always gets the tile's second line to itself — never truncated
@@ -7036,7 +7351,7 @@ html[data-theme="dark"] .db-list-header {
 }
 
 .db-list-row:last-child { border-bottom: none; }
-.db-list-row:hover { background: rgba(59, 130, 246, 0.04); }
+.db-list-row:hover { background: color-mix(in srgb, var(--cg-accent, #3b82f6) 8%, transparent); }
 .db-list-row--up   { background: rgba(34, 197, 94, 0.025); }
 .db-list-row--down { background: rgba(239, 68, 68, 0.025); }
 .db-list-row--up:hover  { background: rgba(34, 197, 94, 0.05); }
@@ -7686,9 +8001,11 @@ html[data-theme="dark"] .cd-pl-col-value {
 }
 
 .db-chip--active {
-  background: var(--cg-accent, var(--pk-blue-600));
-  color: #f8f8f6;
-  border-color: var(--cg-accent, var(--pk-blue-600));
+  /* filled selected chip → action fill + its paired ink (white text fails on a
+     bright citron/lilac/pink fill; action-ink is the correct foreground). */
+  background: var(--cg-action, var(--pk-blue-600));
+  color: var(--cg-action-ink, #f8f8f6);
+  border-color: var(--cg-action, var(--pk-blue-600));
 }
 
 /* Sealed category chips — the primary sort on the sealed dashboard, so the
@@ -7730,11 +8047,11 @@ html[data-theme="dark"] .cd-pl-col-value {
   /* Re-assert the accent fill + border here: `.db-chip--category` sets its own
      surface-hi background at equal specificity and later source order than the
      base `.db-chip--active`, so without this the active chip keeps the light
-     (#fff) surface and the #f8f8f6 text becomes invisible in light mode. */
-  background: var(--cg-accent, var(--pk-blue-600));
-  border-color: var(--cg-accent, var(--pk-blue-600));
-  color: #f8f8f6;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cg-accent, var(--pk-blue-600)) 26%, transparent);
+     (#fff) surface and the text becomes invisible in light mode. */
+  background: var(--cg-action, var(--pk-blue-600));
+  border-color: var(--cg-action, var(--pk-blue-600));
+  color: var(--cg-action-ink, #f8f8f6);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cg-action, var(--pk-blue-600)) 26%, transparent);
 }
 
 .db-chip-filter-row {
@@ -7786,8 +8103,8 @@ html[data-theme="dark"] .cd-pl-col-value {
 }
 
 .db-reset-filters:hover:not(:disabled) {
-  background: var(--cg-accent, var(--pk-blue-600));
-  color: #f8f8f6;
+  background: var(--cg-action, var(--pk-blue-600));
+  color: var(--cg-action-ink, #f8f8f6);
 }
 
 .db-reset-filters:disabled {
@@ -7811,8 +8128,8 @@ html[data-theme="dark"] .cd-pl-col-value {
   padding: 0 4px;
   border-radius: 999px;
   font-size: 0.6rem;
-  background: var(--cg-accent, var(--pk-blue-600));
-  color: #f8f8f6;
+  background: var(--cg-action, var(--pk-blue-600));
+  color: var(--cg-action-ink, #f8f8f6);
 }
 
 .db-reset-filters:hover:not(:disabled) .db-reset-filters-count {
@@ -8086,43 +8403,49 @@ html[data-theme="dark"] .cd-pl-col-value {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 .cg-cd {
+  /* Ledger --cd-* layer, driven entirely by the active palette's --cg-* tokens
+     (Phase 6 reskin) so the collection + binder surfaces follow citron/lilac/
+     cherry in light theme exactly as the dark block below does. */
   /* Surfaces */
-  --cd-surface: var(--surface);
-  --cd-panel: var(--surface);
-  --cd-sunken: var(--neutral-50);
-  --cd-fill: var(--neutral-200);
-  --cd-border: var(--border-subtle);
+  --cd-surface: var(--cg-surface);
+  --cd-panel: var(--cg-surface);
+  --cd-sunken: var(--cg-bg);
+  --cd-fill: var(--cg-label-bg);
+  --cd-border: var(--cg-border);
 
   /* Text */
-  --cd-text: var(--neutral-950);
-  --cd-text-2: var(--neutral-700);
-  --cd-muted: var(--neutral-500);
-  --cd-label: var(--pk-blue-800);
+  --cd-text: var(--cg-text);
+  --cd-text-2: var(--cg-text-muted);
+  --cd-muted: var(--cg-text-muted);
+  --cd-label: var(--cg-label);
 
   /* Semantic */
-  --cd-accent: var(--pk-blue-700);
-  --cd-accent-hover: var(--pk-blue-800);
+  --cd-accent: var(--cg-accent);
+  --cd-accent-hover: var(--cg-accent-hover);
+  /* Light text on the dark light-theme accent fill; --cg-action-ink pairs with
+     --cg-action (the bright fill), not with the --cg-accent text colour. */
   --cd-on-accent: #ffffff;
-  --cd-accent-soft: var(--pk-blue-50);
-  --cd-accent-line: var(--pk-blue-100);
-  --cd-positive: var(--pk-green-700);
-  --cd-positive-soft: var(--pk-green-100);
-  --cd-positive-line: var(--pk-green-100);
-  --cd-negative: var(--pk-red-700);
+  --cd-accent-soft: var(--cg-accent-soft);
+  --cd-accent-line: color-mix(in srgb, var(--cg-accent) 32%, var(--cg-surface));
+  --cd-positive: var(--cg-success);
+  --cd-positive-soft: color-mix(in srgb, var(--cg-success) 14%, var(--cg-surface));
+  --cd-positive-line: color-mix(in srgb, var(--cg-success) 26%, var(--cg-surface));
+  --cd-negative: var(--cg-danger);
+  --cd-negative-soft: color-mix(in srgb, var(--cg-danger) 13%, var(--cg-surface));
 
   /* Ordinal chart ramp — one hue family plus descending neutrals. Bound to
      RANK, never to meaning; every legend row prints its own value because the
      ramp's contrast is too close to carry the reading on its own. */
-  --cd-seg-accent: var(--pk-blue-700);
-  --cd-seg-positive: var(--pk-green-700);
-  --cd-seg-grey1: var(--neutral-400);
-  --cd-seg-grey2: var(--neutral-500);
-  --cd-seg-grey3: var(--neutral-200);
+  --cd-seg-accent: var(--cg-accent);
+  --cd-seg-positive: var(--cg-success);
+  --cd-seg-grey1: color-mix(in srgb, var(--cg-text) 42%, var(--cg-surface));
+  --cd-seg-grey2: color-mix(in srgb, var(--cg-text) 58%, var(--cg-surface));
+  --cd-seg-grey3: color-mix(in srgb, var(--cg-text) 20%, var(--cg-surface));
 
   --cd-radius: 12px;
   --cd-radius-sm: 6px;
 
-  background: var(--bg-page);
+  background: var(--cg-bg);
 }
 
 html[data-theme="dark"] .cg-cd {
@@ -8146,6 +8469,7 @@ html[data-theme="dark"] .cg-cd {
   --cd-positive-soft: oklch(18% 0.07 160);
   --cd-positive-line: oklch(30% 0.09 160);
   --cd-negative: var(--cg-danger);
+  --cd-negative-soft: color-mix(in srgb, var(--cg-danger) 20%, var(--cd-surface));
 
   --cd-seg-accent: var(--cg-accent);
   --cd-seg-positive: var(--cg-success);
@@ -8246,8 +8570,8 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-cd-pill--down {
   color: var(--cd-negative);
-  background: var(--pk-red-100);
-  border-color: var(--pk-red-100);
+  background: var(--cd-negative-soft);
+  border-color: var(--cd-negative-soft);
 }
 .cg-cd-pill--flat {
   color: var(--cd-muted);
@@ -8886,8 +9210,8 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-swatch--grey1, .cg-cd-swatch--est { background: var(--cd-seg-grey1); }
 /* Confidence "Market" band — bound to MEANING, not rank: the accent hue reads
    as a distinct, positive-but-not-confirmed state beside the green "sold comps"
-   and the two greys. Reuses --cd-seg-accent so it is theme-aware in both
-   palettes (light --pk-blue-700 / dark --cg-accent). */
+   and the two greys. Reuses --cd-seg-accent, which follows the active palette's
+   --cg-accent in both themes. */
 .cg-cd-swatch--market { background: var(--cd-seg-accent); }
 .cg-cd-swatch--grey2 { background: var(--cd-seg-grey2); }
 .cg-cd-swatch--grey3, .cg-cd-swatch--stale { background: var(--cd-seg-grey3); }
@@ -9451,6 +9775,27 @@ html[data-theme="dark"] .cg-cd {
   color: var(--cd-on-accent);
 }
 
+/* Raw/graded segmented filter — chip buttons joined into one control so the
+   three read as a single toggle, not three loose chips. */
+.cg-cd-gradefilter {
+  display: inline-flex;
+  gap: 0;
+}
+.cg-cd-gradefilter .cg-cd-chip-btn {
+  border-radius: 0;
+  margin-left: -1px;
+}
+.cg-cd-gradefilter .cg-cd-chip-btn:first-child {
+  border-top-left-radius: var(--cd-radius-sm);
+  border-bottom-left-radius: var(--cd-radius-sm);
+  margin-left: 0;
+}
+.cg-cd-gradefilter .cg-cd-chip-btn:last-child {
+  border-top-right-radius: var(--cd-radius-sm);
+  border-bottom-right-radius: var(--cd-radius-sm);
+}
+.cg-cd-gradefilter .cg-cd-chip-btn.is-active { position: relative; z-index: 1; }
+
 .cg-cd-group-head {
   display: flex;
   align-items: center;
@@ -9551,7 +9896,7 @@ html[data-theme="dark"] .cg-cd {
   gap: 10px;
   font-size: 11.5px;
   color: var(--cd-text-2);
-  background: var(--pk-red-100);
+  background: var(--cd-negative-soft);
   border-radius: var(--cd-radius-sm);
   padding: 8px 12px;
 }
@@ -9720,7 +10065,8 @@ html[data-theme="dark"] .cg-cd {
 /* ═══ Mobile (390px reference canvas) ══════════════════════════════════════ */
 
 @media (max-width: 640px) {
-  .cg-cd-main { padding-bottom: 84px; }
+  /* The bottom tab bar was removed (D3); a small bottom breathing gap remains. */
+  .cg-cd-main { padding-bottom: 24px; }
   .cg-cd-header { padding: 14px 16px; gap: 10px; }
   .cg-cd-title { font-size: 17px; }
   .cg-cd-methodology { font-size: 10.5px; }
@@ -9843,7 +10189,7 @@ html[data-theme="dark"] .cg-cd {
 
 .cg-cd-btn--danger {
   background: var(--cd-negative);
-  color: #ffffff;
+  color: var(--cg-danger-ink);
 }
 .cg-cd-btn--danger:hover { filter: brightness(1.06); }
 
@@ -9987,7 +10333,7 @@ html[data-theme="dark"] .cg-cd {
   border-radius: 3px;
 }
 .cg-cd-alert-chip:hover .cg-cd-alert-chip-x { opacity: 0.9; }
-.cg-cd-alert-chip-x:hover { background: rgba(255, 255, 255, 0.14); }
+.cg-cd-alert-chip-x:hover { background: color-mix(in srgb, var(--cd-text) 12%, transparent); }
 .cg-cd-alert-addchip {
   font-family: var(--font-mono);
   font-weight: 700;
@@ -10029,6 +10375,21 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-cd-alert-dirseg-btn.is-active {
   background: var(--cd-accent); color: var(--cd-on-accent); border-color: transparent;
+}
+/* Unit ($/%) toggle. % is deferred (no threshold_cents-percent column exists),
+   so its button ships disabled with a visible "coming soon" hint and never
+   submits — see AlertAddForm / NewAlertPopover. */
+.cg-cd-alert-unitseg { display: inline-flex; gap: 4px; }
+.cg-cd-alert-unitseg-btn:disabled,
+.cg-cd-alert-dirseg-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.cg-cd-alert-unithint {
+  font-family: var(--font-body);
+  font-size: 11px;
+  color: var(--cd-muted);
+  font-style: italic;
 }
 .cg-cd-alert-draft-dollar { font-family: var(--font-mono); font-weight: 700; color: var(--cd-muted); }
 .cg-cd-alert-addform input[type="number"],
@@ -10157,9 +10518,9 @@ html[data-theme="dark"] .cg-cd {
   cursor: pointer;
   transition: color 0.12s ease, transform 0.08s ease;
 }
-.cg-cd-alert-star:hover { color: var(--pk-yellow-500, #f5a623); }
+.cg-cd-alert-star:hover { color: var(--cg-accent); }
 .cg-cd-alert-star:active { transform: scale(0.9); }
-.cg-cd-alert-star.is-active { color: var(--pk-yellow-500, #f5a623); }
+.cg-cd-alert-star.is-active { color: var(--cg-accent); }
 
 /* ── Row actions: EDIT + Mark sold ───────────────────────────────────────────
    The actions cell stacks the EDIT toggle above a "Mark sold" affordance that
@@ -10370,7 +10731,7 @@ html[data-theme="dark"] .cg-cd {
 .cg-set-btn--quiet:hover:not(:disabled) { color: var(--cd-text); }
 .cg-set-btn--accent { background: var(--cd-accent); color: var(--cd-on-accent); }
 .cg-set-btn--accent:hover:not(:disabled) { background: var(--cd-accent-hover); }
-.cg-set-btn--danger { background: var(--cd-negative); color: #fff; }
+.cg-set-btn--danger { background: var(--cd-negative); color: var(--cg-danger-ink); }
 .cg-set-btn--danger:hover:not(:disabled) { filter: brightness(1.08); }
 
 .cg-set-linkbtn {
@@ -10592,7 +10953,9 @@ html[data-theme="dark"] .cg-cd {
     width: auto; border-right: none; border-bottom: 1px solid var(--set-border); padding: 16px 0;
   }
   .cg-set-nav-list { flex-direction: row; overflow-x: auto; padding: 0 12px; gap: 4px; }
-  .cg-set-nav-item { border-left: none; border-bottom: 2px solid transparent; border-radius: 6px; white-space: nowrap; }
+  /* Square bottom corners so the active border-bottom reads as a straight
+     line, not a curve following the corner radius. */
+  .cg-set-nav-item { border-left: none; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; white-space: nowrap; }
   .cg-set-nav-item.is-active { border-left: none; border-bottom-color: var(--cd-accent); }
   .cg-set-signedin, .cg-set-nav-footer { display: none; }
   .cg-set-sections { padding: 20px 16px 40px; }
@@ -10621,38 +10984,53 @@ html[data-theme="dark"] .cg-cd {
    ═══════════════════════════════════════════════════════════════════════════ */
 
 .cg-sh-root {
-  /* light (default) tokens */
-  --sh-accent: oklch(58% 0.19 300);
-  --sh-accent-bg: oklch(60% 0.19 300);
-  --sh-accent-hover: oklch(66% 0.17 300);
-  --sh-on-accent: #ffffff;
-  --sh-tint: oklch(60% 0.19 300 / 0.12);
-  --sh-tint-strong: oklch(60% 0.19 300 / 0.16);
-  --sh-surface: #ffffff;
-  --sh-inset: #f1f5f9;
-  --sh-panel: #ffffff;
-  --sh-panel-alt: #f8fafc;
-  --sh-border: #dbe1ea;
-  --sh-border-hover: #b6bec9;
-  --sh-divider: #e6ebf1;
-  --sh-hdr-border: #e2e8f0;
-  --sh-text: #0f172a;
-  --sh-text-2: #64748b;
-  --sh-text-3: #94a3b8;
-  --sh-text-panel: #334155;
-  --sh-danger: #dc2626;
-  --sh-danger-ic: #dc2626;
-  --sh-danger-tint: rgba(220, 38, 38, 0.08);
+  /* UI overhaul (Phase 1): the header now sources ONE set of values from the
+     palette --cg-* tokens, so it matches the active palette AND theme with a
+     single source of truth. Functional colors reference --cg-*; the filled
+     accent surfaces use --cg-action / --cg-action-ink (a bright fill needs its
+     own paired ink), while text/icon accents use --cg-accent. Only the drop
+     shadows genuinely differ by theme (overridden in the dark block below). */
+  /* The header lives in this token-holder, which App mounts as a sibling ABOVE
+     the routed page content. Without this, .cg-sh's `position: sticky` would
+     stick within .cg-sh-root's own (header-height) box and scroll away at once.
+     `display: contents` removes this box so .cg-sh's containing block becomes
+     #root (which spans header + page content), giving top:0 the full page to
+     pin against. Custom properties below still inherit through a contents box. */
+  display: contents;
+  --sh-accent: var(--cg-accent);
+  --sh-accent-bg: var(--cg-action);
+  --sh-accent-hover: var(--cg-action-hover);
+  --sh-on-accent: var(--cg-action-ink);
+  --sh-tint: var(--cg-accent-soft);
+  --sh-tint-strong: var(--cg-accent-soft);
+  --sh-surface: var(--cg-surface);
+  --sh-inset: var(--cg-bg);
+  --sh-panel: var(--cg-surface);
+  --sh-panel-alt: var(--cg-surface-hi);
+  --sh-border: var(--cg-border);
+  --sh-border-hover: color-mix(in srgb, var(--cg-border) 55%, var(--cg-text));
+  --sh-divider: var(--cg-border);
+  --sh-hdr-border: var(--cg-border);
+  --sh-text: var(--cg-text);
+  --sh-text-2: var(--cg-text-muted);
+  --sh-text-3: var(--cg-text-muted);
+  --sh-text-panel: var(--cg-text);
+  --sh-danger: var(--cg-danger);
+  --sh-danger-ic: var(--cg-danger);
+  --sh-danger-tint: color-mix(in srgb, var(--cg-danger) 12%, transparent);
   --sh-shadow-pop: 0 18px 44px rgba(15, 23, 42, 0.16);
   --sh-shadow-scroll: 0 8px 22px rgba(15, 23, 42, 0.10);
-  --sh-upgrade-bg: linear-gradient(150deg, oklch(94% 0.05 300), #f8fafc);
-  --sh-upgrade-border: oklch(82% 0.09 300);
-  --sh-upgrade-sub: #6b6480;
-  --sh-brand-grad: linear-gradient(150deg, oklch(58% 0.16 300), oklch(44% 0.12 340));
-  --sh-glyph-text: #ffffff;
+  --sh-upgrade-bg: linear-gradient(150deg, var(--cg-accent-soft), var(--cg-surface));
+  --sh-upgrade-border: var(--cg-border);
+  --sh-upgrade-sub: var(--cg-text-muted);
+  --sh-brand-grad: linear-gradient(150deg, var(--cg-accent), var(--cg-petrol));
+  /* glyph sits on the brand gradient; --cg-surface reads as an inverse of the
+     gradient in both themes (light surface on the dark light-mode grad, dark
+     surface on the lighter dark-mode grad). */
+  --sh-glyph-text: var(--cg-surface);
 
-  --sh-font: "Space Grotesk", "Inter", system-ui, sans-serif;
-  --sh-mono: "Space Mono", "Inter", ui-monospace, monospace;
+  --sh-font: var(--font-display);
+  --sh-mono: var(--font-mono);
 }
 
 /* full-bleed sticky, breaking out of the centered/padded body column */
@@ -10670,35 +11048,17 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-sh.is-scrolled { box-shadow: var(--sh-shadow-scroll); }
 
+/* Keep in-page anchor targets (e.g. /settings#set-sec-plan) clear of the
+   sticky header rather than hidden beneath it. Sized to the two-row desktop
+   header; the mobile header is taller (block below). */
+html { scroll-padding-top: 150px; }
+@media (max-width: 899px) { html { scroll-padding-top: 190px; } }
+
 html[data-theme="dark"] .cg-sh-root {
-  --sh-accent: oklch(72% 0.18 300);
-  --sh-accent-bg: oklch(72% 0.18 300);
-  --sh-accent-hover: oklch(82% 0.14 300);
-  --sh-on-accent: oklch(18% 0.1 300);
-  --sh-tint: oklch(72% 0.18 300 / 0.12);
-  --sh-tint-strong: oklch(72% 0.18 300 / 0.18);
-  --sh-surface: #2b2b30;
-  --sh-inset: #232327;
-  --sh-panel: #38383e;
-  --sh-panel-alt: #3d3d43;
-  --sh-border: #5e5e66;
-  --sh-border-hover: #8a8a94;
-  --sh-divider: #48484f;
-  --sh-hdr-border: #3f3f47;
-  --sh-text: #f8f8f6;
-  --sh-text-2: oklch(62% 0.08 240);
-  --sh-text-3: #8a8a94;
-  --sh-text-panel: #dcdce2;
-  --sh-danger: oklch(76% 0.1 25);
-  --sh-danger-ic: oklch(70% 0.17 25);
-  --sh-danger-tint: oklch(30% 0.04 25);
+  /* Only the drop shadows differ by theme now — every color token follows the
+     palette --cg-* values (theme-aware) from the base .cg-sh-root block. */
   --sh-shadow-pop: 0 18px 44px rgba(0, 0, 0, 0.5);
   --sh-shadow-scroll: 0 10px 26px rgba(0, 0, 0, 0.45);
-  --sh-upgrade-bg: linear-gradient(150deg, oklch(38% 0.11 300), #3d3d43);
-  --sh-upgrade-border: oklch(46% 0.1 300);
-  --sh-upgrade-sub: #cdc4dd;
-  --sh-brand-grad: linear-gradient(150deg, oklch(56% 0.16 300), oklch(38% 0.1 340));
-  --sh-glyph-text: oklch(96% 0.02 300);
 }
 
 .cg-sh-inner {
@@ -10749,27 +11109,26 @@ html[data-theme="dark"] .cg-sh-root {
 }
 
 /* ── Desktop nav ───────────────────────────────────────────────────────── */
-/* Two stacked rows (nav on top, search on its own row below) at ~double the
-   old single-row height. */
-.cg-sh-desktop { display: flex; flex-direction: column; min-height: 128px; box-sizing: border-box; padding-block: 16px; }
+/* Two stacked rows: brand + domain switch + search + account on top, the
+   subnav + persistent binder control below (UI overhaul Phase 2). */
+.cg-sh-desktop { display: flex; flex-direction: column; box-sizing: border-box; padding-block: 14px; }
 .cg-sh-deskrow { display: flex; align-items: center; }
-/* Hug the content (min-height keeps a comfortable nav click target) so the bar
-   below sits with equal space above and beneath it — a fixed-height row left
-   extra centered whitespace above the bar that the padding below couldn't match. */
-.cg-sh-deskrow--main { gap: 26px; min-height: 44px; }
-/* Light gray bar separating the nav row from the search row — matched spacing
-   above (margin) and below (padding). */
-.cg-sh-deskrow--search { border-top: 1px solid var(--sh-divider); margin-top: 16px; padding-top: 16px; }
-.cg-sh-nav { display: flex; align-items: stretch; gap: 2px; height: 100%; flex: none; }
-.cg-sh-navitem-wrap { display: flex; height: 100%; }
+.cg-sh-deskrow--main { gap: 20px; min-height: 44px; }
+/* Divider between the top (brand/search) row and the subnav row. */
+.cg-sh-deskrow--sub { border-top: 1px solid var(--sh-divider); margin-top: 14px; padding-top: 12px; min-height: 40px; gap: 12px; }
+.cg-sh-nav { display: flex; align-items: stretch; gap: 2px; flex: none; }
+.cg-sh-navitem-wrap { display: flex; }
 .cg-sh-navitem {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 0 15px;
-  height: 100%;
+  padding: 6px 13px;
+  /* Square bottom corners so the active border-bottom reads as a straight
+     line, not a curve following the corner radius. */
+  border-radius: 6px 6px 0 0;
   border-bottom: 2px solid transparent;
 }
+.cg-sh-navitem:hover { background: var(--sh-panel-alt); }
 .cg-sh-navitem.is-active { border-bottom-color: var(--sh-accent); }
 .cg-sh-navitem-label { font: 500 13px var(--sh-font); color: var(--sh-text-2); white-space: nowrap; }
 .cg-sh-navitem.is-active .cg-sh-navitem-label { font-weight: 600; color: var(--sh-text); }
@@ -10808,6 +11167,65 @@ html[data-theme="dark"] .cg-sh-root {
 
 .cg-sh-spacer { flex: 1; min-width: 0; }
 
+/* ── Domain switch (Cards / Sealed, D1) ────────────────────────────────── */
+.cg-sh-domains {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  flex: none;
+  padding: 3px;
+  border: 1px solid var(--sh-border);
+  border-radius: 8px;
+  background: var(--sh-inset);
+}
+.cg-sh-domain {
+  border: none;
+  background: transparent;
+  /* Square bottom corners so the active border-bottom reads as a straight
+     line, not a curve following the corner radius. */
+  border-radius: 6px 6px 0 0;
+  padding: 6px 13px;
+  font: 600 12px var(--sh-font);
+  color: var(--sh-text-2);
+  border-bottom: 2px solid transparent;
+}
+.cg-sh-domain:hover { color: var(--sh-text); }
+.cg-sh-domain.is-active {
+  color: var(--sh-text);
+  background: var(--sh-surface);
+  /* Garage trim underline on the active domain. */
+  border-bottom-color: var(--cg-trim, var(--sh-accent));
+}
+
+/* ── Persistent binder control (D2) ────────────────────────────────────── */
+.cg-sh-bindertrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  max-width: 260px;
+  padding: 7px 12px;
+  border: 1px solid var(--sh-border);
+  border-radius: 8px;
+  background: var(--sh-inset);
+  color: var(--sh-text);
+}
+.cg-sh-bindertrigger:hover,
+.cg-sh-bindertrigger.is-open { border-color: var(--sh-border-hover); }
+.cg-sh-bindertrigger.is-open { box-shadow: 0 0 0 3px var(--sh-tint); }
+.cg-sh-binder-ic { display: flex; font-size: 15px; color: var(--sh-accent); flex: none; }
+.cg-sh-binder-name {
+  font: 600 13px var(--sh-font);
+  color: var(--sh-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cg-sh-binder-caret { display: flex; font-size: 10px; color: var(--sh-text-3); flex: none; }
+/* Portalled to <body> by AnchoredPopover with viewport (fixed) coordinates, so
+   it must be position:fixed — not the .cg-sh-pop absolute default. */
+.cg-sh-binderpop { position: fixed; width: 268px; padding-bottom: 6px; z-index: 10000; }
+
 /* ── Search ────────────────────────────────────────────────────────────── */
 .cg-sh-search {
   display: flex;
@@ -10822,15 +11240,16 @@ html[data-theme="dark"] .cg-sh-root {
   text-align: left;
 }
 .cg-sh-search:hover { border-color: var(--sh-border-hover); }
-/* Expanding search: compact by default, widens on focus / while it holds a
-   term / on the /search page (is-expanded, set in SiteHeader). */
-.cg-sh-search--desktop { width: 260px; max-width: 100%; transition: width 0.18s ease, border-color 0.15s ease; }
-.cg-sh-search--desktop.is-expanded { width: 560px; }
+/* Row-1 global search: grows to fill the space between the domain switch and
+   the account area. is-expanded (focus / holds a term / on /search) lifts the
+   border to the hover tone as a subtle focus cue. */
+.cg-sh-search--desktop { flex: 1; width: auto; min-width: 200px; max-width: 640px; transition: border-color 0.15s ease; }
 .cg-sh-search--desktop.is-expanded { border-color: var(--sh-border-hover); }
 .cg-sh-search-ic { color: var(--sh-text-2); font-size: 15px; display: flex; }
 .cg-sh-search-ph { font: 500 12px var(--sh-font); color: var(--sh-text-3); flex: 1; }
 .cg-sh-search-input {
-  flex: 1;
+  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
   appearance: none;
   -webkit-appearance: none;
@@ -10848,6 +11267,10 @@ html[data-theme="dark"] .cg-sh-root {
 .cg-sh-search-input::placeholder { color: var(--sh-text-3); }
 .cg-sh-search-input::-webkit-search-cancel-button { appearance: none; -webkit-appearance: none; }
 .cg-sh-kbd {
+  /* Dock the "/" shortcut hint to the far right of the field so it never floats
+     mid-bar when the input doesn't fully grow (signed-in wide layouts). */
+  margin-left: auto;
+  flex: none;
   font: 700 9px var(--sh-mono);
   color: var(--sh-text-3);
   border: 1px solid var(--sh-divider);
@@ -11032,33 +11455,62 @@ html[data-theme="dark"] .cg-sh-root {
 .cg-sh-brand--sm .cg-sh-glyph { width: 30px; height: 30px; font-size: 11px; }
 .cg-sh-search--mobile { width: 100%; border-radius: 10px; padding: 11px 13px; }
 .cg-sh-search--mobile .cg-sh-search-ph,
-.cg-sh-search--mobile .cg-sh-search-input { font-size: 13px; }
+/* 16px avoids iOS Safari's focus-zoom on text inputs under 16px (a11y §6). */
+.cg-sh-search--mobile .cg-sh-search-input { font-size: 16px; }
 .cg-sh-signin--sm { padding: 7px 13px; font-size: 12px; }
 
-/* ── Mobile bottom tab bar ─────────────────────────────────────────────── */
-.cg-sh-tabbar { display: none; }
-.cg-sh-tab {
-  flex: 1;
+/* ── Mobile adaptive subnav (replaced the bottom tab bar, D3) ───────────── */
+/* An in-header icon row: the nav collapses to icon buttons (each keeps its
+   accessible name via aria-label; the visible label hides at ≤620px so the
+   binder name keeps room on the row) with the persistent binder control at the
+   end. */
+.cg-sh-mobile-nav {
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 4px;
-  padding: 4px 0;
-  color: var(--sh-tab-inactive, oklch(58% 0.06 240));
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
-.cg-sh-tab-ic { position: relative; font-size: 20px; display: flex; }
-.cg-sh-tab-label { font: 500 10px var(--sh-font); }
-.cg-sh-tab.is-active { color: var(--sh-accent); }
-.cg-sh-tab.is-active .cg-sh-tab-label { font-weight: 700; }
-.cg-sh-tab-dot {
+.cg-sh-mnav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 44px;
+  padding: 0 10px;
+  /* Square bottom corners so the active border-bottom reads as a straight
+     line, not a curve following the corner radius. */
+  border-radius: 8px 8px 0 0;
+  border-bottom: 2px solid transparent;
+  color: var(--sh-text-2);
+}
+.cg-sh-mnav:hover { background: var(--sh-panel-alt); }
+.cg-sh-mnav.is-active { color: var(--sh-text); border-bottom-color: var(--sh-accent); }
+.cg-sh-mnav-ic { position: relative; display: flex; font-size: 20px; }
+.cg-sh-mnav.is-active .cg-sh-mnav-ic { color: var(--sh-accent); }
+.cg-sh-mnav-label { font: 600 12px var(--sh-font); white-space: nowrap; }
+.cg-sh-mnav-dot {
   position: absolute;
   top: -2px;
-  right: -6px;
+  right: -4px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--sh-accent);
   border: 1px solid var(--sh-surface);
+}
+/* Binder control sits at the end of the mobile subnav, keeping the active
+   binder name visible (never icon-only) and taking the remaining width. */
+.cg-sh-mobile-nav .cg-sh-bindertrigger--mobile {
+  margin-left: auto;
+  min-height: 44px;
+  min-width: 0;
+}
+/* ≤620px: collapse the nav items to icon-only, freeing the row for the binder
+   name. The label keeps its accessible name via the button's aria-label. */
+@media (max-width: 620px) {
+  .cg-sh-mnav-label { display: none; }
+  .cg-sh-mnav { padding: 0 12px; }
 }
 
 /* ── Mobile drawer ─────────────────────────────────────────────────────── */
@@ -11149,19 +11601,6 @@ html[data-theme="dark"] .cg-sh-root {
   .cg-sh-mobile { display: flex; }
   .cg-sh-inner { padding-inline: 14px; }
   .cg-sh { margin-bottom: 0.75rem; }
-  .cg-sh-tabbar {
-    display: flex;
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 90;
-    background: var(--sh-surface);
-    border-top: 1px solid var(--sh-hdr-border);
-    padding: 8px 6px calc(8px + env(safe-area-inset-bottom, 10px));
-    font-family: var(--sh-font);
-  }
-  body { padding-bottom: 80px; }
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -11581,14 +12020,12 @@ html[data-theme="dark"] .cg-sh-root {
 .cg-fb-hint { font: 600 11px "Space Mono"; color: var(--cd-muted); }
 .cg-fb-footer-actions { display: flex; gap: 9px; }
 
-/* Mobile: the app pins a fixed bottom tab bar (~80px incl. safe-area) under
-   900px — see .cg-sh-tabbar / `body { padding-bottom: 80px }`. Lift the FAB
-   above it rather than let the two overlap, and drop the text label so the
-   button stays a thumb-sized circle instead of a wide pill crowding the
-   corner. */
+/* Mobile: the bottom tab bar was removed (D3), so the FAB sits at the normal
+   corner offset (plus safe-area). Drop the text label so the button stays a
+   thumb-sized circle instead of a wide pill crowding the corner. */
 @media (max-width: 899px) {
   .cg-fb-fab {
-    bottom: calc(80px + 14px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     right: 14px;
     padding: 13px;
     min-width: 44px;
@@ -12068,9 +12505,9 @@ html[data-theme="dark"] .cg-binder-archived {
   width: 100%;
   aspect-ratio: 3 / 4;
   object-fit: contain;
-  background: var(--cg-surface, #27272a);
+  background: var(--cg-photo, var(--cg-surface));
 }
-.cg-pub-binder-img--placeholder { background: var(--cg-surface, #27272a); }
+.cg-pub-binder-img--placeholder { background: var(--cg-photo, var(--cg-surface)); }
 
 .cg-pub-binder-info {
   display: flex;
@@ -12151,4 +12588,984 @@ html[data-theme="dark"] .cg-binder-archived {
     width: 100%;
     text-align: center;
   }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Home dashboard (UI overhaul Phase 3) — new landing surface at /.
+   All colours reference the semantic --cg-* tokens; no raw hex. The garage
+   nod is the --cg-trim top rule on the latest-release feature + the --cg-petrol
+   structural accents.
+   ───────────────────────────────────────────────────────────────────────── */
+.cg-home {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 26px 26px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.cg-home-h1 {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  color: var(--cg-text);
+  margin: 0;
+}
+
+.cg-home-section {
+  margin: 0;
+}
+
+.cg-home-h2 {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--cg-text);
+  margin: 0 0 4px;
+}
+
+.cg-home-sub,
+.cg-home-note {
+  color: var(--cg-text-muted);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.cg-home-footer {
+  margin-top: var(--radius-panel, 8px);
+  padding: 18px 0 4px;
+  border-top: 1px solid var(--cg-border);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cg-home-version {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--cg-text-muted);
+}
+
+.cg-home-note {
+  padding: 16px 0;
+}
+
+.cg-home-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.cg-home-view-all {
+  font-size: 0.82rem;
+  color: var(--cg-text-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  align-self: center;
+}
+.cg-home-view-all:hover { color: var(--cg-accent); }
+
+.cg-home-sponsored {
+  font-variant: small-caps;
+  letter-spacing: 0.02em;
+}
+
+.cg-home-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--cg-border);
+  background: var(--cg-surface);
+  color: var(--cg-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.cg-home-btn:hover {
+  border-color: var(--cg-accent);
+}
+
+.cg-home-btn--primary {
+  background: var(--cg-action);
+  color: var(--cg-action-ink);
+  border-color: var(--cg-action);
+}
+
+.cg-home-btn--primary:hover {
+  background: var(--cg-accent);
+  border-color: var(--cg-accent);
+  color: var(--cg-action-ink);
+}
+
+.cg-home-btn:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+}
+
+/* 1. Latest release feature */
+.cg-home-latest-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 24px;
+  padding: 20px;
+  background: var(--cg-surface);
+  border: 1px solid var(--cg-border);
+  border-top: 3px solid var(--cg-trim);
+  border-radius: var(--radius-panel);
+}
+
+.cg-home-latest-main {
+  /* grow: 0 — this column shouldn't compete with the carousel for extra
+     space, it should stay close to its content width. */
+  flex: 0 1 260px;
+  min-width: 0;
+  /* Center the stack vertically: the box is as tall as the (taller) carousel
+     column, so without this it sits top-aligned with a gap beneath it. */
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding-bottom: 12px;
+}
+
+/* ── Latest-set carousel (top cards, to the right of the release info) ─────── */
+.cg-home-lsc {
+  flex: 2 1 340px;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-left: 1px solid var(--cg-border);
+  padding-left: 24px;
+}
+
+.cg-home-lsc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cg-home-lsc-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--cg-text-muted);
+}
+
+.cg-home-lsc-nav { display: flex; gap: 6px; }
+
+.cg-home-lsc-arrow {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--cg-border);
+  border-radius: var(--radius-control);
+  background: var(--cg-surface);
+  color: var(--cg-text);
+}
+
+.cg-home-lsc-arrow svg { display: block; }
+
+.cg-home-lsc-arrow:hover:not(:disabled) { border-color: var(--cg-accent); color: var(--cg-accent); }
+.cg-home-lsc-arrow:focus-visible { outline: 2px solid var(--cg-accent); outline-offset: 2px; }
+.cg-home-lsc-arrow:disabled { opacity: 0.4; cursor: default; }
+
+.cg-home-lsc-track {
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+}
+
+.cg-home-lsc-track:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-art);
+}
+
+/* Page-indicator dots below the strip. gap keeps the 20px tap areas
+   (the ::before below) from overlapping. */
+.cg-home-lsc-dots {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.cg-home-lsc-dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--cg-border);
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+/* Invisible ≥20px hit area around the 8px dot, without changing its look. */
+.cg-home-lsc-dot::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.cg-home-lsc-dot:hover { background: var(--cg-text-muted); }
+.cg-home-lsc-dot.is-active { background: var(--cg-accent); transform: scale(1.25); }
+.cg-home-lsc-dot:focus-visible { outline: 2px solid var(--cg-accent); outline-offset: 2px; }
+
+.cg-home-lsc-item {
+  flex: 0 0 118px;
+  scroll-snap-align: start;
+}
+
+.cg-home-lsc-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-decoration: none;
+  position: relative;
+}
+
+.cg-home-lsc-rank {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  z-index: 1;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--cg-action-ink);
+  background: var(--cg-action);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.cg-home-lsc-art {
+  aspect-ratio: 3 / 4;
+  background: var(--cg-photo);
+  border: 1px solid var(--cg-border);
+  border-radius: var(--radius-art);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cg-home-lsc-art img,
+.cg-home-lsc-art .db-grad-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.cg-home-lsc-name {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--cg-text);
+  line-height: 1.25;
+  padding-top: 6px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cg-home-lsc-number {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--cg-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cg-home-lsc-price {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--cg-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-home-lsc-track { scroll-behavior: auto; }
+}
+
+.cg-home-latest-card--skeleton {
+  min-height: 180px;
+}
+
+.cg-home-latest-art {
+  width: 100%;
+  max-width: 200px;
+  aspect-ratio: 3 / 4;
+  background: var(--cg-photo);
+  border: 1px solid var(--cg-border);
+  border-radius: var(--radius-art);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Now a Link to the featured set (same destination as "Browse Set"), not a
+     plain div — it's an image, not text, so only a hover affordance, no
+     underline. */
+  text-decoration: none;
+  transition: opacity 0.15s ease;
+}
+
+.cg-home-latest-art:hover {
+  opacity: 0.85;
+}
+
+.cg-home-latest-art img,
+.cg-home-latest-art .db-grad-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* A set logo is a wide wordmark, not a portrait card — the 3/4 box above
+   (sized for card art) leaves it stranded in a mostly-empty tall column.
+   Applied only when useSetImages resolved a logo for the featured set.
+   No border/background/radius here on purpose: the logo should read as a
+   floating mark, not a framed photo like the card-art fallback above. */
+.cg-home-latest-art--logo {
+  max-width: 260px;
+  aspect-ratio: 3 / 2;
+  padding: 16px;
+  background: none;
+  border: none;
+  border-radius: 0;
+}
+
+.cg-home-latest-art--logo img {
+  padding: 0;
+}
+
+.cg-home-latest-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cg-home-latest-date {
+  color: var(--cg-text);
+  font-size: 1rem;
+  margin: 0;
+  text-align: center;
+}
+
+.cg-home-latest-ctas {
+  display: flex;
+  gap: 10px;
+}
+
+.cg-home-latest-ctas .cg-home-btn {
+  flex: 1;
+  min-height: 36px;
+  font-size: 0.78rem;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+/* 3. Top 24 carousel + sealed highlights grid */
+.cg-t24-head {
+  align-items: center;
+}
+
+.cg-t24-nav {
+  display: flex;
+  gap: 8px;
+}
+
+.cg-t24-arrow {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--cg-border);
+  background: var(--cg-surface);
+  color: var(--cg-text);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cg-t24-arrow:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.cg-t24-arrow:not(:disabled):hover {
+  border-color: var(--cg-accent);
+}
+
+.cg-t24-arrow:focus-visible,
+.cg-t24-dot:focus-visible,
+.cg-t24-viewport:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+}
+
+.cg-t24-viewport {
+  overflow: hidden;
+  border-radius: var(--radius-panel);
+}
+
+.cg-t24-track {
+  display: flex;
+  transition: transform 0.32s ease;
+}
+
+.cg-t24-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+
+.cg-t24-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 14px;
+}
+
+.cg-t24-item {
+  display: flex;
+  flex-direction: column;
+  background: var(--cg-surface);
+  border: 1px solid var(--cg-border);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+}
+
+.cg-t24-item--up {
+  border-top: 2px solid var(--cg-success);
+}
+
+.cg-t24-item--down {
+  border-top: 2px solid var(--cg-danger);
+}
+
+.cg-t24-item--skeleton {
+  min-height: 220px;
+}
+
+.cg-t24-item-link {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.cg-t24-item-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.cg-t24-rank {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--cg-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cg-t24-item-name {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--cg-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.cg-t24-art {
+  aspect-ratio: 3 / 4;
+  background: var(--cg-photo);
+  border-radius: var(--radius-art);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cg-t24-art img,
+.cg-t24-art .db-grad-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.cg-t24-price-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.cg-t24-price {
+  font-weight: 600;
+  color: var(--cg-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.cg-t24-delta {
+  font-size: 0.8rem;
+  color: var(--cg-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cg-t24-delta--up {
+  color: var(--cg-success);
+}
+
+.cg-t24-delta--down {
+  color: var(--cg-danger);
+}
+
+.cg-t24-details {
+  border-top: 1px solid var(--cg-border);
+}
+
+.cg-t24-details-summary {
+  padding: 8px 10px;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  font-size: 0.78rem;
+  color: var(--cg-accent);
+  cursor: pointer;
+  user-select: none;
+}
+
+.cg-t24-details-body {
+  margin: 0;
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+.cg-t24-detail {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cg-t24-detail dt {
+  color: var(--cg-text-muted);
+}
+
+.cg-t24-detail dd {
+  margin: 0;
+  color: var(--cg-text);
+  text-align: right;
+}
+
+.cg-t24-detail-sub {
+  color: var(--cg-text-muted);
+}
+
+.cg-t24-trust-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.cg-t24-sold--flagged {
+  color: var(--cg-danger);
+}
+
+.cg-t24-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.cg-t24-dot {
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--cg-border);
+  background: transparent;
+  cursor: pointer;
+}
+
+.cg-t24-dot.is-active {
+  background: var(--cg-accent);
+  border-color: var(--cg-accent);
+}
+
+/* 4. Discovery links */
+.cg-home-disco-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+.cg-home-disco-link {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  min-height: 44px;
+  background: var(--cg-surface);
+  border: 1px solid var(--cg-border);
+  border-left: 3px solid var(--cg-petrol);
+  border-radius: var(--radius-panel);
+  text-decoration: none;
+}
+
+.cg-home-disco-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-control);
+  background: var(--cg-accent-soft);
+  color: var(--cg-accent);
+}
+
+.cg-home-disco-ic svg {
+  width: 20px;
+  height: 20px;
+}
+
+.cg-home-disco-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cg-home-disco-link:hover {
+  border-color: var(--cg-accent);
+  border-left-color: var(--cg-accent);
+}
+
+.cg-home-disco-link:hover .cg-home-disco-ic {
+  background: var(--cg-accent);
+  color: var(--cg-surface);
+}
+
+.cg-home-disco-link:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+}
+
+.cg-home-disco-title {
+  font-weight: 600;
+  color: var(--cg-text);
+}
+
+.cg-home-disco-sub {
+  font-size: 0.8rem;
+  color: var(--cg-text-muted);
+}
+
+/* 5. Partner offers */
+.cg-home-offer-list {
+  margin-top: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-t24-track {
+    transition: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .cg-home {
+    padding: 16px 16px 64px;
+  }
+  .cg-t24-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .cg-home-disco-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .cg-home-latest-art {
+    max-width: 160px;
+  }
+  .cg-home-latest-art--logo {
+    max-width: 220px;
+  }
+  .cg-home-latest-ctas {
+    flex-wrap: wrap;
+  }
+  .cg-home-latest-ctas .cg-home-btn {
+    flex: 1 1 auto;
+  }
+  .cg-home-lsc {
+    border-left: none;
+    padding-left: 0;
+    border-top: 1px solid var(--cg-border);
+    padding-top: 16px;
+  }
+  /* Touch: the 10px carousel dots keep their visual size but gain a ~28px
+     invisible hit area (WCAG 2.2 target-size); the gap widens so adjacent
+     hit areas don't overlap. The 44px prev/next arrows stay the primary nav. */
+  .cg-t24-dots {
+    gap: 20px;
+  }
+  .cg-t24-dot {
+    position: relative;
+  }
+  .cg-t24-dot::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
+  }
+}
+
+@media (max-width: 480px) {
+  .cg-t24-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .cg-home-disco-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── Sets directory (Phase 4, D5) ──────────────────────────────────────────── */
+.cg-sets {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.cg-sets-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cg-sets-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.cg-sets-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.cg-sets-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  font-size: 0.85rem;
+  color: var(--cg-text-muted);
+  cursor: pointer;
+}
+
+.cg-sets-filter input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--cg-accent);
+  cursor: pointer;
+}
+
+.cg-sets-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--cg-border);
+  border-radius: 8px;
+}
+
+.cg-sets-sort-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--cg-text-muted);
+  cursor: pointer;
+}
+
+.cg-sets-sort-btn:hover {
+  color: var(--cg-text);
+}
+
+.cg-sets-sort-btn.is-active {
+  background: var(--cg-action);
+  color: var(--cg-action-ink);
+}
+
+.cg-sets-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+}
+
+.cg-sets-tile {
+  display: flex;
+}
+
+.cg-sets-tile-link {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 8px;
+  padding: 12px;
+  background: var(--cg-surface);
+  border: 1px solid var(--cg-border);
+  border-radius: var(--radius-panel);
+  text-decoration: none;
+  color: var(--cg-text);
+}
+
+.cg-sets-tile-link:hover {
+  border-color: var(--cg-accent);
+}
+
+.cg-sets-tile-link:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
+}
+
+.cg-sets-tile-art {
+  aspect-ratio: 3 / 4;
+  background: var(--cg-photo);
+  border-radius: var(--radius-art);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cg-sets-tile-art img,
+.cg-sets-tile-art .db-grad-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* TCGdex set logo/symbol filling a directory tile's 3:4 art slot. The generic
+   rule above stretches artwork edge-to-edge, which is right for card art and
+   wrong for a wide transparent wordmark — so a set image is contained and
+   inset instead, and can never distort (object-fit: contain + auto width).
+   A symbol (square, low-detail) is capped smaller than a logo so it reads as
+   an icon rather than a blown-up sprite. Sizing mirrors `.cd-set-logo`'s
+   height-cap approach; see the 4bca317 block near `.db-set-symbol`. */
+.cg-sets-tile-art .cg-sets-tile-logo {
+  width: auto;
+  height: auto;
+  max-width: 80%;
+  max-height: 60%;
+  object-fit: contain;
+}
+
+.cg-sets-tile-art .cg-sets-tile-logo--symbol {
+  max-width: 45%;
+  max-height: 45%;
+}
+
+.cg-sets-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cg-sets-tile-name {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  color: var(--cg-text);
+}
+
+.cg-sets-tile-series {
+  font-size: 0.78rem;
+  color: var(--cg-text-muted);
+}
+
+.cg-sets-tile-date {
+  font-size: 0.78rem;
+  color: var(--cg-text-muted);
+}
+
+/* An announced set with no singles catalogued yet (SetTile's clickable:false
+   case) — same layout as a normal tile, minus the link affordance. */
+.cg-sets-tile-link--static {
+  cursor: default;
+}
+
+.cg-sets-tile-link--static:hover {
+  border-color: var(--cg-border);
+}
+
+.cg-sets-tile-soon {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--cg-text-muted);
+}
+
+/* Drill-in nav bar (above the reused PokemonDashboard grid) */
+.cg-sets-drill-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 4px 0 0;
+}
+
+.cg-sets-drill-back,
+.cg-sets-drill-checklist {
+  color: var(--cg-accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.cg-sets-drill-back:hover,
+.cg-sets-drill-checklist:hover {
+  text-decoration: underline;
+}
+
+.cg-sets-drill-title {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  color: var(--cg-text);
+  margin-right: auto;
 }

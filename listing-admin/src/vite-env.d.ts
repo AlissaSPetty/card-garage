@@ -12,3 +12,4 @@ interface ImportMeta {
 
 /** Build-time commit sha injected via vite.config.ts's `define` — see FeedbackButton.tsx. */
 declare const __APP_COMMIT__: string;
+declare const __APP_VERSION__: string;

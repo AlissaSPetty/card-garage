@@ -189,6 +189,49 @@ describe("HoldingsList", () => {
     expect(screen.getByText("Charizard")).toBeInTheDocument();
   });
 
+  /**
+   * Raw/graded filter (Phase 6, additive): the chips appear only once a graded
+   * slab is held, default to All, and filter the rendered rows by isGraded
+   * without touching the write hooks.
+   */
+  describe("raw/graded filter", () => {
+    it("hides the filter entirely for a raw-only collection", () => {
+      renderList([line({ cardId: "a", name: "Charizard" })]);
+      expect(screen.queryByRole("group", { name: "Filter by raw or graded" })).not.toBeInTheDocument();
+    });
+
+    it("filters to raw or graded once a graded holding exists, and All restores both", async () => {
+      const user = userEvent.setup();
+      renderList([
+        line({ cardId: "a", name: "Umbreon ex", cardType: "Holo" }),
+        line({
+          cardId: "a",
+          name: "Umbreon ex",
+          cardType: "PSA 10",
+          gradingCompany: "PSA",
+          grade: "10",
+        }),
+      ]);
+
+      const group = screen.getByRole("group", { name: "Filter by raw or graded" });
+      // Default All shows both.
+      expect(screen.getByText("Holo")).toBeInTheDocument();
+      expect(screen.getByText("PSA 10")).toBeInTheDocument();
+
+      await user.click(within(group).getByRole("button", { name: "Graded" }));
+      expect(screen.queryByText("Holo")).not.toBeInTheDocument();
+      expect(screen.getByText("PSA 10")).toBeInTheDocument();
+
+      await user.click(within(group).getByRole("button", { name: "Raw" }));
+      expect(screen.getByText("Holo")).toBeInTheDocument();
+      expect(screen.queryByText("PSA 10")).not.toBeInTheDocument();
+
+      await user.click(within(group).getByRole("button", { name: "All" }));
+      expect(screen.getByText("Holo")).toBeInTheDocument();
+      expect(screen.getByText("PSA 10")).toBeInTheDocument();
+    });
+  });
+
   it("pages with LOAD MORE rather than rendering a thousand rows at once", async () => {
     const user = userEvent.setup();
     const many = Array.from({ length: 30 }, (_, i) =>

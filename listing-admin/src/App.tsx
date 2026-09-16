@@ -13,7 +13,6 @@ import { fetchListingCatalogStatus, LISTING_CATALOG_STATUS_QUERY_KEY } from "./l
 import { queryClient } from "./queryClient";
 import { supabase } from "./supabaseClient";
 import { useIsOperator } from "./useIsOperator";
-import PokemonDashboard from "./PokemonDashboard";
 import AuthPage from "./AuthPage";
 import ThemeToggle from "./ThemeToggle";
 import SiteHeader from "./SiteHeader";
@@ -56,6 +55,7 @@ function FeedbackGate({ session }: { session: Session | null }) {
   return <FeedbackButton session={session} />;
 }
 
+const HomePage = lazy(() => import("./HomePage"));
 const CardDetailPage = lazy(() => import("./CardDetailPage"));
 const AdminPage = lazy(() => import("./AdminPage"));
 const AlertsPage = lazy(() => import("./AlertsPage"));
@@ -67,6 +67,8 @@ const ResetPasswordPage = lazy(() => import("./ResetPasswordPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AcceptInvitePage = lazy(() => import("./AcceptInvitePage"));
 const PublicBinderPage = lazy(() => import("./PublicBinderPage"));
+const SetsDirectoryPage = lazy(() => import("./SetsDirectoryPage"));
+const PokemonDashboard = lazy(() => import("./PokemonDashboard"));
 
 const url = import.meta.env.VITE_SUPABASE_URL ?? "";
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -190,6 +192,9 @@ export default function App() {
       <FeedbackGate session={session} />
       <Suspense fallback={<p className="text-muted text-sm">Loading page…</p>}>
         <Routes>
+        {/* Home dashboard (Phase 3). The browsable grid relocated to /sets;
+            this is the domain-aware landing page. Public, like the catalog. */}
+        <Route path="/" element={<HomePage session={session} />} />
         <Route
           path="/auth"
           element={
@@ -323,8 +328,24 @@ export default function App() {
           path="/reset-password"
           element={<ResetPasswordPage theme={theme} setTheme={setTheme} />}
         />
+        {/* Sets directory (Phase 4, D5) — domain-aware set-tile directory; a
+            ?set= drill-in reuses the full PokemonDashboard grid scoped to a set.
+            Public, like the catalog. */}
         <Route
-          path="*"
+          path="/sets"
+          element={
+            <SetsDirectoryPage
+              session={session}
+              theme={theme}
+              setTheme={setTheme}
+              onSignOut={signOut}
+            />
+          }
+        />
+        {/* Browse-all-cards catalog — full PokemonDashboard with no set scope,
+            all panels on. Public, like the catalog. */}
+        <Route
+          path="/catalog"
           element={
             <PokemonDashboard
               session={session}
@@ -334,6 +355,9 @@ export default function App() {
             />
           }
         />
+        {/* Unknown paths land on Home (the app's landing surface since Phase 3)
+            rather than a stale dashboard fallback — a clean 404 behavior. */}
+        <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
     </>

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildDailySeries, type PriceHistoryRow } from "./PriceHistoryChart";
+import {
+  buildDailySeries,
+  windowSeriesByDays,
+  type ChartPoint,
+  type PriceHistoryRow,
+} from "./PriceHistoryChart";
 
 // Shape mirrors real card_price_history rows (the unified contract view):
 // change-only, canonical finish vocabulary, multiple finishes per ingest,
@@ -220,5 +225,35 @@ describe("buildDailySeries", () => {
     const { points } = buildDailySeries(mixed);
     const soldStart = points.find((p) => p.day === dayKeyLocal("2026-04-30T12:00:00.000Z"))!;
     expect(soldStart["Normal (sold)"]).toBe(0.16);
+  });
+});
+
+describe("windowSeriesByDays", () => {
+  // 10 contiguous days, 2026-01-01 … 2026-01-10, value = index.
+  const points: ChartPoint[] = Array.from({ length: 10 }, (_, i) => ({
+    day: `2026-01-${String(i + 1).padStart(2, "0")}`,
+    Normal: i,
+  }));
+
+  it("keeps the full series for the 'all' range (Regression Guard)", () => {
+    expect(windowSeriesByDays(points, "all")).toHaveLength(10);
+    expect(windowSeriesByDays(points, "all")).toBe(points);
+  });
+
+  it("returns the last N days for a fixed window", () => {
+    // 7-day window ends on 01-10, so cutoff is 01-04 inclusive → 7 points.
+    const win = windowSeriesByDays(points, 7);
+    expect(win).toHaveLength(7);
+    expect(win[0].day).toBe("2026-01-04");
+    expect(win[win.length - 1].day).toBe("2026-01-10");
+  });
+
+  it("returns everything when the series is shorter than the window", () => {
+    expect(windowSeriesByDays(points, 30)).toHaveLength(10);
+    expect(windowSeriesByDays(points, 180)).toHaveLength(10);
+  });
+
+  it("handles an empty series", () => {
+    expect(windowSeriesByDays([], 30)).toEqual([]);
   });
 });

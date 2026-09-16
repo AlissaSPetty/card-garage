@@ -39,7 +39,7 @@ export type SetImageMap = ReadonlyMap<string, SetImageUrls>;
  * Stable identity for the "nothing yet" case: returning a fresh `new Map()` on
  * every render would break any `useMemo`/`useEffect` a caller keys on the map.
  */
-const EMPTY_SET_IMAGES: SetImageMap = new Map<string, SetImageUrls>();
+export const EMPTY_SET_IMAGES: SetImageMap = new Map<string, SetImageUrls>();
 
 type SetImageRow = {
   card_set: string;
@@ -129,15 +129,19 @@ export async function fetchSetImages(cardSets: string[]): Promise<Map<string, Se
 }
 
 /**
- * Signed logo/symbol URLs for `cardSets`, keyed by `card_set`.
+ * The underlying React Query result for `cardSets`' signed logo/symbol URLs.
+ * Most callers just want the map (`useSetImages` below) — reach for this one
+ * when you specifically need to know whether the fetch has resolved yet, e.g.
+ * to avoid treating "no data loaded yet" as "this set has no image" (see
+ * SetsDirectoryPage's "hide sets with no image" filter).
  *
  * Duplicates in `cardSets` are collapsed and the key is sorted, so a grid page
  * that lists the same set on twenty tiles is one cache entry and one fetch.
  */
-export function useSetImages(cardSets: readonly string[]): SetImageMap {
+export function useSetImagesQuery(cardSets: readonly string[]) {
   const dedupedSets = [...new Set(cardSets)].sort();
 
-  const { data } = useQuery<Map<string, SetImageUrls>>({
+  return useQuery<Map<string, SetImageUrls>>({
     queryKey: setImagesQueryKey(dedupedSets),
     enabled: dedupedSets.length > 0,
     // Comfortably inside SIGNED_URL_TTL_SECONDS, so a served URL always has
@@ -146,6 +150,10 @@ export function useSetImages(cardSets: readonly string[]): SetImageMap {
     gcTime: 7 * 24 * 60 * 60 * 1000,
     queryFn: () => fetchSetImages(dedupedSets).catch(() => new Map<string, SetImageUrls>()),
   });
+}
 
+/** Signed logo/symbol URLs for `cardSets`, keyed by `card_set`. */
+export function useSetImages(cardSets: readonly string[]): SetImageMap {
+  const { data } = useSetImagesQuery(cardSets);
   return data ?? EMPTY_SET_IMAGES;
 }

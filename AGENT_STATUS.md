@@ -46,6 +46,33 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ---
 
+## ui-overhaul
+- Status: paused
+- Owner: card-garage (lead, this session) — delegating phases to IC agents
+- Updated: 2026-09-14T09:00Z
+- Task: Implement the `09-14-ui-overhaul` per `docs/decisions/UI_OVERHAUL_PLAN.md` (Card Garage UI handoff). Reskin (semantic tokens + Bricolage/Public Sans/IBM Plex Mono) + IA reorg (domain switch on Home+Sets, persistent binder, new Home dashboard, /sets directory, 4×6 Top24 carousel, adaptive header dropping bottom tab bar, research tabs, sealed terminology). Backend deferred for % alerts; product decisions B1–B4 default to preserve-current. Branch `09-14-ui-overhaul`.
+- Progress: P1 tokens/fonts (82b18a9) ✓. P2 shell/header (93da8c2) ✓. P3 Home dashboard ✓ — HomePage at /, domain-aware, latest-release feature, full CollectionQuickViewWidget snapshot, Top24Carousel (4×6, dots/keyboard/swipe/reduced-motion/expandable evidence), discovery links, market_deal_finder partner offers. tsc clean, 933 vitest, build ok. FLAG: sealed has no trustworthy movement source → sealed Home shows 'Notable sealed products by value' instead of a fabricated Top24 (operator to confirm treatment).
+- P4 Sets directory + search URL-state ✓ — real /sets (Latest/Upcoming/Past, domain-aware) drilling into a set via PokemonDashboard reused with additive display props (defaults preserve behavior; full filter toolbar carries through); /search tab+filters+page in URL; catch-all → Home. tsc clean, 939 vitest, build ok.
+- P5 Research detail ✓ — ResearchTabs (WAI-ARIA Price history/Sales/Grading, keyboard), price-history 7/30/90/180 + All, sealed 'Copies' terminology (grading hidden), object-fit art, listings prominence + affiliate disclosure. CardPricingPanel untouched (public-pages-safe). tsc clean, 947 vitest, build ok. DEFER→P8: full legacy color-token sweep of card-detail child rules (some still --pk-blue-*/--neutral-*).
+- P6 Collection + binders ✓ — Ledger light block repointed off legacy --pk-blue-* to palette --cg-*, CSV/pub-binder token sweep; additive Raw/Graded holdings filter; PublicBinderPage archived fix (.is archived_at null → generic unavailable, no private/archived data returned). B1/B2/B3 preserved. tsc clean, 951 vitest, build ok.
+- P7 Deals + Alerts ✓ — deals/alerts token sweep; alerts $ flow full; disabled '% coming soon' unit toggle (no percent state, submit hardcodes $ — proven by test); tabs/wishlist★/sparkline/deal-fed-marksold/non-removable-hot-chips/cap-gating preserved. No backend changes. tsc clean, 956 vitest, build ok.
+- P8 cross-cutting finalize ✓ — added --cg-danger-ink (fixes dark white-on-pink danger button 1.85→7.63:1), citron passes AA on all core pairs, card-detail/tile/global-input token sweep, states audit clean (no empty-on-error), a11y fixes (16px mobile input, carousel touch targets, focus rings). tsc clean, 956 vitest, build ok. Residual legacy-light --pk-blue-* in deep card-detail body = documented follow-up (dark canonical unaffected).
+- P9 docs finalize ✓ (CLAUDE.md App.tsx bullet, FRONTEND.md overhaul section, COMPLETED_FEATURES.md entry). ALL 8 build phases done on branch, 9 commits (82b18a9..). FINAL VERIFY: tsc clean, 956 vitest + 329 jest pass, build ok.
+- PALETTE LOCKED (2026-09-14): Ink + lilac chosen; removed palette.ts, dev/DesignControls, data-palette, and the citron/cherry token sets — --cg-* now unconditional in :root/dark. B5 resolved. tsc clean, 972 vitest, build ok.
+- Next: AWAITING OPERATOR — (1) browser/QA pass (no Chrome in-session), (2) landing/merge approval (not pushed to main), (3) backend deferrals B1–B4 + sealed-Top24 treatment when decided.
+- Tests: manual QA plan docs/UI_OVERHAUL_TEST_PLAN.md + integration suite src/uiOverhaul.integration.test.tsx (16 tests). Full: 972 vitest + 329 jest, tsc clean, build ok.
+- Blocker: needs operator — palette pick + browser pass (run UI_OVERHAUL_TEST_PLAN.md) + merge approval; no push to main / no supabase db push without it.
+- Blocker: none (B5 palette pick + B6 font-fetch surface later; no push/db-push without operator)
+
+## ui-overhaul-set-images
+- Status: done
+- Owner: card-garage (lead, this session) — IC `set-images-ic` did the work, lead verified
+- Updated: 2026-09-15T19:45Z
+- Task: Bring the already-landed TCGdex set-logo/symbol feature (main commits 15e064f/4bca317/7661d69) onto branch `ui-overhaul-set-images`, then extend it into the UI-overhaul-only surfaces that predated it.
+- Result: `c9ddd77` merged origin/main (one conflict, docs/COMPLETED_FEATURES.md, resolved keeping both entries). `69117ec` added SetTitleWithIcon.tsx (shared symbol/title leaf), wired set logo/symbol into SetsDirectoryPage's SetTile grid (batched once in SetTileGrid, replacing the always-placeholder art), the Latest hero on `/` and `/sets`, and CardDetailPage's set-completion tag. Stretch items (LatestSetCarousel, DealCard, PublicBinderPage) intentionally skipped, per plan. Lead independently re-ran `tsc --noEmit` (clean) and `vitest run` (995 passed / 2 failed — both in CollectionQuickViewWidget.test.tsx, confirmed pre-existing and unrelated via git log on that file, not touched by any set-images commit). Diff reviewed by hand (SetTitleWithIcon.tsx, SetsDirectoryPage.tsx, CardDetailPage.tsx, HomePage.tsx) — clean, matches plan, decorative `alt=""`/`aria-hidden` on every inline symbol so no accessible-name regressions.
+- Next: awaiting operator landing decision — nothing pushed, `main` untouched, no migrations run (none needed). No browser/visual pass has been done (no browser tooling available this session).
+- Blocker: none
+
 ## pricecharting-integration
 - Status: done
 - Owner: card-garage (lead, this session)

@@ -47,6 +47,9 @@ vi.mock("./SiteHeader", () => ({ default: () => null }));
 vi.mock("./FeedbackButton", () => ({ default: () => null }));
 
 // Stub every page so the shell renders without Supabase/query plumbing.
+vi.mock("./HomePage", () => ({
+  default: () => <div>home-page</div>,
+}));
 vi.mock("./PokemonDashboard", () => ({
   default: () => <div>dashboard-page</div>,
 }));
@@ -74,6 +77,9 @@ vi.mock("./SearchPage", () => ({
   default: () => <div>search-page</div>,
 }));
 vi.mock("./DealsPage", () => ({ default: () => <div>deals-page</div> }));
+vi.mock("./SetsDirectoryPage", () => ({
+  default: () => <div>sets-directory-page</div>,
+}));
 
 import { useLocation } from "react-router-dom";
 function LocationProbe() {
@@ -101,10 +107,10 @@ beforeEach(() => {
 });
 
 describe("App routing — logged out (public browsing)", () => {
-  it("renders the dashboard at / without a session", async () => {
+  it("renders the Home dashboard at / without a session", async () => {
     renderAt("/");
     await waitFor(() => {
-      expect(screen.getByText("dashboard-page")).toBeInTheDocument();
+      expect(screen.getByText("home-page")).toBeInTheDocument();
     });
   });
 
@@ -157,6 +163,22 @@ describe("App routing — logged out (public browsing)", () => {
     });
     expect(screen.getByTestId("location")).toHaveTextContent("/search?q=charizard");
   });
+
+  it("renders the sets directory at /sets without a session (public)", async () => {
+    renderAt("/sets");
+    await waitFor(() => {
+      expect(screen.getByText("sets-directory-page")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("location")).toHaveTextContent("/sets");
+  });
+
+  it("sends an unknown path to Home (catch-all → /)", async () => {
+    renderAt("/totally-unknown-path");
+    await waitFor(() => {
+      expect(screen.getByText("home-page")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("location")).toHaveTextContent("/");
+  });
 });
 
 describe("App routing — signed in", () => {
@@ -175,7 +197,7 @@ describe("App routing — signed in", () => {
   it("/auth with a hostile next lands on / (open-redirect guard)", async () => {
     renderAt(`/auth?next=${encodeURIComponent("//evil.com")}`);
     await waitFor(() => {
-      expect(screen.getByText("dashboard-page")).toBeInTheDocument();
+      expect(screen.getByText("home-page")).toBeInTheDocument();
     });
     expect(screen.getByTestId("location")).toHaveTextContent("/");
   });
@@ -200,7 +222,7 @@ describe("App routing — signed in", () => {
   it("signed-in non-operator at /admin bounces to /", async () => {
     renderAt("/admin");
     await waitFor(() => {
-      expect(screen.getByText("dashboard-page")).toBeInTheDocument();
+      expect(screen.getByText("home-page")).toBeInTheDocument();
     });
   });
 });
