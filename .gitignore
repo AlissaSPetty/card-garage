@@ -11,3 +11,4 @@ supabase/edge-secrets.env
 
 # Temporary files/handoffs — anything prefixed with TEMP is never committed
 TEMP*
+.worktrees/

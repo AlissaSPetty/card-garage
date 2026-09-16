@@ -47,20 +47,23 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ---
 
 ## pricecharting-integration
-- Status: in-progress
-- Owner: card-garage (lead, this session) — IC `pricecharting-ic` doing the work
+- Status: done
+- Owner: card-garage (lead, this session)
 - Updated: 2026-09-09T00:10Z
-- Task: Add PriceCharting as a second real-sold source (operator decisions 2026-09-09: real sold ✓, Holo-first finish targeting ✓, PRICECHARTING_API_KEY secret). IC building: shared client, mapping table, fallback leg in queue worker, badge + is_real_sold_source() sync, budget counter, tests.
-- Next: await IC deliverable; lead verifies (tsc clean, vitest+jest green, reads full diff)
-- Blocker: none
+- LANDED: Migrations 20261048–20261050 applied to prod. PRICECHARTING_API_KEY set in Vault + edge-secrets.env. 38 tests passing. Merged to main. Open follow-on: sold_comp_ratio_ok() still dims vintage comps and excludes them from /deals (operator decision pending).
+
+## collab-binders-delete-transfer
+- Status: done
+- Owner: card-garage (lead, this session)
+- Updated: 2026-09-06T01:45Z
+- LANDED: §9 shipped. Migration 20261044000000 (transfer_binders_on_owner_delete — service_role-only, oldest-collaborator wins, cap bypass intentional, operator skip, added_by_user_id untouched). delete-account Edge Fn updated (best-effort call before admin.deleteUser()). tsc clean, 885/885 vitest. Committed, pushed, supabase db push + functions deploy applied.
+- All collaborative-binders work complete (§1–§10 + §9).
 
 ## collab-binders-downgrade
-- Status: in-progress
-- Owner: card-garage (lead, this session) — IC `collab-binders-downgrade-ic` doing the work
-- Updated: 2026-09-06T01:02Z
-- Task: §7 — enforce_downgrade_for_user RPC + preview_downgrade_effects RPC + nightly cron + stripe-webhook wire-up + DowngradeCountdownBanner.tsx
-- Next: await IC deliverable; lead verifies (tsc clean, vitest green, reads full diff)
-- Blocker: none
+- Status: done
+- Owner: card-garage (lead, this session)
+- Updated: 2026-09-06T01:30Z
+- LANDED: §7 shipped. Migration 20261043000000 (downgrade_preview type, preview_downgrade_effects, enforce_downgrade_for_user, enforce_downgrade_catchall + pg_cron 03:30 UTC). stripe-webhook wired. DowngradeCountdownBanner.tsx on /collection. tsc clean, 885/885 vitest. Committed, pushed, supabase db push applied.
 
 ## collab-binders-import
 - Status: done

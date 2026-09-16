@@ -4,10 +4,46 @@ Things that must be completed before the platform goes live and accepts paying u
 
 ---
 
+## Audit summary — 2026-08-30 (lead session, repo-side)
+
+Every item below was verified against the repository. **No stale checkboxes — the doc is honest.**
+Headline finding: **the app is launch-ready; code is not the blocker.** All open items are
+business / legal / ops.
+
+**Critical path — two root blockers gate almost everything (do both first, in parallel):**
+
+1. **Form the legal entity + obtain an EIN** → unblocks every legal-doc placeholder (company
+   name / address / governing-law state), Stripe business verification, and the business bank account.
+2. **Register the production domain** → unblocks Supabase Auth `site_url` + redirect allow-list,
+   Resend domain verification + SMTP, the public-pages / listing-admin production URLs, and the
+   entire "Password setup and reset — production verification" block below.
+
+**Verified DONE in repo (code complete, not the gate):**
+
+- Legal docs published + sign-up wiring — `AuthPage.tsx` links `/terms` + `/privacy` via
+  `VITE_PUBLIC_SITE_URL` (raw-markdown fallback in dev); public-pages renders both at build time.
+- `MIN_PASSWORD_LENGTH = 8` (`authErrors.ts:67`) matches local `config.toml`
+  (`minimum_password_length = 8`, `secure_password_change = true`, `enable_confirmations = true`).
+- Resend code path shipped — `alert-dispatcher/index.ts` reads `RESEND_API_KEY` + `ALERT_EMAIL_FROM`,
+  inert until both secrets are set.
+- Stripe shipped — checkout (env-based `allowedPriceIds()` allowlist), portal, webhook.
+
+**Only repo edit still open:** fill the legal placeholders (all still present — `[COMPANY NAME]`
+×11, `[CONTACT EMAIL]`, `[MAILING ADDRESS]`, `[STATE]`, `[EMAIL PROVIDER]`→Resend, `[LOCATION]`);
+one ~5-min pass once entity details exist, then live on the next public-pages deploy.
+
+**Everything else splits into:** (A) operator-only ops — entity/EIN, Stripe account, Resend
+account, production domain, prod Supabase project, attorney review, bank account, and the
+launch-mode + trial decisions; (B) dashboard/config verification the repo cannot assert — prod
+Auth redirects, custom SMTP, prod Vault secrets, pg_cron active, and the prod-only password-reset
+test passes.
+
+---
+
 ## Legal documents
 
 - [ ] Form a legal entity (LLC or corp) and obtain an EIN
-- [ ] Fill in `[COMPANY NAME]` in `TERMS_OF_SERVICE.md` and `PRIVACY_POLICY.md`
+- [ ] Fill in `[COMPANY NAME]` in `TERMS_OF_SERVICE.md` and `PRIVACY_POLICY.md` — *audit 2026-08-30: all placeholders still present (`[COMPANY NAME]` ×11 across both docs); ready to fill in one pass once entity details exist*
 - [ ] Fill in `[CONTACT EMAIL]` in both documents
 - [ ] Fill in `[MAILING ADDRESS]` in both documents
 - [ ] Fill in `[STATE]` (governing law) in `TERMS_OF_SERVICE.md`
@@ -39,8 +75,12 @@ Things that must be completed before the platform goes live and accepts paying u
 - [ ] Configure Supabase Auth redirect URLs for password reset (production domain) — **see
       "Password setup and reset" below for how to verify it; this one fails silently**
 - [ ] Decide: email confirmation required before dashboard access? (recommended: yes for production)
+      — *audit 2026-08-30: local `config.toml` has `enable_confirmations = true`, so the decision is
+      effectively **yes**; confirm the production dashboard matches*
 - [ ] Set password minimum length policy in Supabase Auth settings and document it in the UI
       (must equal `MIN_PASSWORD_LENGTH` = 8 in `listing-admin/src/authErrors.ts`)
+      — *audit 2026-08-30: `MIN_PASSWORD_LENGTH = 8` and local `config.toml` = 8 both confirmed; the
+      production dashboard is the only unverified surface*
 - [ ] Decide on waitlist / invite-only mode for initial launch (see MVP-01 Q4)
 
 ---
