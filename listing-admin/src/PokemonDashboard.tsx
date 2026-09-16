@@ -1,9 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { applyThemeToDocument, type Theme } from "./theme";
-import { collectionStepperFinishes } from "./tcgFinishScope";
+import { useDomain } from "./domainScope";
 import {
   fetchListingCatalogStatus,
   LISTING_CATALOG_STATUS_QUERY_KEY,
@@ -42,19 +41,10 @@ import { useQuickAdjustLot } from "./useCollectionLots";
 import { useActiveCollection } from "./activeCollection";
 import { useCollectionCapabilities } from "./useCollectionCapabilities";
 import { collectionWriteGate } from "./collectionWriteGate";
-import CollectionQuantityStepper from "./CollectionQuantityStepper";
-import CardImage from "./CardImage";
+import SoldTrustMeter from "./SoldTrustMeter";
 // Lazy: keeps papaparse (and the modal) out of the entry chunk — fetched on first
 // "Import CSV" open, which is signed-in-only.
 const CollectionCsvImportModal = lazy(() => import("./CollectionCsvImportModal"));
-import {
-  soldCompFlaggedForFinish,
-  SOLD_COMP_FLAGGED_TITLE,
-  soldSourceMeta,
-  soldStaleness,
-  soldTrustFor,
-} from "./soldCompSource";
-import SoldTrustMeter from "./SoldTrustMeter";
 import { useIsOperator } from "./useIsOperator";
 import { useSignInPrompt } from "./SignInPrompt";
 import { useSubscriptionTier } from "./useSubscriptionTier";
@@ -63,15 +53,10 @@ import CollectionQuickViewWidget from "./CollectionQuickViewWidget";
 import CatalogGrid from "./CatalogGrid";
 import { IconUpload, IconRefresh } from "./ui/icons";
 import { useCatalogView } from "./useCatalogView";
-import { useCardDetailPrefetch } from "./useCardDetailPrefetch";
+import Top24Carousel from "./Top24Carousel";
 import {
   SORT_LABELS,
   SEALED_PRODUCT_CARD_TYPE,
-  SOLD_COMP_SELECT,
-  fmtCents,
-  stripSetCodePrefix,
-  isCardOwned,
-  type MarketSoldCompRow,
 } from "./catalogTile";
 import {
   SINGLES_SORT_CHIPS,
@@ -103,11 +88,6 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
     return () => clearTimeout(t);
   }, [value, delayMs]);
   return debounced;
-}
-
-function formatIngestDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 type PokemonIngestResponse = {
@@ -216,6 +196,12 @@ export default function PokemonDashboard({
   // resolution; a sealed drill-in opens in sealed mode with the set pre-picked.
   const singlesDrillIn = initialCardSet?.mode === "singles" ? initialCardSet : null;
   const sealedDrillIn = initialCardSet?.mode === "sealed" ? initialCardSet : null;
+  // The in-page Singles/Sealed Products toggle was removed (redundant with the
+  // sticky header's Cards/Sealed switch, useDomain) — outside a drill-in
+  // (which is fixed to its own set's mode), this page's mode now follows that
+  // global switch instead of carrying its own control.
+  const [domain] = useDomain();
+  const domainCatalogMode: "singles" | "sealed" = domain === "sealed" ? "sealed" : "singles";
   const queryClient = useQueryClient();
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -235,28 +221,14 @@ export default function PokemonDashboard({
   // "compact" was removed 2026-07-30: it rendered the same fields as the list
   // view as one run-on text line, with no column headers and no Qty readout.
   const { view, setView } = useCatalogView();
-  // Hot-24 carousel tiles hover-prefetch the card detail page (the grid tiles
-  // do their own prefetch inside CatalogGrid).
-  const { prefetchCardDetail, cancelPrefetchCardDetail } = useCardDetailPrefetch();
 
-  // Hot 24 collapse — someone here only to look up a card's price can fold the
-  // movers carousel away; the choice is remembered across visits.
-  const [hotCollapsed, setHotCollapsed] = useState(
-    () => localStorage.getItem("listing-admin-hot24-collapsed") === "1",
-  );
-  const toggleHotCollapsed = () => {
-    setHotCollapsed((v) => {
-      const next = !v;
-      localStorage.setItem("listing-admin-hot24-collapsed", next ? "1" : "0");
-      return next;
-    });
-  };
-
-  // Catalog mode — singles vs. sealed products. Deliberately NOT persisted
-  // (localStorage/URL): filters reset every time the dashboard is left and
-  // returned to, and the mode toggle resets both modes' filters (2026-07-18).
+  // Catalog mode — singles vs. sealed products. A drill-in is fixed to its own
+  // set's mode; otherwise this follows the sticky header's Cards/Sealed switch
+  // (domainCatalogMode, above) rather than carrying its own persisted choice.
+  // Filters still reset on every mode change either way (2026-07-18 decision,
+  // unaffected by where the mode itself comes from — see switchCatalogMode).
   const [catalogMode, setCatalogMode] = useState<"singles" | "sealed">(
-    initialCardSet?.mode ?? "singles",
+    initialCardSet?.mode ?? domainCatalogMode,
   );
 
   const [pokemonCardsPage, setPokemonCardsPage] = useState(1);
@@ -705,66 +677,13 @@ export default function PokemonDashboard({
     staleTime: 1000 * 60 * 5,
   });
 
+  // Only the id list is needed here now — it still seeds the grid's hot-mover
+  // highlighting below (gridQueryKeyFor / fetchPokemonDashboardGrid). The rich
+  // Hot 24 data (cards/deltas/sold comps/ingest date) used to be fetched here
+  // too, for the in-page carousel that rendered below; that carousel is now
+  // Top24Carousel (shared with Home, see showHot24 below), which runs its own
+  // copies of those queries, so duplicating them here would just be dead work.
   const hotIds = hotIdsQuery.data ?? [];
-
-  const hotCardsQuery = useQuery({
-    queryKey: ["pokemon-dashboard-hot-cards-v2", hotIds.join(",")],
-    enabled: hotIds.length > 0,
-    staleTime: 1000 * 60 * 5,
-    queryFn: async () => {
-      const { data, error: e } = await supabase
-        .from("pokemon_card_images")
-        .select("id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, card_set, series, rarity, card_number, updated_at")
-        .in("id", hotIds);
-      if (e) throw e;
-      const rows = (data ?? []) as PokemonCardImageRow[];
-      const rankMap = new Map(hotIds.map((id, i) => [id, i]));
-      return rows.slice().sort((a, b) => (rankMap.get(a.id) ?? 99) - (rankMap.get(b.id) ?? 99));
-    },
-  });
-
-  const hotDeltasQuery = useQuery({
-    queryKey: ["pokemon-dashboard-hot-deltas"],
-    enabled: hotIds.length > 0,
-    staleTime: 1000 * 60 * 5,
-    queryFn: async () => {
-      const { data, error: e } = await supabase
-        .from("dashboard_hot_movers")
-        .select("pokemon_card_image_id, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign");
-      if (e) throw e;
-      const map: Record<string, { deltaCents: number | null; deltaSign: number | null }> = {};
-      for (const r of (data ?? []) as { pokemon_card_image_id: string; tcgplayer_card_max_abs_price_delta_cents: number | null; tcgplayer_card_price_delta_sign: number | null }[]) {
-        map[r.pokemon_card_image_id] = {
-          deltaCents: r.tcgplayer_card_max_abs_price_delta_cents,
-          deltaSign: r.tcgplayer_card_price_delta_sign,
-        };
-      }
-      return map;
-    },
-  });
-
-  const hotSoldCompsQuery = useQuery({
-    queryKey: ["pokemon-dashboard-hot-sold-comps", hotIds.join(",")],
-    enabled: hotIds.length > 0,
-    staleTime: 1000 * 60 * 5,
-    queryFn: async () => {
-      const { data, error: e } = await supabase
-        .from("market_sold_comps")
-        .select(SOLD_COMP_SELECT)
-        .in("pokemon_card_image_id", hotIds);
-      if (e) throw e;
-      const best: Record<string, MarketSoldCompRow> = {};
-      for (const row of (data ?? []) as MarketSoldCompRow[]) {
-        const pid = row.pokemon_card_image_id;
-        if (!pid) continue;
-        const prev = best[pid];
-        if (!prev || (row.average_price_cents ?? 0) > (prev.average_price_cents ?? 0)) {
-          best[pid] = row;
-        }
-      }
-      return best;
-    },
-  });
 
   // Sealed mode (Inventory Grid redesign) — shares the same Cards/Compact/List
   // grid as singles instead of the old tabbed "hot movers per category"
@@ -799,6 +718,16 @@ export default function PokemonDashboard({
     },
     [catalogMode, resetToDefaultFilters],
   );
+
+  // Follow the sticky header's Cards/Sealed switch once mounted (the initial
+  // catalogMode state above already matched it on first render, so this only
+  // fires on a later change — e.g. the reader flips the header switch while
+  // /catalog is open). A drill-in ignores the global switch: it's scoped to
+  // one set, whose mode is fixed by initialCardSet.
+  useEffect(() => {
+    if (initialCardSet) return;
+    switchCatalogMode(domainCatalogMode);
+  }, [domainCatalogMode, initialCardSet, switchCatalogMode]);
 
   // "Reset all filters & sort". Unlike singles — whose default view is the
   // newest series+set, not an empty filter set — sealed has no default
@@ -878,20 +807,6 @@ export default function PokemonDashboard({
   const sealedGridTotal = sealedGridQuery.data?.total ?? 0;
   const sealedGridTotalPages = Math.max(1, Math.ceil(sealedGridTotal / SEALED_PRODUCTS_PAGE_SIZE));
   const sealedPageSafe = Math.min(sealedPage, sealedGridTotalPages);
-
-  const hotIngestDatesQuery = useQuery({
-    queryKey: ["pokemon-dashboard-hot-ingest-dates"],
-    staleTime: 1000 * 60 * 30,
-    queryFn: async () => {
-      const { data, error: e } = await supabase.rpc("list_recent_tcgplayer_ingest_dates" as never);
-      if (e) return null;
-      const rows = data as { ingest_time: string }[];
-      return {
-        latest: rows[0]?.ingest_time ?? null,
-        previous: rows[1]?.ingest_time ?? null,
-      };
-    },
-  });
 
   const gridQueryUnfiltered = isUnfilteredGridQuery(pokemonCardFilters);
 
@@ -1343,190 +1258,17 @@ export default function PokemonDashboard({
         {collectionSignInPrompt.element}
         {csvSignInPrompt.element}
 
-        {/* ── Hot 24 ─────────────────────────────────────────────────────────
-            Shown in both catalog modes — Hot 24 tracks TCGplayer singles
-            movers, and staying mounted keeps its collapse toggle available
-            when browsing sealed products too. */}
-        {showHot24 && hotIds.length > 0 && (
-          <>
-            <section className={`hot-movers-section db-hot-section cg-panel${hotCollapsed ? " db-hot-section--collapsed" : ""}`} aria-label="Hot 24 — top price movers">
-              {/* Shares the .cg-panel-* chrome with the collection quick view so
-                  both foldable dashboard panels look identical. */}
-              <button
-                type="button"
-                className="cg-panel-head"
-                aria-expanded={!hotCollapsed}
-                onClick={toggleHotCollapsed}
-              >
-                <span className="cg-panel-head-main">
-                  <span className={`cg-panel-caret${hotCollapsed ? " is-collapsed" : ""}`} aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="m6 9 6 6 6-6" />
-                    </svg>
-                  </span>
-                  <span className="cg-panel-title">Hot 24</span>
-                  {!hotCollapsed && (
-                    <span className="hot-movers-subheading">
-                      Largest price change between each card&apos;s two most recent TCGplayer updates
-                      {hotIngestDatesQuery.data?.latest
-                        ? ` · as of ${formatIngestDate(hotIngestDatesQuery.data.latest)}`
-                        : ""}
-                    </span>
-                  )}
-                </span>
-                <span className="cg-panel-hint">{hotCollapsed ? "Show Hot 24" : "Hide"}</span>
-              </button>
-              {!hotCollapsed && (
-              <div className="cg-panel-body">
-                <div className="hot-movers-scroll">
-                <div className="hot-movers-track">
-                  {hotCardsQuery.isLoading
-                    ? Array.from({ length: Math.min(hotIds.length, 6) }).map((_, i) => (
-                        <div key={i} className="hot-mover-card hot-mover-card--skeleton" aria-hidden />
-                      ))
-                    : (hotCardsQuery.data ?? []).map((c, idx) => {
-                        const hotDelta = hotDeltasQuery.data?.[c.id];
-                        const deltaSign = hotDelta?.deltaSign ?? c.tcgplayer_card_price_delta_sign ?? 0;
-                        const deltaCents = hotDelta?.deltaCents ?? c.tcgplayer_card_max_abs_price_delta_cents;
-                        const prevPriceCents =
-                          c.tcgplayer_price_cents != null && deltaCents != null
-                            ? c.tcgplayer_price_cents - deltaSign * deltaCents
-                            : null;
-                        return (
-                          <article
-                            key={c.id}
-                            className={`hot-mover-card${deltaSign > 0 ? " hot-mover-card--up" : deltaSign < 0 ? " hot-mover-card--down" : ""}`}
-                            onMouseEnter={() => prefetchCardDetail(c.id)}
-                            onMouseLeave={() => cancelPrefetchCardDetail(c.id)}
-                          >
-                            <Link to={`/card/${c.id}`} className="hot-mover-card-link">
-                              <div className="hot-mover-header">
-                                <span className="hot-mover-rank" aria-label={`Rank ${idx + 1}`}>#{idx + 1}</span>
-                                <p className="hot-mover-name">{c.name}</p>
-                              </div>
-                              <div className="hot-mover-media">
-                                <CardImage
-                                  imageUrl={c.image_url}
-                                  name={c.name}
-                                  seed={c.id}
-                                  wrapperClassName="hot-mover-media--empty"
-                                />
-                              </div>
-                              <p className="hot-mover-set text-muted text-sm">
-                                {c.card_set ? stripSetCodePrefix(c.card_set) : c.series ?? "—"}
-                              </p>
-                              <p className="hot-mover-meta text-muted text-sm">
-                                {c.rarity ?? "—"}
-                              </p>
-                              <div className="hot-mover-price-row">
-                                <span className="hot-mover-price-label">Price</span>
-                                <span className="hot-mover-price">
-                                  {c.tcgplayer_price_cents != null ? fmtCents(c.tcgplayer_price_cents) : "—"}
-                                  {prevPriceCents != null && (
-                                    <span className="hot-mover-prev-price"> was {fmtCents(prevPriceCents)}</span>
-                                  )}
-                                </span>
-                              </div>
-                              <div className="hot-mover-price-row">
-                                <span className="hot-mover-price-label">Change</span>
-                                <span className={`hot-mover-delta ${deltaSign > 0 ? "tcgplayer-delta-up" : deltaSign < 0 ? "tcgplayer-delta-down" : "tcgplayer-delta-flat"}`}>
-                                  {deltaSign > 0 ? "▲" : deltaSign < 0 ? "▼" : ""}{" "}
-                                  {deltaCents != null ? `$${(deltaCents / 100).toFixed(2)}` : "—"}
-                                </span>
-                              </div>
-                              {(() => {
-                                const soldComp = hotSoldCompsQuery.data?.[c.id];
-                                const hasSold = Boolean(soldComp?.average_price_cents);
-                                const meta = hasSold ? soldSourceMeta(soldComp!.source, soldComp!.source_confidence) : null;
-                                const isEstimate = meta?.variant === "observed" || meta?.variant === "estimate";
-                                const isPpt = soldComp?.source === "pokemonpricetracker";
-                                const staleness = hasSold ? soldStaleness(soldComp!.updated_at) : null;
-                                const flagged = hasSold ? soldCompFlaggedForFinish(soldComp!.average_price_cents!, soldComp!.card_type, c, { source: soldComp!.source, sampleSize: soldComp!.sample_size }) : false;
-                                const trust = hasSold ? soldTrustFor(soldComp!, soldComp!.card_type, c) : null;
-                                return (
-                                  <div className="hot-mover-price-row">
-                                    <span className="hot-mover-price-label">{isPpt ? "PPT* last sold" : `eBay last sold${isEstimate ? " (est)" : ""}`}</span>
-                                    <span
-                                      className={`sold-value${staleness === "aging" ? " sold-value--aging" : staleness === "stale" ? " sold-value--stale" : ""}${flagged ? " sold-value--flagged" : ""}`}
-                                      title={flagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
-                                    >
-                                      {hasSold ? fmtCents(soldComp!.average_price_cents) : "—"}
-                                      {trust && (
-                                        <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />
-                                      )}
-                                    </span>
-                                  </div>
-                                );
-                              })()}
-                            </Link>
-                            {(() => {
-                              const hmFinishes = collectionStepperFinishes({
-                                tcgplayer_prices_by_finish: c.tcgplayer_prices_by_finish,
-                                tcgplayer_price_cents: c.tcgplayer_price_cents,
-                              });
-                              if (hmFinishes.length === 0) return null;
-                              return (
-                                <div className="hot-mover-stepper-row" onClick={(e) => e.stopPropagation()}>
-                                  {hmFinishes.map((finish) => (
-                                    <div key={finish} className="hot-mover-stepper-item">
-                                      <span className="hot-mover-stepper-lbl">{finish}</span>
-                                      <CollectionQuantityStepper
-                                        inlineButtons
-                                        quantity={collectionQuantities.data?.[collectionKey(c.id, finish)] ?? 0}
-                                        finishLabel={`${c.name} ${finish}`}
-                                        disabled={cardWriteGate.blocked}
-                                        disabledTitle={cardWriteGate.reason ?? undefined}
-                                        onAdjust={(delta) =>
-                                          quickAdjustLot.mutate(
-                                            { cardId: c.id, cardType: finish, delta },
-                                            { onError: (e) => console.error(e.message) },
-                                          )
-                                        }
-                                        onRequireAuth={stepperRequireAuth}
-                                      />
-                                    </div>
-                                  ))}
-                                </div>
-                              );
-                            })()}
-                            {isCardOwned(c.id, collectionQuantities.data) && (
-                              <span className="owned-indicator" aria-label="In your collection" title="In your collection" />
-                            )}
-                          </article>
-                        );
-                      })}
-                </div>
-                </div>
-                <p className="hot-movers-footnote">* PPT = PokémonPriceTracker (3rd party)</p>
-              </div>
-              )}
-            </section>
-          </>
+        {/* Hot 24 is now the same component Home uses (Top24Carousel) — shown
+            in both catalog modes, same as before, since it tracks TCGplayer
+            singles movers regardless of which mode the reader is browsing. */}
+        {showHot24 && (
+          <Top24Carousel userId={sessionUserId} collectionId={activeCollection.collectionId} />
         )}
 
-        {/* ── Catalog mode toggle: singles vs. sealed products ─────────────── */}
-        <div className="db-catalog-mode-row db-catalog-mode-row--left">
-          <div className="db-catalog-mode-toggle" role="tablist" aria-label="Catalog type">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={catalogMode === "singles"}
-              className={catalogMode === "singles" ? "active" : ""}
-              onClick={() => switchCatalogMode("singles")}
-            >
-              Singles
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={catalogMode === "sealed"}
-              className={catalogMode === "sealed" ? "active" : ""}
-              onClick={() => switchCatalogMode("sealed")}
-            >
-              Sealed Products
-            </button>
-          </div>
-        </div>
+        {/* The Singles/Sealed Products toggle that used to render here was
+            removed — redundant with the sticky header's Cards/Sealed switch,
+            which this page's catalogMode now follows (see domainCatalogMode
+            + the effect near switchCatalogMode above). */}
 
         {/* ── Sealed toolbar: name search + category chips (Inventory Grid redesign) ── */}
         {catalogMode === "sealed" && (

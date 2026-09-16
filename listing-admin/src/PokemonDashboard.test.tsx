@@ -57,6 +57,12 @@ const SERIES_GROUP_ROWS = [
 ];
 
 beforeEach(() => {
+  // The in-page Singles/Sealed Products toggle was removed; catalogMode now
+  // follows the sticky header's Cards/Sealed switch (useDomain, persisted to
+  // this key) instead. Clear it so one test's mode choice can't leak into
+  // the next.
+  localStorage.removeItem("listing-admin-domain");
+
   vi.stubGlobal(
     "fetch",
     vi.fn().mockResolvedValue({
@@ -481,6 +487,11 @@ describe("PokemonDashboard", () => {
       return { select: vi.fn().mockResolvedValue({ data: [], error: null }) };
     });
 
+    // The in-page mode toggle is gone; opening in sealed mode is now driven
+    // by the sticky header's Cards/Sealed switch (useDomain), read from this
+    // localStorage key on mount.
+    localStorage.setItem("listing-admin-domain", "sealed");
+
     const session = { user: { id: "u1", email: "a@b.com" } } as Session;
     render(
       harness(
@@ -492,7 +503,6 @@ describe("PokemonDashboard", () => {
         />,
       ),
     );
-    fireEvent.click(screen.getByRole("tab", { name: "Sealed Products" }));
 
     // Release is the active sort with no interaction — descending, so a
     // just-released set leads the grid.
@@ -572,6 +582,11 @@ describe("PokemonDashboard", () => {
       return { select: vi.fn().mockResolvedValue({ data: [], error: null }) };
     });
 
+    // The sealed grid only renders in sealed catalogMode, now sourced from
+    // the sticky header's Cards/Sealed switch (useDomain) rather than an
+    // in-page toggle.
+    localStorage.setItem("listing-admin-domain", "sealed");
+
     const session = { user: { id: "u1", email: "a@b.com" } } as Session;
     render(
       harness(
@@ -583,9 +598,6 @@ describe("PokemonDashboard", () => {
         />,
       ),
     );
-
-    // The sealed grid only renders in the "Sealed Products" catalog mode.
-    fireEvent.click(screen.getByRole("tab", { name: "Sealed Products" }));
 
     expect(screen.getAllByRole("button", { name: "All" }).length).toBeGreaterThan(0);
     await waitFor(() => {
