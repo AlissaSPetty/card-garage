@@ -11404,6 +11404,27 @@ html[data-theme="dark"] .cg-sh-pop {
   color: var(--sh-on-accent);
   flex: none;
 }
+
+/* Logged-out header actions: the theme toggle otherwise only lives inside the
+   signed-in account menu / mobile drawer, so a signed-out visitor pairs it
+   with "Sign in" here instead. */
+.cg-sh-loggedout-actions { display: flex; align-items: center; gap: 8px; }
+
+.cg-sh-themebtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border: 1px solid var(--sh-border);
+  border-radius: 8px;
+  background: none;
+  color: var(--sh-text-2);
+  cursor: pointer;
+}
+.cg-sh-themebtn svg { width: 17px; height: 17px; flex: none; }
+.cg-sh-themebtn:hover { border-color: var(--sh-border-hover); color: var(--sh-text); background: var(--sh-panel-alt); }
 .cg-sh-signin:hover { background: var(--sh-accent-hover); }
 
 /* ── Popovers (account menu + view dropdown) ───────────────────────────── */
