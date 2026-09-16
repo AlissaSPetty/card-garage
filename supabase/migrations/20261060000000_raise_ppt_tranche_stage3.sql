@@ -66,19 +66,23 @@
 -- because a bigger tranche with an unchanged batch only grows the queue. Same
 -- applies here:
 --
---     supabase secrets set MARKET_SOLD_COMPS_BATCH_SIZE=20
+--     supabase secrets set MARKET_SOLD_COMPS_BATCH_SIZE=22
 --
--- *** SET IT TO 20, NOT 22. ***  batchSize() in
--- supabase/functions/market-sold-comps-queue-worker/index.ts:59 is
---   Math.min(20, Math.max(1, ...))
--- so the secret is CLAMPED AT 20 IN CODE. Any value above 20 is silently
--- reduced -- setting 22 would look applied, log as applied, and do nothing
--- beyond 20. Raising the ceiling is an Edge Function code change plus a
--- deploy, not a migration or a secret, and is deliberately not attempted here.
+-- *** 22 IS THE CODE CEILING, AND ONLY AFTER THE WORKER IS DEPLOYED. ***
+-- batchSize() in supabase/functions/market-sold-comps-queue-worker/index.ts:59
+-- CLAMPS the secret in code. It read Math.min(20, ...) when this migration was
+-- written -- a 22 would have looked applied, logged as applied, and done
+-- nothing beyond 20 -- and was raised to Math.min(22, ...) on 2026-09-16 in the
+-- same branch as this note. So: deploy the Edge Function FIRST, then set 22.
+-- Against an undeployed worker the effective value is still 20. Any value above
+-- the deployed ceiling is silently reduced; raising it further is another Edge
+-- code change plus a deploy, never a migration or a secret.
 --
--- Batch 18 -> 20 is therefore only +11% capacity (2,592 -> 2,880 jobs/day),
--- not the +22% a naive 18 -> 22 reading implies. That is the single most
--- important number in this file: the worker batch knob is now ~exhausted.
+-- Batch 18 -> 22 is +22% capacity (2,592 -> 3,168 jobs/day). That is the single
+-- most important number in this file: the worker batch knob is now close to
+-- exhausted -- the next constraint is the 100 s per-run time budget
+-- (timeBudgetMs()), so watch market_sold_fetch_health.time_budget_hits (must
+-- stay 0) before asking for more.
 --
 -- Budget: unchanged, and still not binding. 100 cards/hr x 24 = 2,400/day
 -- enqueued; at 2 PPT credits/lookup that is at most 4,800 sweep credits/day
@@ -90,10 +94,15 @@
 --
 -- Worker 100s time budget (MARKET_SOLD_COMPS_TIME_BUDGET_MS) is UNTOUCHED, per
 -- every prior stage -- cron_post's HTTP timeout is 150s. At the default ~3s
--- inter-call delay, batch 20 is ~60s of spacing plus API time, still inside
--- 100s but with less margin than batch 18. WATCH
--- market_sold_fetch_health.time_budget_hits; if it leaves 0, drop the secret
--- back to 18 (that is a pure `supabase secrets set`, no migration).
+-- inter-call delay, batch 22 is ~66s of spacing plus API time (batch 18 was
+-- ~54s), still inside 100s but with materially less margin. This is the real
+-- reason the batch knob is close to exhausted: past the budget the worker
+-- RELEASES the remaining leases and continues (index.ts:248 -- no stranded
+-- leases, no lost work), so an over-large batch does not break anything, it
+-- simply stops converting into throughput and the effective batch becomes
+-- "whatever fits in 100s". WATCH market_sold_fetch_health.time_budget_hits; if
+-- it leaves 0, drop the secret back to 18 (a pure `supabase secrets set`, no
+-- migration, no deploy).
 --
 -- ---------------------------------------------------------------------------
 -- DELIBERATELY NOT DONE HERE (each is a decision, not an oversight)

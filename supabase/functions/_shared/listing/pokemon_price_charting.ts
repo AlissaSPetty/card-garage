@@ -54,7 +54,10 @@ export type PriceChartingMatch = {
    * The matched `console-name` (encodes the set, e.g. "Pokemon Neo Destiny").
    * Stored in the mapping table for the operator verification pass; also the
    * raw signal behind console_name_mismatch detection: after stripping the
-   * "Pokemon " prefix it should equal our catalog's card_set. Null when absent.
+   * "Pokemon " prefix it should equal one of our card_set's legitimate
+   * spellings (consoleNameMatchesCardSet / cardSetMatchCandidates — our
+   * card_set carries a tcgcsv ERA CODE, "SV08: Surging Sparks", that
+   * PriceCharting has no concept of). Null when absent.
    */
   consoleName: string | null;
   /**
@@ -104,9 +107,79 @@ export function searchMatchIsLowConfidence(
 }
 
 /**
+ * Era-code prefix on a tcgcsv group name, colon form:
+ *   "SV08: Surging Sparks" · "SWSH10: Astral Radiance" · "ME01: Mega Evolution"
+ *   "SV: Paldean Fates"    · "SWSH: Crown Zenith"
+ * Deliberately narrow — at most 6 letters, an optional short number (with an
+ * optional ".5"-style suffix), then a colon. "Hidden Fates: Shiny Vault" does
+ * NOT match (the run before the colon contains a space), which is the case a
+ * looser `^[^:]+:` would corrupt.
+ */
+const ERA_COLON_PREFIX = /^([A-Za-z]{1,6}[0-9]{0,3}(?:\.[0-9]+)?):\s*/;
+
+/**
+ * Era-code prefix, dash form: "XY - Evolutions" · "SM – Burning Shadows".
+ * Spaces on BOTH sides are required so a hyphenated set/product name is never
+ * mistaken for an era prefix.
+ */
+const ERA_DASH_PREFIX = /^([A-Za-z]{1,6}[0-9]{0,3}(?:\.[0-9]+)?)\s+[-–—]\s+/;
+
+function normalizeSetText(s: string): string {
+  return s.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Every spelling of our card_set that a PriceCharting console-name could
+ * legitimately equal. Pure + exported for Jest.
+ *
+ * "SV08: Surging Sparks" -> ["sv08: surging sparks", "sv08 surging sparks", "surging sparks"]
+ * "XY - Evolutions"      -> ["xy - evolutions", "xy evolutions", "evolutions"]
+ * "Base Set"             -> ["base set"]
+ *
+ * Both the code-kept and the code-dropped spelling are produced because
+ * PriceCharting does both ("Pokemon XY Evolutions" vs "Pokemon Surging
+ * Sparks"); comparison stays EXACT equality against this small candidate set,
+ * so widening it can only reduce false mismatch flags, never invent a match
+ * between two differently-named sets.
+ */
+export function cardSetMatchCandidates(cardSet: string): string[] {
+  const base = normalizeSetText(cardSet);
+  if (!base) return [];
+  const out = new Set<string>([base]);
+
+  const colon = base.match(ERA_COLON_PREFIX);
+  if (colon) {
+    // "sv08: surging sparks" -> "sv08 surging sparks" and "surging sparks"
+    out.add(normalizeSetText(`${colon[1]} ${base.slice(colon[0].length)}`));
+    out.add(normalizeSetText(base.slice(colon[0].length)));
+  }
+
+  const dash = base.match(ERA_DASH_PREFIX);
+  if (dash) {
+    // "xy - evolutions" -> "xy evolutions" and "evolutions"
+    out.add(normalizeSetText(`${dash[1]} ${base.slice(dash[0].length)}`));
+    out.add(normalizeSetText(base.slice(dash[0].length)));
+  }
+
+  return [...out].filter(Boolean);
+}
+
+/**
  * True when PriceCharting's console-name is consistent with our catalog's
  * card_set. Strips the "Pokemon " prefix from console-name (case-insensitive)
- * before comparing, since PriceCharting always includes it and we don't.
+ * before comparing, since PriceCharting always includes it and we don't, and
+ * compares against every legitimate spelling of our card_set
+ * (cardSetMatchCandidates) rather than the raw string.
+ *
+ * The candidate set exists because a tcgcsv group name carries an ERA CODE our
+ * sets are keyed by and PriceCharting has no concept of: "SV08: Surging Sparks"
+ * is PriceCharting's "Pokemon Surging Sparks". Comparing raw flagged 82.9% of
+ * all mappings (measured 2026-09-16) — a signal that fires on five sixths of
+ * the population is not a signal.
+ *
+ * It is deliberately NOT a fuzzy/containment test: "XY - Evolutions" vs
+ * "Pokemon XY" stays FLAGGED (different sets), which a `startsWith` or a
+ * token-subset test would silently pass.
  *
  * Returns true (no mismatch flagged) when either value is absent — absence is
  * not a set mismatch, just missing data. The mismatch signal is only meaningful
@@ -119,9 +192,71 @@ export function consoleNameMatchesCardSet(
   cardSet: string | null,
 ): boolean {
   if (!consoleName || !cardSet) return true;
-  const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
-  const pcSet = normalize(consoleName.replace(/^pokemon\s+/i, ""));
-  return pcSet === normalize(cardSet);
+  const pcSet = normalizeSetText(consoleName.replace(/^pok[eé]mon\s+/i, ""));
+  if (!pcSet) return true;
+  return cardSetMatchCandidates(cardSet).includes(pcSet);
+}
+
+/**
+ * Words that carry no identity in a Pokémon TCG product name — they appear in
+ * so many names that an overlap on one of them is not evidence of a match.
+ */
+const NAME_NOISE_TOKENS = new Set([
+  "pokemon",
+  "card",
+  "holo",
+  "reverse",
+  "foil",
+  "rare",
+  "common",
+  "uncommon",
+  "promo",
+]);
+
+/**
+ * Split a product/card name into comparable tokens: lowercased, split on any
+ * non-letter/non-digit (so "Farfetch'd", "Charizard-GX" and "Mr. Mime" survive
+ * intact), minus tokens under 3 characters and the TCG noise words above.
+ *
+ * Unicode-aware on purpose — a plain /[^a-z0-9]+/ split would shred accented
+ * names ("Flabébé" -> "flab", "b").
+ *
+ * Pure + exported for Jest.
+ */
+export function nameTokens(name: string | null): string[] {
+  if (!name) return [];
+  return name
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((t) => t.length >= 3 && !NAME_NOISE_TOKENS.has(t));
+}
+
+/**
+ * The minimum bar a top-1 search hit must clear: at least ONE meaningful token
+ * of the name we searched for also appears in the matched product-name.
+ *
+ * Deliberately one token, not a ratio — PriceCharting's product-names carry
+ * their own tagging ("Judge [Professor Program] #BW100") and ours carry
+ * TCGplayer's, so requiring agreement on most tokens would refuse correct
+ * matches. One shared identity token is what separates "Charizard" ->
+ * "Charizard #4" from "Charizard" -> "Bulbasaur #1", which is the failure this
+ * exists for: the top-1 hit was previously accepted unconditionally, and a
+ * wrong id is cached permanently (resolve-once mapping table).
+ *
+ * Returns true (no refusal) when the search name has no meaningful tokens —
+ * absence of a signal is not evidence of a bad match, the same convention as
+ * consoleNameMatchesCardSet / cardNumberMatchesProductName.
+ *
+ * Pure + exported for Jest.
+ */
+export function nameTokensOverlap(
+  searchName: string | null,
+  productName: string | null,
+): boolean {
+  const wanted = nameTokens(searchName);
+  if (wanted.length === 0) return true;
+  const got = new Set(nameTokens(productName));
+  return wanted.some((t) => got.has(t));
 }
 
 /**
@@ -129,8 +264,18 @@ export function consoleNameMatchesCardSet(
  * Pure + exported for Jest. Returns null rather than guessing when the shape is
  * unrecognized or the top hit carries no usable id — the mapping table records
  * that as "searched, no match" and we never search the card again.
+ *
+ * When `searchName` is supplied (every production caller does; it is optional
+ * so the extractor stays callable on a raw envelope in tests), the top hit must
+ * also clear nameTokensOverlap() — otherwise null, because caching a wrong id
+ * is worse than caching "no match": the value it yields is a real price for the
+ * WRONG card, and PriceCharting comps deliberately bypass the TCG-ratio write
+ * guard, so nothing downstream would catch it.
  */
-export function extractPriceChartingMatch(body: unknown): PriceChartingMatch | null {
+export function extractPriceChartingMatch(
+  body: unknown,
+  searchName?: string | null,
+): PriceChartingMatch | null {
   const root = asRecord(body);
   if (!root) return null;
   const raw = root.products ?? root.data ?? root.results;
@@ -146,6 +291,15 @@ export function extractPriceChartingMatch(body: unknown): PriceChartingMatch | n
 
   const nameRaw = top["product-name"];
   const name = typeof nameRaw === "string" ? nameRaw.trim() : "";
+
+  if (searchName != null && !nameTokensOverlap(searchName, name)) {
+    console.log("[pricecharting_no_token_overlap]", JSON.stringify({
+      searched: searchName,
+      matched: name,
+      rejected_id: idStr,
+    }));
+    return null;
+  }
 
   const consoleNameRaw = top["console-name"];
   const consoleName = typeof consoleNameRaw === "string" && consoleNameRaw.trim()
@@ -285,7 +439,10 @@ export async function searchPriceCharting(
     return null;
   }
 
-  const match = extractPriceChartingMatch(body);
+  // Pass the CARD NAME only (not `q`, which appends the set) — the bar is
+  // "does the matched product name share an identity token with the card we
+  // asked for", and set words rarely appear in a product-name.
+  const match = extractPriceChartingMatch(body, name);
   if (match?.lowConfidence) {
     // Surfaced for the verification pass the spike calls for — the mapping row
     // also stores the flag, so these are queryable later, not just log noise.

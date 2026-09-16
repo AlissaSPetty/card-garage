@@ -1,10 +1,13 @@
 import {
   cardNumberMatchesProductName,
+  cardSetMatchCandidates,
   consoleNameMatchesCardSet,
   extractLoosePriceCents,
   extractPriceChartingCardNumber,
   extractPriceChartingMatch,
   fetchPricechartingLoosePrice,
+  nameTokens,
+  nameTokensOverlap,
   priceChartingApiKey,
   searchMatchIsLowConfidence,
   searchPriceCharting,
@@ -131,6 +134,104 @@ describe("consoleNameMatchesCardSet", () => {
     // PriceCharting: "Pokemon Black Star Promo", our catalog: "Black Star Promos"
     expect(consoleNameMatchesCardSet("Pokemon Black Star Promo", "Black Star Promos")).toBe(false);
   });
+
+  // --- era-code prefixes (the 82.9%-false-positive fix, 2026-09-16) ---------
+  // Our card_set is the tcgcsv group name, which carries an era code
+  // PriceCharting has no concept of.
+  it("matches through a colon era-code prefix on card_set", () => {
+    expect(consoleNameMatchesCardSet("Pokemon Surging Sparks", "SV08: Surging Sparks")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon Astral Radiance", "SWSH10: Astral Radiance")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon Paldea Evolved", "SV: Paldea Evolved")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon Crown Zenith", "SWSH: Crown Zenith")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon Mega Evolution", "ME01: Mega Evolution")).toBe(true);
+  });
+
+  it("matches a dash era-code prefix with the code KEPT ('XY - Evolutions' = 'Pokemon XY Evolutions')", () => {
+    expect(consoleNameMatchesCardSet("Pokemon XY Evolutions", "XY – Evolutions")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon XY Evolutions", "XY - Evolutions")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon Burning Shadows", "SM - Burning Shadows")).toBe(true);
+  });
+
+  it("still flags a genuinely different set that shares the era code", () => {
+    // XY Evolutions is not XY base — this must NOT be rescued by the prefix work.
+    expect(consoleNameMatchesCardSet("Pokemon XY", "XY – Evolutions")).toBe(false);
+    expect(consoleNameMatchesCardSet("Pokemon Scarlet & Violet", "SV08: Surging Sparks")).toBe(false);
+    expect(consoleNameMatchesCardSet("Pokemon Astral Radiance", "SWSH09: Brilliant Stars")).toBe(false);
+  });
+
+  it("leaves a prefix-less set name untouched", () => {
+    expect(consoleNameMatchesCardSet("Pokemon Base Set", "Base Set")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon Fossil", "Fossil")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon Jungle", "Jungle")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon Neo Genesis", "Neo Genesis")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon EX Emerald", "EX Emerald")).toBe(true);
+    // A colon that is NOT an era code must not be stripped.
+    expect(consoleNameMatchesCardSet("Pokemon Hidden Fates: Shiny Vault", "Hidden Fates: Shiny Vault"))
+      .toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon Shiny Vault", "Hidden Fates: Shiny Vault")).toBe(false);
+  });
+
+  it("tolerates the accented 'Pokémon' spelling on the console side", () => {
+    expect(consoleNameMatchesCardSet("Pokémon Surging Sparks", "SV08: Surging Sparks")).toBe(true);
+  });
+});
+
+describe("cardSetMatchCandidates", () => {
+  it("emits the raw, code-kept and code-dropped spellings for a colon prefix", () => {
+    expect(cardSetMatchCandidates("SV08: Surging Sparks").sort()).toEqual(
+      ["surging sparks", "sv08 surging sparks", "sv08: surging sparks"].sort(),
+    );
+  });
+
+  it("emits the same three for a dash prefix", () => {
+    expect(cardSetMatchCandidates("XY - Evolutions").sort()).toEqual(
+      ["evolutions", "xy - evolutions", "xy evolutions"].sort(),
+    );
+  });
+
+  it("emits exactly one candidate for a prefix-less set", () => {
+    expect(cardSetMatchCandidates("Base Set")).toEqual(["base set"]);
+    expect(cardSetMatchCandidates("Hidden Fates: Shiny Vault")).toEqual(["hidden fates: shiny vault"]);
+  });
+
+  it("returns an empty list for a blank set", () => {
+    expect(cardSetMatchCandidates("   ")).toEqual([]);
+  });
+});
+
+describe("nameTokens", () => {
+  it("drops short tokens and TCG noise words", () => {
+    expect(nameTokens("Pokemon Charizard V Holo Rare")).toEqual(["charizard"]);
+  });
+
+  it("splits on punctuation but keeps accented letters intact", () => {
+    expect(nameTokens("Farfetch'd")).toEqual(["farfetch"]);
+    expect(nameTokens("Mr. Mime")).toEqual(["mime"]);
+    expect(nameTokens("Flabébé")).toEqual(["flabébé"]);
+  });
+
+  it("returns an empty list for null/blank/all-noise input", () => {
+    expect(nameTokens(null)).toEqual([]);
+    expect(nameTokens("")).toEqual([]);
+    expect(nameTokens("Holo Promo")).toEqual([]);
+  });
+});
+
+describe("nameTokensOverlap", () => {
+  it("passes on a single shared identity token", () => {
+    expect(nameTokensOverlap("Charizard", "Pokemon Charizard #4")).toBe(true);
+    expect(nameTokensOverlap("Pikachu", "Pokemon Pikachu #58")).toBe(true);
+    expect(nameTokensOverlap("Base Set Energy", "Pokemon Energy")).toBe(true);
+  });
+
+  it("fails when no meaningful token is shared", () => {
+    expect(nameTokensOverlap("Charizard", "Pokemon Bulbasaur #1")).toBe(false);
+  });
+
+  it("returns true (no signal) when the search name has no meaningful tokens", () => {
+    expect(nameTokensOverlap("Ho-Oh", "Pokemon Lugia #9")).toBe(true);
+    expect(nameTokensOverlap(null, "Pokemon Lugia #9")).toBe(true);
+  });
 });
 
 describe("extractPriceChartingMatch", () => {
@@ -178,6 +279,33 @@ describe("extractPriceChartingMatch", () => {
     expect(extractPriceChartingMatch({ status: "error" })).toBeNull();
     expect(extractPriceChartingMatch(null)).toBeNull();
     expect(extractPriceChartingMatch({ products: [{ "product-name": "X" }] })).toBeNull();
+  });
+
+  // --- name-token overlap bar (2026-09-16) ----------------------------------
+  it("accepts a top hit that shares an identity token with the searched name", () => {
+    const body = { products: [{ id: "1", "product-name": "Charizard #4", "console-name": "Pokemon Base Set" }] };
+    expect(extractPriceChartingMatch(body, "Charizard")?.id).toBe("1");
+    const pika = { products: [{ id: "2", "product-name": "Pikachu #58", "console-name": "Pokemon Base Set" }] };
+    expect(extractPriceChartingMatch(pika, "Pikachu")?.id).toBe("2");
+    const energy = { products: [{ id: "3", "product-name": "Energy", "console-name": "Pokemon Base Set" }] };
+    expect(extractPriceChartingMatch(energy, "Base Set Energy")?.id).toBe("3");
+  });
+
+  it("refuses a top hit with no token overlap rather than caching a wrong id", () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    const body = { products: [{ id: "9", "product-name": "Bulbasaur #1", "console-name": "Pokemon Base Set" }] };
+    expect(extractPriceChartingMatch(body, "Charizard")).toBeNull();
+    expect(log.mock.calls[0][0]).toBe("[pricecharting_no_token_overlap]");
+  });
+
+  it("applies no bar when the searched name is omitted (raw-envelope callers)", () => {
+    const body = { products: [{ id: "9", "product-name": "Bulbasaur #1" }] };
+    expect(extractPriceChartingMatch(body)?.id).toBe("9");
+  });
+
+  it("applies no bar when the searched name carries no meaningful tokens", () => {
+    const body = { products: [{ id: "9", "product-name": "Lugia #9" }] };
+    expect(extractPriceChartingMatch(body, "Ho-Oh")?.id).toBe("9");
   });
 });
 
@@ -244,6 +372,16 @@ describe("searchPriceCharting", () => {
     const match = await searchPriceCharting("tok", "Judge", "Professor Program");
     expect(match?.lowConfidence).toBe(true);
     expect(log.mock.calls[0][0]).toBe("[pricecharting_low_confidence_match]");
+  });
+
+  it("refuses a top hit whose name shares nothing with the card we searched for", async () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    mockFetchOnce({
+      status: "success",
+      products: [{ id: "77", "product-name": "Bulbasaur #1", "console-name": "Pokemon Base Set" }],
+    });
+    expect(await searchPriceCharting("tok", "Shining Charizard", "Neo Destiny")).toBeNull();
+    expect(log.mock.calls[0][0]).toBe("[pricecharting_no_token_overlap]");
   });
 
   it("returns null on a non-2xx, on non-JSON, and on a thrown fetch", async () => {

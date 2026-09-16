@@ -56,9 +56,19 @@ function ebayAppIdOnly(): string | null {
   return appId.trim();
 }
 
+/**
+ * Cards dequeued per run, from MARKET_SOLD_COMPS_BATCH_SIZE (default 4).
+ *
+ * Hard-clamped at 22 (raised from 20, 2026-09-16, for the Stage 3 throughput
+ * pair: tranche 80 -> 100/hr + batch secret 18 -> 22). The worker dequeues this
+ * many ONCE per run (every 10 min) with no re-dequeue loop, so the ceiling is
+ * also the per-day throughput ceiling (22 x 144 ~= 3,168 cards/day). Raising it
+ * further is only safe alongside the 100 s time budget in timeBudgetMs() —
+ * watch market_sold_fetch_health.time_budget_hits, which must stay 0.
+ */
 function batchSize(): number {
   const raw = Number(Deno.env.get("MARKET_SOLD_COMPS_BATCH_SIZE") ?? "4");
-  return Math.min(20, Math.max(1, Number.isFinite(raw) ? raw : 4));
+  return Math.min(22, Math.max(1, Number.isFinite(raw) ? raw : 4));
 }
 
 /** Inter-call spacing. Default 3 s — bursting one IP is how the proxy gets flagged. */
