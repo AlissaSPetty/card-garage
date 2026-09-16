@@ -263,6 +263,7 @@ function LatestReleaseFeature({ domain }: { domain: Domain }) {
 
   const status = releaseStatus(feature.releaseDate);
   const displaySet = stripSetCodePrefix(feature.setName);
+  const browseSetHref = `/sets?set=${encodeURIComponent(feature.setName)}${isCards ? "&mode=singles" : "&mode=sealed"}${feature.seriesKey ? `&series=${encodeURIComponent(feature.seriesKey)}` : ""}`;
 
   return (
     <section className="cg-home-section cg-home-latest" aria-labelledby={headingId}>
@@ -274,20 +275,24 @@ function LatestReleaseFeature({ domain }: { domain: Domain }) {
       </div>
       <div className="cg-home-latest-card">
         <div className="cg-home-latest-main">
-          <div className={`cg-home-latest-art${featureLogoUrl ? " cg-home-latest-art--logo" : ""}`}>
+          <Link
+            to={browseSetHref}
+            className={`cg-home-latest-art${featureLogoUrl ? " cg-home-latest-art--logo" : ""}`}
+            aria-label={`Browse ${displaySet}`}
+          >
             <CardImage
               imageUrl={featureLogoUrl ?? feature.imageUrl}
               name={feature.repName ?? displaySet}
               alt={featureLogoUrl ? displaySet : undefined}
               seed={feature.setName}
             />
-          </div>
+          </Link>
           <div className="cg-home-latest-body">
             <p className="cg-home-latest-date">{status.label}</p>
             <div className="cg-home-latest-ctas">
               <Link
                 className="cg-home-btn cg-home-btn--primary"
-                to={`/sets?set=${encodeURIComponent(feature.setName)}${isCards ? "&mode=singles" : "&mode=sealed"}${feature.seriesKey ? `&series=${encodeURIComponent(feature.seriesKey)}` : ""}`}
+                to={browseSetHref}
               >
                 Browse Set
               </Link>
