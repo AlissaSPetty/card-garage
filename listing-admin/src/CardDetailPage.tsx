@@ -634,6 +634,10 @@ export default function CardDetailPage({
   const setImageKeys = useMemo(() => (card?.card_set ? [card.card_set] : []), [card?.card_set]);
   const setImages = useSetImages(setImageKeys);
   const setSymbolUrl = card?.card_set ? setImages.get(card.card_set)?.symbolUrl : undefined;
+  // Full set logo (the wide wordmark) for the name-block kicker above the card
+  // name — distinct from setSymbolUrl above (the small icon inside the set
+  // tag chip). Same absence rule: a set with no TCGdex logo renders nothing.
+  const setLogoUrl = card?.card_set ? setImages.get(card.card_set)?.logoUrl : undefined;
 
   const collectionFinishes = useMemo((): string[] => {
     if (!cardId) return [];
@@ -1073,8 +1077,6 @@ export default function CardDetailPage({
             setLotDate={setLotDate}
             ownedGraded={ownedGraded}
             gradedAdjust={gradedAdjust}
-            isPersonalCollection={activeCollection.isPersonal}
-            collectionName={activeCollectionName}
             canWriteCards={!cardWriteGate.blocked}
             canWriteLots={!lotWriteGate.blocked}
             writeBlockedReason={cardWriteGate.reason ?? lotWriteGate.reason}
@@ -1133,6 +1135,11 @@ export default function CardDetailPage({
               </>
             ) : card ? (
               <>
+                {/* Set logo kicker — the set name is already the accessible
+                    label via cd-brand-subtitle below, so this is decorative. */}
+                {setLogoUrl && (
+                  <img src={setLogoUrl} alt="" aria-hidden className="cd-set-logo-kicker" />
+                )}
                 <h2 className="cd-card-name">{card.name}</h2>
                 <p className="cd-brand-subtitle">
                   {[
@@ -1241,9 +1248,13 @@ export default function CardDetailPage({
             />
           </div>
 
-          {/* ── Active eBay Listings — surfaced high in the right column
-              (handoff §8): affiliate/ad inventory is financially important, so
-              it sits directly under the price hero, not buried at the bottom. */}
+          {/* ── Research: Price history · Sales · Grading (tabs, D16) ────── */}
+          <ResearchTabs tabs={researchTabs} />
+
+          {/* ── Active eBay Listings — moved below the research tabs (and so
+              below the Grading tab's ROI card) by explicit operator decision,
+              overriding the handoff §8 "surfaced high, directly under the
+              price hero" placement. */}
           <div className="cd-listings">
             <ActiveListingsPanel
               binLoading={binLoading}
@@ -1262,9 +1273,6 @@ export default function CardDetailPage({
               onRetry={() => void fetchBinComps()}
             />
           </div>
-
-          {/* ── Research: Price history · Sales · Grading (tabs, D16) ────── */}
-          <ResearchTabs tabs={researchTabs} />
 
           {/* Price alerts (POST-04) paired with the owner-count stat — the
               "details" row below the research tabs. */}
