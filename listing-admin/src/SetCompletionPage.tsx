@@ -15,6 +15,7 @@ import { useSubscriptionTier } from "./useSubscriptionTier";
 import { useIsOperator } from "./useIsOperator";
 import { collectionStepperFinishes } from "./tcgFinishScope";
 import { useSignInPrompt } from "./SignInPrompt";
+import { useSetImages } from "./useSetImages";
 
 type Props = {
   /** null = logged-out visitor (public browsing, 2026-07-16). */
@@ -113,6 +114,9 @@ export default function SetCompletionPage({ session }: Props) {
 
   const cards = cardsQuery.data ?? [];
 
+  const setImageKeys = useMemo(() => (cardSet ? [cardSet] : []), [cardSet]);
+  const logoUrl = useSetImages(setImageKeys).get(cardSet)?.logoUrl;
+
   const stats = useMemo(() => {
     const total = cards.length;
     const ownedCards = cards.filter((c) => ownedCardIds.has(c.id));
@@ -161,6 +165,7 @@ export default function SetCompletionPage({ session }: Props) {
               <>
                 <div className="cd-set-completion" style={{ maxWidth: 480, marginBottom: "1.25rem" }}>
                   <div className="cd-set-completion-head">
+                    {logoUrl && <img src={logoUrl} alt={cardSet} className="cd-set-logo" />}
                     <span className="cd-collection-heading">Overall</span>
                     <span className="cd-set-completion-fraction">
                       {stats.owned}/{stats.total}

@@ -1,5 +1,8 @@
 import {
+  cardNumberMatchesProductName,
+  consoleNameMatchesCardSet,
   extractLoosePriceCents,
+  extractPriceChartingCardNumber,
   extractPriceChartingMatch,
   fetchPricechartingLoosePrice,
   priceChartingApiKey,
@@ -20,7 +23,9 @@ import {
 const SEARCH_BODY = {
   status: "success",
   products: [
-    { id: "6910", "product-name": "Shining Charizard #107", "console-name": "Pokemon Neo Destiny" },
+    // The /api/products endpoint returns loose-price inline — the same field
+    // /api/product returns, in the same integer-pennies format.
+    { id: "6910", "product-name": "Shining Charizard #107", "console-name": "Pokemon Neo Destiny", "loose-price": 136825 },
     { id: "6911", "product-name": "Dark Tyranitar #29", "console-name": "Pokemon Neo Destiny" },
   ],
 };
@@ -100,26 +105,72 @@ describe("searchMatchIsLowConfidence", () => {
   });
 });
 
+describe("consoleNameMatchesCardSet", () => {
+  it("matches after stripping the 'Pokemon ' prefix", () => {
+    expect(consoleNameMatchesCardSet("Pokemon Neo Destiny", "Neo Destiny")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon Base Set", "Base Set")).toBe(true);
+  });
+
+  it("is case- and whitespace-insensitive", () => {
+    expect(consoleNameMatchesCardSet("POKEMON NEO DESTINY", "neo destiny")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon  Base  Set", "Base Set")).toBe(true);
+  });
+
+  it("returns false when the set names differ — a wrong-printing signal", () => {
+    expect(consoleNameMatchesCardSet("Pokemon Neo Destiny", "Base Set")).toBe(false);
+    expect(consoleNameMatchesCardSet("Pokemon Base Set", "Neo Destiny")).toBe(false);
+  });
+
+  it("returns true (no signal) when either value is absent", () => {
+    expect(consoleNameMatchesCardSet(null, "Neo Destiny")).toBe(true);
+    expect(consoleNameMatchesCardSet("Pokemon Neo Destiny", null)).toBe(true);
+    expect(consoleNameMatchesCardSet(null, null)).toBe(true);
+  });
+
+  it("flags known promo naming differences (acceptable — those rows need review anyway)", () => {
+    // PriceCharting: "Pokemon Black Star Promo", our catalog: "Black Star Promos"
+    expect(consoleNameMatchesCardSet("Pokemon Black Star Promo", "Black Star Promos")).toBe(false);
+  });
+});
+
 describe("extractPriceChartingMatch", () => {
-  it("takes the top hit's id and product-name", () => {
+  it("takes the top hit's id, product-name, console-name, and loose-price", () => {
     expect(extractPriceChartingMatch(SEARCH_BODY)).toEqual({
       id: "6910",
       name: "Shining Charizard #107",
+      consoleName: "Pokemon Neo Destiny",
       lowConfidence: false,
+      loosePriceCents: 136825,
     });
   });
 
-  it("flags a low-confidence top-1 pick", () => {
+  it("flags a low-confidence top-1 pick; consoleName is extracted, loosePriceCents null when absent", () => {
     expect(extractPriceChartingMatch(AMBIGUOUS_SEARCH_BODY)).toEqual({
       id: "111",
       name: "Judge [Professor Program]",
+      consoleName: "Pokemon Promo",
       lowConfidence: true,
+      loosePriceCents: null,
     });
+  });
+
+  it("consoleName is null when the hit has no console-name field", () => {
+    const m = extractPriceChartingMatch({ products: [{ id: "1", "product-name": "X" }] });
+    expect(m?.consoleName).toBeNull();
   });
 
   it("coerces a numeric id to a string", () => {
     const m = extractPriceChartingMatch({ products: [{ id: 6910, "product-name": "X" }] });
     expect(m?.id).toBe("6910");
+  });
+
+  it("sets consoleName to null when the console-name field is absent or blank", () => {
+    const m = extractPriceChartingMatch({
+      products: [{ id: "1", "product-name": "X", "console-name": "" }],
+    });
+    expect(m?.consoleName).toBeNull();
+    const m2 = extractPriceChartingMatch({ products: [{ id: "2", "product-name": "Y" }] });
+    expect(m2?.consoleName).toBeNull();
   });
 
   it("returns null for an empty product list, an unrecognized shape, or a missing id", () => {
@@ -163,13 +214,15 @@ describe("searchPriceCharting", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("queries name + set and returns the top match", async () => {
+  it("queries name + set and returns the top match (including consoleName)", async () => {
     const fetchMock = mockFetchOnce(SEARCH_BODY);
     const match = await searchPriceCharting("tok", "Shining Charizard", "Neo Destiny");
     expect(match).toEqual({
       id: "6910",
       name: "Shining Charizard #107",
+      consoleName: "Pokemon Neo Destiny",
       lowConfidence: false,
+      loosePriceCents: 136825,
     });
     const url = String(fetchMock.mock.calls[0][0]);
     expect(url).toContain("/api/products");
@@ -201,6 +254,64 @@ describe("searchPriceCharting", () => {
     expect(await searchPriceCharting("tok", "X", "Y")).toBeNull();
     (globalThis as { fetch: unknown }).fetch = jest.fn().mockRejectedValue(new Error("boom"));
     expect(await searchPriceCharting("tok", "X", "Y")).toBeNull();
+  });
+});
+
+describe("extractPriceChartingCardNumber", () => {
+  it("extracts a purely numeric suffix", () => {
+    expect(extractPriceChartingCardNumber("Shining Charizard #107")).toBe("107");
+  });
+
+  it("extracts a single-digit number", () => {
+    expect(extractPriceChartingCardNumber("Charizard #4")).toBe("4");
+  });
+
+  it("extracts an alphanumeric suffix (e.g. BW-series promos)", () => {
+    expect(extractPriceChartingCardNumber("Judge [Professor Program] #BW100")).toBe("bw100");
+  });
+
+  it("lowercases the result so comparison is case-insensitive", () => {
+    expect(extractPriceChartingCardNumber("Card #SV042")).toBe("sv042");
+  });
+
+  it("returns null when there is no '#N' pattern", () => {
+    expect(extractPriceChartingCardNumber("Shining Charizard")).toBeNull();
+    expect(extractPriceChartingCardNumber("")).toBeNull();
+    expect(extractPriceChartingCardNumber(null)).toBeNull();
+  });
+});
+
+describe("cardNumberMatchesProductName", () => {
+  it("returns true when the numbers match exactly", () => {
+    expect(cardNumberMatchesProductName("Shining Charizard #107", "107/105")).toBe(true);
+  });
+
+  it("returns true for a leading-zero mismatch ('004/102' matches '#4')", () => {
+    expect(cardNumberMatchesProductName("Charizard #4", "004/102")).toBe(true);
+  });
+
+  it("returns false when the numbers differ (wrong printing)", () => {
+    expect(cardNumberMatchesProductName("Pikachu #25", "4/102")).toBe(false);
+  });
+
+  it("returns true when the product-name has no '#N' (absence is not a mismatch)", () => {
+    expect(cardNumberMatchesProductName("Charizard", "4/102")).toBe(true);
+    expect(cardNumberMatchesProductName(null, "4/102")).toBe(true);
+  });
+
+  it("returns true when the catalog card_number is blank or null (absence is not a mismatch)", () => {
+    expect(cardNumberMatchesProductName("Charizard #4", "")).toBe(true);
+    expect(cardNumberMatchesProductName("Charizard #4", null)).toBe(true);
+  });
+
+  it("handles alphanumeric numbers (BW-era promo vs catalog number)", () => {
+    expect(cardNumberMatchesProductName("Card #BW100", "BW100")).toBe(true);
+    expect(cardNumberMatchesProductName("Card #BW100", "BW099")).toBe(false);
+  });
+
+  it("uses only the primary part (before '/') from the catalog card_number", () => {
+    expect(cardNumberMatchesProductName("Card #107", "107/165")).toBe(true);
+    expect(cardNumberMatchesProductName("Card #165", "107/165")).toBe(false);
   });
 });
 

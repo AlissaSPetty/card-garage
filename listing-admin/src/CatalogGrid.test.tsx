@@ -21,7 +21,16 @@ vi.mock("./supabaseClient", () => ({
   supabaseAnonKey: "anon",
 }));
 
+// Set logo/symbol lookup — stubbed so these cases control exactly which sets
+// have an image (the real hook signs Storage URLs). Absence is the normal case:
+// 68 of ~217 sets carry no image at all.
+let setImages = new Map<string, { logoUrl?: string; symbolUrl?: string }>();
+vi.mock("./useSetImages", () => ({
+  useSetImages: () => setImages,
+}));
+
 beforeEach(() => {
+  setImages = new Map();
   mockFrom.mockImplementation(() => ({
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
@@ -199,6 +208,42 @@ describe("CatalogGrid", () => {
       ),
     );
     expect(screen.getByText("Asking")).toBeInTheDocument();
+  });
+
+  it("shows the set symbol on a tile whose set has one", () => {
+    setImages = new Map([["Base Set", { symbolUrl: "https://img/base1-symbol.webp" }]]);
+    const { container } = render(harness(<CatalogGrid {...baseProps()} />));
+    const symbols = container.querySelectorAll("img.db-set-symbol");
+    // Both fixture rows are in "Base Set".
+    expect(symbols).toHaveLength(2);
+    expect(symbols[0]).toHaveAttribute("src", "https://img/base1-symbol.webp");
+    // Decorative: the set NAME is the accessible label, so the img is silent.
+    expect(symbols[0]).toHaveAttribute("alt", "");
+    expect(symbols[0]).toHaveAttribute("aria-hidden");
+    // …and the set name itself is still printed.
+    expect(screen.getAllByText(/Base Set/).length).toBeGreaterThan(0);
+  });
+
+  it("renders no symbol img for a set with no image (absence is normal)", () => {
+    setImages = new Map([["Jungle", { symbolUrl: "https://img/base2-symbol.webp" }]]);
+    const { container } = render(harness(<CatalogGrid {...baseProps()} />));
+    expect(container.querySelectorAll("img.db-set-symbol")).toHaveLength(0);
+    expect(screen.getAllByText(/Base Set/).length).toBeGreaterThan(0);
+  });
+
+  it("shows the set symbol in list view too", () => {
+    setImages = new Map([["Base Set", { symbolUrl: "https://img/base1-symbol.webp" }]]);
+    const { container } = render(harness(<CatalogGrid {...baseProps({ view: "list" })} />));
+    const symbols = container.querySelectorAll("img.db-set-symbol--list");
+    expect(symbols).toHaveLength(2);
+    expect(symbols[0]).toHaveAttribute("src", "https://img/base1-symbol.webp");
+  });
+
+  it("does not show a set symbol when only a logo resolved for the set", () => {
+    // A row may carry only a logo; the tiles show the symbol, so nothing renders.
+    setImages = new Map([["Base Set", { logoUrl: "https://img/base1-logo.webp" }]]);
+    const { container } = render(harness(<CatalogGrid {...baseProps()} />));
+    expect(container.querySelectorAll("img.db-set-symbol")).toHaveLength(0);
   });
 
   it("does not show the TCGplayer 'Asking' badge for a normal market-priced single", () => {

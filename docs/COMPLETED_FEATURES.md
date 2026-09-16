@@ -21,6 +21,131 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## PriceCharting — data-confidence flags + cross-source comparison view
+
+**What it does (operator's view).** Two new tools for verifying PriceCharting matches:
+
+1. **Card-number mismatch flag.** When PriceCharting's `product-name` encodes a card number
+   (e.g. `"Charizard #25"`) that does not match the primary part of our catalog's
+   `card_number` (e.g. `4/102`), the mapping row is flagged `card_number_mismatch = true`.
+   Not a refusal — the value is still stored and the flag is the queryable handle for an
+   operator verification pass. Leading zeros are stripped so `"004/102"` matches `"#4"`.
+   Absence of a number on either side = `false` (no signal, not a mismatch). Logged as
+   `[pricecharting_card_number_mismatch]` each time it fires.
+
+2. **Cross-source agreement view.** `admin_pricecharting_source_comparison` surfaces every
+   card/finish where both PPT and PriceCharting comps exist, showing the ratio
+   `pc_ppt_ratio` and a `divergent` flag (outside [0.5, 2.0]). Sorted divergent-first,
+   then by absolute dollar spread. Operator-only (invariant #8). Joins all mapping-table
+   flags (`low_confidence`, `console_name_mismatch`, `card_number_mismatch`) so a single
+   query surfaces the full data-quality picture for cross-source divergences.
+
+**Completion date.** 2026-09-10.
+
+**Commits:** `0b0f358`
+
+**Surfaces it touches.**
+- Migration `20261056000000` — adds `card_number_mismatch boolean NOT NULL DEFAULT false` +
+  partial index to `pokemon_card_pricecharting_id`. (Note: `console_name` and
+  `console_name_mismatch` land from `20261053000000`; this migration deliberately does not
+  recreate them.)
+- Migration `20261057000000` — creates `admin_pricecharting_source_comparison` view.
+- New pure exports in `pokemon_price_charting.ts`:
+  `extractPriceChartingCardNumber()` and `cardNumberMatchesProductName()`.
+- `market_sold_comps_ingest_card.ts` — computes and stores `card_number_mismatch` in the
+  mapping table upsert on every new-search pass.
+- `__tests__/listingPipeline/pokemonPriceCharting.test.ts` — new cases for the two
+  pure functions (number extraction + match logic including leading-zero normalisation).
+- `__tests__/listingPipeline/priceChartingFallback.test.ts` — `SEARCH_HIT_WRONG_NUMBER`
+  fixture + assertion that a mismatch flag is set but the value is still returned.
+
+**Three decisions worth knowing.**
+1. **Not a refusal.** A card-number mismatch sets the flag and logs the event; the value
+   is stored. Same posture as `low_confidence`. A flag is what makes a verification pass
+   possible; a refusal would just silence the signal.
+2. **Absence = no signal = false.** If PriceCharting's product-name has no `#N` token, or
+   our catalog has no card number, we have no information — that is correctly recorded as
+   `false`, not as a positive mismatch.
+3. **Cross-source view joins `card_type`, not `finish`.** `market_sold_comps` stores the
+   finish in the `card_type` column; the build plan said `finish` — the migration uses the
+   correct column name.
+
+**How it was verified.** `npm test` — 343 passing, including the new pure-function and
+fixture tests. `npx tsc --noEmit` clean in `listing-admin`.
+
+**What is NOT verified.**
+- **Migrations are unexecuted.** Neither `20261056000000` nor `20261057000000` has been
+  applied via `supabase db push`.
+- **No live data has flowed through the mismatch detection.**
+
+---
+
+## PriceCharting improvements: 1-call path, 15 k/day budget, set-mismatch flag
+
+**What it does (user's view).** Three improvements to the PriceCharting integration on top of
+the 2026-09-09 initial ship. The changes are invisible to most users but increase the depth of
+coverage and the quality of the operator's audit trail:
+
+1. **1-call path on first pass.** Resolving a card's PriceCharting id (the search call) and
+   reading its price are no longer two round trips. The `/api/products` search response already
+   carries `loose-price`; the code now extracts it there and skips the second `/api/product`
+   fetch on a card's first encounter (subsequent passes were already one call).
+
+2. **15 k/day budget.** The 500-call daily cap was a conservative hold at initial ship; it is
+   now raised to 15,000. That is still far under the vendor's 86,400/day rate limit and leaves
+   the integration room to reach unmapped cards without throttling.
+
+3. **Set-mismatch detection.** The mapping row now stores **`console_name`** (PriceCharting's
+   set identifier, e.g. `"Pokemon Neo Destiny"`) and **`console_name_mismatch`** — `true` when
+   the PriceCharting console-name differs from our catalog's `card_set` after stripping the
+   `"Pokemon "` prefix. A mismatch means the top-1 search result is likely the wrong printing
+   of the card. Like `low_confidence`, this is a flag for the operator verification pass, not a
+   refusal; the price is still stored and used.
+
+Also shipped this branch (prior to the improvements above): **`20261051000000`** exempts
+`source = 'pricecharting'` from the `sold_comp_ratio_ok` ratio gate in `market_deal_finder`.
+Vintage ungraded values legitimately sit below TCGplayer (raw market vs. graded/high-end
+demand), so the gate would reject exactly the tail PriceCharting exists for. This resolves open
+item (a) in the prior entry.
+
+**Completion date.** 2026-09-10.
+
+**Commits on this branch.** `678c2ae` (1-call fix + budget cap), `b1225de` (console_name +
+mismatch flag), `702b256` (ratio gate exemption), `860d1a3` (PPT empty-result no-block fix),
+`1e22e45` (docs).
+
+**Surfaces it touches.**
+- `supabase/functions/_shared/listing/pokemon_price_charting.ts` — `PriceChartingMatch` gains
+  `loosePriceCents` and `consoleName`; `extractPriceChartingMatch()` extracts both; new exported
+  pure function `consoleNameMatchesCardSet()`.
+- `supabase/functions/_shared/listing/market_sold_comps_ingest_card.ts` —
+  `tryPriceChartingSoldFallback()` uses `loosePriceCents` from the search result on first pass
+  (one API call, not two); upsert now stores `console_name` and `console_name_mismatch`.
+- Migration `20261051000000` — `market_deal_finder` exempts `source = 'pricecharting'` from the
+  ratio gate; view restated.
+- Migration `20261052000000` — budget column default 500 → 15,000; `consume_pricecharting_call()`
+  restated with `coalesce(…, 15000)` fallback; invariant #9 revoke/grant re-asserted.
+- Migration `20261053000000` — `console_name text` + `console_name_mismatch boolean NOT NULL
+  DEFAULT false` on `pokemon_card_pricecharting_id`; partial index
+  `idx_pricecharting_id_console_name_mismatch` for the verification pass.
+
+**How it was verified.** `npm test` (root Jest) — 329 tests passing, including 30 shared-client
+cases and 15 fallback-leg cases. 1-call behavior is asserted by a test that provides only one
+fetch mock and confirms exactly one RPC budget call. The `console_name_mismatch=true` path is
+tested end-to-end (search with a wrong-set hit → upsert flag, log line, price returned). Both
+migrations applied to prod.
+
+**What is NOT verified.**
+- The `console_name_mismatch` flag has not been spot-checked against live mapping rows. Rows
+  minted before `20261053000000` have `console_name_mismatch = false` (default) even though they
+  were not evaluated — only new searches set the flag.
+- The 1-call saving has not been measured in live traffic; the behavior is covered by tests only.
+- Open from the prior entry: **(b)** `/deals` defaults its "Comp confidence" filter to "2+ sales",
+  which an unknown count cannot satisfy — PriceCharting deals appear only at the
+  "Any / not published" setting.
+
+---
+
 ## PriceCharting — a second real-sold price source
 
 **What it does (user's view).** Cards that had no eBay sold price at all can now show one.

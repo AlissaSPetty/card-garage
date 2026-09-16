@@ -19,6 +19,8 @@ import {
   type PptGradedResult,
 } from "./pokemon_price_tracker.ts";
 import {
+  cardNumberMatchesProductName,
+  consoleNameMatchesCardSet,
   fetchPricechartingLoosePrice,
   priceChartingApiKey,
   searchPriceCharting,
@@ -500,13 +502,7 @@ async function tryPptSoldFallback(
     };
   }
   if (result.kind === "empty") {
-    // Verified: PPT has graded data for the card but no raw/ungraded sales.
-    return {
-      averageCents: null,
-      sampleSize: 0,
-      source: "pokemonpricetracker",
-      raw: { reason: "ppt_no_ungraded_sales" },
-    };
+    return null;
   }
   // Card not in PPT's database — cache the miss so retries don't re-burn
   // credits for 7 days. Other "unavailable" reasons (rate limit, transient
@@ -600,9 +596,9 @@ export function priceChartingTargetFinish(
  * sold_comp_ratio_ok gate still keeps it out of /deals. Changing that is a
  * display-trust decision for the operator, not this leg's business.)
  *
- * Returns null (fall through to Browse) when: the token is unset, the card is
- * sealed, this is not the target finish, the card has no match, the budget is
- * spent, or PriceCharting has no ungraded value. Never returns the clean-empty
+ * Returns null (fall through to Browse) when: the token is unset, this is not
+ * the target finish, the card has no match, the budget is spent, or
+ * PriceCharting has no ungraded value. Never returns the clean-empty
  * shape — "PriceCharting doesn't have it" is not evidence that no sales exist,
  * and claiming a verified empty would park the card dormant on that non-claim.
  */
@@ -615,13 +611,6 @@ export async function tryPriceChartingSoldFallback(
 ): Promise<SoldCompsFetchResult | null> {
   const token = priceChartingApiKey();
   if (!token) return null;
-
-  // Singles only. PriceCharting does catalogue sealed product, but our sealed
-  // rows have no collector number to disambiguate a full-text search and the
-  // sealed sold path already has a working query + MSRP-anchored guard. Adding
-  // an unguarded vendor aggregate there is a separate decision with its own
-  // evidence requirement.
-  if (sealed) return null;
 
   // One price per product → exactly one finish row. Skip every other finish
   // entirely, so we never spend a call we would refuse to write.
@@ -642,6 +631,9 @@ export async function tryPriceChartingSoldFallback(
   }
 
   let pricechartingId: string | null;
+  // Set on a first-pass search: the search response already includes loose-price,
+  // so the second /api/product fetch is skipped when this is non-null.
+  let searchCacheCents: number | null = null;
   if (mapRow) {
     // A row with a NULL id is the negative cache: searched, nothing matched.
     // Deleting the row is how an operator forces a re-search.
@@ -665,6 +657,31 @@ export async function tryPriceChartingSoldFallback(
     const query = stripNameQualifiers(name);
     const match = await searchPriceCharting(token, query, card.card_set ?? null);
 
+    const consoleMismatch = !consoleNameMatchesCardSet(
+      match?.consoleName ?? null,
+      card.card_set ?? null,
+    );
+    if (consoleMismatch && match?.consoleName) {
+      console.log("[pricecharting_console_name_mismatch]", JSON.stringify({
+        card: card.id,
+        card_set: card.card_set,
+        console_name: match.consoleName,
+        matched_id: match.id,
+      }));
+    }
+
+    const cardNumMismatch = !cardNumberMatchesProductName(
+      match?.name ?? null,
+      card.card_number ?? null,
+    );
+    if (cardNumMismatch) {
+      console.log("[pricecharting_card_number_mismatch]", JSON.stringify({
+        card: card.id,
+        matched_name: match?.name ?? null,
+        card_number: card.card_number ?? null,
+      }));
+    }
+
     const { error: insErr } = await admin
       .from("pokemon_card_pricecharting_id")
       .upsert({
@@ -672,7 +689,10 @@ export async function tryPriceChartingSoldFallback(
         pricecharting_id: match?.id ?? null,
         search_query: [query, (card.card_set ?? "").trim()].filter(Boolean).join(" "),
         matched_name: match?.name ?? null,
+        console_name: match?.consoleName ?? null,
         low_confidence: match?.lowConfidence ?? false,
+        console_name_mismatch: consoleMismatch,
+        card_number_mismatch: cardNumMismatch,
         resolved_at: new Date().toISOString(),
       }, { onConflict: "pokemon_card_image_id" });
     if (insErr) {
@@ -683,18 +703,26 @@ export async function tryPriceChartingSoldFallback(
 
     pricechartingId = match?.id ?? null;
     if (!pricechartingId) return null;
+    searchCacheCents = match?.loosePriceCents ?? null;
   }
 
-  // ---- fetch the ungraded value --------------------------------------------
-  const { data: budgetOk, error: budgetErr } = await admin
-    .rpc("consume_pricecharting_call", { p_bucket: bucket, p_cost: 1 });
-  if (budgetErr) {
-    console.error("consume_pricecharting_call error:", budgetErr.message);
-    return null;
+  // ---- resolve the ungraded value ------------------------------------------
+  // On a first-pass search the price is already in the search response — use
+  // it directly and skip the second /api/product fetch. On a cached-mapping
+  // pass (only a stored id, no fresh search) we still need the fetch call.
+  let looseCents: number | null;
+  if (searchCacheCents != null) {
+    looseCents = searchCacheCents;
+  } else {
+    const { data: budgetOk, error: budgetErr } = await admin
+      .rpc("consume_pricecharting_call", { p_bucket: bucket, p_cost: 1 });
+    if (budgetErr) {
+      console.error("consume_pricecharting_call error:", budgetErr.message);
+      return null;
+    }
+    if (budgetOk === false) return null;
+    looseCents = await fetchPricechartingLoosePrice(token, pricechartingId);
   }
-  if (budgetOk === false) return null;
-
-  const looseCents = await fetchPricechartingLoosePrice(token, pricechartingId);
   if (looseCents == null) return null;
 
   console.log("[pricecharting_sold_fallback]", JSON.stringify({

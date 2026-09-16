@@ -12,3 +12,7 @@ supabase/edge-secrets.env
 # Temporary files/handoffs — anything prefixed with TEMP is never committed
 TEMP*
 .worktrees/
+
+# TCGdex set-image dump artifacts (binaries live in Supabase Storage, not git)
+listing-pipeline/tcgdex-set-images/
+listing-pipeline/tcgdex-set-images.zip

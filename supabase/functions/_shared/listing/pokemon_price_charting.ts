@@ -51,6 +51,13 @@ export type PriceChartingMatch = {
   /** The matched `product-name`, kept for the mapping table's audit trail. */
   name: string;
   /**
+   * The matched `console-name` (encodes the set, e.g. "Pokemon Neo Destiny").
+   * Stored in the mapping table for the operator verification pass; also the
+   * raw signal behind console_name_mismatch detection: after stripping the
+   * "Pokemon " prefix it should equal our catalog's card_set. Null when absent.
+   */
+  consoleName: string | null;
+  /**
    * True when the top two results are the same product under different
    * consoles/sets (e.g. two "Judge [Professor Program]" entries), so the
    * top-1 pick is a coin flip. Recorded on the mapping row and logged, NOT
@@ -58,6 +65,13 @@ export type PriceChartingMatch = {
    * flagging it is what makes a verification pass possible.
    */
   lowConfidence: boolean;
+  /**
+   * `loose-price` already extracted from the search response (the /api/products
+   * endpoint returns the same field as /api/product). Non-null when the search
+   * hit carries a usable ungraded price, null when it is absent/zero/implausible.
+   * Callers should use this and skip the second /api/product fetch.
+   */
+  loosePriceCents: number | null;
 };
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -90,6 +104,27 @@ export function searchMatchIsLowConfidence(
 }
 
 /**
+ * True when PriceCharting's console-name is consistent with our catalog's
+ * card_set. Strips the "Pokemon " prefix from console-name (case-insensitive)
+ * before comparing, since PriceCharting always includes it and we don't.
+ *
+ * Returns true (no mismatch flagged) when either value is absent — absence is
+ * not a set mismatch, just missing data. The mismatch signal is only meaningful
+ * when both sides are present.
+ *
+ * Pure + exported for Jest.
+ */
+export function consoleNameMatchesCardSet(
+  consoleName: string | null,
+  cardSet: string | null,
+): boolean {
+  if (!consoleName || !cardSet) return true;
+  const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+  const pcSet = normalize(consoleName.replace(/^pokemon\s+/i, ""));
+  return pcSet === normalize(cardSet);
+}
+
+/**
  * Pull the best match out of a /api/products response envelope.
  * Pure + exported for Jest. Returns null rather than guessing when the shape is
  * unrecognized or the top hit carries no usable id — the mapping table records
@@ -112,11 +147,76 @@ export function extractPriceChartingMatch(body: unknown): PriceChartingMatch | n
   const nameRaw = top["product-name"];
   const name = typeof nameRaw === "string" ? nameRaw.trim() : "";
 
+  const consoleNameRaw = top["console-name"];
+  const consoleName = typeof consoleNameRaw === "string" && consoleNameRaw.trim()
+    ? consoleNameRaw.trim()
+    : null;
+
   const names = rows
     .map((r) => (typeof r["product-name"] === "string" ? r["product-name"] as string : ""))
     .filter((n) => n !== "");
 
-  return { id: idStr, name, lowConfidence: searchMatchIsLowConfidence(names) };
+  return {
+    id: idStr,
+    name,
+    consoleName,
+    lowConfidence: searchMatchIsLowConfidence(names),
+    // The search response already includes loose-price — extract it here so the
+    // caller can skip the second /api/product fetch on first pass.
+    loosePriceCents: extractLoosePriceCents(top),
+  };
+}
+
+/**
+ * Extracts the number after '#' from a PriceCharting product-name.
+ *
+ * "Shining Charizard #107"        → "107"
+ * "Judge [Professor Program] #BW100" → "bw100"
+ * Returns null when no '#N' pattern is present or the input is empty.
+ * Result is lowercased so callers can compare against a normalised catalog value.
+ *
+ * Pure + exported for Jest.
+ */
+export function extractPriceChartingCardNumber(productName: string | null): string | null {
+  if (!productName) return null;
+  const m = productName.match(/#([A-Za-z0-9]+)/);
+  if (!m) return null;
+  return m[1].toLowerCase();
+}
+
+/**
+ * True when the number embedded in a PriceCharting product-name matches the
+ * primary number from our catalog's card_number.
+ *
+ * "Charizard #4" vs "4/102"   → extract "4" vs "4"     → match → true (no mismatch)
+ * "Pikachu #25"  vs "4/102"   → extract "25" vs "4"    → mismatch → false
+ * "Foo #004/102" vs "4/102"   → "004" stripped to "4"  → match → true
+ *
+ * Returns true (no mismatch) when either side has no number — absence of a
+ * '#N' in the product-name, or a blank/null catalog card_number, is not a
+ * mismatch signal; the caller records the flag only when both sides speak.
+ *
+ * Pure + exported for Jest.
+ */
+export function cardNumberMatchesProductName(
+  productName: string | null,
+  cardNumber: string | null,
+): boolean {
+  const pcNum = extractPriceChartingCardNumber(productName);
+  if (!pcNum) return true;
+
+  const raw = (cardNumber ?? "").trim();
+  if (!raw) return true;
+
+  // Take the portion before the first '/'.
+  const primary = raw.split("/")[0].trim().toLowerCase();
+  if (!primary) return true;
+
+  // Strip leading zeros for purely numeric values so "004" == "4".
+  const normalize = (s: string): string =>
+    /^\d+$/.test(s) ? String(parseInt(s, 10)) : s;
+
+  return normalize(pcNum) === normalize(primary);
 }
 
 /**
