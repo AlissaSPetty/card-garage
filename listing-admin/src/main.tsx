@@ -18,6 +18,7 @@ import {
 import { IS_OPERATOR_QUERY_PREFIX } from "./useIsOperator";
 import { MY_COLLECTIONS_QUERY_PREFIX } from "./useMyCollections";
 import { binderMembersKey, pendingInvitesKey } from "./useBinder";
+import { SET_IMAGES_QUERY_PREFIX } from "./useSetImages";
 import "./fonts.css";
 import "./styles.css";
 
@@ -73,7 +74,13 @@ if (el) {
               query.queryKey[0] !== MY_COLLECTIONS_QUERY_PREFIX &&
               query.queryKey[0] !== BINDER_MEMBERS_QUERY_PREFIX &&
               // pending-invites contains invited email addresses.
-              query.queryKey[0] !== PENDING_INVITES_QUERY_PREFIX,
+              query.queryKey[0] !== PENDING_INVITES_QUERY_PREFIX &&
+              // Set-image values are signed Storage URLs that expire in a week.
+              // Nothing records how old a persisted entry is, so a URL restored
+              // from IndexedDB could already be dead (broken images with no
+              // refetch until staleTime elapses). Re-signing is one cheap
+              // batched call, so these stay session-scoped.
+              query.queryKey[0] !== SET_IMAGES_QUERY_PREFIX,
           },
         }}
       >

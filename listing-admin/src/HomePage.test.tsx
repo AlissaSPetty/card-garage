@@ -29,6 +29,13 @@ vi.mock("./CardImage", () => ({
   default: () => <div>card-image</div>,
 }));
 
+// TCGdex set images. Absence is the normal case (68 of ~217 sets carry none),
+// so the default is an empty map and each test opts in.
+let setImages = new Map<string, { logoUrl?: string; symbolUrl?: string }>();
+vi.mock("./useSetImages", () => ({
+  useSetImages: () => setImages,
+}));
+
 vi.mock("./activeCollection", () => ({
   useActiveCollection: () => ({
     collectionId: null,
@@ -95,6 +102,7 @@ vi.mock("./supabaseClient", () => ({
 
 beforeEach(() => {
   domain = "cards";
+  setImages = new Map();
   dealsResult = { data: [], isPending: false, error: null };
   rpcMock.mockReset();
   rpcMock.mockImplementation((fn: string) => {
@@ -161,9 +169,11 @@ describe("HomePage", () => {
 
   it("resolves the latest-release feature to the real newest set", async () => {
     render(harness(null));
-    // "ME01: Test Set" → set-code prefix stripped for display.
+    // The hero carries no title copy — the CTA link (encoding the raw
+    // "ME04: Test Set" card_set) is what proves the right set resolved.
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Test Set" })).toBeInTheDocument();
+      const link = screen.getByRole("link", { name: "Browse Set" });
+      expect(link.getAttribute("href")).toContain(encodeURIComponent("ME04: Test Set"));
     });
   });
 

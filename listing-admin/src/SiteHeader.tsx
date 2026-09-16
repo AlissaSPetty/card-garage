@@ -22,7 +22,7 @@ interface Props {
   onSignOut: () => void | Promise<void>;
 }
 
-type ActivePage = "home" | "sets" | "collection" | "deals" | "alerts" | "settings" | null;
+type ActivePage = "home" | "sets" | "catalog" | "collection" | "deals" | "alerts" | "settings" | null;
 
 // Debounce for live header search — waits for a typing pause before routing.
 const SEARCH_DEBOUNCE_MS = 300;
@@ -33,6 +33,7 @@ function activePageFor(pathname: string): ActivePage {
   // check below, and must NOT swallow "/settings" ("/settings" does not start
   // with "/sets").
   if (pathname === "/sets" || pathname.startsWith("/sets/")) return "sets";
+  if (pathname === "/catalog") return "catalog";
   // "/set" is the exact SetCompletionPage route; matching the bare path keeps
   // "/settings" out of the collection bucket (it lands in its own branch).
   if (pathname.startsWith("/collection") || pathname === "/set") return "collection";
@@ -91,6 +92,12 @@ const ic = {
   billing: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <rect x="2" y="5" width="20" height="14" rx="2" /><path d="M2 10h20" />
+    </svg>
+  ),
+  catalog: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" />
+      <rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" />
     </svg>
   ),
   search: (
@@ -450,6 +457,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   const navItems: NavItem[] = [
     { key: "home", to: "/", label: "Home", icon: ic.home },
     { key: "sets", to: "/sets", label: "Sets", icon: ic.sets },
+    { key: "catalog", to: "/catalog", label: "Catalog", icon: ic.catalog },
     { key: "collection", to: "/collection", label: "My Collection", icon: ic.collection },
     { key: "deals", to: "/deals", label: "Deals", icon: ic.deals, badge: dealsCount },
     { key: "alerts", to: "/alerts", label: "Price alerts", icon: ic.alerts, badge: alertsCount, pill: true },
@@ -618,6 +626,10 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
           <Link to="/sets" className={`cg-sh-drawer-item${active === "sets" ? " is-active" : ""}`} onClick={() => setDrawerOpen(false)}>
             <span className="cg-sh-drawer-ic">{ic.sets}</span>
             <span className="cg-sh-drawer-label">Sets</span>
+          </Link>
+          <Link to="/catalog" className={`cg-sh-drawer-item${active === "catalog" ? " is-active" : ""}`} onClick={() => setDrawerOpen(false)}>
+            <span className="cg-sh-drawer-ic">{ic.catalog}</span>
+            <span className="cg-sh-drawer-label">Catalog</span>
           </Link>
 
           <div className="cg-sh-drawer-divider" />

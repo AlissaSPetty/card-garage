@@ -68,6 +68,7 @@ const SettingsPage = lazy(() => import("./SettingsPage"));
 const AcceptInvitePage = lazy(() => import("./AcceptInvitePage"));
 const PublicBinderPage = lazy(() => import("./PublicBinderPage"));
 const SetsDirectoryPage = lazy(() => import("./SetsDirectoryPage"));
+const PokemonDashboard = lazy(() => import("./PokemonDashboard"));
 
 const url = import.meta.env.VITE_SUPABASE_URL ?? "";
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -334,6 +335,19 @@ export default function App() {
           path="/sets"
           element={
             <SetsDirectoryPage
+              session={session}
+              theme={theme}
+              setTheme={setTheme}
+              onSignOut={signOut}
+            />
+          }
+        />
+        {/* Browse-all-cards catalog — full PokemonDashboard with no set scope,
+            all panels on. Public, like the catalog. */}
+        <Route
+          path="/catalog"
+          element={
+            <PokemonDashboard
               session={session}
               theme={theme}
               setTheme={setTheme}

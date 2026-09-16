@@ -40,6 +40,67 @@ records kept for the paper trail their migrations cite).
 
 **NOT verified / open:** no rendered browser pass (Chrome unavailable in-session); palette **locked to Ink + lilac** (citron passed WCAG AA in code; lilac's per-pair contrast should be re-confirmed in-browser); sealed Home shows "Notable sealed products by value" rather than a Top 24 (no trustworthy sealed price-movement source — operator to confirm treatment); residual legacy `--pk-blue-*` in deep card-detail body rules still shows in the legacy-light theme only (dark canonical unaffected); populated-account/mobile/keyboard flows want a manual pass. Backend deferrals (per plan): alert pause/resume + % threshold/baseline, lot-decrement policy, graded-binder rule, Free-tier limit re-verification — all left at current behavior pending operator decisions.
 
+---
+
+## PriceCharting — data-confidence flags + cross-source comparison view
+
+**What it does (operator's view).** Two new tools for verifying PriceCharting matches:
+
+1. **Card-number mismatch flag.** When PriceCharting's `product-name` encodes a card number
+   (e.g. `"Charizard #25"`) that does not match the primary part of our catalog's
+   `card_number` (e.g. `4/102`), the mapping row is flagged `card_number_mismatch = true`.
+   Not a refusal — the value is still stored and the flag is the queryable handle for an
+   operator verification pass. Leading zeros are stripped so `"004/102"` matches `"#4"`.
+   Absence of a number on either side = `false` (no signal, not a mismatch). Logged as
+   `[pricecharting_card_number_mismatch]` each time it fires.
+
+2. **Cross-source agreement view.** `admin_pricecharting_source_comparison` surfaces every
+   card/finish where both PPT and PriceCharting comps exist, showing the ratio
+   `pc_ppt_ratio` and a `divergent` flag (outside [0.5, 2.0]). Sorted divergent-first,
+   then by absolute dollar spread. Operator-only (invariant #8). Joins all mapping-table
+   flags (`low_confidence`, `console_name_mismatch`, `card_number_mismatch`) so a single
+   query surfaces the full data-quality picture for cross-source divergences.
+
+**Completion date.** 2026-09-10.
+
+**Commits:** `0b0f358`
+
+**Surfaces it touches.**
+- Migration `20261056000000` — adds `card_number_mismatch boolean NOT NULL DEFAULT false` +
+  partial index to `pokemon_card_pricecharting_id`. (Note: `console_name` and
+  `console_name_mismatch` land from `20261053000000`; this migration deliberately does not
+  recreate them.)
+- Migration `20261057000000` — creates `admin_pricecharting_source_comparison` view.
+- New pure exports in `pokemon_price_charting.ts`:
+  `extractPriceChartingCardNumber()` and `cardNumberMatchesProductName()`.
+- `market_sold_comps_ingest_card.ts` — computes and stores `card_number_mismatch` in the
+  mapping table upsert on every new-search pass.
+- `__tests__/listingPipeline/pokemonPriceCharting.test.ts` — new cases for the two
+  pure functions (number extraction + match logic including leading-zero normalisation).
+- `__tests__/listingPipeline/priceChartingFallback.test.ts` — `SEARCH_HIT_WRONG_NUMBER`
+  fixture + assertion that a mismatch flag is set but the value is still returned.
+
+**Three decisions worth knowing.**
+1. **Not a refusal.** A card-number mismatch sets the flag and logs the event; the value
+   is stored. Same posture as `low_confidence`. A flag is what makes a verification pass
+   possible; a refusal would just silence the signal.
+2. **Absence = no signal = false.** If PriceCharting's product-name has no `#N` token, or
+   our catalog has no card number, we have no information — that is correctly recorded as
+   `false`, not as a positive mismatch.
+3. **Cross-source view joins `card_type`, not `finish`.** `market_sold_comps` stores the
+   finish in the `card_type` column; the build plan said `finish` — the migration uses the
+   correct column name.
+
+**How it was verified.** `npm test` — 343 passing, including the new pure-function and
+fixture tests. `npx tsc --noEmit` clean in `listing-admin`.
+
+**What is NOT verified.**
+- **Migrations are unexecuted.** Neither `20261056000000` nor `20261057000000` has been
+  applied via `supabase db push`.
+- **No live data has flowed through the mismatch detection.**
+
+---
+
 ## PriceCharting improvements: 1-call path, 15 k/day budget, set-mismatch flag
 
 **What it does (user's view).** Three improvements to the PriceCharting integration on top of

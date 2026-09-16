@@ -1,4 +1,4 @@
-import { useMemo, type Dispatch, type SetStateAction } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { useQuery } from "@tanstack/react-query";
@@ -9,6 +9,13 @@ import { fetchSeriesGroups, type SeriesGroup } from "./seriesGroups";
 import { fetchSealedDashboardGrid } from "./pokemonDashboardGridFetch";
 import { stripSetCodePrefix } from "./catalogTile";
 import CardImage from "./CardImage";
+import {
+  useSetImages,
+  useSetImagesQuery,
+  EMPTY_SET_IMAGES,
+  type SetImageMap,
+  type SetImageUrls,
+} from "./useSetImages";
 import { LatestSetCarousel, type TopSetCard } from "./LatestSetCarousel";
 import PokemonDashboard, { type InitialCardSet } from "./PokemonDashboard";
 
@@ -328,6 +335,14 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
   const isCards = domain === "cards";
   const query = useLatestFeature(domain);
   const headingId = "cg-sets-latest";
+  // useSetImages itself must run unconditionally on every render (rules of
+  // hooks) — the key list is just empty (and the hook a no-op) until
+  // query.data resolves. Same pattern as CardDetailPage.tsx's
+  // setImageKeys/setImages.
+  const featureCardSet = query.data?.card_set;
+  const featureSetKeys = useMemo(() => (featureCardSet ? [featureCardSet] : []), [featureCardSet]);
+  const featureSetImages = useSetImages(featureSetKeys);
+  const featureLogoUrl = featureCardSet ? featureSetImages.get(featureCardSet)?.logoUrl : undefined;
 
   if (query.isError) {
     return (
@@ -366,20 +381,22 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
       </div>
       <div className="cg-home-latest-card">
         <div className="cg-home-latest-main">
-          <div className="cg-home-latest-art">
-            <CardImage imageUrl={f.imageUrl} name={f.repName ?? displaySet} seed={f.card_set} />
+          <div className={`cg-home-latest-art${featureLogoUrl ? " cg-home-latest-art--logo" : ""}`}>
+            <CardImage
+              imageUrl={featureLogoUrl ?? f.imageUrl}
+              name={f.repName ?? displaySet}
+              alt={featureLogoUrl ? displaySet : undefined}
+              seed={f.card_set}
+            />
           </div>
           <div className="cg-home-latest-body">
-            <span className="cg-home-latest-status">New</span>
-            <h3 className="cg-home-latest-title">{displaySet}</h3>
-            {f.seriesLabel && <p className="cg-home-latest-series">{f.seriesLabel}</p>}
             <p className="cg-home-latest-date">{status ? `Released ${status}` : "Release date to be announced"}</p>
             <div className="cg-home-latest-ctas">
               <Link
                 className="cg-home-btn cg-home-btn--primary"
                 to={drillHref(f.card_set, domain, f.seriesGroupKey)}
               >
-                Browse the set
+                Browse Set
               </Link>
               {isCards && (
                 <Link
@@ -388,7 +405,7 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
                     f.seriesLabel ? `&series=${encodeURIComponent(f.seriesLabel)}` : ""
                   }`}
                 >
-                  View checklist
+                  Set Checklist
                 </Link>
               )}
             </div>
@@ -411,24 +428,37 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
 function SetTile({
   set,
   domain,
-  upcoming,
+  images,
 }: {
   set: DirSet;
   domain: Domain;
-  upcoming: boolean;
+  /** Resolved from the ONE batched lookup in SetTileGrid; undefined = no image. */
+  images?: SetImageUrls;
 }) {
   const displaySet = stripSetCodePrefix(set.card_set);
   const date = fmtSetDate(set.releaseDate);
+  // Logo first (it carries the set's own wordmark), symbol as the fallback.
+  // Neither exists for ~a third of sets, which is what CardImage still covers.
+  const art = images?.logoUrl ?? images?.symbolUrl;
   return (
     <li className="cg-sets-tile">
       <Link className="cg-sets-tile-link" to={drillHref(set.card_set, domain, set.seriesGroupKey)}>
         <div className="cg-sets-tile-art">
-          <CardImage imageUrl={null} name={displaySet} seed={set.card_set} showName={false} />
+          {art ? (
+            // Decorative: the set name is printed in the tile body below, so
+            // the link's accessible name is unchanged by this image.
+            <img
+              src={art}
+              alt=""
+              aria-hidden
+              loading="lazy"
+              className={`cg-sets-tile-logo${images?.logoUrl ? "" : " cg-sets-tile-logo--symbol"}`}
+            />
+          ) : (
+            <CardImage imageUrl={null} name={displaySet} seed={set.card_set} showName={false} />
+          )}
         </div>
         <div className="cg-sets-tile-body">
-          <span className={`cg-sets-tile-status${upcoming ? " is-upcoming" : ""}`}>
-            {upcoming ? "Upcoming" : date ? "Released" : "Undated"}
-          </span>
           <span className="cg-sets-tile-name">{displaySet}</span>
           {set.seriesLabel && <span className="cg-sets-tile-series">{set.seriesLabel}</span>}
           <span className="cg-sets-tile-date">{date ?? "Release date to be announced"}</span>
@@ -441,16 +471,22 @@ function SetTile({
 function SetTileGrid({
   sets,
   domain,
-  upcoming = false,
+  images,
 }: {
   sets: DirSet[];
   domain: Domain;
-  upcoming?: boolean;
+  /** Resolved once, for every set in the directory, by SetsDirectory. */
+  images: SetImageMap;
 }) {
   return (
     <ul className="cg-sets-grid">
       {sets.map((s) => (
-        <SetTile key={s.card_set} set={s} domain={domain} upcoming={upcoming} />
+        <SetTile
+          key={s.card_set}
+          set={s}
+          domain={domain}
+          images={images.get(s.card_set)}
+        />
       ))}
     </ul>
   );
@@ -466,10 +502,38 @@ function SetsDirectory({ domain }: { domain: Domain }) {
   // only read the featured set name here to exclude it from the lists below.
   const latestFeature = useLatestFeature(domain);
   const featuredSet = latestFeature.data?.card_set ?? null;
-  const { upcoming, past } = useMemo(
+
+  // ONE batched lookup for every set in the directory — shared by the tile
+  // grids below AND the "hide special edition sets" filter, so there is
+  // exactly one images fetch for the whole page rather than one per grid.
+  const allCardSets = useMemo(() => active.sets.map((s) => s.card_set), [active.sets]);
+  const imagesQuery = useSetImagesQuery(allCardSets);
+  const setImages: SetImageMap = imagesQuery.data ?? EMPTY_SET_IMAGES;
+  // Distinct from "the map is empty" (a real, resolved answer of "no images")
+  // — this is "we don't know yet". Filtering on an unresolved map would hide
+  // every set for a moment before the real answer pops in.
+  const imagesResolved = imagesQuery.data != null;
+
+  const { upcoming, past: pastUnfiltered } = useMemo(
     () => bucketSets(active.sets, featuredSet),
     [active.sets, featuredSet],
   );
+
+  // "Special edition" here means, concretely: no TCGdex logo/symbol — i.e. not
+  // a set TCGdex catalogs as a mainline/major release. Checked by default so
+  // Past sets reads as a curated major-release list, not every promo,
+  // starter-deck, or anniversary SKU tcgcsv has ever emitted. Upcoming is
+  // deliberately NEVER filtered — an announced set with no image yet is still
+  // real news, and there are so few upcoming sets that hiding any is a loss.
+  const [hideSpecial, setHideSpecial] = useState(true);
+  const isMajorRelease = (s: DirSet) => setImages.has(s.card_set);
+  const filterActive = hideSpecial && imagesResolved;
+
+  const past = useMemo(
+    () => (filterActive ? pastUnfiltered.filter(isMajorRelease) : pastUnfiltered),
+    [pastUnfiltered, setImages, filterActive],
+  );
+  const pastFilterHidSomething = filterActive && past.length === 0 && pastUnfiltered.length > 0;
 
   return (
     <div className="app-shell">
@@ -495,20 +559,34 @@ function SetsDirectory({ domain }: { domain: Domain }) {
             // release dates. Nothing resolvable → say so honestly, never fabricate.
             <p className="cg-home-note">No upcoming sets announced yet.</p>
           ) : (
-            <SetTileGrid sets={upcoming} domain={domain} upcoming />
+            <SetTileGrid sets={upcoming} domain={domain} images={setImages} />
           )}
         </section>
 
         <section className="cg-home-section" aria-labelledby="cg-sets-past">
-          <h2 id="cg-sets-past" className="cg-home-h2">Past sets</h2>
+          <div className="cg-sets-section-head">
+            <h2 id="cg-sets-past" className="cg-home-h2">Past sets</h2>
+            <label className="cg-sets-filter">
+              <input
+                type="checkbox"
+                checked={hideSpecial}
+                onChange={(e) => setHideSpecial(e.target.checked)}
+              />
+              Hide Special Edition Sets
+            </label>
+          </div>
           {active.isError ? (
             <p className="cg-home-note" role="alert">Couldn&apos;t load sets right now.</p>
           ) : active.isPending ? (
             <p className="cg-home-note">Loading sets…</p>
           ) : past.length === 0 ? (
-            <p className="cg-home-note">No sets to show yet.</p>
+            <p className="cg-home-note">
+              {pastFilterHidSomething
+                ? "No major-release sets to show — try unchecking “Hide Special Edition Sets”."
+                : "No sets to show yet."}
+            </p>
           ) : (
-            <SetTileGrid sets={past} domain={domain} />
+            <SetTileGrid sets={past} domain={domain} images={setImages} />
           )}
         </section>
       </main>

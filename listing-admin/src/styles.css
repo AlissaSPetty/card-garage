@@ -4070,6 +4070,15 @@ html[data-theme="dark"] .cd-tag {
   background: rgba(51, 65, 85, 0.5);
 }
 
+/* Set symbol inside the set-completion tag. The tag is 0.67rem, so the base
+   16px `.db-set-symbol` would tower over its own text — scale with the type. */
+.cd-tag .cd-tag-set-symbol {
+  height: 1.15em;
+  width: auto;
+  margin-right: 4px;
+  vertical-align: -0.2em;
+}
+
 .cd-rarity {
   font-size: 0.7rem;
   font-weight: 600;
@@ -7046,6 +7055,35 @@ html[data-theme="dark"] .db-card-psa10-label {
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
+}
+
+/* Set symbol inline image (catalog tiles + set-completion rows).
+   Decorative: the set NAME beside it is the accessible label, so every
+   <img> is alt="" + aria-hidden. The TCGdex assets are transparent webp,
+   so no per-theme filter is needed — they read on light and dark alike. */
+.db-set-symbol {
+  display: inline-block;
+  vertical-align: middle;
+  height: 16px;
+  width: auto;
+  margin-right: 4px;
+  object-fit: contain;
+}
+.db-set-symbol--list {
+  height: 14px;
+}
+
+/* Set logo in the SetCompletionBox header. That header is a flex row
+   (space-between), so the logo sits inline with a right margin rather than
+   the block/margin-bottom treatment a stacked header would use, and is
+   height-capped so it can't outgrow the 0.8rem heading beside it. */
+.cd-set-logo {
+  flex: 0 0 auto;
+  height: 24px;
+  width: auto;
+  max-width: 120px;
+  object-fit: contain;
+  margin-right: 8px;
 }
 
 /* Outbound "search sold on eBay" arrow on the grid's eBay Sold rows. */
@@ -12628,22 +12666,25 @@ html[data-theme="dark"] .cg-binder-archived {
 }
 
 .cg-home-latest-main {
-  flex: 1 1 360px;
+  /* grow: 0 — this column shouldn't compete with the carousel for extra
+     space, it should stay close to its content width. */
+  flex: 0 1 260px;
   min-width: 0;
-  /* Center the art + info block vertically: the box is as tall as the (taller)
-     carousel column, so without this the left side sits top-aligned with a gap
-     beneath it. */
+  /* Center the stack vertically: the box is as tall as the (taller) carousel
+     column, so without this it sits top-aligned with a gap beneath it. */
   align-self: center;
-  display: grid;
-  grid-template-columns: 220px 1fr;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 24px;
+  gap: 20px;
+  padding-bottom: 12px;
 }
 
 /* ── Latest-set carousel (top cards, to the right of the release info) ─────── */
 .cg-home-lsc {
   flex: 2 1 340px;
   min-width: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -12817,6 +12858,8 @@ html[data-theme="dark"] .cg-binder-archived {
 }
 
 .cg-home-latest-art {
+  width: 100%;
+  max-width: 200px;
   aspect-ratio: 3 / 4;
   background: var(--cg-photo);
   border: 1px solid var(--cg-border);
@@ -12834,101 +12877,42 @@ html[data-theme="dark"] .cg-binder-archived {
   object-fit: contain;
 }
 
+/* A set logo is a wide wordmark, not a portrait card — the 3/4 box above
+   (sized for card art) leaves it stranded in a mostly-empty tall column.
+   Applied only when useSetImages resolved a logo for the featured set.
+   No border/background/radius here on purpose: the logo should read as a
+   floating mark, not a framed photo like the card-art fallback above. */
+.cg-home-latest-art--logo {
+  max-width: 260px;
+  aspect-ratio: 3 / 2;
+  padding: 16px;
+  background: none;
+  border: none;
+  border-radius: 0;
+}
+
+.cg-home-latest-art--logo img {
+  padding: 0;
+}
+
 .cg-home-latest-body {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 10px;
-}
-
-.cg-home-latest-status {
-  align-self: flex-start;
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--cg-accent-soft);
-  color: var(--cg-accent);
-}
-
-.cg-home-latest-status.is-upcoming {
-  background: var(--cg-petrol);
-  color: var(--cg-surface);
-}
-
-.cg-home-latest-title {
-  font-family: var(--font-display);
-  font-size: 1.75rem;
-  line-height: 1.15;
-  margin: 2px 0 0;
-  color: var(--cg-text);
-}
-
-.cg-home-latest-series {
-  color: var(--cg-text-muted);
-  font-size: 0.95rem;
-  margin: 0;
+  min-width: 0;
 }
 
 .cg-home-latest-date {
   color: var(--cg-text);
   font-size: 1rem;
   margin: 0;
-}
-
-.cg-home-latest-completion {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin: 0;
-}
-
-.cg-home-latest-completion-bar {
-  position: relative;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--cg-border);
-  /* overflow visible so the thumb can poke above the track */
-  overflow: visible;
-}
-
-.cg-home-latest-completion-fill {
-  display: block;
-  position: relative;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--cg-accent);
-  transition: width 0.4s ease;
-  min-width: 6px;
-}
-
-.cg-home-latest-completion-thumb {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translate(50%, -50%);
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: var(--cg-accent);
-  border: 2px solid var(--cg-surface);
-  box-shadow: 0 0 0 1.5px var(--cg-accent), 0 0 6px 1px color-mix(in srgb, var(--cg-accent) 40%, transparent);
-}
-
-.cg-home-latest-completion-label {
-  font-size: 0.78rem;
-  color: var(--cg-text-muted);
-}
-
-.cg-home-latest-completion-count {
-  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .cg-home-latest-ctas {
   display: flex;
   gap: 10px;
-  margin-top: 14px;
 }
 
 .cg-home-latest-ctas .cg-home-btn {
@@ -13266,8 +13250,17 @@ html[data-theme="dark"] .cg-binder-archived {
   .cg-home-disco-grid {
     grid-template-columns: repeat(2, 1fr);
   }
-  .cg-home-latest-main {
-    grid-template-columns: 120px 1fr;
+  .cg-home-latest-art {
+    max-width: 160px;
+  }
+  .cg-home-latest-art--logo {
+    max-width: 220px;
+  }
+  .cg-home-latest-ctas {
+    flex-wrap: wrap;
+  }
+  .cg-home-latest-ctas .cg-home-btn {
+    flex: 1 1 auto;
   }
   .cg-home-lsc {
     border-left: none;
@@ -13311,6 +13304,31 @@ html[data-theme="dark"] .cg-binder-archived {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.cg-sets-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.cg-sets-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  font-size: 0.85rem;
+  color: var(--cg-text-muted);
+  cursor: pointer;
+}
+
+.cg-sets-filter input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--cg-accent);
+  cursor: pointer;
 }
 
 .cg-sets-grid {
@@ -13365,27 +13383,30 @@ html[data-theme="dark"] .cg-binder-archived {
   object-fit: contain;
 }
 
+/* TCGdex set logo/symbol filling a directory tile's 3:4 art slot. The generic
+   rule above stretches artwork edge-to-edge, which is right for card art and
+   wrong for a wide transparent wordmark — so a set image is contained and
+   inset instead, and can never distort (object-fit: contain + auto width).
+   A symbol (square, low-detail) is capped smaller than a logo so it reads as
+   an icon rather than a blown-up sprite. Sizing mirrors `.cd-set-logo`'s
+   height-cap approach; see the 4bca317 block near `.db-set-symbol`. */
+.cg-sets-tile-art .cg-sets-tile-logo {
+  width: auto;
+  height: auto;
+  max-width: 80%;
+  max-height: 60%;
+  object-fit: contain;
+}
+
+.cg-sets-tile-art .cg-sets-tile-logo--symbol {
+  max-width: 45%;
+  max-height: 45%;
+}
+
 .cg-sets-tile-body {
   display: flex;
   flex-direction: column;
   gap: 3px;
-}
-
-.cg-sets-tile-status {
-  align-self: flex-start;
-  font-size: 0.66rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--cg-accent-soft);
-  color: var(--cg-accent);
-}
-
-.cg-sets-tile-status.is-upcoming {
-  background: var(--cg-petrol);
-  color: var(--cg-surface);
 }
 
 .cg-sets-tile-name {
