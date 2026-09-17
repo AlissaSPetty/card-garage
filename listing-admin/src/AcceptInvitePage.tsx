@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { signInPath } from "./authRedirect";
 import { writeActiveCollectionId } from "./activeCollection";
-import { useAcceptInvite, binderErrorMessage } from "./useBinder";
+import { useAcceptInviteQuery, binderErrorMessage } from "./useBinder";
+import { useToast } from "./toast";
 
 /**
  * AcceptInvitePage — the `/accept-invite?token=…` landing page for a binder
@@ -39,49 +40,36 @@ function errorCode(err: unknown): string | null {
 export default function AcceptInvitePage({ session }: { session: Session | null }) {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token")?.trim() ?? "";
-  const acceptInvite = useAcceptInvite(session?.user?.id);
-  const attemptedRef = useRef(false);
-  const [state, setState] = useState<
-    | { kind: "idle" }
-    | { kind: "working" }
-    | { kind: "joined" }
-    | { kind: "already" }
-    | { kind: "failed"; message: string }
-  >({ kind: "idle" });
-
   const signedIn = session != null;
-  // The mutate fn is stable for a given mutation instance; the effect is
-  // one-shot anyway (attemptedRef), so it is deliberately not in the deps.
-  const mutate = acceptInvite.mutate;
+  // Redeem the invite as a token-keyed QUERY (useAcceptInviteQuery), NOT a
+  // mutation fired from an effect. A useMutation triggered in useEffect is lost
+  // under StrictMode's dev double-mount — the throwaway first mount consumes the
+  // one-shot accept and the surviving mount's observer stays idle, hanging the
+  // page on "Accepting…" while the accept itself succeeded. A query dedupes by
+  // key (fires once) and caches its result, so the surviving mount reads the
+  // real success/error. See the hook for the one-shot no-refetch settings.
+  const accept = useAcceptInviteQuery(session?.user?.id, token, signedIn);
 
+  // On success: mark the joined binder active, toast it by name, and go to My
+  // Collection (replace history so Back doesn't return to this consumed link).
+  // handledRef fires the side effect once — the token-keyed query result is
+  // cached, so a StrictMode remount or a revisit re-reads success but must not
+  // re-toast/redirect.
+  const navigate = useNavigate();
+  const { addToast } = useToast();
+  const handledRef = useRef(false);
   useEffect(() => {
-    if (!signedIn || !token || attemptedRef.current) return;
-    attemptedRef.current = true;
-    setState({ kind: "working" });
-    mutate(token, {
-      onSuccess: (collectionId) => {
-        // Land them in the binder they just joined — otherwise "go to my
-        // collection" shows the personal one and the invite looks like it
-        // did nothing.
-        if (typeof collectionId === "string" && collectionId) {
-          writeActiveCollectionId(collectionId);
-        }
-        setState({ kind: "joined" });
-      },
-      onError: (err) => {
-        const code = errorCode(err);
-        if (code === "ZB052") {
-          setState({ kind: "already" });
-          return;
-        }
-        setState({
-          kind: "failed",
-          message: (code && INVITE_ERROR_COPY[code]) || binderErrorMessage(err),
-        });
-      },
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signedIn, token]);
+    if (!accept.isSuccess || handledRef.current) return;
+    handledRef.current = true;
+    const name = accept.data?.name?.trim() || "the binder";
+    if (accept.data?.collectionId) {
+      writeActiveCollectionId(accept.data.collectionId);
+    }
+    addToast(`Successfully joined ${name}`);
+    navigate("/collection", { replace: true });
+  }, [accept.isSuccess, accept.data, addToast, navigate]);
+
+  const errCode = accept.isError ? errorCode(accept.error) : null;
 
   return (
     // `cg-cd` carries the --cd-* token block the cg-cd-btn classes below read;
@@ -110,20 +98,15 @@ export default function AcceptInvitePage({ session }: { session: Session | null 
               Sign in / Create account →
             </Link>
           </>
-        ) : state.kind === "working" || state.kind === "idle" ? (
+        ) : accept.isPending ? (
           <p className="text-muted" aria-live="polite">
             Accepting your invitation…
           </p>
-        ) : state.kind === "joined" ? (
-          <>
-            <p className="text-muted" role="status">
-              You&apos;ve joined the binder!
-            </p>
-            <Link className="cg-cd-btn cg-cd-btn--primary" to="/collection">
-              Go to my collection →
-            </Link>
-          </>
-        ) : state.kind === "already" ? (
+        ) : accept.isSuccess ? (
+          <p className="text-muted" role="status">
+            You&apos;ve joined — taking you to your collection…
+          </p>
+        ) : errCode === "ZB052" ? (
           <>
             <p className="text-muted" role="status">
               {INVITE_ERROR_COPY.ZB052}
@@ -135,7 +118,8 @@ export default function AcceptInvitePage({ session }: { session: Session | null 
         ) : (
           <>
             <p className="error" role="alert">
-              {state.message}
+              {(errCode && INVITE_ERROR_COPY[errCode]) ||
+                binderErrorMessage(accept.error)}
             </p>
             <Link className="cg-cd-btn cg-cd-btn--ghost" to="/collection">
               Go to my collection →
