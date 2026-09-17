@@ -32,7 +32,9 @@ export function usePendingInvites(collectionId: string | null | undefined) {
     queryFn: async (): Promise<PendingInvite[]> => {
       const { data, error } = await supabase
         .from("collection_invites")
-        .select("id, collection_id, invited_email, expires_at")
+        // The column is `email`; alias it to invited_email so PendingInvite /
+        // the UI keep that name (matches the invite request-body field).
+        .select("id, collection_id, invited_email:email, expires_at")
         .eq("collection_id", collectionId)
         .eq("status", "pending")
         .order("created_at", { ascending: true });

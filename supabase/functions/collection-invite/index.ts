@@ -249,8 +249,8 @@ Deno.serve(async (req) => {
     .from("collection_invites")
     .insert({
       collection_id,
-      invited_by_user_id: user.id,
-      invited_email: normalizedEmail,
+      invited_by: user.id,
+      email: normalizedEmail,
       token,
       expires_at: expiresAt,
       status: "pending",
