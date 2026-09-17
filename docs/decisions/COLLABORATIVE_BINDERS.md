@@ -1,6 +1,6 @@
 # Collaborative Binders — Decision Record & Handoff
 
-**Status:** V1 shipped 2026-09-05. Follow-on work shipped 2026-09-05 (§1/2/4/5/6/10), §3 (public binder page), §8 (import/duplicate). Two items outstanding.
+**Status:** V1 shipped 2026-09-05. All follow-on work shipped 2026-09-05 (§1–§10). Nothing outstanding.
 **Original plan:** `~/.claude/plans/i-want-the-ability-foamy-honey.md` (preserved for reference)
 **CLAUDE.md entry:** "Collaborative binders (collect-with-friends, 2026-09-05)" row in Where to Start
 
@@ -62,41 +62,32 @@
 
 ---
 
-## Outstanding work (2 items remaining)
+## Outstanding work (0 items remaining — all shipped)
 
-### 7. Downgrade enforcement (plan §6)
+### 9. Account deletion auto-transfer (plan §11) — **shipped 2026-09-05**
 
-**Problem:** When a Pro user drops to free, there is no enforcement pass. They keep all their binders, collaborators, and alerts past the free-tier limits.
+**Problem it solved:** `user_collections.user_id` is the owner pointer and cascades off `auth.users`, so one member deleting their account silently destroyed every collaborator's cards in the binders they owned.
 
-**What needs to happen:**
-- `enforce_downgrade_for_user(p_user_id uuid)` — service-role-only SECURITY DEFINER RPC:
-  1. Archive excess collections (by `last_activity_at ASC`, personal exempt) to bring count to ≤ 5
-  2. Flip excess private binders to `visibility='public'` (most-active-N stays private, where N=1 for free)
-  3. Archive all the user's `alert_subscriptions` (free cap = 0)
-  4. Re-evaluate `effective_collaborator_cap` on every binder the user is a member of; archive binders whose collab count now exceeds the max-member-tier cap
-- `preview_downgrade_effects(p_user_id uuid)` — readable by the calling user; dry-run of the above, returns specifics for the countdown banner
-- Wire into `supabase/functions/stripe-webhook/index.ts` on `customer.subscription.deleted`
-- Nightly cron catch-all scanning `billing_subscriptions.current_period_end < now() AND tier still elevated`
-- `DowngradeCountdownBanner.tsx` (new) — reads `preview_downgrade_effects`, renders specifics ("N binders will archive, N private → public, N alerts will pause, binder X has too many collaborators")
+**What shipped:**
 
-**Files:** new migration, `supabase/functions/stripe-webhook/index.ts`, new `DowngradeCountdownBanner.tsx`
+| Item | What shipped |
+|------|-------------|
+| **§9** Account deletion auto-transfer | Migration `20261071000000`: `transfer_binders_on_owner_delete(p_leaving_user uuid)` — service_role-only SECURITY DEFINER. For every owned non-personal binder that still has a `role = 'collaborator'` member, it picks the longest-standing one (oldest `collection_members.added_at`, `user_id asc` tie-break), rewrites `user_collections.user_id`, promotes that member to `owner` and **demotes** the leaving owner to `collaborator` (their row is then removed by the account cascade), and re-asserts `user_id` on `user_collection_cards` / `user_collection_card_lots` / `user_graded_cards`. `supabase/functions/delete-account/index.ts` calls it best-effort immediately before `admin.deleteUser()` — a failure is logged, never blocking, because leaving a live account behind is the worse outcome. |
 
-**Reference:** Plan §6
+**Decisions worth keeping:**
 
----
+- **`added_by_user_id` is never in a SET list** — audit trail, distinct from the owner pointer by design (`20261035000000`). It is `ON DELETE SET NULL`, so the leaving user's contributions become NULL; the rows stay.
+- **The item-table `UPDATE`s are belt-and-braces.** `20261038000000` §0 made all three item FKs `ON UPDATE CASCADE`, so step 1 already moved them. They are guarded with `user_id is distinct from v_new_owner` (zero rows matched in the normal case → no dead tuples, no spurious `last_activity_at` bump) and kept so the function does not silently depend on a cascade a later migration could alter.
+- **`portfolio_value_snapshots` is untouched** — keyed by `collection_id` since `20261040000000`, so the value history follows the binder for free. That re-key is what makes this transfer lossless.
+- **Cap bypass is intentional.** `enforce_collection_cap()` is BEFORE INSERT only; `enforce_private_binder_cap()` returns early when `new.user_id <> old.user_id`. A deletion cannot be refused because a third party is on the wrong plan — and the overflow is transient: the next billing event or the nightly `enforce_downgrade_catchall()` archives (never deletes) it.
+- **Archived binders transfer too** — no `archived_at` filter. Archived is read-only, not abandoned; the new owner can `unarchive_binder()` (which re-checks their cap).
+- **Solo binders are left to cascade** — nobody to inherit them; that is the expected outcome of "delete my account".
+- **Operators are skipped** via a DIRECT `profiles.is_operator` row check, never `is_operator()` (the `20260721000000` `review_sold_comp` lesson).
+- **Known, accepted:** pending `collection_invites` are keyed to `invited_by` (`ON DELETE CASCADE`), so invitations the leaving owner sent die with them and their links go dead. The new owner re-invites.
 
-### 9. Account deletion auto-transfer (plan §11)
+**Files:** `supabase/migrations/20261071000000_transfer_binders_on_delete.sql`, `supabase/functions/delete-account/index.ts`
 
-**Problem:** `delete-account` Edge Function currently cascades the owner's `user_collections` rows off `auth.users` ON DELETE CASCADE. A binder with collaborators is silently deleted when its owner deletes their account. The plan specified auto-transferring to the oldest remaining member before deletion.
-
-**What needs to happen:**
-- `transfer_binders_on_owner_delete(p_leaving_user uuid)` — service-role-only SECURITY DEFINER RPC; for every owned non-personal binder: pick oldest-`added_at` remaining member as new owner; rewrite `user_collections.user_id`, member roles, and owner-pointer `user_id` on all item/lot rows; solo binders cascade naturally; grandfathered if recipient is over cap (can't refuse a deletion)
-- Call this RPC from `supabase/functions/delete-account/index.ts` BEFORE `admin.deleteUser()`
-- `added_by_user_id` must remain UNCHANGED (audit trail)
-
-**Files:** new migration, `supabase/functions/delete-account/index.ts`
-
-**Reference:** Plan §11
+**Not yet done:** the migration has **not** been applied (`supabase db push` is a manual operator step) and the Edge Function has not been redeployed. No DB-backed test of the transfer exists yet.
 
 ---
 
@@ -110,19 +101,20 @@ The decisions notes (from the plan's "Notes on decisions" section) that are now 
 - **`portfolio_value_snapshots.user_id` to be dropped** — pure membership RLS; column can't lie after transfer/delete (Outstanding §2)
 - **Strict invite email match, no self-serve rebind** — dead-end error with owner-reissue copy
 - **Idempotent AFTER INSERT trigger seeds owner member row** for both signup and `create_binder` — structural invariant
-- **`added_by_user_id` distinct from owner-pointer `user_id`** — audit trail survives ownership rewrites
+- **`added_by_user_id` distinct from owner-pointer `user_id`** — audit trail survives ownership rewrites, including the account-deletion handover (shipped §9)
 - **`card_owner_count` = distinct collections** (not users) — "In N Collections" label. **Not yet implemented in the UI** — still shows "Owned by N Collectors"
 - **Personal-solo trigger** on `collection_members` — structural, not RPC-only
-- **Strict downgrade enforcement** — auto-archive uniform; private → public flip keeps most-active-N private; countdown banner shows specifics (Outstanding §7)
-- **Max-member-tier collab cap** — any Pro member unlocks; re-fires on any tier change + any member DELETE (Outstanding §6)
+- **Strict downgrade enforcement** — auto-archive uniform; private → public flip keeps most-active-N private; countdown banner shows specifics (shipped §7)
+- **Max-member-tier collab cap** — any Pro member unlocks; re-fires on any tier change + any member DELETE (shipped §6)
 - **Cross-tab `storage` event listener** on active binder (Outstanding §5)
 - **`useCollectionCapabilities` hook as single source of truth** (Outstanding §4)
 
 ---
 
-## Recommended build order for the next agent
+## What is left for the next agent
 
-1. **Outstanding §7** (downgrade enforcement) — complex; §6 DB triggers are the prerequisite and are now shipped
-2. **Outstanding §9** (account deletion auto-transfer) — correctness for the delete flow
+Nothing is outstanding from the plan. What remains is **verification, not construction**:
 
-Both are large migrations + Edge Function changes. §7 is higher user-impact; §9 is correctness.
+1. Apply `20261071000000` (`supabase db push`) and redeploy `delete-account` — both are manual operator steps.
+2. No DB-backed test covers the §9 transfer yet. The cases worth pinning: a shared binder lands on the longest-standing collaborator with its cards/lots/graded rows intact after the account cascade; a solo binder still cascades away; `added_by_user_id` is unchanged; the recipient being at their binder cap does not block it.
+3. Browser passes are still unrun for the binder surfaces generally (see the CLAUDE.md row).
