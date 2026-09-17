@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import CardImage from "./CardImage";
 import { IconChevronLeft, IconChevronRight } from "./ui/icons";
 import { stripTrailingCardNumber, fmtCents } from "./catalogTile";
+import { useScrollSnapCarousel } from "./useScrollSnapCarousel";
 
 export type TopSetCard = {
   id: string;
@@ -21,53 +21,7 @@ export function LatestSetCarousel({
   setLabel: string;
   label?: string;
 }) {
-  const viewportRef = useRef<HTMLUListElement>(null);
-  const [page, setPage] = useState(0);
-  const [pageCount, setPageCount] = useState(1);
-
-  const measure = useCallback(() => {
-    const el = viewportRef.current;
-    if (!el || el.clientWidth === 0) return;
-    const pages = Math.max(1, Math.round(el.scrollWidth / el.clientWidth));
-    setPageCount(pages);
-    setPage(Math.min(pages - 1, Math.round(el.scrollLeft / el.clientWidth)));
-  }, []);
-
-  useEffect(() => {
-    const el = viewportRef.current;
-    if (!el) return;
-    measure();
-    let raf = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(measure);
-    };
-    el.addEventListener("scroll", onScroll, { passive: true });
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => {
-      el.removeEventListener("scroll", onScroll);
-      ro.disconnect();
-      cancelAnimationFrame(raf);
-    };
-  }, [measure, cards.length]);
-
-  const goToPage = useCallback(
-    (p: number) => {
-      const el = viewportRef.current;
-      if (!el) return;
-      const clamped = Math.max(0, Math.min(p, pageCount - 1));
-      el.scrollTo({ left: clamped * el.clientWidth, behavior: "smooth" });
-    },
-    [pageCount],
-  );
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowRight") { e.preventDefault(); goToPage(page + 1); }
-    else if (e.key === "ArrowLeft") { e.preventDefault(); goToPage(page - 1); }
-    else if (e.key === "Home") { e.preventDefault(); goToPage(0); }
-    else if (e.key === "End") { e.preventDefault(); goToPage(pageCount - 1); }
-  };
+  const { viewportRef, page, pageCount, goToPage, onKeyDown } = useScrollSnapCarousel(cards.length);
 
   return (
     <div className="cg-home-lsc" role="group" aria-label={`${label} in ${setLabel}`}>

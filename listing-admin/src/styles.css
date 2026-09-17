@@ -8337,6 +8337,10 @@ html[data-theme="dark"] .cd-pl-col-value {
   /* Filter bar: full-width name search, paired dropdowns */
   .db-filter-bar {
     padding: 0.75rem;
+    /* Top 24 (.cg-home-section, margin:0) sits directly above the toolbar on the
+       dashboard, without the homepage's flex-gap — add space so the two boxes
+       don't touch on a phone. */
+    margin-top: 1rem;
   }
 
   .db-filter-field--name {
@@ -13034,20 +13038,26 @@ html[data-theme="dark"] .cg-binder-archived {
 
 .cg-t24-nav {
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
+/* Match the Latest-release carousel arrow exactly (.cg-home-lsc-arrow): a 30px
+   square with the chevron centered via grid place-items (font-size/line-height
+   don't center an inline SVG). */
 .cg-t24-arrow {
-  width: 44px;
-  height: 44px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border-radius: var(--radius-control);
   border: 1px solid var(--cg-border);
   background: var(--cg-surface);
   color: var(--cg-text);
-  font-size: 1.4rem;
-  line-height: 1;
   cursor: pointer;
 }
+
+.cg-t24-arrow svg { display: block; }
 
 .cg-t24-arrow:disabled {
   opacity: 0.4;
@@ -13056,30 +13066,42 @@ html[data-theme="dark"] .cg-binder-archived {
 
 .cg-t24-arrow:not(:disabled):hover {
   border-color: var(--cg-accent);
+  color: var(--cg-accent);
 }
 
 .cg-t24-arrow:focus-visible,
-.cg-t24-dot:focus-visible,
-.cg-t24-viewport:focus-visible {
+.cg-t24-dot:focus-visible {
   outline: 2px solid var(--cg-accent);
   outline-offset: 2px;
 }
 
-.cg-t24-viewport {
-  overflow: hidden;
+/* The movers strip is the SAME horizontal scroll-snap carousel as the Home
+   "Latest release" feature (issue #40) — native swipe/scroll, one item flush to
+   the left edge per snap. Item widths (below) decide how many show per page;
+   useScrollSnapCarousel derives the page count from the scroll geometry. */
+.cg-t24-track {
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
   border-radius: var(--radius-panel);
 }
 
-.cg-t24-track {
-  display: flex;
-  transition: transform 0.32s ease;
+.cg-t24-track:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
 }
 
-.cg-t24-slide {
-  flex: 0 0 100%;
-  min-width: 0;
+.cg-t24-track > .cg-t24-item {
+  flex: 0 0 200px;
+  scroll-snap-align: start;
 }
 
+/* The skeleton + the sealed-highlights block keep the multi-column grid. */
 .cg-t24-grid {
   list-style: none;
   margin: 0;
@@ -13245,23 +13267,40 @@ html[data-theme="dark"] .cg-binder-archived {
 .cg-t24-dots {
   display: flex;
   justify-content: center;
-  gap: 8px;
+  gap: 12px;
   margin-top: 14px;
 }
 
+/* Solid filled dots, matching the Latest-release carousel (.cg-home-lsc-dot):
+   an 8px circle filled with --cg-border, active fills --cg-accent and scales up.
+   flex:0 0 auto keeps every one a true circle even at Top 24's ~12 pages. */
 .cg-t24-dot {
-  width: 10px;
-  height: 10px;
+  flex: 0 0 auto;
+  position: relative;
+  width: 8px;
+  height: 8px;
   padding: 0;
-  border-radius: 999px;
-  border: 1px solid var(--cg-border);
-  background: transparent;
+  border: none;
+  border-radius: 50%;
+  background: var(--cg-border);
   cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+/* Invisible ≥20px hit area around the 8px dot, matching .cg-home-lsc-dot. */
+.cg-t24-dot::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.cg-t24-dot:hover {
+  background: var(--cg-text-muted);
 }
 
 .cg-t24-dot.is-active {
   background: var(--cg-accent);
-  border-color: var(--cg-accent);
+  transform: scale(1.25);
 }
 
 /* 4. Discovery links */
@@ -13340,7 +13379,7 @@ html[data-theme="dark"] .cg-binder-archived {
 
 @media (prefers-reduced-motion: reduce) {
   .cg-t24-track {
-    transition: none;
+    scroll-behavior: auto;
   }
 }
 
@@ -13350,6 +13389,11 @@ html[data-theme="dark"] .cg-binder-archived {
   }
   .cg-t24-grid {
     grid-template-columns: repeat(3, 1fr);
+  }
+  /* Narrower mover tiles so ~2 show per page on a phone, matching the
+     Latest-release strip's density. */
+  .cg-t24-track > .cg-t24-item {
+    flex-basis: 158px;
   }
   .cg-home-disco-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -13371,20 +13415,6 @@ html[data-theme="dark"] .cg-binder-archived {
     padding-left: 0;
     border-top: 1px solid var(--cg-border);
     padding-top: 16px;
-  }
-  /* Touch: the 10px carousel dots keep their visual size but gain a ~28px
-     invisible hit area (WCAG 2.2 target-size); the gap widens so adjacent
-     hit areas don't overlap. The 44px prev/next arrows stay the primary nav. */
-  .cg-t24-dots {
-    gap: 20px;
-  }
-  .cg-t24-dot {
-    position: relative;
-  }
-  .cg-t24-dot::after {
-    content: "";
-    position: absolute;
-    inset: -9px;
   }
 }
 
