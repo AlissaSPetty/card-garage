@@ -241,7 +241,7 @@ export default function Top24Carousel({
               disabled={page <= 0}
               onClick={() => goToPage(page - 1)}
             >
-              <IconChevronLeft size={18} />
+              <IconChevronLeft size={16} />
             </button>
             <button
               type="button"
@@ -250,7 +250,7 @@ export default function Top24Carousel({
               disabled={page >= pageCount - 1}
               onClick={() => goToPage(page + 1)}
             >
-              <IconChevronRight size={18} />
+              <IconChevronRight size={16} />
             </button>
           </div>
         )}
