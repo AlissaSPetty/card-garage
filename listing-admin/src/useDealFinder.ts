@@ -30,6 +30,12 @@ export type DealRow = {
   bin_listing_url: string;
   bin_ebay_item_id: string | null;
   bin_updated_at: string;
+  /**
+   * eBay's stated condition of the linked BIN listing ("Ungraded", "Graded",
+   * "Used", …) — the SELLER's description, not a verified grade. NULL when eBay
+   * omits it or the BIN row predates the condition column (20261060000000).
+   */
+  bin_condition: string | null;
   sold_avg_cents: number;
   /**
    * NULL when the comp's source publishes no sale count (PriceCharting returns
@@ -44,7 +50,7 @@ export type DealRow = {
 };
 
 const DEAL_SELECT =
-  "pokemon_card_image_id, card_type, name, card_set, card_number, series, rarity, image_url, tcgplayer_price_cents, bin_price_cents, bin_listing_url, bin_ebay_item_id, bin_updated_at, sold_avg_cents, sold_sample_size, sold_source, sold_checked_at, savings_cents, discount_pct";
+  "pokemon_card_image_id, card_type, name, card_set, card_number, series, rarity, image_url, tcgplayer_price_cents, bin_price_cents, bin_listing_url, bin_ebay_item_id, bin_updated_at, bin_condition, sold_avg_cents, sold_sample_size, sold_source, sold_checked_at, savings_cents, discount_pct";
 
 export type DealSort = "discount" | "savings" | "price";
 

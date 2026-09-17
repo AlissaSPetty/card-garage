@@ -46,7 +46,13 @@ type DbMarketRow = {
   shipping_average_cents: number | null;
   listed_date: string | null;
   card_name: string | null;
+  condition: string | null;
 };
+
+/** market_rss_cards columns re-read after insert/update, kept in one place so
+ *  the two selects and the DbMarketRow type never drift. */
+const MARKET_RSS_CARD_COLS =
+  "id, listing_url, ebay_item_id, price_cents_history, shipping_history, average_price_cents, previous_average_price_cents, shipping_average_free, shipping_average_cents, listed_date, card_name, condition";
 
 export type IngestOneCardOptions = {
   browseLimit: number;
@@ -113,9 +119,7 @@ export async function ingestBrowseListingsForFinish(
 
   const { data: existing, error: findErr } = await admin
     .from("market_rss_cards")
-    .select(
-      "id, listing_url, ebay_item_id, price_cents_history, shipping_history, average_price_cents, previous_average_price_cents, shipping_average_free, shipping_average_cents, listed_date, card_name",
-    )
+    .select(MARKET_RSS_CARD_COLS)
     .eq("pokemon_card_image_id", card.id)
     .eq("card_type", cardType)
     .maybeSingle();
@@ -166,11 +170,10 @@ export async function ingestBrowseListingsForFinish(
           quantity: 1,
           ebay_item_id: listing.itemId,
           listing_url: listing.itemWebUrl,
+          condition: listing.condition,
           last_ingest_at: nowIso,
         })
-        .select(
-          "id, listing_url, ebay_item_id, price_cents_history, shipping_history, average_price_cents, previous_average_price_cents, shipping_average_free, shipping_average_cents, listed_date, card_name",
-        )
+        .select(MARKET_RSS_CARD_COLS)
         .single();
 
       if (insErr) {
@@ -206,6 +209,7 @@ export async function ingestBrowseListingsForFinish(
         ebay_item_id: listing.itemId,
         quantity: 1,
         listed_date: listing.listedDate ?? row.listed_date,
+        condition: listing.condition ?? row.condition,
       }).eq("id", row.id);
       if (upErr) {
         errors.push(`${row.id} same-listing: ${upErr.message}`);
@@ -216,6 +220,7 @@ export async function ingestBrowseListingsForFinish(
           listing_url: listing.itemWebUrl,
           ebay_item_id: listing.itemId,
           listed_date: listing.listedDate ?? row.listed_date,
+          condition: listing.condition ?? row.condition,
         };
         if (recordActiveObservations) {
           activeObsBatch.push({
@@ -251,6 +256,10 @@ export async function ingestBrowseListingsForFinish(
       card_name: cardName || row.card_name,
       quantity: 1,
       listed_date: listing.listedDate ?? row.listed_date,
+      // New linked listing → its condition replaces the prior one (the price
+      // columns above already re-key onto this listing). Keep the old value
+      // only when eBay omits condition on the incoming listing.
+      condition: listing.condition ?? row.condition,
       price_cents_history: prices,
       shipping_history: shippingHistoryToJson(shippingH),
       shipping_average_free: shipAvg.free,
@@ -275,6 +284,7 @@ export async function ingestBrowseListingsForFinish(
         shipping_average_cents: shipAvg.free ? null : shipAvg.cents,
         listed_date: listing.listedDate ?? row.listed_date,
         card_name: cardName || row.card_name,
+        condition: listing.condition ?? row.condition,
       };
       if (recordActiveObservations) {
         activeObsBatch.push({

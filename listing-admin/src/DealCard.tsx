@@ -48,6 +48,14 @@ export default function DealCard({
             comp {fmtCents(deal.sold_avg_cents)}
           </span>
           <span className="deal-card-badge">−{deal.discount_pct}%</span>
+          {deal.bin_condition ? (
+            <span
+              className="deal-card-condition"
+              title="Condition as stated by the eBay seller — not a verified grade"
+            >
+              {deal.bin_condition}
+            </span>
+          ) : null}
         </div>
 
         <div className="text-muted text-sm">

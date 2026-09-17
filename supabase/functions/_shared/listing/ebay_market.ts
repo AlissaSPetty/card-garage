@@ -4,8 +4,12 @@ import {
   ebayOAuthTokenUrl,
   ebayUseSandbox,
 } from "./ebay_env.ts";
-import type { ShippingEntry } from "./rss_market.ts";
-import { MAX_BROWSE_PRICE_CENTS, MAX_SHIPPING_USD } from "./plausibility.ts";
+import {
+  type BrowseBinListing,
+  parseBrowseItemSummaries,
+} from "./browse_summary.ts";
+
+export type { BrowseBinListing };
 
 /** Result of a sold-comps fetch, regardless of which source produced it. */
 export type SoldCompsFetchResult = {
@@ -32,16 +36,6 @@ export type SoldCompsFetchResult = {
   /** For source=pokemonpricetracker: daily sold-price history to backfill as dated snapshot rows. */
   priceHistory?: { dateIso: string; averageCents: number; sampleSize: number }[];
 };
-
-/** Active BIN listing from Browse `item_summary` search. */
-export interface BrowseBinListing {
-  itemId: string;
-  itemWebUrl: string;
-  priceCents: number;
-  shipping: ShippingEntry;
-  /** ISO date `YYYY-MM-DD` when API provides creation/listing time. */
-  listedDate: string | null;
-}
 
 function browseBase(): string {
   return `${ebayApiOrigin()}/buy/browse/v1`;
@@ -107,32 +101,6 @@ interface BrowseItem {
   price?: { value: string; currency?: string };
 }
 
-function shippingEntryFromBrowseSummary(
-  item: Record<string, unknown>,
-): ShippingEntry {
-  const opts = item.shippingOptions;
-  if (!Array.isArray(opts) || opts.length === 0) return "unknown";
-  const first = opts[0] as Record<string, unknown> | undefined;
-  const cost = first?.shippingCost as Record<string, unknown> | undefined;
-  const val = cost?.value;
-  if (val == null) return "unknown";
-  const n = Number.parseFloat(String(val));
-  if (Number.isNaN(n)) return "unknown";
-  if (n <= 0) return "free";
-  if (n > MAX_SHIPPING_USD) return "unknown";
-  return Math.round(n * 100);
-}
-
-function listedDateFromBrowseSummary(
-  item: Record<string, unknown>,
-): string | null {
-  const raw = item.itemCreationDate ?? item.itemEndDate;
-  if (raw == null || typeof raw !== "string") return null;
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toISOString().slice(0, 10);
-}
-
 /** eBay Browse `errors[]`: ACCESS / REQUEST throttling (e.g. errorId 2001 — "Too many requests."). */
 function browseErrorsIndicateRateLimit(json: Record<string, unknown>): boolean {
   const errs = json.errors;
@@ -175,33 +143,6 @@ function browseResponseIsRateLimited(
   }
   if (blob.includes("exceeded") && blob.includes("quota")) return true;
   return false;
-}
-
-function parseBrowseItemSummaries(
-  data: Record<string, unknown>,
-): BrowseBinListing[] {
-  const summaries = data.itemSummaries;
-  if (!Array.isArray(summaries)) return [];
-
-  const items: BrowseBinListing[] = [];
-  for (const raw of summaries) {
-    const item = raw as Record<string, unknown>;
-    const itemId = String(item.itemId ?? "").trim();
-    const itemWebUrl = String(item.itemWebUrl ?? "").trim();
-    const priceBlock = item.price as Record<string, unknown> | undefined;
-    const pv = priceBlock?.value;
-    if (!itemId || !itemWebUrl || pv == null) continue;
-    const n = Math.round(Number.parseFloat(String(pv)) * 100);
-    if (Number.isNaN(n) || n <= 0 || n > MAX_BROWSE_PRICE_CENTS) continue;
-    items.push({
-      itemId,
-      itemWebUrl,
-      priceCents: n,
-      shipping: shippingEntryFromBrowseSummary(item),
-      listedDate: listedDateFromBrowseSummary(item),
-    });
-  }
-  return items;
 }
 
 /** Tuned for Supabase Edge CPU/time: long retry chains cause 504 / WORKER_LIMIT. Override via MARKET_COMPS_BROWSE_MAX_RETRIES. */

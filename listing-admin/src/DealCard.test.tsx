@@ -50,6 +50,7 @@ const DEAL: DealRow = {
   bin_listing_url: "https://www.ebay.com/itm/123",
   bin_ebay_item_id: "v1|123|0",
   bin_updated_at: new Date().toISOString(),
+  bin_condition: "Ungraded",
   sold_avg_cents: 18000,
   sold_sample_size: 5,
   sold_source: "observed",
@@ -84,6 +85,16 @@ describe("DealCard mark-sold", () => {
     renderCard(DEAL, SESSION);
     expect(screen.getByText("View on eBay →")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mark sold" })).toBeInTheDocument();
+  });
+
+  it("shows the eBay listing condition when present", () => {
+    renderCard(DEAL, SESSION);
+    expect(screen.getByText("Ungraded")).toBeInTheDocument();
+  });
+
+  it("renders no condition pill when eBay omits it", () => {
+    renderCard({ ...DEAL, bin_condition: null }, SESSION);
+    expect(screen.queryByText("Ungraded")).not.toBeInTheDocument();
   });
 
   it("hides Mark sold when there is no eBay item id", () => {
