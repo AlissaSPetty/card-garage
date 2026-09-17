@@ -41,6 +41,8 @@ export interface BrowseBinListing {
   shipping: ShippingEntry;
   /** ISO date `YYYY-MM-DD` when API provides creation/listing time. */
   listedDate: string | null;
+  /** eBay-reported item condition (e.g. "Ungraded", "Graded", "New", "Used"); null when the summary omits it. */
+  condition: string | null;
 }
 
 function browseBase(): string {
@@ -133,6 +135,13 @@ function listedDateFromBrowseSummary(
   return d.toISOString().slice(0, 10);
 }
 
+function conditionFromBrowseSummary(item: Record<string, unknown>): string | null {
+  const raw = item.condition;
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 /** eBay Browse `errors[]`: ACCESS / REQUEST throttling (e.g. errorId 2001 — "Too many requests."). */
 function browseErrorsIndicateRateLimit(json: Record<string, unknown>): boolean {
   const errs = json.errors;
@@ -199,6 +208,7 @@ function parseBrowseItemSummaries(
       priceCents: n,
       shipping: shippingEntryFromBrowseSummary(item),
       listedDate: listedDateFromBrowseSummary(item),
+      condition: conditionFromBrowseSummary(item),
     });
   }
   return items;

@@ -42,6 +42,14 @@ export default function DealCard({
           {[deal.card_set, deal.card_number, deal.card_type].filter(Boolean).join(" · ")}
         </div>
 
+        <div className="deal-card-condition text-sm">
+          {deal.bin_condition ? (
+            <span className="deal-card-condition-chip">{deal.bin_condition}</span>
+          ) : (
+            <span className="text-muted">Condition not stated</span>
+          )}
+        </div>
+
         <div className="deal-card-prices">
           <span className="deal-card-bin tabular-nums">{fmtCents(deal.bin_price_cents)}</span>
           <span className="deal-card-comp text-muted tabular-nums">

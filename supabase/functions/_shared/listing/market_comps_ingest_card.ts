@@ -166,6 +166,7 @@ export async function ingestBrowseListingsForFinish(
           quantity: 1,
           ebay_item_id: listing.itemId,
           listing_url: listing.itemWebUrl,
+          listing_condition: listing.condition,
           last_ingest_at: nowIso,
         })
         .select(
@@ -204,6 +205,7 @@ export async function ingestBrowseListingsForFinish(
         last_ingest_at: nowIso,
         listing_url: listing.itemWebUrl,
         ebay_item_id: listing.itemId,
+        listing_condition: listing.condition,
         quantity: 1,
         listed_date: listing.listedDate ?? row.listed_date,
       }).eq("id", row.id);
@@ -248,6 +250,7 @@ export async function ingestBrowseListingsForFinish(
       last_ingest_at: nowIso,
       listing_url: listing.itemWebUrl,
       ebay_item_id: listing.itemId,
+      listing_condition: listing.condition,
       card_name: cardName || row.card_name,
       quantity: 1,
       listed_date: listing.listedDate ?? row.listed_date,
