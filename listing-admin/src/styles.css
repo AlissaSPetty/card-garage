@@ -10997,6 +10997,17 @@ html[data-theme="dark"] .cg-cd {
      #root (which spans header + page content), giving top:0 the full page to
      pin against. Custom properties below still inherit through a contents box. */
   display: contents;
+}
+
+/* These design tokens are ALSO applied to .cg-sh-pop, not just .cg-sh-root,
+   because AnchoredPopover portals the binder popover (.cg-sh-pop.cg-sh-binderpop)
+   to <body> — outside this token-holder. Without the declarations reaching it
+   there, every --sh-* reference resolves to nothing and the popover renders with
+   no background, border, or shadow (a transparent, box-less, misaligned-looking
+   dropdown on mobile — issue #38). The inline account/view popovers, which stay
+   inside .cg-sh-root, are unaffected (identical values, so no visual change). */
+.cg-sh-root,
+.cg-sh-pop {
   --sh-accent: var(--cg-accent);
   --sh-accent-bg: var(--cg-action);
   --sh-accent-hover: var(--cg-action-hover);
@@ -11054,9 +11065,11 @@ html[data-theme="dark"] .cg-cd {
 html { scroll-padding-top: 150px; }
 @media (max-width: 899px) { html { scroll-padding-top: 190px; } }
 
-html[data-theme="dark"] .cg-sh-root {
+html[data-theme="dark"] .cg-sh-root,
+html[data-theme="dark"] .cg-sh-pop {
   /* Only the drop shadows differ by theme now — every color token follows the
-     palette --cg-* values (theme-aware) from the base .cg-sh-root block. */
+     palette --cg-* values (theme-aware) from the base .cg-sh-root block.
+     .cg-sh-pop is included for the portalled binder popover (see #38 above). */
   --sh-shadow-pop: 0 18px 44px rgba(0, 0, 0, 0.5);
   --sh-shadow-scroll: 0 10px 26px rgba(0, 0, 0, 0.45);
 }
