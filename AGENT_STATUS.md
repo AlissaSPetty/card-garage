@@ -46,6 +46,15 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ---
 
+## fuzzy-search-matching
+- Status: in-progress
+- Owner: card-garage (lead, this session) — delegating phases to IC agents
+- Updated: 2026-09-17T21:33Z
+- Task: Make catalog search tolerant of typos, word order and punctuation. Branch `fuzzy-matching`. 4 phases, commit after each: P1 tokenized word-boundary matching (frontend only, no migration), P2 typo correction (token-dictionary table + RPC, zero-result fallback only), P3 ranking, P4 sealed nomenclature aliases.
+- Research (measured against the local stack holding the real 32,828-row catalog): today's single `ilike '%<whole query>%'` fails three ways — punctuation (`mr mime`, `ho oh`, `type null`, `porygon z` all return 0), word order (`elite trainer box surging` → 0), and typos (`charizrd` → 0). The existing pg_trgm GIN index `idx_pokemon_card_images_name_trgm` already serves ilike, word-boundary `~*` regex AND trigram similarity, so no new index on the 32k table is needed. Per-token `imatch` verified working end-to-end through PostgREST (repeated same-column filters AND). Catalog has only 4,719 distinct name tokens; trigram lookup against that dictionary corrected 18/18 realistic misspellings at 0.07 ms/token. Whole-row `word_similarity` (`<%`) was evaluated and REJECTED — same recall, poor ranking, and not expressible in PostgREST so it would force an RPC rewrite of the whole grid query.
+- Next: P1 — delegate tokenized word-boundary pattern builder to an IC.
+- Blocker: none — but P4's alias list + P2's threshold should ideally be calibrated against prod `admin_search_zero_results`, which this session has no access to. Proceeding off locally-measured catalog data; flag for operator recalibration.
+
 ## ui-overhaul
 - Status: paused
 - Owner: card-garage (lead, this session) — delegating phases to IC agents
