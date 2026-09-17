@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import Stripe from "npm:stripe@17.7.0";
 import { serviceClient } from "../_shared/listing/supabase_admin.ts";
+import { resolveAppUrl } from "../_shared/app_url.ts";
 import { maintenanceGate } from "../_shared/maintenance.ts";
 
 const cors = {
@@ -34,7 +35,8 @@ function allowedPriceIds(): Set<string> {
 }
 
 // success_url/cancel_url were also caller-controlled — an open-redirect
-// vector through Stripe Checkout. Requires the ORIGIN to match PUBLIC_APP_URL
+// vector through Stripe Checkout. Requires the ORIGIN to match the resolved app
+// URL (DEV_APP_URL/LIVE_APP_URL, by environment; see _shared/app_url.ts)
 // exactly (not a startsWith() prefix check: "https://app.example.com".
 // startsWith would also accept "https://app.example.com.evil.com").
 function isAllowedRedirect(url: string, appUrl: string): boolean {
@@ -83,7 +85,7 @@ Deno.serve(async (req) => {
     return json({ error: "Unrecognized price_id" }, 400);
   }
 
-  const appUrl = Deno.env.get("PUBLIC_APP_URL") ?? "http://localhost:3000";
+  const appUrl = resolveAppUrl() ?? "http://localhost:3000";
   const successUrl = body.success_url ?? `${appUrl}/billing?upgraded=1`;
   const cancelUrl = body.cancel_url ?? `${appUrl}/billing`;
   if (body.success_url && !isAllowedRedirect(body.success_url, appUrl)) {

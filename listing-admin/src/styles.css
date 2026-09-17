@@ -13639,3 +13639,51 @@ html[data-theme="dark"] .cg-binder-archived {
   color: var(--cg-text);
   margin-right: auto;
 }
+
+/* ── Toasts (transient status, e.g. "joined a binder") ───────────────────── */
+.cg-toaster {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.cg-toast {
+  pointer-events: auto;
+  max-width: min(92vw, 420px);
+  padding: 12px 18px;
+  border-radius: 999px;
+  /* Inverted pill: fill with the text color, text in the surface color — high
+     contrast and correct in both themes without per-theme overrides. */
+  background: var(--cg-text);
+  color: var(--cg-surface);
+  border: 1px solid var(--cg-border);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  animation: cg-toast-in 0.2s ease-out;
+}
+
+@keyframes cg-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-toast {
+    animation: none;
+  }
+}

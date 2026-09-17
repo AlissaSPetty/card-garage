@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { defaultShouldDehydrateQuery } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import App from "./App";
+import { ToastProvider } from "./toast";
 import { PersistHydrationGate } from "./PersistHydrationGate";
 import { initThemeFromStorage } from "./theme";
 import { queryClient, queryPersister } from "./queryClient";
@@ -17,7 +18,11 @@ import {
 } from "./billingQuery";
 import { IS_OPERATOR_QUERY_PREFIX } from "./useIsOperator";
 import { MY_COLLECTIONS_QUERY_PREFIX } from "./useMyCollections";
-import { binderMembersKey, pendingInvitesKey } from "./useBinder";
+import {
+  ACCEPT_INVITE_QUERY_KEY_PREFIX,
+  binderMembersKey,
+  pendingInvitesKey,
+} from "./useBinder";
 import { SET_IMAGES_QUERY_PREFIX } from "./useSetImages";
 import "./fonts.css";
 import "./styles.css";
@@ -80,13 +85,18 @@ if (el) {
               // from IndexedDB could already be dead (broken images with no
               // refetch until staleTime elapses). Re-signing is one cheap
               // batched call, so these stay session-scoped.
-              query.queryKey[0] !== SET_IMAGES_QUERY_PREFIX,
+              query.queryKey[0] !== SET_IMAGES_QUERY_PREFIX &&
+              // A one-shot invite accept, keyed by token — no reason to persist,
+              // and a stale cached success could mislead a later visit.
+              query.queryKey[0] !== ACCEPT_INVITE_QUERY_KEY_PREFIX,
           },
         }}
       >
         <PersistHydrationGate>
           <BrowserRouter>
-            <App />
+            <ToastProvider>
+              <App />
+            </ToastProvider>
           </BrowserRouter>
         </PersistHydrationGate>
       </PersistQueryClientProvider>

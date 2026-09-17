@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import { serviceClient } from "../_shared/listing/supabase_admin.ts";
+import { resolveAppUrl } from "../_shared/app_url.ts";
 
 /**
  * collection-invite — send a binder collaboration invite email.
@@ -17,7 +18,8 @@ import { serviceClient } from "../_shared/listing/supabase_admin.ts";
  *  7. Send the invite email via Resend.
  *  8. Return { invite_id, mode: "sent" | "stub" }.
  *
- * Fail-soft: if RESEND_API_KEY, INVITE_EMAIL_FROM, or PUBLIC_APP_URL are
+ * Fail-soft: if RESEND_API_KEY, INVITE_EMAIL_FROM, or the app URL (resolved from
+ * DEV_APP_URL/LIVE_APP_URL by environment) are
  * unset, returns 200 { mode: "stub" } and logs the invite without sending
  * the email — mirrors alert-dispatcher / report-issue.
  *
@@ -31,7 +33,7 @@ import { serviceClient } from "../_shared/listing/supabase_admin.ts";
  * both the token and the invited_email against the caller's auth.users email.
  *
  * The invite email contains the accept URL:
- *   {PUBLIC_APP_URL}/accept-invite?token={token}
+ *   {app_url}/accept-invite?token={token}   (app_url = DEV_APP_URL or LIVE_APP_URL)
  * That route is handled by AcceptInvitePage.tsx (built in the UI step).
  */
 
@@ -132,11 +134,18 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   // --- 1. Verify caller identity from JWT ---
+  // The global override MUST use the capital-A "Authorization" key: supabase-js
+  // sets `hasCustomAuthorizationHeader` from a case-sensitive `'Authorization' in
+  // headers` check, and getUser() (no stored session, server-side) returns
+  // AuthSessionMissingError unless that flag is true — surfacing to the caller as
+  // a bogus 401 "Unauthorized" even with a perfectly valid bearer token. A
+  // lowercase "authorization" key silently defeats it. Every other Edge Function
+  // that verifies a JWT this way uses the capital-A form; keep it consistent.
   const authHeader = req.headers.get("authorization") ?? "";
   const callerClient = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_ANON_KEY")!,
-    { global: { headers: { authorization: authHeader } } },
+    { global: { headers: { Authorization: authHeader } } },
   );
   const { data: { user }, error: userError } = await callerClient.auth.getUser();
   if (userError || !user) return json({ error: "Unauthorized" }, 401);
@@ -242,8 +251,8 @@ Deno.serve(async (req) => {
     .from("collection_invites")
     .insert({
       collection_id,
-      invited_by_user_id: user.id,
-      invited_email: normalizedEmail,
+      invited_by: user.id,
+      email: normalizedEmail,
       token,
       expires_at: expiresAt,
       status: "pending",
@@ -259,7 +268,7 @@ Deno.serve(async (req) => {
   // --- 7. Build email + send (fail-soft if secrets unset) ---
   const resendKey = Deno.env.get("RESEND_API_KEY")?.trim();
   const fromAddress = Deno.env.get("INVITE_EMAIL_FROM")?.trim();
-  const appUrl = Deno.env.get("PUBLIC_APP_URL")?.trim();
+  const appUrl = resolveAppUrl();
 
   if (!resendKey || !fromAddress || !appUrl) {
     console.log(

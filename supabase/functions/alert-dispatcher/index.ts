@@ -31,6 +31,7 @@
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { serviceClient } from "../_shared/listing/supabase_admin.ts";
+import { resolveAppUrl } from "../_shared/app_url.ts";
 import { maintenanceGate } from "../_shared/maintenance.ts";
 import {
   bundleAlertIds,
@@ -205,7 +206,7 @@ Deno.serve(async (req) => {
       .map((r) => r.id),
   );
 
-  const appUrl = Deno.env.get("PUBLIC_APP_URL") ?? "";
+  const appUrl = resolveAppUrl() ?? "";
 
   let sent = 0;
   let failed = 0;

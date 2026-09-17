@@ -32,7 +32,9 @@ export function usePendingInvites(collectionId: string | null | undefined) {
     queryFn: async (): Promise<PendingInvite[]> => {
       const { data, error } = await supabase
         .from("collection_invites")
-        .select("id, collection_id, invited_email, expires_at")
+        // The column is `email`; alias it to invited_email so PendingInvite /
+        // the UI keep that name (matches the invite request-body field).
+        .select("id, collection_id, invited_email:email, expires_at")
         .eq("collection_id", collectionId)
         .eq("status", "pending")
         .order("created_at", { ascending: true });
@@ -274,17 +276,61 @@ export function useBinderAdjustQuantity() {
   });
 }
 
-export function useAcceptInvite(userId: string | undefined) {
-  const { invalidateCollections } = useBinderMutations(userId);
-  return useMutation({
-    mutationFn: async (token: string) => {
+/** Prefix of the one-shot invite-accept query key (also excluded from IndexedDB
+ *  persistence in main.tsx — a token-keyed accept result shouldn't outlive the session). */
+export const ACCEPT_INVITE_QUERY_KEY_PREFIX = "accept-invite";
+
+/**
+ * Redeem a binder invite as a token-keyed QUERY rather than a mutation fired
+ * from an effect. accept_invite() is a one-shot side effect (it consumes the
+ * token and adds the member), and a useMutation triggered inside useEffect is
+ * lost under React StrictMode's dev double-mount: the throwaway first mount
+ * fires + consumes the accept, the surviving mount's observer stays idle, and
+ * the page hangs on "Accepting…" even though the accept succeeded. A query
+ * dedupes by queryKey so it runs EXACTLY ONCE across the double-mount, and its
+ * result is cached, so the surviving mount reads the real success/error. It must
+ * never refetch (a second call hits the now-consumed token): staleTime/gcTime
+ * Infinity, retry + every refetch trigger off.
+ */
+export function useAcceptInviteQuery(
+  userId: string | undefined,
+  token: string,
+  enabled: boolean,
+) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: [ACCEPT_INVITE_QUERY_KEY_PREFIX, token],
+    enabled: enabled && Boolean(token),
+    retry: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    queryFn: async (): Promise<{ collectionId: string; name: string | null }> => {
       const { data, error } = await supabase.rpc("accept_invite", {
         p_token: token,
       });
       if (error) throw error;
-      return data as string;
+      const collectionId = data as string;
+      // The binder name for the success toast — the user is now a member, so RLS
+      // allows this read. Best-effort: a missing name just yields a generic toast.
+      let name: string | null = null;
+      if (collectionId) {
+        const { data: coll } = await supabase
+          .from("user_collections")
+          .select("name")
+          .eq("id", collectionId)
+          .maybeSingle();
+        name = (coll?.name as string | null) ?? null;
+      }
+      // The join changed the user's collection list — refresh it. Done here (not
+      // a separate effect) so it runs once, with the single deduped fetch.
+      if (userId) {
+        void qc.invalidateQueries({ queryKey: myCollectionsKey(userId) });
+      }
+      return { collectionId, name };
     },
-    onSuccess: invalidateCollections,
   });
 }
 
