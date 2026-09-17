@@ -76,7 +76,9 @@ export const DEFAULT_DEAL_FILTERS: DealFilters = {
   minDiscountPct: 20,
   minPriceCents: 500,
   minSampleSize: 2,
-  sort: "discount",
+  // Recency is the default: a deal is only actionable while the listing is
+  // still live, and `bin_updated_at` is the last time the crawl saw it.
+  sort: "newest",
 };
 
 const PAGE_SIZE = 100;

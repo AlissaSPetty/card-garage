@@ -15,11 +15,13 @@ type Props = {
   onSignOut: () => void;
 };
 
+// Key order drives the option order in the sort <select>; the default
+// (`DEFAULT_DEAL_FILTERS.sort`) leads.
 const SORT_LABELS: Record<DealFilters["sort"], string> = {
+  newest: "Most recently seen",
   discount: "Biggest discount",
   savings: "Most saved",
   price: "Cheapest first",
-  newest: "Most recently seen",
   oldest: "Oldest deal seen",
 };
 
