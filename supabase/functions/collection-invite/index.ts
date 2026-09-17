@@ -132,11 +132,18 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   // --- 1. Verify caller identity from JWT ---
+  // The global override MUST use the capital-A "Authorization" key: supabase-js
+  // sets `hasCustomAuthorizationHeader` from a case-sensitive `'Authorization' in
+  // headers` check, and getUser() (no stored session, server-side) returns
+  // AuthSessionMissingError unless that flag is true — surfacing to the caller as
+  // a bogus 401 "Unauthorized" even with a perfectly valid bearer token. A
+  // lowercase "authorization" key silently defeats it. Every other Edge Function
+  // that verifies a JWT this way uses the capital-A form; keep it consistent.
   const authHeader = req.headers.get("authorization") ?? "";
   const callerClient = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_ANON_KEY")!,
-    { global: { headers: { authorization: authHeader } } },
+    { global: { headers: { Authorization: authHeader } } },
   );
   const { data: { user }, error: userError } = await callerClient.auth.getUser();
   if (userError || !user) return json({ error: "Unauthorized" }, 401);
