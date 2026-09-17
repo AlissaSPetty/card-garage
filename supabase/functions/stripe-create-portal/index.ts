@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import Stripe from "npm:stripe@17.7.0";
 import { serviceClient } from "../_shared/listing/supabase_admin.ts";
+import { resolveAppUrl } from "../_shared/app_url.ts";
 import { maintenanceGate } from "../_shared/maintenance.ts";
 
 const cors = {
@@ -21,7 +22,8 @@ function json(body: unknown, status = 200) {
 // open-redirect vector remediation Phase 10c closed in stripe-create-checkout
 // (2026-07-15 audit finding #2): a crafted portal session bounces the victim
 // from a genuine billing.stripe.com page to an attacker URL. Same rule as
-// checkout's isAllowedRedirect: exact ORIGIN match against PUBLIC_APP_URL,
+// checkout's isAllowedRedirect: exact ORIGIN match against the resolved app URL
+// (DEV_APP_URL/LIVE_APP_URL, by environment; see _shared/app_url.ts),
 // never a startsWith() prefix check ("https://app.example.com".startsWith
 // would also accept "https://app.example.com.evil.com").
 function isAllowedRedirect(url: string, appUrl: string): boolean {
@@ -67,7 +69,7 @@ Deno.serve(async (req) => {
     return json({ error: "No Stripe customer found for this account" }, 404);
   }
 
-  const appUrl = Deno.env.get("PUBLIC_APP_URL") ?? "http://localhost:3000";
+  const appUrl = resolveAppUrl() ?? "http://localhost:3000";
 
   let body: { return_url?: string } = {};
   try {
