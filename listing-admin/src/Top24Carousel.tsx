@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
@@ -7,6 +7,8 @@ import SoldTrustMeter from "./SoldTrustMeter";
 import { useCollectionQuantities, collectionKey } from "./useCollection";
 import { collectionStepperFinishes } from "./tcgFinishScope";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
+import { IconChevronLeft, IconChevronRight } from "./ui/icons";
+import { useScrollSnapCarousel } from "./useScrollSnapCarousel";
 import {
   SOLD_COMP_SELECT,
   type MarketSoldCompRow,
@@ -18,16 +20,9 @@ import {
   soldSampleCountLabel,
   SOLD_COMP_FLAGGED_TITLE,
 } from "./soldCompSource";
-import {
-  TOP24_MAX_ITEMS,
-  slideCount,
-  clampSlideIndex,
-  slideItems,
-  canGoPrev,
-  canGoNext,
-  nextSlideForKey,
-  swipeTarget,
-} from "./top24Slides";
+
+/** Hot-mover ceiling — dashboard_hot_movers is the top-24 (invariant #5). */
+const TOP24_MAX_ITEMS = 24;
 
 /**
  * Home Top 24 carousel (UI overhaul Phase 3, D6). Self-contained: it runs its
@@ -36,10 +31,13 @@ import {
  * depend on PokemonDashboard, which Phase 4 owns. Reuses the shared tile helpers
  * (catalogTile / soldCompSource / SoldTrustMeter) for parity with the grid tiles.
  *
- * Layout is 4 slides × 6 items, six per slide at every breakpoint (the grid
- * wraps 6 → 3×2 → 2×3; the count never changes). Dots + prev/next (disabled at
- * the ends) + keyboard (arrows/Home/End) + touch swipe; no auto-rotate;
- * prefers-reduced-motion is honored in CSS (the track transition is removed).
+ * Layout is a horizontal scroll-snap strip — the SAME carousel as the Home
+ * "Latest release" feature (issue #40), via the shared useScrollSnapCarousel
+ * hook: native swipe/scroll, arrows + dots + keyboard nav (arrows/Home/End),
+ * paging derived from the scroll position. The mover tiles keep their richer
+ * content (rank, 24h delta, sold-comp trust receipt, owned copies) — only the
+ * carousel mechanism is shared, not the tile design. No auto-rotate;
+ * prefers-reduced-motion removes smooth scrolling in CSS.
  *
  * Cards domain only — dashboard_hot_movers tracks TCGplayer singles. HomePage
  * renders a different sealed-highlights block for the sealed domain.
@@ -182,37 +180,9 @@ export default function Top24Carousel({
   const quantitiesQuery = useCollectionQuantities(userId ?? undefined, collectionId);
 
   const cards = hotCardsQuery.data ?? [];
-  const count = slideCount(cards.length);
 
-  const [slide, setSlide] = useState(0);
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const touchStartX = useRef<number | null>(null);
-
-  // Clamp the active slide whenever the slide count shrinks (fewer movers than
-  // last render, e.g. after the domain toggled Home back to Cards). Pure clamp
-  // is unit-tested in top24Slides.test.ts.
-  useEffect(() => {
-    setSlide((s) => clampSlideIndex(s, count));
-  }, [count]);
-
-  const goTo = (target: number) => setSlide(clampSlideIndex(target, count));
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const next = nextSlideForKey(e.key, slide, count);
-    if (next == null) return;
-    e.preventDefault();
-    setSlide(clampSlideIndex(next, count));
-  };
-
-  const onTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0]?.clientX ?? null;
-  };
-  const onTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX.current == null) return;
-    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
-    setSlide((s) => swipeTarget(endX - touchStartX.current!, s, count));
-    touchStartX.current = null;
-  };
+  const { viewportRef, page, pageCount, goToPage, onKeyDown } =
+    useScrollSnapCarousel(cards.length);
 
   // ── States ──────────────────────────────────────────────────────────────
   if (hotIdsQuery.isError || hotCardsQuery.isError) {
@@ -262,202 +232,179 @@ export default function Top24Carousel({
             {asOf ? ` · as of ${formatIngestDate(asOf)}` : ""}
           </p>
         </div>
-        {count > 1 && (
+        {pageCount > 1 && (
           <div className="cg-t24-nav">
             <button
               type="button"
               className="cg-t24-arrow"
               aria-label="Previous movers"
-              disabled={!canGoPrev(slide)}
-              onClick={() => goTo(slide - 1)}
+              disabled={page <= 0}
+              onClick={() => goToPage(page - 1)}
             >
-              <span aria-hidden="true">‹</span>
+              <IconChevronLeft size={18} />
             </button>
             <button
               type="button"
               className="cg-t24-arrow"
               aria-label="Next movers"
-              disabled={!canGoNext(slide, count)}
-              onClick={() => goTo(slide + 1)}
+              disabled={page >= pageCount - 1}
+              onClick={() => goToPage(page + 1)}
             >
-              <span aria-hidden="true">›</span>
+              <IconChevronRight size={18} />
             </button>
           </div>
         )}
       </div>
 
-      <div
+      <ul
         ref={viewportRef}
-        className="cg-t24-viewport"
+        className="cg-t24-track"
         role="group"
         aria-roledescription="carousel"
-        aria-label="Top price movers"
+        aria-label={`Top price movers, page ${page + 1} of ${pageCount}`}
         tabIndex={0}
         onKeyDown={onKeyDown}
-        onTouchStart={onTouchStart}
-        onTouchEnd={onTouchEnd}
       >
-        <div
-          className="cg-t24-track"
-          style={{ transform: `translateX(-${slide * 100}%)` }}
-        >
-          {Array.from({ length: count }).map((_, si) => (
-            <div
-              key={si}
-              className="cg-t24-slide"
-              role="group"
-              aria-roledescription="slide"
-              aria-label={`Slide ${si + 1} of ${count}`}
-              // inert (React 19) drops off-screen slides out of the tab order
-              // AND hides them from assistive tech — cleaner than aria-hidden,
-              // which would leave the card links focusable while hidden.
-              inert={si !== slide}
+        {cards.map((c, i) => {
+          const rank = i + 1;
+          const delta = hotDeltasQuery.data?.[c.id];
+          const deltaSign = delta?.deltaSign ?? 0;
+          const deltaCents = delta?.deltaCents ?? null;
+          const prevCents =
+            c.tcgplayer_price_cents != null && deltaCents != null
+              ? c.tcgplayer_price_cents - deltaSign * deltaCents
+              : null;
+          const soldComp = hotSoldCompsQuery.data?.[c.id];
+          const hasSold = Boolean(soldComp?.average_price_cents);
+          const meta = hasSold
+            ? soldSourceMeta(soldComp!.source, soldComp!.source_confidence)
+            : null;
+
+          const flagged = hasSold
+            ? soldCompFlaggedForFinish(
+                soldComp!.average_price_cents!,
+                soldComp!.card_type,
+                c,
+                { source: soldComp!.source, sampleSize: soldComp!.sample_size },
+              )
+            : false;
+          const trust = hasSold ? soldTrustFor(soldComp!, soldComp!.card_type, c) : null;
+          const sampleLabel = hasSold
+            ? soldSampleCountLabel(soldComp!.source, soldComp!.sample_size)
+            : null;
+
+          const finishes = collectionStepperFinishes(c);
+          const owned = finishes
+            .map((f) => ({
+              f,
+              qty: quantitiesQuery.data?.[collectionKey(c.id, f)] ?? 0,
+            }))
+            .filter((r) => r.qty > 0);
+
+          return (
+            <li
+              key={c.id}
+              className={`cg-t24-item${
+                deltaSign > 0
+                  ? " cg-t24-item--up"
+                  : deltaSign < 0
+                    ? " cg-t24-item--down"
+                    : ""
+              }`}
             >
-              <ul className="cg-t24-grid">
-                {slideItems(cards, si).map((c, i) => {
-                  const rank = si * 6 + i + 1;
-                  const delta = hotDeltasQuery.data?.[c.id];
-                  const deltaSign = delta?.deltaSign ?? 0;
-                  const deltaCents = delta?.deltaCents ?? null;
-                  const prevCents =
-                    c.tcgplayer_price_cents != null && deltaCents != null
-                      ? c.tcgplayer_price_cents - deltaSign * deltaCents
-                      : null;
-                  const soldComp = hotSoldCompsQuery.data?.[c.id];
-                  const hasSold = Boolean(soldComp?.average_price_cents);
-                  const meta = hasSold
-                    ? soldSourceMeta(soldComp!.source, soldComp!.source_confidence)
-                    : null;
+              <Link to={`/card/${c.id}`} className="cg-t24-item-link">
+                <div className="cg-t24-item-head">
+                  <span className="cg-t24-rank tabular-nums" aria-label={`Rank ${rank}`}>
+                    #{rank}
+                  </span>
+                  <span className="cg-t24-item-name">{c.name}</span>
+                </div>
+                <div className="cg-t24-art">
+                  <CardImage imageUrl={c.image_url} name={c.name} seed={c.id} />
+                </div>
+                <div className="cg-t24-price-row">
+                  <span className="cg-t24-price tabular-nums">
+                    {c.tcgplayer_price_cents != null ? fmtCents(c.tcgplayer_price_cents) : "—"}
+                  </span>
+                  <span
+                    className={`cg-t24-delta tabular-nums${
+                      deltaSign > 0
+                        ? " cg-t24-delta--up"
+                        : deltaSign < 0
+                          ? " cg-t24-delta--down"
+                          : ""
+                    }`}
+                  >
+                    {deltaSign > 0 ? "▲" : deltaSign < 0 ? "▼" : ""}{" "}
+                    {deltaCents != null ? fmtCents(deltaCents) : "—"}
+                  </span>
+                </div>
+              </Link>
 
-                  const flagged = hasSold
-                    ? soldCompFlaggedForFinish(
-                        soldComp!.average_price_cents!,
-                        soldComp!.card_type,
-                        c,
-                        { source: soldComp!.source, sampleSize: soldComp!.sample_size },
-                      )
-                    : false;
-                  const trust = hasSold ? soldTrustFor(soldComp!, soldComp!.card_type, c) : null;
-                  const sampleLabel = hasSold
-                    ? soldSampleCountLabel(soldComp!.source, soldComp!.sample_size)
-                    : null;
-
-                  const finishes = collectionStepperFinishes(c);
-                  const owned = finishes
-                    .map((f) => ({
-                      f,
-                      qty: quantitiesQuery.data?.[collectionKey(c.id, f)] ?? 0,
-                    }))
-                    .filter((r) => r.qty > 0);
-
-                  return (
-                    <li
-                      key={c.id}
-                      className={`cg-t24-item${
-                        deltaSign > 0
-                          ? " cg-t24-item--up"
-                          : deltaSign < 0
-                            ? " cg-t24-item--down"
-                            : ""
-                      }`}
-                    >
-                      <Link to={`/card/${c.id}`} className="cg-t24-item-link">
-                        <div className="cg-t24-item-head">
-                          <span className="cg-t24-rank tabular-nums" aria-label={`Rank ${rank}`}>
-                            #{rank}
-                          </span>
-                          <span className="cg-t24-item-name">{c.name}</span>
-                        </div>
-                        <div className="cg-t24-art">
-                          <CardImage imageUrl={c.image_url} name={c.name} seed={c.id} />
-                        </div>
-                        <div className="cg-t24-price-row">
-                          <span className="cg-t24-price tabular-nums">
-                            {c.tcgplayer_price_cents != null ? fmtCents(c.tcgplayer_price_cents) : "—"}
-                          </span>
-                          <span
-                            className={`cg-t24-delta tabular-nums${
-                              deltaSign > 0
-                                ? " cg-t24-delta--up"
-                                : deltaSign < 0
-                                  ? " cg-t24-delta--down"
-                                  : ""
-                            }`}
-                          >
-                            {deltaSign > 0 ? "▲" : deltaSign < 0 ? "▼" : ""}{" "}
-                            {deltaCents != null ? fmtCents(deltaCents) : "—"}
-                          </span>
-                        </div>
-                      </Link>
-
-                      <details className="cg-t24-details">
-                        <summary className="cg-t24-details-summary">Details</summary>
-                        <dl className="cg-t24-details-body">
-                          <div className="cg-t24-detail">
-                            <dt>Previous</dt>
-                            <dd className="tabular-nums">
-                              {prevCents != null ? fmtCents(prevCents) : "—"}
-                            </dd>
-                          </div>
-                          <div className="cg-t24-detail">
-                            <dt>{meta ? meta.label : "Sold evidence"}</dt>
-                            <dd>
-                              <span
-                                className={`cg-t24-sold tabular-nums${
-                                  flagged ? " cg-t24-sold--flagged" : ""
-                                }`}
-                                title={flagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
-                              >
-                                {hasSold ? fmtCents(soldComp!.average_price_cents) : "No sold data yet"}
-                              </span>
-                              {(trust || sampleLabel) && (
-                                <span className="cg-t24-trust-row">
-                                  {trust && (
-                                    <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />
-                                  )}
-                                  {sampleLabel && (
-                                    <span className="cg-t24-detail-sub">{sampleLabel}</span>
-                                  )}
-                                </span>
-                              )}
-                            </dd>
-                          </div>
-                          {hasSold && (
-                            <div className="cg-t24-detail">
-                              <dt>Comp fetched</dt>
-                              <dd>{formatRelativeAgo(soldComp!.updated_at)}</dd>
-                            </div>
+              <details className="cg-t24-details">
+                <summary className="cg-t24-details-summary">Details</summary>
+                <dl className="cg-t24-details-body">
+                  <div className="cg-t24-detail">
+                    <dt>Previous</dt>
+                    <dd className="tabular-nums">
+                      {prevCents != null ? fmtCents(prevCents) : "—"}
+                    </dd>
+                  </div>
+                  <div className="cg-t24-detail">
+                    <dt>{meta ? meta.label : "Sold evidence"}</dt>
+                    <dd>
+                      <span
+                        className={`cg-t24-sold tabular-nums${
+                          flagged ? " cg-t24-sold--flagged" : ""
+                        }`}
+                        title={flagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
+                      >
+                        {hasSold ? fmtCents(soldComp!.average_price_cents) : "No sold data yet"}
+                      </span>
+                      {(trust || sampleLabel) && (
+                        <span className="cg-t24-trust-row">
+                          {trust && (
+                            <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />
                           )}
-                          {owned.length > 0 && (
-                            <div className="cg-t24-detail">
-                              <dt>Your copies</dt>
-                              <dd>
-                                {owned.map((r) => `${r.f} ×${r.qty}`).join(" · ")}
-                              </dd>
-                            </div>
+                          {sampleLabel && (
+                            <span className="cg-t24-detail-sub">{sampleLabel}</span>
                           )}
-                        </dl>
-                      </details>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </div>
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                  {hasSold && (
+                    <div className="cg-t24-detail">
+                      <dt>Comp fetched</dt>
+                      <dd>{formatRelativeAgo(soldComp!.updated_at)}</dd>
+                    </div>
+                  )}
+                  {owned.length > 0 && (
+                    <div className="cg-t24-detail">
+                      <dt>Your copies</dt>
+                      <dd>
+                        {owned.map((r) => `${r.f} ×${r.qty}`).join(" · ")}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </details>
+            </li>
+          );
+        })}
+      </ul>
 
-      {count > 1 && (
-        <div className="cg-t24-dots" role="tablist" aria-label="Choose a slide">
-          {Array.from({ length: count }).map((_, i) => (
+      {pageCount > 1 && (
+        <div className="cg-t24-dots" role="tablist" aria-label="Choose a page">
+          {Array.from({ length: pageCount }).map((_, i) => (
             <button
               key={i}
               type="button"
               role="tab"
-              aria-selected={i === slide}
-              aria-label={`Slide ${i + 1}`}
-              className={`cg-t24-dot${i === slide ? " is-active" : ""}`}
-              onClick={() => goTo(i)}
+              aria-selected={i === page}
+              aria-label={`Page ${i + 1}`}
+              className={`cg-t24-dot${i === page ? " is-active" : ""}`}
+              onClick={() => goToPage(i)}
             />
           ))}
         </div>

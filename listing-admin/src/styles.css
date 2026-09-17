@@ -13019,27 +13019,38 @@ html[data-theme="dark"] .cg-binder-archived {
 }
 
 .cg-t24-arrow:focus-visible,
-.cg-t24-dot:focus-visible,
-.cg-t24-viewport:focus-visible {
+.cg-t24-dot:focus-visible {
   outline: 2px solid var(--cg-accent);
   outline-offset: 2px;
 }
 
-.cg-t24-viewport {
-  overflow: hidden;
+/* The movers strip is the SAME horizontal scroll-snap carousel as the Home
+   "Latest release" feature (issue #40) — native swipe/scroll, one item flush to
+   the left edge per snap. Item widths (below) decide how many show per page;
+   useScrollSnapCarousel derives the page count from the scroll geometry. */
+.cg-t24-track {
+  list-style: none;
+  margin: 0;
+  padding: 2px;
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
   border-radius: var(--radius-panel);
 }
 
-.cg-t24-track {
-  display: flex;
-  transition: transform 0.32s ease;
+.cg-t24-track:focus-visible {
+  outline: 2px solid var(--cg-accent);
+  outline-offset: 2px;
 }
 
-.cg-t24-slide {
-  flex: 0 0 100%;
-  min-width: 0;
+.cg-t24-track > .cg-t24-item {
+  flex: 0 0 200px;
+  scroll-snap-align: start;
 }
 
+/* The skeleton + the sealed-highlights block keep the multi-column grid. */
 .cg-t24-grid {
   list-style: none;
   margin: 0;
@@ -13300,7 +13311,7 @@ html[data-theme="dark"] .cg-binder-archived {
 
 @media (prefers-reduced-motion: reduce) {
   .cg-t24-track {
-    transition: none;
+    scroll-behavior: auto;
   }
 }
 
@@ -13310,6 +13321,11 @@ html[data-theme="dark"] .cg-binder-archived {
   }
   .cg-t24-grid {
     grid-template-columns: repeat(3, 1fr);
+  }
+  /* Narrower mover tiles so ~2 show per page on a phone, matching the
+     Latest-release strip's density. */
+  .cg-t24-track > .cg-t24-item {
+    flex-basis: 158px;
   }
   .cg-home-disco-grid {
     grid-template-columns: repeat(2, 1fr);
