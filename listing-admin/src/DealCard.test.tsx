@@ -56,6 +56,7 @@ const DEAL: DealRow = {
   sold_checked_at: new Date().toISOString(),
   savings_cents: 8000,
   discount_pct: 44,
+  bin_condition: "Ungraded",
 };
 
 const SESSION = { user: { id: "user-1" } } as unknown as Session;
@@ -77,6 +78,18 @@ beforeEach(() => {
   markState.data = undefined;
   markState.isError = false;
   markState.error = null;
+});
+
+describe("DealCard condition", () => {
+  it("renders the eBay-reported condition when present", () => {
+    renderCard(DEAL, SESSION);
+    expect(screen.getByText("Ungraded")).toBeInTheDocument();
+  });
+
+  it("renders a muted fallback when condition is not stated", () => {
+    renderCard({ ...DEAL, bin_condition: null }, SESSION);
+    expect(screen.getByText("Condition not stated")).toBeInTheDocument();
+  });
 });
 
 describe("DealCard mark-sold", () => {

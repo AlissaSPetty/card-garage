@@ -4286,6 +4286,24 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   border: 1px solid color-mix(in srgb, var(--cg-success) 30%, var(--cg-surface));
 }
 
+/* Deal card condition row — neutral, distinct from the success-colored discount badge. */
+.deal-card-condition {
+  display: flex;
+  align-items: center;
+}
+
+.deal-card-condition-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--cg-text-muted, inherit);
+  background: var(--cg-surface-muted, color-mix(in srgb, currentColor 6%, transparent));
+  border: 1px solid var(--cg-border, rgba(128, 128, 128, 0.25));
+}
+
 .deal-card-actions {
   flex: 0 0 auto;
   display: flex;
