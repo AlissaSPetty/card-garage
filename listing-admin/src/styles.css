@@ -3566,6 +3566,15 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  /* Contain any stray horizontal overflow from a wide child (a nowrap price
+     line, a table, an unshrunk flex/grid item) so this page can't grow wider
+     than the viewport. When it did, the full-bleed sticky SiteHeader — sized to
+     100vw via `margin-inline: calc(50% - 50vw)` — stopped short of the widened
+     document and left a sliver of page background at the right edge on mobile
+     ("the sticky nav doesn't fully extend", issue #39). `clip` (not
+     hidden/auto) does NOT create a scroll container, so it leaves the page's
+     vertical scroll and the desktop `.cd-left` sticky column untouched. */
+  overflow-x: clip;
 }
 
 /* ── Card sub-header (sits below the global SiteHeader; no longer sticky) ──── */
