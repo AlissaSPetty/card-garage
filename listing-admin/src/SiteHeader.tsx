@@ -224,6 +224,15 @@ function BinderControl({
         <div className="cg-sh-viewrows">
           <button
             type="button"
+            className={`cg-sh-viewrow${scope === "all" ? " is-selected" : ""}`}
+            onClick={() => pickScope("all")}
+          >
+            <span className="cg-sh-dot" />
+            <span className="cg-sh-viewrow-label">All</span>
+            {scope === "all" && <span className="cg-sh-check">{ic.check}</span>}
+          </button>
+          <button
+            type="button"
             className={`cg-sh-viewrow${scope === "singles" ? " is-selected" : ""}`}
             onClick={() => pickScope("singles")}
           >
@@ -253,6 +262,9 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
 
   const active = activePageFor(location.pathname);
   const onSearchPage = location.pathname === "/search";
+  // Drives the drawer's collection-view selector highlight (issue #65: the
+  // drawer used to hardcode "Singles" as selected and offered no "All").
+  const [scope] = useCollectionScope();
   const { tier } = useSubscriptionTier(userId);
   const { isOperator } = useIsOperator(userId);
   const { data: profile } = useProfile(userId);
@@ -643,14 +655,20 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
           {/* Same switcher as the persistent binder control — a phone user must be
               able to see and change which binder they're writing into. */}
           {session && <BinderSwitcher session={session} onPicked={() => setDrawerOpen(false)} />}
-          <button type="button" className="cg-sh-drawer-sub is-selected" onClick={() => pickScope("singles")}>
+          <button type="button" className={`cg-sh-drawer-sub${scope === "all" ? " is-selected" : ""}`} onClick={() => pickScope("all")}>
+            <span className="cg-sh-dot" />
+            <span className="cg-sh-viewrow-label">All</span>
+            {scope === "all" && <span className="cg-sh-check">{ic.check}</span>}
+          </button>
+          <button type="button" className={`cg-sh-drawer-sub${scope === "singles" ? " is-selected" : ""}`} onClick={() => pickScope("singles")}>
             <span className="cg-sh-dot" />
             <span className="cg-sh-viewrow-label">Singles</span>
-            <span className="cg-sh-check">{ic.check}</span>
+            {scope === "singles" && <span className="cg-sh-check">{ic.check}</span>}
           </button>
-          <button type="button" className="cg-sh-drawer-sub" onClick={() => pickScope("sealed")}>
+          <button type="button" className={`cg-sh-drawer-sub${scope === "sealed" ? " is-selected" : ""}`} onClick={() => pickScope("sealed")}>
             <span className="cg-sh-dot" />
             <span className="cg-sh-viewrow-label">Sealed</span>
+            {scope === "sealed" && <span className="cg-sh-check">{ic.check}</span>}
           </button>
 
           <div className="cg-sh-drawer-divider" />
