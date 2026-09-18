@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { useActiveCollectionId, writeActiveCollectionId } from "./activeCollection";
 import { useMyCollections, type MyCollection } from "./useMyCollections";
@@ -18,8 +19,9 @@ import { IconPlus } from "./ui";
  * Renders the personal collection, every binder the user is a member of, and a
  * "New binder" affordance. Picking one writes the app-wide active collection id
  * (activeCollection.ts), which broadcasts `cg:active-collection` — already-
- * mounted pages react to that event, so this component deliberately does NOT
- * navigate. Switching binders is a change of *context*, not of route.
+ * mounted pages react to that event — AND routes to `/collection` so clicking a
+ * binder name always opens that binder's overview page, even when it is already
+ * the active one (issue #56: a name is a link users expect to land somewhere).
  *
  * Must only be mounted for a signed-in user: it takes a non-null `Session`
  * rather than branching internally, so `useMyCollections`' useQuery never runs
@@ -34,6 +36,7 @@ type Props = {
 
 export default function BinderSwitcher({ session, onPicked }: Props) {
   const userId = session.user.id;
+  const navigate = useNavigate();
   const { data, isLoading, error } = useMyCollections(userId);
   const [activeId, setActiveId] = useActiveCollectionId();
   const createBinder = useCreateBinder(userId);
@@ -83,6 +86,10 @@ export default function BinderSwitcher({ session, onPicked }: Props) {
     setActiveId(id);
     setCreating(false);
     onPicked?.();
+    // Open the picked collection's overview page. Runs even when `id` is already
+    // active (setActiveId is then a no-op) so clicking the current binder's name
+    // still takes the user to /collection rather than doing nothing (issue #56).
+    navigate("/collection");
   }
 
   function submitCreate(e: React.FormEvent) {
