@@ -11267,8 +11267,15 @@ html[data-theme="dark"] .cg-sh-pop {
 }
 .cg-sh-binder-caret { display: flex; font-size: 10px; color: var(--sh-text-3); flex: none; }
 /* Portalled to <body> by AnchoredPopover with viewport (fixed) coordinates, so
-   it must be position:fixed — not the .cg-sh-pop absolute default. */
-.cg-sh-binderpop { position: fixed; width: 268px; padding-bottom: 6px; z-index: 10000; }
+   it must be position:fixed — not the .cg-sh-pop absolute default. The selector
+   is compounded (.cg-sh-pop.cg-sh-binderpop, both classes are always applied
+   together) so it out-specifies the generic `.cg-sh-pop { position: absolute }`
+   block regardless of source order — a plain `.cg-sh-binderpop` has equal
+   specificity and, being defined earlier, lost the cascade, leaving the popover
+   absolutely positioned. That made its viewport-relative `top` document-relative,
+   so it rendered `scrollY` px above the viewport (invisible) whenever the page
+   was scrolled — it only showed correctly at the very top of the page. */
+.cg-sh-pop.cg-sh-binderpop { position: fixed; width: 268px; padding-bottom: 6px; z-index: 10000; }
 
 /* ── Search ────────────────────────────────────────────────────────────── */
 .cg-sh-search {
