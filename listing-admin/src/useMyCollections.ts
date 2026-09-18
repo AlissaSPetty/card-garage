@@ -24,11 +24,20 @@ export function useMyCollections(userId: string | undefined) {
   return useQuery({
     queryKey: myCollectionsKey(userId ?? "anonymous"),
     queryFn: async (): Promise<MyCollection[]> => {
+      // Scope to THIS user's membership rows explicitly. RLS is deliberately
+      // wider than "my memberships" — collection_members_select is
+      // `user_id = auth.uid() OR is_collection_owner(collection_id)`, so an
+      // owner can read every member row of their own binder (binder_members()
+      // needs that). Without this filter a binder you own came back once per
+      // member: your owner row plus one row per collaborator, all mapping to
+      // the same collection — the binder appeared twice in the switcher, and
+      // the extra copy carried the OTHER member's role and is_favorite.
       const { data, error } = await supabase
         .from("collection_members")
         .select(
           "role, is_favorite, added_at, user_collections(id, name, is_default, visibility, share_token, archived_at, last_activity_at, user_id)",
         )
+        .eq("user_id", userId as string)
         .order("added_at", { ascending: true });
       if (error) throw error;
       return ((data ?? []) as Record<string, unknown>[]).map((row) => {
