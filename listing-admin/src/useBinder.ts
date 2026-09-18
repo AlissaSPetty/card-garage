@@ -62,6 +62,124 @@ export function binderMembersKey(collectionId: string) {
   return ["binder-members", collectionId] as const;
 }
 
+/**
+ * A pending collaboration request for a binder, as the OWNER sees it (via the
+ * binder_join_requests() RPC, which reads co-user profiles + email under
+ * elevated rights — profiles is own-row-only under RLS, so a PostgREST embed
+ * would return NULLs). The email is present only because the caller is the
+ * owner deciding whether to admit this person.
+ */
+export type BinderJoinRequest = {
+  request_id: string;
+  requester_user_id: string;
+  created_at: string;
+  message: string | null;
+  display_name: string | null;
+  username: string | null;
+  avatar_url: string | null;
+  email: string | null;
+};
+
+export function binderJoinRequestsKey(collectionId: string) {
+  return ["binder-join-requests", collectionId] as const;
+}
+
+/**
+ * Pending join requests for a binder — OWNER only. binder_join_requests()
+ * raises ZB043 for a non-owner, so callers must gate `enabled` on ownership
+ * (BinderManagePanel passes caps.canManage).
+ */
+export function useBinderJoinRequests(
+  collectionId: string | null | undefined,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: binderJoinRequestsKey(collectionId ?? ""),
+    queryFn: async (): Promise<BinderJoinRequest[]> => {
+      const { data, error } = await supabase.rpc("binder_join_requests", {
+        p_collection_id: collectionId,
+      });
+      if (error) throw error;
+      return (data ?? []) as BinderJoinRequest[];
+    },
+    enabled: Boolean(collectionId) && enabled,
+    staleTime: 30_000,
+  });
+}
+
+/** The caller's own LATEST request for a binder, whatever its status, or null.
+ *  Drives every requester-facing state on PublicBinderPage. Reads
+ *  collection_join_requests directly — the requester may SELECT their own rows
+ *  (RLS).
+ *
+ *  Deliberately NOT filtered to status = 'pending'. It was, and the effect was
+ *  that declining someone sent their page straight back to a fresh "Request to
+ *  collaborate" button with no trace of what happened — from their side the
+ *  request had simply vanished, so re-clicking was the reasonable reading. The
+ *  declined state has to be visible or the app looks broken and invites exactly
+ *  the repeat requests 20261066000000 then has to throttle. */
+export type MyJoinRequest = { id: string; status: string; created_at: string };
+
+export function myJoinRequestKey(collectionId: string, userId: string) {
+  return ["my-join-request", collectionId, userId] as const;
+}
+
+export function useMyJoinRequest(
+  collectionId: string | null | undefined,
+  userId: string | null | undefined,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: myJoinRequestKey(collectionId ?? "", userId ?? ""),
+    queryFn: async (): Promise<MyJoinRequest | null> => {
+      const { data, error } = await supabase
+        .from("collection_join_requests")
+        .select("id, status, created_at")
+        .eq("collection_id", collectionId as string)
+        .eq("requester_user_id", userId as string)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return (data ?? null) as MyJoinRequest | null;
+    },
+    enabled: Boolean(collectionId) && Boolean(userId) && enabled,
+    staleTime: 30_000,
+  });
+}
+
+/** Whether the caller is blocked from requesting this binder (20261066000000).
+ *  The requester may SELECT their own collection_join_request_blocks row, so
+ *  the page can say so plainly instead of offering a button that can only ever
+ *  raise ZB085. A missing row means not blocked. */
+export type MyJoinBlock = { rejected_count: number; blocked_at: string | null };
+
+export function myJoinBlockKey(collectionId: string, userId: string) {
+  return ["my-join-block", collectionId, userId] as const;
+}
+
+export function useMyJoinBlock(
+  collectionId: string | null | undefined,
+  userId: string | null | undefined,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: myJoinBlockKey(collectionId ?? "", userId ?? ""),
+    queryFn: async (): Promise<MyJoinBlock | null> => {
+      const { data, error } = await supabase
+        .from("collection_join_request_blocks")
+        .select("rejected_count, blocked_at")
+        .eq("collection_id", collectionId as string)
+        .eq("requester_user_id", userId as string)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return (data ?? null) as MyJoinBlock | null;
+    },
+    enabled: Boolean(collectionId) && Boolean(userId) && enabled,
+    staleTime: 30_000,
+  });
+}
+
 export function useBinderMembers(collectionId: string | null | undefined) {
   return useQuery({
     queryKey: binderMembersKey(collectionId ?? ""),
@@ -126,12 +244,32 @@ function useBinderMutations(userId: string | undefined) {
     void qc.invalidateQueries({ queryKey: pendingInvitesKey(collectionId) });
   }
 
+  function invalidateJoinRequests(collectionId: string) {
+    void qc.invalidateQueries({ queryKey: binderJoinRequestsKey(collectionId) });
+  }
+
+  function invalidateMyJoinRequest(collectionId: string) {
+    if (userId)
+      void qc.invalidateQueries({
+        queryKey: myJoinRequestKey(collectionId, userId),
+      });
+  }
+
+  function invalidateBlockedRequesters(collectionId: string) {
+    void qc.invalidateQueries({
+      queryKey: binderBlockedRequestersKey(collectionId),
+    });
+  }
+
   return {
     invalidateCollections,
     invalidateCollectionContents,
     invalidateMembers,
     invalidatePendingTransfers,
     invalidatePendingInvites,
+    invalidateJoinRequests,
+    invalidateMyJoinRequest,
+    invalidateBlockedRequesters,
   };
 }
 
@@ -483,6 +621,149 @@ export function useSetFavoriteBinder(userId: string | undefined) {
   });
 }
 
+/**
+ * Ask to collaborate on a PUBLIC binder (issue #57). The inverse of an invite:
+ * the requester initiates and the owner approves/rejects. The server refuses
+ * anything but a live public binder the caller isn't already in (ZB084/ZB041/
+ * ZB052) and a second pending request (ZB080). Returns the request id.
+ */
+export function useRequestCollaboration(userId: string | undefined) {
+  const { invalidateMyJoinRequest } = useBinderMutations(userId);
+  return useMutation({
+    mutationFn: async (args: { collectionId: string; message?: string }) => {
+      const { data, error } = await supabase.rpc("request_binder_collaboration", {
+        p_collection_id: args.collectionId,
+        p_message: args.message ?? null,
+      });
+      if (error) throw error;
+      return data as string;
+    },
+    onSuccess: (_data, args) => invalidateMyJoinRequest(args.collectionId),
+  });
+}
+
+/** Requester withdraws their own pending request. */
+export function useCancelJoinRequest(userId: string | undefined) {
+  const { invalidateMyJoinRequest } = useBinderMutations(userId);
+  return useMutation({
+    mutationFn: async (args: { requestId: string; collectionId: string }) => {
+      const { error } = await supabase.rpc("cancel_join_request", {
+        p_request_id: args.requestId,
+      });
+      if (error) throw error;
+    },
+    onSuccess: (_data, args) => invalidateMyJoinRequest(args.collectionId),
+  });
+}
+
+/** Owner approves a pending request — adds the collaborator membership. */
+export function useApproveJoinRequest(userId: string | undefined) {
+  const { invalidateJoinRequests, invalidateMembers } = useBinderMutations(userId);
+  return useMutation({
+    mutationFn: async (args: { requestId: string; collectionId: string }) => {
+      const { data, error } = await supabase.rpc("approve_join_request", {
+        p_request_id: args.requestId,
+      });
+      if (error) throw error;
+      return data as string;
+    },
+    onSuccess: (_data, args) => {
+      invalidateJoinRequests(args.collectionId);
+      invalidateMembers(args.collectionId);
+    },
+  });
+}
+
+/** Owner rejects a pending request. */
+export function useRejectJoinRequest(userId: string | undefined) {
+  const { invalidateJoinRequests, invalidateBlockedRequesters } =
+    useBinderMutations(userId);
+  return useMutation({
+    mutationFn: async (args: { requestId: string; collectionId: string }) => {
+      const { error } = await supabase.rpc("reject_join_request", {
+        p_request_id: args.requestId,
+      });
+      if (error) throw error;
+    },
+    onSuccess: (_data, args) => {
+      invalidateJoinRequests(args.collectionId);
+      // A decline records a strike and may auto-block at the limit
+      // (20261066000000), so the block list can change on any reject.
+      invalidateBlockedRequesters(args.collectionId);
+    },
+  });
+}
+
+/** Owner-only roster of requesters blocked from asking about this binder. */
+export type BlockedRequester = {
+  requester_user_id: string;
+  email: string | null;
+  username: string | null;
+  avatar_url: string | null;
+  rejected_count: number;
+  blocked_at: string;
+  block_reason: string | null;
+};
+
+export function binderBlockedRequestersKey(collectionId: string) {
+  return ["binder-blocked-requesters", collectionId] as const;
+}
+
+export function useBinderBlockedRequesters(
+  collectionId: string | null | undefined,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: binderBlockedRequestersKey(collectionId ?? ""),
+    queryFn: async (): Promise<BlockedRequester[]> => {
+      const { data, error } = await supabase.rpc("binder_blocked_requesters", {
+        p_collection_id: collectionId,
+      });
+      if (error) throw error;
+      return (data ?? []) as BlockedRequester[];
+    },
+    enabled: Boolean(collectionId) && enabled,
+    staleTime: 30_000,
+  });
+}
+
+/** Block a requester outright — three strikes is the wrong answer for
+ *  harassment, so the owner can end it on the first request. Also declines
+ *  anything of theirs still pending, server-side. */
+export function useBlockJoinRequester(userId: string | undefined) {
+  const { invalidateJoinRequests, invalidateBlockedRequesters } =
+    useBinderMutations(userId);
+  return useMutation({
+    mutationFn: async (args: { collectionId: string; requesterUserId: string }) => {
+      const { error } = await supabase.rpc("block_join_requester", {
+        p_collection_id: args.collectionId,
+        p_requester_user_id: args.requesterUserId,
+      });
+      if (error) throw error;
+    },
+    onSuccess: (_data, args) => {
+      invalidateJoinRequests(args.collectionId);
+      invalidateBlockedRequesters(args.collectionId);
+    },
+  });
+}
+
+/** Lift a block and clear the strike count (the row is deleted server-side),
+ *  so a decline-by-mistake is fully recoverable. */
+export function useUnblockJoinRequester(userId: string | undefined) {
+  const { invalidateBlockedRequesters } = useBinderMutations(userId);
+  return useMutation({
+    mutationFn: async (args: { collectionId: string; requesterUserId: string }) => {
+      const { error } = await supabase.rpc("unblock_join_requester", {
+        p_collection_id: args.collectionId,
+        p_requester_user_id: args.requesterUserId,
+      });
+      if (error) throw error;
+    },
+    onSuccess: (_data, args) => invalidateBlockedRequesters(args.collectionId),
+  });
+}
+
 export const BINDER_ERROR_CODES: Record<string, string> = {
   ZB021: "You need to be signed in.",
   ZB040: "You are not a member of this binder.",
@@ -514,6 +795,15 @@ export const BINDER_ERROR_CODES: Record<string, string> = {
   ZB070: "The target binder is archived — unarchive it first.",
   ZB071: "Source and target must be different collections.",
   ZB072: "You can only preview plan changes for your own account.",
+  ZB080: "You already have a pending request for this binder.",
+  ZB081: "That request could not be found.",
+  ZB082: "This request has already been settled.",
+  ZB083: "This request is not yours.",
+  ZB084: "This binder isn't open to collaboration requests.",
+  // Same wording as the declined state in PublicBinderPage — a blocked
+  // requester is never told they are blocked, only that they were declined.
+  ZB085: "The owner declined your request.",
+  ZB086: "That person isn't blocked on this binder.",
 };
 
 export function binderErrorMessage(err: unknown): string {

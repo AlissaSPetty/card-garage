@@ -20,7 +20,11 @@ import { IS_OPERATOR_QUERY_PREFIX } from "./useIsOperator";
 import { MY_COLLECTIONS_QUERY_PREFIX } from "./useMyCollections";
 import {
   ACCEPT_INVITE_QUERY_KEY_PREFIX,
+  binderJoinRequestsKey,
   binderMembersKey,
+  binderBlockedRequestersKey,
+  myJoinBlockKey,
+  myJoinRequestKey,
   pendingInvitesKey,
 } from "./useBinder";
 import { SET_IMAGES_QUERY_PREFIX } from "./useSetImages";
@@ -36,6 +40,10 @@ initThemeFromStorage();
  */
 const BINDER_MEMBERS_QUERY_PREFIX = binderMembersKey("")[0];
 const PENDING_INVITES_QUERY_PREFIX = pendingInvitesKey("")[0];
+const BINDER_JOIN_REQUESTS_QUERY_PREFIX = binderJoinRequestsKey("")[0];
+const MY_JOIN_REQUEST_QUERY_PREFIX = myJoinRequestKey("", "")[0];
+const BINDER_BLOCKED_QUERY_PREFIX = binderBlockedRequestersKey("")[0];
+const MY_JOIN_BLOCK_QUERY_PREFIX = myJoinBlockKey("", "")[0];
 
 const el = document.getElementById("root");
 if (el) {
@@ -80,6 +88,15 @@ if (el) {
               query.queryKey[0] !== BINDER_MEMBERS_QUERY_PREFIX &&
               // pending-invites contains invited email addresses.
               query.queryKey[0] !== PENDING_INVITES_QUERY_PREFIX &&
+              // binder-join-requests carries requester emails (owner view);
+              // my-join-request is per-user request state. Neither should
+              // outlive the session in IndexedDB on a shared browser.
+              query.queryKey[0] !== BINDER_JOIN_REQUESTS_QUERY_PREFIX &&
+              query.queryKey[0] !== MY_JOIN_REQUEST_QUERY_PREFIX &&
+              // binder-blocked-requesters carries the same requester emails;
+              // my-join-block is per-user block state. Same reasoning.
+              query.queryKey[0] !== BINDER_BLOCKED_QUERY_PREFIX &&
+              query.queryKey[0] !== MY_JOIN_BLOCK_QUERY_PREFIX &&
               // Set-image values are signed Storage URLs that expire in a week.
               // Nothing records how old a persisted entry is, so a URL restored
               // from IndexedDB could already be dead (broken images with no
