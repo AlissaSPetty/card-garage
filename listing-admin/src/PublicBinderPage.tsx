@@ -128,7 +128,7 @@ export default function PublicBinderPage({ session }: { session: Session | null 
 
   if (!token) {
     return (
-      <div className="app-shell cg-cd">
+      <div className="app-shell cg-cd cg-pub-binder">
         <p className="text-muted">Invalid binder link.</p>
       </div>
     );
@@ -136,7 +136,7 @@ export default function PublicBinderPage({ session }: { session: Session | null 
 
   if (headerQuery.isLoading) {
     return (
-      <div className="app-shell cg-cd">
+      <div className="app-shell cg-cd cg-pub-binder">
         <p className="text-muted">Loading binder…</p>
       </div>
     );
@@ -144,7 +144,7 @@ export default function PublicBinderPage({ session }: { session: Session | null 
 
   if (headerQuery.isError || headerQuery.data == null) {
     return (
-      <div className="app-shell cg-cd">
+      <div className="app-shell cg-cd cg-pub-binder">
         <h1 className="cg-pub-binder-title">Binder not found</h1>
         <p className="text-muted">
           This binder doesn&apos;t exist, is private, or the link has changed.
