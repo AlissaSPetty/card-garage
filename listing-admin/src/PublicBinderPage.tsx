@@ -11,6 +11,7 @@ import { useMyCollections } from "./useMyCollections";
 import {
   binderErrorMessage,
   useCancelJoinRequest,
+  useMyJoinBlock,
   useMyJoinRequest,
   useRequestCollaboration,
 } from "./useBinder";
@@ -286,13 +287,11 @@ function BinderAccessActions({
   const [requested, setRequested] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Only a signed-in non-member ever needs the request state; skip the read
+  // Only a signed-in non-member ever needs the request state; skip both reads
   // for owners/collaborators (and anon).
-  const myRequest = useMyJoinRequest(
-    binder.id,
-    userId,
-    Boolean(session) && !isOwner && !isMember,
-  );
+  const needsRequestState = Boolean(session) && !isOwner && !isMember;
+  const myRequest = useMyJoinRequest(binder.id, userId, needsRequestState);
+  const myBlock = useMyJoinBlock(binder.id, userId, needsRequestState);
   const request = useRequestCollaboration(userId);
   const cancel = useCancelJoinRequest(userId);
 
@@ -328,15 +327,16 @@ function BinderAccessActions({
     );
   }
 
-  // The pending-request read is still in flight. Render nothing rather than
-  // briefly offering "Request to collaborate" to someone who already has a
-  // pending request — the read resolves a moment later and replaces it, so the
-  // button is not just wrong but un-clickable in practice (the server answers
-  // ZB080). A disabled query reports isLoading false, so this only ever gates
-  // the signed-in non-member case the query is enabled for.
-  if (myRequest.isLoading) return null;
+  // Either read is still in flight. Render nothing rather than briefly offering
+  // "Request to collaborate" to someone who already has a pending request or is
+  // blocked — the reads resolve a moment later and replace it, so the button is
+  // not just wrong but un-clickable in practice (the server answers ZB080 /
+  // ZB085). A disabled query reports isLoading false, so this only ever gates
+  // the signed-in non-member case the queries are enabled for.
+  if (myRequest.isLoading || myBlock.isLoading) return null;
 
-  const pendingRow = myRequest.data;
+  const latest = myRequest.data;
+  const pendingRow = latest?.status === "pending" ? latest : null;
   const pending = requested || pendingRow != null;
 
   if (pending) {
@@ -369,6 +369,30 @@ function BinderAccessActions({
             {error}
           </span>
         )}
+      </div>
+    );
+  }
+
+  // Declined — or blocked, after repeated declines or an explicit owner block
+  // (20261066000000). BOTH render identically: a plain statement of what
+  // happened and NO button.
+  //
+  // Two deliberate choices here. (1) No button: the previous version dropped
+  // straight back to a bare "Request to collaborate", so from the requester's
+  // side the request had simply vanished and re-clicking was the reasonable
+  // reading — saying what happened is what stops the page looking broken, and
+  // once it is said, re-asking is not something the UI should invite. (2) The
+  // blocked case is NOT called out. It shares this exact copy rather than
+  // "not accepting further requests from you", so a requester cannot tell a
+  // single decline from a standing block — nothing here reads as an accusation,
+  // and nobody learns they have been shut out in a way that invites a
+  // workaround. The server still refuses a blocked pair (ZB085) regardless.
+  if (myBlock.data?.blocked_at != null || (!pending && latest?.status === "rejected")) {
+    return (
+      <div className="cg-pub-binder-request">
+        <span className="cg-pub-binder-request-note" role="status">
+          The owner declined your request.
+        </span>
       </div>
     );
   }

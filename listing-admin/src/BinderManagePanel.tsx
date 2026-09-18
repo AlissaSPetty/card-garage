@@ -14,6 +14,7 @@ import {
   pendingInvitesKey,
   useApproveJoinRequest,
   useArchiveBinder,
+  useBinderBlockedRequesters,
   useBinderJoinRequests,
   useBinderMembers,
   useDeleteBinder,
@@ -21,7 +22,9 @@ import {
   useInitiateTransfer,
   useLeave,
   usePendingInvites,
+  useBlockJoinRequester,
   useRejectJoinRequest,
+  useUnblockJoinRequester,
   useRenameBinder,
   useRevokeCollaborator,
   useRevokeInvite,
@@ -85,6 +88,11 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
     collection && caps.canManage ? collectionId : null,
     caps.canManage,
   );
+  // Same owner-only posture (binder_blocked_requesters() raises ZB043).
+  const blockedQuery = useBinderBlockedRequesters(
+    collection && caps.canManage ? collectionId : null,
+    caps.canManage,
+  );
 
   const rename = useRenameBinder(userId);
   const setVisibility = useSetBinderVisibility(userId);
@@ -95,6 +103,8 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
   const revokeInvite = useRevokeInvite(userId);
   const approveRequest = useApproveJoinRequest(userId);
   const rejectRequest = useRejectJoinRequest(userId);
+  const blockRequester = useBlockJoinRequester(userId);
+  const unblockRequester = useUnblockJoinRequester(userId);
   const transfer = useInitiateTransfer(userId);
   const leave = useLeave(userId);
   const importFrom = useImportCollection(userId);
@@ -702,7 +712,10 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
               const rejecting =
                 rejectRequest.isPending &&
                 rejectRequest.variables?.requestId === r.request_id;
-              const busy = approving || rejecting;
+              const blocking =
+                blockRequester.isPending &&
+                blockRequester.variables?.requesterUserId === r.requester_user_id;
+              const busy = approving || rejecting || blocking;
               return (
                 <div key={r.request_id} className="cg-binder-member">
                   {r.avatar_url ? (
@@ -749,6 +762,77 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
                       }}
                     >
                       {rejecting ? "Declining…" : "Decline"}
+                    </button>
+                    <button
+                      type="button"
+                      className="cg-cd-btn cg-cd-btn--ghost"
+                      disabled={busy}
+                      title="Decline and stop this person asking again"
+                      onClick={() => {
+                        clearErrors();
+                        blockRequester.mutate(
+                          { collectionId, requesterUserId: r.requester_user_id },
+                          { onError: (err) => setActionError(binderErrorMessage(err)) },
+                        );
+                      }}
+                    >
+                      {blocking ? "Blocking…" : "Decline & block"}
+                    </button>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {caps.canManage && (blockedQuery.data?.length ?? 0) > 0 && (
+          <div className="cg-binder-join-requests">
+            <h4 className="cg-binder-subtitle cg-binder-subtitle--sm">
+              Blocked from requesting
+            </h4>
+            <p className="cg-binder-note">
+              These people can&apos;t send you join requests for this binder. You
+              can still invite them directly.
+            </p>
+            {blockedQuery.data!.map((b) => {
+              const name = b.username?.trim() || b.email || "Someone";
+              const unblocking =
+                unblockRequester.isPending &&
+                unblockRequester.variables?.requesterUserId === b.requester_user_id;
+              return (
+                <div key={b.requester_user_id} className="cg-binder-member">
+                  {b.avatar_url ? (
+                    <img className="cg-binder-avatar" src={b.avatar_url} alt="" width={28} height={28} />
+                  ) : (
+                    <span className="cg-binder-avatar">
+                      {avatarInitials(b.username, b.email)}
+                    </span>
+                  )}
+                  <span className="cg-binder-member-id">
+                    <span className="cg-binder-member-name">{name}</span>
+                    <span className="cg-binder-member-email">
+                      {b.block_reason === "auto"
+                        ? `Blocked automatically after ${b.rejected_count} declined ${
+                            b.rejected_count === 1 ? "request" : "requests"
+                          }`
+                        : "Blocked by you"}
+                    </span>
+                  </span>
+                  <span className="cg-binder-member-actions">
+                    <button
+                      type="button"
+                      className="cg-cd-btn cg-cd-btn--ghost"
+                      disabled={unblocking}
+                      title="Let this person request again (also clears their declined count)"
+                      onClick={() => {
+                        clearErrors();
+                        unblockRequester.mutate(
+                          { collectionId, requesterUserId: b.requester_user_id },
+                          { onError: (err) => setActionError(binderErrorMessage(err)) },
+                        );
+                      }}
+                    >
+                      {unblocking ? "Unblocking…" : "Unblock"}
                     </button>
                   </span>
                 </div>

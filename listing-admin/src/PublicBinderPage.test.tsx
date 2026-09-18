@@ -14,6 +14,10 @@ import PublicBinderPage from "./PublicBinderPage";
  */
 
 const isCalls: Array<[string, unknown]> = [];
+/** .eq() calls, per table, so a test can pin WHICH filters a read applies —
+ *  makeBuilder ignores filters when resolving, so asserting on the returned
+ *  rows alone cannot catch a query that narrowed. */
+const eqCalls: Array<[string, string, unknown]> = [];
 const mockFrom = vi.fn();
 const mockRpc = vi.fn();
 
@@ -32,18 +36,31 @@ function makeBuilder(opts: {
   gt?: Result;
   inResult?: Result;
   order?: Result;
+  table?: string;
 }) {
   const builder: Record<string, unknown> = {};
   const chain = () => builder;
   builder.select = chain;
-  builder.eq = chain;
+  builder.eq = (col: string, val: unknown) => {
+    eqCalls.push([opts.table ?? "?", col, val]);
+    return builder;
+  };
   builder.is = (col: string, val: unknown) => {
     isCalls.push([col, val]);
     return builder;
   };
   builder.gt = () => Promise.resolve(opts.gt ?? { data: [], error: null });
   builder.in = () => Promise.resolve(opts.inResult ?? { data: [], error: null });
-  builder.order = () => Promise.resolve(opts.order ?? { data: [], error: null });
+  // Awaitable for queries that END at .order() (useMyCollections), and
+  // chainable for those that continue .order().limit().maybeSingle() (the
+  // latest-join-request read). A plain promise breaks the second form.
+  builder.order = () => {
+    const p = Promise.resolve(opts.order ?? { data: [], error: null }) as Promise<Result> & {
+      limit?: () => unknown;
+    };
+    p.limit = () => builder;
+    return p;
+  };
   builder.maybeSingle = () =>
     Promise.resolve(opts.maybeSingle ?? { data: null, error: null });
   return builder;
@@ -96,6 +113,7 @@ function renderPage() {
 
 beforeEach(() => {
   isCalls.length = 0;
+  eqCalls.length = 0;
   mockFrom.mockReset();
   mockRpc.mockReset();
 });
@@ -135,6 +153,10 @@ describe("PublicBinderPage", () => {
             error: null,
           },
         });
+      }
+      // Not blocked (20261066000000).
+      if (table === "collection_join_request_blocks") {
+        return makeBuilder({ maybeSingle: { data: null, error: null } });
       }
       if (table === "user_collection_cards") {
         return makeBuilder({
@@ -186,6 +208,10 @@ describe("PublicBinderPage", () => {
       if (table === "collection_join_requests") {
         return makeBuilder({ maybeSingle: { data: null, error: null } });
       }
+      // Not blocked (20261066000000).
+      if (table === "collection_join_request_blocks") {
+        return makeBuilder({ maybeSingle: { data: null, error: null } });
+      }
       if (table === "user_collection_cards") {
         return makeBuilder({ gt: { data: [], error: null } });
       }
@@ -224,6 +250,10 @@ describe("PublicBinderPage", () => {
             error: null,
           },
         });
+      }
+      // Not blocked (20261066000000).
+      if (table === "collection_join_request_blocks") {
+        return makeBuilder({ maybeSingle: { data: null, error: null } });
       }
       if (table === "user_collection_cards") {
         return makeBuilder({ gt: { data: [], error: null } });
@@ -266,6 +296,10 @@ describe("PublicBinderPage", () => {
         builder.maybeSingle = () => pendingRead;
         return builder;
       }
+      // Not blocked (20261066000000).
+      if (table === "collection_join_request_blocks") {
+        return makeBuilder({ maybeSingle: { data: null, error: null } });
+      }
       if (table === "user_collection_cards") {
         return makeBuilder({ gt: { data: [], error: null } });
       }
@@ -294,6 +328,93 @@ describe("PublicBinderPage", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("tells a declined requester what happened instead of silently re-offering", async () => {
+    // The whole point of widening useMyJoinRequest past status = 'pending':
+    // a decline used to drop the page back to a bare "Request to collaborate"
+    // with no trace, which reads as the app having lost the request.
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "user_collections") {
+        return makeBuilder({ maybeSingle: { data: PUBLIC_BINDER, error: null } });
+      }
+      if (table === "collection_members") {
+        return makeBuilder({ order: { data: [], error: null } });
+      }
+      if (table === "collection_join_requests") {
+        return makeBuilder({
+          table,
+          maybeSingle: {
+            data: { id: "req-7", status: "rejected", created_at: "2026-09-17T00:00:00Z" },
+            error: null,
+          },
+        });
+      }
+      // Declined once, not blocked.
+      if (table === "collection_join_request_blocks") {
+        return makeBuilder({
+          maybeSingle: { data: { rejected_count: 1, blocked_at: null }, error: null },
+        });
+      }
+      if (table === "user_collection_cards") {
+        return makeBuilder({ gt: { data: [], error: null } });
+      }
+      throw new Error(`unexpected table: ${table}`);
+    });
+
+    renderSignedIn("viewer-1");
+
+    expect(await screen.findByText(/owner declined your request/i)).toBeInTheDocument();
+    // No button at all: once the decline is stated, the UI does not invite a
+    // re-ask. (The server would still accept one under the strike limit.)
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    // makeBuilder ignores filters when it resolves, so the rendered output
+    // alone cannot tell a widened read from the old pending-only one. Pin the
+    // query itself: a status filter here is the regression.
+    expect(
+      eqCalls.filter(([t, col]) => t === "collection_join_requests" && col === "status"),
+    ).toEqual([]);
+  });
+
+  it("shows a blocked requester the same declined state, never a ban notice", async () => {
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "user_collections") {
+        return makeBuilder({ maybeSingle: { data: PUBLIC_BINDER, error: null } });
+      }
+      if (table === "collection_members") {
+        return makeBuilder({ order: { data: [], error: null } });
+      }
+      if (table === "collection_join_requests") {
+        return makeBuilder({
+          maybeSingle: {
+            data: { id: "req-7", status: "rejected", created_at: "2026-09-17T00:00:00Z" },
+            error: null,
+          },
+        });
+      }
+      // Three declines -> auto-blocked (20261066000000).
+      if (table === "collection_join_request_blocks") {
+        return makeBuilder({
+          maybeSingle: {
+            data: { rejected_count: 3, blocked_at: "2026-09-17T12:00:00Z" },
+            error: null,
+          },
+        });
+      }
+      if (table === "user_collection_cards") {
+        return makeBuilder({ gt: { data: [], error: null } });
+      }
+      throw new Error(`unexpected table: ${table}`);
+    });
+
+    renderSignedIn("viewer-1");
+
+    // Identical to the plain declined state — a blocked requester is never told
+    // they are blocked, so the two are indistinguishable from the outside.
+    expect(await screen.findByText(/owner declined your request/i)).toBeInTheDocument();
+    expect(screen.queryByText(/block/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/accepting further requests/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("shows a manage link (no request button) to the owner", async () => {
     mockFrom.mockImplementation((table: string) => {
       if (table === "user_collections") {
@@ -301,6 +422,10 @@ describe("PublicBinderPage", () => {
       }
       if (table === "collection_members") {
         return makeBuilder({ order: { data: [], error: null } });
+      }
+      // Not blocked (20261066000000).
+      if (table === "collection_join_request_blocks") {
+        return makeBuilder({ maybeSingle: { data: null, error: null } });
       }
       if (table === "user_collection_cards") {
         return makeBuilder({ gt: { data: [], error: null } });
