@@ -188,6 +188,47 @@ describe("SearchPage", () => {
 
   // ── Typo correction (fuzzy search phase 2) ────────────────────────────────
   describe("typo correction fallback", () => {
+    it("searches at tier 0 and stops there when the phrase matches", async () => {
+      // The cost check: escalation must be free for a query that works.
+      fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
+      fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 2 });
+
+      render(harness("/search?q=charizard"));
+
+      await waitFor(() => expect(screen.getByTestId("singles-grid")).toBeInTheDocument());
+      await new Promise((r) => setTimeout(r, 300));
+
+      expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ nameTier: 0 }));
+      expect(fetchSealed).toHaveBeenCalledWith(expect.objectContaining({ nameTier: 0 }));
+      // One fetch per section — no rung was probed that did not need probing.
+      expect(fetchSingles.mock.calls).toHaveLength(1);
+      expect(fetchSealed.mock.calls).toHaveLength(1);
+    });
+
+    it("climbs 0 -> 1 -> 2 while a section stays empty, then reaches correction", async () => {
+      // Each rung is a separate fetch, in order, and tier 3 is only reachable
+      // after the last one comes up empty.
+      fetchSingles.mockResolvedValue({ rows: [], total: 0 });
+      fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+      suggestionFor = (q) =>
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+
+      render(harness("/search?q=charizrd"));
+
+      await screen.findByText(/Showing results for/);
+      const tiers = fetchSingles.mock.calls.map(
+        (c) => (c[0] as { nameTier: number; filters: { name: string } }).nameTier,
+      );
+      const names = fetchSingles.mock.calls.map(
+        (c) => (c[0] as { filters: { name: string } }).filters.name,
+      );
+      expect(tiers.slice(0, 3)).toEqual([0, 1, 2]);
+      expect(names.slice(0, 3)).toEqual(["charizrd", "charizrd", "charizrd"]);
+      // …and the correction re-enters the ladder at the most precise rung.
+      expect(tiers[3]).toBe(0);
+      expect(names[3]).toBe("charizard");
+    });
+
     it("never widens a search that already returns rows", async () => {
       // The whole discipline: correction runs ONLY where the user currently
       // gets nothing, so a working query keeps its exact present precision.

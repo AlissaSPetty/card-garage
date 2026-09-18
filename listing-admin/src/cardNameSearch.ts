@@ -78,3 +78,119 @@ export function nameSearchPatterns(raw: string): string[] | null {
     i === lastIndex || token.length > 2 ? `\\y${token}` : `\\y${token}\\y`,
   );
 }
+
+/**
+ * `ilike '%…%'` contains-pattern — the TIER 0 name filter, and still the right
+ * tool for `card_number` (a printed collector number IS one contiguous
+ * string). Lives here, beside the tokenizer, so the ladder's three rungs have
+ * one home; `pokemonDashboardGridFetch.ts` re-exports it under this same name
+ * for its existing importers (csvImport/matchCsvRowToCard.ts).
+ *
+ * The `%_\` strip is not escaping — it DELETES the LIKE metacharacters rather
+ * than escaping them, which is why the result can never be a pattern-injection
+ * surface and why a query of nothing but metacharacters returns null ("apply
+ * no name filter"), never "match nothing".
+ */
+export function ilikeContainsPattern(raw: string): string | null {
+  const t = raw.trim();
+  if (!t) return null;
+  const safe = t.replace(/[%_\\]/g, "");
+  if (!safe) return null;
+  return `%${safe}%`;
+}
+
+/**
+ * ── THE RELAXATION LADDER (phase 3, 2026-09-18) ──────────────────────────────
+ *
+ * Phase 1 replaced one `ilike '%whole query%'` with the tokenized word-boundary
+ * match below, which rescued `mr mime` / `ho oh` / `elite trainer box surging`
+ * from zero rows. It also WIDENED queries that already worked — `mew ex` 24→91,
+ * `charizard ex` 61→78 — because a prefix token match admits every `mewtwo`
+ * for a typed `mew`. That widening was the price of the recall.
+ *
+ * It doesn't have to be. The natural fix is ranking (exact phrase above exact
+ * word above prefix), and ranking IS NOT IMPLEMENTABLE HERE: PostgREST's
+ * `.order()` takes COLUMNS, not expressions, so `order by (name ~* '\ymew\y')
+ * ::int desc` cannot be expressed, and the grids are SERVER-PAGINATED, so a
+ * client-side re-sort would only reorder the page in hand (the same trap the
+ * `unreleasedLast` note in pokemonDashboardGridFetch.ts warns about). Do not
+ * try to add ranking; this is the replacement for it.
+ *
+ * Instead: probe from most precise to least and take the FIRST tier that
+ * returns anything. The tier IS the ranking.
+ *
+ *   tier 0  phrase    `ilike '%<term>%'`            — exactly the pre-phase-1 filter
+ *   tier 1  word      `\ytoken\y` for EVERY token   — word order stops mattering
+ *   tier 2  prefix    phase 1's "variant B"         — the last token may be half-typed
+ *   tier 3  (not here) typo correction, then re-enter at tier 0 on the
+ *           corrected term — see searchSuggest.ts / useSearchLadder.ts
+ *
+ * THE PROPERTY THAT JUSTIFIES THE WHOLE THING: **any query that returns rows
+ * today takes tier 0, so its result set is byte-identical to what it was
+ * before phase 1.** The widening is fully retracted for queries that work, and
+ * every zero-result query keeps the new recall. Measured against the real
+ * 32,828-row catalog (t0 / t1 / t2 → ladder):
+ *
+ *   mew ex                    24 / 24 / 91  → 24      mr mime        0 / 40 / 40 → 40
+ *   charizard ex              61 / 75 / 78  → 61      ho oh          0 / 62 / 62 → 62
+ *   mewtwo v                  23 / 18 / 27  → 23      type null      0 /  8 /  8 →  8
+ *   chari                    302 /  0 / 302 → 302     porygon z      0 / 26 / 26 → 26
+ *   pikachu vmax              18 / 18 / 18  → 18      pika vmax      0 /  0 / 18 → 18
+ *   elite trainer box surging  0 /  7 /  7  → 7       surging sparks etb 0/0/0 → tier 3
+ *
+ * Note `chari` (tier 1 = 0 rows, tier 2 = 302): the ladder must keep climbing
+ * past an empty middle rung, never stop at it.
+ *
+ * COST: one extra round trip per empty tier, and ONLY on a query that returns
+ * nothing at all today. Each probe measured 1.4–6.6 ms server-side.
+ */
+export type NameSearchTier = 0 | 1 | 2;
+
+/** Every tier, in probe order. */
+export const NAME_SEARCH_TIERS: readonly NameSearchTier[] = [0, 1, 2] as const;
+
+/** The last rung. Past it, only typo correction (tier 3) is left. */
+export const MAX_NAME_SEARCH_TIER: NameSearchTier = 2;
+
+/**
+ * A tier's filter, as a discriminated union so a caller applies `ilike` or
+ * `imatch` by KIND and never branches on a tier number. `null` means "this
+ * query carries nothing to search on" — apply NO name filter, never "match
+ * nothing".
+ */
+export type NameSearchFilter =
+  | { kind: "phrase"; pattern: string }
+  | { kind: "patterns"; patterns: string[] };
+
+/**
+ * Word-boundary patterns with EVERY token bounded (tier 1). Distinct from
+ * `nameSearchPatterns()` (tier 2) only in the last token, which tier 2 leaves
+ * as a prefix — so the two never produce the same filter and no probe is ever
+ * wasted repeating its predecessor.
+ */
+function boundedNameSearchPatterns(raw: string): string[] | null {
+  const tokens = nameSearchTokens(raw);
+  if (tokens.length === 0) return null;
+  return tokens.map((token) => `\\y${token}\\y`);
+}
+
+/** The filter for one rung of the ladder. */
+export function nameSearchFilterForTier(raw: string, tier: NameSearchTier): NameSearchFilter | null {
+  if (tier === 0) {
+    const pattern = ilikeContainsPattern(raw);
+    return pattern ? { kind: "phrase", pattern } : null;
+  }
+  const patterns = tier === 1 ? boundedNameSearchPatterns(raw) : nameSearchPatterns(raw);
+  return patterns ? { kind: "patterns", patterns } : null;
+}
+
+/**
+ * True when climbing past `tier` could possibly change the result set.
+ *
+ * A term with no tokens (empty, or punctuation only) produces the same filter
+ * — none — at every tier, so escalating is pure round trips for a guaranteed
+ * identical answer. The ladder uses this to refuse to climb at all.
+ */
+export function nameSearchTierCanEscalate(raw: string): boolean {
+  return nameSearchTokens(raw).length > 0;
+}

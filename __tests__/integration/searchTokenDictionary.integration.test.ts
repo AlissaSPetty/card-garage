@@ -124,13 +124,21 @@ describeIfEnabled("catalog name-token dictionary (integration)", () => {
       expect(data?.token).toBe("v");
     });
 
-    it("rebuilds idempotently", async () => {
-      const before = await admin
-        .from("pokemon_card_name_tokens")
-        .select("*", { count: "exact", head: true });
+    it("returns exactly the number of rows it wrote", async () => {
+      // Read-after-write, both AFTER the rebuild — deliberately not "the count
+      // is the same as before", which is a race: the other suites in this
+      // folder run in parallel and insert transient pokemon_card_images rows,
+      // so the dictionary legitimately changes size between two refreshes.
+      // Nothing rewrites this table except the refresh itself, so the count is
+      // stable once it has committed.
       const { data: n, error } = await admin.rpc("refresh_card_name_tokens");
       expect(error).toBeNull();
-      expect(n).toBe(before.count);
+      const after = await admin
+        .from("pokemon_card_name_tokens")
+        .select("*", { count: "exact", head: true });
+      expect(after.error).toBeNull();
+      expect(n).toBe(after.count);
+      expect(n).toBeGreaterThan(1000);
     }, 60_000);
   });
 

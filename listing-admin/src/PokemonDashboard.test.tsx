@@ -622,8 +622,14 @@ describe("PokemonDashboard", () => {
   describe("typo correction fallback", () => {
     // A grid mock that answers by what was actually searched for: rows for a
     // pattern containing "charizard", nothing for anything else. Records every
-    // name-pattern set it was asked for, so a re-query loop is countable.
-    function installGridMock(gridCalls: string[][]) {
+    // name filter it was asked for — INCLUDING the operator, so the ladder's
+    // tier is visible (tier 0 is an `ilike` contains pattern, tiers 1-2 are
+    // `imatch` word-boundary regexes) and a re-query loop is countable.
+    function installGridMock(
+      gridCalls: string[][],
+      hitWhen: (patterns: string[]) => boolean = (patterns) =>
+        patterns.some((pat) => pat.includes("charizard")),
+    ) {
       const CARD_ROW = {
         id: "card-1",
         tcgplayer_product_id: 1,
@@ -658,16 +664,23 @@ describe("PokemonDashboard", () => {
           not: vi.fn(passthrough),
           neq: vi.fn(passthrough),
           or: vi.fn(passthrough),
-          ilike: vi.fn(passthrough),
           eq: vi.fn(passthrough),
           order: vi.fn(passthrough),
-          filter: vi.fn((col: string, _op: string, val: string) => {
-            if (col === "name") patterns.push(String(val));
+          ilike: vi.fn((col: string, val: string) => {
+            // Tier 0. `card_number` also goes through ilike — only the name
+            // column is the ladder's business.
+            if (col === "name") patterns.push(`ilike:${val}`);
+            return chain;
+          }),
+          filter: vi.fn((col: string, op: string, val: string) => {
+            if (col === "name") patterns.push(`${op}:${val}`);
             return chain;
           }),
           range: vi.fn(() => {
             gridCalls.push([...patterns]);
-            const hit = patterns.some((pat) => pat.includes("charizard"));
+            // Default: the catalog name is "Charizard", so the typed
+            // `%charizrd%` matches nothing and the corrected one does.
+            const hit = hitWhen(patterns);
             return Promise.resolve({
               data: hit ? [CARD_ROW] : [],
               error: null,
@@ -761,6 +774,166 @@ describe("PokemonDashboard", () => {
       expect(gridCalls.length - settled).toBeLessThanOrEqual(1);
       expect(suggestCalls.count).toBe(1);
       expect(screen.getByText(/Showing results for/)).toBeInTheDocument();
+    });
+
+    it("fires exactly ONE query, at tier 0, for a term that matches as a phrase", async () => {
+      // The cost check. Escalation buys recall for searches that currently
+      // return nothing; it must cost a working search NOTHING — no extra round
+      // trip, and the old `ilike '%term%'` filter, byte for byte.
+      const gridCalls: string[][] = [];
+      const suggestCalls = { count: 0 };
+      installGridMock(gridCalls);
+      installSuggestionRpc(suggestCalls);
+
+      render(
+        harness(
+          <PokemonDashboard session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />,
+        ),
+      );
+
+      const search = (await screen.findByPlaceholderText(/Name or number/i)) as HTMLInputElement;
+      fireEvent.change(search, { target: { value: "charizard" } });
+
+      await waitFor(
+        () => expect(gridCalls.some((pats) => pats.length > 0)).toBe(true),
+        { timeout: 3000 },
+      );
+      await new Promise((r) => setTimeout(r, 600));
+
+      const named = gridCalls.filter((pats) => pats.length > 0);
+      expect(named).toHaveLength(1);
+      expect(named[0]).toEqual(["ilike:%charizard%"]);
+      // No word-boundary rung was ever probed, and no correction was asked for.
+      expect(named.flat().some((p) => p.startsWith("imatch:"))).toBe(false);
+      expect(suggestCalls.count).toBe(0);
+    });
+
+    it("climbs to the word-boundary rungs only when the phrase finds nothing", async () => {
+      // "mr mime" against a catalog that spells it "Mr. Mime": the phrase rung
+      // is empty, the whole-word rung is not. Tier 3 must never be reached.
+      const gridCalls: string[][] = [];
+      const suggestCalls = { count: 0 };
+      installGridMock(gridCalls, (pats) => pats.some((p) => p.startsWith("imatch:")));
+      installSuggestionRpc(suggestCalls);
+
+      render(
+        harness(
+          <PokemonDashboard session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />,
+        ),
+      );
+
+      const search = (await screen.findByPlaceholderText(/Name or number/i)) as HTMLInputElement;
+      fireEvent.change(search, { target: { value: "mr mime" } });
+
+      await waitFor(
+        () => expect(gridCalls.some((pats) => pats.some((p) => p.startsWith("imatch:")))).toBe(true),
+        { timeout: 3000 },
+      );
+      await new Promise((r) => setTimeout(r, 600));
+
+      const named = gridCalls.filter((pats) => pats.length > 0);
+      // Rung 0 first, then rung 1 — and it STOPS there.
+      expect(named[0]).toEqual(["ilike:%mr mime%"]);
+      expect(named[1]).toEqual(["imatch:\\ymr\\y", "imatch:\\ymime\\y"]);
+      expect(named).toHaveLength(2);
+
+      // The resolved rung must STAY resolved. A tier that dropped back on a
+      // non-empty result would oscillate 1 -> 0 -> 1 forever, and counting
+      // fetches cannot see it: TanStack serves tier 0's cached empty answer
+      // without another request. What the user WOULD see is the grid flicking
+      // between "no results" and results, so that is what this samples.
+      for (let i = 0; i < 8; i++) {
+        expect(screen.queryByText("Charizard")).toBeInTheDocument();
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      // Rescued by relaxation, not by correction: no suggestion, no notice…
+      expect(suggestCalls.count).toBe(0);
+      expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument();
+      // …and NOT reported as a zero-result search, because it is not one.
+      expect(mockRpc).not.toHaveBeenCalledWith(
+        "log_zero_result_search",
+        expect.anything(),
+      );
+    });
+
+    it("closes the sealed-mode gap: the sealed grid gets the same ladder and correction", async () => {
+      // Sealed was the one search surface with no ladder to hang tier 3 on
+      // (flagged in phase 2). The dictionary is built from every
+      // pokemon_card_images.name, singles AND sealed, so "surgng" is
+      // correctable in either catalog.
+      const sealedCalls: string[][] = [];
+      const SEALED_ROW = {
+        id: "sealed-1",
+        tcgplayer_product_id: 2,
+        tcgplayer_price_cents: 9999,
+        tcgplayer_prices_by_finish: null,
+        name: "Surging Sparks Booster Box",
+        image_url: null,
+        series: "Scarlet & Violet Series",
+        card_set: "Surging Sparks",
+        rarity: null,
+        card_number: null,
+        updated_at: "2024-01-01T00:00:00Z",
+      };
+      const previousFrom = mockFrom.getMockImplementation()!;
+      mockFrom.mockImplementation((table: string) => {
+        if (table !== "pokemon_sealed_products_browse") return previousFrom(table);
+        const patterns: string[] = [];
+        const chain: Record<string, unknown> = {};
+        const passthrough = () => chain;
+        Object.assign(chain, {
+          select: vi.fn(passthrough),
+          eq: vi.fn(passthrough),
+          order: vi.fn(passthrough),
+          ilike: vi.fn((col: string, val: string) => {
+            if (col === "name") patterns.push(`ilike:${val}`);
+            return chain;
+          }),
+          filter: vi.fn((col: string, op: string, val: string) => {
+            if (col === "name") patterns.push(`${op}:${val}`);
+            return chain;
+          }),
+          range: vi.fn(() => {
+            sealedCalls.push([...patterns]);
+            const hit = patterns.length > 0 && patterns.every((p) => p.includes("surging"));
+            return Promise.resolve({ data: hit ? [SEALED_ROW] : [], error: null, count: hit ? 1 : 0 });
+          }),
+        });
+        return chain;
+      });
+      const suggestCalls = { count: 0 };
+      const previousRpc = mockRpc.getMockImplementation()!;
+      mockRpc.mockImplementation((name: string, args: unknown) => {
+        if (name === "suggest_search_tokens") {
+          suggestCalls.count += 1;
+          return Promise.resolve({
+            data: [{ original: "surgng", suggestion: "surging" }],
+            error: null,
+          });
+        }
+        return previousRpc(name, args);
+      });
+
+      localStorage.setItem("listing-admin-domain", "sealed");
+      render(
+        harness(
+          <PokemonDashboard session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />,
+        ),
+      );
+
+      const sealedSearch = await screen.findByPlaceholderText(/Search sealed products/i);
+      fireEvent.change(sealedSearch, { target: { value: "surgng sparks" } });
+
+      const notice = await screen.findByText(/Showing results for/, undefined, { timeout: 4000 });
+      expect(notice).toHaveTextContent("surging sparks");
+      // Three empty rungs on the typed term, then the corrected one.
+      const named = sealedCalls.filter((pats) => pats.length > 0);
+      expect(named[0]).toEqual(["ilike:%surgng sparks%"]);
+      expect(named.at(-1)!.every((p) => p.includes("surging"))).toBe(true);
+      expect(suggestCalls.count).toBe(1);
+      await waitFor(() =>
+        expect(screen.getByText("Surging Sparks Booster Box")).toBeInTheDocument(),
+      );
     });
 
     it("never corrects a term that already returns rows", async () => {

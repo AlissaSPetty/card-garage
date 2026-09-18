@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_NAME_SEARCH_TIER,
   MAX_NAME_SEARCH_TOKENS,
+  NAME_SEARCH_TIERS,
+  ilikeContainsPattern,
+  nameSearchFilterForTier,
   nameSearchPatterns,
+  nameSearchTierCanEscalate,
   nameSearchTokens,
 } from "./cardNameSearch";
 
@@ -91,5 +96,78 @@ describe("nameSearchPatterns", () => {
     for (const pat of patterns as string[]) {
       expect(pat).toMatch(/^\\y[A-Za-z0-9]+(\\y)?$/);
     }
+  });
+});
+
+/**
+ * The relaxation ladder (phase 3). Tier 0 is the ONLY reason the phase-1
+ * widening is acceptable: a query that matches as a phrase gets the
+ * pre-phase-1 filter back, byte for byte. The acceptance table these tiers
+ * were measured against is executable in
+ * __tests__/integration/searchTierLadder.integration.test.ts.
+ */
+describe("nameSearchFilterForTier", () => {
+  it("tier 0 is EXACTLY the pre-phase-1 contains pattern", () => {
+    expect(nameSearchFilterForTier("mew ex", 0)).toEqual({ kind: "phrase", pattern: "%mew ex%" });
+    // Not "equivalent to" — the same function the grid used before the
+    // tokenizer landed, and still uses for card_number.
+    expect(nameSearchFilterForTier("Mr. Mime", 0)).toEqual({
+      kind: "phrase",
+      pattern: ilikeContainsPattern("Mr. Mime"),
+    });
+  });
+
+  it("tier 1 bounds EVERY token, including the last", () => {
+    expect(nameSearchFilterForTier("mr mime", 1)).toEqual({
+      kind: "patterns",
+      patterns: ["\\ymr\\y", "\\ymime\\y"],
+    });
+    expect(nameSearchFilterForTier("chari", 1)).toEqual({
+      kind: "patterns",
+      patterns: ["\\ychari\\y"],
+    });
+  });
+
+  it("tier 2 is phase 1's variant B, unchanged", () => {
+    for (const q of ["mr mime", "ho oh", "chari", "pika vmax", "elite trainer box surging"]) {
+      expect(nameSearchFilterForTier(q, 2)).toEqual({
+        kind: "patterns",
+        patterns: nameSearchPatterns(q),
+      });
+    }
+  });
+
+  it("never emits the same filter at tiers 1 and 2, so no probe is wasted", () => {
+    // They differ in the LAST token — bounded vs prefix — for every query with
+    // tokens. If they could ever coincide the ladder would spend a round trip
+    // re-asking a question it just asked.
+    for (const q of ["chari", "mr mime", "pikachu vmax", "a bb ccc"]) {
+      expect(nameSearchFilterForTier(q, 1)).not.toEqual(nameSearchFilterForTier(q, 2));
+    }
+  });
+
+  it("returns null at every tier for a query with nothing to search on", () => {
+    for (const tier of NAME_SEARCH_TIERS) {
+      expect(nameSearchFilterForTier("", tier)).toBeNull();
+      expect(nameSearchFilterForTier("   ", tier)).toBeNull();
+      // Tier 0 strips LIKE metacharacters rather than escaping them, so a
+      // query of nothing but them is "apply no name filter", never "match
+      // nothing".
+      expect(nameSearchFilterForTier("%%%", tier)).toBeNull();
+    }
+  });
+
+  it("knows when climbing cannot change the answer", () => {
+    // No tokens -> the same (absent) filter at every tier, so the ladder must
+    // not spend three round trips proving it.
+    expect(nameSearchTierCanEscalate("")).toBe(false);
+    expect(nameSearchTierCanEscalate("   ")).toBe(false);
+    expect(nameSearchTierCanEscalate("!!!")).toBe(false);
+    expect(nameSearchTierCanEscalate("chari")).toBe(true);
+  });
+
+  it("exposes the rungs in probe order", () => {
+    expect(NAME_SEARCH_TIERS).toEqual([0, 1, 2]);
+    expect(MAX_NAME_SEARCH_TIER).toBe(2);
   });
 });

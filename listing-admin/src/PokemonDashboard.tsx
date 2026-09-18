@@ -24,6 +24,7 @@ import {
   type SealedSortOption,
   type TrendFilterOption,
   type OwnedFilterOption,
+  type NameSearchTier,
 } from "./pokemonDashboardGridFetch";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
 import {
@@ -36,7 +37,7 @@ import {
 import { takeEarlyDefaultFilters } from "./earlyDefaultFilters";
 import { describeCardSearch, parseCardSearchQuery } from "./cardSearchQuery";
 import { logZeroResultSearch } from "./searchTelemetry";
-import { useSearchSuggestion } from "./searchSuggest";
+import { useSearchLadder } from "./useSearchLadder";
 import SearchSuggestionNotice from "./SearchSuggestionNotice";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
@@ -488,10 +489,20 @@ export default function PokemonDashboard({
   ownedCardIdsRef.current = ownedCardIds;
 
   const gridQueryKeyFor = useCallback(
-    (page: number, filters: PokemonCardFilters, ownedIds: string[] = [], hotCardIds: string[] = []) => [
+    (
+      page: number,
+      filters: PokemonCardFilters,
+      ownedIds: string[] = [],
+      hotCardIds: string[] = [],
+      // The relaxation-ladder rung. It MUST be in the key: without it,
+      // climbing a rung would not refetch and the ladder would sit on tier 0's
+      // empty answer forever.
+      nameTier: NameSearchTier = 2,
+    ) => [
       "pokemon-dashboard-grid",
       page,
       filters,
+      nameTier,
       filters.owned !== "all" ? ownedIds : [],
       isUnfilteredGridQuery(filters) ? hotCardIds.join(",") : "",
     ] as const,
@@ -791,8 +802,54 @@ export default function PokemonDashboard({
   const sealedSeriesOptions = sealedSeriesOptionsQuery.data ?? [];
   const sealedSetOptions = sealedSetOptionsQuery.data ?? [];
 
+  // ── Relaxation ladder + typo correction (phases 1-3, useSearchLadder.ts) ──
+  // One ladder per MODE — singles and sealed are different catalogs with
+  // different filters, and only one is on screen at a time, so each resolves
+  // its own tier (0 phrase -> 1 whole-word -> 2 prefix) and its own
+  // correction. Each is keyed by its term PLUS its own filters, so a tier
+  // resolved inside one set cannot leak into another and paging cannot
+  // re-resolve anything.
+  //
+  // ONE opt-out list, page-level: "Search instead for X" is a statement about
+  // the WORD, not about which grid was showing when it was clicked.
+  const [suggestionOptOut, setSuggestionOptOut] = useState<readonly string[]>([]);
+  const singlesTerm = pokemonCardFilters.name.trim();
+  const sealedTerm = sealedName.trim();
+  // `ownedCardIds.length` is in the singles scope key because the Owned filter
+  // narrows the result set and the collection arrives asynchronously —
+  // without it, a tier climbed before the collection loaded would be pinned
+  // against a set of rows that did not exist yet. Sort and page are
+  // deliberately absent: neither changes WHICH rows match.
+  const singlesLadder = useSearchLadder({
+    term: singlesTerm,
+    scopeKey: JSON.stringify([
+      "singles",
+      pokemonCardFilters.series,
+      pokemonCardFilters.card_set,
+      pokemonCardFilters.card_number,
+      pokemonCardFilters.owned,
+      pokemonCardFilters.owned !== "all" ? ownedCardIds.length : 0,
+    ]),
+    enabled: catalogMode === "singles",
+    optedOut: suggestionOptOut.includes(singlesTerm),
+  });
+  const sealedLadder = useSearchLadder({
+    term: sealedTerm,
+    scopeKey: JSON.stringify(["sealed", sealedCategory, sealedSeries, sealedSet]),
+    enabled: catalogMode === "sealed",
+    optedOut: suggestionOptOut.includes(sealedTerm),
+  });
+  const activeLadderTerm = catalogMode === "sealed" ? sealedTerm : singlesTerm;
+  const keepOriginalSearchTerm = useCallback(() => {
+    const term = activeLadderTerm;
+    if (!term) return;
+    setSuggestionOptOut((prev) => (prev.includes(term) ? prev : [...prev, term]));
+  }, [activeLadderTerm]);
+
   const sealedGridQuery = useQuery({
-    queryKey: ["pokemon-dashboard-sealed-grid", sealedCategory, sealedName.trim(), sealedSeries, sealedSet, sealedSort, sealedPage],
+    // The tier is part of the key: without it, climbing a rung would not
+    // refetch and the ladder would sit on tier 0's empty answer forever.
+    queryKey: ["pokemon-dashboard-sealed-grid", sealedCategory, sealedLadder.name.trim(), sealedLadder.tier, sealedSeries, sealedSet, sealedSort, sealedPage],
     // Gated on sealed mode — previously this fetched on every dashboard mount
     // even while the Singles tab was active (nothing reads it there).
     enabled: catalogMode === "sealed" && sealedSearchSettled,
@@ -801,7 +858,8 @@ export default function PokemonDashboard({
     queryFn: ({ signal }) =>
       fetchSealedDashboardGrid({
         page: sealedPage,
-        filters: { name: sealedName, category: sealedCategory, series: sealedSeries, card_set: sealedSet, sort: sealedSort },
+        nameTier: sealedLadder.tier,
+        filters: { name: sealedLadder.name, category: sealedCategory, series: sealedSeries, card_set: sealedSet, sort: sealedSort },
         signal,
       }),
   });
@@ -822,52 +880,25 @@ export default function PokemonDashboard({
     Boolean(pokemonCardFilters.card_set.trim()) ||
     selectedSeriesValues.length > 0;
 
-  // ── Typo correction (fuzzy search phase 2, searchSuggest.ts) ──────────────
-  // Runs ONLY as a fallback, once the STRICT query for this exact typed term
-  // has already come back empty. `strictEmptyTerm` is that latch — set by the
-  // effect further down, keyed by the typed term, and never cleared while the
-  // typed term is unchanged.
-  //
-  // ⚠️ THE LATCH IS THE ANTI-LOOP MECHANISM. Gating on "the grid currently
-  // shows zero rows" instead would loop forever: 0 rows → correction applied →
-  // grid re-runs corrected → non-zero → correction withdrawn → strict term
-  // again → 0 rows → … Nothing below may read gridQuery's live row count.
-  const [strictEmptyTerm, setStrictEmptyTerm] = useState<string | null>(null);
-  // Terms the user pinned with "Search instead for X". Without it, clicking
-  // that control re-triggers the identical correction on the next render.
-  const [suggestionOptOut, setSuggestionOptOut] = useState<readonly string[]>([]);
-  const typedGridName = pokemonCardFilters.name.trim();
-  const suggestionAllowed =
-    catalogMode === "singles" &&
-    typedGridName !== "" &&
-    strictEmptyTerm === typedGridName &&
-    !suggestionOptOut.includes(typedGridName);
-  const suggestionQuery = useSearchSuggestion(typedGridName, suggestionAllowed);
-  // Re-checking `suggestionAllowed` on the READ matters: TanStack keeps a
-  // disabled query's cached data, so an opted-out term would otherwise keep
-  // rendering its old suggestion.
-  const searchSuggestion = suggestionAllowed ? (suggestionQuery.data ?? null) : null;
-  const keepOriginalSearchTerm = useCallback(() => {
-    const typed = pokemonCardFiltersRef.current.name.trim();
-    if (!typed) return;
-    setSuggestionOptOut((prev) => (prev.includes(typed) ? prev : [...prev, typed]));
-  }, []);
-
-  // What the grid actually searches on: the corrected spelling when one is in
-  // force, otherwise the term exactly as typed. The typed term stays the
-  // source of truth everywhere else (the input, the latch key, telemetry).
+  // What the singles grid actually searches on: the corrected spelling when a
+  // correction is in force (ladder tier 3), otherwise the term exactly as
+  // typed. The typed term stays the source of truth everywhere else — the
+  // input, the ladder key, telemetry.
+  const searchSuggestion = singlesLadder.suggestion;
   const effectiveGridFilters = useMemo(
     () =>
-      searchSuggestion
-        ? { ...pokemonCardFilters, name: searchSuggestion.corrected }
-        : pokemonCardFilters,
-    [pokemonCardFilters, searchSuggestion],
+      singlesLadder.name === pokemonCardFilters.name
+        ? pokemonCardFilters
+        : { ...pokemonCardFilters, name: singlesLadder.name },
+    [pokemonCardFilters, singlesLadder.name],
   );
   const effectiveGridFiltersRef = useRef(effectiveGridFilters);
   effectiveGridFiltersRef.current = effectiveGridFilters;
+  const singlesTierRef = useRef(singlesLadder.tier);
+  singlesTierRef.current = singlesLadder.tier;
 
   const gridQuery = useQuery({
-    queryKey: gridQueryKeyFor(pokemonCardsPage, effectiveGridFilters, ownedCardIds, hotIds),
+    queryKey: gridQueryKeyFor(pokemonCardsPage, effectiveGridFilters, ownedCardIds, hotIds, singlesLadder.tier),
     enabled:
       filtersReady &&
       gridSearchSettled &&
@@ -879,6 +910,7 @@ export default function PokemonDashboard({
       fetchPokemonDashboardGrid({
         page: pokemonCardsPage,
         filters: effectiveGridFilters,
+        nameTier: singlesLadder.tier,
         seriesValues: selectedSeriesValues,
         hotIds,
         ownedCardIds,
@@ -918,11 +950,13 @@ export default function PokemonDashboard({
         effectiveGridFiltersRef.current,
         ownedCardIdsRef.current,
         currentHotIds,
+        singlesTierRef.current,
       ),
       queryFn: () =>
         fetchPokemonDashboardGrid({
           page: pokemonCardsPageRef.current,
           filters: effectiveGridFiltersRef.current,
+          nameTier: singlesTierRef.current,
           hotIds: currentHotIds,
           ownedCardIds: ownedCardIdsRef.current,
         }),
@@ -1123,55 +1157,53 @@ export default function PokemonDashboard({
   // ── Inventory Grid redesign: unify singles/sealed into one grid render ──
   const isSealedMode = catalogMode === "sealed";
 
-  // ── The strict-empty latch ────────────────────────────────────────────────
-  // Records "the STRICT (uncorrected) query for THIS EXACT typed term came
-  // back empty", keyed by the typed term. Set once, never cleared while that
-  // term is unchanged — including after a correction turns the grid non-empty,
-  // which is precisely the case that would otherwise oscillate. Gated on a
-  // SETTLED, SUCCESSFUL, non-placeholder result so a mid-typing prefix or a
-  // failed fetch cannot latch.
-  //
-  // It feeds TWO consumers, and both need the latch rather than the live row
-  // count: the typo-correction fallback above, and the zero-result log below
-  // (which must keep reporting the ORIGINAL failing term even once a
-  // correction has made the grid non-empty — that term is the operator's
-  // signal, and it is the only one that says search failed).
+  // ── Feed each grid's outcome back into its ladder ─────────────────────────
+  // `settled` has to be strict — success, not a placeholder, not fetching,
+  // and the debounced search caught up — or the ladder climbs on an in-flight
+  // answer or on a half-typed prefix. `empty` checks the ROWS as well as the
+  // count, because both grids use count: "estimated" and a planner estimate of
+  // 0 next to real rows would climb a rung for nothing.
+  const singlesSettled =
+    gridHasSettledData && gridSearchSettled && !gridQuery.isFetching;
+  const singlesEmpty =
+    (gridQuery.data?.total ?? 0) === 0 && (gridQuery.data?.rows.length ?? 0) === 0;
+  const { reportResult: reportSingles } = singlesLadder;
   useEffect(() => {
-    if (isSealedMode) return;
-    // Only ever latch from a STRICT result. With a correction in force the
-    // grid is answering a different question, so its emptiness says nothing
-    // about the term as typed. (A no-op in practice — a correction only exists
-    // once this term is already latched — but it keeps the rule literal.)
-    if (searchSuggestion) return;
-    if (!gridHasSettledData || !gridSearchSettled) return;
-    if (gridQuery.isFetching) return;
-    if ((gridQuery.data?.total ?? 0) > 0) return;
-    const typed = pokemonCardFilters.name.trim();
-    if (!typed) return;
-    setStrictEmptyTerm((prev) => (prev === typed ? prev : typed));
-  }, [
-    isSealedMode,
-    searchSuggestion,
-    gridHasSettledData,
-    gridSearchSettled,
-    gridQuery.isFetching,
-    gridQuery.data?.total,
-    pokemonCardFilters.name,
-  ]);
+    reportSingles(singlesSettled, singlesEmpty);
+  }, [reportSingles, singlesSettled, singlesEmpty, singlesLadder.name, singlesLadder.tier]);
+
+  const sealedSettled =
+    sealedSearchSettled &&
+    !sealedGridQuery.isFetching &&
+    sealedGridQuery.isSuccess &&
+    !sealedGridQuery.isPlaceholderData;
+  const sealedEmpty =
+    (sealedGridQuery.data?.total ?? 0) === 0 && (sealedGridQuery.data?.rows.length ?? 0) === 0;
+  const { reportResult: reportSealed } = sealedLadder;
+  useEffect(() => {
+    reportSealed(sealedSettled, sealedEmpty);
+  }, [reportSealed, sealedSettled, sealedEmpty, sealedLadder.name, sealedLadder.tier]);
 
   // A search that found nothing reports itself (migration 20261002000000).
-  // Reads the latch, not the current result: a term rescued by typo correction
-  // still failed as typed, and that is exactly what an operator needs to see.
-  // logZeroResultSearch() de-dupes per session by normalized query, so this
-  // fires once for the original term and never for the corrected one (which is
-  // never passed to it).
+  //
+  // DRIVEN BY `typedExhausted`, i.e. the WHOLE LADDER came up empty for the
+  // term as typed. That is a deliberate narrowing of what gets logged (phase
+  // 3): a term rescued at tier 1 or 2 is no longer a failed search, and
+  // logging it would fill the operator's list with queries that work. What
+  // still logs is the genuine failure — nothing matched the words as typed, at
+  // any precision — including when typo correction then rescues it, because
+  // the spelling the user chose really did find nothing and a typo is exactly
+  // what this log was built to surface.
+  //
+  // Still gated on the 2 s settle (loggableGridName), because a prefix the
+  // user typed through is not a failed lookup. logZeroResultSearch() de-dupes
+  // per session, so this fires once for the original term — and the corrected
+  // spelling is never passed to it.
   useEffect(() => {
     if (isSealedMode) return;
     const query = loggableGridName.trim();
-    // Only report a query the user has come to rest on (the 2 s settle), and
-    // only the one whose strict result we actually saw come back empty.
     if (!query || query !== pokemonCardFilters.name.trim()) return;
-    if (strictEmptyTerm !== query) return;
+    if (!singlesLadder.typedExhausted) return;
     void logZeroResultSearch({
       query,
       hadSeriesFilter: pokemonCardFilters.series.trim() !== "",
@@ -1180,7 +1212,7 @@ export default function PokemonDashboard({
     });
   }, [
     isSealedMode,
-    strictEmptyTerm,
+    singlesLadder.typedExhausted,
     loggableGridName,
     pokemonCardFilters.name,
     pokemonCardFilters.series,
@@ -1423,6 +1455,16 @@ export default function PokemonDashboard({
                 </div>
               </div>
             </div>
+            {/* Sealed gets the same auto-applied typo correction the singles
+                grid does (phase 3) — the dictionary is built from every
+                pokemon_card_images.name, so "surgng sparks" is correctable
+                whichever catalog you are in. */}
+            {sealedLadder.suggestion && (
+              <SearchSuggestionNotice
+                suggestion={sealedLadder.suggestion}
+                onKeepOriginal={keepOriginalSearchTerm}
+              />
+            )}
           </div>
         )}
 

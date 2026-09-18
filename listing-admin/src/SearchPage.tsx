@@ -46,7 +46,7 @@ import { useIsOperator } from "./useIsOperator";
 import { useSubscriptionTier } from "./useSubscriptionTier";
 import { tierAllowsGradedPrices } from "./tierConfig";
 import { logZeroResultSearch } from "./searchTelemetry";
-import { useSearchSuggestion } from "./searchSuggest";
+import { useSearchLadder } from "./useSearchLadder";
 import SearchSuggestionNotice from "./SearchSuggestionNotice";
 
 type Props = {
@@ -392,18 +392,16 @@ export default function SearchPage({ session }: Props) {
   const singlesSeriesValuesResolved =
     !singlesSeries.trim() || singlesSet.trim() !== "" || selectedSeriesValues.length > 0;
 
-  // ── Typo correction (fuzzy search phase 2, searchSuggest.ts) ──────────────
-  // One latch PER SECTION, because the two sections fail independently: a term
-  // can be a real sealed product word and a misspelled card name at once.
+  // ── Relaxation ladder + typo correction (phases 1-3, useSearchLadder.ts) ──
+  // ONE ladder PER SECTION, because the two sections fail independently: a
+  // term can be a real sealed product word and a misspelled card name at once.
+  // Each resolves its own tier (0 phrase -> 1 whole-word -> 2 prefix) and its
+  // own correction, and each is keyed by the term PLUS that section's filters,
+  // so a tier resolved under one set filter never leaks into another and
+  // paging cannot re-resolve anything.
   //
-  // ⚠️ Each latch holds "the STRICT query for THIS EXACT typed term came back
-  // empty", keyed by the term, and is never cleared while the term is
-  // unchanged. Nothing below may gate the suggestion on the LIVE row count —
-  // that oscillates forever (0 rows → correct → non-zero → withdraw → 0 rows).
-  const [singlesStrictEmpty, setSinglesStrictEmpty] = useState<string | null>(null);
-  const [sealedStrictEmpty, setSealedStrictEmpty] = useState<string | null>(null);
-  // ONE opt-out list for the page: "Search instead for X" is a statement about
-  // the WORD, not about the tab it was clicked on.
+  // ONE opt-out list for the page, though: "Search instead for X" is a
+  // statement about the WORD, not about the tab it was clicked on.
   const [suggestionOptOut, setSuggestionOptOut] = useState<readonly string[]>([]);
   const keepOriginalSearchTerm = useCallback(() => {
     if (!trimmed) return;
@@ -411,23 +409,44 @@ export default function SearchPage({ session }: Props) {
   }, [trimmed]);
   const suggestionOptedOut = suggestionOptOut.includes(trimmed);
 
-  const singlesSuggestAllowed = enabled && !suggestionOptedOut && singlesStrictEmpty === trimmed;
-  const singlesSuggestQuery = useSearchSuggestion(trimmed, singlesSuggestAllowed);
-  // Re-check on the read: TanStack keeps a disabled query's cached data, so an
-  // opted-out term would otherwise keep rendering its old suggestion.
-  const singlesSuggestion = singlesSuggestAllowed ? (singlesSuggestQuery.data ?? null) : null;
-  const sealedSuggestAllowed = enabled && !suggestionOptedOut && sealedStrictEmpty === trimmed;
-  const sealedSuggestQuery = useSearchSuggestion(trimmed, sealedSuggestAllowed);
-  const sealedSuggestion = sealedSuggestAllowed ? (sealedSuggestQuery.data ?? null) : null;
+  // `ownedCardIds.length` is in the scope key because the owned filter narrows
+  // the result set and the collection arrives asynchronously — without it, a
+  // tier climbed before the collection loaded would be pinned against a set
+  // of rows that did not exist yet. Sort and page are deliberately absent:
+  // neither changes WHICH rows match.
+  const singlesLadder = useSearchLadder({
+    term: trimmed,
+    scopeKey: JSON.stringify([
+      "singles",
+      singlesSeries,
+      singlesSet,
+      singlesCardNumber,
+      singlesOwned,
+      singlesOwned !== "all" ? ownedCardIds.length : 0,
+    ]),
+    enabled,
+    optedOut: suggestionOptedOut,
+  });
+  const sealedLadder = useSearchLadder({
+    term: trimmed,
+    scopeKey: JSON.stringify(["sealed", sealedSeries, sealedSet, sealedCategory]),
+    enabled,
+    optedOut: suggestionOptedOut,
+  });
+  const singlesSuggestion = singlesLadder.suggestion;
+  const sealedSuggestion = sealedLadder.suggestion;
   // What each section actually searches on. `trimmed` stays the source of
-  // truth for the URL, the latches and the zero-result log.
-  const singlesName = singlesSuggestion?.corrected ?? trimmed;
-  const sealedName = sealedSuggestion?.corrected ?? trimmed;
+  // truth for the URL, the ladder keys and the zero-result log.
+  const singlesName = singlesLadder.name;
+  const sealedName = sealedLadder.name;
 
   const singlesQuery = useQuery({
     queryKey: [
       "search-singles",
       singlesName,
+      // The tier is part of the key: without it, climbing a rung would not
+      // refetch and the ladder would sit on tier 0's empty answer forever.
+      singlesLadder.tier,
       singlesPage,
       singlesSeries,
       singlesSet,
@@ -443,6 +462,7 @@ export default function SearchPage({ session }: Props) {
       fetchPokemonDashboardGrid({
         page: singlesPage,
         pageSize: SEARCH_PAGE_SIZE,
+        nameTier: singlesLadder.tier,
         filters: {
           ...EMPTY_POKEMON_CARD_FILTERS,
           name: singlesName,
@@ -460,7 +480,7 @@ export default function SearchPage({ session }: Props) {
   });
 
   const sealedQuery = useQuery({
-    queryKey: ["search-sealed", sealedName, sealedPage, sealedSeries, sealedSet, sealedCategory, sealedSort],
+    queryKey: ["search-sealed", sealedName, sealedLadder.tier, sealedPage, sealedSeries, sealedSet, sealedCategory, sealedSort],
     enabled,
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
@@ -468,6 +488,7 @@ export default function SearchPage({ session }: Props) {
       fetchSealedDashboardGrid({
         page: sealedPage,
         pageSize: SEARCH_PAGE_SIZE,
+        nameTier: sealedLadder.tier,
         filters: {
           name: sealedName,
           category: sealedCategory,
@@ -484,49 +505,61 @@ export default function SearchPage({ session }: Props) {
     else if (sealedQuery.error) setError((sealedQuery.error as Error).message);
   }, [singlesQuery.error, sealedQuery.error]);
 
-  // ── Per-section strict-empty latches ──────────────────────────────────────
-  // Set only from a STRICT result (no correction in force): once a correction
-  // is applied the grid is answering a different question, and its emptiness
-  // says nothing about the term as typed.
+  // ── Feed each section's outcome back into its ladder ─────────────────────
+  // `settled` has to be strict — success, not a placeholder, not fetching —
+  // or the ladder climbs on an in-flight or stale answer. `empty` checks the
+  // ROWS as well as the count, because the grids use count: "estimated" and a
+  // planner estimate of 0 next to real rows would climb a rung for nothing.
+  const singlesSettled =
+    !singlesQuery.isFetching && singlesQuery.isSuccess && !singlesQuery.isPlaceholderData;
+  const singlesEmpty =
+    (singlesQuery.data?.total ?? 0) === 0 && (singlesQuery.data?.rows.length ?? 0) === 0;
+  const { reportResult: reportSingles } = singlesLadder;
   useEffect(() => {
-    if (!enabled || singlesSuggestion) return;
-    if (singlesQuery.isFetching || !singlesQuery.isSuccess || singlesQuery.isPlaceholderData) return;
-    if ((singlesQuery.data?.total ?? 0) > 0) return;
-    setSinglesStrictEmpty((prev) => (prev === trimmed ? prev : trimmed));
-  }, [enabled, trimmed, singlesSuggestion, singlesQuery.isFetching, singlesQuery.isSuccess, singlesQuery.isPlaceholderData, singlesQuery.data]);
-  useEffect(() => {
-    if (!enabled || sealedSuggestion) return;
-    if (sealedQuery.isFetching || !sealedQuery.isSuccess || sealedQuery.isPlaceholderData) return;
-    if ((sealedQuery.data?.total ?? 0) > 0) return;
-    setSealedStrictEmpty((prev) => (prev === trimmed ? prev : trimmed));
-  }, [enabled, trimmed, sealedSuggestion, sealedQuery.isFetching, sealedQuery.isSuccess, sealedQuery.isPlaceholderData, sealedQuery.data]);
+    reportSingles(singlesSettled, singlesEmpty);
+  }, [reportSingles, singlesSettled, singlesEmpty, singlesLadder.name, singlesLadder.tier]);
 
-  // Per-section zero-result logging — a settled, non-placeholder empty result
-  // for a real query is the only signal an operator gets that search failed.
-  // Driven by the LATCH, not the live result: a term rescued by typo
-  // correction still failed as typed, and the ORIGINAL term is the signal.
+  const sealedSettled =
+    !sealedQuery.isFetching && sealedQuery.isSuccess && !sealedQuery.isPlaceholderData;
+  const sealedEmpty =
+    (sealedQuery.data?.total ?? 0) === 0 && (sealedQuery.data?.rows.length ?? 0) === 0;
+  const { reportResult: reportSealed } = sealedLadder;
+  useEffect(() => {
+    reportSealed(sealedSettled, sealedEmpty);
+  }, [reportSealed, sealedSettled, sealedEmpty, sealedLadder.name, sealedLadder.tier]);
+
+  // Per-section zero-result logging — the only signal an operator gets that
+  // search failed.
+  //
+  // DRIVEN BY `typedExhausted`, i.e. the WHOLE LADDER came up empty for the
+  // term as typed. That is a deliberate narrowing of what gets logged (phase
+  // 3): a term rescued at tier 1 or 2 is no longer a failed search, and
+  // logging it would fill the operator's list with queries that work. What
+  // still logs is the genuine failure — nothing in the catalog matched the
+  // words as typed, at any precision — including when typo correction then
+  // rescues it, because the spelling the user chose really did find nothing
+  // and a typo is exactly the thing this log was built to surface.
+  //
   // logZeroResultSearch() de-dupes per session, so this fires once per term,
   // and the corrected spelling is never passed to it.
   useEffect(() => {
-    if (!enabled) return;
-    if (singlesStrictEmpty !== trimmed) return;
+    if (!enabled || !singlesLadder.typedExhausted) return;
     logZeroResultSearch({
       query: trimmed,
       hadSeriesFilter: singlesSeries.trim() !== "",
       hadSetFilter: singlesSet.trim() !== "",
       catalogMode: "singles",
     });
-  }, [enabled, trimmed, singlesStrictEmpty, singlesSeries, singlesSet]);
+  }, [enabled, trimmed, singlesLadder.typedExhausted, singlesSeries, singlesSet]);
   useEffect(() => {
-    if (!enabled) return;
-    if (sealedStrictEmpty !== trimmed) return;
+    if (!enabled || !sealedLadder.typedExhausted) return;
     logZeroResultSearch({
       query: trimmed,
       hadSeriesFilter: sealedSeries.trim() !== "",
       hadSetFilter: sealedSet.trim() !== "",
       catalogMode: "sealed",
     });
-  }, [enabled, trimmed, sealedStrictEmpty, sealedSeries, sealedSet]);
+  }, [enabled, trimmed, sealedLadder.typedExhausted, sealedSeries, sealedSet]);
 
   // Owned/Trend chips filter the current page client-side (the queries are
   // server-paginated), matching the dashboard.

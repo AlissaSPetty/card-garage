@@ -1,7 +1,17 @@
 import { supabase } from "./supabaseClient";
 import { ID_CHUNK, chunkedIn } from "./idChunks";
 import { hasNumberTerm, parseCardSearchQuery } from "./cardSearchQuery";
-import { nameSearchPatterns } from "./cardNameSearch";
+import {
+  ilikeContainsPattern,
+  nameSearchFilterForTier,
+  type NameSearchTier,
+} from "./cardNameSearch";
+
+// Re-exported, not redefined: the contains-pattern builder moved next to the
+// tokenizer when the relaxation ladder landed (it is tier 0), and
+// csvImport/matchCsvRowToCard.ts imports it from here.
+export { ilikeContainsPattern };
+export { MAX_NAME_SEARCH_TIER, NAME_SEARCH_TIERS, type NameSearchTier } from "./cardNameSearch";
 
 export const POKEMON_CARDS_PAGE_SIZE = 30;
 
@@ -198,6 +208,14 @@ const SEALED_GRID_SELECT = `${SEALED_PRODUCTS_BROWSE_SELECT}, category`;
 export function fetchSealedDashboardGrid(args: {
   page: number;
   filters: SealedGridFilters;
+  /**
+   * Which rung of the relaxation ladder to search at (cardNameSearch.ts).
+   * Defaults to the widest, 2, which is exactly what this function did before
+   * the ladder existed — so the callers with no name term at all (HomePage's
+   * latest-set strip, SetsDirectoryPage) are unaffected and need no argument.
+   * The grids that resolve a tier pass it explicitly.
+   */
+  nameTier?: NameSearchTier;
   /** Rows per page. Defaults to SEALED_PRODUCTS_PAGE_SIZE (the dashboard's);
    *  the /search page passes a smaller value. */
   pageSize?: number;
@@ -206,20 +224,24 @@ export function fetchSealedDashboardGrid(args: {
    *  abandoned fetch run to completion server-side. */
   signal?: AbortSignal;
 }): Promise<DashboardGridQueryResult> {
-  const { page, filters, pageSize = SEALED_PRODUCTS_PAGE_SIZE, signal } = args;
+  const { page, filters, nameTier = 2, pageSize = SEALED_PRODUCTS_PAGE_SIZE, signal } = args;
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
   let q = supabase
     .from("pokemon_sealed_products_browse")
     // count: "estimated" (not "exact") — see the note in fetchPokemonDashboardGrid.
     .select(SEALED_GRID_SELECT, { count: "estimated" });
-  // Name match is tokenized + word-boundary (see cardNameSearch.ts), not one
-  // contains pattern: a sealed product's name leads with its set, so
-  // "elite trainer box surging" is a normal thing to type and returned zero
-  // rows under the old phrase match. Each pattern is its own filter on the
-  // same column, which PostgREST ANDs.
-  for (const pat of nameSearchPatterns(filters.name) ?? []) {
-    q = q.filter("name", "imatch", pat);
+  // Name match walks the relaxation ladder (cardNameSearch.ts): tier 0 is the
+  // old phrase `ilike`, tiers 1–2 are word-boundary patterns, each its own
+  // filter on the same column, which PostgREST ANDs. A sealed product's name
+  // leads with its set, so "elite trainer box surging" is a normal thing to
+  // type and returns nothing as a phrase — but "surging sparks booster box"
+  // IS a phrase, and tier 0 keeps its exact old result set.
+  const sealedNameFilter = nameSearchFilterForTier(filters.name, nameTier);
+  if (sealedNameFilter?.kind === "phrase") {
+    q = q.ilike("name", sealedNameFilter.pattern);
+  } else if (sealedNameFilter?.kind === "patterns") {
+    for (const pat of sealedNameFilter.patterns) q = q.filter("name", "imatch", pat);
   }
   if (filters.category && filters.category !== "all") q = q.eq("category", filters.category);
   if (filters.series.trim()) q = q.eq("series", filters.series.trim());
@@ -243,14 +265,6 @@ export function fetchSealedDashboardGrid(args: {
     if (e) throw e;
     return { rows: (data ?? []) as unknown as PokemonCardImageRow[], total: count ?? 0 };
   }) as Promise<DashboardGridQueryResult>;
-}
-
-export function ilikeContainsPattern(raw: string): string | null {
-  const t = raw.trim();
-  if (!t) return null;
-  const safe = t.replace(/[%_\\]/g, "");
-  if (!safe) return null;
-  return `%${safe}%`;
 }
 
 /**
@@ -450,13 +464,21 @@ export function fetchPokemonDashboardGrid(args: {
   seriesValues?: string[];
   hotIds: string[];
   ownedCardIds?: string[];
+  /**
+   * Which rung of the relaxation ladder to search at (cardNameSearch.ts).
+   * Defaults to the widest, 2 — phase 1's behaviour — so callers that predate
+   * the ladder (and every test fixture) are unchanged. The grids that resolve
+   * a tier pass it explicitly, and their tier 0 restores the pre-phase-1
+   * result set exactly.
+   */
+  nameTier?: NameSearchTier;
   /** Rows per page. Defaults to POKEMON_CARDS_PAGE_SIZE (the dashboard's); the
    *  /search page passes a smaller value. */
   pageSize?: number;
   /** See fetchSealedDashboardGrid — cancels the server-side query on abort. */
   signal?: AbortSignal;
 }): Promise<DashboardGridQueryResult> {
-  const { page, filters, seriesValues = [], hotIds, ownedCardIds = [], pageSize = POKEMON_CARDS_PAGE_SIZE, signal } = args;
+  const { page, filters, seriesValues = [], hotIds, ownedCardIds = [], nameTier = 2, pageSize = POKEMON_CARDS_PAGE_SIZE, signal } = args;
 
   // Short-circuit: "owned" filter with no owned cards → always empty.
   if (filters.owned === "owned" && ownedCardIds.length === 0) {
@@ -505,14 +527,22 @@ export function fetchPokemonDashboardGrid(args: {
       if (pat) q = q.ilike(column, pat);
     };
     /**
-     * One `imatch` filter per token, ANDed by PostgREST. Replaces the single
-     * `ilike '%name%'`, which made the catalog's punctuation and word order a
-     * precondition for finding anything: "mr mime", "ho oh" and "pika vmax"
-     * all returned zero rows. See cardNameSearch.ts for the measurements.
+     * The name filter for the CURRENT LADDER TIER (cardNameSearch.ts).
+     *
+     * Tier 0 is the single `ilike '%name%'` this grid used before phase 1 —
+     * so a query that finds anything as a phrase gets exactly its old result
+     * set, with none of phase 1's widening (`mew ex` stays 24, not 91). Tiers
+     * 1–2 are one `imatch` filter per token, ANDed by PostgREST, and are only
+     * ever reached because tier 0 came back empty: "mr mime", "ho oh" and
+     * "pika vmax" all returned zero rows as a phrase.
      */
     const addNameSearch = (value: string) => {
-      for (const pat of nameSearchPatterns(value) ?? []) {
-        q = q.filter("name", "imatch", pat);
+      const f = nameSearchFilterForTier(value, nameTier);
+      if (f?.kind === "phrase") {
+        // Tier 0 is byte-identical to the pre-ladder (pre-phase-1) filter.
+        q = q.ilike("name", f.pattern);
+      } else if (f?.kind === "patterns") {
+        for (const pat of f.patterns) q = q.filter("name", "imatch", pat);
       }
     };
     // The search box is an omnibox: "Charizard 199/165" carries a name AND a
