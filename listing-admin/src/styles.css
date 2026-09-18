@@ -13687,3 +13687,45 @@ html[data-theme="dark"] .cg-binder-archived {
     animation: none;
   }
 }
+
+/* ── Search typo-correction notice (fuzzy search phase 2) ──────────────────
+   "Showing results for “charizard” · Search instead for “charizrd”".
+   Rendered by SearchSuggestionNotice.tsx on the dashboard grid and on
+   /search, only after the term as typed already returned nothing. The
+   correction is auto-applied, so this line is not decoration — it is the
+   disclosure, and the button is the way back to the term verbatim. */
+.search-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0.15rem 0 0.75rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--cg-text-muted);
+}
+
+.search-suggest-applied strong {
+  font-weight: 600;
+  color: var(--cg-text, inherit);
+}
+
+.search-suggest-sep {
+  opacity: 0.6;
+}
+
+.search-suggest-undo {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--pk-blue-700, #2f6fd0);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.search-suggest-undo:hover,
+.search-suggest-undo:focus-visible {
+  text-decoration-thickness: 2px;
+}

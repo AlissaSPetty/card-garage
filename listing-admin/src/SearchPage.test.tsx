@@ -22,6 +22,21 @@ vi.mock("./searchTelemetry", () => ({
   logZeroResultSearch: (...a: unknown[]) => logZeroResult(...a),
 }));
 
+// The suggestion hook is stubbed so a test can decide what the dictionary
+// says. What is under test here is the PAGE's half of the anti-loop contract:
+// the `enabled` flag it computes from its strict-empty latch (and its
+// opt-out), which is where the loop would live. The hook's own behaviour is
+// covered by searchSuggest.test.ts.
+const suggestEnabledCalls: { query: string; enabled: boolean }[] = [];
+let suggestionFor: ((query: string) => { original: string; corrected: string } | null) | null =
+  null;
+vi.mock("./searchSuggest", () => ({
+  useSearchSuggestion: (query: string, enabled: boolean) => {
+    suggestEnabledCalls.push({ query, enabled });
+    return { data: enabled ? (suggestionFor?.(query) ?? null) : undefined };
+  },
+}));
+
 // Isolate the page's own logic (two sections, paging, zero-result logging) —
 // CatalogGrid's internals are covered by its own suite.
 vi.mock("./CatalogGrid", () => ({
@@ -53,6 +68,8 @@ beforeEach(() => {
   fetchSingles.mockReset();
   fetchSealed.mockReset();
   logZeroResult.mockReset();
+  suggestEnabledCalls.length = 0;
+  suggestionFor = null;
 });
 
 function LocProbe() {
@@ -167,5 +184,131 @@ describe("SearchPage", () => {
     });
     // q is preserved alongside the new tab param.
     expect(screen.getByTestId("loc")).toHaveTextContent("q=charizard");
+  });
+
+  // ── Typo correction (fuzzy search phase 2) ────────────────────────────────
+  describe("typo correction fallback", () => {
+    it("never widens a search that already returns rows", async () => {
+      // The whole discipline: correction runs ONLY where the user currently
+      // gets nothing, so a working query keeps its exact present precision.
+      fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
+      fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 2 });
+      suggestionFor = () => ({ original: "charizard", corrected: "charmander" });
+
+      render(harness("/search?q=charizard"));
+
+      await waitFor(() => expect(screen.getByTestId("singles-grid")).toBeInTheDocument());
+      await new Promise((r) => setTimeout(r, 300));
+      expect(suggestEnabledCalls.every((c) => c.enabled === false)).toBe(true);
+      expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument();
+    });
+
+    it("enables the fallback for the section that came back empty", async () => {
+      fetchSingles.mockResolvedValue({ rows: [], total: 0 });
+      fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+
+      render(harness("/search?q=charizrd"));
+
+      await waitFor(() => expect(suggestEnabledCalls.some((c) => c.enabled)).toBe(true));
+    });
+
+    it("auto-applies the correction, re-runs the section, and says so", async () => {
+      fetchSingles.mockImplementation(
+        ({ filters }: { filters: { name: string } }) =>
+          filters.name === "charizard"
+            ? Promise.resolve({ rows: [{ id: "a" }], total: 7 })
+            : Promise.resolve({ rows: [], total: 0 }),
+      );
+      fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+      suggestionFor = (q) =>
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+
+      render(harness("/search?q=charizrd"));
+
+      const notice = await screen.findByText(/Showing results for/);
+      expect(notice).toHaveTextContent("charizard");
+      await waitFor(() =>
+        expect(screen.getByTestId("singles-grid")).toHaveTextContent("1 rows / 7 total"),
+      );
+      // The URL still carries what the user typed — the correction is a view
+      // over their query, not an edit of it.
+      expect(screen.getByTestId("loc")).toHaveTextContent("q=charizrd");
+    });
+
+    it("still logs the ORIGINAL failing term once the correction rescued it", async () => {
+      // The operator's only signal that search failed is the term as typed.
+      // A rescued search still failed as typed.
+      fetchSingles.mockImplementation(
+        ({ filters }: { filters: { name: string } }) =>
+          filters.name === "charizard"
+            ? Promise.resolve({ rows: [{ id: "a" }], total: 7 })
+            : Promise.resolve({ rows: [], total: 0 }),
+      );
+      fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+      suggestionFor = (q) =>
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+
+      render(harness("/search?q=charizrd"));
+
+      await screen.findByText(/Showing results for/);
+      await waitFor(() =>
+        expect(logZeroResult).toHaveBeenCalledWith(
+          expect.objectContaining({ query: "charizrd", catalogMode: "singles" }),
+        ),
+      );
+      // …and never for the corrected spelling, which did not fail.
+      expect(logZeroResult).not.toHaveBeenCalledWith(
+        expect.objectContaining({ query: "charizard" }),
+      );
+    });
+
+    it("does not oscillate once the corrected result comes back non-empty", async () => {
+      // THE hazard: gate the suggestion on the LIVE row count and it goes
+      // 0 rows → correct → non-zero → withdraw → 0 rows → … forever, one grid
+      // fetch per cycle.
+      fetchSingles.mockImplementation(
+        ({ filters }: { filters: { name: string } }) =>
+          filters.name === "charizard"
+            ? Promise.resolve({ rows: [{ id: "a" }], total: 7 })
+            : Promise.resolve({ rows: [], total: 0 }),
+      );
+      fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+      suggestionFor = (q) =>
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+
+      render(harness("/search?q=charizrd"));
+      await screen.findByText(/Showing results for/);
+
+      const settled = fetchSingles.mock.calls.length;
+      await new Promise((r) => setTimeout(r, 300));
+      expect(fetchSingles.mock.calls.length).toBe(settled);
+      expect(screen.getByText(/Showing results for/)).toBeInTheDocument();
+    });
+
+    it("undo pins the typed term and stops correcting it", async () => {
+      fetchSingles.mockImplementation(
+        ({ filters }: { filters: { name: string } }) =>
+          filters.name === "charizard"
+            ? Promise.resolve({ rows: [{ id: "a" }], total: 7 })
+            : Promise.resolve({ rows: [], total: 0 }),
+      );
+      fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+      suggestionFor = (q) =>
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+
+      render(harness("/search?q=charizrd"));
+      await screen.findByText(/Showing results for/);
+
+      fireEvent.click(screen.getByRole("button", { name: /Search instead for/ }));
+      await waitFor(() =>
+        expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument(),
+      );
+      // The strict term is empty again — the exact state that produced the
+      // correction the first time — so the opt-out has to hold it off.
+      await new Promise((r) => setTimeout(r, 300));
+      expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument();
+      expect(suggestEnabledCalls.at(-1)?.enabled).toBe(false);
+      expect(screen.getByTestId("singles-grid")).toHaveTextContent("0 rows / 0 total");
+    });
   });
 });

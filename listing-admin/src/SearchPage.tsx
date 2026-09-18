@@ -46,6 +46,8 @@ import { useIsOperator } from "./useIsOperator";
 import { useSubscriptionTier } from "./useSubscriptionTier";
 import { tierAllowsGradedPrices } from "./tierConfig";
 import { logZeroResultSearch } from "./searchTelemetry";
+import { useSearchSuggestion } from "./searchSuggest";
+import SearchSuggestionNotice from "./SearchSuggestionNotice";
 
 type Props = {
   session: Session | null;
@@ -390,10 +392,42 @@ export default function SearchPage({ session }: Props) {
   const singlesSeriesValuesResolved =
     !singlesSeries.trim() || singlesSet.trim() !== "" || selectedSeriesValues.length > 0;
 
+  // ── Typo correction (fuzzy search phase 2, searchSuggest.ts) ──────────────
+  // One latch PER SECTION, because the two sections fail independently: a term
+  // can be a real sealed product word and a misspelled card name at once.
+  //
+  // ⚠️ Each latch holds "the STRICT query for THIS EXACT typed term came back
+  // empty", keyed by the term, and is never cleared while the term is
+  // unchanged. Nothing below may gate the suggestion on the LIVE row count —
+  // that oscillates forever (0 rows → correct → non-zero → withdraw → 0 rows).
+  const [singlesStrictEmpty, setSinglesStrictEmpty] = useState<string | null>(null);
+  const [sealedStrictEmpty, setSealedStrictEmpty] = useState<string | null>(null);
+  // ONE opt-out list for the page: "Search instead for X" is a statement about
+  // the WORD, not about the tab it was clicked on.
+  const [suggestionOptOut, setSuggestionOptOut] = useState<readonly string[]>([]);
+  const keepOriginalSearchTerm = useCallback(() => {
+    if (!trimmed) return;
+    setSuggestionOptOut((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
+  }, [trimmed]);
+  const suggestionOptedOut = suggestionOptOut.includes(trimmed);
+
+  const singlesSuggestAllowed = enabled && !suggestionOptedOut && singlesStrictEmpty === trimmed;
+  const singlesSuggestQuery = useSearchSuggestion(trimmed, singlesSuggestAllowed);
+  // Re-check on the read: TanStack keeps a disabled query's cached data, so an
+  // opted-out term would otherwise keep rendering its old suggestion.
+  const singlesSuggestion = singlesSuggestAllowed ? (singlesSuggestQuery.data ?? null) : null;
+  const sealedSuggestAllowed = enabled && !suggestionOptedOut && sealedStrictEmpty === trimmed;
+  const sealedSuggestQuery = useSearchSuggestion(trimmed, sealedSuggestAllowed);
+  const sealedSuggestion = sealedSuggestAllowed ? (sealedSuggestQuery.data ?? null) : null;
+  // What each section actually searches on. `trimmed` stays the source of
+  // truth for the URL, the latches and the zero-result log.
+  const singlesName = singlesSuggestion?.corrected ?? trimmed;
+  const sealedName = sealedSuggestion?.corrected ?? trimmed;
+
   const singlesQuery = useQuery({
     queryKey: [
       "search-singles",
-      trimmed,
+      singlesName,
       singlesPage,
       singlesSeries,
       singlesSet,
@@ -411,7 +445,7 @@ export default function SearchPage({ session }: Props) {
         pageSize: SEARCH_PAGE_SIZE,
         filters: {
           ...EMPTY_POKEMON_CARD_FILTERS,
-          name: trimmed,
+          name: singlesName,
           card_number: singlesCardNumber,
           series: singlesSeries,
           card_set: singlesSet,
@@ -426,7 +460,7 @@ export default function SearchPage({ session }: Props) {
   });
 
   const sealedQuery = useQuery({
-    queryKey: ["search-sealed", trimmed, sealedPage, sealedSeries, sealedSet, sealedCategory, sealedSort],
+    queryKey: ["search-sealed", sealedName, sealedPage, sealedSeries, sealedSet, sealedCategory, sealedSort],
     enabled,
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
@@ -435,7 +469,7 @@ export default function SearchPage({ session }: Props) {
         page: sealedPage,
         pageSize: SEARCH_PAGE_SIZE,
         filters: {
-          name: trimmed,
+          name: sealedName,
           category: sealedCategory,
           series: sealedSeries,
           card_set: sealedSet,
@@ -450,30 +484,49 @@ export default function SearchPage({ session }: Props) {
     else if (sealedQuery.error) setError((sealedQuery.error as Error).message);
   }, [singlesQuery.error, sealedQuery.error]);
 
-  // Per-section zero-result logging — a settled, non-placeholder empty result
-  // for a real query is the only signal an operator gets that search failed.
+  // ── Per-section strict-empty latches ──────────────────────────────────────
+  // Set only from a STRICT result (no correction in force): once a correction
+  // is applied the grid is answering a different question, and its emptiness
+  // says nothing about the term as typed.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || singlesSuggestion) return;
     if (singlesQuery.isFetching || !singlesQuery.isSuccess || singlesQuery.isPlaceholderData) return;
     if ((singlesQuery.data?.total ?? 0) > 0) return;
+    setSinglesStrictEmpty((prev) => (prev === trimmed ? prev : trimmed));
+  }, [enabled, trimmed, singlesSuggestion, singlesQuery.isFetching, singlesQuery.isSuccess, singlesQuery.isPlaceholderData, singlesQuery.data]);
+  useEffect(() => {
+    if (!enabled || sealedSuggestion) return;
+    if (sealedQuery.isFetching || !sealedQuery.isSuccess || sealedQuery.isPlaceholderData) return;
+    if ((sealedQuery.data?.total ?? 0) > 0) return;
+    setSealedStrictEmpty((prev) => (prev === trimmed ? prev : trimmed));
+  }, [enabled, trimmed, sealedSuggestion, sealedQuery.isFetching, sealedQuery.isSuccess, sealedQuery.isPlaceholderData, sealedQuery.data]);
+
+  // Per-section zero-result logging — a settled, non-placeholder empty result
+  // for a real query is the only signal an operator gets that search failed.
+  // Driven by the LATCH, not the live result: a term rescued by typo
+  // correction still failed as typed, and the ORIGINAL term is the signal.
+  // logZeroResultSearch() de-dupes per session, so this fires once per term,
+  // and the corrected spelling is never passed to it.
+  useEffect(() => {
+    if (!enabled) return;
+    if (singlesStrictEmpty !== trimmed) return;
     logZeroResultSearch({
       query: trimmed,
       hadSeriesFilter: singlesSeries.trim() !== "",
       hadSetFilter: singlesSet.trim() !== "",
       catalogMode: "singles",
     });
-  }, [enabled, trimmed, singlesSeries, singlesSet, singlesQuery.isFetching, singlesQuery.isSuccess, singlesQuery.isPlaceholderData, singlesQuery.data]);
+  }, [enabled, trimmed, singlesStrictEmpty, singlesSeries, singlesSet]);
   useEffect(() => {
     if (!enabled) return;
-    if (sealedQuery.isFetching || !sealedQuery.isSuccess || sealedQuery.isPlaceholderData) return;
-    if ((sealedQuery.data?.total ?? 0) > 0) return;
+    if (sealedStrictEmpty !== trimmed) return;
     logZeroResultSearch({
       query: trimmed,
       hadSeriesFilter: sealedSeries.trim() !== "",
       hadSetFilter: sealedSet.trim() !== "",
       catalogMode: "sealed",
     });
-  }, [enabled, trimmed, sealedSeries, sealedSet, sealedQuery.isFetching, sealedQuery.isSuccess, sealedQuery.isPlaceholderData, sealedQuery.data]);
+  }, [enabled, trimmed, sealedStrictEmpty, sealedSeries, sealedSet]);
 
   // Owned/Trend chips filter the current page client-side (the queries are
   // server-paginated), matching the dashboard.
@@ -662,13 +715,26 @@ export default function SearchPage({ session }: Props) {
                 </button>
               </div>
 
+              {/* Auto-applied typo correction says so, and offers the way
+                  back — searchSuggest.ts. Only ever shown after the term as
+                  typed already returned nothing in this section. */}
+              {singlesSuggestion && (
+                <SearchSuggestionNotice
+                  suggestion={singlesSuggestion}
+                  onKeepOriginal={keepOriginalSearchTerm}
+                />
+              )}
+
               <CatalogGrid
                 rows={singlesRows}
                 isSealedMode={false}
                 isLoading={singlesQuery.isPending}
                 isFetching={singlesQuery.isFetching}
                 dataDefined={singlesQuery.data !== undefined}
-                emptyTitle={`No cards found for “${trimmed}”`}
+                // The term actually searched, which is the corrected spelling
+                // when one is in force — the notice above already says so, and
+                // naming the typed term here would contradict it.
+                emptyTitle={`No cards found for “${singlesName}”`}
                 emptyBody="Check the spelling, or try widening the series, set or filters."
                 page={Math.min(singlesPage, singlesPages)}
                 totalPages={singlesPages}
@@ -771,13 +837,20 @@ export default function SearchPage({ session }: Props) {
                 </button>
               </div>
 
+              {sealedSuggestion && (
+                <SearchSuggestionNotice
+                  suggestion={sealedSuggestion}
+                  onKeepOriginal={keepOriginalSearchTerm}
+                />
+              )}
+
               <CatalogGrid
                 rows={sealedRows}
                 isSealedMode
                 isLoading={sealedQuery.isPending}
                 isFetching={sealedQuery.isFetching}
                 dataDefined={sealedQuery.data !== undefined}
-                emptyTitle={`No sealed products found for “${trimmed}”`}
+                emptyTitle={`No sealed products found for “${sealedName}”`}
                 emptyBody="Sealed product names lead with their set — try the set name or widen the filters."
                 page={Math.min(sealedPage, sealedPages)}
                 totalPages={sealedPages}

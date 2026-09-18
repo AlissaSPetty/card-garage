@@ -614,4 +614,175 @@ describe("PokemonDashboard", () => {
       screen.getByLabelText("Add one Scarlet & Violet Booster Box to collection"),
     ).toBeInTheDocument();
   });
+
+  // ── Typo correction (fuzzy search phase 2) ────────────────────────────────
+  // The component layer is where the real hazard lives: the correction is
+  // auto-applied and re-runs the grid, so a naive "suggest while the result is
+  // empty" gate oscillates forever. These cases pin the latch.
+  describe("typo correction fallback", () => {
+    // A grid mock that answers by what was actually searched for: rows for a
+    // pattern containing "charizard", nothing for anything else. Records every
+    // name-pattern set it was asked for, so a re-query loop is countable.
+    function installGridMock(gridCalls: string[][]) {
+      const CARD_ROW = {
+        id: "card-1",
+        tcgplayer_product_id: 1,
+        tcgplayer_price_cents: 1234,
+        tcgplayer_prices_by_finish: null,
+        name: "Charizard",
+        image_url: null,
+        holo_image_url: null,
+        reverse_holo_image_url: null,
+        series: "ME",
+        card_set: "ME05: Pitch Black",
+        details: null,
+        rarity: "Rare",
+        artist: null,
+        card_number: "4/102",
+        created_at: null,
+        updated_at: null,
+        last_market_comp_at: null,
+        last_sold_comp_at: null,
+        card_number_sort_primary: 4,
+        card_number_sort_secondary: 102,
+        set_release_date: "2026-07-17",
+      };
+      const previous = mockFrom.getMockImplementation()!;
+      mockFrom.mockImplementation((table: string) => {
+        if (table !== "pokemon_card_images_with_market_activity") return previous(table);
+        const patterns: string[] = [];
+        const chain: Record<string, unknown> = {};
+        const passthrough = () => chain;
+        Object.assign(chain, {
+          select: vi.fn(passthrough),
+          not: vi.fn(passthrough),
+          neq: vi.fn(passthrough),
+          or: vi.fn(passthrough),
+          ilike: vi.fn(passthrough),
+          eq: vi.fn(passthrough),
+          order: vi.fn(passthrough),
+          filter: vi.fn((col: string, _op: string, val: string) => {
+            if (col === "name") patterns.push(String(val));
+            return chain;
+          }),
+          range: vi.fn(() => {
+            gridCalls.push([...patterns]);
+            const hit = patterns.some((pat) => pat.includes("charizard"));
+            return Promise.resolve({
+              data: hit ? [CARD_ROW] : [],
+              error: null,
+              count: hit ? 1 : 0,
+            });
+          }),
+        });
+        return chain;
+      });
+    }
+
+    function installSuggestionRpc(calls: { count: number }) {
+      const previous = mockRpc.getMockImplementation()!;
+      mockRpc.mockImplementation((name: string, args: unknown) => {
+        if (name === "suggest_search_tokens") {
+          calls.count += 1;
+          return Promise.resolve({
+            data: [{ original: "charizrd", suggestion: "charizard" }],
+            error: null,
+          });
+        }
+        return previous(name, args);
+      });
+    }
+
+    it("auto-applies the correction, says so, and undoes back to the typed term", async () => {
+      const gridCalls: string[][] = [];
+      const suggestCalls = { count: 0 };
+      installGridMock(gridCalls);
+      installSuggestionRpc(suggestCalls);
+
+      render(
+        harness(
+          <PokemonDashboard session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />,
+        ),
+      );
+
+      const search = (await screen.findByPlaceholderText(/Name or number/i)) as HTMLInputElement;
+      fireEvent.change(search, { target: { value: "charizrd" } });
+
+      // The correction is applied AND disclosed — silently rewriting a query is
+      // forbidden here (see describeCardSearch's note).
+      const notice = await screen.findByText(/Showing results for/, undefined, { timeout: 3000 });
+      expect(notice).toHaveTextContent("charizard");
+      // The grid re-ran on the corrected spelling.
+      await waitFor(() =>
+        expect(gridCalls.some((pats) => pats.some((p) => p.includes("charizard")))).toBe(true),
+      );
+      // The input still holds what the user typed — this is a disclosure, not
+      // an edit of their text.
+      expect(search.value).toBe("charizrd");
+
+      // Undo pins the typed term verbatim and stops correcting it.
+      const gridCallsBefore = gridCalls.length;
+      fireEvent.click(screen.getByRole("button", { name: /Search instead for/ }));
+      await waitFor(() =>
+        expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument(),
+      );
+      // And it STAYS gone: the strict term is empty again, which is exactly the
+      // state that triggered the correction the first time.
+      const suggestCallsAfterUndo = suggestCalls.count;
+      await new Promise((r) => setTimeout(r, 600));
+      expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument();
+      expect(suggestCalls.count).toBe(suggestCallsAfterUndo);
+      // A couple of re-queries settling is fine; an oscillation is not.
+      expect(gridCalls.length - gridCallsBefore).toBeLessThan(4);
+    });
+
+    it("does not oscillate: the latch survives a non-zero corrected result", async () => {
+      // THE loop this design exists to prevent — gate the suggestion on "the
+      // current result is empty" and it goes: 0 rows → correct → non-zero →
+      // withdraw → 0 rows → … forever.
+      const gridCalls: string[][] = [];
+      const suggestCalls = { count: 0 };
+      installGridMock(gridCalls);
+      installSuggestionRpc(suggestCalls);
+
+      render(
+        harness(
+          <PokemonDashboard session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />,
+        ),
+      );
+
+      const search = (await screen.findByPlaceholderText(/Name or number/i)) as HTMLInputElement;
+      fireEvent.change(search, { target: { value: "charizrd" } });
+      await screen.findByText(/Showing results for/, undefined, { timeout: 3000 });
+
+      const settled = gridCalls.length;
+      await new Promise((r) => setTimeout(r, 800));
+      // Bounded, not unbounded: a loop would add a fetch every render cycle.
+      expect(gridCalls.length - settled).toBeLessThanOrEqual(1);
+      expect(suggestCalls.count).toBe(1);
+      expect(screen.getByText(/Showing results for/)).toBeInTheDocument();
+    });
+
+    it("never corrects a term that already returns rows", async () => {
+      const gridCalls: string[][] = [];
+      const suggestCalls = { count: 0 };
+      installGridMock(gridCalls);
+      installSuggestionRpc(suggestCalls);
+
+      render(
+        harness(
+          <PokemonDashboard session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />,
+        ),
+      );
+
+      const search = (await screen.findByPlaceholderText(/Name or number/i)) as HTMLInputElement;
+      fireEvent.change(search, { target: { value: "charizard" } });
+
+      await waitFor(() => expect(gridCalls.length).toBeGreaterThan(0), { timeout: 3000 });
+      await new Promise((r) => setTimeout(r, 600));
+      // The whole discipline: a query that works today is never widened.
+      expect(suggestCalls.count).toBe(0);
+      expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument();
+    });
+  });
 });

@@ -36,6 +36,8 @@ import {
 import { takeEarlyDefaultFilters } from "./earlyDefaultFilters";
 import { describeCardSearch, parseCardSearchQuery } from "./cardSearchQuery";
 import { logZeroResultSearch } from "./searchTelemetry";
+import { useSearchSuggestion } from "./searchSuggest";
+import SearchSuggestionNotice from "./SearchSuggestionNotice";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
 import { useActiveCollection } from "./activeCollection";
@@ -820,8 +822,52 @@ export default function PokemonDashboard({
     Boolean(pokemonCardFilters.card_set.trim()) ||
     selectedSeriesValues.length > 0;
 
+  // ── Typo correction (fuzzy search phase 2, searchSuggest.ts) ──────────────
+  // Runs ONLY as a fallback, once the STRICT query for this exact typed term
+  // has already come back empty. `strictEmptyTerm` is that latch — set by the
+  // effect further down, keyed by the typed term, and never cleared while the
+  // typed term is unchanged.
+  //
+  // ⚠️ THE LATCH IS THE ANTI-LOOP MECHANISM. Gating on "the grid currently
+  // shows zero rows" instead would loop forever: 0 rows → correction applied →
+  // grid re-runs corrected → non-zero → correction withdrawn → strict term
+  // again → 0 rows → … Nothing below may read gridQuery's live row count.
+  const [strictEmptyTerm, setStrictEmptyTerm] = useState<string | null>(null);
+  // Terms the user pinned with "Search instead for X". Without it, clicking
+  // that control re-triggers the identical correction on the next render.
+  const [suggestionOptOut, setSuggestionOptOut] = useState<readonly string[]>([]);
+  const typedGridName = pokemonCardFilters.name.trim();
+  const suggestionAllowed =
+    catalogMode === "singles" &&
+    typedGridName !== "" &&
+    strictEmptyTerm === typedGridName &&
+    !suggestionOptOut.includes(typedGridName);
+  const suggestionQuery = useSearchSuggestion(typedGridName, suggestionAllowed);
+  // Re-checking `suggestionAllowed` on the READ matters: TanStack keeps a
+  // disabled query's cached data, so an opted-out term would otherwise keep
+  // rendering its old suggestion.
+  const searchSuggestion = suggestionAllowed ? (suggestionQuery.data ?? null) : null;
+  const keepOriginalSearchTerm = useCallback(() => {
+    const typed = pokemonCardFiltersRef.current.name.trim();
+    if (!typed) return;
+    setSuggestionOptOut((prev) => (prev.includes(typed) ? prev : [...prev, typed]));
+  }, []);
+
+  // What the grid actually searches on: the corrected spelling when one is in
+  // force, otherwise the term exactly as typed. The typed term stays the
+  // source of truth everywhere else (the input, the latch key, telemetry).
+  const effectiveGridFilters = useMemo(
+    () =>
+      searchSuggestion
+        ? { ...pokemonCardFilters, name: searchSuggestion.corrected }
+        : pokemonCardFilters,
+    [pokemonCardFilters, searchSuggestion],
+  );
+  const effectiveGridFiltersRef = useRef(effectiveGridFilters);
+  effectiveGridFiltersRef.current = effectiveGridFilters;
+
   const gridQuery = useQuery({
-    queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters, ownedCardIds, hotIds),
+    queryKey: gridQueryKeyFor(pokemonCardsPage, effectiveGridFilters, ownedCardIds, hotIds),
     enabled:
       filtersReady &&
       gridSearchSettled &&
@@ -832,7 +878,7 @@ export default function PokemonDashboard({
     queryFn: ({ signal }) =>
       fetchPokemonDashboardGrid({
         page: pokemonCardsPage,
-        filters: pokemonCardFilters,
+        filters: effectiveGridFilters,
         seriesValues: selectedSeriesValues,
         hotIds,
         ownedCardIds,
@@ -864,17 +910,19 @@ export default function PokemonDashboard({
     });
     const currentHotIds =
       queryClient.getQueryData<string[]>(["pokemon-dashboard-hot-ids"]) ?? [];
+    // Effective (possibly typo-corrected) filters — the prefetch has to prime
+    // the SAME key the live grid query reads, or it warms a cache nobody uses.
     await queryClient.prefetchQuery({
       queryKey: gridQueryKeyFor(
         pokemonCardsPageRef.current,
-        pokemonCardFiltersRef.current,
+        effectiveGridFiltersRef.current,
         ownedCardIdsRef.current,
         currentHotIds,
       ),
       queryFn: () =>
         fetchPokemonDashboardGrid({
           page: pokemonCardsPageRef.current,
-          filters: pokemonCardFiltersRef.current,
+          filters: effectiveGridFiltersRef.current,
           hotIds: currentHotIds,
           ownedCardIds: ownedCardIdsRef.current,
         }),
@@ -1038,9 +1086,15 @@ export default function PokemonDashboard({
   }, [pokemonCardFilters, defaultViewFilters, trendFilter]);
   const singlesFiltersActive = singlesActiveFilterCount > 0;
 
+  // Echoes the parse of what is ACTUALLY being searched — the corrected
+  // spelling when a typo correction is in force, otherwise the term as typed.
+  // Echoing the typed term here would flatly contradict the correction notice
+  // rendered just below it ("Searching “Charizrd”" under "Showing results for
+  // “charizard”"), and the echo exists precisely so the query the grid runs is
+  // never a secret.
   const cardSearchHint = useMemo(
-    () => describeCardSearch(parseCardSearchQuery(pokemonCardFilters.name)),
-    [pokemonCardFilters.name],
+    () => describeCardSearch(parseCardSearchQuery(effectiveGridFilters.name)),
+    [effectiveGridFilters.name],
   );
 
   const pokemonCardsTotalPages = useMemo(() => {
@@ -1069,20 +1123,55 @@ export default function PokemonDashboard({
   // ── Inventory Grid redesign: unify singles/sealed into one grid render ──
   const isSealedMode = catalogMode === "sealed";
 
-  // A search that found nothing reports itself (migration 20261002000000).
-  // Gated on a SETTLED, SUCCESSFUL, non-placeholder result for the debounced
-  // query: logging mid-typing would record every prefix of a query that
-  // eventually worked, and logging a failed fetch would record a network error
-  // as a catalog gap. Both would drown the signal this exists to produce.
+  // ── The strict-empty latch ────────────────────────────────────────────────
+  // Records "the STRICT (uncorrected) query for THIS EXACT typed term came
+  // back empty", keyed by the typed term. Set once, never cleared while that
+  // term is unchanged — including after a correction turns the grid non-empty,
+  // which is precisely the case that would otherwise oscillate. Gated on a
+  // SETTLED, SUCCESSFUL, non-placeholder result so a mid-typing prefix or a
+  // failed fetch cannot latch.
+  //
+  // It feeds TWO consumers, and both need the latch rather than the live row
+  // count: the typo-correction fallback above, and the zero-result log below
+  // (which must keep reporting the ORIGINAL failing term even once a
+  // correction has made the grid non-empty — that term is the operator's
+  // signal, and it is the only one that says search failed).
   useEffect(() => {
     if (isSealedMode) return;
+    // Only ever latch from a STRICT result. With a correction in force the
+    // grid is answering a different question, so its emptiness says nothing
+    // about the term as typed. (A no-op in practice — a correction only exists
+    // once this term is already latched — but it keeps the rule literal.)
+    if (searchSuggestion) return;
     if (!gridHasSettledData || !gridSearchSettled) return;
     if (gridQuery.isFetching) return;
     if ((gridQuery.data?.total ?? 0) > 0) return;
+    const typed = pokemonCardFilters.name.trim();
+    if (!typed) return;
+    setStrictEmptyTerm((prev) => (prev === typed ? prev : typed));
+  }, [
+    isSealedMode,
+    searchSuggestion,
+    gridHasSettledData,
+    gridSearchSettled,
+    gridQuery.isFetching,
+    gridQuery.data?.total,
+    pokemonCardFilters.name,
+  ]);
+
+  // A search that found nothing reports itself (migration 20261002000000).
+  // Reads the latch, not the current result: a term rescued by typo correction
+  // still failed as typed, and that is exactly what an operator needs to see.
+  // logZeroResultSearch() de-dupes per session by normalized query, so this
+  // fires once for the original term and never for the corrected one (which is
+  // never passed to it).
+  useEffect(() => {
+    if (isSealedMode) return;
     const query = loggableGridName.trim();
-    // Only report a query the user has come to rest on, and only when the grid
-    // on screen is showing THAT query's (empty) result.
+    // Only report a query the user has come to rest on (the 2 s settle), and
+    // only the one whose strict result we actually saw come back empty.
     if (!query || query !== pokemonCardFilters.name.trim()) return;
+    if (strictEmptyTerm !== query) return;
     void logZeroResultSearch({
       query,
       hadSeriesFilter: pokemonCardFilters.series.trim() !== "",
@@ -1091,10 +1180,7 @@ export default function PokemonDashboard({
     });
   }, [
     isSealedMode,
-    gridHasSettledData,
-    gridSearchSettled,
-    gridQuery.isFetching,
-    gridQuery.data?.total,
+    strictEmptyTerm,
     loggableGridName,
     pokemonCardFilters.name,
     pokemonCardFilters.series,
@@ -1374,6 +1460,15 @@ export default function PokemonDashboard({
               )}
             </div>
           </div>
+          {/* Typo correction is AUTO-APPLIED, so it has to say so and offer the
+              way back (searchSuggest.ts). It only ever appears after the term
+              as typed already returned nothing. */}
+          {searchSuggestion && (
+            <SearchSuggestionNotice
+              suggestion={searchSuggestion}
+              onKeepOriginal={keepOriginalSearchTerm}
+            />
+          )}
           <div className="db-filter-row">
             {/* Two dropdowns over ONE filter (2026-07-29): Series holds the
                 mainline eras, and the promo/special collections that used to be
