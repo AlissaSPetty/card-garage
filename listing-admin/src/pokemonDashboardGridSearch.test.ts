@@ -22,6 +22,7 @@ function chain() {
     not: record("not"),
     neq: record("neq"),
     ilike: record("ilike"),
+    filter: record("filter"),
     eq: record("eq"),
     in: record("in"),
     order: record("order"),
@@ -57,6 +58,11 @@ const filtersWith = (over: Record<string, unknown>) => ({
 });
 
 const callsFor = (method: string) => calls.filter((c) => c.method === method);
+/** The word-boundary name patterns the query ANDed, in order. */
+const namePatterns = () =>
+  callsFor("filter")
+    .filter((c) => c.args[0] === "name" && c.args[1] === "imatch")
+    .map((c) => c.args[2]);
 const orderColumns = () => callsFor("order").map((c) => c.args[0]);
 
 const run = (over: Record<string, unknown>) =>
@@ -67,10 +73,12 @@ beforeEach(() => {
 });
 
 describe("omnibox → query terms", () => {
-  it("splits 'Charizard 199/165' into a name ilike and exact number matches", async () => {
+  it("splits 'Charizard 199/165' into a name match and exact number matches", async () => {
     await run({ name: "Charizard 199/165" });
 
-    expect(callsFor("ilike")).toEqual([{ method: "ilike", args: ["name", "%Charizard%"] }]);
+    expect(namePatterns()).toEqual(["\\ycharizard"]);
+    // The name no longer rides on ilike at all — only card_number does.
+    expect(callsFor("ilike")).toEqual([]);
     expect(callsFor("eq")).toEqual([
       { method: "eq", args: ["card_number_sort_primary", 199] },
       { method: "eq", args: ["card_number_sort_secondary", 165] },
@@ -82,31 +90,52 @@ describe("omnibox → query terms", () => {
 
     expect(callsFor("eq")).toEqual([{ method: "eq", args: ["card_number_sort_primary", 4] }]);
     // No substring match on the printed number — that is what would let 142 in.
-    expect(callsFor("ilike")).toEqual([{ method: "ilike", args: ["name", "%charizard%"] }]);
+    expect(callsFor("ilike")).toEqual([]);
+    expect(namePatterns()).toEqual(["\\ycharizard"]);
   });
 
   it("falls back to a substring on card_number for letter-prefixed numbers", async () => {
     await run({ name: "Rayquaza TG12/TG30" });
 
     expect(callsFor("eq")).toEqual([]);
+    expect(namePatterns()).toEqual(["\\yrayquaza"]);
+    // card_number keeps the contains match: a printed collector number IS a
+    // contiguous string, so tokenizing it would buy nothing.
     expect(callsFor("ilike")).toEqual([
-      { method: "ilike", args: ["name", "%Rayquaza%"] },
       { method: "ilike", args: ["card_number", "%TG12/TG30%"] },
     ]);
   });
 
-  it("passes a plain name through unchanged", async () => {
+  it("matches each name word independently, so word order stops mattering", async () => {
     await run({ name: "Charizard ex" });
 
-    expect(callsFor("ilike")).toEqual([{ method: "ilike", args: ["name", "%Charizard ex%"] }]);
+    expect(namePatterns()).toEqual(["\\ycharizard", "\\yex"]);
     expect(callsFor("eq")).toEqual([]);
+  });
+
+  it("matches across the catalog's punctuation (the 'mr mime' / 'ho oh' case)", async () => {
+    await run({ name: "mr mime" });
+    // Earlier short token is bounded, the last one stays a prefix — the user
+    // may still be typing it.
+    expect(namePatterns()).toEqual(["\\ymr\\y", "\\ymime"]);
+
+    calls.length = 0;
+    await run({ name: "ho oh" });
+    expect(namePatterns()).toEqual(["\\yho\\y", "\\yoh"]);
+  });
+
+  it("applies no name filter at all when the query has no searchable token", async () => {
+    await run({ name: "!!!" });
+
+    expect(namePatterns()).toEqual([]);
+    expect(callsFor("ilike")).toEqual([]);
   });
 
   it("ANDs the dedicated Card # field on top of the omnibox", async () => {
     await run({ name: "Pikachu", card_number: "58" });
 
+    expect(namePatterns()).toEqual(["\\ypikachu"]);
     expect(callsFor("ilike")).toEqual([
-      { method: "ilike", args: ["name", "%Pikachu%"] },
       { method: "ilike", args: ["card_number", "%58%"] },
     ]);
   });

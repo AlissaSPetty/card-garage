@@ -1,6 +1,7 @@
 import { supabase } from "./supabaseClient";
 import { ID_CHUNK, chunkedIn } from "./idChunks";
 import { hasNumberTerm, parseCardSearchQuery } from "./cardSearchQuery";
+import { nameSearchPatterns } from "./cardNameSearch";
 
 export const POKEMON_CARDS_PAGE_SIZE = 30;
 
@@ -212,8 +213,14 @@ export function fetchSealedDashboardGrid(args: {
     .from("pokemon_sealed_products_browse")
     // count: "estimated" (not "exact") — see the note in fetchPokemonDashboardGrid.
     .select(SEALED_GRID_SELECT, { count: "estimated" });
-  const namePat = ilikeContainsPattern(filters.name);
-  if (namePat) q = q.ilike("name", namePat);
+  // Name match is tokenized + word-boundary (see cardNameSearch.ts), not one
+  // contains pattern: a sealed product's name leads with its set, so
+  // "elite trainer box surging" is a normal thing to type and returned zero
+  // rows under the old phrase match. Each pattern is its own filter on the
+  // same column, which PostgREST ANDs.
+  for (const pat of nameSearchPatterns(filters.name) ?? []) {
+    q = q.filter("name", "imatch", pat);
+  }
   if (filters.category && filters.category !== "all") q = q.eq("category", filters.category);
   if (filters.series.trim()) q = q.eq("series", filters.series.trim());
   if (filters.card_set.trim()) q = q.eq("card_set", filters.card_set.trim());
@@ -487,19 +494,33 @@ export function fetchPokemonDashboardGrid(args: {
         { count: "estimated" },
       );
     q = q.not("card_number", "is", null).neq("card_number", "");
+    // card_number only: a printed collector number IS a contiguous string, so
+    // a contains match is the right tool there. The NAME column goes through
+    // the tokenized word-boundary matcher below instead.
     const addIlike = (
-      column: keyof Pick<PokemonCardImageRow, "name" | "card_number">,
+      column: keyof Pick<PokemonCardImageRow, "card_number">,
       value: string,
     ) => {
       const pat = ilikeContainsPattern(value);
       if (pat) q = q.ilike(column, pat);
+    };
+    /**
+     * One `imatch` filter per token, ANDed by PostgREST. Replaces the single
+     * `ilike '%name%'`, which made the catalog's punctuation and word order a
+     * precondition for finding anything: "mr mime", "ho oh" and "pika vmax"
+     * all returned zero rows. See cardNameSearch.ts for the measurements.
+     */
+    const addNameSearch = (value: string) => {
+      for (const pat of nameSearchPatterns(value) ?? []) {
+        q = q.filter("name", "imatch", pat);
+      }
     };
     // The search box is an omnibox: "Charizard 199/165" carries a name AND a
     // collector number, because that is what is printed on the card in the
     // user's hand. parseCardSearchQuery() splits them; the dedicated Card #
     // field below still ANDs on top, so an explicit entry there always narrows.
     const parsed = parseCardSearchQuery(filters.name);
-    addIlike("name", parsed.name);
+    addNameSearch(parsed.name);
     // Exact match on the numeric sort columns, not a substring on the printed
     // string: "4" means card 4, never 4 / 14 / 142. The columns are derived
     // from card_number either side of the "/" (see the view definition), so
