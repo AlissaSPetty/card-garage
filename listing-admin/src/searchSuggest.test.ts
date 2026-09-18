@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyTokenCorrections,
   correctableTokens,
+  fetchSearchRescue,
   fetchSearchSuggestion,
   MIN_CORRECTABLE_TOKEN_LENGTH,
 } from "./searchSuggest";
+import { buildAliasIndex } from "./cardNameSearch";
 
 const mockRpc = vi.fn();
 vi.mock("./supabaseClient", () => ({
@@ -126,5 +128,75 @@ describe("fetchSearchSuggestion", () => {
 
     mockRpc.mockRejectedValue(new Error("network"));
     await expect(fetchSearchSuggestion("charizrd")).resolves.toBeNull();
+  });
+});
+
+/**
+ * The rescue stage as a whole (phase 4): alias expansion THEN typo correction,
+ * producing ONE rewritten term. This is the only place a typed query is ever
+ * rewritten, and it only ever runs after the ladder has returned nothing.
+ */
+describe("fetchSearchRescue", () => {
+  const ALIASES = buildAliasIndex([
+    { alias: "etb", expansion: "elite trainer box" },
+    { alias: "build and battle", expansion: "build battle" },
+  ]);
+
+  it("expands an abbreviation no amount of fuzzy matching could reach", async () => {
+    // The acceptance case. "etb" is a REAL catalog token, so the dictionary
+    // refuses to correct it — which is why an alias table has to exist.
+    mockRpc.mockResolvedValue({ data: [], error: null });
+
+    await expect(fetchSearchRescue("surging sparks etb", ALIASES)).resolves.toEqual({
+      original: "surging sparks etb",
+      corrected: "surging sparks elite trainer box",
+    });
+  });
+
+  it("expands AND corrects in one rewrite", async () => {
+    mockRpc.mockResolvedValue({
+      data: [{ original: "surgng", suggestion: "surging" }],
+      error: null,
+    });
+
+    await expect(fetchSearchRescue("surgng sparks etb", ALIASES)).resolves.toEqual({
+      original: "surgng sparks etb",
+      corrected: "surging sparks elite trainer box",
+    });
+    // Only the tokens NO alias consumed are ever offered for correction: an
+    // expansion is curated vocabulary, so re-correcting words we just supplied
+    // would be the app arguing with itself.
+    expect(mockRpc).toHaveBeenCalledWith("suggest_search_tokens", {
+      p_tokens: ["surgng", "sparks"],
+    });
+  });
+
+  it("never sends an aliased token to the dictionary", async () => {
+    mockRpc.mockResolvedValue({ data: [], error: null });
+    await fetchSearchRescue("etb", ALIASES);
+    // Nothing correctable is left, so there is no round trip at all.
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it("still corrects when the alias vocabulary is empty (a failed alias read)", async () => {
+    mockRpc.mockResolvedValue({
+      data: [{ original: "charizrd", suggestion: "charizard" }],
+      error: null,
+    });
+    await expect(fetchSearchRescue("charizrd")).resolves.toEqual({
+      original: "charizrd",
+      corrected: "charizard",
+    });
+  });
+
+  it("returns null when neither mechanism has anything to say", async () => {
+    mockRpc.mockResolvedValue({ data: [], error: null });
+    await expect(fetchSearchRescue("charizard ex", ALIASES)).resolves.toBeNull();
+  });
+
+  it("preserves punctuation around a multi-word expansion", async () => {
+    mockRpc.mockResolvedValue({ data: [], error: null });
+    const got = await fetchSearchRescue("Scarlet: build and battle!", ALIASES);
+    expect(got?.corrected).toBe("Scarlet: build battle!");
   });
 });

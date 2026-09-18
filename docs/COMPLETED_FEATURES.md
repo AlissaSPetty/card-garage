@@ -21,6 +21,39 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Fuzzy catalog search — relaxation ladder, typo correction, sealed aliases
+
+**Landed:** 2026-09-18 on branch `fuzzy-matching` (commits `41a1791` phase 1, `c89b8e1` phase 2, `ebaf309` phase 3, phase 4 pending). **NOT merged to `main`; the two migrations are applied to the LOCAL stack only — `supabase db push` has not been run.**
+
+**What it does (user's view).** Catalog search stops demanding that you already know how TCGplayer spells things. Before this, the search box was a single "does the name contain exactly this string" match, so the catalog's own punctuation, word order, spelling and vocabulary were all preconditions for finding anything. Measured against the real 32,828-row catalog, all of these returned **zero results**: `mr mime` (catalog: "Mr. Mime"), `ho oh`, `type null`, `porygon z`, `pika vmax`, `elite trainer box surging`, `charizrd`, `gardevior`, `surging sparks etb`. They all work now:
+
+- **punctuation and word order stopped mattering** — each word is matched independently on a word boundary, so you need not type the period in "Mr. Mime" or know that a sealed product's name leads with its set;
+- **typos are corrected** — `charizrd` → `charizard`, `gardevior` → `gardevoir`, against a dictionary of the 4,755 distinct words that appear in catalog names;
+- **sealed abbreviations are understood** — `etb` → elite trainer box, `bb` → booster box, `upc` → ultra premium collection, `pc` → pokemon center, `bnb`/`build and battle` → build & battle, `ptcg` → pokemon, `pokeball` → poke ball;
+- **and searches that already worked are untouched.** This is the load-bearing part. The four behaviours are tried in order of precision, and the first one that finds anything wins — so a query with an exact phrase match gets exactly the result set it got before, with none of the widening (`mew ex` stays 24 results, not 91). Nothing is relaxed for a search that is already working.
+
+When a query is rewritten the page says so — *Showing results for "surging sparks elite trainer box" · Search instead for "surging sparks etb"* — and the second half is a control that pins what you typed. It never rewrites silently.
+
+**Surfaces.** The dashboard catalog grid (singles **and** sealed) and both sections of `/search`. Collection quick-add and the CSV importer were deliberately left alone. New: `card_search_alias` (public, curated, 9 seeded rows) and `pokemon_card_name_tokens` (internal, rebuilt daily by pg_cron `refresh-card-name-tokens` at 07:45 UTC) plus the anon-callable `suggest_search_tokens()` RPC.
+
+**How it was verified.**
+- **Against the real 32,828-row local catalog, not fixtures.** The per-tier acceptance table (12 queries × 3 tiers) is an executable integration test, as is the `surging sparks etb` rescue end to end and the correction battery (18 of 18 realistic misspellings corrected; `mew` and `ex` correctly left alone).
+- **Automated:** `tsc` clean; **1069 Vitest**; 343 root Jest; **41 DB-backed integration tests** across three opt-in suites (`searchTokenDictionary` 15, `searchTierLadder` 16, `cardSearchAlias` 10).
+- **The anti-oscillation invariants were verified adversarially** — the two infinite-loop bugs this design exists to prevent were deliberately introduced and confirmed to fail the tests.
+- **Security posture proven at the REST level as anon**, not just asserted in SQL: `card_search_alias` is readable and not writable; `pokemon_card_name_tokens` is not readable at all; the refresh function is not callable.
+- **Query plans measured with `EXPLAIN ANALYZE`** on the real dictionary (0.13–0.19 ms index scan; the two ways the planner silently refuses the index are documented in the decision record).
+
+**What is NOT verified.**
+- **No browser pass has been run, in any of the four phases.** Nothing here has been seen working in a real browser — not the rewrite notice, not its "Search instead for" control, not the styling of either, and not how the grid behaves while the ladder climbs (each rung is a refetch). This is the single largest gap.
+- **Both migrations are applied to the LOCAL stack only.** Production has neither the token dictionary, the pg_cron job, nor the alias table; until `supabase db push` runs, the frontend's rescue calls would simply find nothing and fall back to the unrescued term.
+- **`admin_search_zero_results` on production was never consulted.** The alias seed list and the 0.35 correction-similarity threshold are calibrated off locally-measured catalog data and a hand-written battery of plausible misspellings — **not off real failing searches by real users**. The zero-result log is exactly the feed for that calibration, and reading it is the first thing to do after this ships.
+- The alias vocabulary is 9 rows chosen by one person; there is no alarm for a missing abbreviation, by design (one INSERT fixes it).
+- **Rarity search is still broken and this feature does not fix it:** `charizard illustration rare` returns zero rows because rarity lives in its own column, not in `name`. See the out-of-scope section of `docs/decisions/FUZZY_SEARCH.md`.
+
+**Paper trail:** `docs/decisions/FUZZY_SEARCH.md` — including the two designs that were evaluated and rejected (whole-row trigram matching; result ranking), which are the obvious things a future reader would otherwise try.
+
+---
+
 ## UI Overhaul — reskin + IA reorganization (branch, not yet landed)
 
 **Landed:** 2026-09-14 on branch `09-14-ui-overhaul` (commits `82b18a9`→ docs commit). **NOT merged to `main`, NOT `supabase db push`'d (no migrations — frontend-only), NO browser pass yet.**

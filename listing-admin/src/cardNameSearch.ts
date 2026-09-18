@@ -194,3 +194,160 @@ export function nameSearchFilterForTier(raw: string, tier: NameSearchTier): Name
 export function nameSearchTierCanEscalate(raw: string): boolean {
   return nameSearchTokens(raw).length > 0;
 }
+
+/**
+ * A token plus where it sits in the original string.
+ *
+ * Rewriting a query (typo correction, alias expansion) has to put the new text
+ * back where the old text was, or the user's punctuation is silently discarded
+ * — and the rewritten term goes through the omnibox parse and this tokenizer
+ * again, so dropping a "." or a "-" changes how the query is READ, not just
+ * how it is spelled. Spans are what make an in-place rebuild possible.
+ *
+ * Same `[A-Za-z0-9]+` split and the same MAX_NAME_SEARCH_TOKENS cap as
+ * nameSearchTokens(), so the two can never disagree about what a token is.
+ */
+export type NameTokenSpan = {
+  /** Lowercased token text. */
+  token: string;
+  /** Index of the first character in the source string. */
+  start: number;
+  /** Index one past the last character. */
+  end: number;
+};
+
+export function nameSearchTokenSpans(raw: string): NameTokenSpan[] {
+  const spans: NameTokenSpan[] = [];
+  const re = /[A-Za-z0-9]+/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(raw)) !== null) {
+    if (spans.length >= MAX_NAME_SEARCH_TOKENS) break;
+    spans.push({ token: m[0].toLowerCase(), start: m.index, end: m.index + m[0].length });
+  }
+  return spans;
+}
+
+/** A replacement of the source text from `start` to `end`. */
+export type NameTokenRewrite = { start: number; end: number; text: string };
+
+/**
+ * Rebuilds `raw` with each rewrite applied in place, leaving every character
+ * outside a rewritten span — punctuation, spacing, capitalisation of untouched
+ * words — exactly as typed.
+ *
+ * Rewrites must not overlap; the callers build them from token spans, which by
+ * construction do not. Sorted here rather than assumed, because a caller that
+ * emits them out of order would otherwise corrupt the string silently.
+ */
+export function applyNameTokenRewrites(raw: string, rewrites: NameTokenRewrite[]): string {
+  if (rewrites.length === 0) return raw;
+  const ordered = [...rewrites].sort((a, b) => a.start - b.start);
+  let out = "";
+  let cursor = 0;
+  for (const r of ordered) {
+    if (r.start < cursor) continue; // overlapping — skip rather than corrupt
+    out += raw.slice(cursor, r.start) + r.text;
+    cursor = r.end;
+  }
+  return out + raw.slice(cursor);
+}
+
+/**
+ * ── SEALED NOMENCLATURE ALIASES (phase 4) ───────────────────────────────────
+ * The matching half of `card_search_alias` (migration 20261065000000) lives
+ * here, with the tokenizer it has to agree with, and stays DEPENDENCY-FREE so
+ * a DB-backed test — and anything outside the React app — can drive it. The
+ * table read and its hook are in searchAliases.ts.
+ *
+ * Applied at the ladder's RESCUE stage only, never as a pre-pass; see
+ * searchAliases.ts for why that is load-bearing.
+ */
+export type SearchAlias = { alias: string; expansion: string };
+
+/**
+ * Aliases keyed by word count, longest first — the shape the greedy matcher
+ * needs, precomputed once per fetch instead of per query.
+ */
+export type SearchAliasIndex = {
+  /** alias text -> expansion, for every alias. */
+  byAlias: ReadonlyMap<string, string>;
+  /** Distinct alias word-counts, DESCENDING. Longest-match-wins order. */
+  lengths: readonly number[];
+};
+
+export const EMPTY_ALIAS_INDEX: SearchAliasIndex = { byAlias: new Map(), lengths: [] };
+
+export function buildAliasIndex(rows: readonly SearchAlias[]): SearchAliasIndex {
+  const byAlias = new Map<string, string>();
+  const lengths = new Set<number>();
+  for (const row of rows) {
+    const alias = row?.alias?.trim().toLowerCase();
+    const expansion = row?.expansion?.trim().toLowerCase();
+    if (!alias || !expansion || alias === expansion) continue;
+    const words = alias.split(" ").filter(Boolean).length;
+    // Past the token cap an alias could never be matched anyway.
+    if (words === 0 || words > MAX_NAME_SEARCH_TOKENS) continue;
+    byAlias.set(alias, expansion);
+    lengths.add(words);
+  }
+  return { byAlias, lengths: [...lengths].sort((a, b) => b - a) };
+}
+
+export type AliasExpansion = {
+  /** In-place replacements for the source string. */
+  rewrites: NameTokenRewrite[];
+  /** The token sequence AFTER expansion — what typo correction then sees. */
+  tokens: string[];
+  /**
+   * Spans of the tokens NO alias consumed. Only these are eligible for typo
+   * correction: an expansion is curated vocabulary and is authoritative, so
+   * "correcting" a word we just supplied would be the app arguing with itself.
+   */
+  survivors: NameTokenSpan[];
+  /** True when at least one alias fired. */
+  changed: boolean;
+};
+
+/**
+ * Greedily expands aliases over a token sequence, LONGEST ALIAS FIRST, so a
+ * multi-word entry ("build and battle") wins over any single-token one that
+ * happens to start at the same place. Scans left to right and never re-examines
+ * tokens it has consumed, so an expansion can never feed itself.
+ *
+ * Expansions are NOT re-expanded and NOT typo-corrected: they are curated
+ * vocabulary and are authoritative by construction.
+ */
+export function expandAliases(
+  spans: readonly NameTokenSpan[],
+  index: SearchAliasIndex,
+): AliasExpansion {
+  const rewrites: NameTokenRewrite[] = [];
+  const tokens: string[] = [];
+  const survivors: NameTokenSpan[] = [];
+  let changed = false;
+  let i = 0;
+  while (i < spans.length) {
+    let matched = false;
+    for (const len of index.lengths) {
+      if (i + len > spans.length) continue;
+      const phrase = spans
+        .slice(i, i + len)
+        .map((s) => s.token)
+        .join(" ");
+      const expansion = index.byAlias.get(phrase);
+      if (!expansion) continue;
+      rewrites.push({ start: spans[i].start, end: spans[i + len - 1].end, text: expansion });
+      for (const word of expansion.split(" ")) tokens.push(word);
+      i += len;
+      matched = true;
+      changed = true;
+      break;
+    }
+    if (!matched) {
+      tokens.push(spans[i].token);
+      survivors.push(spans[i]);
+      i += 1;
+    }
+  }
+  return { rewrites, tokens, survivors, changed };
+}

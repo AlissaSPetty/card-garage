@@ -936,6 +936,94 @@ describe("PokemonDashboard", () => {
       );
     });
 
+    it("expands a sealed abbreviation nothing else can reach (etb)", async () => {
+      // THE case the whole feature was aimed at. Tiers 0-2 all miss, and the
+      // dictionary correctly refuses to "correct" `etb` — it IS a real catalog
+      // token. Only the curated alias table gets there.
+      const sealedCalls: string[][] = [];
+      const ETB_ROW = {
+        id: "sealed-etb",
+        tcgplayer_product_id: 7,
+        tcgplayer_price_cents: 4999,
+        tcgplayer_prices_by_finish: null,
+        name: "Surging Sparks Elite Trainer Box",
+        image_url: null,
+        series: "Scarlet & Violet Series",
+        card_set: "Surging Sparks",
+        rarity: null,
+        card_number: null,
+        updated_at: "2024-01-01T00:00:00Z",
+      };
+      const previousFrom = mockFrom.getMockImplementation()!;
+      mockFrom.mockImplementation((table: string) => {
+        if (table === "card_search_alias") {
+          return {
+            select: vi.fn().mockResolvedValue({
+              data: [{ alias: "etb", expansion: "elite trainer box" }],
+              error: null,
+            }),
+          };
+        }
+        if (table !== "pokemon_sealed_products_browse") return previousFrom(table);
+        const patterns: string[] = [];
+        const chain: Record<string, unknown> = {};
+        const passthrough = () => chain;
+        Object.assign(chain, {
+          select: vi.fn(passthrough),
+          eq: vi.fn(passthrough),
+          order: vi.fn(passthrough),
+          ilike: vi.fn((col: string, val: string) => {
+            if (col === "name") patterns.push(`ilike:${val}`);
+            return chain;
+          }),
+          filter: vi.fn((col: string, op: string, val: string) => {
+            if (col === "name") patterns.push(`${op}:${val}`);
+            return chain;
+          }),
+          range: vi.fn(() => {
+            sealedCalls.push([...patterns]);
+            // Only the expanded wording matches the product name.
+            const hit = patterns.some((p) => p.includes("elite"));
+            return Promise.resolve({ data: hit ? [ETB_ROW] : [], error: null, count: hit ? 1 : 0 });
+          }),
+        });
+        return chain;
+      });
+      // The dictionary has nothing to offer: `etb` is a real token.
+      const previousRpc = mockRpc.getMockImplementation()!;
+      mockRpc.mockImplementation((name: string, args: unknown) =>
+        name === "suggest_search_tokens"
+          ? Promise.resolve({ data: [], error: null })
+          : previousRpc(name, args),
+      );
+
+      localStorage.setItem("listing-admin-domain", "sealed");
+      render(
+        harness(
+          <PokemonDashboard session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />,
+        ),
+      );
+
+      const sealedSearch = await screen.findByPlaceholderText(/Search sealed products/i);
+      fireEvent.change(sealedSearch, { target: { value: "surging sparks etb" } });
+
+      const notice = await screen.findByText(/Showing results for/, undefined, { timeout: 4000 });
+      expect(notice).toHaveTextContent("surging sparks elite trainer box");
+      // The rewrite is disclosed and reversible — never silent.
+      expect(
+        screen.getByRole("button", { name: /Search instead for/ }),
+      ).toHaveTextContent("surging sparks etb");
+      await waitFor(() =>
+        expect(screen.getByText("Surging Sparks Elite Trainer Box")).toBeInTheDocument(),
+      );
+      // Three empty rungs on the typed term first — the expansion is a RESCUE,
+      // not a pre-pass, so a query that works never sees it.
+      const named = sealedCalls.filter((pats) => pats.length > 0);
+      expect(named[0]).toEqual(["ilike:%surging sparks etb%"]);
+      expect(named.slice(0, 3).every((pats) => pats.every((p) => !p.includes("elite")))).toBe(true);
+      expect(named.at(-1)!.some((p) => p.includes("elite"))).toBe(true);
+    });
+
     it("never corrects a term that already returns rows", async () => {
       const gridCalls: string[][] = [];
       const suggestCalls = { count: 0 };

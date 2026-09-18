@@ -31,7 +31,17 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
-import { MAX_NAME_SEARCH_TOKENS, nameSearchTokens } from "./cardNameSearch";
+import {
+  EMPTY_ALIAS_INDEX,
+  applyNameTokenRewrites,
+  expandAliases,
+  nameSearchTokenSpans,
+  nameSearchTokens,
+  type NameTokenRewrite,
+  type NameTokenSpan,
+  type SearchAliasIndex,
+} from "./cardNameSearch";
+import { useSearchAliases } from "./searchAliases";
 
 /**
  * Mirrors the SQL floor in suggest_search_tokens(). Below four characters a
@@ -95,40 +105,36 @@ export function correctableTokens(raw: string): string[] {
  */
 export function applyTokenCorrections(raw: string, corrections: Map<string, string>): string {
   if (corrections.size === 0) return raw;
-  let index = 0;
-  return raw.replace(/[A-Za-z0-9]+/g, (token) => {
-    const position = index++;
-    if (position >= MAX_NAME_SEARCH_TOKENS) return token;
-    return corrections.get(token.toLowerCase()) ?? token;
-  });
+  return applyNameTokenRewrites(raw, correctionRewrites(nameSearchTokenSpans(raw), corrections));
 }
 
-/**
- * Asks the dictionary to correct `query`. Returns null when there is nothing
- * to correct — including when the RPC fails.
- *
- * NEVER THROWS, deliberately: a suggestion is a courtesy on a search that has
- * already failed. Surfacing its failure would replace "no results" with "no
- * results AND an error", which is strictly worse for the user and tells the
- * operator nothing the zero-result log does not already carry.
- */
-export async function fetchSearchSuggestion(query: string): Promise<SearchSuggestion | null> {
-  const original = query.trim();
-  const tokens = correctableTokens(original);
-  if (tokens.length === 0) return null;
+/** One in-place rewrite per corrected token span. */
+function correctionRewrites(
+  spans: readonly NameTokenSpan[],
+  corrections: ReadonlyMap<string, string>,
+): NameTokenRewrite[] {
+  const out: NameTokenRewrite[] = [];
+  for (const span of spans) {
+    const fix = corrections.get(span.token);
+    if (fix && fix !== span.token) out.push({ start: span.start, end: span.end, text: fix });
+  }
+  return out;
+}
 
+/** Asks the dictionary about `tokens`. Returns an empty map on any failure. */
+async function fetchTokenCorrections(tokens: string[]): Promise<Map<string, string>> {
+  const corrections = new Map<string, string>();
+  if (tokens.length === 0) return corrections;
   let rows: SuggestTokenRow[];
   try {
     const { data, error } = await supabase.rpc("suggest_search_tokens", {
       p_tokens: tokens,
     } as never);
-    if (error) return null;
+    if (error) return corrections;
     rows = (data ?? []) as SuggestTokenRow[];
   } catch {
-    return null;
+    return corrections;
   }
-
-  const corrections = new Map<string, string>();
   for (const row of rows) {
     const from = row?.original?.trim().toLowerCase();
     const to = row?.suggestion?.trim();
@@ -138,11 +144,77 @@ export async function fetchSearchSuggestion(query: string): Promise<SearchSugges
     if (from === to.toLowerCase()) continue;
     corrections.set(from, to);
   }
-  if (corrections.size === 0) return null;
+  return corrections;
+}
 
-  const corrected = applyTokenCorrections(original, corrections);
+/**
+ * THE RESCUE STAGE — tier 3 of the search ladder, and the one place a typed
+ * query is ever rewritten.
+ *
+ * Two mechanisms, in this order, producing ONE rewritten term:
+ *
+ *   1. ALIAS EXPANSION (searchAliases.ts) — curated vocabulary, `etb` ->
+ *      `elite trainer box`. It runs FIRST because it is a high-confidence
+ *      human-authored rewrite, and because correction would never touch these
+ *      words anyway: an alias like `etb` is itself a real catalog token, so
+ *      the dictionary refuses to "correct" it. Longest alias wins.
+ *   2. TYPO CORRECTION (suggest_search_tokens) over the tokens NO alias
+ *      consumed. An expansion is authoritative; re-correcting words we just
+ *      supplied would be the app arguing with itself.
+ *
+ * Both are applied as in-place span rewrites, so everything outside a
+ * rewritten word — punctuation, spacing, the capitalisation of untouched words
+ * — survives exactly as typed. A multi-word expansion necessarily replaces the
+ * whole run it matched, which is the only case where original spacing inside
+ * the run is lost.
+ *
+ * NEVER THROWS, deliberately: the rescue is a courtesy on a search that has
+ * already failed at every precision. Surfacing its failure would replace "no
+ * results" with "no results AND an error", which is strictly worse for the
+ * user and tells the operator nothing the zero-result log does not carry.
+ */
+export async function fetchSearchRescue(
+  query: string,
+  aliases: SearchAliasIndex = EMPTY_ALIAS_INDEX,
+): Promise<SearchSuggestion | null> {
+  const original = query.trim();
+  const spans = nameSearchTokenSpans(original);
+  if (spans.length === 0) return null;
+
+  const expansion = expandAliases(spans, aliases);
+
+  // Only the un-aliased tokens are candidates, and only those worth asking
+  // about (see correctableTokens' rules, mirrored here on spans).
+  const seen = new Set<string>();
+  const askable: string[] = [];
+  for (const span of expansion.survivors) {
+    if (span.token.length < MIN_CORRECTABLE_TOKEN_LENGTH) continue;
+    if (/[0-9]/.test(span.token)) continue;
+    if (seen.has(span.token)) continue;
+    seen.add(span.token);
+    askable.push(span.token);
+  }
+
+  const corrections = await fetchTokenCorrections(askable);
+  const rewrites = [
+    ...expansion.rewrites,
+    ...correctionRewrites(expansion.survivors, corrections),
+  ];
+  if (rewrites.length === 0) return null;
+
+  const corrected = applyNameTokenRewrites(original, rewrites);
   if (corrected === original || corrected.trim() === "") return null;
   return { original, corrected };
+}
+
+/**
+ * Typo correction alone, with no alias vocabulary. Kept as the narrow entry
+ * point its unit tests drive; the app always goes through fetchSearchRescue().
+ */
+export async function fetchSearchSuggestion(query: string): Promise<SearchSuggestion | null> {
+  const original = query.trim();
+  if (correctableTokens(original).length === 0) return null;
+  return fetchSearchRescue(original, EMPTY_ALIAS_INDEX);
 }
 
 /** Query key prefix — exported so a caller can invalidate or seed it in tests. */
@@ -173,15 +245,30 @@ export const SEARCH_SUGGESTION_QUERY_PREFIX = "search-suggestion";
  */
 export function useSearchSuggestion(query: string, enabled: boolean) {
   const trimmed = query.trim();
+  const active = enabled && trimmed.length > 0;
+  // The alias table rides alongside rather than ahead: it is one small, hard-
+  // cached read, and gating the rescue on it keeps the answer deterministic —
+  // a rescue computed without the vocabulary and then recomputed with it would
+  // rewrite the user's term twice in a row, in front of them.
+  const aliasQuery = useSearchAliases(active);
+  const aliases = aliasQuery.data ?? EMPTY_ALIAS_INDEX;
   return useQuery({
-    queryKey: [SEARCH_SUGGESTION_QUERY_PREFIX, trimmed],
-    enabled: enabled && trimmed.length > 0,
-    // The dictionary is rebuilt once a day (pg_cron 07:45 UTC), so a
-    // correction is good for a long time; and the answer for a given term
-    // never changes within a session.
+    // The vocabulary size is part of the key: a rescue computed with an empty
+    // alias index is a DIFFERENT answer from one computed with it, and caching
+    // both under one key would serve whichever landed first.
+    queryKey: [SEARCH_SUGGESTION_QUERY_PREFIX, trimmed, aliases.byAlias.size],
+    // `isFetched`, not `isSuccess`: an alias read that FAILED must not park
+    // the rescue forever — typo correction alone is still worth running.
+    // (fetchSearchAliases() resolves to an empty index rather than rejecting,
+    // so this is belt and braces.)
+    enabled: active && aliasQuery.isFetched,
+    // The dictionary is rebuilt once a day (pg_cron 07:45 UTC) and the alias
+    // table changes only when an operator inserts a row, so a rescue is good
+    // for a long time; and the answer for a given term never changes within a
+    // session.
     staleTime: 1000 * 60 * 60,
     retry: false,
     refetchOnWindowFocus: false,
-    queryFn: () => fetchSearchSuggestion(trimmed),
+    queryFn: () => fetchSearchRescue(trimmed, aliases),
   });
 }

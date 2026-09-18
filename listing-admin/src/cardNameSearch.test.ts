@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyNameTokenRewrites,
+  buildAliasIndex,
+  expandAliases,
+  nameSearchTokenSpans,
   MAX_NAME_SEARCH_TIER,
   MAX_NAME_SEARCH_TOKENS,
   NAME_SEARCH_TIERS,
@@ -169,5 +173,108 @@ describe("nameSearchFilterForTier", () => {
   it("exposes the rungs in probe order", () => {
     expect(NAME_SEARCH_TIERS).toEqual([0, 1, 2]);
     expect(MAX_NAME_SEARCH_TIER).toBe(2);
+  });
+});
+
+/**
+ * Token spans + in-place rewriting (phase 4). Rewriting a query has to put the
+ * new text back where the old text was, or the user's punctuation is silently
+ * discarded — and the rewritten term goes through the omnibox parse and this
+ * tokenizer AGAIN, so losing a "." changes how the query is READ.
+ */
+describe("nameSearchTokenSpans / applyNameTokenRewrites", () => {
+  it("locates each token in the source string", () => {
+    expect(nameSearchTokenSpans("mr. mime")).toEqual([
+      { token: "mr", start: 0, end: 2 },
+      { token: "mime", start: 4, end: 8 },
+    ]);
+  });
+
+  it("honours the same token cap as nameSearchTokens", () => {
+    expect(nameSearchTokenSpans("a b c d e f g h i j k")).toHaveLength(MAX_NAME_SEARCH_TOKENS);
+  });
+
+  it("rewrites in place, leaving everything else byte-identical", () => {
+    const raw = "  Mr. Mime — ETB! ";
+    const spans = nameSearchTokenSpans(raw);
+    const etb = spans.find((s) => s.token === "etb")!;
+    expect(applyNameTokenRewrites(raw, [{ ...etb, text: "elite trainer box" }])).toBe(
+      "  Mr. Mime — elite trainer box! ",
+    );
+  });
+
+  it("is a no-op with no rewrites, and tolerates unsorted input", () => {
+    const raw = "alpha beta";
+    expect(applyNameTokenRewrites(raw, [])).toBe(raw);
+    expect(
+      applyNameTokenRewrites(raw, [
+        { start: 6, end: 10, text: "two" },
+        { start: 0, end: 5, text: "one" },
+      ]),
+    ).toBe("one two");
+  });
+});
+
+/**
+ * Sealed nomenclature aliases (phase 4). `etb` is not a misspelling — it is an
+ * abbreviation, and it shares no trigrams with "elite trainer box", so no
+ * amount of fuzzy matching reaches it.
+ */
+describe("expandAliases", () => {
+  const index = buildAliasIndex([
+    { alias: "etb", expansion: "elite trainer box" },
+    { alias: "bb", expansion: "booster box" },
+    { alias: "build and battle", expansion: "build battle" },
+    { alias: "battle", expansion: "WRONG" },
+  ]);
+  const expand = (raw: string) => {
+    const e = expandAliases(nameSearchTokenSpans(raw), index);
+    return { text: applyNameTokenRewrites(raw, e.rewrites), ...e };
+  };
+
+  it("expands an abbreviation in place", () => {
+    const e = expand("surging sparks etb");
+    expect(e.text).toBe("surging sparks elite trainer box");
+    expect(e.changed).toBe(true);
+    expect(e.tokens).toEqual(["surging", "sparks", "elite", "trainer", "box"]);
+  });
+
+  it("prefers the LONGEST alias, so a multi-word entry beats a single token", () => {
+    // "build and battle" must win over the (deliberately wrong) "battle" row.
+    expect(expand("scarlet build and battle").text).toBe("scarlet build battle");
+  });
+
+  it("keeps the user's punctuation and untouched capitalisation", () => {
+    expect(expand("Mr. Mime ETB").text).toBe("Mr. Mime elite trainer box");
+  });
+
+  it("expands every occurrence and never re-expands its own output", () => {
+    // "box" is produced by the expansion and is not itself an alias; the scan
+    // moves past what it consumed, so an expansion can never feed itself.
+    const e = expand("etb bb");
+    expect(e.text).toBe("elite trainer box booster box");
+    expect(e.tokens).toEqual(["elite", "trainer", "box", "booster", "box"]);
+  });
+
+  it("reports the tokens no alias consumed — the only ones correction may touch", () => {
+    const e = expandAliases(nameSearchTokenSpans("surgng sparks etb"), index);
+    expect(e.survivors.map((s) => s.token)).toEqual(["surgng", "sparks"]);
+  });
+
+  it("is a no-op when no alias matches", () => {
+    const e = expand("charizard ex");
+    expect(e.changed).toBe(false);
+    expect(e.rewrites).toEqual([]);
+    expect(e.text).toBe("charizard ex");
+  });
+
+  it("ignores identity and malformed rows rather than emitting a no-op rewrite", () => {
+    const junk = buildAliasIndex([
+      { alias: "same", expansion: "same" },
+      { alias: "", expansion: "x" },
+      { alias: "y", expansion: "" },
+    ] as never);
+    expect(junk.byAlias.size).toBe(0);
+    expect(expandAliases(nameSearchTokenSpans("same y"), junk).changed).toBe(false);
   });
 });
