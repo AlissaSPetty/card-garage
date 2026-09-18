@@ -328,6 +328,14 @@ function BinderAccessActions({
     );
   }
 
+  // The pending-request read is still in flight. Render nothing rather than
+  // briefly offering "Request to collaborate" to someone who already has a
+  // pending request — the read resolves a moment later and replaces it, so the
+  // button is not just wrong but un-clickable in practice (the server answers
+  // ZB080). A disabled query reports isLoading false, so this only ever gates
+  // the signed-in non-member case the query is enabled for.
+  if (myRequest.isLoading) return null;
+
   const pendingRow = myRequest.data;
   const pending = requested || pendingRow != null;
 

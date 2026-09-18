@@ -244,6 +244,56 @@ describe("PublicBinderPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("hides the request button while the pending-request read is still in flight", async () => {
+    // The read that tells us whether this viewer already has a pending request
+    // resolves a beat after the binder header. Until it lands we must not offer
+    // "Request to collaborate" — a viewer who already has one open would see a
+    // button that only ever answers ZB080.
+    let releasePending: (r: Result) => void = () => {};
+    const pendingRead = new Promise<Result>((resolve) => {
+      releasePending = resolve;
+    });
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "user_collections") {
+        return makeBuilder({ maybeSingle: { data: PUBLIC_BINDER, error: null } });
+      }
+      if (table === "collection_members") {
+        return makeBuilder({ order: { data: [], error: null } });
+      }
+      if (table === "collection_join_requests") {
+        const builder = makeBuilder({});
+        builder.maybeSingle = () => pendingRead;
+        return builder;
+      }
+      if (table === "user_collection_cards") {
+        return makeBuilder({ gt: { data: [], error: null } });
+      }
+      throw new Error(`unexpected table: ${table}`);
+    });
+
+    renderSignedIn("viewer-1");
+
+    // Binder header has rendered, so the page is past its own loading state...
+    expect(await screen.findByText("Trade Binder")).toBeInTheDocument();
+    // ...but no request button while the pending read is unresolved.
+    expect(
+      screen.queryByRole("button", { name: /request to collaborate/i }),
+    ).not.toBeInTheDocument();
+
+    releasePending({
+      data: { id: "req-9", status: "pending", created_at: "2026-09-17T00:00:00Z" },
+      error: null,
+    });
+
+    expect(
+      await screen.findByText(/waiting for the owner to approve/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /request to collaborate/i }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows a manage link (no request button) to the owner", async () => {
     mockFrom.mockImplementation((table: string) => {
       if (table === "user_collections") {
