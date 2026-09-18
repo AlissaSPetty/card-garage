@@ -62,6 +62,83 @@ export function binderMembersKey(collectionId: string) {
   return ["binder-members", collectionId] as const;
 }
 
+/**
+ * A pending collaboration request for a binder, as the OWNER sees it (via the
+ * binder_join_requests() RPC, which reads co-user profiles + email under
+ * elevated rights — profiles is own-row-only under RLS, so a PostgREST embed
+ * would return NULLs). The email is present only because the caller is the
+ * owner deciding whether to admit this person.
+ */
+export type BinderJoinRequest = {
+  request_id: string;
+  requester_user_id: string;
+  created_at: string;
+  message: string | null;
+  display_name: string | null;
+  username: string | null;
+  avatar_url: string | null;
+  email: string | null;
+};
+
+export function binderJoinRequestsKey(collectionId: string) {
+  return ["binder-join-requests", collectionId] as const;
+}
+
+/**
+ * Pending join requests for a binder — OWNER only. binder_join_requests()
+ * raises ZB043 for a non-owner, so callers must gate `enabled` on ownership
+ * (BinderManagePanel passes caps.canManage).
+ */
+export function useBinderJoinRequests(
+  collectionId: string | null | undefined,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: binderJoinRequestsKey(collectionId ?? ""),
+    queryFn: async (): Promise<BinderJoinRequest[]> => {
+      const { data, error } = await supabase.rpc("binder_join_requests", {
+        p_collection_id: collectionId,
+      });
+      if (error) throw error;
+      return (data ?? []) as BinderJoinRequest[];
+    },
+    enabled: Boolean(collectionId) && enabled,
+    staleTime: 30_000,
+  });
+}
+
+/** The caller's own pending request for a binder, or null. Drives the
+ *  "Requested" state on PublicBinderPage. Reads collection_join_requests
+ *  directly — the requester may SELECT their own rows (RLS). */
+export type MyJoinRequest = { id: string; status: string; created_at: string };
+
+export function myJoinRequestKey(collectionId: string, userId: string) {
+  return ["my-join-request", collectionId, userId] as const;
+}
+
+export function useMyJoinRequest(
+  collectionId: string | null | undefined,
+  userId: string | null | undefined,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: myJoinRequestKey(collectionId ?? "", userId ?? ""),
+    queryFn: async (): Promise<MyJoinRequest | null> => {
+      const { data, error } = await supabase
+        .from("collection_join_requests")
+        .select("id, status, created_at")
+        .eq("collection_id", collectionId as string)
+        .eq("requester_user_id", userId as string)
+        .eq("status", "pending")
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return (data ?? null) as MyJoinRequest | null;
+    },
+    enabled: Boolean(collectionId) && Boolean(userId) && enabled,
+    staleTime: 30_000,
+  });
+}
+
 export function useBinderMembers(collectionId: string | null | undefined) {
   return useQuery({
     queryKey: binderMembersKey(collectionId ?? ""),
@@ -126,12 +203,25 @@ function useBinderMutations(userId: string | undefined) {
     void qc.invalidateQueries({ queryKey: pendingInvitesKey(collectionId) });
   }
 
+  function invalidateJoinRequests(collectionId: string) {
+    void qc.invalidateQueries({ queryKey: binderJoinRequestsKey(collectionId) });
+  }
+
+  function invalidateMyJoinRequest(collectionId: string) {
+    if (userId)
+      void qc.invalidateQueries({
+        queryKey: myJoinRequestKey(collectionId, userId),
+      });
+  }
+
   return {
     invalidateCollections,
     invalidateCollectionContents,
     invalidateMembers,
     invalidatePendingTransfers,
     invalidatePendingInvites,
+    invalidateJoinRequests,
+    invalidateMyJoinRequest,
   };
 }
 
@@ -483,6 +573,73 @@ export function useSetFavoriteBinder(userId: string | undefined) {
   });
 }
 
+/**
+ * Ask to collaborate on a PUBLIC binder (issue #57). The inverse of an invite:
+ * the requester initiates and the owner approves/rejects. The server refuses
+ * anything but a live public binder the caller isn't already in (ZB084/ZB041/
+ * ZB052) and a second pending request (ZB080). Returns the request id.
+ */
+export function useRequestCollaboration(userId: string | undefined) {
+  const { invalidateMyJoinRequest } = useBinderMutations(userId);
+  return useMutation({
+    mutationFn: async (args: { collectionId: string; message?: string }) => {
+      const { data, error } = await supabase.rpc("request_binder_collaboration", {
+        p_collection_id: args.collectionId,
+        p_message: args.message ?? null,
+      });
+      if (error) throw error;
+      return data as string;
+    },
+    onSuccess: (_data, args) => invalidateMyJoinRequest(args.collectionId),
+  });
+}
+
+/** Requester withdraws their own pending request. */
+export function useCancelJoinRequest(userId: string | undefined) {
+  const { invalidateMyJoinRequest } = useBinderMutations(userId);
+  return useMutation({
+    mutationFn: async (args: { requestId: string; collectionId: string }) => {
+      const { error } = await supabase.rpc("cancel_join_request", {
+        p_request_id: args.requestId,
+      });
+      if (error) throw error;
+    },
+    onSuccess: (_data, args) => invalidateMyJoinRequest(args.collectionId),
+  });
+}
+
+/** Owner approves a pending request — adds the collaborator membership. */
+export function useApproveJoinRequest(userId: string | undefined) {
+  const { invalidateJoinRequests, invalidateMembers } = useBinderMutations(userId);
+  return useMutation({
+    mutationFn: async (args: { requestId: string; collectionId: string }) => {
+      const { data, error } = await supabase.rpc("approve_join_request", {
+        p_request_id: args.requestId,
+      });
+      if (error) throw error;
+      return data as string;
+    },
+    onSuccess: (_data, args) => {
+      invalidateJoinRequests(args.collectionId);
+      invalidateMembers(args.collectionId);
+    },
+  });
+}
+
+/** Owner rejects a pending request. */
+export function useRejectJoinRequest(userId: string | undefined) {
+  const { invalidateJoinRequests } = useBinderMutations(userId);
+  return useMutation({
+    mutationFn: async (args: { requestId: string; collectionId: string }) => {
+      const { error } = await supabase.rpc("reject_join_request", {
+        p_request_id: args.requestId,
+      });
+      if (error) throw error;
+    },
+    onSuccess: (_data, args) => invalidateJoinRequests(args.collectionId),
+  });
+}
+
 export const BINDER_ERROR_CODES: Record<string, string> = {
   ZB021: "You need to be signed in.",
   ZB040: "You are not a member of this binder.",
@@ -514,6 +671,11 @@ export const BINDER_ERROR_CODES: Record<string, string> = {
   ZB070: "The target binder is archived — unarchive it first.",
   ZB071: "Source and target must be different collections.",
   ZB072: "You can only preview plan changes for your own account.",
+  ZB080: "You already have a pending request for this binder.",
+  ZB081: "That request could not be found.",
+  ZB082: "This request has already been settled.",
+  ZB083: "This request is not yours.",
+  ZB084: "This binder isn't open to collaboration requests.",
 };
 
 export function binderErrorMessage(err: unknown): string {

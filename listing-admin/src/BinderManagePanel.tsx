@@ -12,13 +12,16 @@ import { useMyCollections } from "./useMyCollections";
 import {
   binderErrorMessage,
   pendingInvitesKey,
+  useApproveJoinRequest,
   useArchiveBinder,
+  useBinderJoinRequests,
   useBinderMembers,
   useDeleteBinder,
   useImportCollection,
   useInitiateTransfer,
   useLeave,
   usePendingInvites,
+  useRejectJoinRequest,
   useRenameBinder,
   useRevokeCollaborator,
   useRevokeInvite,
@@ -76,6 +79,12 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
   const qc = useQueryClient();
   const membersQuery = useBinderMembers(collection ? collectionId : null);
   const pendingInvitesQuery = usePendingInvites(collection ? collectionId : null);
+  // Join requests are OWNER-only (binder_join_requests() raises ZB043 otherwise),
+  // so gate the read on canManage.
+  const joinRequestsQuery = useBinderJoinRequests(
+    collection && caps.canManage ? collectionId : null,
+    caps.canManage,
+  );
 
   const rename = useRenameBinder(userId);
   const setVisibility = useSetBinderVisibility(userId);
@@ -84,6 +93,8 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
   const deleteBinder = useDeleteBinder(userId);
   const revoke = useRevokeCollaborator(userId);
   const revokeInvite = useRevokeInvite(userId);
+  const approveRequest = useApproveJoinRequest(userId);
+  const rejectRequest = useRejectJoinRequest(userId);
   const transfer = useInitiateTransfer(userId);
   const leave = useLeave(userId);
   const importFrom = useImportCollection(userId);
@@ -676,6 +687,73 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
                 </button>
               </div>
             ))}
+          </div>
+        )}
+
+        {caps.canManage && (joinRequestsQuery.data?.length ?? 0) > 0 && (
+          <div className="cg-binder-join-requests">
+            <h4 className="cg-binder-subtitle cg-binder-subtitle--sm">Requests to join</h4>
+            {joinRequestsQuery.data!.map((r) => {
+              const name =
+                r.display_name?.trim() || r.username?.trim() || r.email || "Someone";
+              const approving =
+                approveRequest.isPending &&
+                approveRequest.variables?.requestId === r.request_id;
+              const rejecting =
+                rejectRequest.isPending &&
+                rejectRequest.variables?.requestId === r.request_id;
+              const busy = approving || rejecting;
+              return (
+                <div key={r.request_id} className="cg-binder-member">
+                  {r.avatar_url ? (
+                    <img className="cg-binder-avatar" src={r.avatar_url} alt="" width={28} height={28} />
+                  ) : (
+                    <span className="cg-binder-avatar">
+                      {avatarInitials(r.display_name, r.email)}
+                    </span>
+                  )}
+                  <span className="cg-binder-member-id">
+                    <span className="cg-binder-member-name">{name}</span>
+                    {r.email && r.email !== name && (
+                      <span className="cg-binder-member-email">{r.email}</span>
+                    )}
+                    {r.message && (
+                      <span className="cg-binder-member-email">&ldquo;{r.message}&rdquo;</span>
+                    )}
+                  </span>
+                  <span className="cg-binder-member-actions">
+                    <button
+                      type="button"
+                      className="cg-cd-btn cg-cd-btn--primary"
+                      disabled={busy}
+                      onClick={() => {
+                        clearErrors();
+                        approveRequest.mutate(
+                          { requestId: r.request_id, collectionId },
+                          { onError: (err) => setActionError(binderErrorMessage(err)) },
+                        );
+                      }}
+                    >
+                      {approving ? "Approving…" : "Approve"}
+                    </button>
+                    <button
+                      type="button"
+                      className="cg-cd-btn cg-cd-btn--ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        clearErrors();
+                        rejectRequest.mutate(
+                          { requestId: r.request_id, collectionId },
+                          { onError: (err) => setActionError(binderErrorMessage(err)) },
+                        );
+                      }}
+                    >
+                      {rejecting ? "Declining…" : "Decline"}
+                    </button>
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
 

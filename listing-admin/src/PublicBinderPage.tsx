@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
@@ -5,6 +6,14 @@ import { supabase } from "./supabaseClient";
 import { signInPath } from "./authRedirect";
 import { fmtDollars } from "./collection/collectionMetrics";
 import { chunkedIn } from "./idChunks";
+import { writeActiveCollectionId } from "./activeCollection";
+import { useMyCollections } from "./useMyCollections";
+import {
+  binderErrorMessage,
+  useCancelJoinRequest,
+  useMyJoinRequest,
+  useRequestCollaboration,
+} from "./useBinder";
 
 /**
  * PublicBinderPage — `/b/:token`
@@ -17,8 +26,10 @@ import { chunkedIn } from "./idChunks";
  * the RLS note in 20261036000000 flags that lots expose price_cents).
  * Holdings show quantities and catalog prices only.
  *
- * The "Request to join" / "Go to my collection" actions link to /collection for
- * now — the invite flow lives in BinderManagePanel on /collection.
+ * The header action adapts to the viewer (BinderAccessActions): anon → sign in;
+ * owner → manage; existing member → open; a signed-in non-member → "Request to
+ * collaborate", which files a real request the owner approves/rejects in
+ * BinderManagePanel (issue #57).
  */
 
 type BinderHeader = {
@@ -115,8 +126,6 @@ export default function PublicBinderPage({ session }: { session: Session | null 
     staleTime: 300_000,
   });
 
-  const isOwner = session != null && headerQuery.data?.owner_user_id === session.user.id;
-
   if (!token) {
     return (
       <div className="app-shell cg-cd">
@@ -200,22 +209,7 @@ export default function PublicBinderPage({ session }: { session: Session | null 
           </span>
         </div>
         <div className="cg-pub-binder-actions">
-          {isOwner ? (
-            <Link className="cg-cd-btn cg-cd-btn--ghost" to="/collection">
-              Manage binder →
-            </Link>
-          ) : session ? (
-            <Link className="cg-cd-btn cg-cd-btn--ghost" to="/collection">
-              Request to collaborate →
-            </Link>
-          ) : (
-            <Link
-              className="cg-cd-btn cg-cd-btn--primary"
-              to={signInPath(`/b/${token}`)}
-            >
-              Sign in →
-            </Link>
-          )}
+          <BinderAccessActions session={session} binder={binder} token={token} />
         </div>
       </div>
 
@@ -264,6 +258,136 @@ export default function PublicBinderPage({ session }: { session: Session | null 
             </Link>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The single header action, adapted to the viewer's relationship to this
+ * (always public — the fetch enforces it) binder. Kept as its own component so
+ * the request/membership hooks below run unconditionally; the parent renders it
+ * once the binder header is known.
+ */
+function BinderAccessActions({
+  session,
+  binder,
+  token,
+}: {
+  session: Session | null;
+  binder: BinderHeader;
+  token: string;
+}) {
+  const userId = session?.user.id;
+  const { data: collections } = useMyCollections(userId);
+  const isOwner = userId != null && binder.owner_user_id === userId;
+  const isMember = (collections ?? []).some((c) => c.id === binder.id);
+
+  const [requested, setRequested] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Only a signed-in non-member ever needs the request state; skip the read
+  // for owners/collaborators (and anon).
+  const myRequest = useMyJoinRequest(
+    binder.id,
+    userId,
+    Boolean(session) && !isOwner && !isMember,
+  );
+  const request = useRequestCollaboration(userId);
+  const cancel = useCancelJoinRequest(userId);
+
+  if (!session) {
+    return (
+      <Link className="cg-cd-btn cg-cd-btn--primary" to={signInPath(`/b/${token}`)}>
+        Sign in →
+      </Link>
+    );
+  }
+
+  if (isOwner) {
+    return (
+      <Link
+        className="cg-cd-btn cg-cd-btn--ghost"
+        to="/collection"
+        onClick={() => writeActiveCollectionId(binder.id)}
+      >
+        Manage binder →
+      </Link>
+    );
+  }
+
+  if (isMember) {
+    return (
+      <Link
+        className="cg-cd-btn cg-cd-btn--ghost"
+        to="/collection"
+        onClick={() => writeActiveCollectionId(binder.id)}
+      >
+        Open binder →
+      </Link>
+    );
+  }
+
+  const pendingRow = myRequest.data;
+  const pending = requested || pendingRow != null;
+
+  if (pending) {
+    return (
+      <div className="cg-pub-binder-request">
+        <span className="cg-pub-binder-request-note" role="status">
+          Request sent — waiting for the owner to approve.
+        </span>
+        {pendingRow != null && (
+          <button
+            type="button"
+            className="cg-cd-btn cg-cd-btn--ghost"
+            disabled={cancel.isPending}
+            onClick={() => {
+              setError(null);
+              cancel.mutate(
+                { requestId: pendingRow.id, collectionId: binder.id },
+                {
+                  onSuccess: () => setRequested(false),
+                  onError: (err) => setError(binderErrorMessage(err)),
+                },
+              );
+            }}
+          >
+            {cancel.isPending ? "Cancelling…" : "Cancel request"}
+          </button>
+        )}
+        {error && (
+          <span className="cg-pub-binder-request-error" role="alert">
+            {error}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="cg-pub-binder-request">
+      <button
+        type="button"
+        className="cg-cd-btn cg-cd-btn--primary"
+        disabled={request.isPending}
+        onClick={() => {
+          setError(null);
+          request.mutate(
+            { collectionId: binder.id },
+            {
+              onSuccess: () => setRequested(true),
+              onError: (err) => setError(binderErrorMessage(err)),
+            },
+          );
+        }}
+      >
+        {request.isPending ? "Sending…" : "Request to collaborate →"}
+      </button>
+      {error && (
+        <span className="cg-pub-binder-request-error" role="alert">
+          {error}
+        </span>
       )}
     </div>
   );

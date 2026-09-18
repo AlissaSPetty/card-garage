@@ -12277,7 +12277,8 @@ html[data-theme="dark"] .cg-binder-archived {
   white-space: nowrap;
 }
 
-.cg-binder-pending-invites {
+.cg-binder-pending-invites,
+.cg-binder-join-requests {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -12525,6 +12526,9 @@ html[data-theme="dark"] .cg-binder-archived {
 .cg-pub-binder-title { font-size: 1.5rem; font-weight: 600; margin: 0; }
 .cg-pub-binder-count { font-size: 13px; color: var(--cg-text-muted); }
 .cg-pub-binder-actions { display: flex; gap: 8px; align-items: center; }
+.cg-pub-binder-request { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cg-pub-binder-request-note { font-size: 13px; color: var(--cg-text-muted); }
+.cg-pub-binder-request-error { font-size: 13px; color: var(--cg-error, #e53e3e); }
 
 .cg-pub-binder-grid {
   display: grid;

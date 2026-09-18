@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+import type { Session } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import PublicBinderPage from "./PublicBinderPage";
 
@@ -13,18 +15,23 @@ import PublicBinderPage from "./PublicBinderPage";
 
 const isCalls: Array<[string, unknown]> = [];
 const mockFrom = vi.fn();
+const mockRpc = vi.fn();
 
 vi.mock("./supabaseClient", () => ({
-  supabase: { from: (...a: unknown[]) => mockFrom(...a) },
+  supabase: {
+    from: (...a: unknown[]) => mockFrom(...a),
+    rpc: (...a: unknown[]) => mockRpc(...a),
+  },
 }));
 
 type Result = { data: unknown; error: unknown };
 
-/** A chainable Supabase-query stub that resolves at .maybeSingle()/.in()/.gt(). */
+/** A chainable Supabase-query stub that resolves at .maybeSingle()/.in()/.gt()/.order(). */
 function makeBuilder(opts: {
   maybeSingle?: Result;
   gt?: Result;
   inResult?: Result;
+  order?: Result;
 }) {
   const builder: Record<string, unknown> = {};
   const chain = () => builder;
@@ -36,9 +43,40 @@ function makeBuilder(opts: {
   };
   builder.gt = () => Promise.resolve(opts.gt ?? { data: [], error: null });
   builder.in = () => Promise.resolve(opts.inResult ?? { data: [], error: null });
+  builder.order = () => Promise.resolve(opts.order ?? { data: [], error: null });
   builder.maybeSingle = () =>
     Promise.resolve(opts.maybeSingle ?? { data: null, error: null });
   return builder;
+}
+
+/** Minimal signed-in session for the request-flow tests. */
+function fakeSession(userId: string): Session {
+  return { user: { id: userId } } as unknown as Session;
+}
+
+const PUBLIC_BINDER = {
+  id: "col-1",
+  name: "Trade Binder",
+  visibility: "public",
+  user_id: "owner-2",
+};
+
+function renderSignedIn(userId: string) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/b/tok-123"]}>
+        <Routes>
+          <Route
+            path="/b/:token"
+            element={<PublicBinderPage session={fakeSession(userId)} />}
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
 }
 
 function renderPage() {
@@ -59,6 +97,7 @@ function renderPage() {
 beforeEach(() => {
   isCalls.length = 0;
   mockFrom.mockReset();
+  mockRpc.mockReset();
 });
 
 describe("PublicBinderPage", () => {
@@ -132,5 +171,101 @@ describe("PublicBinderPage", () => {
     expect(await screen.findByText("Trade Binder")).toBeInTheDocument();
     expect(await screen.findByText("Pikachu")).toBeInTheDocument();
     expect(screen.getByText("×2")).toBeInTheDocument();
+  });
+
+  it("lets a signed-in non-member send a collaboration request (issue #57)", async () => {
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "user_collections") {
+        return makeBuilder({ maybeSingle: { data: PUBLIC_BINDER, error: null } });
+      }
+      // useMyCollections — not a member of anything.
+      if (table === "collection_members") {
+        return makeBuilder({ order: { data: [], error: null } });
+      }
+      // useMyJoinRequest — no pending request yet.
+      if (table === "collection_join_requests") {
+        return makeBuilder({ maybeSingle: { data: null, error: null } });
+      }
+      if (table === "user_collection_cards") {
+        return makeBuilder({ gt: { data: [], error: null } });
+      }
+      throw new Error(`unexpected table: ${table}`);
+    });
+    mockRpc.mockResolvedValue({ data: "req-1", error: null });
+
+    renderSignedIn("viewer-1");
+
+    const btn = await screen.findByRole("button", { name: /request to collaborate/i });
+    await userEvent.click(btn);
+
+    expect(mockRpc).toHaveBeenCalledWith("request_binder_collaboration", {
+      p_collection_id: "col-1",
+      p_message: null,
+    });
+    // Optimistic pending state after the request resolves.
+    expect(
+      await screen.findByText(/waiting for the owner to approve/i),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the pending state (no request button) when one is already open", async () => {
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "user_collections") {
+        return makeBuilder({ maybeSingle: { data: PUBLIC_BINDER, error: null } });
+      }
+      if (table === "collection_members") {
+        return makeBuilder({ order: { data: [], error: null } });
+      }
+      // An existing pending request for this viewer.
+      if (table === "collection_join_requests") {
+        return makeBuilder({
+          maybeSingle: {
+            data: { id: "req-9", status: "pending", created_at: "2026-09-17T00:00:00Z" },
+            error: null,
+          },
+        });
+      }
+      if (table === "user_collection_cards") {
+        return makeBuilder({ gt: { data: [], error: null } });
+      }
+      throw new Error(`unexpected table: ${table}`);
+    });
+
+    renderSignedIn("viewer-1");
+
+    expect(
+      await screen.findByText(/waiting for the owner to approve/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /request to collaborate/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /cancel request/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a manage link (no request button) to the owner", async () => {
+    mockFrom.mockImplementation((table: string) => {
+      if (table === "user_collections") {
+        return makeBuilder({ maybeSingle: { data: PUBLIC_BINDER, error: null } });
+      }
+      if (table === "collection_members") {
+        return makeBuilder({ order: { data: [], error: null } });
+      }
+      if (table === "user_collection_cards") {
+        return makeBuilder({ gt: { data: [], error: null } });
+      }
+      throw new Error(`unexpected table: ${table}`);
+    });
+
+    // owner_user_id === session user
+    renderSignedIn("owner-2");
+
+    expect(await screen.findByText("Manage binder →")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /request to collaborate/i }),
+    ).not.toBeInTheDocument();
+    // The owner path must not query collection_join_requests as the requester.
+    await waitFor(() => expect(mockRpc).not.toHaveBeenCalled());
   });
 });
