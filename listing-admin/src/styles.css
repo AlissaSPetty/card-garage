@@ -4012,6 +4012,22 @@ html[data-theme="dark"] .cd-graded-details-toggle {
     display: contents;
   }
 
+  /* `display: contents` above dissolves the .cd-left/.cd-right boxes, so their
+     children become direct grid items of .cd-body's single 1fr track. Grid
+     items default to `min-width: auto` (their min-content), so a child with a
+     wide, non-shrinking min-content — the Recharts price-history chart, a
+     nowrap price/row, the research tab strip — grows the track past the
+     viewport instead of fitting it; .cd-shell's `overflow-x: clip` (issue #39)
+     then hides that overflow with no way to scroll to it ("page wider than the
+     screen, doesn't scroll", issue #66). .cd-right used to carry `min-width: 0`
+     as a real box; restore it on the flattened items (both columns) so each
+     item shrinks to the track and its own inner wrap/ellipsis/scroll handles
+     the rest. */
+  .cd-left > *,
+  .cd-right > * {
+    min-width: 0;
+  }
+
   /* Narrow stack order (handoff §"Card and sealed research"):
      identity → listings → analysis(tabs) → details. */
   .cd-art-wrap {
