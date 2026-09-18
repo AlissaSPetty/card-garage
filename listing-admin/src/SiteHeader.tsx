@@ -777,20 +777,30 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
               />
             </form>
             <div className="cg-sh-mobile-nav">
-              {navItems.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className={`cg-sh-mnav${active === item.key ? " is-active" : ""}`}
-                  aria-label={item.label}
-                >
-                  <span className="cg-sh-mnav-ic">
-                    {item.icon}
-                    {item.badge != null && item.badge > 0 && <span className="cg-sh-mnav-dot" />}
-                  </span>
-                  <span className="cg-sh-mnav-label">{item.label}</span>
-                </Link>
-              ))}
+              {/* Drop the "My Collection" icon on mobile (issue #55): the
+                  persistent binder control at the end of this row already
+                  represents the collection (shows the active collection name,
+                  opens the switcher, and its scope buttons navigate to
+                  /collection), and the drawer keeps a direct "My Collection"
+                  link. Six icons + the binder overflowed the ~350px row into a
+                  horizontal scroll that crowded the binder button; dropping the
+                  redundant one lets everything fit. */}
+              {navItems
+                .filter((item) => item.key !== "collection")
+                .map((item) => (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className={`cg-sh-mnav${active === item.key ? " is-active" : ""}`}
+                    aria-label={item.label}
+                  >
+                    <span className="cg-sh-mnav-ic">
+                      {item.icon}
+                      {item.badge != null && item.badge > 0 && <span className="cg-sh-mnav-dot" />}
+                    </span>
+                    <span className="cg-sh-mnav-label">{item.label}</span>
+                  </Link>
+                ))}
               <BinderControl session={session} variant="mobile" />
             </div>
           </div>
