@@ -86,7 +86,9 @@ export function LatestSetCarousel({
                 <span className="cg-home-lsc-name">
                   {stripTrailingCardNumber(c.name, c.cardNumber)}
                 </span>
-                <span className="cg-home-lsc-number">{c.cardNumber ?? "—"}</span>
+                {c.cardNumber && (
+                  <span className="cg-home-lsc-number">{c.cardNumber}</span>
+                )}
                 <span className="cg-home-lsc-price">
                   {c.priceCents != null ? fmtCents(c.priceCents) : "—"}
                 </span>
