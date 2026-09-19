@@ -9,7 +9,7 @@
  * contain it literally). It is not a misspelling; it is an ABBREVIATION, and
  * no amount of fuzzy matching reaches one — "etb" and "elite trainer box"
  * share no trigrams. The only thing that knows they mean the same is a person,
- * which is why the table (`card_search_alias`, migration 20261065000000) is
+ * which is why the table (`card_search_alias`, migration 20261067000000) is
  * hand-curated and must stay that way.
  *
  * ── WHERE THIS APPLIES ───────────────────────────────────────────────────────

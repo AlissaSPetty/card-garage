@@ -254,7 +254,7 @@ export function applyNameTokenRewrites(raw: string, rewrites: NameTokenRewrite[]
 
 /**
  * ── SEALED NOMENCLATURE ALIASES (phase 4) ───────────────────────────────────
- * The matching half of `card_search_alias` (migration 20261065000000) lives
+ * The matching half of `card_search_alias` (migration 20261067000000) lives
  * here, with the tokenizer it has to agree with, and stays DEPENDENCY-FREE so
  * a DB-backed test — and anything outside the React app — can drive it. The
  * table read and its hook are in searchAliases.ts.
@@ -390,7 +390,7 @@ export function expandAliases(
  *
  * MATCHED AGAINST THE REAL VALUES, so there is NO curation table. Rarity is a
  * closed set the catalog already publishes (28 distinct values on the singles
- * side; `list_pokemon_card_rarities()`, migration 20261066000000), and matching
+ * side; `list_pokemon_card_rarities()`, migration 20261068000000), and matching
  * typed words against those values produces the intended semantics for free —
  * measured 2026-09-18:
  *

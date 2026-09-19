@@ -1,7 +1,7 @@
 /**
  * The catalog's rarity vocabulary (fuzzy search, phase 5).
  *
- * ONE read (`list_pokemon_card_rarities()`, migration 20261066000000) serving
+ * ONE read (`list_pokemon_card_rarities()`, migration 20261068000000) serving
  * TWO consumers, which is why this is its own module rather than living inside
  * either of them:
  *

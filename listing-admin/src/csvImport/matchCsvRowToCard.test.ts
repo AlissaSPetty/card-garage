@@ -163,7 +163,7 @@ describe("matchSinglesCsvRow", () => {
     const result = await matchSinglesCsvRow({ name: "Mr Mime", set: "Base Set", cardNumber: "6" });
     expect(result).toEqual({ status: "matched", card: expect.objectContaining({ id: "c1" }) });
     expect(attempts).toHaveLength(2);
-    expect(namePatterns(attempts[1])).toEqual(["\\ymr\\y", "\\ymime"]);
+    expect(namePatterns(attempts[1])).toEqual(["\\ymr\\y", "\\ymime\\y"]);
     // Every other scoping survives the second attempt.
     expect(argsFor(attempts[1], "eq")).toEqual([["card_set", "Base Set"]]);
     expect(argsFor(attempts[1], "ilike")).toEqual([]);
@@ -245,10 +245,10 @@ describe("matchSealedCsvRow", () => {
     const result = await matchSealedCsvRow({ name: "Elite Trainer Box Surging" });
     expect(result).toEqual({ status: "matched", card: expect.objectContaining({ id: "s1" }) });
     expect(namePatterns(attempts[1])).toEqual([
-      "\\yelite",
-      "\\ytrainer",
-      "\\ybox",
-      "\\ysurging",
+      "\\yelite\\y",
+      "\\ytrainer\\y",
+      "\\ybox\\y",
+      "\\ysurging\\y",
     ]);
     expect(argsFor(attempts[1], "ilike")).toEqual([]);
   });

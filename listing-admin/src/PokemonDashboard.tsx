@@ -929,6 +929,22 @@ export default function PokemonDashboard({
   const singlesTierRef = useRef(singlesLadder.tier);
   singlesTierRef.current = singlesLadder.tier;
 
+  // "Any rarity" while a rescue routed one is not a no-op: `rarityValues: []`
+  // is ALSO the untouched default, so setting it to [] again changes nothing
+  // the ladder can see and the routed value would keep winning in
+  // effectiveGridFilters every render. Picking "Any" here is the user
+  // rejecting the whole inferred rescue for this term — the same statement
+  // "Search instead for X" makes — so it opts the term out exactly like that
+  // does, which is also what stops a routed rarity from surviving a correction
+  // it came bundled with.
+  const handleRarityFilterChange = useCallback(
+    (next: string[]) => {
+      if (next.length === 0 && routedRarityValues.length > 0) keepOriginalSearchTerm();
+      updatePokemonRarityFilter(next);
+    },
+    [routedRarityValues, keepOriginalSearchTerm, updatePokemonRarityFilter],
+  );
+
   const gridQuery = useQuery({
     queryKey: gridQueryKeyFor(pokemonCardsPage, effectiveGridFilters, ownedCardIds, hotIds, singlesLadder.tier),
     enabled:
@@ -1607,7 +1623,7 @@ export default function PokemonDashboard({
               // search routed a rarity, the dropdown must say so rather than
               // read "Any rarity" beside a grid that is clearly filtered.
               value={effectiveGridFilters.rarityValues}
-              onChange={updatePokemonRarityFilter}
+              onChange={handleRarityFilterChange}
               loading={rarityVocabulary.isLoading}
             />
             <div className="db-filter-field">

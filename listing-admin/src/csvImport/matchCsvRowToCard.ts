@@ -1,7 +1,7 @@
 import { supabase } from "../supabaseClient";
 import { isSealedProduct } from "../CardPricingPanel";
 import { ilikeContainsPattern } from "../pokemonDashboardGridFetch";
-import { nameSearchPatterns } from "../cardNameSearch";
+import { nameSearchFilterForTier } from "../cardNameSearch";
 
 export type CardMatchCandidate = {
   id: string;
@@ -42,6 +42,16 @@ function resolveCandidates(candidates: CardMatchCandidate[]): CsvRowMatch {
  * import, where the user is not watching each row. As a fallback it can only
  * ADD recall where there was none ("Mr Mime", "Ho Oh", a CSV that writes the
  * set before the product name), and never takes a match away.
+ *
+ * The fallback deliberately uses TIER 1 (every token word-bounded), not the
+ * ladder's tier 2 prefix form: a prefix match on the last token exists to
+ * rescue a user still mid-keystroke, which has no meaning for a CSV row —
+ * the name is already complete. For a sealed row, which carries no
+ * card_set/card_number to narrow against, a prefix match can silently
+ * resolve a near-miss name to one unrelated product (a single confident
+ * `matched`, not `ambiguous` or `not_found`) instead of admitting the row
+ * didn't match. Bounding every token trades away that one piece of recall
+ * (a half-typed last word) for never matching the wrong product.
  */
 type NameFilterMode = "phrase" | "tokens";
 
@@ -57,8 +67,8 @@ function nameFilterFor(name: string, mode: NameFilterMode): NameFilter | null {
     const pattern = ilikeContainsPattern(name);
     return pattern ? { kind: "phrase", pattern } : null;
   }
-  const patterns = nameSearchPatterns(name);
-  return patterns ? { kind: "tokens", patterns } : null;
+  const filter = nameSearchFilterForTier(name, 1);
+  return filter && filter.kind === "patterns" ? { kind: "tokens", patterns: filter.patterns } : null;
 }
 
 /** Best-effort match: exact set + name match + normalized card_number. */

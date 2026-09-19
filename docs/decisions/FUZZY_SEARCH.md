@@ -2,8 +2,8 @@
 
 **Shipped 2026-09-18 in five phases.** Branch `fuzzy-matching`; migrations
 `20261064000000_search_token_dictionary.sql`,
-`20261065000000_card_search_alias.sql` and
-`20261066000000_list_card_rarities.sql`.
+`20261067000000_card_search_alias.sql` and
+`20261068000000_list_card_rarities.sql`.
 
 History, not a work queue. CLAUDE.md wins on any disagreement.
 
@@ -322,5 +322,5 @@ already runs a strict-then-tokenized two-rung ladder whose widening could flip a
 | tier applied to the query | `listing-admin/src/pokemonDashboardGridFetch.ts` |
 | wired on four surfaces | `PokemonDashboard.tsx` (singles + sealed), `SearchPage.tsx` (both sections) |
 | dictionary + RPC + pg_cron | `supabase/migrations/20261064000000_search_token_dictionary.sql` |
-| alias table | `supabase/migrations/20261065000000_card_search_alias.sql` |
-| rarity vocabulary RPC + rarity aliases | `supabase/migrations/20261066000000_list_card_rarities.sql` |
+| alias table | `supabase/migrations/20261067000000_card_search_alias.sql` |
+| rarity vocabulary RPC + rarity aliases | `supabase/migrations/20261068000000_list_card_rarities.sql` |

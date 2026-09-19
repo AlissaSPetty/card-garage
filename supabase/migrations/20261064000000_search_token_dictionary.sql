@@ -185,6 +185,16 @@ begin
     return;
   end if;
 
+  -- Refuse a grossly oversized array BEFORE the loop rather than relying on
+  -- the per-element v_seen cap below to bail out at element 9: this caller is
+  -- anon-reachable, and a request holding, say, a million-element array
+  -- still costs something to have been bound into p_tokens at all. 64 is
+  -- comfortably past the 8-element cap the loop already enforces — this is a
+  -- backstop against a pathological payload, not a real limit anyone hits.
+  if array_length(p_tokens, 1) > 64 then
+    return;
+  end if;
+
   foreach v_input in array p_tokens loop
     -- Bounded input: this is anon-callable, so a caller cannot make it do
     -- unbounded work. Eight tokens is already past any real card or sealed

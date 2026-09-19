@@ -91,6 +91,13 @@ create policy card_search_alias_public_read
   to anon, authenticated
   using (true);
 
+-- Belt and braces: 20260717000000's default privileges hand every new table
+-- `grant all` to anon/authenticated, so without this an anon/authenticated
+-- role technically HOLDS insert/update/delete privilege on this table — RLS
+-- (no write policy above) is what actually blocks it, but revoking the
+-- unused grant means a future RLS mistake isn't the only thing standing
+-- between anon and a write here.
+revoke all on public.card_search_alias from anon, authenticated;
 grant select on public.card_search_alias to anon, authenticated;
 grant all    on public.card_search_alias to service_role;
 -- No INSERT/UPDATE/DELETE policy at all: curation happens in a migration or

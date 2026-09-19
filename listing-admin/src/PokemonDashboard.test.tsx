@@ -90,7 +90,7 @@ beforeEach(() => {
     }
     if (name === "list_pokemon_card_rarities") {
       // The real singles vocabulary, trimmed to the values these tests use
-      // (migration 20261066000000; full 28-value list + counts in its header).
+      // (migration 20261068000000; full 28-value list + counts in its header).
       return Promise.resolve({
         data: [
           { rarity: "Rare", card_count: 3535 },

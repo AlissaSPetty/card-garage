@@ -1,5 +1,5 @@
 // DB-backed integration test for the search alias table and the ladder's
-// rescue stage (migration 20261065000000, fuzzy search phase 4).
+// rescue stage (migration 20261067000000, fuzzy search phase 4).
 //
 // `surging sparks etb` is the query the first three phases cannot reach: the
 // relaxation ladder tries the phrase, then each token as a whole word, then as

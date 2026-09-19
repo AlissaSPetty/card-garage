@@ -468,6 +468,19 @@ export default function SearchPage({ session }: Props) {
     singlesLadder.routedRarityValues.length > 0
       ? singlesLadder.routedRarityValues
       : singlesRarityValues;
+  // "Any rarity" while a rescue routed one is not a no-op: `crar` is already
+  // absent, so re-setting it to absent changes nothing the ladder can see and
+  // the routed value would keep winning in effectiveRarityValues every
+  // render. Picking "Any" here is the user rejecting the whole inferred
+  // rescue for this term, so it opts the term out exactly like "Search
+  // instead for X" does — mirrors PokemonDashboard.tsx's identical fix.
+  const handleSinglesRarityChange = useCallback(
+    (next: string[]) => {
+      if (next.length === 0 && singlesLadder.routedRarityValues.length > 0) keepOriginalSearchTerm();
+      setSinglesRarity(next);
+    },
+    [singlesLadder.routedRarityValues, keepOriginalSearchTerm, setSinglesRarity],
+  );
 
   const singlesQuery = useQuery({
     queryKey: [
@@ -734,7 +747,7 @@ export default function SearchPage({ session }: Props) {
                       // here rather than reading "Any rarity" beside a grid
                       // that is clearly filtered.
                       value={effectiveRarityValues}
-                      onChange={setSinglesRarity}
+                      onChange={handleSinglesRarityChange}
                       loading={rarityVocabulary.isLoading}
                     />
                     <select
