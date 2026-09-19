@@ -102,12 +102,12 @@ describe("SearchPage", () => {
       expect(screen.getByTestId("singles-grid")).toHaveTextContent("2 rows / 42 total");
     });
     expect(screen.queryByTestId("sealed-grid")).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Sealed products · 3/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Sealed · 3/ })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Cards · 42/ })).toBeInTheDocument();
     expect(screen.getByText(/Results for/)).toBeInTheDocument();
 
     // Switching surfaces the sealed grid and hides the cards one.
-    fireEvent.click(screen.getByRole("tab", { name: /Sealed products/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Sealed/ }));
     expect(screen.getByTestId("sealed-grid")).toHaveTextContent("1 rows / 3 total");
     expect(screen.queryByTestId("singles-grid")).not.toBeInTheDocument();
 
@@ -178,7 +178,7 @@ describe("SearchPage", () => {
     // Default tab isn't written (absent = default).
     expect(screen.getByTestId("loc")).not.toHaveTextContent("tab=");
 
-    fireEvent.click(screen.getByRole("tab", { name: /Sealed products/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Sealed/ }));
     await waitFor(() => {
       expect(screen.getByTestId("loc")).toHaveTextContent("tab=sealed");
     });

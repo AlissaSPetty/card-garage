@@ -796,26 +796,41 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
                 </div>
               )}
             </div>
-            <form
-              className="cg-sh-search cg-sh-search--mobile"
-              role="search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                submitSearch();
-              }}
-            >
-              <span className="cg-sh-search-ic">{ic.search}</span>
-              <input
-                ref={mobileSearchInputRef}
-                type="search"
-                className="cg-sh-search-input"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search cards, sets, sealed…"
-                aria-label="Search cards"
-                autoComplete="off"
-              />
-            </form>
+            <div className="cg-sh-mobile-searchrow">
+              <form
+                className="cg-sh-search cg-sh-search--mobile"
+                role="search"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submitSearch();
+                }}
+              >
+                <span className="cg-sh-search-ic">{ic.search}</span>
+                <input
+                  ref={mobileSearchInputRef}
+                  type="search"
+                  className="cg-sh-search-input"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search cards, sets, sealed…"
+                  aria-label="Search cards"
+                  autoComplete="off"
+                />
+              </form>
+              {/* Cards/Sealed domain switch (D1): mobile had no way to reach
+                  it at all -- desktop only renders <DomainSwitch> in its top
+                  brand row, which has no mobile equivalent. Placed beside the
+                  search field rather than in the brand row (tried first) or
+                  the icon subnav below: the brand row had no width to spare
+                  without hiding "Card Garage" on nearly every phone, and this
+                  spot needs no such compromise -- the search field is the one
+                  element in this header built to flex, so it simply gives up
+                  width to its new neighbor. Search leads (operator call) so
+                  the search field -- the thing every visitor uses -- lands in
+                  the same left-aligned spot every row does, rather than
+                  jogging right on this one row alone. */}
+              <DomainSwitch />
+            </div>
             <div className="cg-sh-mobile-nav">
               {/* Drop the "My Collection" icon on mobile (issue #55): the
                   persistent binder control at the end of this row already

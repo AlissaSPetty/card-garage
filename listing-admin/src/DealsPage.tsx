@@ -38,7 +38,7 @@ export default function DealsPage({ session }: Props) {
 
   return (
     <div className="app-shell">
-      <main className="billing-page">
+      <main className="billing-page deals-page">
         <h1 className="billing-page-title">Deals</h1>
         <p className="text-muted">
           Active eBay Buy-It-Now listings priced below what the same card and finish has

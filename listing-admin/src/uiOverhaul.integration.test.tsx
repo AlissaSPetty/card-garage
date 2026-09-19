@@ -252,13 +252,22 @@ describe("Domain switch (D1)", () => {
     });
     // Every domain-switch instance (desktop/mobile) reflects the new state
     // via aria-pressed — the shared useDomain hook re-renders every consumer,
-    // not just the one that was clicked.
-    for (const btn of screen.getAllByRole("button", { name: "Sealed" })) {
-      expect(btn).toHaveAttribute("aria-pressed", "true");
-    }
-    for (const btn of screen.getAllByRole("button", { name: "Cards" })) {
-      expect(btn).toHaveAttribute("aria-pressed", "false");
-    }
+    // not just the one that was clicked. Wrapped in waitFor: this now
+    // exercises a real second instance (the mobile switch, added alongside
+    // the desktop one), and asserting synchronously right after an unrelated
+    // waitFor (the localStorage check above) assumes every subscriber's
+    // cross-instance re-render has already committed by that exact point —
+    // true in most runs, but a real source of CI-only flakiness once a
+    // second consumer existed to race against (caught via a CI failure that
+    // did not reproduce locally across several full-suite runs).
+    await waitFor(() => {
+      for (const btn of screen.getAllByRole("button", { name: "Sealed" })) {
+        expect(btn).toHaveAttribute("aria-pressed", "true");
+      }
+      for (const btn of screen.getAllByRole("button", { name: "Cards" })) {
+        expect(btn).toHaveAttribute("aria-pressed", "false");
+      }
+    });
   });
 
   it("a domain-dependent surface (Home) re-renders when the domain changes", async () => {

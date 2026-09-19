@@ -34,7 +34,15 @@ export default function DealCard({
 
   return (
     <li className="deal-card">
-      <Link to={`/card/${deal.pokemon_card_image_id}`} className="deal-card-thumb">
+      {/* The card name's stretched-link overlay already covers the art, so this
+          link is pointer-only: hidden from AT and off the tab order, to avoid
+          a second tab stop and a duplicate announcement for one destination. */}
+      <Link
+        to={`/card/${deal.pokemon_card_image_id}`}
+        className="deal-card-thumb"
+        aria-hidden="true"
+        tabIndex={-1}
+      >
         {deal.image_url ? (
           <img src={deal.image_url} alt="" loading="lazy" />
         ) : (
@@ -43,6 +51,10 @@ export default function DealCard({
       </Link>
 
       <div className="deal-card-body">
+        {/* Stretched link (see .deal-card-name::after): the whole card surface
+            activates this, so the art and every line of copy are clickable,
+            while the accessible name stays just the card name rather than a
+            run-on of every price on the card. */}
         <Link to={`/card/${deal.pokemon_card_image_id}`} className="deal-card-name">
           {deal.name}
         </Link>

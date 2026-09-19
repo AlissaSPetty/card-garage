@@ -11,7 +11,7 @@ import {
   soldSourceTooltip,
 } from "../soldCompSource";
 import MarkSoldControl from "../MarkSoldControl";
-import { IconPlus, IconPencil, IconClose } from "../ui/icons";
+import { IconPlus, IconPencil, IconClose, IconStar } from "../ui/icons";
 import AlertSparkline from "./AlertSparkline";
 import AlertAddForm from "./AlertAddForm";
 import { pctAway, type AlertChip, type AlertDeal, type AlertRow } from "./alertsModel";
@@ -148,7 +148,7 @@ export default function AlertsTable({
                                 title={watched ? "Remove from favorites" : "Add to favorites"}
                                 onClick={() => onToggleWatch(row.cardId, watched)}
                               >
-                                ★
+                                <IconStar size={14} filled={watched} />
                               </button>
                             )}
                           </span>

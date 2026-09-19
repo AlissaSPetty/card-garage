@@ -142,6 +142,25 @@ export function IconRefresh({ size, strokeWidth, ...rest }: IconProps & { stroke
 
 /** Speech-bubble glyph for the "Send feedback" FAB — deliberately not a
  * literal bug icon, since feedback also covers feature/improvement/other. */
+/**
+ * Favorite / watchlist star. `filled` is the ON state: the shape itself
+ * carries the state (outline = not favorited, solid = favorited), so it never
+ * depends on colour alone the way the old ★ text glyph did — that rendered a
+ * solid star in both states and only swapped grey for gold.
+ */
+export function IconStar({
+  size,
+  strokeWidth,
+  filled,
+  ...rest
+}: IconProps & { strokeWidth?: number; filled?: boolean }) {
+  return (
+    <svg {...base({ size, strokeWidth, ...rest })} fill={filled ? "currentColor" : "none"}>
+      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+    </svg>
+  );
+}
+
 export function IconFeedback({ size, strokeWidth, ...rest }: IconProps & { strokeWidth?: number }) {
   return (
     <svg {...base({ size, strokeWidth, ...rest })}>

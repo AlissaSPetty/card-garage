@@ -527,6 +527,19 @@ html[data-theme="dark"] .auth-method-toggle button.active {
   font-size: 0.9rem;
 }
 
+/* Overflow backstop, scoped to /deals rather than added to the shared
+   .billing-page (also reused by Settings/Billing/Set Completion, where an
+   unscoped overflow-x:clip could silently hide an intentional horizontal
+   scroller in one of those). Same pattern as .cd-shell (issue #39) and
+   .cg-home-section: a list of many variable-width DealCards is exactly the
+   shape of container that class of bug hits in production data this repo's
+   dev sample doesn't reproduce (a long sealed-product name, an unusual
+   card-set string) -- reported as "the page scrolls instead of fitting the
+   screen" on mobile, which is what this backstop turns back into a clip. */
+.deals-page {
+  overflow-x: clip;
+}
+
 /* Set Completion (checklist) reuses .billing-page for its frame/spacing but
    the card grid reads cramped at that 720px cap — let it fill the body's own
    1180px ceiling (styles.css:143) instead of DealsPage's narrower column. */
@@ -2824,7 +2837,15 @@ html[data-theme="dark"] .sold-trust-meter--flagged { color: var(--cg-danger); }
   display: inline-flex;
   align-items: center;
   margin-left: 0.35em;
-  padding: 2px 3px;
+  /* The glyph is only 12x10px (3 bars at 3px wide + 1.5px gaps), so padding
+     IS the tap target. 7px puts it at 26x24, clearing the WCAG 2.5.8 AA
+     24x24 minimum that `2px 3px` (18x14) missed.
+     NOTE: a phone never sees this value — the ≤900px block near the end of
+     this file overrides it and is the one that governs mobile. This rule is
+     desktop/tablet only. A full 44x44 is deliberately NOT pursued at either
+     width: the meter renders inline inside grid-tile <Link>s, so a hit area
+     that large would swallow taps meant for the surrounding card. */
+  padding: 7px;
   background: none;
   border: 0;
   border-radius: 4px;
@@ -3672,6 +3693,8 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
   border: none;
   background: transparent;
   color: var(--neutral-500, #65656d);
+  /* .cd-share-btn is still a text glyph and needs this; .cd-watchlist-star is
+     now <IconStar>, sized by its own prop, and ignores it. */
   font-size: 1rem;
   line-height: 1;
   cursor: pointer;
@@ -3682,6 +3705,13 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
   color: var(--pk-blue-700);
 }
 
+/* ON state: <IconStar filled> makes the shape solid, and the accent colour
+   carries it the rest of the way. OFF is a plain outline in the same muted
+   grey as the share button beside it, so "not favorited" never reads as a
+   dimmed version of "favorited" (which a solid grey star did).
+   NB --pk-yellow-500 is NOT yellow: it resolves to oklch(72% 0.18 300), the
+   accent purple (and to --cg-tcg-accent under .cg-cd). The name is a
+   pre-existing misnomer — this renders purple, not gold. */
 .cd-watchlist-star--active {
   color: var(--pk-yellow-500, #f5a623);
 }
@@ -4029,16 +4059,26 @@ html[data-theme="dark"] .cd-graded-details-toggle {
   }
 
   /* Narrow stack order (handoff §"Card and sealed research"):
-     identity → listings → analysis(tabs) → details. */
+     identity → owned → listings → analysis(tabs) → details.
+     "My Collection" closes the identity group — after the series/number/set/
+     type blocks, immediately ahead of the market/pricing block. On a phone it
+     was previously down in the trailing "details" group below the research
+     tabs, so the one control a collector actually came to use — adjusting
+     what they own — took a long scroll past read-only pricing to reach.
+     Declared in visual order; keep it that way when adding to this list. */
   .cd-art-wrap {
-    order: -5;
+    order: -6;
   }
 
   .cd-name-block {
-    order: -4;
+    order: -5;
   }
 
   .cd-meta-grid {
+    order: -4;
+  }
+
+  .cd-collection-panel {
     order: -3;
   }
 
@@ -4054,10 +4094,11 @@ html[data-theme="dark"] .cd-graded-details-toggle {
     order: 0;
   }
 
-  /* Everything else — the left-rail collection/set panels and the alerts +
-     owner-count row — is "details", stacked after the analysis tabs. */
+  /* Everything else — the left-rail set panels and the alerts + owner-count
+     row — is "details", stacked after the analysis tabs. (The collection
+     panel is deliberately NOT in this group any more; it is promoted to the
+     identity group above.) */
   .cd-finish-tabs,
-  .cd-collection-panel,
   .cd-set-completion,
   .cd-set-explore,
   .cd-card-meta,
@@ -4081,6 +4122,32 @@ html[data-theme="dark"] .cd-graded-details-toggle {
   object-fit: contain;
   object-position: left center;
   margin: 0 0 8px;
+}
+
+/* Fallback modifier: a set with no wordmark logo but a symbol still gets a
+   kicker, in the same box, rather than nothing. .db-set-symbol's own
+   display/margin-right (meant for an inline glyph beside text) are
+   overridden to act like a standalone kicker; height/width/object-fit/
+   margin-bottom come from the shared .cd-set-logo-kicker class above. */
+.cd-set-logo-kicker.cd-set-logo-kicker--symbol {
+  display: block;
+  margin-right: 0;
+}
+
+/* Larger on a phone. 36px read as small; scaled up in proportion (36->48 is
+   the same ratio as 200->267, rounded). Desktop is untouched — only the
+   mobile size was reported as too small.
+   Placed here, immediately after the unconditional rule above, rather than
+   inside the "Narrow stack order" media block further up this file — a
+   media-query rule does not out-cascade an unconditional same-specificity
+   rule that comes LATER in the stylesheet; it only wins when it is ALSO
+   later. It was tried up there first and silently lost to the base rule
+   below it (measured 36px at 390px viewport, not 48). */
+@media (max-width: 820px) {
+  .cd-set-logo-kicker {
+    height: 48px;
+    max-width: 267px;
+  }
 }
 
 .cd-card-name {
@@ -4261,6 +4328,8 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--cg-border, rgba(128, 128, 128, 0.25));
   border-radius: 0.5rem;
+  /* Containing block for .deal-card-name's stretched-link overlay. */
+  position: relative;
 }
 
 .deal-card-thumb img,
@@ -4283,6 +4352,19 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 
 .deal-card-name {
   font-weight: 600;
+}
+
+/* Stretched link: the card name's link is extended over the whole card, so the
+   art and every line of copy navigate to the card. Preferred over wrapping the
+   copy in a second <Link>, which would have made the link's accessible name the
+   concatenation of every price and meta line on the card. Text selection inside
+   the card is the known trade-off. .deal-card-actions sits above it so the eBay
+   CTA and Mark sold still receive their own clicks. */
+.deal-card-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
 }
 
 .deal-card-prices {
@@ -4330,6 +4412,9 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 }
 
 .deal-card-actions {
+  /* Above the stretched-link overlay, or the buttons stop being clickable. */
+  position: relative;
+  z-index: 1;
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
@@ -4415,11 +4500,80 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 }
 
 @media (max-width: 640px) {
+  /* Phone layout: the card art runs full height down the left, with the copy
+     and the buttons stacked to its right. The three children are siblings
+     (thumb / body / actions), so a 2-col grid with the thumb spanning both
+     rows gets there without touching the markup. Replaces a flex-wrap layout
+     that put a small 44x61 thumb inline with the text and wrapped the
+     buttons onto their own full-width row underneath. */
   .deal-card {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: clamp(100px, 36%, 148px) minmax(0, 1fr);
+    grid-template-areas:
+      "thumb body"
+      "thumb actions";
+    align-items: start;
+    column-gap: 0.75rem;
+    row-gap: 0.5rem;
   }
-  .deal-card-actions {
+
+  .deal-card-thumb {
+    grid-area: thumb;
+    /* Spans both rows via the area above; stretch makes it the full height of
+       whichever side is taller, which is the point of this layout. */
+    align-self: stretch;
+    display: block;
+    height: 100%;
+  }
+
+  .deal-card-thumb img,
+  .deal-card-thumb-empty {
     width: 100%;
+    height: 100%;
+    /* contain, never cover: the art is the thing being sold, so it must not be
+       cropped or distorted. A card is 44:61, far wider than this column's
+       ratio once the right-hand stack sets the height, so the art centres with
+       slack above and below — which is why the img's grey plate is dropped
+       below (an empty grey band reads as a broken image). The placeholder
+       keeps its plate: there, the grey IS the content. */
+    object-fit: contain;
+  }
+
+  .deal-card-thumb img {
+    background: transparent;
+  }
+
+  .deal-card-body {
+    grid-area: body;
+  }
+
+  /* The right column sets the card's height, and every extra wrapped line
+     there is more slack the art has to centre inside. These keep the two
+     sides closer in proportion: the set/number/finish line is one line with
+     an ellipsis rather than two, and the price row fits on fewer. */
+  .deal-card-meta {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .deal-card-prices {
+    gap: 0.25rem 0.4rem;
+  }
+
+  .deal-card-bin {
+    font-size: 1rem;
+  }
+
+  .deal-card-comp {
+    font-size: 0.85rem;
+  }
+
+  .deal-card-actions {
+    grid-area: actions;
+    /* Base rule sets min-width: 8.5rem, which would floor the text column and
+       push the grid past a 320px viewport. */
+    width: auto;
     min-width: 0;
   }
 }
@@ -4453,6 +4607,17 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 @media (max-width: 620px) {
   .cd-section-row {
     flex-direction: column;
+  }
+
+  /* .cd-section-row-item's base `flex: 1 1 0` sizes each item along the row's
+     main axis, which becomes height once the row stacks to a column above —
+     a 0 flex-basis with no defined container height collapses both items to
+     ~0px tall (Price Alerts + Owned by Collectors rendered but invisible on
+     every phone, issue found in the mobile audit). `flex: 1 1 auto` sizes
+     each item to its own content height instead, since a column layout has
+     nothing to distribute stretch across anyway. */
+  .cd-section-row-item {
+    flex: 1 1 auto;
   }
 }
 
@@ -7416,6 +7581,87 @@ html[data-theme="dark"] .db-list-header {
 @media (max-width: 700px) {
   .db-list-col--tcg,
   .db-list-col--delta { display: none; }
+}
+
+/* ≤640px: restack the list row.
+   The row is a fixed-column flex line — art 40 + eBay 110 + the wrap's
+   actions 190 = 340px of non-shrinking columns before gaps and padding, so
+   under ~530px the only flexible column (.db-list-col--info, which holds the
+   card NAME) is squeezed to width 0 and the name vanishes entirely, while the
+   remaining columns spill over each other (the finish label and "2h ago"
+   landing on top of the price). Reported from search results on a phone.
+
+   So on a phone it stops being a table row and becomes a card: art down the
+   left, the name on its own line, and the price on the line BELOW the name
+   rather than beside it. The steppers move to their own full-width line under
+   both. Each result gets taller, which is the point — there is not room for a
+   5-column table on a 390px screen. */
+@media (max-width: 640px) {
+  /* The column headers label positions that no longer exist once stacked. */
+  .db-list-header {
+    display: none;
+  }
+
+  .db-list-row-wrap {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .db-list-row {
+    display: grid;
+    /* Art spans both rows on the left; name then price stack on the right. */
+    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-areas:
+      "art info"
+      "art ebay";
+    align-items: start;
+    column-gap: 12px;
+    row-gap: 4px;
+    padding: 10px 14px;
+  }
+
+  .db-list-col--art { grid-area: art; width: auto; }
+  .db-list-col--info { grid-area: info; }
+
+  .db-list-col--ebay {
+    grid-area: ebay;
+    width: auto;
+    /* Left, not right: it now sits under the name rather than in a right-hand
+       column, and a right-aligned price under a left-aligned name reads as a
+       different row's value. */
+    text-align: left;
+  }
+
+  /* The base `.db-list-col--ebay .db-list-price` flexes to flex-end for the
+     right-hand table column. Higher specificity, since that rule is defined
+     after this block. */
+  .db-list-row .db-list-col--ebay .db-list-price {
+    justify-content: flex-start;
+  }
+
+  /* A bigger thumbnail, since the row is taller now and 40px reads as an
+     afterthought next to two lines of copy. */
+  .db-list-art {
+    width: 44px;
+    height: 61px;
+  }
+
+  /* The name no longer competes with the price for the same line, so let it
+     use the width it has. */
+  .db-list-name {
+    font-size: 0.9rem;
+    white-space: normal;
+  }
+
+  .db-list-col--actions {
+    width: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 0 14px 10px;
+  }
 }
 
 /* The outbound "↗" sits right up against the price otherwise, and reads as a
@@ -10487,11 +10733,36 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-alert-pop-search input {
   flex: 1; min-width: 0; background: none; border: none; outline: none;
   color: var(--cd-text); font-family: var(--font-body); font-size: 13px;
+  /* The real driver of the oversized mobile search bar: the global base
+     `input { padding: 0.5rem 0.65rem; margin-bottom: 0.75rem; max-width:
+     420px }` rule (styles.css, form defaults) is a type selector, lower
+     specificity than this class+type one, so it only loses properties this
+     rule also sets. margin-bottom and padding were never among them, so a
+     12px bottom margin plus 8px top/bottom padding were silently stacking
+     inside the already-padded, already-bordered search pill — this input
+     draws its own box via .cg-cd-alert-pop-search, not the global input
+     chrome. Zeroed all three explicitly rather than relying on omission. */
+  margin: 0;
+  padding: 0;
+  max-width: none;
 }
 .cg-cd-alert-pop-esc {
+  position: relative;
   font-family: var(--font-mono); font-size: 8px; font-weight: 700;
   color: var(--cd-muted); border: 1px solid var(--cd-border); background: none;
   border-radius: 4px; padding: 3px 6px; cursor: pointer;
+}
+/* Invisible hit-area extension (same idiom as .sold-trust-meter-btn /
+   .cg-home-lsc-arrow): touch-target reach without growing the visible
+   button. Load-bearing on mobile — the flex row's `align-items: center`
+   sizes the WHOLE search bar to its tallest child, so giving this button a
+   real min-height: 44px (the app's usual mobile tap-target rule) inflated
+   the entire search field to 66px for a button whose own content is ~24px
+   tall (reported: the "new alert" search bar reading as oversized). */
+.cg-cd-alert-pop-esc::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
 }
 .cg-cd-alert-pop-hint { margin: 10px 0; font-family: var(--font-body); font-size: 11px; color: var(--cd-muted); }
 .cg-cd-alert-pop-results { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
@@ -10546,31 +10817,35 @@ html[data-theme="dark"] .cg-cd {
 
 /* ── Favorite star (watchlist toggle) ────────────────────────────────────────
    Trails the card name on the name line (no extra column — the edit row's
-   colSpan stays 7). Filled/gold when the card is on the watchlist — the same
-   set the Wishlist tab reads, so starring here adds it there. */
+   colSpan stays 7). Solid + accent-coloured when the card is on the watchlist,
+   a plain outline when it is not — the same set the Wishlist tab reads, so
+   starring here adds it there. */
 .cg-cd-alert-namecell .cg-cd-row-name { min-width: 0; }
 .cg-cd-alert-namecell:hover .cg-cd-row-name { color: var(--cd-accent); }
 /* The name box reserves two lines (min-height: 2.5em, for wrapping sealed
    names), so align the star to the name's TEXT BASELINE — not the tall box's
-   centre (reads as "below" a 1-line name) nor its top. The ★ glyph (U+2605)
-   isn't in the display font and renders from a fallback with different metrics,
-   so baseline alignment is the only thing that lines it up with the name text. */
+   centre (reads as "below" a 1-line name) nor its top.
+   The glyph is now <IconStar> rather than the ★ text character. An inline SVG
+   baselines on its BOTTOM edge, which sits a touch high against the name's
+   descender line, so it is nudged down — the old text glyph needed no nudge
+   because it carried its own font metrics. */
 .cg-cd-alert-namecell .cg-cd-row-name-line { align-items: baseline; }
 .cg-cd-alert-star {
   flex: 0 0 auto;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   padding: 0;
   border: none;
   background: transparent;
   color: var(--cd-muted);
-  font-size: 13px;
   line-height: 1;
   vertical-align: baseline;
+  transform: translateY(0.15em);
   cursor: pointer;
   transition: color 0.12s ease, transform 0.08s ease;
 }
 .cg-cd-alert-star:hover { color: var(--cg-accent); }
-.cg-cd-alert-star:active { transform: scale(0.9); }
+.cg-cd-alert-star:active { transform: translateY(0.15em) scale(0.9); }
 .cg-cd-alert-star.is-active { color: var(--cg-accent); }
 
 /* ── Row actions: EDIT + Mark sold ───────────────────────────────────────────
@@ -10804,7 +11079,22 @@ html[data-theme="dark"] .cg-cd {
   font: 700 9px "Space Mono"; letter-spacing: 0.04em; padding: 3px 8px; border-radius: 4px;
   background: var(--cd-accent); color: var(--cd-on-accent);
 }
-.cg-set-mono { font-family: "Space Mono", monospace; font-weight: 700; color: var(--cd-text); }
+.cg-set-mono {
+  font-family: "Space Mono", monospace;
+  font-weight: 700;
+  color: var(--cd-text);
+  /* As a flex item (the notifications "Sending to <email> · Change" row,
+     .cg-set-sendingto), this needs to be able to shrink and truncate rather
+     than force its own min-content width — at 320px the fixed-width tag +
+     the Change button's 44px tap-target floor left no room and the email
+     pushed the row (and the whole page) past the viewport (mobile audit).
+     No-op in the other .cg-set-mono usages (plain paragraph text, no
+     constrained width to truncate against). */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
 .cg-set-mono-inline { font-family: "Space Mono", monospace; color: var(--cd-text-2); }
 .cg-set-soon {
   font: 700 10px "Space Mono"; color: var(--cd-muted);
@@ -10881,6 +11171,29 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-set-sendingto-change { margin-left: auto; font: 700 11px "Space Mono"; color: var(--cd-accent); }
 .cg-set-sendingto-change:hover:not(:disabled) { color: var(--cd-accent-hover); }
+
+/* ≤340px (the narrowest phones, e.g. iPhone SE): the "Sending to" label plus
+   the Change button's 44px tap-target floor left almost no room for the
+   email address, which truncated to nearly nothing (mobile audit). Drop the
+   label visually — the dot + accent-colored email + pencil icon still read
+   as "this is the notification destination".
+   This is the .sr-only clip treatment, NOT `display: none`, on purpose: the
+   text has to stay in the accessibility tree, and the alternative (an
+   aria-label on the roleless wrapper <span>) is not reliably announced,
+   which would drop the label entirely for screen readers at this width. */
+@media (max-width: 340px) {
+  .cg-set-sendingto-tag-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
 
 .cg-set-row--toggle {
   width: 100%; text-align: left; background: transparent; border: none;
@@ -11003,7 +11316,34 @@ html[data-theme="dark"] .cg-cd {
   .cg-set-nav {
     width: auto; border-right: none; border-bottom: 1px solid var(--set-border); padding: 16px 0;
   }
-  .cg-set-nav-list { flex-direction: row; overflow-x: auto; padding: 0 12px; gap: 4px; }
+  .cg-set-nav-list {
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 0 12px;
+    gap: 4px;
+    /* Scroll affordance: the 5 tabs don't fit a phone (Plan & billing,
+       Notifications and Danger zone scroll off with no other cue, found in
+       the mobile audit). Sections are also stacked below in page order, so
+       this aids the jump-nav shortcut; it is not the only way to reach one.
+
+       Scroll-attached "cover" layers over fixed "shadow" layers, so an edge
+       shadow appears ONLY when there is more content that way — none at an
+       end already reached, and none at all on a width where the strip
+       happens to fit. (A plain mask-image fade was tried first and faded the
+       last tab unconditionally, including when nothing was left to scroll.)
+       The covers are solid `--set-nav`, the nav's own background, so they
+       hide their shadow exactly; all four are background layers and so paint
+       under the items, leaving the 4% active-tab tint readable. */
+    background-image:
+      linear-gradient(var(--set-nav), var(--set-nav)),
+      linear-gradient(var(--set-nav), var(--set-nav)),
+      radial-gradient(farthest-side at 0% 50%, color-mix(in srgb, var(--cd-text) 18%, transparent), transparent),
+      radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--cd-text) 18%, transparent), transparent);
+    background-position: left center, right center, left center, right center;
+    background-size: 14px 100%;
+    background-repeat: no-repeat;
+    background-attachment: local, local, scroll, scroll;
+  }
   /* Square bottom corners so the active border-bottom reads as a straight
      line, not a curve following the corner radius. */
   .cg-set-nav-item { border-left: none; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; white-space: nowrap; }
@@ -11011,7 +11351,43 @@ html[data-theme="dark"] .cg-cd {
   .cg-set-signedin, .cg-set-nav-footer { display: none; }
   .cg-set-sections { padding: 20px 16px 40px; }
   .cg-set-panel-head { padding: 20px 16px 16px; }
-  .cg-set-row--grid, .cg-set-row-grid { grid-template-columns: 1fr; gap: 10px; }
+  /* Phone: keep the edit affordance ON the row, to the right of the copy.
+     The desktop grid is `200px 1fr auto` (copy / value / action); collapsing
+     it to a single `1fr` column stacked all three, which stretched the
+     pencil button into a full-width bar across the bottom of every setting.
+     Two columns instead: copy and its current value stack in column 1, and
+     the action sits in column 2 spanning both rows — the icon button, or the
+     cancel/save pair once the row is in edit mode. All four rows that use
+     these classes share that child order (copy, .cg-set-row-value, action),
+     and the action is conditionally absent while a row is being edited, in
+     which case column 2 simply resolves to zero width. */
+  .cg-set-row--grid, .cg-set-row-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-items: center;
+  }
+  .cg-set-row--grid > :first-child,
+  .cg-set-row-grid > :first-child {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .cg-set-row--grid > .cg-set-row-value,
+  .cg-set-row-grid > .cg-set-row-value {
+    grid-column: 1;
+    grid-row: 2;
+    /* The value can carry a trailing chip (the email row's VERIFIED). Let it
+       wrap to a second line rather than squeeze the value beside it — the
+       email was clipping to "alissa@pett…" by a couple of pixels. */
+    flex-wrap: wrap;
+  }
+  .cg-set-row--grid > .cg-set-icon-btn,
+  .cg-set-row-grid > .cg-set-icon-btn,
+  .cg-set-row--grid > .cg-set-inline-actions,
+  .cg-set-row-grid > .cg-set-inline-actions {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: center;
+  }
   .cg-set-plan-cards { grid-template-columns: 1fr; }
   .cg-set-plan-banner, .cg-set-stripe-row { flex-wrap: wrap; }
 }
@@ -11332,6 +11708,13 @@ html[data-theme="dark"] .cg-sh-pop {
   margin: 0;
   font: 500 12px var(--sh-font);
   color: var(--sh-text);
+  /* The mobile search field now shares its row with the domain switch (see
+     .cg-sh-mobile-searchrow), which narrows it enough that the placeholder
+     — "Search cards, sets, sealed…" — was cut off mid-word with a hard edge.
+     text-overflow only takes effect on the overflowing, non-focused/caret
+     end, so typing is unaffected. */
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .cg-sh-search-input:focus,
 .cg-sh-search-input:focus-visible { outline: none; background: transparent; box-shadow: none; }
@@ -11563,6 +11946,32 @@ html[data-theme="dark"] .cg-sh-pop {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
+/* Domain switch lives beside the search field (try #3 — the brand-row
+   placement tried first needed the "Card Garage" wordmark to hide on nearly
+   every phone to fit; this spot doesn't, since the search field is the one
+   element in this header already built to give up width). flex: none so the
+   switch keeps its own content width; the search field (below) is what
+   flexes. min-height matches .cg-sh-search--mobile's own rendered height
+   (measured, not assumed) so the two sit flush without a jog. Padding
+   tightened from the desktop 6px 13px to fit a much narrower budget. */
+.cg-sh-mobile-searchrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cg-sh-mobile-searchrow .cg-sh-search--mobile {
+  flex: 1;
+  min-width: 0;
+}
+.cg-sh-mobile-searchrow .cg-sh-domains {
+  flex: none;
+  min-height: 44px;
+}
+.cg-sh-mobile-searchrow .cg-sh-domain {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 9px;
+}
 .cg-sh-mnav {
   display: inline-flex;
   align-items: center;
@@ -11596,6 +12005,14 @@ html[data-theme="dark"] .cg-sh-pop {
 .cg-sh-mobile-nav .cg-sh-bindertrigger--mobile {
   margin-left: auto;
   min-height: 44px;
+  /* Override the base .cg-sh-bindertrigger's `flex: none` (flex-shrink: 0):
+     on a narrow phone the icon row + full binder name don't both fit, and
+     with flex-shrink 0 the trigger held its natural width and forced the
+     whole row into a horizontal scroll that clipped the name with no visual
+     cue it was cut off (issue found in the mobile audit, worst at 320px:
+     "My Collection" read as just "My"). Letting the trigger shrink puts its
+     existing `.cg-sh-binder-name` ellipsis to use instead. */
+  flex: 1 1 0;
   min-width: 0;
 }
 /* ≤620px: collapse the nav items to icon-only, freeing the row for the binder
@@ -11814,7 +12231,12 @@ html[data-theme="dark"] .cg-sh-pop {
     font-size: 0.9rem;
   }
 
-  /* Sold-trust ⚠ meter button. */
+  /* Sold-trust ⚠ meter button — 28x26 around the 12x10 glyph. THIS is the
+     value a phone gets; it overrides the base rule's 7px. Held short of
+     44x44 on purpose: the meter sits inline inside a grid-tile <Link>, so a
+     44px hit area would steal taps from the card link around it. Clears the
+     WCAG 2.5.8 AA 24x24 minimum, which is the applicable bar for a control
+     nested in a larger target. */
   .sold-trust-meter-btn { padding: 8px; }
 
   /* Inline −/+ steppers on card + list tiles — full 44×44. On a narrow 2-col
@@ -11937,13 +12359,6 @@ html[data-theme="dark"] .cg-sh-pop {
   }
   .cg-cd-alert-dirbtn,
   .cg-cd-alert-dirseg-btn { min-height: 44px; }
-  .cg-cd-alert-pop-esc {
-    min-width: 44px;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
   .cg-cd-alert-cancel-btn { min-width: 44px; min-height: 44px; }
 
   /* ── Settings ── */
@@ -12728,6 +13143,18 @@ html[data-theme="dark"] .cg-binder-archived {
 
 .cg-home-section {
   margin: 0;
+  /* The Top 24 movers carousel (.cg-t24-track) is a horizontally-scrolling
+     flex row — correctly self-contained via its own overflow-x: auto — but
+     on a narrow phone (found at 320px in the mobile audit, on both `/` and
+     `/catalog`, which share this section via the Hot 24 widget) its
+     intrinsic content width still pushed this section, and the whole page,
+     wider than the viewport. `min-width: 0` lets this section shrink as a
+     flex item on the home page's column layout; `overflow-x: clip` backstops
+     containment in `/catalog`'s different (non-flex-item) wrapping, matching
+     the same fix already used for this exact bug class on card detail
+     (`.cd-shell`'s `overflow-x: clip`, issue #39/#66). */
+  min-width: 0;
+  overflow-x: clip;
 }
 
 .cg-home-h2 {
@@ -12878,6 +13305,7 @@ html[data-theme="dark"] .cg-binder-archived {
 .cg-home-lsc-nav { display: flex; gap: 6px; }
 
 .cg-home-lsc-arrow {
+  position: relative;
   width: 30px;
   height: 30px;
   display: grid;
@@ -12887,6 +13315,16 @@ html[data-theme="dark"] .cg-binder-archived {
   border-radius: var(--radius-control);
   background: var(--cg-surface);
   color: var(--cg-text);
+}
+
+/* Invisible hit-area extension (mobile audit: 30px was under the ~44px
+   target used elsewhere). Capped at 3px — .cg-home-lsc-nav's 6px gap between
+   the two arrows is the limit before the two invisible hit areas would
+   overlap and make a tap ambiguous between prev/next. */
+.cg-home-lsc-arrow::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
 }
 
 .cg-home-lsc-arrow svg { display: block; }
@@ -12904,6 +13342,21 @@ html[data-theme="dark"] .cg-binder-archived {
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scrollbar-width: thin;
+  /* The next card intentionally peeks at the edge to hint scrollability, but
+     the scroll container's own edge was hard-cropping straight through its
+     art and title mid-word ("Charizard Sta…") with no ellipsis — the item's
+     own text-overflow:ellipsis only applies within its own box, not when a
+     parent clips the box itself (mobile audit). A fade reads as "more here"
+     instead of looking like a rendering glitch.
+     A mask is used here rather than the scroll-attached shadows on
+     .cg-set-nav-list because only a mask can fade the CARD ART itself, which
+     is the defect being fixed; a shadow would sit behind it and the crop
+     would remain. Known cosmetic limit of that choice: the mask is static,
+     so the last card is still faded once scrolled fully to the end. Making
+     it scroll-aware needs JS or scroll-driven animations, neither
+     verifiable without a browser pass. */
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
 }
 
 .cg-home-lsc-track:focus-visible {
@@ -12918,10 +13371,21 @@ html[data-theme="dark"] .cg-binder-archived {
   display: flex;
   justify-content: center;
   gap: 12px;
-  padding-top: 4px;
+  /* Symmetric 4px, not padding-top alone: this row is the last flex child of
+     .cg-home-lsc, which is `overflow: hidden`, so anything painting past the
+     row's box is cut. Two things do — the active dot's `transform: scale(1.25)`
+     renders an 8px dot at 10px (1px below its box) and the focus ring is
+     2px at 2px offset (4px). Without the bottom padding the active dot was
+     sliced flat along the bottom, reading as "not quite round" on a phone.
+     Phone-only because the dots render at all only when pageCount > 1: the
+     wider desktop carousel usually fits every card on one page. */
+  padding: 4px 0;
 }
 
 .cg-home-lsc-dot {
+  /* Matches .cg-t24-dot: without it these shrink as flex items and go oval
+     once a set has enough pages to fill the row. */
+  flex: 0 0 auto;
   position: relative;
   width: 8px;
   height: 8px;
@@ -13115,6 +13579,7 @@ html[data-theme="dark"] .cg-binder-archived {
    square with the chevron centered via grid place-items (font-size/line-height
    don't center an inline SVG). */
 .cg-t24-arrow {
+  position: relative;
   width: 30px;
   height: 30px;
   display: grid;
@@ -13125,6 +13590,16 @@ html[data-theme="dark"] .cg-binder-archived {
   background: var(--cg-surface);
   color: var(--cg-text);
   cursor: pointer;
+}
+
+/* Invisible hit-area extension, matching .cg-home-lsc-arrow (mobile audit:
+   30px was under the ~44px target elsewhere in the app). Capped at 3px —
+   .cg-t24-nav's 6px gap between the two arrows is the limit before the two
+   invisible hit areas would overlap and make a tap ambiguous. */
+.cg-t24-arrow::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
 }
 
 .cg-t24-arrow svg { display: block; }
@@ -13159,6 +13634,10 @@ html[data-theme="dark"] .cg-binder-archived {
   scroll-snap-type: x mandatory;
   scrollbar-width: thin;
   border-radius: var(--radius-panel);
+  /* Fade the peeking edge card instead of hard-cropping through its art and
+     title, matching .cg-home-lsc-track (mobile audit). */
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
 }
 
 .cg-t24-track:focus-visible {
