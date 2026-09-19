@@ -16,6 +16,11 @@
  *  - many finishes → the pill opens a small menu with a −/count/+ stepper per
  *    finish, so choosing "which variant" is one tap, not a separate screen.
  *
+ * The −/count/+ trio itself is `CollectionQuantityStepper`'s `inlineButtons`
+ * mode — the SAME component the Home/`/sets` carousel quick-adds use — rather
+ * than a hand-rolled duplicate, so there is one stepper implementation in the
+ * app, not two that can drift.
+ *
  * Presentational: quantity state and persistence stay in useCollection /
  * useCollectionLots on the parent; the FAB only reports adjustments via
  * `onAdjust`.
@@ -24,6 +29,7 @@ import { collectionKey, type CollectionQuantities } from "./useCollection";
 import { AnchoredPopover, useAnchoredPopover } from "./ui/AnchoredPopover";
 import { useSignInPrompt } from "./SignInPrompt";
 import { IconPlus } from "./ui/icons";
+import CollectionQuantityStepper from "./CollectionQuantityStepper";
 
 function finishLabel(finish: string): string {
   return finish === "Reverse Holo" ? "Rev. Holo" : finish;
@@ -36,50 +42,6 @@ function BookmarkGlyph() {
     <svg width="11" height="13" viewBox="0 0 7 9" fill="currentColor" aria-hidden>
       <path d="M0 0H7V9L3.5 7L0 9Z" />
     </svg>
-  );
-}
-
-/** The −/count/+ trio, shared by the single-finish pill and the menu rows. */
-function FabStepper({
-  quantity,
-  finish,
-  disabled,
-  onAdjust,
-}: {
-  quantity: number;
-  finish: string;
-  disabled: boolean;
-  onAdjust: (finish: string, delta: 1 | -1) => void;
-}) {
-  return (
-    <span className="cd-fab-stepper">
-      <button
-        type="button"
-        className="cd-fab-step cd-fab-step--minus"
-        aria-label={`Remove one ${finishLabel(finish)}`}
-        disabled={disabled || quantity <= 0}
-        onClick={() => onAdjust(finish, -1)}
-      >
-        −
-      </button>
-      <span
-        className="cd-fab-count tabular-nums"
-        role="status"
-        aria-live="polite"
-        aria-label={`${quantity} ${finishLabel(finish)} in collection`}
-      >
-        {quantity}
-      </span>
-      <button
-        type="button"
-        className="cd-fab-step cd-fab-step--plus"
-        aria-label={`Add one ${finishLabel(finish)}`}
-        disabled={disabled}
-        onClick={() => onAdjust(finish, 1)}
-      >
-        +
-      </button>
-    </span>
   );
 }
 
@@ -161,7 +123,12 @@ export default function CardCollectionFab({
         {qty > 0 ? (
           <div className="cd-fab-btn cd-fab-btn--owned">
             <BookmarkGlyph />
-            <FabStepper quantity={qty} finish={finish} disabled={false} onAdjust={onAdjust} />
+            <CollectionQuantityStepper
+              inlineButtons
+              quantity={qty}
+              finishLabel={finishLabel(finish)}
+              onAdjust={(delta) => onAdjust(finish, delta)}
+            />
             <span className="cd-fab-owned-label">in collection</span>
           </div>
         ) : (
@@ -201,11 +168,11 @@ export default function CardCollectionFab({
         {finishes.map((finish) => (
           <div key={finish} className="cd-fab-menu-row">
             <span className="cd-fab-menu-finish">{finishLabel(finish)}</span>
-            <FabStepper
+            <CollectionQuantityStepper
+              inlineButtons
               quantity={qtyFor(finish)}
-              finish={finish}
-              disabled={false}
-              onAdjust={onAdjust}
+              finishLabel={finishLabel(finish)}
+              onAdjust={(delta) => onAdjust(finish, delta)}
             />
           </div>
         ))}

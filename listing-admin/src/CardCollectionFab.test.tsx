@@ -46,8 +46,8 @@ describe("CardCollectionFab", () => {
     // The count is shown, and the add pill is gone.
     expect(screen.queryByRole("button", { name: "Add to collection" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("2 Normal in collection")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add one Normal" }));
-    fireEvent.click(screen.getByRole("button", { name: "Remove one Normal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add one Normal to collection" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove one Normal from collection" }));
     expect(onAdjust).toHaveBeenNthCalledWith(1, "Normal", 1);
     expect(onAdjust).toHaveBeenNthCalledWith(2, "Normal", -1);
   });
@@ -56,7 +56,7 @@ describe("CardCollectionFab", () => {
     const { onAdjust } = renderFab({ finishes: ["Normal", "Reverse Holo"] });
     fireEvent.click(screen.getByRole("button", { name: "Add to collection" }));
     // Menu rows expose a stepper per finish (Reverse Holo shortened for display).
-    fireEvent.click(screen.getByRole("button", { name: "Add one Rev. Holo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add one Rev. Holo to collection" }));
     expect(onAdjust).toHaveBeenCalledWith("Reverse Holo", 1);
   });
 

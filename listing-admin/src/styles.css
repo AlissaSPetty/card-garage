@@ -11971,9 +11971,14 @@ html[data-theme="dark"] .cg-sh-pop {
    page's own .cg-cd tree.
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/* Deliberately quieter than .cd-collection-fab's solid accent pill (2026-09-19,
+   operator call) — this is a secondary/utility action, not the page's primary
+   one, so it shouldn't compete with "Add to collection" for the eye. A muted
+   surface pill with a soft shadow reads as available-but-optional; the accent
+   only shows up as a hover/focus cue. */
 .cg-fb-fab {
   position: fixed;
-  right: 20px;
+  left: 20px;
   bottom: 20px;
   z-index: 55; /* above page content, below the sticky header/modals (60) and mobile tab bar (90) */
   display: inline-flex;
@@ -11982,13 +11987,17 @@ html[data-theme="dark"] .cg-sh-pop {
   border: 1px solid var(--cd-border);
   border-radius: 999px;
   padding: 12px 16px 12px 14px;
-  background: var(--cd-accent);
-  color: var(--cd-on-accent);
+  background: var(--cd-surface);
+  color: var(--cd-text-2);
   font: 700 12px "Space Grotesk";
   cursor: pointer;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
 }
-.cg-fb-fab:hover { background: var(--cd-accent-hover); }
+.cg-fb-fab:hover {
+  background: var(--cd-accent-soft);
+  color: var(--cd-text);
+  border-color: var(--cd-accent);
+}
 .cg-fb-fab-label { white-space: nowrap; }
 
 /* Modal panel width; body layout is a simple gapped column. */
@@ -12093,7 +12102,7 @@ html[data-theme="dark"] .cg-sh-pop {
 @media (max-width: 899px) {
   .cg-fb-fab {
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-    right: 14px;
+    left: 14px;
     padding: 13px;
     min-width: 44px;
     min-height: 44px;
@@ -13725,13 +13734,14 @@ html[data-theme="dark"] .cg-binder-archived {
 }
 
 /* ── Card-detail floating "add to collection" FAB (issue #64) ───────────────
-   Persistent quick add/stepper, pinned bottom-LEFT so it never collides with
-   the global bottom-RIGHT Feedback FAB (.cg-fb-fab). z-index 55 matches that
-   FAB (above page content, below the sticky header/modals and the anchored
+   Persistent quick add/stepper, pinned bottom-RIGHT — the primary action on
+   this page, so it takes the corner users' eyes land on first (swapped with
+   the Feedback FAB, which moved to bottom-left). z-index 55 matches that FAB
+   (above page content, below the sticky header/modals and the anchored
    popovers it opens, which portal to body at z 10000). */
 .cd-collection-fab {
   position: fixed;
-  left: 20px;
+  right: 20px;
   bottom: 20px;
   z-index: 55;
   --fab-on-accent: #ffffff;
@@ -13792,52 +13802,9 @@ html[data-theme="dark"] .cd-collection-fab {
   color: var(--neutral-600);
 }
 
-.cd-fab-stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.cd-fab-step {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  font-size: 1.05rem;
-  font-weight: 700;
-  line-height: 1;
-  border-radius: 50%;
-  cursor: pointer;
-  border: 1px solid;
-}
-.cd-fab-step--minus {
-  color: var(--neutral-600);
-  background: var(--surface);
-  border-color: var(--neutral-400);
-}
-.cd-fab-step--minus:hover:not(:disabled) {
-  background: var(--neutral-100);
-}
-.cd-fab-step--plus {
-  color: var(--pk-green-700);
-  background: var(--surface);
-  border-color: var(--pk-green-700);
-}
-.cd-fab-step--plus:hover:not(:disabled) {
-  background: var(--pk-green-100);
-}
-.cd-fab-step:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.cd-fab-count {
-  min-width: 1.1rem;
-  text-align: center;
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--cg-text, var(--neutral-950));
-}
+/* The −/count/+ trio itself is the shared `.collection-stepper--inline`
+   component (CollectionQuantityStepper `inlineButtons`) — no FAB-specific
+   stepper styling needed. */
 
 /* Multi-finish menu (rendered inside an AnchoredPopover / .db-price-popover). */
 .cd-fab-menu {
@@ -13868,8 +13835,20 @@ html[data-theme="dark"] .cd-collection-fab {
 
 @media (max-width: 900px) {
   .cd-collection-fab {
-    left: 14px;
+    right: 14px;
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Desktop gets a slightly larger pill (2026-09-19) — more room to comfortably
+   hit vs. the thumb-sized mobile target, and a touch more visual weight now
+   that the Feedback FAB beside it reads as deliberately quieter. */
+@media (min-width: 901px) {
+  .cd-fab-btn {
+    min-height: 60px;
+    padding: 0 26px;
+    font-size: 15px;
+    gap: 11px;
   }
 }
 

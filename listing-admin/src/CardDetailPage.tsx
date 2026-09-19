@@ -1311,7 +1311,10 @@ export default function CardDetailPage({
       {/* Floating, persistent quick add-to-collection control (issue #64) —
           always reachable while the full My Collection panel scrolls out of
           view in the left column. Raw finishes only; graded/lots stay in the
-          panel. Renders for logged-out visitors too (opens a sign-in prompt). */}
+          panel. Renders for logged-out visitors too (opens a sign-in prompt).
+          Pinned bottom-RIGHT (swapped with the Feedback FAB, which moved to
+          bottom-left) so the primary action of this page sits in the corner
+          users' eyes land on first. */}
       {!cardLoading && card && (
         <CardCollectionFab
           sessionUserId={sessionUserId}
