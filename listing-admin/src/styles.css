@@ -527,6 +527,19 @@ html[data-theme="dark"] .auth-method-toggle button.active {
   font-size: 0.9rem;
 }
 
+/* Overflow backstop, scoped to /deals rather than added to the shared
+   .billing-page (also reused by Settings/Billing/Set Completion, where an
+   unscoped overflow-x:clip could silently hide an intentional horizontal
+   scroller in one of those). Same pattern as .cd-shell (issue #39) and
+   .cg-home-section: a list of many variable-width DealCards is exactly the
+   shape of container that class of bug hits in production data this repo's
+   dev sample doesn't reproduce (a long sealed-product name, an unusual
+   card-set string) -- reported as "the page scrolls instead of fitting the
+   screen" on mobile, which is what this backstop turns back into a clip. */
+.deals-page {
+  overflow-x: clip;
+}
+
 /* Set Completion (checklist) reuses .billing-page for its frame/spacing but
    the card grid reads cramped at that 720px cap — let it fill the body's own
    1180px ceiling (styles.css:143) instead of DealsPage's narrower column. */
