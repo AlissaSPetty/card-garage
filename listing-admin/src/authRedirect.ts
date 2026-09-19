@@ -23,11 +23,15 @@ export function signInPath(next: string): string {
   return safe === "/" ? "/auth" : `/auth?next=${encodeURIComponent(safe)}`;
 }
 
-/** Navigate to /auth, preserving the current location as the return path. */
+/**
+ * Navigate to /auth, preserving the current location as the return path.
+ * Carries the hash too (matching RequireSession's inline logic in App.tsx) so a
+ * fragment target like /settings#set-sec-plan survives the sign-in round-trip.
+ */
 export function useSignInRedirect(): () => void {
   const navigate = useNavigate();
   const location = useLocation();
   return useCallback(() => {
-    navigate(signInPath(location.pathname + location.search));
-  }, [navigate, location.pathname, location.search]);
+    navigate(signInPath(location.pathname + location.search + location.hash));
+  }, [navigate, location.pathname, location.search, location.hash]);
 }

@@ -59,13 +59,21 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 // A tiny app: the persistent header over a couple of routes, plus a live
 // readout of the current path so assertions can watch where navigation lands.
-function Harness({ initialPath = "/" }: { initialPath?: string }) {
+function Harness({
+  initialPath = "/",
+  theme = "dark",
+  setTheme = () => {},
+}: {
+  initialPath?: string;
+  theme?: "light" | "dark";
+  setTheme?: (t: "light" | "dark") => void;
+}) {
   return (
     <MemoryRouter initialEntries={[initialPath]}>
       <SiteHeader
         session={null}
-        theme="dark"
-        setTheme={() => {}}
+        theme={theme}
+        setTheme={setTheme}
         onSignOut={() => {}}
       />
       <LocationReadout />
@@ -219,5 +227,36 @@ describe("SiteHeader structure (Phase 2 shell)", () => {
   it("no longer renders the mobile bottom tab bar (D3)", () => {
     const { container } = render(<Harness />);
     expect(container.querySelector(".cg-sh-tabbar")).toBeNull();
+  });
+});
+
+// A logged-out visitor has no account menu / drawer to carry the theme toggle,
+// so the standalone .cg-sh-themebtn is the ONLY way for public browsing to
+// switch themes (added in PR #70's 7ddacab). Assert it renders and works for a
+// null session, distinct from the signed-in toggle that lives in the menu.
+describe("SiteHeader logged-out theme toggle", () => {
+  it("renders the standalone toggle for a logged-out session", () => {
+    // theme="dark" → the toggle offers to switch to light.
+    render(<Harness theme="dark" />);
+    expect(
+      screen.getAllByRole("button", { name: "Switch to light mode" }).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("flips the theme when clicked while logged out", () => {
+    const setTheme = vi.fn();
+    render(<Harness theme="dark" setTheme={setTheme} />);
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Switch to light mode" })[0],
+    );
+    expect(setTheme).toHaveBeenCalledWith("light");
+  });
+
+  it("reflects the current theme in the toggle's accessible name", () => {
+    // theme="light" → the toggle offers to switch to dark.
+    render(<Harness theme="light" />);
+    expect(
+      screen.getAllByRole("button", { name: "Switch to dark mode" }).length,
+    ).toBeGreaterThan(0);
   });
 });

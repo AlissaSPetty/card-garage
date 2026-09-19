@@ -11845,7 +11845,7 @@ html[data-theme="dark"] .cg-sh-pop {
 /* Logged-out header actions: the theme toggle otherwise only lives inside the
    signed-in account menu / mobile drawer, so a signed-out visitor pairs it
    with "Sign in" here instead. */
-.cg-sh-loggedout-actions { display: flex; align-items: center; gap: 8px; }
+.cg-sh-loggedout-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 
 .cg-sh-themebtn {
   display: flex;

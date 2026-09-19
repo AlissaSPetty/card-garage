@@ -120,6 +120,55 @@ When a query is rewritten the page says so — *Showing results for "surging spa
 
 ---
 
+## Data-trust: grading-ROI asking-price cap + deal-card sold-source badge
+
+**What it does (user's view).** Two data-trust surfaces, both applying the app's existing
+asking-vs-sold honesty conventions:
+
+1. **Grading ROI raw-cost cap.** The "is it worth grading?" panel's default raw-cost input
+   no longer inflates above the TCGplayer market price when the underlying comp is an
+   *asking* price (`browse_estimate`). A stale or thin asking listing used to be able to
+   push the raw-cost default well above market and quietly skew every "if it grades PSA 10…"
+   figure below it; real sold comps stay uncapped, and with no TCG baseline the asking value
+   still stands. `GradingRoiPanel` credits the raw-cost figure's source.
+
+2. **Deal-card sold-source badge.** Every deal card (`/deals` and the alerts `25% off` tab)
+   now shows the compact sold-source badge — Sold / Est. / Observed / PriceCharting — beside
+   the comp copy, the same badge the catalog grid, card-detail panel and alerts table already
+   render, so a deal's three trust tiers are no longer collapsed into one undifferentiated
+   number.
+
+**Follow-up (issue #71, this change).** Tightened the deal-card badge so a null/unknown
+`sold_source` renders **no badge** rather than `soldSourceMeta`'s "Legacy" fallback — the
+`market_deal_finder` view gates on `is_real_sold_source`, so the case is currently
+unreachable, but `DealCard` now guards on `isRealSoldSource()` explicitly so a "Legacy" badge
+can't silently start firing if that SQL gate ever changes. Also fixed the badge separator (it
+was appended without its own `·`, reading as a run-on) and the shared `useSignInRedirect()`
+helper (it dropped `location.hash`, so a fragment target like `/settings#set-sec-plan` was
+lost through sign-in — `RequireSession` already carried the hash inline since #70's `cdea31e`).
+
+**Completion date.** 2026-09-16 (`b5acbe0`); follow-up nits 2026-09-19 (issue #71).
+
+**Commits:** `b5acbe0` (grading-ROI cap + deal-card badge); the #71 follow-up commit.
+
+**Surfaces it touches.**
+- `listing-admin/src/gradingRoi.ts` — `rawValueCents()` caps a `browse_estimate` comp at TCG
+  market (mirrors `blendUnitValueCents()`); `GradingRoiPanel.tsx` shows the raw-cost source.
+- `listing-admin/src/DealCard.tsx` — sold-source badge; #71 null-source guard + separator fix.
+- `listing-admin/src/authRedirect.ts` — `useSignInRedirect()` now carries `location.hash`.
+- `listing-admin/src/styles.css` — `.cg-sh-loggedout-actions` gains `flex: none` (mobile row).
+- Tests: `gradingRoi.test.ts`, `DealCard.test.tsx`, `authRedirect.test.ts`,
+  `SiteHeader.test.tsx` (logged-out theme toggle).
+
+**Verified.** `tsc --noEmit` clean; the affected vitest suites pass. The grading-ROI cap and
+deal-badge shipped in #70's review pass; the #71 nits are unit-covered.
+
+**NOT verified.** No rendered browser pass — specifically the logged-out theme-toggle layout
+in the mobile header row (the `flex: none` tweak) and the deal-card badge/separator spacing
+were not confirmed in a browser.
+
+---
+
 ## UI Overhaul — reskin + IA reorganization (branch, not yet landed)
 
 **Landed:** 2026-09-14 on branch `09-14-ui-overhaul` (commits `82b18a9`→ docs commit). **NOT merged to `main`, NOT `supabase db push`'d (no migrations — frontend-only), NO browser pass yet.**

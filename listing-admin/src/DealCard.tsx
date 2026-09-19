@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
 import MarkSoldControl from "./MarkSoldControl";
-import { soldSourceMeta, soldSourceTooltip } from "./soldCompSource";
+import { isRealSoldSource, soldSourceMeta, soldSourceTooltip } from "./soldCompSource";
 import type { DealRow } from "./useDealFinder";
 
 /**
@@ -29,8 +29,13 @@ export default function DealCard({
   // Est. / Observed / PriceCharting — never the "Asking" variant — but the
   // three real-sold sources carry materially different trust levels, so the
   // same badge every other comp surface renders (CatalogGrid, CardPricingPanel,
-  // AlertsTable) belongs here too.
-  const soldSourceBadge = soldSourceMeta(deal.sold_source, null);
+  // AlertsTable) belongs here too. Gate on isRealSoldSource explicitly rather
+  // than trusting the SQL view: soldSourceMeta falls back to a "Legacy" badge
+  // for a null/unknown source, which would contradict the "always real-sold"
+  // assumption if that gate ever changed — so render no badge in that case.
+  const soldSourceBadge = isRealSoldSource(deal.sold_source)
+    ? soldSourceMeta(deal.sold_source, null)
+    : null;
 
   return (
     <li className="deal-card">
@@ -88,7 +93,7 @@ export default function DealCard({
             ` · comp from ${deal.sold_sample_size} sale${deal.sold_sample_size === 1 ? "" : "s"}`}
           {soldSourceBadge && (
             <>
-              {" "}
+              {" · "}
               <span
                 className={`sold-source-badge sold-source-badge--sm sold-source-badge--${soldSourceBadge.variant}`}
                 title={soldSourceTooltip(deal.sold_source, null, deal.sold_sample_size)}
