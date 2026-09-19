@@ -13044,10 +13044,21 @@ html[data-theme="dark"] .cg-binder-archived {
   display: flex;
   justify-content: center;
   gap: 12px;
-  padding-top: 4px;
+  /* Symmetric 4px, not padding-top alone: this row is the last flex child of
+     .cg-home-lsc, which is `overflow: hidden`, so anything painting past the
+     row's box is cut. Two things do — the active dot's `transform: scale(1.25)`
+     renders an 8px dot at 10px (1px below its box) and the focus ring is
+     2px at 2px offset (4px). Without the bottom padding the active dot was
+     sliced flat along the bottom, reading as "not quite round" on a phone.
+     Phone-only because the dots render at all only when pageCount > 1: the
+     wider desktop carousel usually fits every card on one page. */
+  padding: 4px 0;
 }
 
 .cg-home-lsc-dot {
+  /* Matches .cg-t24-dot: without it these shrink as flex items and go oval
+     once a set has enough pages to fill the row. */
+  flex: 0 0 auto;
   position: relative;
   width: 8px;
   height: 8px;
