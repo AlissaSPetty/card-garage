@@ -12,6 +12,12 @@ import {
   nameSearchPatterns,
   nameSearchTierCanEscalate,
   nameSearchTokens,
+  buildRarityIndex,
+  matchRarityValues,
+  mergeRescueRewrites,
+  routeRarityTokens,
+  unitsFromSpans,
+  EMPTY_RARITY_INDEX,
 } from "./cardNameSearch";
 
 /**
@@ -276,5 +282,192 @@ describe("expandAliases", () => {
     ] as never);
     expect(junk.byAlias.size).toBe(0);
     expect(expandAliases(nameSearchTokenSpans("same y"), junk).changed).toBe(false);
+  });
+});
+
+/**
+ * ── RARITY ROUTING (phase 5) ────────────────────────────────────────────────
+ *
+ * `charizard illustration rare` returns zero rows at every rung because rarity
+ * is a COLUMN, not a word in any card name. Routing moves those words to that
+ * column instead of dropping them.
+ *
+ * The vocabulary below is the real catalog's, measured 2026-09-18 (28 distinct
+ * singles values; the counts are in the migration header).
+ */
+const REAL_RARITIES = [
+  "Common",
+  "Uncommon",
+  "Promo",
+  "Rare",
+  "Ultra Rare",
+  "Holo Rare",
+  "Secret Rare",
+  "Double Rare",
+  "Illustration Rare",
+  "Shiny Holo Rare",
+  "Special Illustration Rare",
+  "Classic Collection",
+  "Shiny Rare",
+  "Hyper Rare",
+  "ACE SPEC Rare",
+  "Rainbow Rare",
+  "Radiant Rare",
+  "Prism Rare",
+  "Pikachu Rare",
+  "Rare BREAK",
+  "Unconfirmed",
+  "Rare Ace",
+  "Shiny Ultra Rare",
+  "Futuristic Rare",
+  "Amazing Rare",
+  "Mega Hyper Rare",
+  "Mega Attack Rare",
+  "Black White Rare",
+];
+
+describe("matchRarityValues", () => {
+  const index = buildRarityIndex(REAL_RARITIES);
+
+  it("matches by ALL WORDS PRESENT, so a broader phrase reaches its variants", () => {
+    // The operator's explicit requirement: "illustration rare" MUST also match
+    // "Special Illustration Rare".
+    expect(matchRarityValues(["illustration", "rare"], index)).toEqual([
+      "Illustration Rare",
+      "Special Illustration Rare",
+    ]);
+  });
+
+  it("narrows as the typed phrase narrows", () => {
+    expect(matchRarityValues(["special", "illustration", "rare"], index)).toEqual([
+      "Special Illustration Rare",
+    ]);
+  });
+
+  it("matches the rest of the measured battery", () => {
+    expect(matchRarityValues(["secret", "rare"], index)).toEqual(["Secret Rare"]);
+    expect(matchRarityValues(["double", "rare"], index)).toEqual(["Double Rare"]);
+    expect(matchRarityValues(["ultra", "rare"], index)).toEqual([
+      "Ultra Rare",
+      "Shiny Ultra Rare",
+    ]);
+    expect(matchRarityValues(["hyper", "rare"], index)).toEqual([
+      "Hyper Rare",
+      "Mega Hyper Rare",
+    ]);
+    // Tokenized the same way a typed query is, so the catalog's SHOUTED
+    // "ACE SPEC Rare" is reachable by a lowercase "ace spec".
+    expect(matchRarityValues(["ace", "spec"], index)).toEqual(["ACE SPEC Rare"]);
+  });
+
+  it("ignores word order, because the tokenized filter does too", () => {
+    expect(matchRarityValues(["rare", "illustration"], index)).toEqual([
+      "Illustration Rare",
+      "Special Illustration Rare",
+    ]);
+  });
+
+  it("THE SINGLE-TOKEN GUARD: a lone word must be a COMPLETE rarity value", () => {
+    // All-words-present on a bare "rare" would match 23 of the 28 values —
+    // a filter that filters nothing, dressed up as one.
+    expect(matchRarityValues(["rare"], index)).toEqual(["Rare"]);
+    expect(matchRarityValues(["promo"], index)).toEqual(["Promo"]);
+    expect(matchRarityValues(["illustration"], index)).toEqual([]);
+    expect(matchRarityValues(["shiny"], index)).toEqual([]);
+  });
+
+  it("never prefix-matches — a half-typed word is not a rarity", () => {
+    expect(matchRarityValues(["rar"], index)).toEqual([]);
+    expect(matchRarityValues(["illust", "rare"], index)).toEqual([]);
+  });
+
+  it("matches nothing when a word is not a rarity word at all", () => {
+    expect(matchRarityValues(["rare", "candy"], index)).toEqual([]);
+    expect(matchRarityValues(["charizard"], index)).toEqual([]);
+    expect(matchRarityValues([], index)).toEqual([]);
+  });
+
+  it("matches nothing against an empty vocabulary (a failed read, or sealed)", () => {
+    expect(matchRarityValues(["illustration", "rare"], EMPTY_RARITY_INDEX)).toEqual([]);
+  });
+});
+
+describe("routeRarityTokens", () => {
+  const index = buildRarityIndex(REAL_RARITIES);
+  const aliases = buildAliasIndex([
+    { alias: "sir", expansion: "special illustration rare" },
+  ]);
+  const route = (raw: string, withAliases = false) => {
+    const spans = nameSearchTokenSpans(raw);
+    const expansion = withAliases
+      ? expandAliases(spans, aliases)
+      : { rewrites: [], units: unitsFromSpans(spans) };
+    const r = routeRarityTokens(expansion.units, index);
+    return {
+      ...r,
+      text: applyNameTokenRewrites(raw, mergeRescueRewrites(expansion.rewrites, r.rewrites))
+        .replace(/\s+/g, " ")
+        .trim(),
+    };
+  };
+
+  it("THE ACCEPTANCE CASE: routes the rarity and keeps the name", () => {
+    const r = route("charizard illustration rare");
+    expect(r.rarityValues).toEqual(["Illustration Rare", "Special Illustration Rare"]);
+    expect(r.text).toBe("charizard");
+    expect(r.remainingTokens).toEqual(["charizard"]);
+  });
+
+  it("routes a rarity-only query to an EMPTY name term, which is a real answer", () => {
+    const r = route("illustration rare");
+    expect(r.rarityValues).toEqual(["Illustration Rare", "Special Illustration Rare"]);
+    expect(r.text).toBe("");
+  });
+
+  it("takes the LONGEST run, so a narrower phrase is not truncated", () => {
+    expect(route("charizard special illustration rare").rarityValues).toEqual([
+      "Special Illustration Rare",
+    ]);
+  });
+
+  it("routes regardless of where in the query the words sit", () => {
+    expect(route("secret rare charizard").text).toBe("charizard");
+    expect(route("charizard secret rare ex").text).toBe("charizard ex");
+  });
+
+  it("⚠️ WOULD route a bare `rare` — which is why the LADDER, not this, is the guard", () => {
+    // Rarity words are real card names: there are 58 "Rare Candy" cards, and
+    // their rarity is Uncommon/None, so filtering them by `Rare` returns zero.
+    // This pure function has no idea — a lone `rare` IS a complete rarity
+    // value, so it routes, and the name term becomes "candy".
+    const r = route("rare candy");
+    expect(r.rarityValues).toEqual(["Rare"]);
+    expect(r.text).toBe("candy");
+    // THE SAFETY IS THE LADDER, and it costs nothing: `rare candy` matches 58
+    // rows at TIER 0, so tier 3 is never reached and this code never runs for
+    // it. That is why routing lives at tier 3 and must never be moved earlier
+    // or applied as a pre-pass. Proven end-to-end in PokemonDashboard.test.tsx
+    // ("never routes a query that already works") and against the real catalog
+    // in __tests__/integration/cardSearchRarity.integration.test.ts.
+  });
+
+  it("composes with an alias: `sir` expands, then routes as one unit", () => {
+    const r = route("charizard sir", true);
+    expect(r.rarityValues).toEqual(["Special Illustration Rare"]);
+    expect(r.text).toBe("charizard");
+  });
+
+  it("offers only un-aliased, un-routed spans to typo correction", () => {
+    const r = route("charizrd illustration rare");
+    expect(r.survivors.map((s) => s.token)).toEqual(["charizrd"]);
+  });
+
+  it("is a no-op against an empty vocabulary, leaving every token in the name", () => {
+    const spans = nameSearchTokenSpans("charizard illustration rare");
+    const r = routeRarityTokens(unitsFromSpans(spans), EMPTY_RARITY_INDEX);
+    expect(r.changed).toBe(false);
+    expect(r.rarityValues).toEqual([]);
+    expect(r.remainingTokens).toEqual(["charizard", "illustration", "rare"]);
+    expect(r.survivors).toHaveLength(3);
   });
 });

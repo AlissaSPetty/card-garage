@@ -45,6 +45,17 @@ export type PokemonCardFilters = {
   series: string;
   card_set: string;
   card_number: string;
+  /**
+   * Rarity values to restrict to, applied as ONE `.in('rarity', …)`.
+   *
+   * An ARRAY, not a single string, because it has two sources that must not be
+   * allowed to diverge: the toolbar's Rarity dropdown sets `[value]`, and
+   * search rarity ROUTING (fuzzy search phase 5) sets the whole matched list —
+   * "illustration rare" legitimately means BOTH `Illustration Rare` and
+   * `Special Illustration Rare`, which no single-string shape can express.
+   * Empty = no rarity filter.
+   */
+  rarityValues: string[];
   sort: CardSortOption;
   owned: OwnedFilterOption;
 };
@@ -54,6 +65,7 @@ export const EMPTY_POKEMON_CARD_FILTERS: PokemonCardFilters = {
   series: "",
   card_set: "",
   card_number: "",
+  rarityValues: [],
   sort: "card_number",
   owned: "all",
 };
@@ -95,6 +107,7 @@ export function isUnfilteredGridQuery(filters: PokemonCardFilters): boolean {
     !filters.series.trim() &&
     !filters.card_set.trim() &&
     !filters.card_number.trim() &&
+    filters.rarityValues.length === 0 &&
     filters.owned === "all"
   );
 }
@@ -579,6 +592,10 @@ export function fetchPokemonDashboardGrid(args: {
       }
     }
     addIlike("card_number", filters.card_number);
+    // Rarity — one `.in()` for both sources (dropdown pick and phase-5 search
+    // routing). A closed set of 28 catalog values, so this never approaches
+    // the URL-length limits that force chunking on id lists.
+    if (filters.rarityValues.length > 0) q = q.in("rarity", filters.rarityValues);
     if (ownedIn) {
       q = q.in("id", ownedIn);
     } else if (filters.owned === "not_owned" && ownedCardIds.length > 0 && ownedIdsFitInUrl) {

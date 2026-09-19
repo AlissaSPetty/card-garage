@@ -7,7 +7,7 @@ import { useSearchLadder } from "./useSearchLadder";
 // The dictionary lookup is stubbed: what is under test is the LADDER (tier
 // resolution + the two latches), not the RPC, which searchSuggest.test.ts and
 // searchTokenDictionary.integration.test.ts cover.
-let suggestionFor: ((q: string) => { original: string; corrected: string } | null) | null = null;
+let suggestionFor: ((q: string) => { original: string; corrected: string; rarityValues: string[] } | null) | null = null;
 const suggestCalls: { query: string; enabled: boolean }[] = [];
 vi.mock("./searchSuggest", () => ({
   useSearchSuggestion: (query: string, enabled: boolean) => {
@@ -128,7 +128,7 @@ describe("useSearchLadder", () => {
   });
 
   it("is inert when disabled (the other catalog mode is showing)", () => {
-    suggestionFor = () => ({ original: "charizrd", corrected: "charizard" });
+    suggestionFor = () => ({ original: "charizrd", corrected: "charizard", rarityValues: [] });
     const { result } = setup({ term: "charizrd", scopeKey: "s", enabled: false });
     report(result, true);
     expect(result.current.typedExhausted).toBe(false);
@@ -138,7 +138,7 @@ describe("useSearchLadder", () => {
   describe("tier 3 — typo correction", () => {
     it("asks only after all three rungs came up empty, then re-enters at tier 0", async () => {
       suggestionFor = (q) =>
-        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard", rarityValues: [] } : null;
       const { result } = setup({ term: "charizrd", scopeKey: "s" });
 
       report(result, true);
@@ -157,7 +157,7 @@ describe("useSearchLadder", () => {
       // THE hazard: withdraw the correction because the grid is no longer
       // empty and the typed term is empty again, which re-corrects, forever.
       suggestionFor = (q) =>
-        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard", rarityValues: [] } : null;
       const { result } = setup({ term: "charizrd", scopeKey: "s" });
       report(result, true);
       report(result, true);
@@ -186,7 +186,7 @@ describe("useSearchLadder", () => {
       // Withdrawing here is the same loop by another route: the typed term is
       // empty, so it would immediately re-correct.
       suggestionFor = (q) =>
-        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard", rarityValues: [] } : null;
       const { result } = setup({ term: "charizrd", scopeKey: "s" });
       report(result, true);
       report(result, true);
@@ -202,7 +202,7 @@ describe("useSearchLadder", () => {
 
     it("opting out drops the correction and does not re-ask", async () => {
       suggestionFor = (q) =>
-        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard", rarityValues: [] } : null;
       const { result, rerender } = setup({ term: "charizrd", scopeKey: "s" });
       report(result, true);
       report(result, true);
@@ -221,9 +221,9 @@ describe("useSearchLadder", () => {
     it("re-asks for a different term", async () => {
       suggestionFor = (q) =>
         q === "charizrd"
-          ? { original: "charizrd", corrected: "charizard" }
+          ? { original: "charizrd", corrected: "charizard", rarityValues: [] }
           : q === "blastoice"
-            ? { original: "blastoice", corrected: "blastoise" }
+            ? { original: "blastoice", corrected: "blastoise", rarityValues: [] }
             : null;
       const { result, rerender } = setup({ term: "charizrd", scopeKey: "s" });
       report(result, true);

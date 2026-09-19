@@ -37,6 +37,7 @@ import {
 import { takeEarlyDefaultFilters } from "./earlyDefaultFilters";
 import { describeCardSearch, parseCardSearchQuery } from "./cardSearchQuery";
 import { logZeroResultSearch } from "./searchTelemetry";
+import { useCardRarities } from "./cardRarities";
 import { useSearchLadder } from "./useSearchLadder";
 import SearchSuggestionNotice from "./SearchSuggestionNotice";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
@@ -72,6 +73,7 @@ import {
   sealedSetNamesFromRpc,
   pickNewestReleasedName,
   filterOptionsByReleaseDate,
+  RarityFilterField,
 } from "./catalogFilters";
 
 const MAX_DASHBOARD_PAGES_UNFILTERED = 50;
@@ -447,6 +449,14 @@ export default function PokemonDashboard({
     [loadCardSetsForSeriesGroup],
   );
 
+  // Array-valued, so it cannot ride on updatePokemonCardFilter (string only).
+  // Picking a rarity does NOT touch the sort: unlike a name/number lookup it
+  // is a browse narrowing, not "I am holding this card".
+  const updatePokemonRarityFilter = useCallback((next: string[]) => {
+    setPokemonCardFilters((prev) => ({ ...prev, rarityValues: next }));
+    setPokemonCardsPage(1);
+  }, []);
+
   const updatePokemonSortFilter = useCallback((value: CardSortOption) => {
     setPokemonCardFilters((prev) => ({ ...prev, sort: value }));
     setPokemonCardsPage(1);
@@ -568,6 +578,7 @@ export default function PokemonDashboard({
       ...prev,
       name: "",
       card_number: "",
+      rarityValues: [],
       series: newestSeries,
       card_set: newestSet,
       sort: SINGLES_DEFAULT_SORT,
@@ -813,6 +824,11 @@ export default function PokemonDashboard({
   // ONE opt-out list, page-level: "Search instead for X" is a statement about
   // the WORD, not about which grid was showing when it was clicked.
   const [suggestionOptOut, setSuggestionOptOut] = useState<readonly string[]>([]);
+  // The rarity vocabulary: the Rarity dropdown's options AND the closed set
+  // phase-5 routing matches typed words against. ONE read for both, so the
+  // dropdown can never offer a value the matcher does not know.
+  const rarityVocabulary = useCardRarities(catalogMode === "singles");
+  const rarityOptions = rarityVocabulary.data?.options ?? [];
   const singlesTerm = pokemonCardFilters.name.trim();
   const sealedTerm = sealedName.trim();
   // `ownedCardIds.length` is in the singles scope key because the Owned filter
@@ -827,11 +843,18 @@ export default function PokemonDashboard({
       pokemonCardFilters.series,
       pokemonCardFilters.card_set,
       pokemonCardFilters.card_number,
+      pokemonCardFilters.rarityValues,
       pokemonCardFilters.owned,
       pokemonCardFilters.owned !== "all" ? ownedCardIds.length : 0,
     ]),
     enabled: catalogMode === "singles",
     optedOut: suggestionOptOut.includes(singlesTerm),
+    // Routing is SINGLES ONLY (sealed rarity is blank / "Code Card" /
+    // "Promo"), and an explicit dropdown pick WINS over an inferred one — the
+    // same rule that makes an explicit sort beat the relevance default. With
+    // a rarity already chosen, routing would search a rarity the toolbar does
+    // not show.
+    rarityRouting: pokemonCardFilters.rarityValues.length === 0,
   });
   const sealedLadder = useSearchLadder({
     term: sealedTerm,
@@ -885,12 +908,21 @@ export default function PokemonDashboard({
   // typed. The typed term stays the source of truth everywhere else — the
   // input, the ladder key, telemetry.
   const searchSuggestion = singlesLadder.suggestion;
+  // BOTH halves of a rescue must be applied: the rewritten name AND the rarity
+  // values it routed out of the term. Applying only the name would search
+  // `charizard` with no rarity filter and quietly return the wrong rows.
+  const routedRarityValues = singlesLadder.routedRarityValues;
   const effectiveGridFilters = useMemo(
     () =>
-      singlesLadder.name === pokemonCardFilters.name
+      singlesLadder.name === pokemonCardFilters.name && routedRarityValues.length === 0
         ? pokemonCardFilters
-        : { ...pokemonCardFilters, name: singlesLadder.name },
-    [pokemonCardFilters, singlesLadder.name],
+        : {
+            ...pokemonCardFilters,
+            name: singlesLadder.name,
+            rarityValues:
+              routedRarityValues.length > 0 ? routedRarityValues : pokemonCardFilters.rarityValues,
+          },
+    [pokemonCardFilters, singlesLadder.name, routedRarityValues],
   );
   const effectiveGridFiltersRef = useRef(effectiveGridFilters);
   effectiveGridFiltersRef.current = effectiveGridFilters;
@@ -1111,6 +1143,7 @@ export default function PokemonDashboard({
     return (
       (f.name.trim() !== "" ? 1 : 0) +
       (f.card_number.trim() !== "" ? 1 : 0) +
+      (f.rarityValues.length > 0 ? 1 : 0) +
       (d != null && f.series.trim() !== d.series ? 1 : 0) +
       (d != null && f.card_set.trim() !== d.card_set ? 1 : 0) +
       (f.owned !== "all" ? 1 : 0) +
@@ -1568,6 +1601,15 @@ export default function PokemonDashboard({
                 autoComplete="off"
               />
             </div>
+            <RarityFilterField
+              options={rarityOptions}
+              // The value the GRID is using, not the raw filter state: when a
+              // search routed a rarity, the dropdown must say so rather than
+              // read "Any rarity" beside a grid that is clearly filtered.
+              value={effectiveGridFilters.rarityValues}
+              onChange={updatePokemonRarityFilter}
+              loading={rarityVocabulary.isLoading}
+            />
             <div className="db-filter-field">
               <div className="db-filter-label">Promos &amp; specials</div>
               <select

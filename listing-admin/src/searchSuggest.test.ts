@@ -6,7 +6,7 @@ import {
   fetchSearchSuggestion,
   MIN_CORRECTABLE_TOKEN_LENGTH,
 } from "./searchSuggest";
-import { buildAliasIndex } from "./cardNameSearch";
+import { buildAliasIndex, buildRarityIndex } from "./cardNameSearch";
 
 const mockRpc = vi.fn();
 vi.mock("./supabaseClient", () => ({
@@ -99,6 +99,7 @@ describe("fetchSearchSuggestion", () => {
     await expect(fetchSearchSuggestion("Charizrd 199/165")).resolves.toEqual({
       original: "Charizrd 199/165",
       corrected: "charizard 199/165",
+      rarityValues: [],
     });
     expect(mockRpc).toHaveBeenCalledWith("suggest_search_tokens", { p_tokens: ["charizrd"] });
   });
@@ -150,6 +151,7 @@ describe("fetchSearchRescue", () => {
     await expect(fetchSearchRescue("surging sparks etb", ALIASES)).resolves.toEqual({
       original: "surging sparks etb",
       corrected: "surging sparks elite trainer box",
+      rarityValues: [],
     });
   });
 
@@ -162,6 +164,7 @@ describe("fetchSearchRescue", () => {
     await expect(fetchSearchRescue("surgng sparks etb", ALIASES)).resolves.toEqual({
       original: "surgng sparks etb",
       corrected: "surging sparks elite trainer box",
+      rarityValues: [],
     });
     // Only the tokens NO alias consumed are ever offered for correction: an
     // expansion is curated vocabulary, so re-correcting words we just supplied
@@ -186,6 +189,7 @@ describe("fetchSearchRescue", () => {
     await expect(fetchSearchRescue("charizrd")).resolves.toEqual({
       original: "charizrd",
       corrected: "charizard",
+      rarityValues: [],
     });
   });
 
@@ -198,5 +202,113 @@ describe("fetchSearchRescue", () => {
     mockRpc.mockResolvedValue({ data: [], error: null });
     const got = await fetchSearchRescue("Scarlet: build and battle!", ALIASES);
     expect(got?.corrected).toBe("Scarlet: build battle!");
+  });
+});
+
+/**
+ * ── RARITY ROUTING INSIDE THE RESCUE (phase 5) ──────────────────────────────
+ *
+ * The rescue now does three things in a fixed order — alias-expand, rarity-
+ * route, typo-correct the remainder — and the ORDER is the load-bearing part:
+ * an alias must be able to become a rarity, and the dictionary must never be
+ * offered a rarity word to "fix".
+ */
+describe("fetchSearchRescue — rarity routing", () => {
+  const RARITIES = buildRarityIndex([
+    "Rare",
+    "Illustration Rare",
+    "Special Illustration Rare",
+    "Secret Rare",
+    "ACE SPEC Rare",
+  ]);
+  const RARITY_ALIASES = buildAliasIndex([
+    { alias: "sir", expansion: "special illustration rare" },
+    { alias: "etb", expansion: "elite trainer box" },
+  ]);
+
+  it("THE ACCEPTANCE CASE: routes the rarity out and keeps the name", async () => {
+    mockRpc.mockResolvedValue({ data: [], error: null });
+    await expect(
+      fetchSearchRescue("charizard illustration rare", RARITY_ALIASES, RARITIES),
+    ).resolves.toEqual({
+      original: "charizard illustration rare",
+      corrected: "charizard",
+      rarityValues: ["Illustration Rare", "Special Illustration Rare"],
+    });
+  });
+
+  it("answers a rarity-only query with an EMPTY name term rather than refusing", async () => {
+    mockRpc.mockResolvedValue({ data: [], error: null });
+    await expect(fetchSearchRescue("illustration rare", RARITY_ALIASES, RARITIES)).resolves.toEqual(
+      {
+        original: "illustration rare",
+        corrected: "",
+        rarityValues: ["Illustration Rare", "Special Illustration Rare"],
+      },
+    );
+  });
+
+  it("NEVER offers a routed word to the dictionary", async () => {
+    // "illustration" is a real English word with real trigram neighbours. If
+    // correction saw it, it would happily "fix" it and destroy the routing.
+    mockRpc.mockResolvedValue({ data: [], error: null });
+    await fetchSearchRescue("charizard illustration rare", RARITY_ALIASES, RARITIES);
+    expect(mockRpc).toHaveBeenCalledWith("suggest_search_tokens", {
+      p_tokens: ["charizard"],
+    });
+  });
+
+  it("routes AND corrects in one rewrite", async () => {
+    mockRpc.mockResolvedValue({
+      data: [{ original: "charizrd", suggestion: "charizard" }],
+      error: null,
+    });
+    await expect(
+      fetchSearchRescue("charizrd secret rare", RARITY_ALIASES, RARITIES),
+    ).resolves.toEqual({
+      original: "charizrd secret rare",
+      corrected: "charizard",
+      rarityValues: ["Secret Rare"],
+    });
+  });
+
+  it("composes with an alias — expand first, then route what it produced", async () => {
+    // `sir` -> `special illustration rare` -> routed. The expansion's rewrite
+    // is superseded by the routing deletion; leaving both in would put the
+    // expanded words back into the NAME term, which matches nothing.
+    mockRpc.mockResolvedValue({ data: [], error: null });
+    await expect(fetchSearchRescue("charizard sir", RARITY_ALIASES, RARITIES)).resolves.toEqual({
+      original: "charizard sir",
+      corrected: "charizard",
+      rarityValues: ["Special Illustration Rare"],
+    });
+  });
+
+  it("collapses the gap a deleted run leaves, and keeps the rest as typed", async () => {
+    mockRpc.mockResolvedValue({ data: [], error: null });
+    const got = await fetchSearchRescue("Mr. Mime secret rare ex", RARITY_ALIASES, RARITIES);
+    expect(got?.corrected).toBe("Mr. Mime ex");
+  });
+
+  it("does nothing without a vocabulary — a failed read, or sealed mode", async () => {
+    mockRpc.mockResolvedValue({ data: [], error: null });
+    // Sealed rows carry blank / "Code Card" / "Promo" rarity, so every sealed
+    // surface passes an empty index and this path must be inert there.
+    await expect(
+      fetchSearchRescue("charizard illustration rare", RARITY_ALIASES),
+    ).resolves.toBeNull();
+  });
+
+  it("leaves a non-rarity query untouched (nothing to route, nothing to say)", async () => {
+    mockRpc.mockResolvedValue({ data: [], error: null });
+    await expect(fetchSearchRescue("rare candy", RARITY_ALIASES, RARITIES)).resolves.toEqual({
+      // The pure matcher routes a bare `rare` (it IS a complete rarity value);
+      // what stops this in the app is the LADDER — "rare candy" returns 58
+      // rows at tier 0, so the rescue is never reached. See the note in
+      // cardNameSearch.test.ts and the dashboard/integration proofs.
+      original: "rare candy",
+      corrected: "candy",
+      rarityValues: ["Rare"],
+    });
   });
 });

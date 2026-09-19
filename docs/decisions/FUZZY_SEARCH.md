@@ -1,8 +1,9 @@
 # Fuzzy catalog search — decision record
 
-**Shipped 2026-09-18 in four phases.** Branch `fuzzy-matching`; migrations
-`20261064000000_search_token_dictionary.sql` and
-`20261065000000_card_search_alias.sql`.
+**Shipped 2026-09-18 in five phases.** Branch `fuzzy-matching`; migrations
+`20261064000000_search_token_dictionary.sql`,
+`20261065000000_card_search_alias.sql` and
+`20261066000000_list_card_rarities.sql`.
 
 History, not a work queue. CLAUDE.md wins on any disagreement.
 
@@ -25,9 +26,10 @@ these returned **zero rows**:
 | `elite trainer box surging` | "Surging Sparks Elite Trainer Box" — sealed names lead with the set |
 | `charizrd`, `blastoice`, `rayquayza`, `gardevior` | plain typos |
 | `surging sparks etb` | an abbreviation that appears nowhere in any name |
+| `charizard illustration rare` | a rarity — a word that is in the `rarity` COLUMN and in no card name |
 
-Four different failures, and they need four different fixes. That is why this
-shipped as four phases and not one clever matcher.
+Five different failures, and they need five different fixes. That is why this
+shipped as five phases and not one clever matcher.
 
 ---
 
@@ -41,7 +43,7 @@ tier that returns anything.
 | 0 | `ilike '%term%'` — the original phrase filter | nothing new; it is the *baseline* |
 | 1 | `\ytoken\y` for every token, ANDed | punctuation + word order |
 | 2 | "variant B": last token as a prefix, short earlier tokens bounded | half-typed last word |
-| 3 | rescue — alias expansion, then typo correction — then re-enter at tier 0 | abbreviations + misspellings |
+| 3 | rescue — alias expansion, then **rarity routing**, then typo correction — then re-enter at tier 0 | abbreviations + rarities + misspellings |
 
 **The property that makes it safe: any query that returns rows today resolves
 at tier 0, whose filter is byte-identical to the pre-phase-1 one.** Phase 1 on
@@ -64,6 +66,7 @@ porygon z                     0 /  26 /  26  ->  26   (tier 1)
 elite trainer box surging     0 /   7 /   7  ->  7    (tier 1)
 pika vmax                     0 /   0 /  18  ->  18   (tier 2)
 surging sparks etb            0 /   0 /   0  ->  tier 3
+charizard illustration rare    0 /   0 /   0  ->  tier 3 (routed: 4)
 ```
 
 `chari` is the case that kills a naive implementation: tier 1 is **0** rows and
@@ -215,15 +218,88 @@ to surface.
 
 ---
 
-## Out of scope — the next reader should know
+## Phase 5 — rarity routing (2026-09-18)
 
-**Rarity terms are not in `name` at all.** `charizard illustration rare` returns
-zero rows today and **no phase of this plan fixes it**: rarity lives in its own
-`pokemon_card_images.rarity` column (measured on the real catalog — Secret Rare
-601, Illustration Rare 516, Double Rare 516, Special Illustration Rare 229), so
-no amount of name matching, relaxation, correction or aliasing can reach it. It
-needs a rarity-column filter driven off the parsed query — a different feature,
-deliberately not built here.
+An earlier version of this record said rarity was **out of scope and unfixable
+by any phase of this plan**. That was true of everything above it, and it is no
+longer true: phase 5 stops trying to find the word in `name` and moves it to
+the column it actually lives in.
+
+`charizard illustration rare` returned **0 at every rung**. Rarity is a closed
+set of catalog values (28 on the singles side; `Code Card` and `None` are
+sealed-only and excluded), and matching the typed words against those VALUES
+gives the intended semantics with **no curation table at all**:
+
+| typed | routed to |
+|---|---|
+| `illustration rare` | Illustration Rare **+ Special Illustration Rare** |
+| `special illustration rare` | Special Illustration Rare |
+| `secret rare` / `double rare` | exactly that one |
+| `ultra rare` | Ultra Rare + Shiny Ultra Rare |
+| `hyper rare` | Hyper Rare + Mega Hyper Rare |
+| `ace spec` | ACE SPEC Rare |
+
+The first row is an explicit operator requirement, and "all words present"
+(rather than exact value equality) is what delivers it.
+
+**The words are ROUTED, never DROPPED.** Dropping an unmatched word was
+explicitly rejected: it turns "no results" into "results for a query I did not
+ask for", and leaves the disclosure notice nothing honest to say.
+
+### The single-token guard
+
+A bare `rare` is all-words-present in **23 of the 28** values — a filter that
+filters nothing. So a **one-token** span routes only when it equals a COMPLETE
+rarity value (`rare` → just `Rare`); **two or more** match by all-words-present.
+Predictable beats clever.
+
+### The hazard, and why the ladder is the whole answer
+
+**Rarity words are real card names.** There are **58 "Rare Candy" cards** and
+their rarity is `Uncommon`/`None`, so routing `rare` there returns **zero** —
+precisely the bug this design has to avoid. Cards are also literally named
+`Garchomp (120 Secret Rare)`.
+
+The ladder handles it for free: `rare candy` matches **58 rows at tier 0**, so
+rescue never runs and nothing is routed. The pure matcher, asked directly, *does*
+route a bare `rare` — that asymmetry is deliberate and is pinned by tests at
+both levels. **This is why routing lives at tier 3 and must never be moved
+earlier or applied as a pre-pass.**
+
+### Order inside the rescue
+
+alias-expand → rarity-route → typo-correct the remainder.
+
+* Aliases first, so `sir` → `special illustration rare` → routed; an
+  abbreviation composes with routing at no extra machinery.
+* Correction **last**, and only over tokens neither of the first two consumed —
+  `illustration` is a perfectly good English word with real trigram neighbours,
+  and letting the dictionary "fix" it would destroy the routing.
+
+### Singles only
+
+Sealed rows carry blank / `Code Card` / `Promo` rarity, so routing in sealed
+mode would guarantee zero results. `list_pokemon_card_rarities()` excludes them
+in SQL, sealed surfaces pass an empty vocabulary, and no Rarity control renders
+there.
+
+### Rarity abbreviations that earned their place — and one that did not
+
+`sir` / `sar` → `special illustration rare`, `acespec` → `ace spec`. Each had
+to clear two bars: the expansion must reach real rows, **and** the typed query
+must actually come up empty at tiers 0–2, or rescue never runs and the row is
+dead weight.
+
+**`alt art` was dropped on the second bar.** It lands at **tier 2 with 82
+rows**, because "Alternate Art" / "Alternate Full Art" are real TCGplayer NAME
+qualifiers ("Mew VMAX (Alternate Art Secret)"). Those matches are the right
+answer. `ir` / `ur` / `hr` were left out as too collision-prone (a bare `ir`
+substring-matches 1,638 names), and `gold rare` → `hyper rare` was dropped
+because the recall is measurable but the nomenclature equivalence is not.
+
+---
+
+## Out of scope — the next reader should know
 
 Also not done, deliberately: collection quick-add and the CSV importer keep
 their own matching. Quick-add is a five-result accelerator, and the importer
@@ -236,12 +312,15 @@ already runs a strict-then-tokenized two-rung ladder whose widening could flip a
 
 | | |
 |---|---|
-| tokenizer, tiers, spans, alias matching (all pure) | `listing-admin/src/cardNameSearch.ts` |
+| tokenizer, tiers, spans, alias matching, rarity matching (all pure) | `listing-admin/src/cardNameSearch.ts` |
 | ladder + rescue state machine | `listing-admin/src/useSearchLadder.ts` |
 | dictionary RPC wrapper + the rescue itself | `listing-admin/src/searchSuggest.ts` |
 | alias table read | `listing-admin/src/searchAliases.ts` |
+| rarity vocabulary read (dropdown options + routing vocabulary, one fetch) | `listing-admin/src/cardRarities.ts` |
+| the Rarity toolbar control | `listing-admin/src/catalogFilters.tsx` |
 | the disclosure | `listing-admin/src/SearchSuggestionNotice.tsx` |
 | tier applied to the query | `listing-admin/src/pokemonDashboardGridFetch.ts` |
 | wired on four surfaces | `PokemonDashboard.tsx` (singles + sealed), `SearchPage.tsx` (both sections) |
 | dictionary + RPC + pg_cron | `supabase/migrations/20261064000000_search_token_dictionary.sql` |
 | alias table | `supabase/migrations/20261065000000_card_search_alias.sql` |
+| rarity vocabulary RPC + rarity aliases | `supabase/migrations/20261066000000_list_card_rarities.sql` |

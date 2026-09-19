@@ -88,6 +88,19 @@ beforeEach(() => {
         error: null,
       });
     }
+    if (name === "list_pokemon_card_rarities") {
+      // The real singles vocabulary, trimmed to the values these tests use
+      // (migration 20261066000000; full 28-value list + counts in its header).
+      return Promise.resolve({
+        data: [
+          { rarity: "Rare", card_count: 3535 },
+          { rarity: "Illustration Rare", card_count: 516 },
+          { rarity: "Special Illustration Rare", card_count: 229 },
+          { rarity: "Secret Rare", card_count: 601 },
+        ],
+        error: null,
+      });
+    }
     if (name === "list_distinct_pokemon_card_sets_for_series_group") {
       return Promise.resolve({
         data: [{ card_set: "ME05: Pitch Black", sort_newest: "2026-07-17" }],
@@ -1044,6 +1057,219 @@ describe("PokemonDashboard", () => {
       // The whole discipline: a query that works today is never widened.
       expect(suggestCalls.count).toBe(0);
       expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument();
+    });
+  });
+
+  /**
+   * ── RARITY FILTER + ROUTING (phase 5) ───────────────────────────────────
+   *
+   * `charizard illustration rare` used to return zero rows at every rung,
+   * because rarity is a COLUMN and never a word in a card NAME. The rescue now
+   * routes those words to that column instead of dropping them.
+   *
+   * The regression that matters most here is the second test: rarity words are
+   * REAL CARD NAMES (58 "Rare Candy" cards, rarity Uncommon/None), and the
+   * thing that keeps routing away from them is the LADDER, not the matcher.
+   */
+  describe("rarity filter and routing", () => {
+    type RarityGridCall = { names: string[]; rarity: string[] | null };
+
+    // Like installGridMock above, but it also records the `.in('rarity', …)`
+    // filter — which is the whole point of this block.
+    function installRarityGridMock(
+      calls: RarityGridCall[],
+      hit: (call: RarityGridCall) => boolean,
+    ) {
+      const CARD_ROW = {
+        id: "card-ir",
+        tcgplayer_product_id: 9,
+        tcgplayer_price_cents: 4242,
+        tcgplayer_prices_by_finish: null,
+        name: "Charizard ex",
+        image_url: null,
+        holo_image_url: null,
+        reverse_holo_image_url: null,
+        series: "ME",
+        card_set: "ME05: Pitch Black",
+        details: null,
+        rarity: "Illustration Rare",
+        artist: null,
+        card_number: "199/165",
+        created_at: null,
+        updated_at: null,
+        last_market_comp_at: null,
+        last_sold_comp_at: null,
+        card_number_sort_primary: 199,
+        card_number_sort_secondary: 165,
+        set_release_date: "2026-07-17",
+      };
+      const previous = mockFrom.getMockImplementation()!;
+      mockFrom.mockImplementation((table: string) => {
+        if (table !== "pokemon_card_images_with_market_activity") return previous(table);
+        const call: RarityGridCall = { names: [], rarity: null };
+        const chain: Record<string, unknown> = {};
+        const passthrough = () => chain;
+        Object.assign(chain, {
+          select: vi.fn(passthrough),
+          not: vi.fn(passthrough),
+          neq: vi.fn(passthrough),
+          or: vi.fn(passthrough),
+          eq: vi.fn(passthrough),
+          order: vi.fn(passthrough),
+          in: vi.fn((col: string, vals: string[]) => {
+            if (col === "rarity") call.rarity = vals;
+            return chain;
+          }),
+          ilike: vi.fn((col: string, val: string) => {
+            if (col === "name") call.names.push(`ilike:${val}`);
+            return chain;
+          }),
+          filter: vi.fn((col: string, op: string, val: string) => {
+            if (col === "name") call.names.push(`${op}:${val}`);
+            return chain;
+          }),
+          range: vi.fn(() => {
+            calls.push({ names: [...call.names], rarity: call.rarity });
+            const ok = hit(call);
+            return Promise.resolve({ data: ok ? [CARD_ROW] : [], error: null, count: ok ? 1 : 0 });
+          }),
+        });
+        return chain;
+      });
+    }
+
+    it("THE ACCEPTANCE CASE: routes `illustration rare` to the rarity column and says so", async () => {
+      const calls: RarityGridCall[] = [];
+      // Exactly the real catalog's answer: nothing matches those words in a
+      // NAME at any rung; the 4 rows exist only once rarity is a filter.
+      installRarityGridMock(calls, (c) => c.rarity !== null && c.names.length > 0);
+
+      render(
+        harness(
+          <PokemonDashboard session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />,
+        ),
+      );
+      const search = (await screen.findByPlaceholderText(/Name or number/i)) as HTMLInputElement;
+      fireEvent.change(search, { target: { value: "charizard illustration rare" } });
+
+      const notice = await screen.findByText(/Showing results for/, undefined, { timeout: 4000 });
+      // Auto-applied AND disclosed, including WHICH rarities — the same
+      // non-silent rule every other rescue follows.
+      expect(notice).toHaveTextContent("charizard");
+      expect(notice).toHaveTextContent("Illustration Rare, Special Illustration Rare");
+      // And the operator's explicit requirement, visible in the query itself.
+      const routed = calls.find((c) => c.rarity !== null)!;
+      expect(routed.rarity).toEqual(["Illustration Rare", "Special Illustration Rare"]);
+      expect(routed.names).toEqual(["ilike:%charizard%"]);
+      // The input still holds what the user typed.
+      expect(search.value).toBe("charizard illustration rare");
+    });
+
+    it("⚠️ never routes a query that already works — `rare candy` stays at tier 0", async () => {
+      // 58 real cards are NAMED "Rare Candy" and their rarity is Uncommon/None,
+      // so routing `rare` there would return zero. The ladder is what prevents
+      // it: tier 0 matches, so the rescue never runs at all.
+      const calls: RarityGridCall[] = [];
+      installRarityGridMock(calls, (c) => c.names.some((n) => n.includes("rare candy")));
+
+      render(
+        harness(
+          <PokemonDashboard session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />,
+        ),
+      );
+      const search = await screen.findByPlaceholderText(/Name or number/i);
+      fireEvent.change(search, { target: { value: "rare candy" } });
+
+      await waitFor(
+        () => expect(calls.some((c) => c.names.length > 0)).toBe(true),
+        { timeout: 3000 },
+      );
+      await new Promise((r) => setTimeout(r, 700));
+      const named = calls.filter((c) => c.names.length > 0);
+      // ONE query, at tier 0 (an `ilike` phrase), with NO rarity filter.
+      expect(named).toHaveLength(1);
+      expect(named[0].names).toEqual(["ilike:%rare candy%"]);
+      expect(named[0].rarity).toBeNull();
+      expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument();
+    });
+
+    it("filters by the Rarity dropdown independently of the search box", async () => {
+      const calls: RarityGridCall[] = [];
+      installRarityGridMock(calls, () => true);
+
+      render(
+        harness(
+          <PokemonDashboard session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />,
+        ),
+      );
+      const select = (await screen.findByLabelText("Rarity")) as HTMLSelectElement;
+      // Options come from list_pokemon_card_rarities(), with their counts.
+      expect(select).toHaveTextContent("Illustration Rare (516)");
+      fireEvent.change(select, { target: { value: "Illustration Rare" } });
+
+      await waitFor(
+        () => expect(calls.some((c) => c.rarity !== null)).toBe(true),
+        { timeout: 3000 },
+      );
+      const picked = calls.find((c) => c.rarity !== null)!;
+      expect(picked.rarity).toEqual(["Illustration Rare"]);
+      // No search term was typed, so no name filter rides along.
+      expect(picked.names).toEqual([]);
+      // It counts as an active filter, so Reset offers to undo it.
+      expect(screen.getByRole("button", { name: /Reset all filters/i })).toBeEnabled();
+    });
+
+    it("never routes in sealed mode — sealed rarity is blank / Code Card / Promo", async () => {
+      const sealedCalls: { names: string[]; rarity: string[] | null }[] = [];
+      const previousFrom = mockFrom.getMockImplementation()!;
+      mockFrom.mockImplementation((table: string) => {
+        if (table !== "pokemon_sealed_products_browse") return previousFrom(table);
+        const call = { names: [] as string[], rarity: null as string[] | null };
+        const chain: Record<string, unknown> = {};
+        const passthrough = () => chain;
+        Object.assign(chain, {
+          select: vi.fn(passthrough),
+          eq: vi.fn(passthrough),
+          order: vi.fn(passthrough),
+          in: vi.fn((col: string, vals: string[]) => {
+            if (col === "rarity") call.rarity = vals;
+            return chain;
+          }),
+          ilike: vi.fn((col: string, val: string) => {
+            if (col === "name") call.names.push(`ilike:${val}`);
+            return chain;
+          }),
+          filter: vi.fn((col: string, op: string, val: string) => {
+            if (col === "name") call.names.push(`${op}:${val}`);
+            return chain;
+          }),
+          range: vi.fn(() => {
+            sealedCalls.push({ names: [...call.names], rarity: call.rarity });
+            return Promise.resolve({ data: [], error: null, count: 0 });
+          }),
+        });
+        return chain;
+      });
+
+      localStorage.setItem("listing-admin-domain", "sealed");
+      render(
+        harness(
+          <PokemonDashboard session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />,
+        ),
+      );
+      const sealedSearch = await screen.findByPlaceholderText(/Search sealed products/i);
+      fireEvent.change(sealedSearch, { target: { value: "illustration rare" } });
+
+      await waitFor(
+        () => expect(sealedCalls.some((c) => c.names.length > 0)).toBe(true),
+        { timeout: 3000 },
+      );
+      await new Promise((r) => setTimeout(r, 800));
+      // Every rung was tried and every one stayed a NAME search: sealed rows
+      // carry blank / "Code Card" / "Promo" rarity, so routing would be a
+      // guaranteed zero.
+      expect(sealedCalls.every((c) => c.rarity === null)).toBe(true);
+      expect(screen.queryByLabelText("Rarity")).not.toBeInTheDocument();
     });
   });
 });

@@ -41,6 +41,14 @@
  * returned `name` and `tier`, and must report `settled` only for a successful,
  * non-placeholder, not-currently-fetching result — otherwise the ladder climbs
  * on a stale or in-flight answer.
+ *
+ * ── WHAT TIER 3 NOW DOES (phase 5) ───────────────────────────────────────────
+ * The rescue is no longer only a spelling fix. It expands curated aliases,
+ * ROUTES typed rarity words out of the name term and into a rarity filter, and
+ * then corrects what is left — see fetchSearchRescue(). So a caller must apply
+ * BOTH halves of the answer: `name` AND `routedRarityValues`. Applying only
+ * the name would search `charizard` with no rarity filter and quietly return
+ * the wrong 297 rows instead of the right 4.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -56,7 +64,8 @@ import { useSearchSuggestion, type SearchSuggestion } from "./searchSuggest";
  * character a term can, so any separator I could pick would make some
  * (term, scope) pair collide with another.
  */
-const ladderKey = (name: string, scopeKey: string) => JSON.stringify([name, scopeKey]);
+const ladderKey = (name: string, scopeKey: string, rarityValues: readonly string[] = []) =>
+  JSON.stringify([name, scopeKey, rarityValues]);
 
 type LadderState = {
   key: string;
@@ -74,6 +83,13 @@ export type SearchLadder = {
   typedExhausted: boolean;
   /** The applied correction, or null. Render the disclosure whenever non-null. */
   suggestion: SearchSuggestion | null;
+  /**
+   * Rarity values routed out of the typed term (phase 5), for the caller to
+   * apply as `filters.rarityValues`. Empty unless a rescue routed something —
+   * an explicit dropdown choice is the caller's own state and is NOT echoed
+   * here.
+   */
+  routedRarityValues: string[];
   /**
    * Feed the grid's outcome back in, from an effect:
    *
@@ -103,8 +119,21 @@ export function useSearchLadder(args: {
   enabled?: boolean;
   /** The user pinned this term with "Search instead for X" — suppress correction. */
   optedOut?: boolean;
+  /**
+   * Allow the rescue to route typed rarity words to the rarity column (phase
+   * 5). SINGLES ONLY, and the caller must ALSO pass false when it already has
+   * an explicit rarity filter applied: an explicit control beats an inferred
+   * one, exactly as an explicit sort beats the relevance default. Leaving it
+   * on there would let the grid search a rarity the dropdown does not show.
+   *
+   * ⚠️ The gate must read the caller's OWN filter state, never the routed
+   * values this hook returns. Feeding `routedRarityValues` back in would make
+   * routing switch itself off the moment it succeeded — the tier/correction
+   * oscillation in a third costume.
+   */
+  rarityRouting?: boolean;
 }): SearchLadder {
-  const { scopeKey, enabled = true, optedOut = false } = args;
+  const { scopeKey, enabled = true, optedOut = false, rarityRouting = false } = args;
   const term = args.term.trim();
   const active = enabled && term !== "";
   const typedKey = ladderKey(term, scopeKey);
@@ -113,14 +142,19 @@ export function useSearchLadder(args: {
   const [exhaustedTypedKey, setExhaustedTypedKey] = useState<string | null>(null);
   const typedExhausted = active && exhaustedTypedKey === typedKey;
   const suggestionAllowed = typedExhausted && !optedOut;
-  const suggestionQuery = useSearchSuggestion(term, suggestionAllowed);
+  const suggestionQuery = useSearchSuggestion(term, suggestionAllowed, rarityRouting);
   // Re-check on the READ: TanStack keeps a disabled query's cached data (and
   // on /search both sections share one suggestion key), so without this an
   // opted-out or inactive surface would keep rendering a stale suggestion.
   const suggestion = suggestionAllowed ? (suggestionQuery.data ?? null) : null;
 
   const name = suggestion?.corrected ?? term;
-  const activeKey = ladderKey(name, scopeKey);
+  // The routed rarity is part of the ladder key, not just of the query.
+  // Without it, `charizard illustration rare` and `charizard secret rare` both
+  // rewrite to the name "charizard" and would SHARE one tier latch — so a
+  // climb forced by one would be applied to the other, whose tier 0 was fine.
+  const routedRarityValues = suggestion?.rarityValues ?? [];
+  const activeKey = ladderKey(name, scopeKey, routedRarityValues);
 
   const [state, setState] = useState<LadderState>({ key: "", tier: 0, exhausted: false });
 
@@ -176,7 +210,14 @@ export function useSearchLadder(args: {
   }, [active, ladder.exhausted, activeKey, typedKey]);
 
   if (!active) {
-    return { name: args.term, tier: 0, typedExhausted: false, suggestion: null, reportResult };
+    return {
+      name: args.term,
+      tier: 0,
+      typedExhausted: false,
+      suggestion: null,
+      routedRarityValues: [],
+      reportResult,
+    };
   }
-  return { name, tier: ladder.tier, typedExhausted, suggestion, reportResult };
+  return { name, tier: ladder.tier, typedExhausted, suggestion, routedRarityValues, reportResult };
 }

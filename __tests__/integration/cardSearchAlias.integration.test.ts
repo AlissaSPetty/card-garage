@@ -12,8 +12,10 @@
 //   1. the RLS posture, which is deliberately the OPPOSITE of the token
 //      dictionary's — this is public product vocabulary the BROWSER reads
 //      directly, so anon SELECT must SUCCEED (while anon writes must not),
-//   2. that every seeded expansion actually matches catalog rows. An alias
-//      that expands to nothing is worse than no alias: it rewrites the user's
+//   2. that every seeded expansion actually REACHES catalog rows — as a name
+//      search, or (phase 5) by routing to the rarity column, which is how the
+//      rarity abbreviations `sir`/`sar`/`acespec` earn their keep. An alias
+//      that reaches nothing is worse than no alias: it rewrites the user's
 //      query and still shows them an empty grid,
 //   3. the end-to-end rescue, driven by the real pure helpers rather than by
 //      hand-written SQL.
@@ -28,8 +30,11 @@ import {
   applyNameTokenRewrites,
   buildAliasIndex,
   expandAliases,
+  buildRarityIndex,
   nameSearchFilterForTier,
   nameSearchTokenSpans,
+  routeRarityTokens,
+  unitsFromSpans,
   type NameSearchTier,
   type SearchAlias,
 } from "../../listing-admin/src/cardNameSearch";
@@ -142,14 +147,40 @@ describeIfEnabled("card search aliases (integration)", () => {
       expect(byAlias.has("tcg")).toBe(false);
     });
 
-    it("every expansion matches real catalog rows", async () => {
+    it("every expansion REACHES real catalog rows, by name or by rarity", async () => {
       // The one way this table can actively hurt: an alias that rewrites the
       // query and still lands on an empty grid. Checked for EVERY row, so a
       // future INSERT is covered too.
+      //
+      // TWO ways to reach rows, and a rarity abbreviation only ever has the
+      // second (phase 5): `sir` -> `special illustration rare` matches ZERO
+      // NAMES by design — those words live in the `rarity` COLUMN, and the
+      // rescue routes them there. Requiring a name hit would have failed
+      // exactly the aliases that work.
+      const { data: rarityRows } = await anon.rpc("list_pokemon_card_rarities");
+      const rarityIndex = buildRarityIndex(
+        ((rarityRows ?? []) as { rarity: string }[]).map((r) => r.rarity),
+      );
       for (const row of aliasRows) {
-        const { tier, rows } = await walkLadder(row.expansion);
+        const routed = routeRarityTokens(
+          unitsFromSpans(nameSearchTokenSpans(row.expansion)),
+          rarityIndex,
+        );
+        let rows: number;
+        if (routed.rarityValues.length > 0) {
+          const { count, error } = await anon
+            .from("pokemon_card_images")
+            .select("id", { count: "exact", head: true })
+            .lt("created_at", catalogCutoffIso())
+            .in("rarity", routed.rarityValues);
+          expect(error).toBeNull();
+          rows = count ?? 0;
+        } else {
+          const walked = await walkLadder(row.expansion);
+          expect(walked.tier).not.toBeNull();
+          rows = walked.rows;
+        }
         expect({ alias: row.alias, rows: rows > 0 }).toEqual({ alias: row.alias, rows: true });
-        expect(tier).not.toBeNull();
       }
     }, 120_000);
 

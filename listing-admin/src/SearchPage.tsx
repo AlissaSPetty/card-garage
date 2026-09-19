@@ -27,6 +27,7 @@ import {
   seriesFilterRowsFromRpc,
   sealedSetNamesFromRpc,
   filterOptionsByReleaseDate,
+  RarityFilterField,
 } from "./catalogFilters";
 import {
   fetchSeriesGroups,
@@ -47,6 +48,7 @@ import { useSubscriptionTier } from "./useSubscriptionTier";
 import { tierAllowsGradedPrices } from "./tierConfig";
 import { logZeroResultSearch } from "./searchTelemetry";
 import { useSearchLadder } from "./useSearchLadder";
+import { useCardRarities } from "./cardRarities";
 import SearchSuggestionNotice from "./SearchSuggestionNotice";
 
 type Props = {
@@ -209,6 +211,14 @@ export default function SearchPage({ session }: Props) {
   const singlesSeries = searchParams.get("cseries") ?? ""; // series GROUP key
   const singlesSet = searchParams.get("cset") ?? "";
   const singlesCardNumber = searchParams.get("cnum") ?? "";
+  // One value in the URL, a list in the filter — the dropdown picks one, but
+  // phase-5 search routing can produce several ("illustration rare" -> IR +
+  // SIR). See PokemonCardFilters.rarityValues.
+  const singlesRarity = searchParams.get("crar") ?? "";
+  const singlesRarityValues = useMemo(
+    () => (singlesRarity.trim() ? [singlesRarity.trim()] : []),
+    [singlesRarity],
+  );
   const singlesSort = coerceCardSort(searchParams.get("csort"));
   const singlesOwned = coerceOwned(searchParams.get("cowned"));
   const trendFilter = coerceTrend(searchParams.get("ctrend"));
@@ -246,6 +256,11 @@ export default function SearchPage({ session }: Props) {
       },
       { replace: true },
     );
+  const setSinglesRarity = (next: string[]) =>
+    setParams((p) => {
+      assign(p, "crar", next[0] ?? "", "");
+      p.delete("cpage");
+    });
   const setSinglesSort = (value: CardSortOption) =>
     setParams((p) => {
       assign(p, "csort", value, "relevance");
@@ -263,7 +278,7 @@ export default function SearchPage({ session }: Props) {
     setParams((p) => setPageParam(p, "cpage", typeof n === "function" ? n(singlesPage) : n));
   const resetSinglesFilters = () =>
     setParams((p) => {
-      for (const k of ["cseries", "cset", "cnum", "csort", "cowned", "ctrend", "cpage"]) p.delete(k);
+      for (const k of ["cseries", "cset", "cnum", "crar", "csort", "cowned", "ctrend", "cpage"]) p.delete(k);
     });
 
   // Sealed setters
@@ -373,10 +388,14 @@ export default function SearchPage({ session }: Props) {
   const sealedSeriesOptions = sealedSeriesOptionsQuery.data ?? [];
   const sealedSetOptions = sealedSetOptionsQuery.data ?? [];
 
+  const rarityVocabulary = useCardRarities();
+  const rarityOptions = rarityVocabulary.data?.options ?? [];
+
   const singlesFilterCount =
     (singlesSeries.trim() !== "" ? 1 : 0) +
     (singlesSet.trim() !== "" ? 1 : 0) +
     (singlesCardNumber.trim() !== "" ? 1 : 0) +
+    (singlesRarityValues.length > 0 ? 1 : 0) +
     (singlesSort !== "relevance" ? 1 : 0) +
     (singlesOwned !== "all" ? 1 : 0) +
     (trendFilter !== "all" ? 1 : 0);
@@ -421,11 +440,15 @@ export default function SearchPage({ session }: Props) {
       singlesSeries,
       singlesSet,
       singlesCardNumber,
+      singlesRarityValues,
       singlesOwned,
       singlesOwned !== "all" ? ownedCardIds.length : 0,
     ]),
     enabled,
     optedOut: suggestionOptedOut,
+    // Singles only, and an explicit dropdown pick wins over an inferred one —
+    // see the same gate on the dashboard.
+    rarityRouting: singlesRarityValues.length === 0,
   });
   const sealedLadder = useSearchLadder({
     term: trimmed,
@@ -439,6 +462,12 @@ export default function SearchPage({ session }: Props) {
   // truth for the URL, the ladder keys and the zero-result log.
   const singlesName = singlesLadder.name;
   const sealedName = sealedLadder.name;
+  // BOTH halves of a rescue get applied: the rewritten name AND the rarity it
+  // routed. Falls back to the dropdown's pick when nothing routed.
+  const effectiveRarityValues =
+    singlesLadder.routedRarityValues.length > 0
+      ? singlesLadder.routedRarityValues
+      : singlesRarityValues;
 
   const singlesQuery = useQuery({
     queryKey: [
@@ -451,6 +480,7 @@ export default function SearchPage({ session }: Props) {
       singlesSeries,
       singlesSet,
       singlesCardNumber,
+      effectiveRarityValues,
       singlesSort,
       singlesOwned,
       singlesOwned !== "all" ? ownedCardIds : [],
@@ -467,6 +497,7 @@ export default function SearchPage({ session }: Props) {
           ...EMPTY_POKEMON_CARD_FILTERS,
           name: singlesName,
           card_number: singlesCardNumber,
+          rarityValues: effectiveRarityValues,
           series: singlesSeries,
           card_set: singlesSet,
           sort: singlesSort,
@@ -697,6 +728,15 @@ export default function SearchPage({ session }: Props) {
                   </div>
                   <div className="db-filter-field">
                     <div className="db-filter-label">Promos &amp; specials</div>
+                    <RarityFilterField
+                      options={rarityOptions}
+                      // What the GRID is using — a routed rarity must show
+                      // here rather than reading "Any rarity" beside a grid
+                      // that is clearly filtered.
+                      value={effectiveRarityValues}
+                      onChange={setSinglesRarity}
+                      loading={rarityVocabulary.isLoading}
+                    />
                     <select
                       value={secondaryGroupSelectValue}
                       disabled={!seriesBootstrapped}

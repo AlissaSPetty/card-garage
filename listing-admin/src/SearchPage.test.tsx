@@ -28,7 +28,7 @@ vi.mock("./searchTelemetry", () => ({
 // opt-out), which is where the loop would live. The hook's own behaviour is
 // covered by searchSuggest.test.ts.
 const suggestEnabledCalls: { query: string; enabled: boolean }[] = [];
-let suggestionFor: ((query: string) => { original: string; corrected: string } | null) | null =
+let suggestionFor: ((query: string) => { original: string; corrected: string; rarityValues: string[] } | null) | null =
   null;
 vi.mock("./searchSuggest", () => ({
   useSearchSuggestion: (query: string, enabled: boolean) => {
@@ -211,7 +211,7 @@ describe("SearchPage", () => {
       fetchSingles.mockResolvedValue({ rows: [], total: 0 });
       fetchSealed.mockResolvedValue({ rows: [], total: 0 });
       suggestionFor = (q) =>
-        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard", rarityValues: [] } : null;
 
       render(harness("/search?q=charizrd"));
 
@@ -234,7 +234,7 @@ describe("SearchPage", () => {
       // gets nothing, so a working query keeps its exact present precision.
       fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
       fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 2 });
-      suggestionFor = () => ({ original: "charizard", corrected: "charmander" });
+      suggestionFor = () => ({ original: "charizard", corrected: "charmander", rarityValues: [] });
 
       render(harness("/search?q=charizard"));
 
@@ -262,7 +262,7 @@ describe("SearchPage", () => {
       );
       fetchSealed.mockResolvedValue({ rows: [], total: 0 });
       suggestionFor = (q) =>
-        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard", rarityValues: [] } : null;
 
       render(harness("/search?q=charizrd"));
 
@@ -287,7 +287,7 @@ describe("SearchPage", () => {
       );
       fetchSealed.mockResolvedValue({ rows: [], total: 0 });
       suggestionFor = (q) =>
-        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard", rarityValues: [] } : null;
 
       render(harness("/search?q=charizrd"));
 
@@ -315,7 +315,7 @@ describe("SearchPage", () => {
       );
       fetchSealed.mockResolvedValue({ rows: [], total: 0 });
       suggestionFor = (q) =>
-        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard", rarityValues: [] } : null;
 
       render(harness("/search?q=charizrd"));
       await screen.findByText(/Showing results for/);
@@ -335,7 +335,7 @@ describe("SearchPage", () => {
       );
       fetchSealed.mockResolvedValue({ rows: [], total: 0 });
       suggestionFor = (q) =>
-        q === "charizrd" ? { original: "charizrd", corrected: "charizard" } : null;
+        q === "charizrd" ? { original: "charizrd", corrected: "charizard", rarityValues: [] } : null;
 
       render(harness("/search?q=charizrd"));
       await screen.findByText(/Showing results for/);
@@ -350,6 +350,65 @@ describe("SearchPage", () => {
       expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument();
       expect(suggestEnabledCalls.at(-1)?.enabled).toBe(false);
       expect(screen.getByTestId("singles-grid")).toHaveTextContent("0 rows / 0 total");
+    });
+  });
+
+  /**
+   * ── RARITY FILTER + ROUTING (phase 5) ───────────────────────────────────
+   * /search gets the same treatment as the dashboard, from the same shared
+   * pieces — routing is SINGLES ONLY, and an explicit `crar` pick wins over
+   * an inferred one.
+   */
+  describe("rarity", () => {
+    it("applies a routed rarity to the singles fetch and discloses it", async () => {
+      fetchSingles.mockResolvedValue({ rows: [], total: 0 });
+      fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+      suggestionFor = (q) =>
+        q === "charizard illustration rare"
+          ? {
+              original: q,
+              corrected: "charizard",
+              rarityValues: ["Illustration Rare", "Special Illustration Rare"],
+            }
+          : null;
+
+      render(harness("/search?q=charizard+illustration+rare"));
+
+      const notice = await screen.findByText(/Showing results for/, undefined, { timeout: 4000 });
+      expect(notice).toHaveTextContent("Illustration Rare, Special Illustration Rare");
+      // BOTH halves of the rescue reach the query: the rewritten name AND the
+      // rarity it routed. Applying only the name would silently return the
+      // wrong rows.
+      await waitFor(() =>
+        expect(fetchSingles).toHaveBeenCalledWith(
+          expect.objectContaining({
+            filters: expect.objectContaining({
+              name: "charizard",
+              rarityValues: ["Illustration Rare", "Special Illustration Rare"],
+            }),
+          }),
+        ),
+      );
+      // Sealed never routes — its rarity column is blank / Code Card / Promo.
+      expect(fetchSealed).not.toHaveBeenCalledWith(
+        expect.objectContaining({ filters: expect.objectContaining({ rarityValues: expect.anything() }) }),
+      );
+    });
+
+    it("reads an explicit rarity pick from the URL and counts it as a filter", async () => {
+      fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
+      fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+
+      render(harness("/search?q=charizard&crar=Secret+Rare"));
+
+      await waitFor(() =>
+        expect(fetchSingles).toHaveBeenCalledWith(
+          expect.objectContaining({
+            filters: expect.objectContaining({ rarityValues: ["Secret Rare"] }),
+          }),
+        ),
+      );
+      expect(screen.getByRole("button", { name: /Reset filters/i })).toBeEnabled();
     });
   });
 });
