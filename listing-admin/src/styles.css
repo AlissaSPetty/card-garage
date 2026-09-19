@@ -4423,11 +4423,80 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 }
 
 @media (max-width: 640px) {
+  /* Phone layout: the card art runs full height down the left, with the copy
+     and the buttons stacked to its right. The three children are siblings
+     (thumb / body / actions), so a 2-col grid with the thumb spanning both
+     rows gets there without touching the markup. Replaces a flex-wrap layout
+     that put a small 44x61 thumb inline with the text and wrapped the
+     buttons onto their own full-width row underneath. */
   .deal-card {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: clamp(88px, 32%, 132px) minmax(0, 1fr);
+    grid-template-areas:
+      "thumb body"
+      "thumb actions";
+    align-items: start;
+    column-gap: 0.75rem;
+    row-gap: 0.5rem;
   }
-  .deal-card-actions {
+
+  .deal-card-thumb {
+    grid-area: thumb;
+    /* Spans both rows via the area above; stretch makes it the full height of
+       whichever side is taller, which is the point of this layout. */
+    align-self: stretch;
+    display: block;
+    height: 100%;
+  }
+
+  .deal-card-thumb img,
+  .deal-card-thumb-empty {
     width: 100%;
+    height: 100%;
+    /* contain, never cover: the art is the thing being sold, so it must not be
+       cropped or distorted. A card is 44:61, far wider than this column's
+       ratio once the right-hand stack sets the height, so the art centres with
+       slack above and below — which is why the img's grey plate is dropped
+       below (an empty grey band reads as a broken image). The placeholder
+       keeps its plate: there, the grey IS the content. */
+    object-fit: contain;
+  }
+
+  .deal-card-thumb img {
+    background: transparent;
+  }
+
+  .deal-card-body {
+    grid-area: body;
+  }
+
+  /* The right column sets the card's height, and every extra wrapped line
+     there is more slack the art has to centre inside. These keep the two
+     sides closer in proportion: the set/number/finish line is one line with
+     an ellipsis rather than two, and the price row fits on fewer. */
+  .deal-card-meta {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .deal-card-prices {
+    gap: 0.25rem 0.4rem;
+  }
+
+  .deal-card-bin {
+    font-size: 1rem;
+  }
+
+  .deal-card-comp {
+    font-size: 0.85rem;
+  }
+
+  .deal-card-actions {
+    grid-area: actions;
+    /* Base rule sets min-width: 8.5rem, which would floor the text column and
+       push the grid past a 320px viewport. */
+    width: auto;
     min-width: 0;
   }
 }
