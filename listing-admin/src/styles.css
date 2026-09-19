@@ -10694,11 +10694,36 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-alert-pop-search input {
   flex: 1; min-width: 0; background: none; border: none; outline: none;
   color: var(--cd-text); font-family: var(--font-body); font-size: 13px;
+  /* The real driver of the oversized mobile search bar: the global base
+     `input { padding: 0.5rem 0.65rem; margin-bottom: 0.75rem; max-width:
+     420px }` rule (styles.css, form defaults) is a type selector, lower
+     specificity than this class+type one, so it only loses properties this
+     rule also sets. margin-bottom and padding were never among them, so a
+     12px bottom margin plus 8px top/bottom padding were silently stacking
+     inside the already-padded, already-bordered search pill — this input
+     draws its own box via .cg-cd-alert-pop-search, not the global input
+     chrome. Zeroed all three explicitly rather than relying on omission. */
+  margin: 0;
+  padding: 0;
+  max-width: none;
 }
 .cg-cd-alert-pop-esc {
+  position: relative;
   font-family: var(--font-mono); font-size: 8px; font-weight: 700;
   color: var(--cd-muted); border: 1px solid var(--cd-border); background: none;
   border-radius: 4px; padding: 3px 6px; cursor: pointer;
+}
+/* Invisible hit-area extension (same idiom as .sold-trust-meter-btn /
+   .cg-home-lsc-arrow): touch-target reach without growing the visible
+   button. Load-bearing on mobile — the flex row's `align-items: center`
+   sizes the WHOLE search bar to its tallest child, so giving this button a
+   real min-height: 44px (the app's usual mobile tap-target rule) inflated
+   the entire search field to 66px for a button whose own content is ~24px
+   tall (reported: the "new alert" search bar reading as oversized). */
+.cg-cd-alert-pop-esc::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
 }
 .cg-cd-alert-pop-hint { margin: 10px 0; font-family: var(--font-body); font-size: 11px; color: var(--cd-muted); }
 .cg-cd-alert-pop-results { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
@@ -12262,13 +12287,6 @@ html[data-theme="dark"] .cg-sh-pop {
   }
   .cg-cd-alert-dirbtn,
   .cg-cd-alert-dirseg-btn { min-height: 44px; }
-  .cg-cd-alert-pop-esc {
-    min-width: 44px;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-  }
   .cg-cd-alert-cancel-btn { min-width: 44px; min-height: 44px; }
 
   /* ── Settings ── */
