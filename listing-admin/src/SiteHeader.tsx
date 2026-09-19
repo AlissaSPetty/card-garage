@@ -817,6 +817,18 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
               />
             </form>
             <div className="cg-sh-mobile-nav">
+              {/* Cards/Sealed domain switch (D1): mobile had no way to reach
+                  it at all — desktop renders <DomainSwitch> in the top brand
+                  row (.cg-sh-deskrow--main), which the mobile header has no
+                  equivalent of, and it was never added anywhere in the
+                  mobile markup. Placed first in this row rather than in
+                  .cg-sh-mobile-row1 (the brand/avatar row) because that row
+                  is already tight for a signed-out visitor (brand + PRO
+                  badge + theme toggle + Sign in) and this row already
+                  scrolls horizontally by design (see the dropped-icon note
+                  below) — a bit more content here degrades to "scroll a
+                  little further," not "clip silently." */}
+              <DomainSwitch />
               {/* Drop the "My Collection" icon on mobile (issue #55): the
                   persistent binder control at the end of this row already
                   represents the collection (shows the active collection name,

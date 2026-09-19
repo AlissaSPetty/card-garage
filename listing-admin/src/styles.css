@@ -11926,6 +11926,21 @@ html[data-theme="dark"] .cg-sh-pop {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
+/* The domain switch is sized for a desktop toolbar (~26px tall). Bring its
+   tap target up to this row's 44px baseline (.cg-sh-mnav below) without
+   touching the shared .cg-sh-domains/.cg-sh-domain rules the desktop switch
+   also uses. flex: none matches every other child in this row — the
+   -webkit-overflow-scrolling row is what absorbs a tight phone, not shrinking
+   individual controls into something un-tappable. */
+.cg-sh-mobile-nav .cg-sh-domains {
+  flex: none;
+  min-height: 44px;
+}
+.cg-sh-mobile-nav .cg-sh-domain {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+}
 .cg-sh-mnav {
   display: inline-flex;
   align-items: center;
