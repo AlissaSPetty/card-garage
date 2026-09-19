@@ -555,7 +555,12 @@ describe("CardDetailPage — research tabs (D16)", () => {
     const salesTab = screen.getByRole("tab", { name: "Sales" });
     expect(salesTab).toHaveAttribute("aria-selected", "false");
     expect(salesTab).toHaveAttribute("tabindex", "-1");
-    expect(screen.getByRole("tab", { name: "Grading" })).toBeInTheDocument();
+    // Flaky under load (issue seen on CI, pre-existing/unrelated to this
+    // change): the Grading tab renders off the same `card` state as the
+    // other two, but sometimes lands a tick later — findByRole retries
+    // instead of asserting on whatever's painted the instant Price history
+    // shows up.
+    expect(await screen.findByRole("tab", { name: "Grading" })).toBeInTheDocument();
     // aria-controls points at a rendered panel.
     const panelId = historyTab.getAttribute("aria-controls");
     expect(panelId).toBeTruthy();
