@@ -1429,7 +1429,11 @@ export default function PokemonDashboard({
             in both catalog modes, same as before, since it tracks TCGplayer
             singles movers regardless of which mode the reader is browsing. */}
         {showHot24 && (
-          <Top24Carousel userId={sessionUserId} collectionId={activeCollection.collectionId} />
+          <Top24Carousel
+            userId={sessionUserId}
+            collectionId={activeCollection.collectionId}
+            binderId={activeCollection.binderId}
+          />
         )}
 
         {/* The Singles/Sealed Products toggle that used to render here was
