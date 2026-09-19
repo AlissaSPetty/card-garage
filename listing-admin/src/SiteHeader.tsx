@@ -778,31 +778,10 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
               bottom tab bar, D3). */}
           <div className="cg-sh-mobile">
             <div className="cg-sh-mobile-row1">
-              <Link
-                to="/"
-                className="cg-sh-brand cg-sh-brand--sm"
-                onClick={() => setSearchTerm("")}
-                aria-label="Card Garage"
-              >
+              <Link to="/" className="cg-sh-brand cg-sh-brand--sm" onClick={() => setSearchTerm("")}>
                 <span className="cg-sh-glyph">CG</span>
-                {/* Hidden below ~360px (see the media rule) so the domain
-                    switch has room to fit without the row overflowing — the
-                    same "keep the glyph, drop the wordmark" collapse this
-                    app already uses elsewhere at its narrowest width. The
-                    Link's own aria-label (above) keeps "Card Garage" as the
-                    accessible name either way, matching that convention. */}
-                <span className="cg-sh-brand-name" aria-hidden="true">
-                  Card Garage
-                </span>
+                <span className="cg-sh-brand-name">Card Garage</span>
               </Link>
-              {/* Cards/Sealed domain switch (D1): moved here from the sticky
-                  icon subnav below (was its first item) so it reads as part
-                  of the brand row rather than mixed in with page navigation.
-                  .cg-sh-mobile-row1 .cg-sh-domains gives this row a centered
-                  flex item with auto margins, splitting the leftover space
-                  evenly between the brand and whatever comes next (the PRO
-                  badge when present, else straight to the avatar/sign-in). */}
-              <DomainSwitch />
               {proBadge}
               {userId ? (
                 <button type="button" className="cg-sh-avatarbtn" aria-label="Open menu" onClick={() => setDrawerOpen(true)}>
@@ -817,26 +796,38 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
                 </div>
               )}
             </div>
-            <form
-              className="cg-sh-search cg-sh-search--mobile"
-              role="search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                submitSearch();
-              }}
-            >
-              <span className="cg-sh-search-ic">{ic.search}</span>
-              <input
-                ref={mobileSearchInputRef}
-                type="search"
-                className="cg-sh-search-input"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search cards, sets, sealed…"
-                aria-label="Search cards"
-                autoComplete="off"
-              />
-            </form>
+            <div className="cg-sh-mobile-searchrow">
+              {/* Cards/Sealed domain switch (D1): mobile had no way to reach
+                  it at all -- desktop only renders <DomainSwitch> in its top
+                  brand row, which has no mobile equivalent. Placed beside the
+                  search field rather than in the brand row (tried first) or
+                  the icon subnav below: the brand row had no width to spare
+                  without hiding "Card Garage" on nearly every phone, and this
+                  spot needs no such compromise -- the search field is the one
+                  element in this header built to flex, so it simply gives up
+                  width to its new neighbor. */}
+              <DomainSwitch />
+              <form
+                className="cg-sh-search cg-sh-search--mobile"
+                role="search"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submitSearch();
+                }}
+              >
+                <span className="cg-sh-search-ic">{ic.search}</span>
+                <input
+                  ref={mobileSearchInputRef}
+                  type="search"
+                  className="cg-sh-search-input"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Search cards, sets, sealed…"
+                  aria-label="Search cards"
+                  autoComplete="off"
+                />
+              </form>
+            </div>
             <div className="cg-sh-mobile-nav">
               {/* Drop the "My Collection" icon on mobile (issue #55): the
                   persistent binder control at the end of this row already
