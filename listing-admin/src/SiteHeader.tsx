@@ -224,6 +224,15 @@ function BinderControl({
         <div className="cg-sh-viewrows">
           <button
             type="button"
+            className={`cg-sh-viewrow${scope === "all" ? " is-selected" : ""}`}
+            onClick={() => pickScope("all")}
+          >
+            <span className="cg-sh-dot" />
+            <span className="cg-sh-viewrow-label">All</span>
+            {scope === "all" && <span className="cg-sh-check">{ic.check}</span>}
+          </button>
+          <button
+            type="button"
             className={`cg-sh-viewrow${scope === "singles" ? " is-selected" : ""}`}
             onClick={() => pickScope("singles")}
           >
@@ -253,6 +262,9 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
 
   const active = activePageFor(location.pathname);
   const onSearchPage = location.pathname === "/search";
+  // Drives the drawer's collection-view selector highlight (issue #65: the
+  // drawer used to hardcode "Singles" as selected and offered no "All").
+  const [scope] = useCollectionScope();
   const { tier } = useSubscriptionTier(userId);
   const { isOperator } = useIsOperator(userId);
   const { data: profile } = useProfile(userId);
@@ -558,10 +570,29 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     </div>
   );
 
+  // Logged-out visitors have no account menu to carry the theme toggle (it
+  // otherwise only lives inside accountMenu/the drawer, both gated on
+  // `userId`), so public browsing — a first-class supported mode — had no way
+  // to switch themes at all. This standalone button is that toggle's only
+  // home for a signed-out visitor.
+  const themeToggleButton = (
+    <button
+      type="button"
+      className="cg-sh-themebtn"
+      onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+      aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+    >
+      {ic.theme}
+    </button>
+  );
+
   const accountArea = !userId ? (
-    <Link to={signInPath(location.pathname + location.search)} className="cg-sh-signin">
-      Sign in
-    </Link>
+    <div className="cg-sh-loggedout-actions">
+      {themeToggleButton}
+      <Link to={signInPath(location.pathname + location.search)} className="cg-sh-signin">
+        Sign in
+      </Link>
+    </div>
   ) : paid ? (
     <div className="cg-sh-account" ref={accountRef}>
       <button
@@ -643,14 +674,20 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
           {/* Same switcher as the persistent binder control — a phone user must be
               able to see and change which binder they're writing into. */}
           {session && <BinderSwitcher session={session} onPicked={() => setDrawerOpen(false)} />}
-          <button type="button" className="cg-sh-drawer-sub is-selected" onClick={() => pickScope("singles")}>
+          <button type="button" className={`cg-sh-drawer-sub${scope === "all" ? " is-selected" : ""}`} onClick={() => pickScope("all")}>
+            <span className="cg-sh-dot" />
+            <span className="cg-sh-viewrow-label">All</span>
+            {scope === "all" && <span className="cg-sh-check">{ic.check}</span>}
+          </button>
+          <button type="button" className={`cg-sh-drawer-sub${scope === "singles" ? " is-selected" : ""}`} onClick={() => pickScope("singles")}>
             <span className="cg-sh-dot" />
             <span className="cg-sh-viewrow-label">Singles</span>
-            <span className="cg-sh-check">{ic.check}</span>
+            {scope === "singles" && <span className="cg-sh-check">{ic.check}</span>}
           </button>
-          <button type="button" className="cg-sh-drawer-sub" onClick={() => pickScope("sealed")}>
+          <button type="button" className={`cg-sh-drawer-sub${scope === "sealed" ? " is-selected" : ""}`} onClick={() => pickScope("sealed")}>
             <span className="cg-sh-dot" />
             <span className="cg-sh-viewrow-label">Sealed</span>
+            {scope === "sealed" && <span className="cg-sh-check">{ic.check}</span>}
           </button>
 
           <div className="cg-sh-drawer-divider" />
@@ -751,9 +788,12 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
                   <Avatar size={34} cls="cg-sh-avatar cg-sh-avatar--bare" />
                 </button>
               ) : (
-                <Link to={signInPath(location.pathname + location.search)} className="cg-sh-signin cg-sh-signin--sm">
-                  Sign in
-                </Link>
+                <div className="cg-sh-loggedout-actions">
+                  {themeToggleButton}
+                  <Link to={signInPath(location.pathname + location.search)} className="cg-sh-signin cg-sh-signin--sm">
+                    Sign in
+                  </Link>
+                </div>
               )}
             </div>
             <form
@@ -777,20 +817,30 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
               />
             </form>
             <div className="cg-sh-mobile-nav">
-              {navItems.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className={`cg-sh-mnav${active === item.key ? " is-active" : ""}`}
-                  aria-label={item.label}
-                >
-                  <span className="cg-sh-mnav-ic">
-                    {item.icon}
-                    {item.badge != null && item.badge > 0 && <span className="cg-sh-mnav-dot" />}
-                  </span>
-                  <span className="cg-sh-mnav-label">{item.label}</span>
-                </Link>
-              ))}
+              {/* Drop the "My Collection" icon on mobile (issue #55): the
+                  persistent binder control at the end of this row already
+                  represents the collection (shows the active collection name,
+                  opens the switcher, and its scope buttons navigate to
+                  /collection), and the drawer keeps a direct "My Collection"
+                  link. Six icons + the binder overflowed the ~350px row into a
+                  horizontal scroll that crowded the binder button; dropping the
+                  redundant one lets everything fit. */}
+              {navItems
+                .filter((item) => item.key !== "collection")
+                .map((item) => (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className={`cg-sh-mnav${active === item.key ? " is-active" : ""}`}
+                    aria-label={item.label}
+                  >
+                    <span className="cg-sh-mnav-ic">
+                      {item.icon}
+                      {item.badge != null && item.badge > 0 && <span className="cg-sh-mnav-dot" />}
+                    </span>
+                    <span className="cg-sh-mnav-label">{item.label}</span>
+                  </Link>
+                ))}
               <BinderControl session={session} variant="mobile" />
             </div>
           </div>

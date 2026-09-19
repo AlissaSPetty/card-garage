@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
@@ -5,6 +6,15 @@ import { supabase } from "./supabaseClient";
 import { signInPath } from "./authRedirect";
 import { fmtDollars } from "./collection/collectionMetrics";
 import { chunkedIn } from "./idChunks";
+import { writeActiveCollectionId } from "./activeCollection";
+import { useMyCollections } from "./useMyCollections";
+import {
+  binderErrorMessage,
+  useCancelJoinRequest,
+  useMyJoinBlock,
+  useMyJoinRequest,
+  useRequestCollaboration,
+} from "./useBinder";
 
 /**
  * PublicBinderPage — `/b/:token`
@@ -17,8 +27,10 @@ import { chunkedIn } from "./idChunks";
  * the RLS note in 20261036000000 flags that lots expose price_cents).
  * Holdings show quantities and catalog prices only.
  *
- * The "Request to join" / "Go to my collection" actions link to /collection for
- * now — the invite flow lives in BinderManagePanel on /collection.
+ * The header action adapts to the viewer (BinderAccessActions): anon → sign in;
+ * owner → manage; existing member → open; a signed-in non-member → "Request to
+ * collaborate", which files a real request the owner approves/rejects in
+ * BinderManagePanel (issue #57).
  */
 
 type BinderHeader = {
@@ -115,11 +127,9 @@ export default function PublicBinderPage({ session }: { session: Session | null 
     staleTime: 300_000,
   });
 
-  const isOwner = session != null && headerQuery.data?.owner_user_id === session.user.id;
-
   if (!token) {
     return (
-      <div className="app-shell cg-cd">
+      <div className="app-shell cg-cd cg-pub-binder">
         <p className="text-muted">Invalid binder link.</p>
       </div>
     );
@@ -127,7 +137,7 @@ export default function PublicBinderPage({ session }: { session: Session | null 
 
   if (headerQuery.isLoading) {
     return (
-      <div className="app-shell cg-cd">
+      <div className="app-shell cg-cd cg-pub-binder">
         <p className="text-muted">Loading binder…</p>
       </div>
     );
@@ -135,7 +145,7 @@ export default function PublicBinderPage({ session }: { session: Session | null 
 
   if (headerQuery.isError || headerQuery.data == null) {
     return (
-      <div className="app-shell cg-cd">
+      <div className="app-shell cg-cd cg-pub-binder">
         <h1 className="cg-pub-binder-title">Binder not found</h1>
         <p className="text-muted">
           This binder doesn&apos;t exist, is private, or the link has changed.
@@ -200,22 +210,7 @@ export default function PublicBinderPage({ session }: { session: Session | null 
           </span>
         </div>
         <div className="cg-pub-binder-actions">
-          {isOwner ? (
-            <Link className="cg-cd-btn cg-cd-btn--ghost" to="/collection">
-              Manage binder →
-            </Link>
-          ) : session ? (
-            <Link className="cg-cd-btn cg-cd-btn--ghost" to="/collection">
-              Request to collaborate →
-            </Link>
-          ) : (
-            <Link
-              className="cg-cd-btn cg-cd-btn--primary"
-              to={signInPath(`/b/${token}`)}
-            >
-              Sign in →
-            </Link>
-          )}
+          <BinderAccessActions session={session} binder={binder} token={token} />
         </div>
       </div>
 
@@ -264,6 +259,167 @@ export default function PublicBinderPage({ session }: { session: Session | null 
             </Link>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The single header action, adapted to the viewer's relationship to this
+ * (always public — the fetch enforces it) binder. Kept as its own component so
+ * the request/membership hooks below run unconditionally; the parent renders it
+ * once the binder header is known.
+ */
+function BinderAccessActions({
+  session,
+  binder,
+  token,
+}: {
+  session: Session | null;
+  binder: BinderHeader;
+  token: string;
+}) {
+  const userId = session?.user.id;
+  const { data: collections } = useMyCollections(userId);
+  const isOwner = userId != null && binder.owner_user_id === userId;
+  const isMember = (collections ?? []).some((c) => c.id === binder.id);
+
+  const [requested, setRequested] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Only a signed-in non-member ever needs the request state; skip both reads
+  // for owners/collaborators (and anon).
+  const needsRequestState = Boolean(session) && !isOwner && !isMember;
+  const myRequest = useMyJoinRequest(binder.id, userId, needsRequestState);
+  const myBlock = useMyJoinBlock(binder.id, userId, needsRequestState);
+  const request = useRequestCollaboration(userId);
+  const cancel = useCancelJoinRequest(userId);
+
+  if (!session) {
+    return (
+      <Link className="cg-cd-btn cg-cd-btn--primary" to={signInPath(`/b/${token}`)}>
+        Sign in →
+      </Link>
+    );
+  }
+
+  if (isOwner) {
+    return (
+      <Link
+        className="cg-cd-btn cg-cd-btn--ghost"
+        to="/collection"
+        onClick={() => writeActiveCollectionId(binder.id)}
+      >
+        Manage binder →
+      </Link>
+    );
+  }
+
+  if (isMember) {
+    return (
+      <Link
+        className="cg-cd-btn cg-cd-btn--ghost"
+        to="/collection"
+        onClick={() => writeActiveCollectionId(binder.id)}
+      >
+        Open binder →
+      </Link>
+    );
+  }
+
+  // Either read is still in flight. Render nothing rather than briefly offering
+  // "Request to collaborate" to someone who already has a pending request or is
+  // blocked — the reads resolve a moment later and replace it, so the button is
+  // not just wrong but un-clickable in practice (the server answers ZB080 /
+  // ZB085). A disabled query reports isLoading false, so this only ever gates
+  // the signed-in non-member case the queries are enabled for.
+  if (myRequest.isLoading || myBlock.isLoading) return null;
+
+  const latest = myRequest.data;
+  const pendingRow = latest?.status === "pending" ? latest : null;
+  const pending = requested || pendingRow != null;
+
+  if (pending) {
+    return (
+      <div className="cg-pub-binder-request">
+        <span className="cg-pub-binder-request-note" role="status">
+          Request sent — waiting for the owner to approve.
+        </span>
+        {pendingRow != null && (
+          <button
+            type="button"
+            className="cg-cd-btn cg-cd-btn--ghost"
+            disabled={cancel.isPending}
+            onClick={() => {
+              setError(null);
+              cancel.mutate(
+                { requestId: pendingRow.id, collectionId: binder.id },
+                {
+                  onSuccess: () => setRequested(false),
+                  onError: (err) => setError(binderErrorMessage(err)),
+                },
+              );
+            }}
+          >
+            {cancel.isPending ? "Cancelling…" : "Cancel request"}
+          </button>
+        )}
+        {error && (
+          <span className="cg-pub-binder-request-error" role="alert">
+            {error}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  // Declined — or blocked, after repeated declines or an explicit owner block
+  // (20261066000000). BOTH render identically: a plain statement of what
+  // happened and NO button.
+  //
+  // Two deliberate choices here. (1) No button: the previous version dropped
+  // straight back to a bare "Request to collaborate", so from the requester's
+  // side the request had simply vanished and re-clicking was the reasonable
+  // reading — saying what happened is what stops the page looking broken, and
+  // once it is said, re-asking is not something the UI should invite. (2) The
+  // blocked case is NOT called out. It shares this exact copy rather than
+  // "not accepting further requests from you", so a requester cannot tell a
+  // single decline from a standing block — nothing here reads as an accusation,
+  // and nobody learns they have been shut out in a way that invites a
+  // workaround. The server still refuses a blocked pair (ZB085) regardless.
+  if (myBlock.data?.blocked_at != null || (!pending && latest?.status === "rejected")) {
+    return (
+      <div className="cg-pub-binder-request">
+        <span className="cg-pub-binder-request-note" role="status">
+          The owner declined your request.
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="cg-pub-binder-request">
+      <button
+        type="button"
+        className="cg-cd-btn cg-cd-btn--primary"
+        disabled={request.isPending}
+        onClick={() => {
+          setError(null);
+          request.mutate(
+            { collectionId: binder.id },
+            {
+              onSuccess: () => setRequested(true),
+              onError: (err) => setError(binderErrorMessage(err)),
+            },
+          );
+        }}
+      >
+        {request.isPending ? "Sending…" : "Request to collaborate →"}
+      </button>
+      {error && (
+        <span className="cg-pub-binder-request-error" role="alert">
+          {error}
+        </span>
       )}
     </div>
   );

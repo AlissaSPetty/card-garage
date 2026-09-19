@@ -4012,6 +4012,22 @@ html[data-theme="dark"] .cd-graded-details-toggle {
     display: contents;
   }
 
+  /* `display: contents` above dissolves the .cd-left/.cd-right boxes, so their
+     children become direct grid items of .cd-body's single 1fr track. Grid
+     items default to `min-width: auto` (their min-content), so a child with a
+     wide, non-shrinking min-content — the Recharts price-history chart, a
+     nowrap price/row, the research tab strip — grows the track past the
+     viewport instead of fitting it; .cd-shell's `overflow-x: clip` (issue #39)
+     then hides that overflow with no way to scroll to it ("page wider than the
+     screen, doesn't scroll", issue #66). .cd-right used to carry `min-width: 0`
+     as a real box; restore it on the flattened items (both columns) so each
+     item shrinks to the track and its own inner wrap/ellipsis/scroll handles
+     the rest. */
+  .cd-left > *,
+  .cd-right > * {
+    min-width: 0;
+  }
+
   /* Narrow stack order (handoff §"Card and sealed research"):
      identity → listings → analysis(tabs) → details. */
   .cd-art-wrap {
@@ -4723,6 +4739,10 @@ html[data-theme="dark"] .cd-market-price-value {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+.cd-tabpanel[hidden] {
+  display: none;
 }
 
 .cd-tabpanel:focus-visible {
@@ -11267,8 +11287,15 @@ html[data-theme="dark"] .cg-sh-pop {
 }
 .cg-sh-binder-caret { display: flex; font-size: 10px; color: var(--sh-text-3); flex: none; }
 /* Portalled to <body> by AnchoredPopover with viewport (fixed) coordinates, so
-   it must be position:fixed — not the .cg-sh-pop absolute default. */
-.cg-sh-binderpop { position: fixed; width: 268px; padding-bottom: 6px; z-index: 10000; }
+   it must be position:fixed — not the .cg-sh-pop absolute default. The selector
+   is compounded (.cg-sh-pop.cg-sh-binderpop, both classes are always applied
+   together) so it out-specifies the generic `.cg-sh-pop { position: absolute }`
+   block regardless of source order — a plain `.cg-sh-binderpop` has equal
+   specificity and, being defined earlier, lost the cascade, leaving the popover
+   absolutely positioned. That made its viewport-relative `top` document-relative,
+   so it rendered `scrollY` px above the viewport (invisible) whenever the page
+   was scrolled — it only showed correctly at the very top of the page. */
+.cg-sh-pop.cg-sh-binderpop { position: fixed; width: 268px; padding-bottom: 6px; z-index: 10000; }
 
 /* ── Search ────────────────────────────────────────────────────────────── */
 .cg-sh-search {
@@ -11377,6 +11404,27 @@ html[data-theme="dark"] .cg-sh-pop {
   color: var(--sh-on-accent);
   flex: none;
 }
+
+/* Logged-out header actions: the theme toggle otherwise only lives inside the
+   signed-in account menu / mobile drawer, so a signed-out visitor pairs it
+   with "Sign in" here instead. */
+.cg-sh-loggedout-actions { display: flex; align-items: center; gap: 8px; }
+
+.cg-sh-themebtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border: 1px solid var(--sh-border);
+  border-radius: 8px;
+  background: none;
+  color: var(--sh-text-2);
+  cursor: pointer;
+}
+.cg-sh-themebtn svg { width: 17px; height: 17px; flex: none; }
+.cg-sh-themebtn:hover { border-color: var(--sh-border-hover); color: var(--sh-text); background: var(--sh-panel-alt); }
 .cg-sh-signin:hover { background: var(--sh-accent-hover); }
 
 /* ── Popovers (account menu + view dropdown) ───────────────────────────── */
@@ -12277,7 +12325,8 @@ html[data-theme="dark"] .cg-binder-archived {
   white-space: nowrap;
 }
 
-.cg-binder-pending-invites {
+.cg-binder-pending-invites,
+.cg-binder-join-requests {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -12512,7 +12561,10 @@ html[data-theme="dark"] .cg-binder-archived {
 }
 
 /* ── Public binder page (/b/:token) ─────────────────────────────────────── */
-.cg-pub-binder { padding: 24px 0; }
+/* Horizontal padding matches the shared Ledger surface convention
+   (.cg-cd-header / .cg-cd-body = 28px desktop, 16px mobile) — .cg-cd paints a
+   surface background in dark theme, so 0 left the copy flush to its edge. */
+.cg-pub-binder { padding: 24px 28px 32px; }
 .cg-pub-binder-header {
   display: flex;
   align-items: flex-start;
@@ -12525,6 +12577,14 @@ html[data-theme="dark"] .cg-binder-archived {
 .cg-pub-binder-title { font-size: 1.5rem; font-weight: 600; margin: 0; }
 .cg-pub-binder-count { font-size: 13px; color: var(--cg-text-muted); }
 .cg-pub-binder-actions { display: flex; gap: 8px; align-items: center; }
+/* Roomier than the shared .cg-cd-btn (9px 16px) — this page is a single wide
+   header row with one or two controls, so they read cramped at the app-wide
+   size. Scoped here deliberately rather than changing .cg-cd-btn, which every
+   Ledger surface uses. */
+.cg-pub-binder .cg-cd-btn { padding: 12px 22px; }
+.cg-pub-binder-request { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cg-pub-binder-request-note { font-size: 13px; color: var(--cg-text-muted); }
+.cg-pub-binder-request-error { font-size: 13px; color: var(--cg-error, #e53e3e); }
 
 .cg-pub-binder-grid {
   display: grid;
@@ -12579,6 +12639,7 @@ html[data-theme="dark"] .cg-binder-archived {
 .cg-pub-binder-price { font-size: 12px; color: var(--cg-text-muted); margin-left: auto; }
 
 @media (max-width: 640px) {
+  .cg-pub-binder { padding: 16px 16px 24px; }
   .cg-pub-binder-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
   .cg-pub-binder-header { flex-direction: column; }
 }

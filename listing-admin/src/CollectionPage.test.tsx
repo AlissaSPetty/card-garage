@@ -451,4 +451,39 @@ describe("sealed scope", () => {
     expect(screen.queryByRole("button", { name: "Sealed" })).not.toBeInTheDocument();
   });
 });
+
+/**
+ * Issue #65: the Singles/Sealed view filter is persisted per-device, and a
+ * singles-only binder opened while it is stuck on "Sealed" filters out every
+ * holding. The cards are real (a co-viewer at scope "all" sees them), so this
+ * must never read as an empty collection, and the user must always have a way
+ * back to "All".
+ */
+describe("view-filter recovery", () => {
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it("shows a recoverable notice — not the empty state — when the scope hides everything", async () => {
+    localStorage.setItem("listing-admin-collection-scope", "sealed");
+    lines = [
+      line({ cardId: "a", name: "Umbreon ex", lineTotalCents: 40_000 }),
+      line({ cardId: "b", name: "Pikachu ex", lineTotalCents: 7_400 }),
+    ];
+    renderPage();
+
+    // Not "you own nothing" — the cards exist, the view is hiding them.
+    expect(screen.getByText("Hidden by the Sealed view")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing in your collection yet")).not.toBeInTheDocument();
+    // The header scope control is unhidden even with no sealed holdings, so
+    // "All" is reachable on the page.
+    const showAll = screen.getByRole("button", { name: "Show all holdings" });
+    expect(showAll).toBeInTheDocument();
+
+    // One tap restores the full collection.
+    await userEvent.setup().click(showAll);
+    expect(screen.queryByText("Hidden by the Sealed view")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Holdings" })).toBeInTheDocument();
+  });
+});
 });

@@ -136,6 +136,23 @@ describe("rawValueCents", () => {
     expect(rawValueCents(0, null)).toBeNull();
     expect(rawValueCents(null, null)).toBeNull();
   });
+
+  it("caps an asking-sourced comp above TCGplayer at the TCGplayer price", () => {
+    // browse_estimate is a median of ACTIVE asking listings, not sold data —
+    // must not inflate the raw cost above TCGplayer, mirroring
+    // blendUnitValueCents() in usePortfolioValuation.ts.
+    expect(rawValueCents(10000, 40000, "browse_estimate")).toBe(10000);
+  });
+
+  it("does not cap a real sold comp above TCGplayer", () => {
+    expect(rawValueCents(10000, 40000, "pokemonpricetracker")).toBe(40000);
+    expect(rawValueCents(10000, 40000, "observed")).toBe(40000);
+    expect(rawValueCents(10000, 40000, "pricecharting")).toBe(40000);
+  });
+
+  it("leaves an asking comp uncapped when there is no TCG baseline to cap against", () => {
+    expect(rawValueCents(null, 40000, "browse_estimate")).toBe(40000);
+  });
 });
 
 describe("isHeadlineGrade", () => {

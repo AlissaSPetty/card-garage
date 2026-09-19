@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
 import MarkSoldControl from "./MarkSoldControl";
+import { soldSourceMeta, soldSourceTooltip } from "./soldCompSource";
 import type { DealRow } from "./useDealFinder";
 
 /**
@@ -24,6 +25,13 @@ export default function DealCard({
   deal: DealRow;
   session?: Session | null;
 }) {
+  // market_deal_finder gates on is_real_sold_source, so this is always Sold /
+  // Est. / Observed / PriceCharting — never the "Asking" variant — but the
+  // three real-sold sources carry materially different trust levels, so the
+  // same badge every other comp surface renders (CatalogGrid, CardPricingPanel,
+  // AlertsTable) belongs here too.
+  const soldSourceBadge = soldSourceMeta(deal.sold_source, null);
+
   return (
     <li className="deal-card">
       <Link to={`/card/${deal.pokemon_card_image_id}`} className="deal-card-thumb">
@@ -63,15 +71,21 @@ export default function DealCard({
               is_real_sold_source), but not every real source publishes a sale
               count — PriceCharting returns a bare aggregate, so sold_sample_size
               is NULL there. Drop the clause rather than print "from null sales". */}
-          {[
-            `Saves ${fmtCents(deal.savings_cents)}`,
-            deal.sold_sample_size != null
-              ? `comp from ${deal.sold_sample_size} sale${deal.sold_sample_size === 1 ? "" : "s"}`
-              : null,
-            `listing seen ${formatRelativeAgo(deal.bin_updated_at)}`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          {`Saves ${fmtCents(deal.savings_cents)}`}
+          {deal.sold_sample_size != null &&
+            ` · comp from ${deal.sold_sample_size} sale${deal.sold_sample_size === 1 ? "" : "s"}`}
+          {soldSourceBadge && (
+            <>
+              {" "}
+              <span
+                className={`sold-source-badge sold-source-badge--sm sold-source-badge--${soldSourceBadge.variant}`}
+                title={soldSourceTooltip(deal.sold_source, null, deal.sold_sample_size)}
+              >
+                {soldSourceBadge.label}
+              </span>
+            </>
+          )}
+          {` · listing seen ${formatRelativeAgo(deal.bin_updated_at)}`}
         </div>
       </div>
 
