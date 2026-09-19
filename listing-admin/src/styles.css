@@ -3680,6 +3680,8 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
   border: none;
   background: transparent;
   color: var(--neutral-500, #65656d);
+  /* .cd-share-btn is still a text glyph and needs this; .cd-watchlist-star is
+     now <IconStar>, sized by its own prop, and ignores it. */
   font-size: 1rem;
   line-height: 1;
   cursor: pointer;
@@ -3690,6 +3692,13 @@ html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
   color: var(--pk-blue-700);
 }
 
+/* ON state: <IconStar filled> makes the shape solid, and the accent colour
+   carries it the rest of the way. OFF is a plain outline in the same muted
+   grey as the share button beside it, so "not favorited" never reads as a
+   dimmed version of "favorited" (which a solid grey star did).
+   NB --pk-yellow-500 is NOT yellow: it resolves to oklch(72% 0.18 300), the
+   accent purple (and to --cg-tcg-accent under .cg-cd). The name is a
+   pre-existing misnomer — this renders purple, not gold. */
 .cd-watchlist-star--active {
   color: var(--pk-yellow-500, #f5a623);
 }
@@ -10744,31 +10753,35 @@ html[data-theme="dark"] .cg-cd {
 
 /* ── Favorite star (watchlist toggle) ────────────────────────────────────────
    Trails the card name on the name line (no extra column — the edit row's
-   colSpan stays 7). Filled/gold when the card is on the watchlist — the same
-   set the Wishlist tab reads, so starring here adds it there. */
+   colSpan stays 7). Solid + accent-coloured when the card is on the watchlist,
+   a plain outline when it is not — the same set the Wishlist tab reads, so
+   starring here adds it there. */
 .cg-cd-alert-namecell .cg-cd-row-name { min-width: 0; }
 .cg-cd-alert-namecell:hover .cg-cd-row-name { color: var(--cd-accent); }
 /* The name box reserves two lines (min-height: 2.5em, for wrapping sealed
    names), so align the star to the name's TEXT BASELINE — not the tall box's
-   centre (reads as "below" a 1-line name) nor its top. The ★ glyph (U+2605)
-   isn't in the display font and renders from a fallback with different metrics,
-   so baseline alignment is the only thing that lines it up with the name text. */
+   centre (reads as "below" a 1-line name) nor its top.
+   The glyph is now <IconStar> rather than the ★ text character. An inline SVG
+   baselines on its BOTTOM edge, which sits a touch high against the name's
+   descender line, so it is nudged down — the old text glyph needed no nudge
+   because it carried its own font metrics. */
 .cg-cd-alert-namecell .cg-cd-row-name-line { align-items: baseline; }
 .cg-cd-alert-star {
   flex: 0 0 auto;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   padding: 0;
   border: none;
   background: transparent;
   color: var(--cd-muted);
-  font-size: 13px;
   line-height: 1;
   vertical-align: baseline;
+  transform: translateY(0.15em);
   cursor: pointer;
   transition: color 0.12s ease, transform 0.08s ease;
 }
 .cg-cd-alert-star:hover { color: var(--cg-accent); }
-.cg-cd-alert-star:active { transform: scale(0.9); }
+.cg-cd-alert-star:active { transform: translateY(0.15em) scale(0.9); }
 .cg-cd-alert-star.is-active { color: var(--cg-accent); }
 
 /* ── Row actions: EDIT + Mark sold ───────────────────────────────────────────

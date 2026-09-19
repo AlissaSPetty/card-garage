@@ -58,6 +58,7 @@ import { SetSymbol } from "./SetTitleWithIcon";
 import { formatCardNumberDisplay } from "./cardNumberFormat";
 import type { BinObservationRow, BinRow } from "./binListing";
 import MyCollectionPanel from "./MyCollectionPanel";
+import { IconStar } from "./ui/icons";
 import PriceAlertsPanel from "./PriceAlertsPanel";
 import OwnerCountPanel from "./OwnerCountPanel";
 import GradedPricesTable from "./GradedPricesTable";
@@ -982,7 +983,7 @@ export default function CardDetailPage({
                 disabled={toggleWatchlist.isPending}
                 onClick={() => toggleWatchlist.mutate({ cardId, watched: isWatched })}
               >
-                ★
+                <IconStar size={16} filled={isWatched} />
               </button>
             )}
             {card && (
