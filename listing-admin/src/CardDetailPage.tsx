@@ -58,6 +58,7 @@ import { SetSymbol } from "./SetTitleWithIcon";
 import { formatCardNumberDisplay } from "./cardNumberFormat";
 import type { BinObservationRow, BinRow } from "./binListing";
 import MyCollectionPanel from "./MyCollectionPanel";
+import CardCollectionFab from "./CardCollectionFab";
 import PriceAlertsPanel from "./PriceAlertsPanel";
 import OwnerCountPanel from "./OwnerCountPanel";
 import GradedPricesTable from "./GradedPricesTable";
@@ -1306,6 +1307,24 @@ export default function CardDetailPage({
           <div className="cd-body-bottom-spacer" />
         </div>
       </div>
+
+      {/* Floating, persistent quick add-to-collection control (issue #64) —
+          always reachable while the full My Collection panel scrolls out of
+          view in the left column. Raw finishes only; graded/lots stay in the
+          panel. Renders for logged-out visitors too (opens a sign-in prompt). */}
+      {!cardLoading && card && (
+        <CardCollectionFab
+          sessionUserId={sessionUserId}
+          cardId={cardId}
+          finishes={collectionFinishes}
+          quantities={collectionQuantities.data}
+          onAdjust={(finish, delta) =>
+            quickAdjustLot.mutate({ cardId, cardType: finish, delta })
+          }
+          canWrite={!cardWriteGate.blocked}
+          writeBlockedReason={cardWriteGate.reason}
+        />
+      )}
 
       {/* The mobile "Save to collection" sticky CTA was removed 2026-08-30: it
           pinned to bottom:0 and rendered behind the global SiteHeader mobile tab

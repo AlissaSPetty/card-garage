@@ -3,6 +3,10 @@ import CardImage from "./CardImage";
 import { IconChevronLeft, IconChevronRight } from "./ui/icons";
 import { stripTrailingCardNumber, fmtCents } from "./catalogTile";
 import { useScrollSnapCarousel } from "./useScrollSnapCarousel";
+import { useCollectionQuantities, collectionKey } from "./useCollection";
+import { useQuickAdjustLot } from "./useCollectionLots";
+import { useSignInPrompt } from "./SignInPrompt";
+import CollectionQuantityStepper from "./CollectionQuantityStepper";
 
 export type TopSetCard = {
   id: string;
@@ -10,18 +14,33 @@ export type TopSetCard = {
   imageUrl: string | null;
   cardNumber: string | null;
   priceCents: number | null;
+  /** Collection finishes for quick-add (issue #64); the first is used. Falls
+   *  back to "Normal" when absent (e.g. sealed products). */
+  finishes?: string[];
 };
 
 export function LatestSetCarousel({
   cards,
   setLabel,
   label = "Top cards",
+  userId = null,
+  collectionId = null,
+  binderId = null,
 }: {
   cards: TopSetCard[];
   setLabel: string;
   label?: string;
+  /** Quick-add wiring (issue #64) — null userId = logged-out (sign-in prompt). */
+  userId?: string | null;
+  collectionId?: string | null;
+  binderId?: string | null;
 }) {
   const { viewportRef, page, pageCount, goToPage, onKeyDown } = useScrollSnapCarousel(cards.length);
+  const quantitiesQuery = useCollectionQuantities(userId ?? undefined, collectionId);
+  // Empty cardId — the card is supplied per-mutation (mirrors PokemonDashboard).
+  const quickAdjustLot = useQuickAdjustLot(userId ?? undefined, "", { collectionId, binderId });
+  const collectionSignInPrompt = useSignInPrompt("Sign in to track your collection.");
+  const stepperRequireAuth = userId ? undefined : collectionSignInPrompt.open;
 
   return (
     <div className="cg-home-lsc" role="group" aria-label={`${label} in ${setLabel}`}>
@@ -55,24 +74,41 @@ export function LatestSetCarousel({
         aria-label={`${label} in ${setLabel}, page ${page + 1} of ${pageCount}`}
         onKeyDown={onKeyDown}
       >
-        {cards.map((c, i) => (
-          <li key={c.id} className="cg-home-lsc-item">
-            <Link to={`/card/${c.id}`} className="cg-home-lsc-link">
-              <span className="cg-home-lsc-rank" aria-hidden="true">#{i + 1}</span>
-              <span className="cg-home-lsc-art">
-                <CardImage imageUrl={c.imageUrl} name={c.name} seed={c.id} />
-              </span>
-              <span className="cg-home-lsc-name">
-                {stripTrailingCardNumber(c.name, c.cardNumber)}
-              </span>
-              <span className="cg-home-lsc-number">{c.cardNumber ?? "—"}</span>
-              <span className="cg-home-lsc-price">
-                {c.priceCents != null ? fmtCents(c.priceCents) : "—"}
-              </span>
-            </Link>
-          </li>
-        ))}
+        {cards.map((c, i) => {
+          const finish = c.finishes?.[0] ?? "Normal";
+          return (
+            <li key={c.id} className="cg-home-lsc-item">
+              <Link to={`/card/${c.id}`} className="cg-home-lsc-link">
+                <span className="cg-home-lsc-rank" aria-hidden="true">#{i + 1}</span>
+                <span className="cg-home-lsc-art">
+                  <CardImage imageUrl={c.imageUrl} name={c.name} seed={c.id} />
+                </span>
+                <span className="cg-home-lsc-name">
+                  {stripTrailingCardNumber(c.name, c.cardNumber)}
+                </span>
+                <span className="cg-home-lsc-number">{c.cardNumber ?? "—"}</span>
+                <span className="cg-home-lsc-price">
+                  {c.priceCents != null ? fmtCents(c.priceCents) : "—"}
+                </span>
+              </Link>
+              {/* Quick add to collection (issue #64) — outside the Link so a
+                  stepper click never navigates the tile. */}
+              <div className="cg-home-lsc-quickadd" onClick={(e) => e.stopPropagation()}>
+                <CollectionQuantityStepper
+                  inlineButtons
+                  quantity={quantitiesQuery.data?.[collectionKey(c.id, finish)] ?? 0}
+                  finishLabel={`${c.name} ${finish}`}
+                  onAdjust={(delta) =>
+                    quickAdjustLot.mutate({ cardId: c.id, cardType: finish, delta })
+                  }
+                  onRequireAuth={stepperRequireAuth}
+                />
+              </div>
+            </li>
+          );
+        })}
       </ul>
+      {collectionSignInPrompt.element}
       {pageCount > 1 && (
         <div className="cg-home-lsc-dots" role="group" aria-label="Carousel pages">
           {Array.from({ length: pageCount }).map((_, i) => (

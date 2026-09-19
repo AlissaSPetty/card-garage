@@ -14,6 +14,7 @@ import { useDealFinder, DEFAULT_DEAL_FILTERS } from "./useDealFinder";
 import { fetchSealedDashboardGrid, type PokemonCardImageRow } from "./pokemonDashboardGridFetch";
 import { stripSetCodePrefix, fmtCents } from "./catalogTile";
 import { LatestSetCarousel, type TopSetCard } from "./LatestSetCarousel";
+import { collectionStepperFinishes } from "./tcgFinishScope";
 
 /**
  * Home dashboard (UI overhaul Phase 3, D1/D4). The browsable grid moved to
@@ -106,7 +107,7 @@ function useLatestCardsFeature(enabled: boolean) {
       // so booster-box "cases" don't dominate a cards feature.
       const { data, error } = await supabase
         .from("pokemon_card_images")
-        .select("id, name, image_url, card_number, tcgplayer_price_cents, set_release_date")
+        .select("id, name, image_url, card_number, tcgplayer_price_cents, tcgplayer_prices_by_finish, set_release_date")
         .eq("card_set", setName)
         .not("card_number", "is", null)
         .neq("card_number", "")
@@ -119,6 +120,7 @@ function useLatestCardsFeature(enabled: boolean) {
         image_url: string | null;
         card_number: string | null;
         tcgplayer_price_cents: number | null;
+        tcgplayer_prices_by_finish: Record<string, unknown> | null;
         set_release_date: string | null;
       }>;
       const rep = cards[0];
@@ -135,6 +137,12 @@ function useLatestCardsFeature(enabled: boolean) {
           imageUrl: c.image_url,
           cardNumber: c.card_number,
           priceCents: c.tcgplayer_price_cents,
+          // Quick-add finish (issue #64) — the real active finishes so a
+          // holo-only card doesn't get a bogus "Normal" quick-add.
+          finishes: collectionStepperFinishes({
+            tcgplayer_prices_by_finish: c.tcgplayer_prices_by_finish,
+            tcgplayer_price_cents: c.tcgplayer_price_cents,
+          }),
         })),
       };
     },
@@ -196,6 +204,8 @@ function useLatestSealedFeature(enabled: boolean) {
           imageUrl: p.image_url,
           cardNumber: p.category,
           priceCents: p.tcgplayer_price_cents,
+          // Sealed products have no finish concept — quick-add uses "Normal".
+          finishes: ["Normal"],
         }));
       }
 
@@ -212,7 +222,17 @@ function useLatestSealedFeature(enabled: boolean) {
   });
 }
 
-function LatestReleaseFeature({ domain }: { domain: Domain }) {
+function LatestReleaseFeature({
+  domain,
+  userId = null,
+  collectionId = null,
+  binderId = null,
+}: {
+  domain: Domain;
+  userId?: string | null;
+  collectionId?: string | null;
+  binderId?: string | null;
+}) {
   const isCards = domain === "cards";
   const cardsQuery = useLatestCardsFeature(isCards);
   const sealedQuery = useLatestSealedFeature(!isCards);
@@ -314,6 +334,9 @@ function LatestReleaseFeature({ domain }: { domain: Domain }) {
             cards={feature.topCards ?? []}
             setLabel={displaySet}
             label={isCards ? "Top cards" : "Top products"}
+            userId={userId}
+            collectionId={collectionId}
+            binderId={binderId}
           />
         )}
       </div>
@@ -552,7 +575,12 @@ export default function HomePage({ session }: Props) {
       <main className="cg-home">
         <h1 className="cg-home-h1">Today on Card Garage</h1>
 
-        <LatestReleaseFeature domain={domain} />
+        <LatestReleaseFeature
+          domain={domain}
+          userId={userId}
+          collectionId={activeCollection.collectionId}
+          binderId={activeCollection.binderId}
+        />
 
         <CollectionQuickViewWidget
           userId={userId}
@@ -561,7 +589,11 @@ export default function HomePage({ session }: Props) {
         />
 
         {domain === "cards" ? (
-          <Top24Carousel userId={userId} collectionId={activeCollection.collectionId} />
+          <Top24Carousel
+            userId={userId}
+            collectionId={activeCollection.collectionId}
+            binderId={activeCollection.binderId}
+          />
         ) : (
           <SealedHighlights />
         )}

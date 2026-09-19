@@ -13723,3 +13723,162 @@ html[data-theme="dark"] .cg-binder-archived {
     animation: none;
   }
 }
+
+/* ── Card-detail floating "add to collection" FAB (issue #64) ───────────────
+   Persistent quick add/stepper, pinned bottom-LEFT so it never collides with
+   the global bottom-RIGHT Feedback FAB (.cg-fb-fab). z-index 55 matches that
+   FAB (above page content, below the sticky header/modals and the anchored
+   popovers it opens, which portal to body at z 10000). */
+.cd-collection-fab {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 55;
+  --fab-on-accent: #ffffff;
+}
+html[data-theme="dark"] .cd-collection-fab {
+  --fab-on-accent: #1a1526;
+}
+
+.cd-fab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font: 700 13px var(--font-body, inherit);
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: var(--shadow-md, 0 10px 24px rgba(0, 0, 0, 0.25));
+}
+
+/* Not-owned call to action — a solid accent pill for prominence. */
+.cd-fab-btn--add {
+  color: var(--fab-on-accent);
+  background: var(--cg-accent, var(--pk-blue-700));
+  border: 1px solid var(--cg-accent, var(--pk-blue-700));
+}
+.cd-fab-btn--add:hover:not(:disabled) {
+  background: var(--cg-accent-hover, var(--pk-blue-800));
+  border-color: var(--cg-accent-hover, var(--pk-blue-800));
+}
+.cd-fab-btn--add:disabled {
+  color: var(--neutral-500);
+  background: var(--surface);
+  border-color: var(--neutral-400);
+  cursor: default;
+  box-shadow: none;
+}
+
+/* Owned states — a surface pill so the −/+ controls read clearly. */
+.cd-fab-btn--owned,
+.cd-fab-btn--owned-pill {
+  color: var(--cg-accent, var(--pk-blue-800));
+  background: var(--surface);
+  border: 1px solid var(--cg-accent, var(--pk-blue-600));
+}
+.cd-fab-btn--owned-pill:hover,
+.cd-fab-btn--owned-pill[aria-expanded="true"] {
+  background: var(--cg-accent-soft, var(--pk-blue-50));
+}
+/* The owned single-finish pill embeds a stepper, so it's a static container,
+   not a button. */
+.cd-fab-btn--owned {
+  cursor: default;
+}
+.cd-fab-owned-label {
+  font-weight: 600;
+  color: var(--neutral-600);
+}
+
+.cd-fab-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cd-fab-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 1px solid;
+}
+.cd-fab-step--minus {
+  color: var(--neutral-600);
+  background: var(--surface);
+  border-color: var(--neutral-400);
+}
+.cd-fab-step--minus:hover:not(:disabled) {
+  background: var(--neutral-100);
+}
+.cd-fab-step--plus {
+  color: var(--pk-green-700);
+  background: var(--surface);
+  border-color: var(--pk-green-700);
+}
+.cd-fab-step--plus:hover:not(:disabled) {
+  background: var(--pk-green-100);
+}
+.cd-fab-step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.cd-fab-count {
+  min-width: 1.1rem;
+  text-align: center;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--cg-text, var(--neutral-950));
+}
+
+/* Multi-finish menu (rendered inside an AnchoredPopover / .db-price-popover). */
+.cd-fab-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 220px;
+}
+.cd-fab-menu-title {
+  font: 700 12px var(--font-body, inherit);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--neutral-600);
+  padding: 2px 4px 4px;
+}
+.cd-fab-menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px;
+}
+.cd-fab-menu-finish {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--cg-text, var(--neutral-900));
+}
+
+@media (max-width: 900px) {
+  .cd-collection-fab {
+    left: 14px;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Carousel per-item quick add (issue #64) — a centered stepper row under each
+   tile, outside the tile's navigating <Link>. */
+.cg-t24-quickadd,
+.cg-home-lsc-quickadd {
+  display: flex;
+  justify-content: center;
+  padding-top: 8px;
+  margin-top: auto;
+}
