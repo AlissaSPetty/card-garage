@@ -4037,12 +4037,21 @@ html[data-theme="dark"] .cd-graded-details-toggle {
   }
 
   /* Narrow stack order (handoff §"Card and sealed research"):
-     identity → listings → analysis(tabs) → details. */
+     identity → owned → listings → analysis(tabs) → details.
+     "My Collection" sits directly under the card's identity, ahead of the
+     market/pricing block: on a phone it was previously down in the trailing
+     "details" group below the research tabs, so the one control a collector
+     actually came to use — adjusting what they own — took a long scroll past
+     read-only pricing to reach. */
   .cd-art-wrap {
-    order: -5;
+    order: -6;
   }
 
   .cd-name-block {
+    order: -5;
+  }
+
+  .cd-collection-panel {
     order: -4;
   }
 
@@ -4062,10 +4071,11 @@ html[data-theme="dark"] .cd-graded-details-toggle {
     order: 0;
   }
 
-  /* Everything else — the left-rail collection/set panels and the alerts +
-     owner-count row — is "details", stacked after the analysis tabs. */
+  /* Everything else — the left-rail set panels and the alerts + owner-count
+     row — is "details", stacked after the analysis tabs. (The collection
+     panel is deliberately NOT in this group any more; it is promoted to the
+     identity group above.) */
   .cd-finish-tabs,
-  .cd-collection-panel,
   .cd-set-completion,
   .cd-set-explore,
   .cd-card-meta,
