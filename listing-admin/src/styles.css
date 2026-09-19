@@ -4279,6 +4279,8 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--cg-border, rgba(128, 128, 128, 0.25));
   border-radius: 0.5rem;
+  /* Containing block for .deal-card-name's stretched-link overlay. */
+  position: relative;
 }
 
 .deal-card-thumb img,
@@ -4301,6 +4303,19 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 
 .deal-card-name {
   font-weight: 600;
+}
+
+/* Stretched link: the card name's link is extended over the whole card, so the
+   art and every line of copy navigate to the card. Preferred over wrapping the
+   copy in a second <Link>, which would have made the link's accessible name the
+   concatenation of every price and meta line on the card. Text selection inside
+   the card is the known trade-off. .deal-card-actions sits above it so the eBay
+   CTA and Mark sold still receive their own clicks. */
+.deal-card-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
 }
 
 .deal-card-prices {
@@ -4348,6 +4363,9 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 }
 
 .deal-card-actions {
+  /* Above the stretched-link overlay, or the buttons stop being clickable. */
+  position: relative;
+  z-index: 1;
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
@@ -4441,7 +4459,7 @@ html[data-theme="dark"] .cd-meta-grid-cell {
      buttons onto their own full-width row underneath. */
   .deal-card {
     display: grid;
-    grid-template-columns: clamp(88px, 32%, 132px) minmax(0, 1fr);
+    grid-template-columns: clamp(100px, 36%, 148px) minmax(0, 1fr);
     grid-template-areas:
       "thumb body"
       "thumb actions";
