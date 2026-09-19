@@ -27,6 +27,7 @@ import {
   seriesFilterRowsFromRpc,
   sealedSetNamesFromRpc,
   filterOptionsByReleaseDate,
+  RarityFilterField,
 } from "./catalogFilters";
 import {
   fetchSeriesGroups,
@@ -46,6 +47,9 @@ import { useIsOperator } from "./useIsOperator";
 import { useSubscriptionTier } from "./useSubscriptionTier";
 import { tierAllowsGradedPrices } from "./tierConfig";
 import { logZeroResultSearch } from "./searchTelemetry";
+import { useSearchLadder } from "./useSearchLadder";
+import { useCardRarities } from "./cardRarities";
+import SearchSuggestionNotice from "./SearchSuggestionNotice";
 
 type Props = {
   session: Session | null;
@@ -207,6 +211,14 @@ export default function SearchPage({ session }: Props) {
   const singlesSeries = searchParams.get("cseries") ?? ""; // series GROUP key
   const singlesSet = searchParams.get("cset") ?? "";
   const singlesCardNumber = searchParams.get("cnum") ?? "";
+  // One value in the URL, a list in the filter — the dropdown picks one, but
+  // phase-5 search routing can produce several ("illustration rare" -> IR +
+  // SIR). See PokemonCardFilters.rarityValues.
+  const singlesRarity = searchParams.get("crar") ?? "";
+  const singlesRarityValues = useMemo(
+    () => (singlesRarity.trim() ? [singlesRarity.trim()] : []),
+    [singlesRarity],
+  );
   const singlesSort = coerceCardSort(searchParams.get("csort"));
   const singlesOwned = coerceOwned(searchParams.get("cowned"));
   const trendFilter = coerceTrend(searchParams.get("ctrend"));
@@ -244,6 +256,11 @@ export default function SearchPage({ session }: Props) {
       },
       { replace: true },
     );
+  const setSinglesRarity = (next: string[]) =>
+    setParams((p) => {
+      assign(p, "crar", next[0] ?? "", "");
+      p.delete("cpage");
+    });
   const setSinglesSort = (value: CardSortOption) =>
     setParams((p) => {
       assign(p, "csort", value, "relevance");
@@ -261,7 +278,7 @@ export default function SearchPage({ session }: Props) {
     setParams((p) => setPageParam(p, "cpage", typeof n === "function" ? n(singlesPage) : n));
   const resetSinglesFilters = () =>
     setParams((p) => {
-      for (const k of ["cseries", "cset", "cnum", "csort", "cowned", "ctrend", "cpage"]) p.delete(k);
+      for (const k of ["cseries", "cset", "cnum", "crar", "csort", "cowned", "ctrend", "cpage"]) p.delete(k);
     });
 
   // Sealed setters
@@ -371,10 +388,14 @@ export default function SearchPage({ session }: Props) {
   const sealedSeriesOptions = sealedSeriesOptionsQuery.data ?? [];
   const sealedSetOptions = sealedSetOptionsQuery.data ?? [];
 
+  const rarityVocabulary = useCardRarities();
+  const rarityOptions = rarityVocabulary.data?.options ?? [];
+
   const singlesFilterCount =
     (singlesSeries.trim() !== "" ? 1 : 0) +
     (singlesSet.trim() !== "" ? 1 : 0) +
     (singlesCardNumber.trim() !== "" ? 1 : 0) +
+    (singlesRarityValues.length > 0 ? 1 : 0) +
     (singlesSort !== "relevance" ? 1 : 0) +
     (singlesOwned !== "all" ? 1 : 0) +
     (trendFilter !== "all" ? 1 : 0);
@@ -390,14 +411,89 @@ export default function SearchPage({ session }: Props) {
   const singlesSeriesValuesResolved =
     !singlesSeries.trim() || singlesSet.trim() !== "" || selectedSeriesValues.length > 0;
 
+  // ── Relaxation ladder + typo correction (phases 1-3, useSearchLadder.ts) ──
+  // ONE ladder PER SECTION, because the two sections fail independently: a
+  // term can be a real sealed product word and a misspelled card name at once.
+  // Each resolves its own tier (0 phrase -> 1 whole-word -> 2 prefix) and its
+  // own correction, and each is keyed by the term PLUS that section's filters,
+  // so a tier resolved under one set filter never leaks into another and
+  // paging cannot re-resolve anything.
+  //
+  // ONE opt-out list for the page, though: "Search instead for X" is a
+  // statement about the WORD, not about the tab it was clicked on.
+  const [suggestionOptOut, setSuggestionOptOut] = useState<readonly string[]>([]);
+  const keepOriginalSearchTerm = useCallback(() => {
+    if (!trimmed) return;
+    setSuggestionOptOut((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
+  }, [trimmed]);
+  const suggestionOptedOut = suggestionOptOut.includes(trimmed);
+
+  // `ownedCardIds.length` is in the scope key because the owned filter narrows
+  // the result set and the collection arrives asynchronously — without it, a
+  // tier climbed before the collection loaded would be pinned against a set
+  // of rows that did not exist yet. Sort and page are deliberately absent:
+  // neither changes WHICH rows match.
+  const singlesLadder = useSearchLadder({
+    term: trimmed,
+    scopeKey: JSON.stringify([
+      "singles",
+      singlesSeries,
+      singlesSet,
+      singlesCardNumber,
+      singlesRarityValues,
+      singlesOwned,
+      singlesOwned !== "all" ? ownedCardIds.length : 0,
+    ]),
+    enabled,
+    optedOut: suggestionOptedOut,
+    // Singles only, and an explicit dropdown pick wins over an inferred one —
+    // see the same gate on the dashboard.
+    rarityRouting: singlesRarityValues.length === 0,
+  });
+  const sealedLadder = useSearchLadder({
+    term: trimmed,
+    scopeKey: JSON.stringify(["sealed", sealedSeries, sealedSet, sealedCategory]),
+    enabled,
+    optedOut: suggestionOptedOut,
+  });
+  const singlesSuggestion = singlesLadder.suggestion;
+  const sealedSuggestion = sealedLadder.suggestion;
+  // What each section actually searches on. `trimmed` stays the source of
+  // truth for the URL, the ladder keys and the zero-result log.
+  const singlesName = singlesLadder.name;
+  const sealedName = sealedLadder.name;
+  // BOTH halves of a rescue get applied: the rewritten name AND the rarity it
+  // routed. Falls back to the dropdown's pick when nothing routed.
+  const effectiveRarityValues =
+    singlesLadder.routedRarityValues.length > 0
+      ? singlesLadder.routedRarityValues
+      : singlesRarityValues;
+  // "Any rarity" while a rescue routed one is not a no-op: `crar` is already
+  // absent, so re-setting it to absent changes nothing the ladder can see and
+  // the routed value would keep winning in effectiveRarityValues every
+  // render. Picking "Any" here is the user rejecting the whole inferred
+  // rescue for this term, so it opts the term out exactly like "Search
+  // instead for X" does — mirrors PokemonDashboard.tsx's identical fix.
+  const handleSinglesRarityChange = useCallback(
+    (next: string[]) => {
+      if (next.length === 0 && singlesLadder.routedRarityValues.length > 0) keepOriginalSearchTerm();
+      setSinglesRarity(next);
+    },
+    [singlesLadder.routedRarityValues, keepOriginalSearchTerm, setSinglesRarity],
+  );
+
   const singlesQuery = useQuery({
     queryKey: [
       "search-singles",
-      trimmed,
+      singlesName,
+      // The tier is part of the key: without it, climbing a rung would not
+      // refetch and the ladder would sit on tier 0's empty answer forever.
+      singlesLadder.tier,
       singlesPage,
       singlesSeries,
       singlesSet,
       singlesCardNumber,
+      effectiveRarityValues,
       singlesSort,
       singlesOwned,
       singlesOwned !== "all" ? ownedCardIds : [],
@@ -409,10 +505,12 @@ export default function SearchPage({ session }: Props) {
       fetchPokemonDashboardGrid({
         page: singlesPage,
         pageSize: SEARCH_PAGE_SIZE,
+        nameTier: singlesLadder.tier,
         filters: {
           ...EMPTY_POKEMON_CARD_FILTERS,
-          name: trimmed,
+          name: singlesName,
           card_number: singlesCardNumber,
+          rarityValues: effectiveRarityValues,
           series: singlesSeries,
           card_set: singlesSet,
           sort: singlesSort,
@@ -426,7 +524,7 @@ export default function SearchPage({ session }: Props) {
   });
 
   const sealedQuery = useQuery({
-    queryKey: ["search-sealed", trimmed, sealedPage, sealedSeries, sealedSet, sealedCategory, sealedSort],
+    queryKey: ["search-sealed", sealedName, sealedLadder.tier, sealedPage, sealedSeries, sealedSet, sealedCategory, sealedSort],
     enabled,
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
@@ -434,8 +532,9 @@ export default function SearchPage({ session }: Props) {
       fetchSealedDashboardGrid({
         page: sealedPage,
         pageSize: SEARCH_PAGE_SIZE,
+        nameTier: sealedLadder.tier,
         filters: {
-          name: trimmed,
+          name: sealedName,
           category: sealedCategory,
           series: sealedSeries,
           card_set: sealedSet,
@@ -450,30 +549,61 @@ export default function SearchPage({ session }: Props) {
     else if (sealedQuery.error) setError((sealedQuery.error as Error).message);
   }, [singlesQuery.error, sealedQuery.error]);
 
-  // Per-section zero-result logging — a settled, non-placeholder empty result
-  // for a real query is the only signal an operator gets that search failed.
+  // ── Feed each section's outcome back into its ladder ─────────────────────
+  // `settled` has to be strict — success, not a placeholder, not fetching —
+  // or the ladder climbs on an in-flight or stale answer. `empty` checks the
+  // ROWS as well as the count, because the grids use count: "estimated" and a
+  // planner estimate of 0 next to real rows would climb a rung for nothing.
+  const singlesSettled =
+    !singlesQuery.isFetching && singlesQuery.isSuccess && !singlesQuery.isPlaceholderData;
+  const singlesEmpty =
+    (singlesQuery.data?.total ?? 0) === 0 && (singlesQuery.data?.rows.length ?? 0) === 0;
+  const { reportResult: reportSingles } = singlesLadder;
   useEffect(() => {
-    if (!enabled) return;
-    if (singlesQuery.isFetching || !singlesQuery.isSuccess || singlesQuery.isPlaceholderData) return;
-    if ((singlesQuery.data?.total ?? 0) > 0) return;
+    reportSingles(singlesSettled, singlesEmpty);
+  }, [reportSingles, singlesSettled, singlesEmpty, singlesLadder.name, singlesLadder.tier]);
+
+  const sealedSettled =
+    !sealedQuery.isFetching && sealedQuery.isSuccess && !sealedQuery.isPlaceholderData;
+  const sealedEmpty =
+    (sealedQuery.data?.total ?? 0) === 0 && (sealedQuery.data?.rows.length ?? 0) === 0;
+  const { reportResult: reportSealed } = sealedLadder;
+  useEffect(() => {
+    reportSealed(sealedSettled, sealedEmpty);
+  }, [reportSealed, sealedSettled, sealedEmpty, sealedLadder.name, sealedLadder.tier]);
+
+  // Per-section zero-result logging — the only signal an operator gets that
+  // search failed.
+  //
+  // DRIVEN BY `typedExhausted`, i.e. the WHOLE LADDER came up empty for the
+  // term as typed. That is a deliberate narrowing of what gets logged (phase
+  // 3): a term rescued at tier 1 or 2 is no longer a failed search, and
+  // logging it would fill the operator's list with queries that work. What
+  // still logs is the genuine failure — nothing in the catalog matched the
+  // words as typed, at any precision — including when typo correction then
+  // rescues it, because the spelling the user chose really did find nothing
+  // and a typo is exactly the thing this log was built to surface.
+  //
+  // logZeroResultSearch() de-dupes per session, so this fires once per term,
+  // and the corrected spelling is never passed to it.
+  useEffect(() => {
+    if (!enabled || !singlesLadder.typedExhausted) return;
     logZeroResultSearch({
       query: trimmed,
       hadSeriesFilter: singlesSeries.trim() !== "",
       hadSetFilter: singlesSet.trim() !== "",
       catalogMode: "singles",
     });
-  }, [enabled, trimmed, singlesSeries, singlesSet, singlesQuery.isFetching, singlesQuery.isSuccess, singlesQuery.isPlaceholderData, singlesQuery.data]);
+  }, [enabled, trimmed, singlesLadder.typedExhausted, singlesSeries, singlesSet]);
   useEffect(() => {
-    if (!enabled) return;
-    if (sealedQuery.isFetching || !sealedQuery.isSuccess || sealedQuery.isPlaceholderData) return;
-    if ((sealedQuery.data?.total ?? 0) > 0) return;
+    if (!enabled || !sealedLadder.typedExhausted) return;
     logZeroResultSearch({
       query: trimmed,
       hadSeriesFilter: sealedSeries.trim() !== "",
       hadSetFilter: sealedSet.trim() !== "",
       catalogMode: "sealed",
     });
-  }, [enabled, trimmed, sealedSeries, sealedSet, sealedQuery.isFetching, sealedQuery.isSuccess, sealedQuery.isPlaceholderData, sealedQuery.data]);
+  }, [enabled, trimmed, sealedLadder.typedExhausted, sealedSeries, sealedSet]);
 
   // Owned/Trend chips filter the current page client-side (the queries are
   // server-paginated), matching the dashboard.
@@ -611,6 +741,15 @@ export default function SearchPage({ session }: Props) {
                   </div>
                   <div className="db-filter-field">
                     <div className="db-filter-label">Promos &amp; specials</div>
+                    <RarityFilterField
+                      options={rarityOptions}
+                      // What the GRID is using — a routed rarity must show
+                      // here rather than reading "Any rarity" beside a grid
+                      // that is clearly filtered.
+                      value={effectiveRarityValues}
+                      onChange={handleSinglesRarityChange}
+                      loading={rarityVocabulary.isLoading}
+                    />
                     <select
                       value={secondaryGroupSelectValue}
                       disabled={!seriesBootstrapped}
@@ -662,13 +801,26 @@ export default function SearchPage({ session }: Props) {
                 </button>
               </div>
 
+              {/* Auto-applied typo correction says so, and offers the way
+                  back — searchSuggest.ts. Only ever shown after the term as
+                  typed already returned nothing in this section. */}
+              {singlesSuggestion && (
+                <SearchSuggestionNotice
+                  suggestion={singlesSuggestion}
+                  onKeepOriginal={keepOriginalSearchTerm}
+                />
+              )}
+
               <CatalogGrid
                 rows={singlesRows}
                 isSealedMode={false}
                 isLoading={singlesQuery.isPending}
                 isFetching={singlesQuery.isFetching}
                 dataDefined={singlesQuery.data !== undefined}
-                emptyTitle={`No cards found for “${trimmed}”`}
+                // The term actually searched, which is the corrected spelling
+                // when one is in force — the notice above already says so, and
+                // naming the typed term here would contradict it.
+                emptyTitle={`No cards found for “${singlesName}”`}
                 emptyBody="Check the spelling, or try widening the series, set or filters."
                 page={Math.min(singlesPage, singlesPages)}
                 totalPages={singlesPages}
@@ -771,13 +923,20 @@ export default function SearchPage({ session }: Props) {
                 </button>
               </div>
 
+              {sealedSuggestion && (
+                <SearchSuggestionNotice
+                  suggestion={sealedSuggestion}
+                  onKeepOriginal={keepOriginalSearchTerm}
+                />
+              )}
+
               <CatalogGrid
                 rows={sealedRows}
                 isSealedMode
                 isLoading={sealedQuery.isPending}
                 isFetching={sealedQuery.isFetching}
                 dataDefined={sealedQuery.data !== undefined}
-                emptyTitle={`No sealed products found for “${trimmed}”`}
+                emptyTitle={`No sealed products found for “${sealedName}”`}
                 emptyBody="Sealed product names lead with their set — try the set name or widen the filters."
                 page={Math.min(sealedPage, sealedPages)}
                 totalPages={sealedPages}
