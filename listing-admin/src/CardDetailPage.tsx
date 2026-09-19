@@ -1138,9 +1138,21 @@ export default function CardDetailPage({
             ) : card ? (
               <>
                 {/* Set logo kicker — the set name is already the accessible
-                    label via cd-brand-subtitle below, so this is decorative. */}
-                {setLogoUrl && (
+                    label via cd-brand-subtitle below, so this is decorative.
+                    Falls back to the smaller set SYMBOL (same art the
+                    set-completion tag below uses) when a set has no
+                    wordmark logo, matching the logo-falling-back-to-symbol
+                    convention already used on /sets — otherwise a set with
+                    no logo showed nothing here at all while a sibling card's
+                    set showed a full wordmark, reading as inconsistent
+                    between cards rather than as "this set has no art". */}
+                {setLogoUrl ? (
                   <img src={setLogoUrl} alt="" aria-hidden className="cd-set-logo-kicker" />
+                ) : (
+                  <SetSymbol
+                    symbolUrl={setSymbolUrl}
+                    className="cd-set-logo-kicker cd-set-logo-kicker--symbol"
+                  />
                 )}
                 <h2 className="cd-card-name">{card.name}</h2>
                 <p className="cd-brand-subtitle">

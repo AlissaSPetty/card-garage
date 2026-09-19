@@ -4111,6 +4111,32 @@ html[data-theme="dark"] .cd-graded-details-toggle {
   margin: 0 0 8px;
 }
 
+/* Fallback modifier: a set with no wordmark logo but a symbol still gets a
+   kicker, in the same box, rather than nothing. .db-set-symbol's own
+   display/margin-right (meant for an inline glyph beside text) are
+   overridden to act like a standalone kicker; height/width/object-fit/
+   margin-bottom come from the shared .cd-set-logo-kicker class above. */
+.cd-set-logo-kicker.cd-set-logo-kicker--symbol {
+  display: block;
+  margin-right: 0;
+}
+
+/* Larger on a phone. 36px read as small; scaled up in proportion (36->48 is
+   the same ratio as 200->267, rounded). Desktop is untouched — only the
+   mobile size was reported as too small.
+   Placed here, immediately after the unconditional rule above, rather than
+   inside the "Narrow stack order" media block further up this file — a
+   media-query rule does not out-cascade an unconditional same-specificity
+   rule that comes LATER in the stylesheet; it only wins when it is ALSO
+   later. It was tried up there first and silently lost to the base rule
+   below it (measured 36px at 390px viewport, not 48). */
+@media (max-width: 820px) {
+  .cd-set-logo-kicker {
+    height: 48px;
+    max-width: 267px;
+  }
+}
+
 .cd-card-name {
   font-family: var(--font-display);
   font-size: 1.7rem;
