@@ -11164,7 +11164,43 @@ html[data-theme="dark"] .cg-cd {
   .cg-set-signedin, .cg-set-nav-footer { display: none; }
   .cg-set-sections { padding: 20px 16px 40px; }
   .cg-set-panel-head { padding: 20px 16px 16px; }
-  .cg-set-row--grid, .cg-set-row-grid { grid-template-columns: 1fr; gap: 10px; }
+  /* Phone: keep the edit affordance ON the row, to the right of the copy.
+     The desktop grid is `200px 1fr auto` (copy / value / action); collapsing
+     it to a single `1fr` column stacked all three, which stretched the
+     pencil button into a full-width bar across the bottom of every setting.
+     Two columns instead: copy and its current value stack in column 1, and
+     the action sits in column 2 spanning both rows — the icon button, or the
+     cancel/save pair once the row is in edit mode. All four rows that use
+     these classes share that child order (copy, .cg-set-row-value, action),
+     and the action is conditionally absent while a row is being edited, in
+     which case column 2 simply resolves to zero width. */
+  .cg-set-row--grid, .cg-set-row-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-items: center;
+  }
+  .cg-set-row--grid > :first-child,
+  .cg-set-row-grid > :first-child {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .cg-set-row--grid > .cg-set-row-value,
+  .cg-set-row-grid > .cg-set-row-value {
+    grid-column: 1;
+    grid-row: 2;
+    /* The value can carry a trailing chip (the email row's VERIFIED). Let it
+       wrap to a second line rather than squeeze the value beside it — the
+       email was clipping to "alissa@pett…" by a couple of pixels. */
+    flex-wrap: wrap;
+  }
+  .cg-set-row--grid > .cg-set-icon-btn,
+  .cg-set-row-grid > .cg-set-icon-btn,
+  .cg-set-row--grid > .cg-set-inline-actions,
+  .cg-set-row-grid > .cg-set-inline-actions {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: center;
+  }
   .cg-set-plan-cards { grid-template-columns: 1fr; }
   .cg-set-plan-banner, .cg-set-stripe-row { flex-wrap: wrap; }
 }
