@@ -225,6 +225,14 @@ export default function CollectionPage({ session }: Props) {
   // "nothing here yet" empty states over a collection nobody has read. A cached
   // page (lines already in hand) keeps painting and refreshes in place.
   const isInitialLoading = isLoading && lines.length === 0;
+  // The Singles/Sealed view filter (persisted per-device in collectionScope.ts)
+  // can hide EVERY holding — e.g. a binder that holds only singles opened while
+  // the scope is stuck on "Sealed". That is not an empty collection: the cards
+  // are real and someone else viewing the same binder at scope "all" sees them
+  // (issue #65). Never render the first-run empty state or a page of $0 modules
+  // over a filtered-out collection — offer a one-tap way back to "All".
+  const isScopedEmpty =
+    !isInitialLoading && !isFailed && !isEmpty && scopedLines.length === 0;
 
   return (
     <div className="app-shell cg-cd">
@@ -259,6 +267,12 @@ export default function CollectionPage({ session }: Props) {
           <CollectionLoadError message={error!.message} />
         ) : isEmpty ? (
           <EmptyCollection onImportClick={openImport} />
+        ) : isScopedEmpty ? (
+          <ScopedViewEmpty
+            holdingCount={lines.length}
+            scope={scope}
+            onShowAll={() => setScope("all")}
+          />
         ) : (
           <div className="cg-cd-body">
             {/* Partial failure: the holdings loaded but a valuation input did
@@ -533,6 +547,43 @@ function CollectionLoadError({ message }: { message: string }) {
           onClick={() => window.location.reload()}
         >
           Try again
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Every holding is filtered out by the active Singles/Sealed view — the cards
+ * exist, the view is just hiding them. Distinct from `EmptyCollection` (which
+ * claims there is nothing here): this states what is happening and puts "All"
+ * one tap away, so a persisted scope can never strand a collection as blank
+ * (issue #65). The header's scope control is also unhidden in this state.
+ */
+function ScopedViewEmpty({
+  holdingCount,
+  scope,
+  onShowAll,
+}: {
+  holdingCount: number;
+  scope: "all" | "singles" | "sealed";
+  onShowAll: () => void;
+}) {
+  const viewLabel = scope === "sealed" ? "Sealed" : "Singles";
+  const hiddenNoun =
+    scope === "sealed" ? "sealed products" : "single cards";
+  return (
+    <div className="cg-cd-empty-state">
+      <h2 className="cg-cd-empty-title">Hidden by the {viewLabel} view</h2>
+      <p className="cg-cd-empty-copy">
+        You have {holdingCount.toLocaleString("en-US")}{" "}
+        {holdingCount === 1 ? "holding" : "holdings"} here, but the {viewLabel} view
+        only shows {hiddenNoun} — none of your holdings match it right now. Switch
+        back to All to see everything.
+      </p>
+      <div className="cg-cd-empty-actions">
+        <Button family="cd" variant="primary" onClick={onShowAll}>
+          Show all holdings
         </Button>
       </div>
     </div>

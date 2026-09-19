@@ -101,8 +101,12 @@ export function CollectionHeader({
 
       <div className="cg-cd-header-actions">
         {/* Sealed product has no finish, rarity or set completion, so the
-            scope switch only earns its place once the user owns some. */}
-        {hasSealed && (
+            scope switch only earns its place once the user owns some — EXCEPT
+            when a non-"all" scope is already active (persisted per-device),
+            which can filter a singles-only collection down to nothing. Then the
+            control is the only on-page way back to "All", so it must show even
+            with no sealed holdings (issue #65). */}
+        {(hasSealed || scope !== "all") && (
           <div className="cg-cd-seg cg-cd-seg--sm" role="group" aria-label="Collection scope">
             {SCOPE_OPTIONS.map((option) => (
               <button
