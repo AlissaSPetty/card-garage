@@ -5,6 +5,9 @@ import { supabase } from "./supabaseClient";
 import CardImage from "./CardImage";
 import SoldTrustMeter from "./SoldTrustMeter";
 import { useCollectionQuantities, collectionKey } from "./useCollection";
+import { useQuickAdjustLot } from "./useCollectionLots";
+import { useSignInPrompt } from "./SignInPrompt";
+import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import { collectionStepperFinishes } from "./tcgFinishScope";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
 import { IconChevronLeft, IconChevronRight } from "./ui/icons";
@@ -81,9 +84,12 @@ async function fetchHotIds(): Promise<string[]> {
 export default function Top24Carousel({
   userId,
   collectionId = null,
+  binderId = null,
 }: {
   userId?: string | null;
   collectionId?: string | null;
+  /** Active binder id (null = personal collection) — routes quick-add writes. */
+  binderId?: string | null;
 }) {
   const headingId = useId();
 
@@ -178,6 +184,11 @@ export default function Top24Carousel({
   });
 
   const quantitiesQuery = useCollectionQuantities(userId ?? undefined, collectionId);
+  // Empty cardId — the card is supplied per-mutation, so one hook serves every
+  // tile (mirrors PokemonDashboard / SearchPage).
+  const quickAdjustLot = useQuickAdjustLot(userId ?? undefined, "", { collectionId, binderId });
+  const collectionSignInPrompt = useSignInPrompt("Sign in to track your collection.");
+  const stepperRequireAuth = userId ? undefined : collectionSignInPrompt.open;
 
   const cards = hotCardsQuery.data ?? [];
 
@@ -389,10 +400,26 @@ export default function Top24Carousel({
                   )}
                 </dl>
               </details>
+
+              {/* Quick add to collection (issue #64) — outside the tile Link so
+                  a stepper click never navigates. Adds the card's primary
+                  finish; the card detail page handles multi-finish choice. */}
+              <div className="cg-t24-quickadd" onClick={(e) => e.stopPropagation()}>
+                <CollectionQuantityStepper
+                  inlineButtons
+                  quantity={quantitiesQuery.data?.[collectionKey(c.id, finishes[0])] ?? 0}
+                  finishLabel={`${c.name} ${finishes[0]}`}
+                  onAdjust={(delta) =>
+                    quickAdjustLot.mutate({ cardId: c.id, cardType: finishes[0], delta })
+                  }
+                  onRequireAuth={stepperRequireAuth}
+                />
+              </div>
             </li>
           );
         })}
       </ul>
+      {collectionSignInPrompt.element}
 
       {pageCount > 1 && (
         <div className="cg-t24-dots" role="tablist" aria-label="Choose a page">

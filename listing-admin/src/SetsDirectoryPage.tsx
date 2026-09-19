@@ -18,6 +18,8 @@ import {
 } from "./useSetImages";
 import { LatestSetCarousel, type TopSetCard } from "./LatestSetCarousel";
 import PokemonDashboard, { type InitialCardSet } from "./PokemonDashboard";
+import { useActiveCollection } from "./activeCollection";
+import { collectionStepperFinishes } from "./tcgFinishScope";
 
 /**
  * Sets directory (UI overhaul Phase 4, D5). Domain-aware (Cards vs Sealed via
@@ -325,7 +327,7 @@ function useLatestFeature(domain: Domain) {
         const [repResult, displayName] = await Promise.all([
           supabase
             .from("pokemon_card_images")
-            .select("id, name, image_url, card_number, tcgplayer_price_cents, set_release_date")
+            .select("id, name, image_url, card_number, tcgplayer_price_cents, tcgplayer_prices_by_finish, set_release_date")
             .eq("card_set", setName)
             .not("card_number", "is", null)
             .neq("card_number", "")
@@ -337,6 +339,7 @@ function useLatestFeature(domain: Domain) {
         const cards = (repResult.data ?? []) as Array<{
           id: string; name: string | null; image_url: string | null;
           card_number: string | null; tcgplayer_price_cents: number | null;
+          tcgplayer_prices_by_finish: Record<string, unknown> | null;
           set_release_date: string | null;
         }>;
         const rep = cards[0];
@@ -351,6 +354,11 @@ function useLatestFeature(domain: Domain) {
             id: c.id, name: c.name ?? "Card",
             imageUrl: c.image_url, cardNumber: c.card_number,
             priceCents: c.tcgplayer_price_cents,
+            // Quick-add finish (issue #64) — real active finishes for singles.
+            finishes: collectionStepperFinishes({
+              tcgplayer_prices_by_finish: c.tcgplayer_prices_by_finish,
+              tcgplayer_price_cents: c.tcgplayer_price_cents,
+            }),
           })),
         };
       }
@@ -382,6 +390,8 @@ function useLatestFeature(domain: Domain) {
       }>).map((p) => ({
         id: p.id, name: p.name, imageUrl: p.image_url,
         cardNumber: p.category, priceCents: p.tcgplayer_price_cents,
+        // Sealed products have no finish concept — quick-add uses "Normal".
+        finishes: ["Normal"],
       }));
       return {
         card_set: cardSet ?? rep.name,
@@ -396,7 +406,17 @@ function useLatestFeature(domain: Domain) {
   });
 }
 
-function LatestFeatureCard({ domain }: { domain: Domain }) {
+function LatestFeatureCard({
+  domain,
+  userId = null,
+  collectionId = null,
+  binderId = null,
+}: {
+  domain: Domain;
+  userId?: string | null;
+  collectionId?: string | null;
+  binderId?: string | null;
+}) {
   const isCards = domain === "cards";
   const query = useLatestFeature(domain);
   const headingId = "cg-sets-latest";
@@ -481,6 +501,9 @@ function LatestFeatureCard({ domain }: { domain: Domain }) {
             cards={f.topCards}
             setLabel={displaySet}
             label={isCards ? "Top cards" : "Top products"}
+            userId={userId}
+            collectionId={collectionId}
+            binderId={binderId}
           />
         )}
       </div>
@@ -578,7 +601,9 @@ function SetTileGrid({
 
 // ── Directory (no set selected) ───────────────────────────────────────────────
 
-function SetsDirectory({ domain }: { domain: Domain }) {
+function SetsDirectory({ domain, session }: { domain: Domain; session: Session | null }) {
+  const userId = session?.user?.id;
+  const activeCollection = useActiveCollection(userId);
   const cards = useCardsDirectory(domain === "cards");
   const sealed = useSealedDirectory(domain === "sealed");
   const active = domain === "cards" ? cards : sealed;
@@ -635,7 +660,12 @@ function SetsDirectory({ domain }: { domain: Domain }) {
           </p>
         </div>
 
-        <LatestFeatureCard domain={domain} />
+        <LatestFeatureCard
+          domain={domain}
+          userId={userId}
+          collectionId={activeCollection.collectionId}
+          binderId={activeCollection.binderId}
+        />
 
         <section className="cg-home-section" aria-labelledby="cg-sets-upcoming">
           <h2 id="cg-sets-upcoming" className="cg-home-h2">Upcoming</h2>
@@ -769,5 +799,5 @@ export default function SetsDirectoryPage(props: Props) {
     );
   }
 
-  return <SetsDirectory domain={domain} />;
+  return <SetsDirectory domain={domain} session={props.session} />;
 }

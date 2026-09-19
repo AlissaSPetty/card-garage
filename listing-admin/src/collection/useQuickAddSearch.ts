@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../supabaseClient";
-import { ilikeContainsPattern } from "../pokemonDashboardGridFetch";
+import { nameSearchPatterns } from "../cardNameSearch";
 import { addCollectionLot } from "../useCollectionLots";
 import { userCollectionQueryKey } from "../useCollection";
 import { userGradedCollectionQueryKey } from "../useGradedCollection";
@@ -90,20 +90,23 @@ export function useQuickAddSearch(
   ownedOnly = false,
 ) {
   const debouncedQuery = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
-  const pattern = ilikeContainsPattern(debouncedQuery);
+  // Tokenized word-boundary match (cardNameSearch.ts), not one contains
+  // pattern: a collector typing a card they just pulled writes "mr mime", not
+  // "Mr. Mime", and the phrase match returned nothing for it.
+  const patterns = nameSearchPatterns(debouncedQuery);
   const enabled =
-    !ownedOnly && debouncedQuery.length >= QUICK_ADD_MIN_CHARS && pattern != null;
+    !ownedOnly && debouncedQuery.length >= QUICK_ADD_MIN_CHARS && patterns != null;
 
   const result = useQuery({
     queryKey: ["collection-quick-add", debouncedQuery],
     enabled,
     staleTime: 5 * 60_000,
     queryFn: async (): Promise<CardRow[]> => {
-      const { data, error } = await supabase
-        .from("pokemon_card_images")
-        .select(SELECT)
+      let q = supabase.from("pokemon_card_images").select(SELECT);
+      // One filter per token on the same column — PostgREST ANDs them.
+      for (const pat of patterns ?? []) q = q.filter("name", "imatch", pat);
+      const { data, error } = await q
         // Over-fetch: some of these are filtered out as already-owned below.
-        .ilike("name", pattern as string)
         .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
         .limit(QUICK_ADD_LIMIT * 4);
       if (error) throw new Error(error.message);
