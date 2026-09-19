@@ -551,7 +551,12 @@ export default function SearchPage({ session }: Props) {
                   className={activeTab === "sealed" ? "active" : ""}
                   onClick={() => setActiveTab("sealed")}
                 >
-                  Sealed products{sealedQuery.data !== undefined ? ` · ${sealedTotal}` : ""}
+                  {/* Short label so the two tabs match in line count at
+                      mobile width — "Sealed products · N" wrapped to 2
+                      lines while "Cards · N" stayed on 1, reading as
+                      lopsided (mobile audit). The section heading below
+                      keeps the fuller "Sealed products" wording. */}
+                  Sealed{sealedQuery.data !== undefined ? ` · ${sealedTotal}` : ""}
                 </button>
               </div>
             </div>

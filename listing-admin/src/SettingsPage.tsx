@@ -580,10 +580,15 @@ export default function SettingsPage({ session }: Props) {
               <SectionHead title="Notifications" eyebrow="WHAT WE EMAIL" />
 
               <div className="cg-set-sendingto">
-                <span className="cg-set-sendingto-tag">
-                  <i className="cg-set-dot" aria-hidden /> Sending to
+                <span className="cg-set-sendingto-tag" aria-label="Sending to">
+                  <i className="cg-set-dot" aria-hidden />{" "}
+                  {/* Wrapped so it can be hidden on the narrowest phones
+                      (≤340px) — the label plus the Change button's 44px tap
+                      target left almost no room for the email itself, which
+                      was truncating to nearly nothing (mobile audit). */}
+                  <span className="cg-set-sendingto-tag-text">Sending to</span>
                 </span>
-                <span className="cg-set-mono">{email}</span>
+                <span className="cg-set-mono" title={email}>{email}</span>
                 <button
                   type="button"
                   className="cg-set-linkbtn cg-set-sendingto-change"

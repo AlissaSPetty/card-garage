@@ -2824,7 +2824,12 @@ html[data-theme="dark"] .sold-trust-meter--flagged { color: var(--cg-danger); }
   display: inline-flex;
   align-items: center;
   margin-left: 0.35em;
-  padding: 2px 3px;
+  /* Was 2px 3px (~27x26px tap target — under the ~44px target used
+     elsewhere in the app, found in the mobile audit). Padding grows the
+     real hit area (not just a visual hit-test trick), and the hover
+     background already fills the padding box, so the larger tap area reads
+     as a larger, deliberate button rather than a mismatched invisible one. */
+  padding: 5px;
   background: none;
   border: 0;
   border-radius: 4px;
@@ -4453,6 +4458,17 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 @media (max-width: 620px) {
   .cd-section-row {
     flex-direction: column;
+  }
+
+  /* .cd-section-row-item's base `flex: 1 1 0` sizes each item along the row's
+     main axis, which becomes height once the row stacks to a column above —
+     a 0 flex-basis with no defined container height collapses both items to
+     ~0px tall (Price Alerts + Owned by Collectors rendered but invisible on
+     every phone, issue found in the mobile audit). `flex: 1 1 auto` sizes
+     each item to its own content height instead, since a column layout has
+     nothing to distribute stretch across anyway. */
+  .cd-section-row-item {
+    flex: 1 1 auto;
   }
 }
 
@@ -10804,7 +10820,22 @@ html[data-theme="dark"] .cg-cd {
   font: 700 9px "Space Mono"; letter-spacing: 0.04em; padding: 3px 8px; border-radius: 4px;
   background: var(--cd-accent); color: var(--cd-on-accent);
 }
-.cg-set-mono { font-family: "Space Mono", monospace; font-weight: 700; color: var(--cd-text); }
+.cg-set-mono {
+  font-family: "Space Mono", monospace;
+  font-weight: 700;
+  color: var(--cd-text);
+  /* As a flex item (the notifications "Sending to <email> · Change" row,
+     .cg-set-sendingto), this needs to be able to shrink and truncate rather
+     than force its own min-content width — at 320px the fixed-width tag +
+     the Change button's 44px tap-target floor left no room and the email
+     pushed the row (and the whole page) past the viewport (mobile audit).
+     No-op in the other .cg-set-mono usages (plain paragraph text, no
+     constrained width to truncate against). */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
 .cg-set-mono-inline { font-family: "Space Mono", monospace; color: var(--cd-text-2); }
 .cg-set-soon {
   font: 700 10px "Space Mono"; color: var(--cd-muted);
@@ -10881,6 +10912,18 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-set-sendingto-change { margin-left: auto; font: 700 11px "Space Mono"; color: var(--cd-accent); }
 .cg-set-sendingto-change:hover:not(:disabled) { color: var(--cd-accent-hover); }
+
+/* ≤340px (the narrowest phones, e.g. iPhone SE): the "Sending to" label plus
+   the Change button's 44px tap-target floor left almost no room for the
+   email address, which truncated to nearly nothing (mobile audit). Drop the
+   label text — the dot + accent-colored email + pencil icon still read as
+   "this is the notification destination" — and keep it in the accessible
+   name via the parent's aria-label. */
+@media (max-width: 340px) {
+  .cg-set-sendingto-tag-text {
+    display: none;
+  }
+}
 
 .cg-set-row--toggle {
   width: 100%; text-align: left; background: transparent; border: none;
@@ -11003,7 +11046,20 @@ html[data-theme="dark"] .cg-cd {
   .cg-set-nav {
     width: auto; border-right: none; border-bottom: 1px solid var(--set-border); padding: 16px 0;
   }
-  .cg-set-nav-list { flex-direction: row; overflow-x: auto; padding: 0 12px; gap: 4px; }
+  .cg-set-nav-list {
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 0 12px;
+    gap: 4px;
+    /* Fades the trailing edge so a phone-width nav (all 5 tabs never fit —
+       Plan & billing, Notifications and Danger zone scroll off with no other
+       cue, found in the mobile audit) reads as "more to scroll" rather than
+       looking like the list just stops after two tabs. Sections are also
+       stacked below in page order, so this is a discoverability aid for the
+       jump-nav shortcut, not the only way to reach a section. */
+    -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
+    mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
+  }
   /* Square bottom corners so the active border-bottom reads as a straight
      line, not a curve following the corner radius. */
   .cg-set-nav-item { border-left: none; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; white-space: nowrap; }
@@ -11596,6 +11652,14 @@ html[data-theme="dark"] .cg-sh-pop {
 .cg-sh-mobile-nav .cg-sh-bindertrigger--mobile {
   margin-left: auto;
   min-height: 44px;
+  /* Override the base .cg-sh-bindertrigger's `flex: none` (flex-shrink: 0):
+     on a narrow phone the icon row + full binder name don't both fit, and
+     with flex-shrink 0 the trigger held its natural width and forced the
+     whole row into a horizontal scroll that clipped the name with no visual
+     cue it was cut off (issue found in the mobile audit, worst at 320px:
+     "My Collection" read as just "My"). Letting the trigger shrink puts its
+     existing `.cg-sh-binder-name` ellipsis to use instead. */
+  flex: 1 1 0;
   min-width: 0;
 }
 /* ≤620px: collapse the nav items to icon-only, freeing the row for the binder
@@ -12719,6 +12783,18 @@ html[data-theme="dark"] .cg-binder-archived {
 
 .cg-home-section {
   margin: 0;
+  /* The Top 24 movers carousel (.cg-t24-track) is a horizontally-scrolling
+     flex row — correctly self-contained via its own overflow-x: auto — but
+     on a narrow phone (found at 320px in the mobile audit, on both `/` and
+     `/catalog`, which share this section via the Hot 24 widget) its
+     intrinsic content width still pushed this section, and the whole page,
+     wider than the viewport. `min-width: 0` lets this section shrink as a
+     flex item on the home page's column layout; `overflow-x: clip` backstops
+     containment in `/catalog`'s different (non-flex-item) wrapping, matching
+     the same fix already used for this exact bug class on card detail
+     (`.cd-shell`'s `overflow-x: clip`, issue #39/#66). */
+  min-width: 0;
+  overflow-x: clip;
 }
 
 .cg-home-h2 {
@@ -12869,6 +12945,7 @@ html[data-theme="dark"] .cg-binder-archived {
 .cg-home-lsc-nav { display: flex; gap: 6px; }
 
 .cg-home-lsc-arrow {
+  position: relative;
   width: 30px;
   height: 30px;
   display: grid;
@@ -12878,6 +12955,16 @@ html[data-theme="dark"] .cg-binder-archived {
   border-radius: var(--radius-control);
   background: var(--cg-surface);
   color: var(--cg-text);
+}
+
+/* Invisible hit-area extension (mobile audit: 30px was under the ~44px
+   target used elsewhere). Capped at 3px — .cg-home-lsc-nav's 6px gap between
+   the two arrows is the limit before the two invisible hit areas would
+   overlap and make a tap ambiguous between prev/next. */
+.cg-home-lsc-arrow::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
 }
 
 .cg-home-lsc-arrow svg { display: block; }
@@ -12895,6 +12982,14 @@ html[data-theme="dark"] .cg-binder-archived {
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scrollbar-width: thin;
+  /* The next card intentionally peeks at the edge to hint scrollability, but
+     the scroll container's own edge was hard-cropping straight through its
+     art and title mid-word ("Charizard Sta…") with no ellipsis — the item's
+     own text-overflow:ellipsis only applies within its own box, not when a
+     parent clips the box itself (mobile audit). A fade reads as "more here"
+     instead of looking like a rendering glitch. */
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
 }
 
 .cg-home-lsc-track:focus-visible {
@@ -13106,6 +13201,7 @@ html[data-theme="dark"] .cg-binder-archived {
    square with the chevron centered via grid place-items (font-size/line-height
    don't center an inline SVG). */
 .cg-t24-arrow {
+  position: relative;
   width: 30px;
   height: 30px;
   display: grid;
@@ -13116,6 +13212,16 @@ html[data-theme="dark"] .cg-binder-archived {
   background: var(--cg-surface);
   color: var(--cg-text);
   cursor: pointer;
+}
+
+/* Invisible hit-area extension, matching .cg-home-lsc-arrow (mobile audit:
+   30px was under the ~44px target elsewhere in the app). Capped at 3px —
+   .cg-t24-nav's 6px gap between the two arrows is the limit before the two
+   invisible hit areas would overlap and make a tap ambiguous. */
+.cg-t24-arrow::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
 }
 
 .cg-t24-arrow svg { display: block; }
@@ -13150,6 +13256,10 @@ html[data-theme="dark"] .cg-binder-archived {
   scroll-snap-type: x mandatory;
   scrollbar-width: thin;
   border-radius: var(--radius-panel);
+  /* Fade the peeking edge card instead of hard-cropping through its art and
+     title, matching .cg-home-lsc-track (mobile audit). */
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
 }
 
 .cg-t24-track:focus-visible {
