@@ -778,10 +778,31 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
               bottom tab bar, D3). */}
           <div className="cg-sh-mobile">
             <div className="cg-sh-mobile-row1">
-              <Link to="/" className="cg-sh-brand cg-sh-brand--sm" onClick={() => setSearchTerm("")}>
+              <Link
+                to="/"
+                className="cg-sh-brand cg-sh-brand--sm"
+                onClick={() => setSearchTerm("")}
+                aria-label="Card Garage"
+              >
                 <span className="cg-sh-glyph">CG</span>
-                <span className="cg-sh-brand-name">Card Garage</span>
+                {/* Hidden below ~360px (see the media rule) so the domain
+                    switch has room to fit without the row overflowing — the
+                    same "keep the glyph, drop the wordmark" collapse this
+                    app already uses elsewhere at its narrowest width. The
+                    Link's own aria-label (above) keeps "Card Garage" as the
+                    accessible name either way, matching that convention. */}
+                <span className="cg-sh-brand-name" aria-hidden="true">
+                  Card Garage
+                </span>
               </Link>
+              {/* Cards/Sealed domain switch (D1): moved here from the sticky
+                  icon subnav below (was its first item) so it reads as part
+                  of the brand row rather than mixed in with page navigation.
+                  .cg-sh-mobile-row1 .cg-sh-domains gives this row a centered
+                  flex item with auto margins, splitting the leftover space
+                  evenly between the brand and whatever comes next (the PRO
+                  badge when present, else straight to the avatar/sign-in). */}
+              <DomainSwitch />
               {proBadge}
               {userId ? (
                 <button type="button" className="cg-sh-avatarbtn" aria-label="Open menu" onClick={() => setDrawerOpen(true)}>
@@ -817,18 +838,6 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
               />
             </form>
             <div className="cg-sh-mobile-nav">
-              {/* Cards/Sealed domain switch (D1): mobile had no way to reach
-                  it at all — desktop renders <DomainSwitch> in the top brand
-                  row (.cg-sh-deskrow--main), which the mobile header has no
-                  equivalent of, and it was never added anywhere in the
-                  mobile markup. Placed first in this row rather than in
-                  .cg-sh-mobile-row1 (the brand/avatar row) because that row
-                  is already tight for a signed-out visitor (brand + PRO
-                  badge + theme toggle + Sign in) and this row already
-                  scrolls horizontally by design (see the dropped-icon note
-                  below) — a bit more content here degrades to "scroll a
-                  little further," not "clip silently." */}
-              <DomainSwitch />
               {/* Drop the "My Collection" icon on mobile (issue #55): the
                   persistent binder control at the end of this row already
                   represents the collection (shows the active collection name,

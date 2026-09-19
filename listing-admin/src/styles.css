@@ -11919,7 +11919,43 @@ html[data-theme="dark"] .cg-sh-pop {
 /* ── Mobile chrome ─────────────────────────────────────────────────────── */
 .cg-sh-mobile { display: none; flex-direction: column; gap: 11px; padding: 11px 0 13px; }
 .cg-sh-mobile-row1 { display: flex; align-items: center; gap: 10px; }
-.cg-sh-brand--sm { flex: 1; min-width: 0; gap: 9px; }
+/* No longer `flex: 1` (which used to consume all leftover row width, pinning
+   everything after it — PRO badge, avatar/sign-in — flush to the right edge
+   with no gap to spare). The domain switch now sits between the brand and
+   that cluster with `margin-inline: auto` (below), which needs the brand to
+   claim only its own content width so there is leftover space on both sides
+   of the switch to split evenly.
+   `flex: 0 1 auto`, NOT `flex: none` — none also zeroes flex-shrink (it's
+   shorthand for 0 0 auto), which measured as a real ~65px page overflow at
+   320px the moment the domain switch's own width joined the row: with
+   nothing left ABLE to shrink, the four clusters' combined content width
+   simply exceeded the viewport. 0 1 auto keeps flex-grow at 0 (so it still
+   doesn't reclaim the old flush-right behavior) while restoring shrink,
+   which is what min-width: 0 was already here to enable. */
+.cg-sh-brand--sm { flex: 0 1 auto; min-width: 0; gap: 9px; }
+/* No wrap: default text flow wraps at the space in "Card Garage" before it
+   would ever ellipsize/overflow, which — once the row also has to fit the
+   domain switch — measured as "Card" / "Garage" on two lines instead of the
+   intended single-line brand mark. Below the breakpoint the whole label is
+   hidden instead (rule below); above it, nowrap is what keeps it from ever
+   wrapping again even as the row gets tighter approaching that boundary. */
+.cg-sh-mobile-row1 .cg-sh-brand-name {
+  white-space: nowrap;
+}
+@media (max-width: 400px) {
+  /* Measured: the row needs >= 368px for the brand's full glyph+wordmark
+     (126px) + the domain switch (119px) + the badge/avatar cluster (up to
+     ~107px) + gaps to all fit on one line without wrapping — true from
+     ~396px of viewport up. Below it (this covers every common phone width:
+     320/360/375/390/393), drop the wordmark and keep just the CG glyph —
+     the same "keep the glyph, lose the wordmark" collapse this header
+     already applies to other controls at its narrowest width (see
+     .cg-sh-bindertrigger--mobile). The Link's aria-label (JSX) keeps "Card
+     Garage" as the accessible name regardless. */
+  .cg-sh-mobile-row1 .cg-sh-brand-name {
+    display: none;
+  }
+}
 .cg-sh-brand--sm .cg-sh-glyph { width: 30px; height: 30px; font-size: 11px; }
 .cg-sh-search--mobile { width: 100%; border-radius: 10px; padding: 11px 13px; }
 .cg-sh-search--mobile .cg-sh-search-ph,
@@ -11939,20 +11975,25 @@ html[data-theme="dark"] .cg-sh-pop {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
 }
-/* The domain switch is sized for a desktop toolbar (~26px tall). Bring its
-   tap target up to this row's 44px baseline (.cg-sh-mnav below) without
-   touching the shared .cg-sh-domains/.cg-sh-domain rules the desktop switch
-   also uses. flex: none matches every other child in this row — the
-   -webkit-overflow-scrolling row is what absorbs a tight phone, not shrinking
-   individual controls into something un-tappable. */
-.cg-sh-mobile-nav .cg-sh-domains {
+/* Domain switch, row1: `margin-inline: auto` is a flex-item auto-margin,
+   which absorbs the row's leftover width (after the brand and the
+   badge/avatar cluster claim their own) and splits it evenly on both sides
+   of the switch — "evenly spaced between the name and the PRO/FREE badge",
+   without needing to know either neighbor's width. flex: none so the switch
+   itself never shrinks below its own content; min-height: 44px brings its
+   tap target up from the desktop toolbar's ~26px without touching the
+   shared .cg-sh-domains/.cg-sh-domain rules the desktop switch also uses.
+   Padding tightened from the desktop 6px 13px — this row has far less
+   width to work with than a desktop toolbar. */
+.cg-sh-mobile-row1 .cg-sh-domains {
   flex: none;
   min-height: 44px;
+  margin-inline: auto;
 }
-.cg-sh-mobile-nav .cg-sh-domain {
+.cg-sh-mobile-row1 .cg-sh-domain {
   display: inline-flex;
   align-items: center;
-  padding: 0 12px;
+  padding: 0 9px;
 }
 .cg-sh-mnav {
   display: inline-flex;
