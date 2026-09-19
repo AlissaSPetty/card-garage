@@ -580,12 +580,16 @@ export default function SettingsPage({ session }: Props) {
               <SectionHead title="Notifications" eyebrow="WHAT WE EMAIL" />
 
               <div className="cg-set-sendingto">
-                <span className="cg-set-sendingto-tag" aria-label="Sending to">
+                <span className="cg-set-sendingto-tag">
                   <i className="cg-set-dot" aria-hidden />{" "}
-                  {/* Wrapped so it can be hidden on the narrowest phones
-                      (≤340px) — the label plus the Change button's 44px tap
+                  {/* Wrapped so the narrowest phones (≤340px) can hide it
+                      visually — the label plus the Change button's 44px tap
                       target left almost no room for the email itself, which
-                      was truncating to nearly nothing (mobile audit). */}
+                      was truncating to nearly nothing (mobile audit). That
+                      rule uses the .sr-only clip treatment rather than
+                      `display: none`, so this text is still announced; an
+                      aria-label on this roleless wrapper would not reliably
+                      be. */}
                   <span className="cg-set-sendingto-tag-text">Sending to</span>
                 </span>
                 <span className="cg-set-mono" title={email}>{email}</span>
