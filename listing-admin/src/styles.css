@@ -7516,6 +7516,87 @@ html[data-theme="dark"] .db-list-header {
   .db-list-col--delta { display: none; }
 }
 
+/* ≤640px: restack the list row.
+   The row is a fixed-column flex line — art 40 + eBay 110 + the wrap's
+   actions 190 = 340px of non-shrinking columns before gaps and padding, so
+   under ~530px the only flexible column (.db-list-col--info, which holds the
+   card NAME) is squeezed to width 0 and the name vanishes entirely, while the
+   remaining columns spill over each other (the finish label and "2h ago"
+   landing on top of the price). Reported from search results on a phone.
+
+   So on a phone it stops being a table row and becomes a card: art down the
+   left, the name on its own line, and the price on the line BELOW the name
+   rather than beside it. The steppers move to their own full-width line under
+   both. Each result gets taller, which is the point — there is not room for a
+   5-column table on a 390px screen. */
+@media (max-width: 640px) {
+  /* The column headers label positions that no longer exist once stacked. */
+  .db-list-header {
+    display: none;
+  }
+
+  .db-list-row-wrap {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .db-list-row {
+    display: grid;
+    /* Art spans both rows on the left; name then price stack on the right. */
+    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-areas:
+      "art info"
+      "art ebay";
+    align-items: start;
+    column-gap: 12px;
+    row-gap: 4px;
+    padding: 10px 14px;
+  }
+
+  .db-list-col--art { grid-area: art; width: auto; }
+  .db-list-col--info { grid-area: info; }
+
+  .db-list-col--ebay {
+    grid-area: ebay;
+    width: auto;
+    /* Left, not right: it now sits under the name rather than in a right-hand
+       column, and a right-aligned price under a left-aligned name reads as a
+       different row's value. */
+    text-align: left;
+  }
+
+  /* The base `.db-list-col--ebay .db-list-price` flexes to flex-end for the
+     right-hand table column. Higher specificity, since that rule is defined
+     after this block. */
+  .db-list-row .db-list-col--ebay .db-list-price {
+    justify-content: flex-start;
+  }
+
+  /* A bigger thumbnail, since the row is taller now and 40px reads as an
+     afterthought next to two lines of copy. */
+  .db-list-art {
+    width: 44px;
+    height: 61px;
+  }
+
+  /* The name no longer competes with the price for the same line, so let it
+     use the width it has. */
+  .db-list-name {
+    font-size: 0.9rem;
+    white-space: normal;
+  }
+
+  .db-list-col--actions {
+    width: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 0 14px 10px;
+  }
+}
+
 /* The outbound "↗" sits right up against the price otherwise, and reads as a
    currency mark on the end of the number. */
 .db-list-col--ebay .db-list-price {
