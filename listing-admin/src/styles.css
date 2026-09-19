@@ -2824,12 +2824,15 @@ html[data-theme="dark"] .sold-trust-meter--flagged { color: var(--cg-danger); }
   display: inline-flex;
   align-items: center;
   margin-left: 0.35em;
-  /* Was 2px 3px (~27x26px tap target — under the ~44px target used
-     elsewhere in the app, found in the mobile audit). Padding grows the
-     real hit area (not just a visual hit-test trick), and the hover
-     background already fills the padding box, so the larger tap area reads
-     as a larger, deliberate button rather than a mismatched invisible one. */
-  padding: 5px;
+  /* The glyph is only 12x10px (3 bars at 3px wide + 1.5px gaps), so padding
+     IS the tap target. 7px puts it at 26x24, clearing the WCAG 2.5.8 AA
+     24x24 minimum that `2px 3px` (18x14) missed.
+     NOTE: a phone never sees this value — the ≤900px block near the end of
+     this file overrides it and is the one that governs mobile. This rule is
+     desktop/tablet only. A full 44x44 is deliberately NOT pursued at either
+     width: the meter renders inline inside grid-tile <Link>s, so a hit area
+     that large would swallow taps meant for the surrounding card. */
+  padding: 7px;
   background: none;
   border: 0;
   border-radius: 4px;
@@ -11051,14 +11054,28 @@ html[data-theme="dark"] .cg-cd {
     overflow-x: auto;
     padding: 0 12px;
     gap: 4px;
-    /* Fades the trailing edge so a phone-width nav (all 5 tabs never fit —
-       Plan & billing, Notifications and Danger zone scroll off with no other
-       cue, found in the mobile audit) reads as "more to scroll" rather than
-       looking like the list just stops after two tabs. Sections are also
-       stacked below in page order, so this is a discoverability aid for the
-       jump-nav shortcut, not the only way to reach a section. */
-    -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
-    mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
+    /* Scroll affordance: the 5 tabs don't fit a phone (Plan & billing,
+       Notifications and Danger zone scroll off with no other cue, found in
+       the mobile audit). Sections are also stacked below in page order, so
+       this aids the jump-nav shortcut; it is not the only way to reach one.
+
+       Scroll-attached "cover" layers over fixed "shadow" layers, so an edge
+       shadow appears ONLY when there is more content that way — none at an
+       end already reached, and none at all on a width where the strip
+       happens to fit. (A plain mask-image fade was tried first and faded the
+       last tab unconditionally, including when nothing was left to scroll.)
+       The covers are solid `--set-nav`, the nav's own background, so they
+       hide their shadow exactly; all four are background layers and so paint
+       under the items, leaving the 4% active-tab tint readable. */
+    background-image:
+      linear-gradient(var(--set-nav), var(--set-nav)),
+      linear-gradient(var(--set-nav), var(--set-nav)),
+      radial-gradient(farthest-side at 0% 50%, color-mix(in srgb, var(--cd-text) 18%, transparent), transparent),
+      radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--cd-text) 18%, transparent), transparent);
+    background-position: left center, right center, left center, right center;
+    background-size: 14px 100%;
+    background-repeat: no-repeat;
+    background-attachment: local, local, scroll, scroll;
   }
   /* Square bottom corners so the active border-bottom reads as a straight
      line, not a curve following the corner radius. */
@@ -11878,7 +11895,12 @@ html[data-theme="dark"] .cg-sh-pop {
     font-size: 0.9rem;
   }
 
-  /* Sold-trust ⚠ meter button. */
+  /* Sold-trust ⚠ meter button — 28x26 around the 12x10 glyph. THIS is the
+     value a phone gets; it overrides the base rule's 7px. Held short of
+     44x44 on purpose: the meter sits inline inside a grid-tile <Link>, so a
+     44px hit area would steal taps from the card link around it. Clears the
+     WCAG 2.5.8 AA 24x24 minimum, which is the applicable bar for a control
+     nested in a larger target. */
   .sold-trust-meter-btn { padding: 8px; }
 
   /* Inline −/+ steppers on card + list tiles — full 44×44. On a narrow 2-col
@@ -12987,7 +13009,14 @@ html[data-theme="dark"] .cg-binder-archived {
      art and title mid-word ("Charizard Sta…") with no ellipsis — the item's
      own text-overflow:ellipsis only applies within its own box, not when a
      parent clips the box itself (mobile audit). A fade reads as "more here"
-     instead of looking like a rendering glitch. */
+     instead of looking like a rendering glitch.
+     A mask is used here rather than the scroll-attached shadows on
+     .cg-set-nav-list because only a mask can fade the CARD ART itself, which
+     is the defect being fixed; a shadow would sit behind it and the crop
+     would remain. Known cosmetic limit of that choice: the mask is static,
+     so the last card is still faded once scrolled fully to the end. Making
+     it scroll-aware needs JS or scroll-driven animations, neither
+     verifiable without a browser pass. */
   mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
   -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent 100%);
 }
