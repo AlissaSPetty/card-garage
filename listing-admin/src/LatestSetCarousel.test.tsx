@@ -37,6 +37,15 @@ const CARDS: TopSetCard[] = [
   { id: "c2", name: "Bulbasaur", imageUrl: null, cardNumber: "2/10", priceCents: 50 },
 ];
 
+const SEALED_CARDS: TopSetCard[] = [
+  // Sealed products slot `category` into `cardNumber` for display (see
+  // HomePage.tsx's useLatestSealedFeature) — this one has a category.
+  { id: "s1", name: "Booster Box", imageUrl: null, cardNumber: "Booster Box", priceCents: 8000, finishes: ["Normal"] },
+  // `sealed_product_category()` returns null for the "Other" bucket, so a
+  // real sealed row can carry a null cardNumber with no category to show.
+  { id: "s2", name: "Mystery Box", imageUrl: null, cardNumber: null, priceCents: 2000, finishes: ["Normal"] },
+];
+
 function renderCarousel(userId: string | null = "u1") {
   render(
     <MemoryRouter>
@@ -69,5 +78,27 @@ describe("LatestSetCarousel — quick add (issue #64)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Add one Pikachu Holofoil to collection/ }));
     expect(signInOpen).toHaveBeenCalled();
     expect(mutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("LatestSetCarousel — card-number badge (sealed products have no card_number)", () => {
+  it("renders the badge when cardNumber is present (singles, and sealed with a category)", () => {
+    renderCarousel("u1");
+    expect(screen.getByText("1/10")).toBeInTheDocument();
+    expect(screen.getByText("2/10")).toBeInTheDocument();
+  });
+
+  it("omits the badge entirely for a sealed item with no category (no blank/dash badge)", () => {
+    render(
+      <MemoryRouter>
+        <LatestSetCarousel cards={SEALED_CARDS} setLabel="Surging Sparks" userId="u1" />
+      </MemoryRouter>,
+    );
+    // Category-backed sealed row still shows its badge text.
+    const badges = document.querySelectorAll(".cg-home-lsc-number");
+    expect(badges).toHaveLength(1);
+    expect(badges[0]).toHaveTextContent("Booster Box");
+    // No stray "—" placeholder for the uncategorized sealed row.
+    expect(screen.queryByText("—")).not.toBeInTheDocument();
   });
 });
