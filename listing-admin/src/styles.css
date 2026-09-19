@@ -4038,11 +4038,12 @@ html[data-theme="dark"] .cd-graded-details-toggle {
 
   /* Narrow stack order (handoff §"Card and sealed research"):
      identity → owned → listings → analysis(tabs) → details.
-     "My Collection" sits directly under the card's identity, ahead of the
-     market/pricing block: on a phone it was previously down in the trailing
-     "details" group below the research tabs, so the one control a collector
-     actually came to use — adjusting what they own — took a long scroll past
-     read-only pricing to reach. */
+     "My Collection" closes the identity group — after the series/number/set/
+     type blocks, immediately ahead of the market/pricing block. On a phone it
+     was previously down in the trailing "details" group below the research
+     tabs, so the one control a collector actually came to use — adjusting
+     what they own — took a long scroll past read-only pricing to reach.
+     Declared in visual order; keep it that way when adding to this list. */
   .cd-art-wrap {
     order: -6;
   }
@@ -4051,11 +4052,11 @@ html[data-theme="dark"] .cd-graded-details-toggle {
     order: -5;
   }
 
-  .cd-collection-panel {
+  .cd-meta-grid {
     order: -4;
   }
 
-  .cd-meta-grid {
+  .cd-collection-panel {
     order: -3;
   }
 
