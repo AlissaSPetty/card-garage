@@ -151,3 +151,21 @@ describe("DealCard mark-sold", () => {
     expect(markReset).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("DealCard sold-source badge", () => {
+  it("renders the Observed badge for an observed comp", () => {
+    renderCard({ ...DEAL, sold_source: "observed" }, SESSION);
+    expect(screen.getByText("Observed")).toBeInTheDocument();
+  });
+
+  it("renders the Est. badge for a PokemonPriceTracker comp", () => {
+    renderCard({ ...DEAL, sold_source: "pokemonpricetracker" }, SESSION);
+    expect(screen.getByText("Est.")).toBeInTheDocument();
+  });
+
+  it("renders the PriceCharting badge, with no sale-count clause, for a PriceCharting comp", () => {
+    renderCard({ ...DEAL, sold_source: "pricecharting", sold_sample_size: null }, SESSION);
+    expect(screen.getByText("PriceCharting")).toBeInTheDocument();
+    expect(screen.queryByText(/comp from/)).not.toBeInTheDocument();
+  });
+});
