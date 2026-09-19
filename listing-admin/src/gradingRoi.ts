@@ -18,6 +18,7 @@
  */
 
 import { gradedDisplayPriceCents, sortGradedSummaries, type GradedSummaryRow } from "./gradedSummaries";
+import { isAskingSource } from "./soldCompSource";
 
 export type GradingRoiAssumptions = {
   /** Per-card grading service fee. */
@@ -112,15 +113,34 @@ export function computeGradingRoi(
  * The raw value to price a submission against: the same "higher of sold vs
  * TCGplayer" blend the portfolio uses, so the ROI page and the collection page
  * never disagree about what a raw copy is worth.
+ *
+ * Mirrors `blendUnitValueCents()` in usePortfolioValuation.ts: an
+ * asking-sourced comp (`browse_estimate`) is capped at the TCGplayer market
+ * price so a stale/thin asking listing can't inflate the raw cost the ROI
+ * table nets against. A real sold comp is left free to exceed TCG. Reimplemented
+ * here rather than imported — usePortfolioValuation.ts pulls in Supabase/React
+ * Query, and this file stays a plain data transform.
  */
 export function rawValueCents(
   tcgCents: number | null | undefined,
   soldCents: number | null | undefined,
+  soldSource?: string | null,
 ): number | null {
   const candidates = [tcgCents, soldCents].filter(
     (c): c is number => typeof c === "number" && c > 0,
   );
-  return candidates.length > 0 ? Math.max(...candidates) : null;
+  if (candidates.length === 0) return null;
+  const combined = Math.max(...candidates);
+  if (
+    typeof soldCents === "number" &&
+    soldCents > 0 &&
+    typeof tcgCents === "number" &&
+    tcgCents > 0 &&
+    isAskingSource(soldSource)
+  ) {
+    return Math.min(combined, tcgCents);
+  }
+  return combined;
 }
 
 /** Grades below this rarely clear the fee; hidden behind "show all grades". */

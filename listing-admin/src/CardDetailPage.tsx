@@ -667,6 +667,7 @@ export default function CardDetailPage({
     return rawValueCents(
       currentTcgCentsForAlertFinish(primaryFinish),
       soldByFinish[primaryFinish]?.average_price_cents ?? null,
+      soldByFinish[primaryFinish]?.source ?? null,
     );
   }, [primaryFinish, currentTcgCentsForAlertFinish, soldByFinish]);
 

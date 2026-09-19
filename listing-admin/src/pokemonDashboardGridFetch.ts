@@ -1,6 +1,17 @@
 import { supabase } from "./supabaseClient";
 import { ID_CHUNK, chunkedIn } from "./idChunks";
 import { hasNumberTerm, parseCardSearchQuery } from "./cardSearchQuery";
+import {
+  ilikeContainsPattern,
+  nameSearchFilterForTier,
+  type NameSearchTier,
+} from "./cardNameSearch";
+
+// Re-exported, not redefined: the contains-pattern builder moved next to the
+// tokenizer when the relaxation ladder landed (it is tier 0), and
+// csvImport/matchCsvRowToCard.ts imports it from here.
+export { ilikeContainsPattern };
+export { MAX_NAME_SEARCH_TIER, NAME_SEARCH_TIERS, type NameSearchTier } from "./cardNameSearch";
 
 export const POKEMON_CARDS_PAGE_SIZE = 30;
 
@@ -34,6 +45,17 @@ export type PokemonCardFilters = {
   series: string;
   card_set: string;
   card_number: string;
+  /**
+   * Rarity values to restrict to, applied as ONE `.in('rarity', …)`.
+   *
+   * An ARRAY, not a single string, because it has two sources that must not be
+   * allowed to diverge: the toolbar's Rarity dropdown sets `[value]`, and
+   * search rarity ROUTING (fuzzy search phase 5) sets the whole matched list —
+   * "illustration rare" legitimately means BOTH `Illustration Rare` and
+   * `Special Illustration Rare`, which no single-string shape can express.
+   * Empty = no rarity filter.
+   */
+  rarityValues: string[];
   sort: CardSortOption;
   owned: OwnedFilterOption;
 };
@@ -43,6 +65,7 @@ export const EMPTY_POKEMON_CARD_FILTERS: PokemonCardFilters = {
   series: "",
   card_set: "",
   card_number: "",
+  rarityValues: [],
   sort: "card_number",
   owned: "all",
 };
@@ -84,6 +107,7 @@ export function isUnfilteredGridQuery(filters: PokemonCardFilters): boolean {
     !filters.series.trim() &&
     !filters.card_set.trim() &&
     !filters.card_number.trim() &&
+    filters.rarityValues.length === 0 &&
     filters.owned === "all"
   );
 }
@@ -197,6 +221,14 @@ const SEALED_GRID_SELECT = `${SEALED_PRODUCTS_BROWSE_SELECT}, category`;
 export function fetchSealedDashboardGrid(args: {
   page: number;
   filters: SealedGridFilters;
+  /**
+   * Which rung of the relaxation ladder to search at (cardNameSearch.ts).
+   * Defaults to the widest, 2, which is exactly what this function did before
+   * the ladder existed — so the callers with no name term at all (HomePage's
+   * latest-set strip, SetsDirectoryPage) are unaffected and need no argument.
+   * The grids that resolve a tier pass it explicitly.
+   */
+  nameTier?: NameSearchTier;
   /** Rows per page. Defaults to SEALED_PRODUCTS_PAGE_SIZE (the dashboard's);
    *  the /search page passes a smaller value. */
   pageSize?: number;
@@ -205,15 +237,25 @@ export function fetchSealedDashboardGrid(args: {
    *  abandoned fetch run to completion server-side. */
   signal?: AbortSignal;
 }): Promise<DashboardGridQueryResult> {
-  const { page, filters, pageSize = SEALED_PRODUCTS_PAGE_SIZE, signal } = args;
+  const { page, filters, nameTier = 2, pageSize = SEALED_PRODUCTS_PAGE_SIZE, signal } = args;
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
   let q = supabase
     .from("pokemon_sealed_products_browse")
     // count: "estimated" (not "exact") — see the note in fetchPokemonDashboardGrid.
     .select(SEALED_GRID_SELECT, { count: "estimated" });
-  const namePat = ilikeContainsPattern(filters.name);
-  if (namePat) q = q.ilike("name", namePat);
+  // Name match walks the relaxation ladder (cardNameSearch.ts): tier 0 is the
+  // old phrase `ilike`, tiers 1–2 are word-boundary patterns, each its own
+  // filter on the same column, which PostgREST ANDs. A sealed product's name
+  // leads with its set, so "elite trainer box surging" is a normal thing to
+  // type and returns nothing as a phrase — but "surging sparks booster box"
+  // IS a phrase, and tier 0 keeps its exact old result set.
+  const sealedNameFilter = nameSearchFilterForTier(filters.name, nameTier);
+  if (sealedNameFilter?.kind === "phrase") {
+    q = q.ilike("name", sealedNameFilter.pattern);
+  } else if (sealedNameFilter?.kind === "patterns") {
+    for (const pat of sealedNameFilter.patterns) q = q.filter("name", "imatch", pat);
+  }
   if (filters.category && filters.category !== "all") q = q.eq("category", filters.category);
   if (filters.series.trim()) q = q.eq("series", filters.series.trim());
   if (filters.card_set.trim()) q = q.eq("card_set", filters.card_set.trim());
@@ -236,14 +278,6 @@ export function fetchSealedDashboardGrid(args: {
     if (e) throw e;
     return { rows: (data ?? []) as unknown as PokemonCardImageRow[], total: count ?? 0 };
   }) as Promise<DashboardGridQueryResult>;
-}
-
-export function ilikeContainsPattern(raw: string): string | null {
-  const t = raw.trim();
-  if (!t) return null;
-  const safe = t.replace(/[%_\\]/g, "");
-  if (!safe) return null;
-  return `%${safe}%`;
 }
 
 /**
@@ -443,13 +477,21 @@ export function fetchPokemonDashboardGrid(args: {
   seriesValues?: string[];
   hotIds: string[];
   ownedCardIds?: string[];
+  /**
+   * Which rung of the relaxation ladder to search at (cardNameSearch.ts).
+   * Defaults to the widest, 2 — phase 1's behaviour — so callers that predate
+   * the ladder (and every test fixture) are unchanged. The grids that resolve
+   * a tier pass it explicitly, and their tier 0 restores the pre-phase-1
+   * result set exactly.
+   */
+  nameTier?: NameSearchTier;
   /** Rows per page. Defaults to POKEMON_CARDS_PAGE_SIZE (the dashboard's); the
    *  /search page passes a smaller value. */
   pageSize?: number;
   /** See fetchSealedDashboardGrid — cancels the server-side query on abort. */
   signal?: AbortSignal;
 }): Promise<DashboardGridQueryResult> {
-  const { page, filters, seriesValues = [], hotIds, ownedCardIds = [], pageSize = POKEMON_CARDS_PAGE_SIZE, signal } = args;
+  const { page, filters, seriesValues = [], hotIds, ownedCardIds = [], nameTier = 2, pageSize = POKEMON_CARDS_PAGE_SIZE, signal } = args;
 
   // Short-circuit: "owned" filter with no owned cards → always empty.
   if (filters.owned === "owned" && ownedCardIds.length === 0) {
@@ -487,19 +529,41 @@ export function fetchPokemonDashboardGrid(args: {
         { count: "estimated" },
       );
     q = q.not("card_number", "is", null).neq("card_number", "");
+    // card_number only: a printed collector number IS a contiguous string, so
+    // a contains match is the right tool there. The NAME column goes through
+    // the tokenized word-boundary matcher below instead.
     const addIlike = (
-      column: keyof Pick<PokemonCardImageRow, "name" | "card_number">,
+      column: keyof Pick<PokemonCardImageRow, "card_number">,
       value: string,
     ) => {
       const pat = ilikeContainsPattern(value);
       if (pat) q = q.ilike(column, pat);
+    };
+    /**
+     * The name filter for the CURRENT LADDER TIER (cardNameSearch.ts).
+     *
+     * Tier 0 is the single `ilike '%name%'` this grid used before phase 1 —
+     * so a query that finds anything as a phrase gets exactly its old result
+     * set, with none of phase 1's widening (`mew ex` stays 24, not 91). Tiers
+     * 1–2 are one `imatch` filter per token, ANDed by PostgREST, and are only
+     * ever reached because tier 0 came back empty: "mr mime", "ho oh" and
+     * "pika vmax" all returned zero rows as a phrase.
+     */
+    const addNameSearch = (value: string) => {
+      const f = nameSearchFilterForTier(value, nameTier);
+      if (f?.kind === "phrase") {
+        // Tier 0 is byte-identical to the pre-ladder (pre-phase-1) filter.
+        q = q.ilike("name", f.pattern);
+      } else if (f?.kind === "patterns") {
+        for (const pat of f.patterns) q = q.filter("name", "imatch", pat);
+      }
     };
     // The search box is an omnibox: "Charizard 199/165" carries a name AND a
     // collector number, because that is what is printed on the card in the
     // user's hand. parseCardSearchQuery() splits them; the dedicated Card #
     // field below still ANDs on top, so an explicit entry there always narrows.
     const parsed = parseCardSearchQuery(filters.name);
-    addIlike("name", parsed.name);
+    addNameSearch(parsed.name);
     // Exact match on the numeric sort columns, not a substring on the printed
     // string: "4" means card 4, never 4 / 14 / 142. The columns are derived
     // from card_number either side of the "/" (see the view definition), so
@@ -528,6 +592,10 @@ export function fetchPokemonDashboardGrid(args: {
       }
     }
     addIlike("card_number", filters.card_number);
+    // Rarity — one `.in()` for both sources (dropdown pick and phase-5 search
+    // routing). A closed set of 28 catalog values, so this never approaches
+    // the URL-length limits that force chunking on id lists.
+    if (filters.rarityValues.length > 0) q = q.in("rarity", filters.rarityValues);
     if (ownedIn) {
       q = q.in("id", ownedIn);
     } else if (filters.owned === "not_owned" && ownedCardIds.length > 0 && ownedIdsFitInUrl) {

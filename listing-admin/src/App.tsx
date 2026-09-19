@@ -85,7 +85,7 @@ function RequireSession({
   if (!session) {
     return (
       <Navigate
-        to={signInPath(location.pathname + location.search)}
+        to={signInPath(location.pathname + location.search + location.hash)}
         replace
       />
     );

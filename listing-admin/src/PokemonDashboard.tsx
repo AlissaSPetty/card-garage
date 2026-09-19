@@ -24,6 +24,7 @@ import {
   type SealedSortOption,
   type TrendFilterOption,
   type OwnedFilterOption,
+  type NameSearchTier,
 } from "./pokemonDashboardGridFetch";
 import { supabase, supabaseAnonKey, supabaseUrl } from "./supabaseClient";
 import {
@@ -36,6 +37,9 @@ import {
 import { takeEarlyDefaultFilters } from "./earlyDefaultFilters";
 import { describeCardSearch, parseCardSearchQuery } from "./cardSearchQuery";
 import { logZeroResultSearch } from "./searchTelemetry";
+import { useCardRarities } from "./cardRarities";
+import { useSearchLadder } from "./useSearchLadder";
+import SearchSuggestionNotice from "./SearchSuggestionNotice";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
 import { useActiveCollection } from "./activeCollection";
@@ -69,6 +73,7 @@ import {
   sealedSetNamesFromRpc,
   pickNewestReleasedName,
   filterOptionsByReleaseDate,
+  RarityFilterField,
 } from "./catalogFilters";
 
 const MAX_DASHBOARD_PAGES_UNFILTERED = 50;
@@ -444,6 +449,14 @@ export default function PokemonDashboard({
     [loadCardSetsForSeriesGroup],
   );
 
+  // Array-valued, so it cannot ride on updatePokemonCardFilter (string only).
+  // Picking a rarity does NOT touch the sort: unlike a name/number lookup it
+  // is a browse narrowing, not "I am holding this card".
+  const updatePokemonRarityFilter = useCallback((next: string[]) => {
+    setPokemonCardFilters((prev) => ({ ...prev, rarityValues: next }));
+    setPokemonCardsPage(1);
+  }, []);
+
   const updatePokemonSortFilter = useCallback((value: CardSortOption) => {
     setPokemonCardFilters((prev) => ({ ...prev, sort: value }));
     setPokemonCardsPage(1);
@@ -486,10 +499,20 @@ export default function PokemonDashboard({
   ownedCardIdsRef.current = ownedCardIds;
 
   const gridQueryKeyFor = useCallback(
-    (page: number, filters: PokemonCardFilters, ownedIds: string[] = [], hotCardIds: string[] = []) => [
+    (
+      page: number,
+      filters: PokemonCardFilters,
+      ownedIds: string[] = [],
+      hotCardIds: string[] = [],
+      // The relaxation-ladder rung. It MUST be in the key: without it,
+      // climbing a rung would not refetch and the ladder would sit on tier 0's
+      // empty answer forever.
+      nameTier: NameSearchTier = 2,
+    ) => [
       "pokemon-dashboard-grid",
       page,
       filters,
+      nameTier,
       filters.owned !== "all" ? ownedIds : [],
       isUnfilteredGridQuery(filters) ? hotCardIds.join(",") : "",
     ] as const,
@@ -555,6 +578,7 @@ export default function PokemonDashboard({
       ...prev,
       name: "",
       card_number: "",
+      rarityValues: [],
       series: newestSeries,
       card_set: newestSet,
       sort: SINGLES_DEFAULT_SORT,
@@ -789,8 +813,66 @@ export default function PokemonDashboard({
   const sealedSeriesOptions = sealedSeriesOptionsQuery.data ?? [];
   const sealedSetOptions = sealedSetOptionsQuery.data ?? [];
 
+  // ── Relaxation ladder + typo correction (phases 1-3, useSearchLadder.ts) ──
+  // One ladder per MODE — singles and sealed are different catalogs with
+  // different filters, and only one is on screen at a time, so each resolves
+  // its own tier (0 phrase -> 1 whole-word -> 2 prefix) and its own
+  // correction. Each is keyed by its term PLUS its own filters, so a tier
+  // resolved inside one set cannot leak into another and paging cannot
+  // re-resolve anything.
+  //
+  // ONE opt-out list, page-level: "Search instead for X" is a statement about
+  // the WORD, not about which grid was showing when it was clicked.
+  const [suggestionOptOut, setSuggestionOptOut] = useState<readonly string[]>([]);
+  // The rarity vocabulary: the Rarity dropdown's options AND the closed set
+  // phase-5 routing matches typed words against. ONE read for both, so the
+  // dropdown can never offer a value the matcher does not know.
+  const rarityVocabulary = useCardRarities(catalogMode === "singles");
+  const rarityOptions = rarityVocabulary.data?.options ?? [];
+  const singlesTerm = pokemonCardFilters.name.trim();
+  const sealedTerm = sealedName.trim();
+  // `ownedCardIds.length` is in the singles scope key because the Owned filter
+  // narrows the result set and the collection arrives asynchronously —
+  // without it, a tier climbed before the collection loaded would be pinned
+  // against a set of rows that did not exist yet. Sort and page are
+  // deliberately absent: neither changes WHICH rows match.
+  const singlesLadder = useSearchLadder({
+    term: singlesTerm,
+    scopeKey: JSON.stringify([
+      "singles",
+      pokemonCardFilters.series,
+      pokemonCardFilters.card_set,
+      pokemonCardFilters.card_number,
+      pokemonCardFilters.rarityValues,
+      pokemonCardFilters.owned,
+      pokemonCardFilters.owned !== "all" ? ownedCardIds.length : 0,
+    ]),
+    enabled: catalogMode === "singles",
+    optedOut: suggestionOptOut.includes(singlesTerm),
+    // Routing is SINGLES ONLY (sealed rarity is blank / "Code Card" /
+    // "Promo"), and an explicit dropdown pick WINS over an inferred one — the
+    // same rule that makes an explicit sort beat the relevance default. With
+    // a rarity already chosen, routing would search a rarity the toolbar does
+    // not show.
+    rarityRouting: pokemonCardFilters.rarityValues.length === 0,
+  });
+  const sealedLadder = useSearchLadder({
+    term: sealedTerm,
+    scopeKey: JSON.stringify(["sealed", sealedCategory, sealedSeries, sealedSet]),
+    enabled: catalogMode === "sealed",
+    optedOut: suggestionOptOut.includes(sealedTerm),
+  });
+  const activeLadderTerm = catalogMode === "sealed" ? sealedTerm : singlesTerm;
+  const keepOriginalSearchTerm = useCallback(() => {
+    const term = activeLadderTerm;
+    if (!term) return;
+    setSuggestionOptOut((prev) => (prev.includes(term) ? prev : [...prev, term]));
+  }, [activeLadderTerm]);
+
   const sealedGridQuery = useQuery({
-    queryKey: ["pokemon-dashboard-sealed-grid", sealedCategory, sealedName.trim(), sealedSeries, sealedSet, sealedSort, sealedPage],
+    // The tier is part of the key: without it, climbing a rung would not
+    // refetch and the ladder would sit on tier 0's empty answer forever.
+    queryKey: ["pokemon-dashboard-sealed-grid", sealedCategory, sealedLadder.name.trim(), sealedLadder.tier, sealedSeries, sealedSet, sealedSort, sealedPage],
     // Gated on sealed mode — previously this fetched on every dashboard mount
     // even while the Singles tab was active (nothing reads it there).
     enabled: catalogMode === "sealed" && sealedSearchSettled,
@@ -799,7 +881,8 @@ export default function PokemonDashboard({
     queryFn: ({ signal }) =>
       fetchSealedDashboardGrid({
         page: sealedPage,
-        filters: { name: sealedName, category: sealedCategory, series: sealedSeries, card_set: sealedSet, sort: sealedSort },
+        nameTier: sealedLadder.tier,
+        filters: { name: sealedLadder.name, category: sealedCategory, series: sealedSeries, card_set: sealedSet, sort: sealedSort },
         signal,
       }),
   });
@@ -820,8 +903,50 @@ export default function PokemonDashboard({
     Boolean(pokemonCardFilters.card_set.trim()) ||
     selectedSeriesValues.length > 0;
 
+  // What the singles grid actually searches on: the corrected spelling when a
+  // correction is in force (ladder tier 3), otherwise the term exactly as
+  // typed. The typed term stays the source of truth everywhere else — the
+  // input, the ladder key, telemetry.
+  const searchSuggestion = singlesLadder.suggestion;
+  // BOTH halves of a rescue must be applied: the rewritten name AND the rarity
+  // values it routed out of the term. Applying only the name would search
+  // `charizard` with no rarity filter and quietly return the wrong rows.
+  const routedRarityValues = singlesLadder.routedRarityValues;
+  const effectiveGridFilters = useMemo(
+    () =>
+      singlesLadder.name === pokemonCardFilters.name && routedRarityValues.length === 0
+        ? pokemonCardFilters
+        : {
+            ...pokemonCardFilters,
+            name: singlesLadder.name,
+            rarityValues:
+              routedRarityValues.length > 0 ? routedRarityValues : pokemonCardFilters.rarityValues,
+          },
+    [pokemonCardFilters, singlesLadder.name, routedRarityValues],
+  );
+  const effectiveGridFiltersRef = useRef(effectiveGridFilters);
+  effectiveGridFiltersRef.current = effectiveGridFilters;
+  const singlesTierRef = useRef(singlesLadder.tier);
+  singlesTierRef.current = singlesLadder.tier;
+
+  // "Any rarity" while a rescue routed one is not a no-op: `rarityValues: []`
+  // is ALSO the untouched default, so setting it to [] again changes nothing
+  // the ladder can see and the routed value would keep winning in
+  // effectiveGridFilters every render. Picking "Any" here is the user
+  // rejecting the whole inferred rescue for this term — the same statement
+  // "Search instead for X" makes — so it opts the term out exactly like that
+  // does, which is also what stops a routed rarity from surviving a correction
+  // it came bundled with.
+  const handleRarityFilterChange = useCallback(
+    (next: string[]) => {
+      if (next.length === 0 && routedRarityValues.length > 0) keepOriginalSearchTerm();
+      updatePokemonRarityFilter(next);
+    },
+    [routedRarityValues, keepOriginalSearchTerm, updatePokemonRarityFilter],
+  );
+
   const gridQuery = useQuery({
-    queryKey: gridQueryKeyFor(pokemonCardsPage, pokemonCardFilters, ownedCardIds, hotIds),
+    queryKey: gridQueryKeyFor(pokemonCardsPage, effectiveGridFilters, ownedCardIds, hotIds, singlesLadder.tier),
     enabled:
       filtersReady &&
       gridSearchSettled &&
@@ -832,7 +957,8 @@ export default function PokemonDashboard({
     queryFn: ({ signal }) =>
       fetchPokemonDashboardGrid({
         page: pokemonCardsPage,
-        filters: pokemonCardFilters,
+        filters: effectiveGridFilters,
+        nameTier: singlesLadder.tier,
         seriesValues: selectedSeriesValues,
         hotIds,
         ownedCardIds,
@@ -864,17 +990,21 @@ export default function PokemonDashboard({
     });
     const currentHotIds =
       queryClient.getQueryData<string[]>(["pokemon-dashboard-hot-ids"]) ?? [];
+    // Effective (possibly typo-corrected) filters — the prefetch has to prime
+    // the SAME key the live grid query reads, or it warms a cache nobody uses.
     await queryClient.prefetchQuery({
       queryKey: gridQueryKeyFor(
         pokemonCardsPageRef.current,
-        pokemonCardFiltersRef.current,
+        effectiveGridFiltersRef.current,
         ownedCardIdsRef.current,
         currentHotIds,
+        singlesTierRef.current,
       ),
       queryFn: () =>
         fetchPokemonDashboardGrid({
           page: pokemonCardsPageRef.current,
-          filters: pokemonCardFiltersRef.current,
+          filters: effectiveGridFiltersRef.current,
+          nameTier: singlesTierRef.current,
           hotIds: currentHotIds,
           ownedCardIds: ownedCardIdsRef.current,
         }),
@@ -1029,6 +1159,7 @@ export default function PokemonDashboard({
     return (
       (f.name.trim() !== "" ? 1 : 0) +
       (f.card_number.trim() !== "" ? 1 : 0) +
+      (f.rarityValues.length > 0 ? 1 : 0) +
       (d != null && f.series.trim() !== d.series ? 1 : 0) +
       (d != null && f.card_set.trim() !== d.card_set ? 1 : 0) +
       (f.owned !== "all" ? 1 : 0) +
@@ -1038,9 +1169,15 @@ export default function PokemonDashboard({
   }, [pokemonCardFilters, defaultViewFilters, trendFilter]);
   const singlesFiltersActive = singlesActiveFilterCount > 0;
 
+  // Echoes the parse of what is ACTUALLY being searched — the corrected
+  // spelling when a typo correction is in force, otherwise the term as typed.
+  // Echoing the typed term here would flatly contradict the correction notice
+  // rendered just below it ("Searching “Charizrd”" under "Showing results for
+  // “charizard”"), and the echo exists precisely so the query the grid runs is
+  // never a secret.
   const cardSearchHint = useMemo(
-    () => describeCardSearch(parseCardSearchQuery(pokemonCardFilters.name)),
-    [pokemonCardFilters.name],
+    () => describeCardSearch(parseCardSearchQuery(effectiveGridFilters.name)),
+    [effectiveGridFilters.name],
   );
 
   const pokemonCardsTotalPages = useMemo(() => {
@@ -1069,20 +1206,53 @@ export default function PokemonDashboard({
   // ── Inventory Grid redesign: unify singles/sealed into one grid render ──
   const isSealedMode = catalogMode === "sealed";
 
+  // ── Feed each grid's outcome back into its ladder ─────────────────────────
+  // `settled` has to be strict — success, not a placeholder, not fetching,
+  // and the debounced search caught up — or the ladder climbs on an in-flight
+  // answer or on a half-typed prefix. `empty` checks the ROWS as well as the
+  // count, because both grids use count: "estimated" and a planner estimate of
+  // 0 next to real rows would climb a rung for nothing.
+  const singlesSettled =
+    gridHasSettledData && gridSearchSettled && !gridQuery.isFetching;
+  const singlesEmpty =
+    (gridQuery.data?.total ?? 0) === 0 && (gridQuery.data?.rows.length ?? 0) === 0;
+  const { reportResult: reportSingles } = singlesLadder;
+  useEffect(() => {
+    reportSingles(singlesSettled, singlesEmpty);
+  }, [reportSingles, singlesSettled, singlesEmpty, singlesLadder.name, singlesLadder.tier]);
+
+  const sealedSettled =
+    sealedSearchSettled &&
+    !sealedGridQuery.isFetching &&
+    sealedGridQuery.isSuccess &&
+    !sealedGridQuery.isPlaceholderData;
+  const sealedEmpty =
+    (sealedGridQuery.data?.total ?? 0) === 0 && (sealedGridQuery.data?.rows.length ?? 0) === 0;
+  const { reportResult: reportSealed } = sealedLadder;
+  useEffect(() => {
+    reportSealed(sealedSettled, sealedEmpty);
+  }, [reportSealed, sealedSettled, sealedEmpty, sealedLadder.name, sealedLadder.tier]);
+
   // A search that found nothing reports itself (migration 20261002000000).
-  // Gated on a SETTLED, SUCCESSFUL, non-placeholder result for the debounced
-  // query: logging mid-typing would record every prefix of a query that
-  // eventually worked, and logging a failed fetch would record a network error
-  // as a catalog gap. Both would drown the signal this exists to produce.
+  //
+  // DRIVEN BY `typedExhausted`, i.e. the WHOLE LADDER came up empty for the
+  // term as typed. That is a deliberate narrowing of what gets logged (phase
+  // 3): a term rescued at tier 1 or 2 is no longer a failed search, and
+  // logging it would fill the operator's list with queries that work. What
+  // still logs is the genuine failure — nothing matched the words as typed, at
+  // any precision — including when typo correction then rescues it, because
+  // the spelling the user chose really did find nothing and a typo is exactly
+  // what this log was built to surface.
+  //
+  // Still gated on the 2 s settle (loggableGridName), because a prefix the
+  // user typed through is not a failed lookup. logZeroResultSearch() de-dupes
+  // per session, so this fires once for the original term — and the corrected
+  // spelling is never passed to it.
   useEffect(() => {
     if (isSealedMode) return;
-    if (!gridHasSettledData || !gridSearchSettled) return;
-    if (gridQuery.isFetching) return;
-    if ((gridQuery.data?.total ?? 0) > 0) return;
     const query = loggableGridName.trim();
-    // Only report a query the user has come to rest on, and only when the grid
-    // on screen is showing THAT query's (empty) result.
     if (!query || query !== pokemonCardFilters.name.trim()) return;
+    if (!singlesLadder.typedExhausted) return;
     void logZeroResultSearch({
       query,
       hadSeriesFilter: pokemonCardFilters.series.trim() !== "",
@@ -1091,10 +1261,7 @@ export default function PokemonDashboard({
     });
   }, [
     isSealedMode,
-    gridHasSettledData,
-    gridSearchSettled,
-    gridQuery.isFetching,
-    gridQuery.data?.total,
+    singlesLadder.typedExhausted,
     loggableGridName,
     pokemonCardFilters.name,
     pokemonCardFilters.series,
@@ -1341,6 +1508,16 @@ export default function PokemonDashboard({
                 </div>
               </div>
             </div>
+            {/* Sealed gets the same auto-applied typo correction the singles
+                grid does (phase 3) — the dictionary is built from every
+                pokemon_card_images.name, so "surgng sparks" is correctable
+                whichever catalog you are in. */}
+            {sealedLadder.suggestion && (
+              <SearchSuggestionNotice
+                suggestion={sealedLadder.suggestion}
+                onKeepOriginal={keepOriginalSearchTerm}
+              />
+            )}
           </div>
         )}
 
@@ -1378,6 +1555,15 @@ export default function PokemonDashboard({
               )}
             </div>
           </div>
+          {/* Typo correction is AUTO-APPLIED, so it has to say so and offer the
+              way back (searchSuggest.ts). It only ever appears after the term
+              as typed already returned nothing. */}
+          {searchSuggestion && (
+            <SearchSuggestionNotice
+              suggestion={searchSuggestion}
+              onKeepOriginal={keepOriginalSearchTerm}
+            />
+          )}
           <div className="db-filter-row">
             {/* Two dropdowns over ONE filter (2026-07-29): Series holds the
                 mainline eras, and the promo/special collections that used to be
@@ -1435,6 +1621,15 @@ export default function PokemonDashboard({
                 autoComplete="off"
               />
             </div>
+            <RarityFilterField
+              options={rarityOptions}
+              // The value the GRID is using, not the raw filter state: when a
+              // search routed a rarity, the dropdown must say so rather than
+              // read "Any rarity" beside a grid that is clearly filtered.
+              value={effectiveGridFilters.rarityValues}
+              onChange={handleRarityFilterChange}
+              loading={rarityVocabulary.isLoading}
+            />
             <div className="db-filter-field">
               <div className="db-filter-label">Promos &amp; specials</div>
               <select

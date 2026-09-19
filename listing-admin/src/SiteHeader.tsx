@@ -570,10 +570,29 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     </div>
   );
 
+  // Logged-out visitors have no account menu to carry the theme toggle (it
+  // otherwise only lives inside accountMenu/the drawer, both gated on
+  // `userId`), so public browsing — a first-class supported mode — had no way
+  // to switch themes at all. This standalone button is that toggle's only
+  // home for a signed-out visitor.
+  const themeToggleButton = (
+    <button
+      type="button"
+      className="cg-sh-themebtn"
+      onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+      aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+    >
+      {ic.theme}
+    </button>
+  );
+
   const accountArea = !userId ? (
-    <Link to={signInPath(location.pathname + location.search)} className="cg-sh-signin">
-      Sign in
-    </Link>
+    <div className="cg-sh-loggedout-actions">
+      {themeToggleButton}
+      <Link to={signInPath(location.pathname + location.search)} className="cg-sh-signin">
+        Sign in
+      </Link>
+    </div>
   ) : paid ? (
     <div className="cg-sh-account" ref={accountRef}>
       <button
@@ -769,9 +788,12 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
                   <Avatar size={34} cls="cg-sh-avatar cg-sh-avatar--bare" />
                 </button>
               ) : (
-                <Link to={signInPath(location.pathname + location.search)} className="cg-sh-signin cg-sh-signin--sm">
-                  Sign in
-                </Link>
+                <div className="cg-sh-loggedout-actions">
+                  {themeToggleButton}
+                  <Link to={signInPath(location.pathname + location.search)} className="cg-sh-signin cg-sh-signin--sm">
+                    Sign in
+                  </Link>
+                </div>
               )}
             </div>
             <form

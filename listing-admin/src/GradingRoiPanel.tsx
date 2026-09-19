@@ -207,7 +207,9 @@ export default function GradingRoiPanel({
       <p className="text-muted text-sm cd-section-note">
         Grades are outcomes, not predictions — this shows what each grade would be worth, not
         which grade you&apos;ll get. Graded prices via PokemonPriceTracker; fees are editable
-        estimates and default to common eBay/PSA rates, not live quotes.
+        estimates and default to common eBay/PSA rates, not live quotes. Raw card cost defaults to
+        the higher of TCGplayer market and eBay sold (asking prices capped at TCGplayer), or your
+        logged cost basis if you own a copy.
       </p>
     </div>
   );

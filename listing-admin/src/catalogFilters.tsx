@@ -206,3 +206,62 @@ export function filterOptionsByReleaseDate(
   });
   return rows.map((r) => r.name);
 }
+
+// ── Rarity filter (fuzzy search phase 5) ────────────────────────────────────
+// Shared so the dashboard toolbar and /search cannot diverge, same reason
+// every other primitive in this file is here.
+//
+// SINGLES ONLY — never rendered in sealed mode. Sealed rows carry blank /
+// "Code Card" / "Promo" rarity (`list_pokemon_card_rarities()` excludes them
+// by construction), so a sealed rarity filter would be empty or misleading.
+//
+// A native <select> over a CLOSED set of 28 catalog values. Multi-select was
+// considered and dropped: the filter state is `string[]` because SEARCH
+// ROUTING legitimately produces several values at once ("illustration rare" ->
+// Illustration Rare + Special Illustration Rare), not because a person needs
+// to tick boxes. One shape, two producers — see PokemonCardFilters.
+
+export type CardRarityChoice = { rarity: string; cardCount: number };
+
+export function RarityFilterField({
+  options,
+  value,
+  onChange,
+  loading = false,
+}: {
+  options: readonly CardRarityChoice[];
+  /** The full filter value. More than one entry means search routed it. */
+  value: readonly string[];
+  /** Emits [] for "Any", else exactly one picked value. */
+  onChange: (next: string[]) => void;
+  loading?: boolean;
+}) {
+  // A routed multi-value selection has no single <option> to show. Rather than
+  // silently render as "Any" — which would contradict the grid AND the rescue
+  // notice sitting right above it — the select falls back to a disabled
+  // summary option that says what is actually being filtered on.
+  const routed = value.length > 1;
+  const selectValue = routed ? "__routed__" : (value[0] ?? "");
+  return (
+    <div className="db-filter-field">
+      <div className="db-filter-label">Rarity</div>
+      <select
+        value={selectValue}
+        onChange={(e) => onChange(e.target.value ? [e.target.value] : [])}
+        aria-label="Rarity"
+      >
+        {routed && (
+          <option value="__routed__" disabled>
+            {value.join(", ")}
+          </option>
+        )}
+        <option value="">{loading && options.length === 0 ? "Loading…" : "Any rarity"}</option>
+        {options.map((o) => (
+          <option key={o.rarity} value={o.rarity}>
+            {o.rarity} ({o.cardCount.toLocaleString()})
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
