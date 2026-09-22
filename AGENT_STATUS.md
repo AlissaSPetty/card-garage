@@ -131,6 +131,22 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## launch-window-price-freeze
+- Status: in-progress
+- Owner: card-garage (lead, this session) — delegating phases to IC agents
+- Updated: 2026-09-22T03:48Z
+- Task: The newest set shows ~10x prices to every user. Branch `release-prices`. 5 phases: P0 alert guard, P1 unfreeze the plausibility gate, P2 stale-data cleanup, P3 new-release labelling, P4 PriceCharting matcher, P5 monitoring.
+- ROOT CAUSE (lead-verified against live tcgcsv + prod, NOT launch decay): `tcgcsvGroupPricePlausibility()` has been REFUSING the post-release price correction for `ME: 30th Celebration` every night since release day 2026-09-16. Live tcgcsv `marketPrice` for product 696687 (Mewtwo ex 157/128) is **$80.60**; we store **$829.99**. Three independent sources agree on ~$80-85 (live TCG $80.60, eBay asking median $82.99, PriceCharting $85.00). The stored number is a stale PRESALE price, not an inflated-but-real one.
+- THE GATE IS A DEADLOCK, NOT A DELAY: it fires on "most of a group's prices moved >50% overnight", which is exactly the signature of a real launch correction, so it refuses HARDEST when the error is LARGEST. ME05: Pitch Black's correction was a 37% drop (under the bar) and slipped through after 4 refused nights; this set's is ~90%, so 152/202 products trip it every night and the gap can never close on its own. There is no bypass knob and `tcgcsv-catalog-retry-failed` just re-runs the same refusal.
+- Live failed groups (2026-09-22): 24722 ME: 30th Celebration (153/202), 24837 Classic Collection (29/30), 24461 MEE: Mega Evolution Energies (8/16). NOTE 3087 McDonald's Promos 2016 fails on **nulled (7)**, not shifted — it is the benign unpriced case the ACK path exists for and must STAY refused.
+- MEASURED IMPACT: app-wide `/collection` hero total $7,530.99 vs $348.54 at live prices = **21.6x over, $7,182 phantom**; 92 of 101 holding rows are in this one set. Set-wide TCG/eBay ratios: Mew ex 158/128 11.3x, Mewtwo ex 157/128 10.0x, Pikachu ex 150/128 7.4x, Sylveon ex 153/128 7.8x. Baseline for comparison: on sets >2y old the median TCG/eBay ratio is 0.85.
+- WHY NOTHING ALARMED: (1) the digest `catalog_failed_groups` WARN copy reads like a freshness note, not "the newest set shows 10x prices to every user"; (2) `snapshot_gap` is BLIND during a freeze — the refusal `continue`s past the whole group upsert so no snapshot is written and the price matches its own last snapshot; (3) the `tcgPriceBasis` "Asking" pill only fires when `market_cents` is NULL, and presale rows HAVE `market_cents`; (4) `ConfidenceBand` labels these holdings **"market"** — the most-wrong number in the app is badged the most trustworthy.
+- SECONDARY (real but much smaller): launch decay measured off ME05 Pitch Black — chase singles ~2.5x settled at day 0, 1.31x at +5, 1.27x at +21, 1.20x at +30; sealed is unaffected (1.01x, preorder boxes have a real MSRP-anchored market). **n=2 sets only** (snapshots start 2026-04-29) — treat the 30-day window as a starting point to re-measure, not a constant.
+- SECONDARY 2 (separate defect, catalog-wide): `extractPriceChartingMatch()` takes search hit #1 unverified and the card number is not in the query. **35.9% of cards (1,984) share a `pricecharting_id` with another card**; 31 cards in this set all resolved to `Mew ex #158` ($129.99). ~1,173 wrong comps render UNDIMMED. Two guardrails are dead: `console_name_mismatch` fires LESS on bad rows than good (75% base rate = noise), and `admin_pricecharting_source_comparison` self-joins on a pair a unique constraint forbids, so it returns 0 rows forever and gives false assurance.
+- Next: delegate P0+P1 (coupled) and P3 (independent) to ICs in parallel; lead verifies each independently before any landing decision. No commit/push to main and no `supabase db push` without operator approval.
+- Blocker: none
+
+
 ## collab-binders-portfolio-history
 - Status: done
 - Owner: card-garage (lead, this session)
