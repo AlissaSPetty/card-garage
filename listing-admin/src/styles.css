@@ -7401,6 +7401,15 @@ html[data-theme="dark"] .db-card-psa10-label {
   align-items: baseline;
   justify-content: space-between;
   gap: 4px;
+  /* The tile is a grid column, so this row's width tracks the COLUMN, not the
+     viewport. Measured 2026-09-22 on `$829.99` + a `$-45.01` delta chip: the
+     chip overflowed the tile by 17.2px at a 390px viewport AND by 10.4px at
+     768px, while a 360px viewport was fine (one column, 266.8px row). A
+     breakpoint fix would therefore be aimed at the wrong variable. Wrapping is
+     intrinsic — the chip drops to its own line exactly when price + gap + chip
+     exceeds the column, at any viewport. */
+  flex-wrap: wrap;
+  row-gap: 3px;
 }
 
 .db-card-price {
