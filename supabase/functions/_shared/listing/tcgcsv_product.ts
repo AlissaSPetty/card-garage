@@ -298,6 +298,86 @@ export type TcgcsvPlausibilityResult =
   | { kind: "ok"; checked: number; implausible: number }
   | { kind: "implausible"; reason: string; checked: number; implausible: number };
 
+/** Days after a set's real release date during which the shift bar is relaxed. */
+export const CATALOG_RELEASE_WINDOW_DAYS = 14;
+/** Steady-state relative-change bar for {@link tcgcsvGroupPricePlausibility}. */
+export const DEFAULT_REL_CHANGE_THRESHOLD = 0.5;
+/**
+ * Release-window relative-change bar. 0.95 is NOT a round number — it was
+ * measured (2026-09-21) against the live tcgcsv payloads for the three groups
+ * frozen by `ME: 30th Celebration`'s launch correction:
+ *
+ *   24722 ME: 30th Celebration              rel 0.5 → 153/202 (REFUSE)   rel 0.95 → 25/202 (pass)
+ *   24837 ME: 30th Celebration Classic Coll rel 0.5 →  29/30  (REFUSE)   rel 0.95 → 10/30  (pass)
+ *
+ * It is deliberately short of 1.0. A relative move of exactly 1.0 is "to zero"
+ * on the down side, so the two bug classes the gate was built for both survive
+ * the relaxation intact:
+ *   * a ÷100 unit-shift bug is a 0.99 relative move  → still counted;
+ *   * a ×100 unit-shift bug is a 99.0 relative move  → still counted.
+ * What it stops counting is the 50%–95% band, which is the exact shape of a
+ * real post-release price correction and nothing else's.
+ */
+export const RELEASE_WINDOW_REL_CHANGE_THRESHOLD = 0.95;
+
+/** YYYY-MM-DD (UTC) from an ISO date or timestamp; null when unparseable. */
+export function isoDateOnly(raw: string | null | undefined): string | null {
+  return parseIsoDate(raw);
+}
+
+/**
+ * Resolve the release date the release window is measured from.
+ *
+ * tcgcsv hands ~19 legacy/promo/catch-all groups a ROLLING bogus recent
+ * `publishedOn` (measured 2026-08-24: all 19 sat at current_date - 1). Keying
+ * the window off `group.publishedOn` alone would put exactly those groups in a
+ * PERMANENTLY relaxed gate — the one place the gate still has to be strict.
+ *
+ * So the curated `set_release_date_override` table wins, and it is consulted by
+ * PRESENCE, not by value: a row that exists pins the date even when that date
+ * is NULL (`Miscellaneous Cards & Products`), which resolves to "no release
+ * date" and therefore "never in a release window". Same FOUND-vs-value contract
+ * as `apply_set_release_date_override()` (migration 20261024000000). This is the
+ * ONE curation site — a newly-misdated group is one INSERT there, not a code
+ * change here.
+ *
+ * @param overridesByCardSet card_set → release_date (may be null). Membership
+ *   is meaningful: `has(name)` = pinned, absent = fall back to publishedOn.
+ */
+export function resolveGroupReleaseDate(
+  group: TcgcsvGroup,
+  overridesByCardSet?: ReadonlyMap<string, string | null>,
+): string | null {
+  const name = String(group.name ?? "").trim();
+  if (overridesByCardSet?.has(name)) {
+    return parseIsoDate(overridesByCardSet.get(name) ?? null);
+  }
+  return parseIsoDate(group.publishedOn);
+}
+
+/**
+ * True when `releaseDate` is today or up to `windowDays` days in the PAST.
+ *
+ * Past side only, deliberately. A future-dated (presale) group is not the
+ * failure case: during presale the stored price and the incoming price are both
+ * presale prices, so nothing shifts. The collapse happens ON and AFTER release
+ * day, which is what this covers — and refusing to relax a far-future date
+ * keeps a mis-dated group from sitting in a relaxed gate for months.
+ */
+export function isWithinReleaseWindow(
+  releaseDate: string | null | undefined,
+  now: Date = new Date(),
+  windowDays: number = CATALOG_RELEASE_WINDOW_DAYS,
+): boolean {
+  const iso = parseIsoDate(releaseDate);
+  if (!iso) return false;
+  const released = Date.parse(`${iso}T00:00:00Z`);
+  if (!Number.isFinite(released)) return false;
+  const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
+  const ageDays = (today - released) / 86_400_000;
+  return ageDays >= 0 && ageDays <= windowDays;
+}
+
 /**
  * Run-level plausibility gate: if applying a group's incoming prices would
  * null — or materially shift (> relChangeThreshold relative) — more than
@@ -325,6 +405,26 @@ export type TcgcsvPlausibilityResult =
  * in a small group nulls or shifts ALL of it (6/6 ≥ 4, still refused), and a
  * large group clears 4 long before it clears 40%.
  *
+ * RELEASE WINDOW (2026-09-21). The "material shift" half of the gate fires on
+ * "most of a group's prices moved > 50% overnight", which is ALSO the exact
+ * signature of a real post-release price correction — so it refused hardest
+ * when the error was largest. `ME: 30th Celebration` released 2026-09-16 and
+ * was refused every night after it: live tcgcsv had Mewtwo ex 157/128 at
+ * $80.60 while the catalog served the stale PRESALE price of $829.99, and
+ * 153/202 of the group tripped the bar every run, so the gap could never close
+ * on its own (`tcgcsv-catalog-retry-failed` just re-runs the same refusal).
+ *
+ * `inReleaseWindow` therefore relaxes `relChangeThreshold` 0.5 → 0.95 — AND
+ * NOTHING ELSE. That asymmetry is the whole safety argument, so state it
+ * plainly: the bug class this gate exists for is a truncated or empty
+ * `/prices` payload, which makes every product's incoming price NULL, and the
+ * `nulled` branch is not reached by `relChangeThreshold` at all. Neither is
+ * `maxImplausibleRatio` (40%) nor `minImplausible` (4). Verified on the live
+ * data: `McDonald's Promos 2016` (group 3087) fails on nulled (7) / shifted (0)
+ * and stays refused at EVERY threshold — it is the benign unpriced case the
+ * operator ACK path exists for. Do not widen this to skip the gate, to relax
+ * the null counting, or to touch the ratio/floor.
+ *
  * @param existingCents productId → stored non-null price cents
  * @param incomingCents productId → new primary price cents (null = would clear)
  */
@@ -336,10 +436,19 @@ export function tcgcsvGroupPricePlausibility(
     relChangeThreshold?: number;
     minSample?: number;
     minImplausible?: number;
+    /**
+     * The group's resolved release date is today or within
+     * {@link CATALOG_RELEASE_WINDOW_DAYS} days past — relax ONLY the
+     * relative-change bar. An explicit `relChangeThreshold` still wins.
+     */
+    inReleaseWindow?: boolean;
   },
 ): TcgcsvPlausibilityResult {
   const maxRatio = opts?.maxImplausibleRatio ?? 0.4;
-  const relThreshold = opts?.relChangeThreshold ?? 0.5;
+  const relThreshold = opts?.relChangeThreshold ??
+    (opts?.inReleaseWindow
+      ? RELEASE_WINDOW_REL_CHANGE_THRESHOLD
+      : DEFAULT_REL_CHANGE_THRESHOLD);
   const minSample = opts?.minSample ?? 5;
   const minImplausible = opts?.minImplausible ?? 4;
 
@@ -370,7 +479,8 @@ export function tcgcsvGroupPricePlausibility(
     reason:
       `${implausible}/${checked} existing non-null prices would be ` +
       `nulled (${nulled}) or shift > ${Math.round(relThreshold * 100)}% (${shifted}) ` +
-      `— refusing group as a suspected upstream data bug`,
+      `— refusing group as a suspected upstream data bug` +
+      (opts?.inReleaseWindow ? " (release-window threshold already relaxed)" : ""),
     checked,
     implausible,
   };

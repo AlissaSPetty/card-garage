@@ -1,7 +1,9 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import {
+  isWithinReleaseWindow,
   mapTcgcsvProductToRow,
+  resolveGroupReleaseDate,
   tcgcsvFinishPriceMapFromResults,
   tcgcsvGroupPricePlausibility,
   tcgcsvPriceRowMapFromResults,
@@ -409,6 +411,37 @@ Deno.serve(async (req) => {
     });
   }
 
+  // Pre-load the curated set_release_date_override table ONCE (19 rows) so the
+  // release-window check resolves through it instead of trusting tcgcsv's
+  // publishedOn, which is a rolling bogus recent date for those groups
+  // (migration 20261024000000). Membership is meaningful: a row pinned to NULL
+  // means "no release date", i.e. never in a release window.
+  //
+  // A READ FAILURE DISABLES THE RELEASE WINDOW ENTIRELY, and that direction is
+  // deliberate: an empty map is NOT the strict posture, it is the LOOSE one —
+  // every bogus-publishedOn group would then resolve to "released yesterday"
+  // and sit in a relaxed gate. Failing back to the steady-state 0.5 bar costs
+  // one more refused night on a genuinely launching set; the other way round
+  // silently unlocks the 19 groups this table exists to hold shut.
+  const releaseDateOverrides = new Map<string, string | null>();
+  let releaseWindowEnabled = true;
+  {
+    const { data: overrideRows, error: overrideErr } = await admin
+      .from("set_release_date_override")
+      .select("card_set, release_date");
+    if (overrideErr) {
+      releaseWindowEnabled = false;
+      console.error(
+        "set_release_date_override read (release window disabled for this run):",
+        overrideErr.message,
+      );
+    } else {
+      for (const r of (overrideRows ?? []) as Array<{ card_set: string; release_date: string | null }>) {
+        releaseDateOverrides.set(String(r.card_set ?? "").trim(), r.release_date ?? null);
+      }
+    }
+  }
+
   // Pre-load today's successful group IDs for the same-day skip check.
   // Only needed in non-targetGroupIds mode; retries explicitly target groups
   // that are still in tcgcsv_ingest_failed_groups.
@@ -543,7 +576,13 @@ Deno.serve(async (req) => {
         }
         continue;
       }
-      const plausibility = tcgcsvGroupPricePlausibility(existingCents, incomingCents);
+      // A group inside its release window gets a relaxed relative-change bar
+      // (0.5 → 0.95) and NOTHING else — see tcgcsvGroupPricePlausibility().
+      const inReleaseWindow = releaseWindowEnabled &&
+        isWithinReleaseWindow(resolveGroupReleaseDate(group, releaseDateOverrides));
+      const plausibility = tcgcsvGroupPricePlausibility(existingCents, incomingCents, {
+        inReleaseWindow,
+      });
       if (plausibility.kind === "implausible") {
         const errMsg = `group_${group.groupId}_plausibility: ${plausibility.reason}`;
         errors.push(errMsg);
@@ -662,10 +701,52 @@ Deno.serve(async (req) => {
       await recordFailedGroup(admin, group, todayUtc, errMsg);
     } else {
       // Success: remove from failed groups + record last success date.
-      await admin
+      // `.select()` returns the row we just deleted — that is the ONLY moment
+      // the prior refusal is still knowable (the row is gone immediately after,
+      // and catalog-finalize runs later in the request), so the freeze-recovery
+      // marker has to be written here.
+      const { data: clearedRows } = await admin
         .from("tcgcsv_ingest_failed_groups")
         .delete()
-        .eq("group_id", group.groupId);
+        .eq("group_id", group.groupId)
+        .select("last_error");
+      const clearedError = String(
+        ((clearedRows ?? []) as Array<{ last_error: string | null }>)[0]?.last_error ?? "",
+      );
+
+      // Freeze recovery (P0 alert/hot-mover guard). A group that was refused by
+      // the PLAUSIBILITY gate had no rows and no snapshots written for the whole
+      // refusal, so the first successful run afterwards produces a delta that
+      // spans the freeze — a multi-day correction wearing a 24-hour label. Mark
+      // it so refresh_tcgplayer_price_deltas() can suppress exactly that one
+      // delta. Only the plausibility refusal qualifies: a fetch/shape failure is
+      // a different (and usually single-run) thing. Best-effort — a missing
+      // table or a failed insert must never fail an otherwise-good group.
+      if (clearedError.includes("_plausibility:")) {
+        const { data: prevSuccess } = await admin
+          .from("tcgcsv_group_last_success_date")
+          .select("last_success_date")
+          .eq("group_id", group.groupId)
+          .maybeSingle();
+        const frozenSince =
+          (prevSuccess as { last_success_date: string } | null)?.last_success_date ?? null;
+        if (frozenSince && frozenSince < todayUtc) {
+          const { error: recoveryErr } = await admin
+            .from("catalog_group_freeze_recovery")
+            .upsert({
+              group_id: group.groupId,
+              card_set: group.name,
+              frozen_since: frozenSince,
+              recovered_on: todayUtc,
+              recovered_at: new Date().toISOString(),
+              last_error: clearedError.slice(0, 1000),
+            }, { onConflict: "group_id" });
+          if (recoveryErr) {
+            console.error("catalog_group_freeze_recovery upsert:", recoveryErr.message);
+          }
+        }
+      }
+
       await admin
         .from("tcgcsv_group_last_success_date")
         .upsert({ group_id: group.groupId, last_success_date: todayUtc }, { onConflict: "group_id" });

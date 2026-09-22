@@ -1,5 +1,8 @@
 import {
+  CATALOG_RELEASE_WINDOW_DAYS,
+  isWithinReleaseWindow,
   mapTcgcsvProductToRow,
+  resolveGroupReleaseDate,
   pickTcgcsvPriceRowForProduct,
   tcgcsvGroupPricePlausibility,
   tcgcsvPriceRowMapFromResults,
@@ -349,6 +352,180 @@ describe("tcgcsvGroupPricePlausibility", () => {
       kind: "ok",
       checked: 20,
       implausible: 5,
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Release window (2026-09-21). `ME: 30th Celebration` released 2026-09-16 and
+// the gate refused its real post-release correction every night after, freezing
+// 202 products on presale prices (Mewtwo ex 157/128 stored at $829.99 vs a live
+// tcgcsv market price of $80.60). The window relaxes relChangeThreshold ONLY.
+// ---------------------------------------------------------------------------
+describe("release-window relaxation", () => {
+  const NOW = new Date("2026-09-21T12:00:00Z");
+
+  describe("isWithinReleaseWindow", () => {
+    it("is true on release day and through the window", () => {
+      expect(isWithinReleaseWindow("2026-09-21", NOW)).toBe(true);
+      expect(isWithinReleaseWindow("2026-09-16T00:00:00", NOW)).toBe(true);
+      expect(isWithinReleaseWindow("2026-09-07", NOW)).toBe(true); // 14 days
+    });
+
+    it("is false past the window, for a future date, and for no date", () => {
+      expect(isWithinReleaseWindow("2026-09-06", NOW)).toBe(false); // 15 days
+      expect(isWithinReleaseWindow("2026-10-01", NOW)).toBe(false); // presale
+      expect(isWithinReleaseWindow(null, NOW)).toBe(false);
+      expect(isWithinReleaseWindow("not a date", NOW)).toBe(false);
+    });
+
+    it("uses the documented 14-day window by default", () => {
+      expect(CATALOG_RELEASE_WINDOW_DAYS).toBe(14);
+    });
+  });
+
+  describe("resolveGroupReleaseDate (bogus tcgcsv publishedOn)", () => {
+    // The 19 groups from migration 20261024000000 get a ROLLING bogus recent
+    // publishedOn. Keying the window off publishedOn alone would park exactly
+    // those in a permanently relaxed gate.
+    const overrides = new Map<string, string | null>([
+      ["Nintendo Promos", "2003-01-01"],
+      ["Miscellaneous Cards & Products", null],
+    ]);
+
+    it("prefers the curated override over a bogus recent publishedOn", () => {
+      const group = { groupId: 1, name: "Nintendo Promos", publishedOn: "2026-09-20T00:00:00" };
+      expect(resolveGroupReleaseDate(group, overrides)).toBe("2003-01-01");
+      expect(isWithinReleaseWindow(resolveGroupReleaseDate(group, overrides), NOW)).toBe(false);
+    });
+
+    it("honours an override pinned to NULL as 'no release date'", () => {
+      const group = {
+        groupId: 2,
+        name: "Miscellaneous Cards & Products",
+        publishedOn: "2026-09-20T00:00:00",
+      };
+      expect(resolveGroupReleaseDate(group, overrides)).toBeNull();
+      expect(isWithinReleaseWindow(resolveGroupReleaseDate(group, overrides), NOW)).toBe(false);
+    });
+
+    it("falls back to publishedOn when the set has no override row", () => {
+      const group = { groupId: 24722, name: "ME: 30th Celebration", publishedOn: "2026-09-16T00:00:00" };
+      expect(resolveGroupReleaseDate(group, overrides)).toBe("2026-09-16");
+      expect(isWithinReleaseWindow(resolveGroupReleaseDate(group, overrides), NOW)).toBe(true);
+    });
+
+    it("falls back to publishedOn when no override map is supplied at all", () => {
+      const group = { groupId: 3, name: "Nintendo Promos", publishedOn: "2026-09-20T00:00:00" };
+      expect(resolveGroupReleaseDate(group)).toBe("2026-09-20");
+    });
+  });
+
+  describe("tcgcsvGroupPricePlausibility({ inReleaseWindow })", () => {
+    // The real headline numbers: Mewtwo ex 157/128 stored at $829.99, live
+    // tcgcsv marketPrice $80.60 — a 90.3% drop, over the 50% bar and under 95%.
+    const presale = new Map<number, number>(
+      Array.from({ length: 30 }, (_, i) => [i + 1, 82999]),
+    );
+    const corrected = new Map<number, number | null>(
+      [...presale].map(([pid]) => [pid, 8060]),
+    );
+
+    it("refuses a launch correction at the steady-state threshold", () => {
+      expect(tcgcsvGroupPricePlausibility(presale, corrected).kind).toBe("implausible");
+    });
+
+    it("lets the same correction through inside the release window", () => {
+      expect(
+        tcgcsvGroupPricePlausibility(presale, corrected, { inReleaseWindow: true }),
+      ).toEqual({ kind: "ok", checked: 30, implausible: 0 });
+    });
+
+    // The load-bearing safety property: the window relaxes the SHIFT bar and
+    // nothing else. An empty/truncated /prices payload — the bug class the gate
+    // was built for — nulls every product, and the null branch is untouched.
+    it("still refuses an all-null payload inside the release window", () => {
+      const allNull = new Map<number, number | null>([...presale].map(([pid]) => [pid, null]));
+      const v = tcgcsvGroupPricePlausibility(presale, allNull, { inReleaseWindow: true });
+      expect(v.kind).toBe("implausible");
+      expect((v as { reason: string }).reason).toContain("nulled (30)");
+      expect((v as { reason: string }).reason).toContain("release-window threshold already relaxed");
+    });
+
+    it("still refuses the benign-unpriced shape (McDonald's Promos 2016) in-window", () => {
+      // Live prod inputs 2026-09-22: group 3087 fails on nulled (7), shifted (0),
+      // so it refuses at EVERY threshold. It is the case the operator ACK path
+      // exists for and must stay refused.
+      const mcd = new Map<number, number>(
+        Array.from({ length: 12 }, (_, i) => [i + 1, 1000 * (i + 1)]),
+      );
+      const incoming = new Map<number, number | null>(
+        [...mcd].map(([pid, cents]) => [pid, pid <= 7 ? null : cents]),
+      );
+      for (const inReleaseWindow of [false, true]) {
+        const v = tcgcsvGroupPricePlausibility(mcd, incoming, { inReleaseWindow });
+        expect(v.kind).toBe("implausible");
+        expect((v as { reason: string }).reason).toContain("nulled (7)");
+        expect((v as { reason: string }).reason).toContain("shift > ");
+        expect((v as { reason: string }).reason).toContain("(0)");
+      }
+    });
+
+    it("keeps the minImplausible floor inside the release window", () => {
+      // 6 priced products, 3 leaving /prices: 50% by ratio but only 3 rows.
+      const small = new Map<number, number>([
+        [1, 199999], [2, 45900], [3, 180133], [4, 190000], [5, 48000], [6, 300000],
+      ]);
+      const incoming = new Map<number, number | null>([
+        [1, null], [2, null], [3, null], [4, 171000], [5, 48000], [6, 300000],
+      ]);
+      expect(tcgcsvGroupPricePlausibility(small, incoming, { inReleaseWindow: true })).toEqual({
+        kind: "ok",
+        checked: 6,
+        implausible: 3,
+      });
+    });
+
+    it("keeps the maxImplausibleRatio binding inside the release window", () => {
+      // 20 products, 5 nulled: over the floor, under 40%.
+      const many = new Map<number, number>(
+        Array.from({ length: 20 }, (_, i) => [i + 1, 100 * (i + 1)]),
+      );
+      const incoming = new Map<number, number | null>(
+        [...many].map(([pid, cents]) => [pid, pid <= 5 ? null : cents]),
+      );
+      expect(tcgcsvGroupPricePlausibility(many, incoming, { inReleaseWindow: true })).toEqual({
+        kind: "ok",
+        checked: 20,
+        implausible: 5,
+      });
+      // ...and refuses once the ratio is cleared, window or not.
+      const nine = new Map<number, number | null>(
+        [...many].map(([pid, cents]) => [pid, pid <= 9 ? null : cents]),
+      );
+      expect(tcgcsvGroupPricePlausibility(many, nine, { inReleaseWindow: true }).kind)
+        .toBe("implausible");
+    });
+
+    // 0.95 is short of 1.0 precisely so the unit-shift bug class survives.
+    it("still catches unit-shift bugs in both directions inside the window", () => {
+      const up = new Map<number, number | null>([...presale].map(([pid, c]) => [pid, c * 100]));
+      const down = new Map<number, number | null>(
+        [...presale].map(([pid, c]) => [pid, Math.round(c / 100)]),
+      );
+      expect(tcgcsvGroupPricePlausibility(presale, up, { inReleaseWindow: true }).kind)
+        .toBe("implausible");
+      expect(tcgcsvGroupPricePlausibility(presale, down, { inReleaseWindow: true }).kind)
+        .toBe("implausible");
+    });
+
+    it("lets an explicit relChangeThreshold win over the window default", () => {
+      expect(
+        tcgcsvGroupPricePlausibility(presale, corrected, {
+          inReleaseWindow: true,
+          relChangeThreshold: 0.5,
+        }).kind,
+      ).toBe("implausible");
     });
   });
 });
