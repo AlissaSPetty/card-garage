@@ -102,3 +102,32 @@ describe("LatestSetCarousel — card-number badge (sealed products have no card_
     expect(screen.queryByText("—")).not.toBeInTheDocument();
   });
 });
+
+describe("LatestSetCarousel — launch-window badge", () => {
+  const recent = () => new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+
+  function renderWith(cards: TopSetCard[]) {
+    render(
+      <MemoryRouter>
+        <LatestSetCarousel cards={cards} setLabel="Mega Evolution" userId="u1" />
+      </MemoryRouter>,
+    );
+  }
+
+  it("flags a single from a set released inside the window", () => {
+    // This carousel features the NEWEST set by construction, so its prices are
+    // launch-window prices — the case the "Asking" basis badge cannot see.
+    renderWith([{ ...CARDS[0]!, setReleaseDate: recent() }]);
+    expect(screen.getByText("New release")).toBeInTheDocument();
+  });
+
+  it("does not flag a settled set", () => {
+    renderWith([{ ...CARDS[0]!, setReleaseDate: "1999-01-09" }]);
+    expect(screen.queryByText("New release")).toBeNull();
+  });
+
+  it("never flags sealed — measured 1.01x through a launch window", () => {
+    renderWith([{ ...SEALED_CARDS[0]!, setReleaseDate: recent(), isSealed: true }]);
+    expect(screen.queryByText("New release")).toBeNull();
+  });
+});

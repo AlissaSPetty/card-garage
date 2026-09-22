@@ -21,7 +21,7 @@ import {
   soldTrustFor,
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
-import { tcgPrimaryBasis, tcgPriceBasisBadge } from "./tcgPriceBasis";
+import { tcgPrimaryBasis, tcgPriceBadge } from "./tcgPriceBasis";
 import { formatRelativeAgo } from "./priceFormat";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { GRADED_SUMMARY_SELECT, gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummaries";
@@ -358,11 +358,19 @@ export default function CatalogGrid({
                   : tcgDetailPrimary
                     ? tcgPrimaryCents(tcgDetailPrimary)
                     : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
-                // TCG honesty badge: only when the shown number came from the
-                // per-finish detail (never sealed, never the legacy card-level
-                // fallback, whose basis is unknown).
-                const tcgBasisBadge = !isSealedMode && tcgDetailPrimary
-                  ? tcgPriceBasisBadge(tcgPrimaryBasis(tcgDetailPrimary))
+                // TCG honesty badge. The ASKING half only applies when the
+                // shown number came from the per-finish detail (never sealed,
+                // never the legacy card-level fallback, whose basis is
+                // unknown); the NEW RELEASE half applies to any single in the
+                // launch window, detail or not, because a presale row HAS a
+                // market_cents and the asking badge structurally cannot see it.
+                // Gated on a price actually being shown: a badge beside an
+                // em-dash describes nothing.
+                const tcgBasisBadge = !isSealedMode && tcgSummaryPrimary != null
+                  ? tcgPriceBadge(tcgDetailPrimary ? tcgPrimaryBasis(tcgDetailPrimary) : null, {
+                      setReleaseDate: c.set_release_date,
+                      isSealed: isSealedMode,
+                    })
                   : null;
                 const deltaPrimary = primaryFinish ? tcgDeltaCentsForFinish(c, primaryFinish) : null;
                 // MSRP is sealed-only: it is null for effectively every
@@ -629,11 +637,19 @@ export default function CatalogGrid({
                   : tcgDetailPrimary
                     ? tcgPrimaryCents(tcgDetailPrimary)
                     : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
-                // TCG honesty badge: only when the shown number came from the
-                // per-finish detail (never sealed, never the legacy card-level
-                // fallback, whose basis is unknown).
-                const tcgBasisBadge = !isSealedMode && tcgDetailPrimary
-                  ? tcgPriceBasisBadge(tcgPrimaryBasis(tcgDetailPrimary))
+                // TCG honesty badge. The ASKING half only applies when the
+                // shown number came from the per-finish detail (never sealed,
+                // never the legacy card-level fallback, whose basis is
+                // unknown); the NEW RELEASE half applies to any single in the
+                // launch window, detail or not, because a presale row HAS a
+                // market_cents and the asking badge structurally cannot see it.
+                // Gated on a price actually being shown: a badge beside an
+                // em-dash describes nothing.
+                const tcgBasisBadge = !isSealedMode && tcgSummaryPrimary != null
+                  ? tcgPriceBadge(tcgDetailPrimary ? tcgPrimaryBasis(tcgDetailPrimary) : null, {
+                      setReleaseDate: c.set_release_date,
+                      isSealed: isSealedMode,
+                    })
                   : null;
                 const deltaPrimary = primaryFinish ? tcgDeltaCentsForFinish(c, primaryFinish) : null;
                 // MSRP is sealed-only: it is null for effectively every

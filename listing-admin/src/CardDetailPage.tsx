@@ -293,7 +293,7 @@ export default function CardDetailPage({
         // the base table too, so query it directly instead of adding a
         // second round trip just for MSRP.
         .from("pokemon_card_images")
-        .select("id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, retail_price_cents, created_at, updated_at")
+        .select("id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, retail_price_cents, created_at, updated_at, set_release_date")
         .eq("id", cardId)
         .maybeSingle(),
       supabase.from("listing_catalog_meta").select("updated_at").maybeSingle(),

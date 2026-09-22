@@ -19,7 +19,7 @@ import {
   type SoldTrustTier,
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
-import { tcgPrimaryBasis, tcgPriceBasisBadge } from "./tcgPriceBasis";
+import { tcgPrimaryBasis, tcgPriceBadge } from "./tcgPriceBasis";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
 
@@ -30,6 +30,12 @@ export type PricingCardInfo = {
   card_number: string | null;
   tcgplayer_price_cents: number | null;
   tcgplayer_prices_by_finish: Record<string, unknown> | null;
+  /**
+   * The set's release date, for the launch-window ("New release") badge.
+   * Optional so existing callers compile; absent simply means no badge — the
+   * standing silence-on-unknown convention.
+   */
+  set_release_date?: string | null;
 };
 
 export type SoldCompDisplayRow = {
@@ -234,9 +240,19 @@ export default function CardPricingPanel({
                 const justUpdated = soldJustUpdated.has(finish);
                 // Only relevant on the default "Market" tab — Low/High/Direct
                 // are explicit user choices already labeled by the tab itself.
+                // The NEW RELEASE half is not restricted to the market tab: a
+                // launch-window price is a launch-window price on Low/High/
+                // Direct too, and unlike the asking basis the tab does not
+                // already say so.
                 const tcgBasisBadge =
-                  tcgMode === "market" && tcgDetail && tcgValueCents != null
-                    ? tcgPriceBasisBadge(tcgPrimaryBasis(tcgDetail))
+                  tcgValueCents != null
+                    ? tcgPriceBadge(
+                        tcgMode === "market" && tcgDetail ? tcgPrimaryBasis(tcgDetail) : null,
+                        {
+                          setReleaseDate: card!.set_release_date,
+                          isSealed: isSealedProduct(card),
+                        },
+                      )
                     : null;
 
                 return (

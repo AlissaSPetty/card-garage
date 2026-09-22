@@ -137,6 +137,7 @@ function useLatestCardsFeature(enabled: boolean) {
           imageUrl: c.image_url,
           cardNumber: c.card_number,
           priceCents: c.tcgplayer_price_cents,
+          setReleaseDate: c.set_release_date,
           // Quick-add finish (issue #64) — the real active finishes so a
           // holo-only card doesn't get a bogus "Normal" quick-add.
           finishes: collectionStepperFinishes({
@@ -204,6 +205,8 @@ function useLatestSealedFeature(enabled: boolean) {
           imageUrl: p.image_url,
           cardNumber: p.category,
           priceCents: p.tcgplayer_price_cents,
+          // Not launch-window-flagged: sealed measured 1.01x (see NEW_RELEASE_WINDOW_DAYS).
+          isSealed: true,
           // Sealed products have no finish concept — quick-add uses "Normal".
           finishes: ["Normal"],
         }));

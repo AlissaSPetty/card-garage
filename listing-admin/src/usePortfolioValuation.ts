@@ -45,6 +45,7 @@ type OwnedCardRow = {
   tcgplayer_prices_by_finish: Record<string, unknown> | null;
   tcgplayer_card_max_abs_price_delta_cents: number | null;
   tcgplayer_card_price_delta_sign: number | null;
+  set_release_date: string | null;
 };
 
 type SoldCompRow = {
@@ -123,6 +124,13 @@ export type PortfolioLine = {
   cardSet: string | null;
   series: string | null;
   rarity: string | null;
+  /**
+   * The set's release date (`pokemon_card_images.set_release_date`), null when
+   * the catalog has none — including the groups deliberately pinned to NULL by
+   * `set_release_date_override`. Carried so the confidence banding can tell a
+   * launch-window price from a settled one; see `isNewReleaseDate`.
+   */
+  setReleaseDate: string | null;
   isSealed: boolean;
   tcgUnitCents: number | null;
   /**
@@ -425,8 +433,16 @@ export function weightedAcquiredAtByKey(
   return out;
 }
 
+/**
+ * `set_release_date` rides along for the launch-window confidence band
+ * (`confidenceBandFor`): during a set's first weeks the TCGplayer price is a
+ * presale number, and without this column nothing downstream could even tell
+ * that a holding is new. Descriptive only — it does NOT enter
+ * `blendUnitValueCents`, so the valuation and its portfolio-snapshot Edge
+ * mirror are unchanged.
+ */
 const OWNED_CARDS_SELECT =
-  "id, name, image_url, card_number, card_set, series, rarity, tcgplayer_price_cents, tcgplayer_prices_by_finish, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign";
+  "id, name, image_url, card_number, card_set, series, rarity, tcgplayer_price_cents, tcgplayer_prices_by_finish, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign, set_release_date";
 
 /**
  * Sold-comp columns. The trust columns (source/confidence/sample/freshness)
@@ -644,6 +660,7 @@ export function usePortfolioValuation(
         cardSet: card.card_set,
         series: card.series,
         rarity: card.rarity,
+        setReleaseDate: card.set_release_date,
         isSealed,
         tcgUnitCents,
         tcgBasis: isSealed
@@ -709,6 +726,7 @@ export function usePortfolioValuation(
         cardSet: card.card_set,
         series: card.series,
         rarity: card.rarity,
+        setReleaseDate: card.set_release_date,
         isSealed: false,
         tcgUnitCents: card.tcgplayer_price_cents,
         // Graded lines are valued off the grade's summary (or the raw floor),

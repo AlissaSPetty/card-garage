@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { PRICE_METHODOLOGY_URL } from "../SoldTrustMeter";
-import { CONFIDENCE_STALE_DAYS, fmtDollars, type ValueConfidence } from "./collectionMetrics";
+import {
+  CONFIDENCE_STALE_DAYS,
+  NEW_RELEASE_WINDOW_DAYS,
+  fmtDollars,
+  type ValueConfidence,
+} from "./collectionMetrics";
 
 /**
  * ValueConfidenceBanner.tsx — module 3 of the Ledger design.
@@ -64,6 +69,8 @@ export default function ValueConfidenceBanner({
           aria-label={`${Math.round(confidence.realPct)} percent eBay sold comps, ${Math.round(
             confidence.marketPct,
           )} percent TCGplayer market price, ${Math.round(
+            confidence.newReleasePct,
+          )} percent new release, ${Math.round(
             confidence.estimatedPct,
           )} percent estimated, ${Math.round(confidence.stalePct)} percent stale`}
         >
@@ -74,6 +81,10 @@ export default function ValueConfidenceBanner({
           <i
             className="cg-cd-confidence-seg cg-cd-confidence-seg--market"
             style={{ width: `${confidence.marketPct.toFixed(2)}%` }}
+          />
+          <i
+            className="cg-cd-confidence-seg cg-cd-confidence-seg--new"
+            style={{ width: `${confidence.newReleasePct.toFixed(2)}%` }}
           />
           <i
             className="cg-cd-confidence-seg cg-cd-confidence-seg--est"
@@ -91,6 +102,11 @@ export default function ValueConfidenceBanner({
         <div className="cg-cd-confidence-legend">
           <LegendItem tone="real" label="Sold comps" cents={confidence.realCents} />
           <LegendItem tone="market" label="Market" cents={confidence.marketCents} />
+          <LegendItem
+            tone="new"
+            label="New release"
+            cents={confidence.newReleaseCents}
+          />
           <LegendItem tone="est" label="Estimated" cents={confidence.estimatedCents} />
           <LegendItem
             tone="stale"
@@ -98,6 +114,19 @@ export default function ValueConfidenceBanner({
             cents={confidence.staleCents}
           />
         </div>
+
+        {/* The launch-window caveat. These lines stay IN the total on purpose:
+            a collector who just opened a case and sees $0 against their new
+            pulls is a worse lie than a high number that says it is high — and
+            excluding them here would silently desync this page from the daily
+            portfolio-snapshot Edge Function, which values every line. */}
+        {confidence.newReleaseCents > 0 && (
+          <p className="cg-cd-confidence-caveat">
+            {fmtDollars(confidence.newReleaseCents)} of your value is in cards released in
+            the last {NEW_RELEASE_WINDOW_DAYS} days — launch prices typically settle 2–3×
+            lower. It is counted in your total as-is.
+          </p>
+        )}
 
         <button
           type="button"
@@ -127,6 +156,17 @@ export default function ValueConfidenceBanner({
                 {fmtDollars(confidence.marketCents)} — priced from a real TCGplayer market
                 price, which is TCGplayer&apos;s own average of recent sales there. A real
                 sale-derived price, not an eBay sold comp.
+              </dd>
+            </div>
+            <div>
+              <dt>New release</dt>
+              <dd>
+                {fmtDollars(confidence.newReleaseCents)} — priced from a TCGplayer price for
+                a set released in the last {NEW_RELEASE_WINDOW_DAYS} days. That price is
+                real, but launch-window prices run on presale demand: on recent sets, chase
+                singles started around 2.5× their settled price and were still about 1.2× a
+                month later. Read it as a launch price, not a settled value. Sealed product
+                is not flagged — preorder boxes track their MSRP and barely move.
               </dd>
             </div>
             <div>
@@ -180,7 +220,7 @@ function LegendItem({
   label,
   cents,
 }: {
-  tone: "real" | "market" | "est" | "stale";
+  tone: "real" | "market" | "new" | "est" | "stale";
   label: string;
   cents: number;
 }) {

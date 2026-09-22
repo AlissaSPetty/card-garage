@@ -63,3 +63,87 @@ export function tcgPriceBasisBadge(basis: TcgPriceBasis | null | undefined): Tcg
       return null;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Launch-window ("new release") honesty layer
+// ---------------------------------------------------------------------------
+
+/**
+ * How long after a set's release date its TCGplayer price is treated as a
+ * launch-window price rather than a settled one.
+ *
+ * **A STARTING POINT TO RE-MEASURE, NOT A CONSTANT.** Measured off ME05 (Pitch
+ * Black), the only set in `tcgplayer_price_snapshots` with a full launch window
+ * (snapshots begin 2026-04-29, so n=2 sets total): chase singles sat at ~2.5×
+ * their settled price on release day, 1.31× at +5 days, 1.27× at +21 and 1.20×
+ * at +30. 30 days is where the curve is close enough to flat to stop warning —
+ * it is one set's shape, and should be re-measured once several more launch
+ * windows are in the snapshot table.
+ *
+ * SEALED IS DELIBERATELY EXCLUDED by every caller: the same measurement put
+ * sealed at 1.01×, because a preorder booster box has a real MSRP-anchored
+ * market from day one. Warning on sealed would be a false alarm.
+ */
+export const NEW_RELEASE_WINDOW_DAYS = 30;
+
+const NEW_RELEASE_DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * True when a set's release date puts its prices inside the launch window.
+ *
+ * A date in the FUTURE counts (preorder/announced product is the most presale
+ * price there is). An absent or unparseable date is false — silence is the
+ * standing convention for an unknown basis here (cf. `tcgPriceBasisBadge`),
+ * and the catalog legitimately pins some groups' release date to NULL
+ * (`set_release_date_override`, e.g. the "Miscellaneous Cards & Products"
+ * catch-all).
+ *
+ * Takes the date as an argument rather than reaching for it: this module is
+ * dependency-free on purpose (`CardPricingPanel.tsx` imports it and is shared
+ * with the public-pages Astro build, which must not pull in Supabase).
+ */
+export function isNewReleaseDate(
+  setReleaseDate: string | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!setReleaseDate) return false;
+  const ms = Date.parse(setReleaseDate);
+  if (!Number.isFinite(ms)) return false;
+  return now - ms <= NEW_RELEASE_WINDOW_DAYS * NEW_RELEASE_DAY_MS;
+}
+
+/**
+ * The launch-window badge. Worded as "settles lower", never as "this price is
+ * wrong": the number IS what TCGplayer is reporting today, and the claim we can
+ * actually stand behind is the measured direction of the decay.
+ */
+export const NEW_RELEASE_BADGE: TcgBasisBadge = {
+  label: "New release",
+  title:
+    `Released within the last ${NEW_RELEASE_WINDOW_DAYS} days. Launch-window prices run on presale demand and typically settle well below them — on recent sets, chase singles started around 2.5× their settled price and were still about 1.2× a month later. Treat this as a launch price, not a settled value.`,
+};
+
+/**
+ * The one honesty badge to show beside a TCGplayer price.
+ *
+ * PRECEDENCE: new release BEFORE the asking basis. Both can be true, and only
+ * one badge fits on a tile; the launch-window distortion is the larger and more
+ * directional of the two (measured up to ~2.5×, always upward), and it is the
+ * one the basis badge structurally cannot catch — a presale row HAS a
+ * `market_cents`, so `tcgPrimaryBasis()` returns `market` and the asking badge
+ * stays silent on exactly the most-wrong prices in the app.
+ *
+ * `isSealed` suppresses the new-release badge only (sealed measured 1.01×); the
+ * asking basis badge is unaffected by it.
+ */
+export function tcgPriceBadge(
+  basis: TcgPriceBasis | null | undefined,
+  opts: {
+    setReleaseDate?: string | null;
+    isSealed?: boolean;
+  } = {},
+  now: number = Date.now(),
+): TcgBasisBadge | null {
+  if (!opts.isSealed && isNewReleaseDate(opts.setReleaseDate, now)) return NEW_RELEASE_BADGE;
+  return tcgPriceBasisBadge(basis);
+}

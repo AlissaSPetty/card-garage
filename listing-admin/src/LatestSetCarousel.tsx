@@ -7,6 +7,7 @@ import { useCollectionQuantities, collectionKey } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
 import { useSignInPrompt } from "./SignInPrompt";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
+import { NEW_RELEASE_BADGE, isNewReleaseDate } from "./tcgPriceBasis";
 
 export type TopSetCard = {
   id: string;
@@ -17,6 +18,15 @@ export type TopSetCard = {
   /** Collection finishes for quick-add (issue #64); the first is used. Falls
    *  back to "Normal" when absent (e.g. sealed products). */
   finishes?: string[];
+  /**
+   * The set's release date, for the launch-window "New release" badge. This
+   * carousel features the newest set by construction, so the price on most of
+   * its tiles IS a launch-window price — exactly the case the TCG "Asking"
+   * badge cannot see (a presale row has a real `market_cents`).
+   */
+  setReleaseDate?: string | null;
+  /** Sealed products are not flagged (measured 1.01x through a launch window). */
+  isSealed?: boolean;
 };
 
 export function LatestSetCarousel({
@@ -76,6 +86,9 @@ export function LatestSetCarousel({
       >
         {cards.map((c, i) => {
           const finish = c.finishes?.[0] ?? "Normal";
+          // Gated on a price: a badge beside an em-dash describes nothing.
+          const newRelease =
+            c.priceCents != null && !c.isSealed && isNewReleaseDate(c.setReleaseDate);
           return (
             <li key={c.id} className="cg-home-lsc-item">
               <Link to={`/card/${c.id}`} className="cg-home-lsc-link">
@@ -91,6 +104,14 @@ export function LatestSetCarousel({
                 )}
                 <span className="cg-home-lsc-price">
                   {c.priceCents != null ? fmtCents(c.priceCents) : "—"}
+                  {newRelease && (
+                    <span
+                      className="tcg-basis-badge tcg-basis-badge--sm"
+                      title={NEW_RELEASE_BADGE.title}
+                    >
+                      {NEW_RELEASE_BADGE.label}
+                    </span>
+                  )}
                 </span>
               </Link>
               {/* Quick add to collection (issue #64) — outside the Link so a

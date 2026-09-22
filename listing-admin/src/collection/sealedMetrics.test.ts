@@ -36,6 +36,8 @@ function product(over: Partial<PortfolioLine> = {}): PortfolioLine {
     cardSet: null,
     series: null,
     rarity: null,
+    // Default: a settled set — launch-window cases set this explicitly.
+    setReleaseDate: null,
     isSealed: true,
     tcgUnitCents: 5_000,
     tcgBasis: "market" as const,

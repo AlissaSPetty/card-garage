@@ -354,6 +354,7 @@ function useLatestFeature(domain: Domain) {
             id: c.id, name: c.name ?? "Card",
             imageUrl: c.image_url, cardNumber: c.card_number,
             priceCents: c.tcgplayer_price_cents,
+            setReleaseDate: c.set_release_date,
             // Quick-add finish (issue #64) — real active finishes for singles.
             finishes: collectionStepperFinishes({
               tcgplayer_prices_by_finish: c.tcgplayer_prices_by_finish,
@@ -390,6 +391,8 @@ function useLatestFeature(domain: Domain) {
       }>).map((p) => ({
         id: p.id, name: p.name, imageUrl: p.image_url,
         cardNumber: p.category, priceCents: p.tcgplayer_price_cents,
+        // Not launch-window-flagged: sealed measured 1.01x (see NEW_RELEASE_WINDOW_DAYS).
+        isSealed: true,
         // Sealed products have no finish concept — quick-add uses "Normal".
         finishes: ["Normal"],
       }));

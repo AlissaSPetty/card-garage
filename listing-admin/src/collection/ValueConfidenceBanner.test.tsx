@@ -27,6 +27,8 @@ function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
     cardSet: "Base Set",
     series: "Base",
     rarity: "Holo Rare",
+    // Default: a settled set — launch-window cases set this explicitly.
+    setReleaseDate: null,
     isSealed: false,
     tcgUnitCents: 10_000,
     tcgBasis: "market",
@@ -82,7 +84,7 @@ describe("ValueConfidenceBanner", () => {
 
   it("prints each band's own dollar value beside its label", () => {
     render(<ValueConfidenceBanner confidence={mixedConfidence()} unbackedCount={1} />);
-    for (const label of ["Sold comps", "Market", "Estimated", "Stale >14d"]) {
+    for (const label of ["Sold comps", "Market", "New release", "Estimated", "Stale >14d"]) {
       expect(screen.getByText(new RegExp(label))).toBeInTheDocument();
     }
     expect(screen.getByText("$750")).toBeInTheDocument();
@@ -112,6 +114,34 @@ describe("ValueConfidenceBanner", () => {
     );
     render(<ValueConfidenceBanner confidence={confidence} unbackedCount={2} />);
     expect(screen.getByText("40%")).toBeInTheDocument();
+  });
+
+  it("names the launch-window share, keeps it in the total, and out of backed", () => {
+    const confidence = valueConfidence(
+      [
+        line({ cardId: "a", lineTotalCents: 800_00 }),
+        line({
+          cardId: "b",
+          lineTotalCents: 200_00,
+          setReleaseDate: new Date(NOW - 3 * 86_400_000).toISOString().slice(0, 10),
+        }),
+      ],
+      NOW,
+    );
+    render(<ValueConfidenceBanner confidence={confidence} unbackedCount={2} />);
+    // Backed drops to the settled 80% — the launch-window value is excluded.
+    expect(screen.getByText("80%")).toBeInTheDocument();
+    const caveat = screen.getByText(
+      /\$200 of your value is in cards released in the last 30 days/,
+    );
+    expect(caveat).toHaveTextContent(/launch prices typically settle 2–3× lower/);
+    // ...but it is still counted, and the copy says so.
+    expect(caveat).toHaveTextContent(/counted in your total as-is/);
+  });
+
+  it("stays silent about launch pricing when nothing in the portfolio is new", () => {
+    render(<ValueConfidenceBanner confidence={mixedConfidence()} unbackedCount={1} />);
+    expect(screen.queryByText(/of your value is in cards released/)).toBeNull();
   });
 
   it("renders nothing for a portfolio with no value to describe", () => {

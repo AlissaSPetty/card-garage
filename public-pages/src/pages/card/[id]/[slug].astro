@@ -24,6 +24,8 @@ type PublicCardRow = {
   rarity: string | null;
   card_number: string | null;
   updated_at: string;
+  /** For CardPricingPanel's launch-window ("New release") badge. */
+  set_release_date: string | null;
 };
 
 const { id, slug } = Astro.params;
@@ -35,7 +37,7 @@ const supabase = getServiceClient();
 const { data: cardRow, error } = await supabase
   .from("pokemon_card_images")
   .select(
-    "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, series, card_set, rarity, card_number, updated_at",
+    "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, series, card_set, rarity, card_number, updated_at, set_release_date",
   )
   .eq("id", id)
   .maybeSingle();

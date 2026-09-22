@@ -19,6 +19,7 @@ import {
   type SoldTrustTier,
 } from "../soldCompSource";
 import type { TcgValueBasis } from "../tcgFinishScope";
+import { NEW_RELEASE_WINDOW_DAYS, isNewReleaseDate } from "../tcgPriceBasis";
 
 // ---------------------------------------------------------------------------
 // Formatting
@@ -322,12 +323,19 @@ export function barPctOfLeader(valueCents: number, leaderCents: number): number 
 // Value confidence
 // ---------------------------------------------------------------------------
 
-export type ConfidenceBand = "real" | "market" | "estimated" | "stale";
+export type ConfidenceBand = "real" | "market" | "new-release" | "estimated" | "stale";
 
 export type ValueConfidence = {
   realCents: number;
   /** Value resting on a real TCGplayer market price (see `confidenceBandFor`). */
   marketCents: number;
+  /**
+   * Value resting on a TCGplayer price for a set released inside
+   * `NEW_RELEASE_WINDOW_DAYS` — a launch-window price, which is real but
+   * systematically high (see `confidenceBandFor`). Deliberately NOT part of
+   * `backedCents`.
+   */
+  newReleaseCents: number;
   estimatedCents: number;
   staleCents: number;
   totalCents: number;
@@ -340,6 +348,7 @@ export type ValueConfidence = {
   /** Real share of total value, 0–100. */
   realPct: number;
   marketPct: number;
+  newReleasePct: number;
   estimatedPct: number;
   stalePct: number;
   /** realPct + marketPct, computed on the cents so it cannot drift from them. */
@@ -356,6 +365,10 @@ export const CONFIDENCE_STALE_DAYS = 14;
  * per-grade aggregate is too thin to stand behind.
  */
 export const GRADED_CONFIDENCE_MIN_SALES = 3;
+
+// Re-exported so the collection page's copy and the catalog tiles quote one
+// number. The window itself is defined (and caveated) in tcgPriceBasis.ts.
+export { NEW_RELEASE_WINDOW_DAYS };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -389,6 +402,38 @@ function tcgMarketBacked(line: PortfolioLine): boolean {
 }
 
 /**
+ * True when this holding's TCGplayer price is a LAUNCH-WINDOW price.
+ *
+ * SINGLES ONLY. Sealed measured 1.01x through a launch window (a preorder
+ * booster box has an MSRP-anchored market from day one), so warning on it would
+ * be a false alarm; graded slabs are priced off `graded_card_sold_summaries`,
+ * not the TCG price, and already carry their own band. See
+ * `NEW_RELEASE_WINDOW_DAYS` for the measurement and its n=2 caveat.
+ */
+function isLaunchWindowLine(line: PortfolioLine, now: number): boolean {
+  if (line.isSealed) return false;
+  if (line.gradingCompany != null) return false;
+  return isNewReleaseDate(line.setReleaseDate, now);
+}
+
+/**
+ * The band for a holding whose value rests on the TCGplayer price rather than
+ * on a sold comp.
+ *
+ * `new-release` is tested FIRST, ahead of `market`, and that ordering is the
+ * whole point of the band: a presale row HAS a `market_cents`, so
+ * `tcgPrimaryBasis()` calls it `market` and this function used to file the
+ * most-wrong holding in the portfolio under the most trustworthy label
+ * ("TCGplayer's own average of recent sales"). It supersedes `estimated` too —
+ * both mean "do not bank on this", and naming the launch window is strictly
+ * more informative than "estimated".
+ */
+function tcgRestingBand(line: PortfolioLine, now: number): ConfidenceBand {
+  if (isLaunchWindowLine(line, now)) return "new-release";
+  return tcgMarketBacked(line) ? "market" : "estimated";
+}
+
+/**
  * True when the sold comp — not the TCG price — is the number on screen.
  *
  * MIRRORS `blendUnitValueCents()` in usePortfolioValuation.ts: value is
@@ -418,6 +463,11 @@ function soldCompDrivesValue(line: PortfolioLine): boolean {
  *   "estimated": it covers the large majority of priced singles, so filing it
  *   as a guess told a normal collector that most of their portfolio was made
  *   up.
+ * - `new-release` — the value rests on a TCGplayer price for a set released
+ *   inside `NEW_RELEASE_WINDOW_DAYS`. Tested AHEAD of `market`: a launch-window
+ *   row has a real `market_cents`, so it would otherwise be badged the most
+ *   trustworthy band while being the most-wrong number in the portfolio.
+ *   Singles only (sealed measured 1.01x). NOT counted as "backed".
  * - `estimated` — no real market price behind the number: an asking-only TCG
  *   fallback (`low`/`direct`) or no TCG price, a weak/asking comp driving the
  *   value, or a graded holding priced at its raw floor.
@@ -458,9 +508,8 @@ export function confidenceBandFor(line: PortfolioLine, now = Date.now()): Confid
   }
   if (line.valueBasis === "raw_estimate") return "estimated";
 
-  const marketBacked = tcgMarketBacked(line);
   const trust = line.soldTrust;
-  if (trust == null) return marketBacked ? "market" : "estimated";
+  if (trust == null) return tcgRestingBand(line, now);
 
   const checkedMs = new Date(trust.checkedAt).getTime();
   const stale =
@@ -469,7 +518,7 @@ export function confidenceBandFor(line: PortfolioLine, now = Date.now()): Confid
 
   if (stale) {
     if (compDrivesValue) return "stale";
-    return marketBacked ? "market" : "estimated";
+    return tcgRestingBand(line, now);
   }
 
   const tier: SoldTrustTier = soldTrustAssessment({
@@ -489,36 +538,44 @@ export function confidenceBandFor(line: PortfolioLine, now = Date.now()): Confid
   // A weak comp that IS the number on screen is exactly the guesswork the
   // estimated band is for; one sitting under the TCG market price is not.
   if (compDrivesValue) return "estimated";
-  return marketBacked ? "market" : "estimated";
+  return tcgRestingBand(line, now);
 }
 
-/** Portfolio value split across the four confidence bands. */
+/** Portfolio value split across the confidence bands. */
 export function valueConfidence(
   lines: readonly PortfolioLine[],
   now = Date.now(),
 ): ValueConfidence {
   let realCents = 0;
   let marketCents = 0;
+  let newReleaseCents = 0;
   let estimatedCents = 0;
   let staleCents = 0;
   for (const line of lines) {
     const band = confidenceBandFor(line, now);
     if (band === "real") realCents += line.lineTotalCents;
     else if (band === "market") marketCents += line.lineTotalCents;
+    else if (band === "new-release") newReleaseCents += line.lineTotalCents;
     else if (band === "stale") staleCents += line.lineTotalCents;
     else estimatedCents += line.lineTotalCents;
   }
-  const totalCents = realCents + marketCents + estimatedCents + staleCents;
+  const totalCents =
+    realCents + marketCents + newReleaseCents + estimatedCents + staleCents;
   const share = (part: number) => (totalCents > 0 ? (part / totalCents) * 100 : 0);
   return {
     realCents,
     marketCents,
+    // Launch-window value is deliberately NOT in `backedCents`: it is real
+    // data that is systematically high, which is the opposite of the claim
+    // "backed" makes.
+    newReleaseCents,
     estimatedCents,
     staleCents,
     totalCents,
     backedCents: realCents + marketCents,
     realPct: share(realCents),
     marketPct: share(marketCents),
+    newReleasePct: share(newReleaseCents),
     estimatedPct: share(estimatedCents),
     stalePct: share(staleCents),
     backedPct: share(realCents + marketCents),
@@ -539,6 +596,9 @@ export function trustLevelFor(
   // A real TCGplayer market price outranks a weak eBay comp, and must not
   // share the one-bar "thin" state with a holding we have nothing for.
   if (band === "market") return { level: 2, label: "market" };
+  // A launch-window price is real but measured up to ~2.5x the settled value,
+  // so it reads as one bar — not the two a settled market price earns.
+  if (band === "new-release") return { level: 1, label: "new release" };
   if (band === "stale") return { level: 1, label: "stale" };
   const trust = line.soldTrust;
   if (trust == null) return { level: 1, label: "thin" };

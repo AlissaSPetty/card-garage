@@ -9511,6 +9511,10 @@ html[data-theme="dark"] .cg-cd {
    --cg-accent in both themes. */
 .cg-cd-swatch--market { background: var(--cd-seg-accent); }
 .cg-cd-swatch--grey2 { background: var(--cd-seg-grey2); }
+/* Confidence "New release" band — the mid neutral, deliberately NOT the accent:
+   a launch-window price is real data that is systematically high, so it must
+   not share a hue with the trusted "Market" band it sits beside. */
+.cg-cd-swatch--new { background: var(--cd-seg-grey2); }
 .cg-cd-swatch--grey3, .cg-cd-swatch--stale { background: var(--cd-seg-grey3); }
 
 /* ── Value confidence ────────────────────────────────────────────────────── */
@@ -9568,8 +9572,18 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-confidence-seg { display: block; height: 100%; }
 .cg-cd-confidence-seg--real { background: var(--cd-seg-positive); }
 .cg-cd-confidence-seg--market { background: var(--cd-seg-accent); }
+.cg-cd-confidence-seg--new { background: var(--cd-seg-grey2); }
 .cg-cd-confidence-seg--est { background: var(--cd-seg-grey1); }
 .cg-cd-confidence-seg--stale { background: var(--cd-seg-grey3); }
+
+/* Launch-window caveat line under the confidence legend. */
+.cg-cd-confidence-caveat {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--cd-muted);
+}
 
 .cg-cd-confidence-legend {
   display: flex;

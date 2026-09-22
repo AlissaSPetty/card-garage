@@ -224,6 +224,51 @@ describe("CatalogGrid", () => {
     expect(screen.getAllByText(/Base Set/).length).toBeGreaterThan(0);
   });
 
+  it("tags a launch-window single 'New release' even though its price basis is market", () => {
+    // The defect this closes: a presale row HAS market_cents, so the "Asking"
+    // badge is structurally blind to it and the tile read as settled value.
+    const recent = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+    render(
+      harness(
+        <CatalogGrid
+          {...baseProps({
+            rows: [row({ id: "c1", name: "Charizard", set_release_date: recent })],
+          })}
+        />,
+      ),
+    );
+    expect(screen.getByText("New release")).toBeInTheDocument();
+    expect(screen.queryByText("Asking")).toBeNull();
+  });
+
+  it("does not tag a settled set, and never tags sealed", () => {
+    const recent = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+    const { unmount } = render(
+      harness(
+        <CatalogGrid
+          {...baseProps({
+            rows: [row({ id: "c1", name: "Charizard", set_release_date: "1999-01-09" })],
+          })}
+        />,
+      ),
+    );
+    expect(screen.queryByText("New release")).toBeNull();
+    unmount();
+
+    // Sealed measured 1.01x through a launch window — flagging it is a false alarm.
+    render(
+      harness(
+        <CatalogGrid
+          {...baseProps({
+            isSealedMode: true,
+            rows: [row({ id: "s1", name: "Booster Box", card_number: "", set_release_date: recent })],
+          })}
+        />,
+      ),
+    );
+    expect(screen.queryByText("New release")).toBeNull();
+  });
+
   it("renders no symbol img for a set with no image (absence is normal)", () => {
     setImages = new Map([["Jungle", { symbolUrl: "https://img/base2-symbol.webp" }]]);
     const { container } = render(harness(<CatalogGrid {...baseProps()} />));

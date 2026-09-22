@@ -31,6 +31,7 @@ import {
   sortHoldings,
   sparklinePoints,
   tcgMarketBackedBasis,
+  NEW_RELEASE_WINDOW_DAYS,
   topMovers,
   trustLevelFor,
   valueByGroup,
@@ -57,6 +58,8 @@ function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
     cardSet: "Base Set",
     series: "Base",
     rarity: "Holo Rare",
+    // Default: a settled set — launch-window cases set this explicitly.
+    setReleaseDate: null,
     isSealed: false,
     tcgUnitCents: 10000,
     // The overwhelmingly common real case: TCGplayer publishes a market
@@ -256,6 +259,78 @@ describe("value confidence", () => {
     ).toBe("estimated");
   });
 
+  it("bands a launch-window single as new-release, NOT market", () => {
+    // The inversion this band exists to fix: a presale row has a real
+    // market_cents, so it used to land on "market" — the most trustworthy
+    // label on the most-wrong number in the portfolio.
+    const launch = line({
+      soldTrust: null,
+      setReleaseDate: iso(3).slice(0, 10),
+    });
+    expect(confidenceBandFor(launch, NOW)).toBe("new-release");
+  });
+
+  it("returns the same card to its previous band once the window has passed", () => {
+    expect(
+      confidenceBandFor(
+        line({ soldTrust: null, setReleaseDate: iso(NEW_RELEASE_WINDOW_DAYS + 1).slice(0, 10) }),
+        NOW,
+      ),
+    ).toBe("market");
+  });
+
+  it("flags an unreleased (preorder) set too", () => {
+    expect(
+      confidenceBandFor(line({ soldTrust: null, setReleaseDate: iso(-10).slice(0, 10) }), NOW),
+    ).toBe("new-release");
+  });
+
+  it("supersedes the estimated band for a launch-window asking price", () => {
+    expect(
+      confidenceBandFor(
+        line({ soldTrust: null, tcgBasis: "low", setReleaseDate: iso(3).slice(0, 10) }),
+        NOW,
+      ),
+    ).toBe("new-release");
+  });
+
+  it("leaves SEALED product alone — it measured 1.01x through a launch window", () => {
+    expect(
+      confidenceBandFor(
+        line({ soldTrust: null, isSealed: true, setReleaseDate: iso(3).slice(0, 10) }),
+        NOW,
+      ),
+    ).toBe("market");
+  });
+
+  it("does not downgrade a real sold comp that is the number on screen", () => {
+    // A launch-window card with a genuine eBay sale above the TCG price is
+    // showing that sale, not the presale price.
+    expect(
+      confidenceBandFor(
+        line({
+          soldUnitCents: 20000,
+          tcgUnitCents: 10000,
+          soldTrust: realTrust(),
+          setReleaseDate: iso(3).slice(0, 10),
+        }),
+        NOW,
+      ),
+    ).toBe("real");
+  });
+
+  it("leaves a graded slab on its own band", () => {
+    // Graded is priced off graded_card_sold_summaries, not the TCG price.
+    const graded = line({
+      gradingCompany: "PSA",
+      grade: "10",
+      valueBasis: "graded",
+      gradedTrust: { saleCount: 9, updatedAt: iso(1) },
+      setReleaseDate: iso(3).slice(0, 10),
+    });
+    expect(confidenceBandFor(graded, NOW)).toBe("real");
+  });
+
   it("treats the card-level legacy scalar as market-backed, since its basis is unknown rather than asking", () => {
     expect(confidenceBandFor(line({ soldTrust: null, tcgBasis: "legacy" }), NOW)).toBe("market");
     expect(tcgMarketBackedBasis("legacy")).toBe(true);
@@ -442,9 +517,47 @@ describe("value confidence", () => {
 
   it("reports every band as zero for an empty portfolio rather than dividing by zero", () => {
     const c = valueConfidence([], NOW);
-    expect([c.realPct, c.marketPct, c.estimatedPct, c.stalePct, c.backedPct]).toEqual([
-      0, 0, 0, 0, 0,
-    ]);
+    expect([
+      c.realPct,
+      c.marketPct,
+      c.newReleasePct,
+      c.estimatedPct,
+      c.stalePct,
+      c.backedPct,
+    ]).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it("splits launch-window value into its own band, sums to 100%, and excludes it from backed", () => {
+    const lines = [
+      line({ cardId: "a", lineTotalCents: 500_00, soldTrust: realTrust() }),
+      line({ cardId: "b", lineTotalCents: 300_00, soldTrust: null }),
+      line({
+        cardId: "c",
+        lineTotalCents: 200_00,
+        soldTrust: null,
+        setReleaseDate: iso(3).slice(0, 10),
+      }),
+    ];
+    const c = valueConfidence(lines, NOW);
+    expect(c.newReleaseCents).toBe(200_00);
+    expect(c.realCents + c.marketCents + c.newReleaseCents + c.estimatedCents + c.staleCents).toBe(
+      c.totalCents,
+    );
+    expect(
+      c.realPct + c.marketPct + c.newReleasePct + c.estimatedPct + c.stalePct,
+    ).toBeCloseTo(100);
+    // Launch-window value is real but systematically high — not "backed".
+    expect(c.backedCents).toBe(800_00);
+    expect(c.backedPct).toBeCloseTo(80);
+  });
+
+  it("gives a launch-window holding one trust bar, not the two a settled market price earns", () => {
+    const t = trustLevelFor(
+      line({ soldTrust: null, setReleaseDate: iso(3).slice(0, 10) }),
+      NOW,
+    );
+    expect(t.level).toBe(1);
+    expect(t.label).toBe("new release");
   });
 
   it("maps bands onto a 1-3 bar trust glyph", () => {

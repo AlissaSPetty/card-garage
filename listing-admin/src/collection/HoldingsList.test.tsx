@@ -55,6 +55,8 @@ function line(over: Partial<PortfolioLine> = {}): PortfolioLine {
     cardSet: "Base Set",
     series: "Base",
     rarity: "Holo Rare",
+    // Default: a settled set — launch-window cases set this explicitly.
+    setReleaseDate: null,
     isSealed: false,
     tcgUnitCents: 10_000,
     tcgBasis: "market" as const,
