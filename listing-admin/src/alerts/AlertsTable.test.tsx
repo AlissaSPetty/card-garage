@@ -107,12 +107,27 @@ describe("AlertsTable — Hot 24 chip is not removable", () => {
 
 describe("AlertsTable — Price now shows the 24h % move", () => {
   it("renders the % beside the dollar delta", () => {
-    // current 21200, delta +700 → prior 20500 → +3.4%.
+    // TCG 20700, delta +700 → prior TCG 20000 → +3.5%. The denominator is the
+    // TCG price because `deltaCents` is a TCGplayer move; "Price now" may be a
+    // sold comp sitting on a different basis entirely.
     renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {
       currentPriceCents: 21200,
+      tcgBaselineCents: 20700,
       deltaCents: 700,
     });
-    expect(screen.getByText(/\+\$7 · \+3\.4%/)).toBeInTheDocument();
+    expect(screen.getByText(/\+\$7 · \+3\.5%/)).toBeInTheDocument();
+  });
+
+  it("measures the % against TCG, not a sold 'Price now' on another basis", () => {
+    // Lugia 149/147: Price now is a $2,166 sold comp while TCG fell
+    // $4,500 → $1,400. The honest move is -68.9% of the prior TCG price;
+    // dividing by the sold value printed -58.9%.
+    renderTable([chip({ id: "u1", side: "up" })], vi.fn(), {
+      currentPriceCents: 216623,
+      tcgBaselineCents: 140000,
+      deltaCents: -310000,
+    });
+    expect(screen.getByText(/68\.9%/)).toBeInTheDocument();
   });
 
   it("omits the delta row (arrow + %) when there is no move", () => {

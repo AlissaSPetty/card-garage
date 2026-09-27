@@ -838,12 +838,36 @@ describe("holdings list", () => {
 
 describe("movers", () => {
   it("counts a card's 24h move once even when held in several finishes", () => {
+    // TCG-driven on both finishes (sold below TCG) so this asserts the
+    // dedup rule and not the sold-driven exclusion below.
+    const tcgDriven = { soldUnitCents: 5_000, unitValueCents: 10_000 };
     const lines = [
-      line({ cardId: "a", cardType: "Holo", deltaCents: 1_000, quantity: 1, lineTotalCents: 200_00 }),
-      line({ cardId: "a", cardType: "Reverse Holo", deltaCents: 1_000, quantity: 1, lineTotalCents: 50_00 }),
+      line({ cardId: "a", cardType: "Holo", deltaCents: 1_000, quantity: 1, lineTotalCents: 200_00, ...tcgDriven }),
+      line({ cardId: "a", cardType: "Reverse Holo", deltaCents: 1_000, quantity: 1, lineTotalCents: 50_00, ...tcgDriven }),
     ];
     expect(netTodayCents(lines)).toBe(1_000);
     expect(topMovers(lines, 10)).toHaveLength(1);
+  });
+
+  it("excludes a sold-driven holding from net today — its value is pinned to the comp", () => {
+    // The real Lugia 149/147 case: a -$3,100 TCGplayer move on a holding
+    // valued from a $2,166 sold comp. Counting it reported a daily loss
+    // larger than the entire holding.
+    const soldDriven = line({
+      deltaCents: -3_100_00,
+      tcgUnitCents: 1_400_00,
+      soldUnitCents: 2_166_00,
+      unitValueCents: 2_166_00,
+    });
+    expect(netTodayCents([soldDriven])).toBeNull();
+  });
+
+  it("still counts a card whose other finish is TCG-driven", () => {
+    const lines = [
+      line({ cardId: "a", cardType: "Holo", deltaCents: 700, soldUnitCents: 20_000, unitValueCents: 20_000 }),
+      line({ cardId: "a", cardType: "Normal", deltaCents: 700, soldUnitCents: 5_000, unitValueCents: 10_000 }),
+    ];
+    expect(netTodayCents(lines)).toBe(700);
   });
 
   it("interleaves gains and drops by absolute size", () => {
@@ -862,9 +886,21 @@ describe("movers", () => {
     expect(netTodayCents([line({ deltaCents: null })])).toBeNull();
   });
 
-  it("expresses the move as a share of unit value", () => {
-    const [mover] = topMovers([line({ deltaCents: 1_000, unitValueCents: 10_000 })], 1);
-    expect(mover!.deltaPct).toBeCloseTo(10);
+  it("expresses the move as a share of the prior TCGplayer price", () => {
+    // delta is the TCG move, so the denominator is yesterday's TCG price
+    // (10_000 - 1_000 = 9_000), never the blended unit value.
+    const [mover] = topMovers([line({ deltaCents: 1_000, tcgUnitCents: 10_000 })], 1);
+    expect(mover!.deltaPct).toBeCloseTo(11.111, 2);
+  });
+
+  it("never reports a drop past -100% by dividing a TCG move by a sold value", () => {
+    const [mover] = topMovers(
+      [line({ deltaCents: -3_100_00, tcgUnitCents: 1_400_00, soldUnitCents: 2_166_00, unitValueCents: 2_166_00 })],
+      1,
+    );
+    // -3100 against a prior TCG of 4500 = -68.9%, not the old -143%.
+    expect(mover!.deltaPct).toBeCloseTo(-68.9, 1);
+    expect(mover!.deltaPct!).toBeGreaterThan(-100);
   });
 });
 
