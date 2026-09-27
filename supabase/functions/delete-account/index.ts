@@ -9,11 +9,17 @@ import { maintenanceGate } from "../_shared/maintenance.ts";
  *
  * Destructive and irreversible. JWT-gated (the caller can only ever delete
  * themselves — we derive the uid from the verified token, never from the body).
- * Steps: cancel any live Stripe subscription so no further charges land, then
- * admin.deleteUser(). Every user-owned table references auth.users(id) ON
- * DELETE CASCADE (collections, lots, alerts, watchlist, snapshots, billing,
- * profiles), so the single delete removes all of it. Storage avatars are not
- * FK-linked; we best-effort remove the user's avatar folder too.
+ * Steps: cancel any live Stripe subscription so no further charges land, hand
+ * off any shared binders, then admin.deleteUser(). Every user-owned table
+ * references auth.users(id) ON DELETE CASCADE (collections, lots, alerts,
+ * watchlist, snapshots, billing, profiles), so the single delete removes all of
+ * it. Storage avatars are not FK-linked; we best-effort remove the user's
+ * avatar folder too.
+ *
+ * That cascade is exactly why the binder handoff exists (collaborative binders
+ * §9, 20261071000000): user_collections.user_id is the OWNER pointer, so
+ * without transfer_binders_on_owner_delete() one member's deletion would take
+ * every collaborator's cards in their shared binders with it.
  */
 
 const cors = {
@@ -95,7 +101,28 @@ Deno.serve(async (req) => {
     );
   }
 
-  // 3. Delete the auth user — cascades every user-owned row.
+  // 3. Collaborative binders §9: hand every shared binder this user owns to
+  //    its longest-standing collaborator BEFORE the cascade takes it. Without
+  //    this, deleting one member's account destroys other people's cards
+  //    (user_collections.user_id is the owner pointer and cascades off
+  //    auth.users). Solo binders are deliberately left to cascade.
+  //
+  //    Best-effort: a transfer failure is logged and the deletion proceeds. It
+  //    is a bad outcome (that binder's collaborators lose it to the cascade),
+  //    but leaving a live account behind because a handover failed is worse —
+  //    the user asked to be deleted, and the Stripe subscription is already
+  //    canceled by this point.
+  const { error: transferErr } = await admin.rpc(
+    "transfer_binders_on_owner_delete",
+    { p_leaving_user: user.id },
+  );
+  if (transferErr) {
+    console.error(
+      `[delete-account] binder auto-transfer failed user=${user.id}: ${transferErr.message}`,
+    );
+  }
+
+  // 4. Delete the auth user — cascades every user-owned row.
   const { error: delErr } = await admin.auth.admin.deleteUser(user.id);
   if (delErr) {
     return json({ error: delErr.message }, 500);
