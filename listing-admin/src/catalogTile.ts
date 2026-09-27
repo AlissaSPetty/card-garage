@@ -200,3 +200,8 @@ export function tcgDeltaCentsForFinish(
       return null;
   }
 }
+
+// soldRangeLabel / isThinSoldSample live in the dependency-free soldRange.ts so
+// CardPricingPanel (shared with the public-pages Astro build) can import them
+// without dragging this module's useCollection -> supabaseClient chain along.
+export { soldRangeLabel, isThinSoldSample } from "./soldRange";

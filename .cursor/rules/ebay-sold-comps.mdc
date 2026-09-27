@@ -81,7 +81,7 @@ Migrations of record:
   6. On success: deletes queue row (a `skippedReason` result — no sold source can serve the card — also deletes it, but counts as `skipped`, never `processed`). On failure: `classifySoldQueueFailure()` in `_shared/listing/sold_queue_failure_policy.ts` decides retry / plateau / dead-letter — increments `attempts` with an exponential-backoff `lease_until`; at `MARKET_SOLD_COMPS_MAX_ATTEMPTS`, priority `>= 76` items plateau on a 6 h lease **only within 72 h of `enqueued_at`** (an unbounded plateau kept 53 sealed products cycling for a week, 2026-07-17), otherwise the item moves to `market_sold_finish_dead_letter`.
   6b. Sealed products never reach the queue at all: a `before insert` trigger on `market_sold_finish_queue` (migration `20260919000000`) drops rows failing `market_sold_source_available()`. Stall signals: `market_sold_queue_depth.stuck_at_attempt_cap` and the digest's `sold_queue_stuck` WARN.
   7. On `tokenBudgetExhausted`: clears remaining leases.
-- Env: `EBAY_APP_ID` (or `EBAY_CLIENT_ID`) required; `MARKET_SOLD_COMPS_BATCH_SIZE` default 6 clamped [1,20]; `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` default 0; `MARKET_SOLD_COMPS_MAX_ATTEMPTS` default 5.
+- Env: `EBAY_APP_ID` (or `EBAY_CLIENT_ID`) required; `MARKET_SOLD_COMPS_BATCH_SIZE` default 4 clamped [1,22] (ceiling raised 20→22 on 2026-09-16); `MARKET_SOLD_COMPS_SEARCH_DELAY_MS` default 0; `MARKET_SOLD_COMPS_MAX_ATTEMPTS` default 5.
 - Response: `{ ok, processed, skippedNoSource, budgetExhausted, timeBudgetExhausted, itemsDequeued, errors[] }`.
 
 ### Deleted in Phase 2 (DO NOT RECREATE)
@@ -187,7 +187,7 @@ Runbook hints:
 - `processSoldFinish` with `recordSnapshots=true` does one extra SELECT before the upsert to read prior values. This adds one DB round-trip per finish per queue-worker invocation.
 - `tcgcsv-catalog-retry-failed` gate on `ingest_running=true` is mandatory — not optional.
 - `MARKET_SOLD_COMPS_MAX_ATTEMPTS` minimum is 1. Clamped [1,20] in the worker.
-- `MARKET_SOLD_COMPS_BATCH_SIZE` default is 6 in the worker (vs 1 in the old batch ingest). Clamped [1,20].
+- `MARKET_SOLD_COMPS_BATCH_SIZE` default is 4 in the worker (vs 1 in the old batch ingest). Clamped [1,22] (ceiling raised 20→22 on 2026-09-16 for the `20261072000000` Stage-3 pair; the clamp lives in code, so a higher secret is silently reduced until a worker with a higher ceiling is deployed).
 - Realtime: `market_sold_comps` and `listing_catalog_meta` are in `supabase_realtime`. Queue tables, dead letter, and `pokemon_card_market_refresh` are **not** realtime.
 - The `market_sold_comps_next_cards` RPC is retained but unused by the queue worker. May be dropped in a future migration.
 - `refresh_tier` and `recompute_pokemon_market_tiers` are still in service for the BIN/active comps path. Do NOT remove them — they are out of scope for the sold path.

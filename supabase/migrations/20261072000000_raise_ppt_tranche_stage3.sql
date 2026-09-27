@@ -1,0 +1,178 @@
+-- Real-sold throughput, Stage 3: widen the hourly PPT sweep tranche 80 -> 100.
+--
+-- TRIGGER (and why it is NOT the trigger Stage 2 wrote down):
+-- `20261044000000` recorded the Stage 3 trigger as "measured sweep spend pegs
+-- near the 8,000 cap". That trigger has NOT fired -- spend is nowhere near the
+-- cap. Stage 3 is being taken on a DIFFERENT signal: a freshness REGRESSION.
+-- Measured 2026-09-16, 55% of 4,970 priced comps are stale > 21 days, against
+-- the 1.73% that CLAUDE.md records as the settled post-Stage-1 figure. Budget
+-- was never the binding constraint (`20261018000000` said so explicitly);
+-- throughput is, and it has gone backwards relative to demand.
+--
+-- ---------------------------------------------------------------------------
+-- READ THIS BEFORE ASSUMING THIS MIGRATION FIXES THE REGRESSION. IT DOES NOT.
+-- ---------------------------------------------------------------------------
+-- Stages 1/2 worked because the queue DRAINED between ticks: their own headers
+-- record "queue drained (queued_ready ~22, 0 dead-lettered)". When the queue
+-- drains, the tranche is the thing that decides how much PPT work exists, so
+-- raising it raises PPT throughput. That premise no longer holds.
+--
+-- The PPT tranche enqueues at priority 35 (Part B of
+-- market_sold_sweep_background, `20260930000000`). market_sold_dequeue()
+-- (`20260814000000`) orders `priority desc, enqueued_at asc, id asc`, so the
+-- queue is a strict starvation ladder. The live ladder, highest first:
+--
+--     200      market_sold_force_enqueue (operator / Mark-sold)
+--     76-99    hot movers (sold-comps-enqueue-due, */30)
+--     76       newest-release top-5 sets (sold-comps-enqueue-newest-sets, */30)
+--     50       observed-summary cards (sweep Part A)
+--     45       high-value uncomped backfill (`20261031000000`, every 6h, 100)
+--     40       catalog-wide sealed sweep (`20260923010000`, hourly, 500)
+--     35    <- THE PPT TRANCHE (this migration's knob)
+--     30       PriceCharting daily mapped sweep (`20261054000000`, 05:00 UTC)
+--
+-- And the worker's ceiling is small and fixed: it dequeues batchSize() items
+-- ONCE per */10 run with no re-dequeue loop, so capacity is batch x 144/day
+-- = 2,592/day at the Stage 2 batch of 18.
+--
+-- The priority-76 band alone is documented (in `20260823000000`) at ~2,850
+-- card+finish rows, deduped to a projected ~1,600 jobs/day by
+-- `20260818000000` -- whose header already named this exact failure in
+-- advance: "five sets on the 12h dedupe would enqueue up to ~2,850/day --
+-- saturating the queue and STARVING THE BACKGROUND SWEEP". The background
+-- sweep is priority 35. That is the PPT tranche. It was a prediction, and the
+-- 55% staleness is it coming true, because the priority-76 band grows with
+-- every new expansion (top-5 newest sets is a moving window -- "ME: Ascended
+-- Heroes" alone is 613 rows) while worker capacity has grown only ~29% since.
+--
+-- So: ~1,600/day at priority 76, plus Part A at 50, plus ~400/day at 45, plus
+-- the sealed sweep at 40, all served BEFORE a single priority-35 row. The
+-- residual left for the PPT tranche is a fraction of the 1,920/day it already
+-- enqueues at 80/hr. Enqueueing is idempotent (`market_sold_enqueue_background`
+-- upserts on (card, card_type) and only bumps priority), so the surplus does
+-- not even accumulate as new rows -- it is simply never reached.
+--
+-- WHAT THIS MIGRATION IS THEN: necessary, cheap, reversible, and NOT
+-- sufficient. It restores headroom so that whenever capacity does free up
+-- (quiet windows between the 12/24h newest-set dedupe cycles) there is more
+-- ready priority-35 work to absorb it, and it removes the tranche from the
+-- list of suspects. It will not by itself move 55% staleness. Do not close the
+-- regression on this migration alone -- verify with the queries below.
+--
+-- ---------------------------------------------------------------------------
+-- THE COORDINATED PAIR -- AND A HARD CEILING STAGES 1/2 NEVER HIT
+-- ---------------------------------------------------------------------------
+-- Stages 1/2 each raised the tranche AND MARKET_SOLD_COMPS_BATCH_SIZE together,
+-- because a bigger tranche with an unchanged batch only grows the queue. Same
+-- applies here:
+--
+--     supabase secrets set MARKET_SOLD_COMPS_BATCH_SIZE=22
+--
+-- *** 22 IS THE CODE CEILING, AND ONLY AFTER THE WORKER IS DEPLOYED. ***
+-- batchSize() in supabase/functions/market-sold-comps-queue-worker/index.ts:59
+-- CLAMPS the secret in code. It read Math.min(20, ...) when this migration was
+-- written -- a 22 would have looked applied, logged as applied, and done
+-- nothing beyond 20 -- and was raised to Math.min(22, ...) on 2026-09-16 in the
+-- same branch as this note. So: deploy the Edge Function FIRST, then set 22.
+-- Against an undeployed worker the effective value is still 20. Any value above
+-- the deployed ceiling is silently reduced; raising it further is another Edge
+-- code change plus a deploy, never a migration or a secret.
+--
+-- Batch 18 -> 22 is +22% capacity (2,592 -> 3,168 jobs/day). That is the single
+-- most important number in this file: the worker batch knob is now close to
+-- exhausted -- the next constraint is the 100 s per-run time budget
+-- (timeBudgetMs()), so watch market_sold_fetch_health.time_budget_hits (must
+-- stay 0) before asking for more.
+--
+-- Budget: unchanged, and still not binding. 100 cards/hr x 24 = 2,400/day
+-- enqueued; at 2 PPT credits/lookup that is at most 4,800 sweep credits/day
+-- against the 8,000 cap from `20261018000000` -- ~3,200 margin. In practice it
+-- will be well under that, because spend is driven by what the worker actually
+-- PROCESSES (via consume_ppt_call()), not by what the tranche enqueues, and
+-- the worker is the bottleneck. No daily_cap change; the hot_mover 2,500
+-- bucket is untouched; hot+sweep stays at 10,500 of the 20,000 plan ceiling.
+--
+-- Worker 100s time budget (MARKET_SOLD_COMPS_TIME_BUDGET_MS) is UNTOUCHED, per
+-- every prior stage -- cron_post's HTTP timeout is 150s. At the default ~3s
+-- inter-call delay, batch 22 is ~66s of spacing plus API time (batch 18 was
+-- ~54s), still inside 100s but with materially less margin. This is the real
+-- reason the batch knob is close to exhausted: past the budget the worker
+-- RELEASES the remaining leases and continues (index.ts:248 -- no stranded
+-- leases, no lost work), so an over-large batch does not break anything, it
+-- simply stops converting into throughput and the effective batch becomes
+-- "whatever fits in 100s". WATCH market_sold_fetch_health.time_budget_hits; if
+-- it leaves 0, drop the secret back to 18 (a pure `supabase secrets set`, no
+-- migration, no deploy).
+--
+-- ---------------------------------------------------------------------------
+-- DELIBERATELY NOT DONE HERE (each is a decision, not an oversight)
+-- ---------------------------------------------------------------------------
+-- 1. Raising the sweep daily_cap past 8,000. Spend is not near the cap;
+--    `20261018000000` is explicit that raising the cap ALLOWS spend and never
+--    CAUSES it. Doing it here would spend money to fix nothing.
+--
+-- 2. Re-prioritising the PPT tranche above the sealed sweep (35 -> 41-44).
+--    This is the change most likely to actually fix the regression, and it is
+--    NOT a contradiction of `20260923010000`: that migration put sealed at 40
+--    to sit "below the hot-mover (76-99) and newest-set (76) bands so a
+--    catalog-wide sealed sweep fills idle queue capacity instead of STARVING
+--    DEMAND-DRIVEN SINGLES WORK" -- and docs/OPERATIONS.md still describes 40
+--    as "below the singles bands". It is not: the singles PPT sweep is at 35.
+--    Sealed outranks it, which is the opposite of the stated intent. Moving
+--    the tranche above sealed would RESTORE that intent rather than reverse
+--    it. It is left out of this migration because it reallocates capacity
+--    between two product surfaces (singles freshness vs sealed sold-comp
+--    coverage, which is young and thin) rather than adding any, so it is an
+--    operator landing decision, and because it requires a full restate of
+--    market_sold_sweep_background() to change one literal.
+--
+-- 3. Running the worker more often (*/10 -> */5). This is the only lever that
+--    DOUBLES capacity, but it is not a safe one-liner: `20260531025758` moved
+--    it 5 -> 10 min precisely because "leases are 5 min; old schedule could
+--    overlap", and the worker's single-writer lock
+--    (claim_sold_comps_worker_lock, index.ts:133) has a 240s TTL against a
+--    300s cadence -- 60s of margin on a run that `20260905000001` records as
+--    legitimately reaching 140s. Invariant #1's enforcement mechanism is what
+--    is at stake, so this needs the lock TTL and time budget reworked in the
+--    same change, with measurement. Not a Stage-3 drive-by.
+--
+-- ---------------------------------------------------------------------------
+-- VERIFY (run these; do not infer the outcome from this migration applying)
+-- ---------------------------------------------------------------------------
+--   -- Is priority 35 actually starved? (the load-bearing question)
+--   select priority, count(*) as ready,
+--          min(enqueued_at) as oldest,
+--          now() - min(enqueued_at) as oldest_age
+--     from public.market_sold_finish_queue
+--    where lease_until is null or lease_until < now()
+--    group by priority order by priority desc;
+--   -- A large `ready` at 35 with an oldest_age in days = starvation confirmed,
+--   -- and lever (2) or (3) above is the real fix, not this file.
+--
+--   -- What is the worker actually getting through, and at what priority?
+--   select * from public.market_sold_fetch_health;      -- time_budget_hits MUST stay 0
+--   select * from public.market_sold_queue_depth;
+--
+--   -- Did PPT freshness move? (coalesce, never updated_at alone -- 20260914000000)
+--   select count(*) filter (
+--            where coalesce(last_checked_at, updated_at) < now() - interval '21 days'
+--          ) as stale_21d,
+--          count(*) as priced
+--     from public.market_sold_comps
+--    where source = 'pokemonpricetracker' and sample_size is distinct from 0;
+--
+-- No schema change, no new function, no SECURITY DEFINER function touched --
+-- invariant #9 has nothing to apply to here. Rescheduling a pg_cron job keeps
+-- this inside invariant #3 (pg_cron only).
+-- ---------------------------------------------------------------------------
+
+-- Same unschedule-then-schedule idiom as `20261010000000` / `20261013000000` /
+-- `20261044000000`, so the four stage migrations read as one series. The job
+-- exists (Stage 2 created it), so the unschedule cannot miss.
+select cron.unschedule('sold-comps-ppt-tranche');
+
+select cron.schedule(
+  'sold-comps-ppt-tranche',
+  '45 * * * *',
+  $$ select public.market_sold_sweep_background(0, 100) $$
+);

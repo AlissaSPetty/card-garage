@@ -11,6 +11,7 @@ import { useSetImages } from "./useSetImages";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
 import { msrpComparison } from "./msrpComparison";
+import { timeAgo } from "./timeAgo";
 import {
   soldCompFlaggedForFinish,
   SOLD_COMP_FLAGGED_TITLE,
@@ -44,6 +45,8 @@ import {
   tcgcsvPricesForFinish,
   tcgPrimaryCents,
   tcgDeltaCentsForFinish,
+  soldRangeLabel,
+  isThinSoldSample,
 } from "./catalogTile";
 
 /** Outbound eBay sold-search control for grid tiles. A <button> (window.open),
@@ -504,6 +507,9 @@ export default function CatalogGrid({
                                 </span>
                               )}
                             </div>
+                            {c.updated_at && (
+                              <span className="tcg-last-synced">Synced {timeAgo(c.updated_at)}</span>
+                            )}
                           </div>
                         )}
 
@@ -546,11 +552,28 @@ export default function CatalogGrid({
                               {soldComp?.average_price_cents != null ? fmtCents(soldComp.average_price_cents) : "—"}
                             </span>
                           </div>
-                          {soldPriced && (
-                            <div className="db-sold-sub">
-                              {[soldSampleCountLabel(soldComp!.source, soldComp!.sample_size), formatRelativeAgo(soldComp!.updated_at)].filter(Boolean).join(" · ")}
-                            </div>
-                          )}
+                          {soldPriced && (() => {
+                            const rangeLabel = soldRangeLabel(soldComp!.min_price_cents, soldComp!.max_price_cents, soldComp!.sample_size);
+                            const sampleLabel = soldSampleCountLabel(soldComp!.source, soldComp!.sample_size);
+                            const thin = isThinSoldSample(soldComp!.sample_size);
+                            return (
+                              <div className="db-sold-sub">
+                                {rangeLabel ? (
+                                  <>
+                                    {`Sold ${rangeLabel} · `}{sampleLabel}
+                                    {thin && <span className="sold-thin-note"> · thin</span>}
+                                  </>
+                                ) : (
+                                  <>
+                                    {sampleLabel}
+                                    {thin && <span className="sold-thin-note"> · thin</span>}
+                                    {sampleLabel && " · "}
+                                    {formatRelativeAgo(soldComp!.updated_at)}
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
 
                         {/* PSA 10 hint — paid/operator only (query skipped otherwise) */}
@@ -722,19 +745,36 @@ export default function CatalogGrid({
                         {soldComp?.average_price_cents != null ? fmtCents(soldComp.average_price_cents) : "—"}
                         <EbaySoldSearchButton card={c} />
                       </div>
-                      {soldPriced && (
-                        <div className="db-sold-sub db-sold-sub--list">
-                          {soldSourceBadge && (
-                            <span
-                              className={`sold-source-badge sold-source-badge--sm sold-source-badge--${soldSourceBadge.variant}`}
-                              title={soldFlagged ? SOLD_COMP_FLAGGED_TITLE : soldSourceTooltip(soldComp!.source, soldComp!.source_confidence, soldComp!.sample_size)}
-                            >
-                              {soldSourceBadge.label}
-                            </span>
-                          )}{" "}
-                          {[soldSampleCountLabel(soldComp!.source, soldComp!.sample_size), formatRelativeAgo(soldComp!.updated_at)].filter(Boolean).join(" · ")}
-                        </div>
-                      )}
+                      {soldPriced && (() => {
+                        const rangeLabel = soldRangeLabel(soldComp!.min_price_cents, soldComp!.max_price_cents, soldComp!.sample_size);
+                        const sampleLabel = soldSampleCountLabel(soldComp!.source, soldComp!.sample_size);
+                        const thin = isThinSoldSample(soldComp!.sample_size);
+                        return (
+                          <div className="db-sold-sub db-sold-sub--list">
+                            {soldSourceBadge && (
+                              <span
+                                className={`sold-source-badge sold-source-badge--sm sold-source-badge--${soldSourceBadge.variant}`}
+                                title={soldFlagged ? SOLD_COMP_FLAGGED_TITLE : soldSourceTooltip(soldComp!.source, soldComp!.source_confidence, soldComp!.sample_size)}
+                              >
+                                {soldSourceBadge.label}
+                              </span>
+                            )}{" "}
+                            {rangeLabel ? (
+                              <>
+                                {`Sold ${rangeLabel} · `}{sampleLabel}
+                                {thin && <span className="sold-thin-note"> · thin</span>}
+                              </>
+                            ) : (
+                              <>
+                                {sampleLabel}
+                                {thin && <span className="sold-thin-note"> · thin</span>}
+                                {sampleLabel && " · "}
+                                {formatRelativeAgo(soldComp!.updated_at)}
+                              </>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                     <div className="db-list-col--tcg">
                       <div className="db-list-price db-list-price--tcg">

@@ -97,6 +97,27 @@ When a query is rewritten the page says so — *Showing results for "surging spa
 
 **Paper trail:** `docs/decisions/FUZZY_SEARCH.md` — including the two designs that were evaluated and rejected (whole-row trigram matching; result ranking), which are the obvious things a future reader would otherwise try.
 
+## Round 2 Data Trust Audit — 2026-09-16
+
+**What:** Read-only production data audit measuring real data trust levels across all three price sources (TCGplayer, PPT, PriceCharting), catalog coverage, deal quality, and display honesty. Identified critical live issue (66 fake deal rows on /deals), structural quality issues (83% console_name_mismatch noise), and PPT freshness regression (55% stale vs documented 1.73%).
+
+**When:** 2026-09-16
+
+**How verified:** Direct read-only prod queries via psql; all figures measured against live data.
+
+**Key measurements:**
+- PriceCharting: 4,111 comps, 4,110 cards rescued with no other real source, median ratio 1.16×
+- PC suspicious tail: 253 >4× TCG, 165 >8×, 244 <0.25×
+- 66 live PC-backed deal rows with >4× comp (13.6% of 486 PC deals) — public-facing
+- 82.9% console_name_mismatch rate = era-prefix noise, not real mismatches (fix in Phase 1a)
+- PPT staleness: 55% of 4,970 comps stale >21d (regression from documented 1.73%)
+- Singles coverage: 27.2% real-sold, 14.8% asking-only, 57.9% no comp
+- Sealed coverage: 80% have any comp, 51% PC-backed
+- Deal coverage: 78.3% (up from documented 64% plateau)
+- Mark Sold: 0 lifetime user_confirmed sales (community loop not yet activated)
+
+**What is not yet verified:** Fix effectiveness — Phases 1–3 of the data-fix workstream are in progress on branch ui-data-audit; prod migration apply pending operator.
+
 ---
 
 ## UI Overhaul — reskin + IA reorganization (branch, not yet landed)

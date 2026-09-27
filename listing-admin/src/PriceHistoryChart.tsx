@@ -415,7 +415,8 @@ export default function PriceHistoryChart({ cardId, hasGradedData = false }: Pri
         <p className="text-muted text-sm" style={{ padding: "0.75rem 1rem", margin: 0 }}>Loading price history…</p>
       ) : points.length < 2 ? (
         <p className="text-muted text-sm" style={{ padding: "0.75rem 1rem", margin: 0 }}>
-          Not enough price history yet — check back after a couple of catalog ingests.
+          Not enough price history to chart. Cards under $0.99 are excluded from price
+          history tracking; other cards gain history with each nightly catalog ingest.
         </p>
       ) : (
         <div style={{ padding: "0.75rem 0 0.5rem" }}>
@@ -433,6 +434,10 @@ export default function PriceHistoryChart({ cardId, hasGradedData = false }: Pri
               </button>
             ))}
           </div>
+          <p className="chart-forward-fill-note">
+            Days without new data carry the previous price forward. Only days with
+            available price data are shown.
+          </p>
           <ResponsiveContainer width="100%" height={220}>
             <LineChart
               data={windowedPoints}

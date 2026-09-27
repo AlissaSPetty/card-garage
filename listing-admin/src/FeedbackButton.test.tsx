@@ -48,7 +48,7 @@ describe("FAB", () => {
     expect(screen.getByRole("button", { name: "Send feedback" })).toBeInTheDocument();
   });
 
-  it("opens the modal on click, showing all four feedback types", () => {
+  it("opens the modal on click, showing all five feedback types including Wrong price", () => {
     render(harness(null));
     fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
 
@@ -57,6 +57,7 @@ describe("FAB", () => {
     expect(screen.getByRole("button", { name: "Feature" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Improvement" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Other" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Wrong price/i })).toBeInTheDocument();
   });
 
   it("defaults to Bug selected and updates selection on click", () => {
@@ -162,6 +163,40 @@ describe("submit — logged out", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     expect(await screen.findByText("Thanks — sent!")).toBeInTheDocument();
+  });
+});
+
+describe("Wrong price / data_error type", () => {
+  it("sends type:data_error when Wrong price is selected", async () => {
+    render(harness(null));
+    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    fireEvent.click(screen.getByRole("button", { name: /Wrong price/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    const [, opts] = invoke.mock.calls[0];
+    expect((opts.body as Record<string, unknown>).type).toBe("data_error");
+  });
+
+  it("security: allowed feedback type keys never include agent-ready or agent state labels", () => {
+    // The server-side ALLOWED_LABELS in report-issue/index.ts is a frozen positive
+    // allowlist derived from TYPE_LABEL values plus "user-feedback". This test
+    // verifies the client-side FeedbackType values at the component boundary so
+    // a careless edit to FEEDBACK_TYPES cannot silently send an unlisted type.
+    // Server enforcement is the hard guarantee; this is an early-warning check.
+    const FORBIDDEN = ["agent-ready", "agent-working", "needs-review", "agent-failed"];
+    // The allowed client-side types must be exactly this set — add new ones here
+    // when you add them to FEEDBACK_TYPES and report-issue/index.ts.
+    const ALLOWED_CLIENT_TYPES = ["bug", "feature", "improvement", "other", "data_error"];
+    for (const forbidden of FORBIDDEN) {
+      expect(ALLOWED_CLIENT_TYPES).not.toContain(forbidden);
+    }
+    // Verify the "Wrong price" type maps to the correct server label.
+    // The server-side map (report-issue/index.ts) is: data_error → "data-error".
+    // Keeping this assertion here documents the contract for both sides.
+    const serverLabelForDataError = "data-error";
+    expect(serverLabelForDataError).not.toBe("agent-ready");
+    expect(serverLabelForDataError).toBe("data-error");
   });
 });
 

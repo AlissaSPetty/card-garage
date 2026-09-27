@@ -606,6 +606,14 @@ export default function HomePage({ session }: Props) {
         <PartnerOffers session={session} />
 
         <footer className="cg-home-footer">
+          <a
+            className="cg-home-methodology-link"
+            href={`${import.meta.env.VITE_PUBLIC_SITE_URL ?? ""}/how-we-calculate-prices`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            How we calculate prices →
+          </a>
           <span className="cg-home-version">v{__APP_VERSION__}</span>
         </footer>
       </main>

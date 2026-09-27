@@ -2734,6 +2734,12 @@ html[data-theme="dark"] .skeleton-block {
   margin-right: 0.3em;
 }
 
+.sold-thin-note {
+  opacity: 0.6;
+  font-size: 0.7rem;
+  margin-left: 0.25rem;
+}
+
 html[data-theme="dark"] .sold-source-badge--sold {
   font-family: var(--font-mono);
   background: oklch(72% 0.18 300 / 0.16);
@@ -4953,6 +4959,15 @@ html[data-theme="dark"] .cd-market-price-value {
   outline-offset: 1px;
 }
 
+/* Forward-fill / point-filter disclosure note on the price history chart. */
+.chart-forward-fill-note {
+  font-size: 0.75rem;
+  color: var(--cg-text-muted);
+  margin-top: 0.25rem;
+  padding: 0 1rem;
+  line-height: 1.4;
+}
+
 /* Affiliate/sponsored disclosure on the active-listings panel (handoff §8). */
 .cd-bin-disclosure {
   margin: 0;
@@ -5113,6 +5128,13 @@ html[data-theme="dark"] .cd-price-source-card {
   flex-wrap: wrap;
 }
 
+.cd-price-source-range {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--cg-text-muted, var(--neutral-500));
+  margin-top: 2px;
+}
+
 .cd-price-source-sub {
   font-family: var(--font-mono);
   font-size: 0.66rem;
@@ -5166,6 +5188,15 @@ html[data-theme="dark"] .cd-tcg-mode-tabs {
 html[data-theme="dark"] .cd-tcg-mode-tab--active {
   background: var(--cg-accent);
   color: var(--cg-bg);
+}
+
+/* TCGplayer last-synced label (3a: "Synced X ago" below the price) */
+.tcg-last-synced {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--cg-text-muted);
+  margin-top: 6px;
+  font-family: var(--font-mono);
 }
 
 /* ── Active BIN listings flat list ──────────────────────────────────────────── */
@@ -13200,6 +13231,17 @@ html[data-theme="dark"] .cg-binder-archived {
   border-top: 1px solid var(--cg-border);
   display: flex;
   justify-content: flex-end;
+}
+
+.cg-home-methodology-link {
+  font-size: 0.75rem;
+  color: var(--cg-text-muted);
+  text-decoration: none;
+  margin-right: auto;
+}
+
+.cg-home-methodology-link:hover {
+  text-decoration: underline;
 }
 
 .cg-home-version {

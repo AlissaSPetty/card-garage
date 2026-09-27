@@ -35,7 +35,7 @@ function json(body: unknown, status = 200) {
   });
 }
 
-type FeedbackType = "bug" | "feature" | "improvement" | "other";
+type FeedbackType = "bug" | "feature" | "improvement" | "other" | "data_error";
 
 // Frozen server-side map: client input is a bare type key, never a label.
 const TYPE_LABEL: Readonly<Record<FeedbackType, string>> = Object.freeze({
@@ -43,6 +43,10 @@ const TYPE_LABEL: Readonly<Record<FeedbackType, string>> = Object.freeze({
   feature: "feature",
   improvement: "enhancement",
   other: "question",
+  // TODO: the "data-error" label must be pre-created in the GitHub repo before
+  // issues can be filed with it:
+  //   gh label create "data-error" --color "#e4e669" --description "Incorrect price or catalog data"
+  data_error: "data-error",
 });
 
 const TYPE_WORD: Readonly<Record<FeedbackType, string>> = Object.freeze({
@@ -50,6 +54,7 @@ const TYPE_WORD: Readonly<Record<FeedbackType, string>> = Object.freeze({
   feature: "Feature",
   improvement: "Improvement",
   other: "Feedback",
+  data_error: "Data error",
 });
 
 // Constant label on every filed issue — marks it as user feedback, NOT triaged
@@ -111,7 +116,7 @@ Deno.serve(async (req) => {
   const type = body.type;
   if (
     type !== "bug" && type !== "feature" && type !== "improvement" &&
-    type !== "other"
+    type !== "other" && type !== "data_error"
   ) {
     return json({ error: "Invalid type" }, 400);
   }

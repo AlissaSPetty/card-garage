@@ -36,6 +36,14 @@ export type DueSoldAlert = {
    * used only to word the line honestly. Null-tolerant for defence in depth.
    */
   source: string | null;
+  /**
+   * market_sold_comps.last_checked_at (coalesced with updated_at) for the comp
+   * that triggered this alert — surfaces "Comp as of [date]" in the email.
+   * Optional: requires due_sold_threshold_alerts() to expose the column
+   * (add `coalesce(msc.last_checked_at, msc.updated_at) as comp_last_checked_at`
+   * to that DB function's SELECT). Absent = omit the date clause silently.
+   */
+  comp_last_checked_at?: string | null;
 };
 
 export type DueHotMoverAlert = {
@@ -126,11 +134,31 @@ function soldAverageClause(
   }
 }
 
+/** Formats an ISO date string as "Mon D, YYYY" (locale-stable). */
+function fmtCompDate(isoStr: string): string {
+  try {
+    return new Date(isoStr).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  } catch {
+    return isoStr.slice(0, 10);
+  }
+}
+
 function soldLine(a: DueSoldAlert): string {
   const dir = a.alert_kind === "sold_above" ? "above" : "below";
+  // TODO: "before/after price" (Price: was $X, now $Y) requires the previous
+  // comp value in the alert — needs due_sold_threshold_alerts() to expose a
+  // prior_price_cents column (e.g. via a snapshot diff or a stored prev value).
+  // current a.average_price_cents is the "now"; dispatcher has no "was" yet.
+  const compDate = a.comp_last_checked_at
+    ? ` · Comp as of ${fmtCompDate(a.comp_last_checked_at)}`
+    : "";
   return `${a.card_name} (${a.card_type}) sold ${dir} your ${
     fmtCents(a.threshold_cents)
-  } threshold — ${soldAverageClause(a.source, a.average_price_cents, a.sample_size)}`;
+  } threshold — ${soldAverageClause(a.source, a.average_price_cents, a.sample_size)}${compDate}`;
 }
 
 function hotMoverLine(a: DueHotMoverAlert): string {
@@ -148,8 +176,8 @@ function gradedLine(a: DueGradedAlert): string {
 
 /**
  * Builds one email for one user's currently-due alerts. `appUrl` (the
- * listing-admin origin) links each card line to its detail page; pass "" to
- * omit links in HTML (text always omits them beyond the footer).
+ * listing-admin origin) links each card name to its detail page and appends a
+ * "see card: [url]" suffix in plain text; pass "" to omit links in both.
  */
 export function composeAlertEmail(
   bundle: UserAlertBundle,
@@ -160,18 +188,21 @@ export function composeAlertEmail(
     ? "1 price alert triggered — TCG Card Research"
     : `${n} price alerts triggered — TCG Card Research`;
 
-  const lines: Array<{ text: string; cardId: string }> = [
+  const lines: Array<{ text: string; cardId: string; cardName: string }> = [
     ...bundle.sold.map((a) => ({
       text: soldLine(a),
       cardId: a.pokemon_card_image_id,
+      cardName: a.card_name,
     })),
     ...bundle.hotMover.map((a) => ({
       text: hotMoverLine(a),
       cardId: a.pokemon_card_image_id,
+      cardName: a.card_name,
     })),
     ...bundle.graded.map((a) => ({
       text: gradedLine(a),
       cardId: a.pokemon_card_image_id,
+      cardName: a.card_name,
     })),
   ];
 
@@ -180,18 +211,32 @@ export function composeAlertEmail(
     ? `\n\nManage your alerts: ${base}/alerts`
     : "";
 
+  // Plain text: append "— see card: [url]" per line when appUrl is set.
   const text = `Your price alerts:\n\n${
-    lines.map((l) => `• ${l.text}`).join("\n")
+    lines
+      .map((l) => {
+        const cardUrl = base
+          ? `${base}/card/${encodeURIComponent(l.cardId)}`
+          : "";
+        const cardLink = cardUrl ? ` — see card: ${cardUrl}` : "";
+        return `• ${l.text}${cardLink}`;
+      })
+      .join("\n")
   }${footerText}\n`;
 
+  // HTML: link the card name only (not the whole sentence), so the alert
+  // copy remains readable inline. The rest of the line follows unlinked.
   const htmlItems = lines
     .map((l) => {
-      const escaped = escapeHtml(l.text);
-      return base
-        ? `<li style="margin-bottom:8px"><a href="${base}/card/${
-          encodeURIComponent(l.cardId)
-        }">${escaped}</a></li>`
-        : `<li style="margin-bottom:8px">${escaped}</li>`;
+      const cardUrl = base
+        ? `${base}/card/${encodeURIComponent(l.cardId)}`
+        : "";
+      const nameEscaped = escapeHtml(l.cardName);
+      const restEscaped = escapeHtml(l.text.slice(l.cardName.length));
+      const nameHtml = cardUrl
+        ? `<a href="${cardUrl}">${nameEscaped}</a>`
+        : nameEscaped;
+      return `<li style="margin-bottom:8px">${nameHtml}${restEscaped}</li>`;
     })
     .join("");
   const htmlFooter = base
