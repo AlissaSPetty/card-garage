@@ -29,7 +29,7 @@
 #
 # Reproduce locally:
 #   supabase db start && supabase migration up
-#   pip install migra psycopg2-binary
+#   pip install migra "psycopg[binary]" psycopg2-binary "setuptools<81"
 #   migra --unsafe --schema public \
 #     postgresql://postgres:postgres@127.0.0.1:54322/postgres \
 #     postgresql://postgres.<ref>:<db-password>@aws-0-us-west-2.pooler.supabase.com:5432/postgres
@@ -69,7 +69,17 @@ jobs:
         run: supabase db start
 
       - name: Install migra
-        run: pip install --quiet migra psycopg2-binary
+        # Driver pins, not preferences. SQLAlchemy 2.1 (2026-09) flipped the
+        # default DBAPI for a bare `postgresql://` URL from psycopg2 to psycopg3,
+        # so a psycopg2-only install started dying with
+        # `ModuleNotFoundError: No module named 'psycopg'` — which this job then
+        # reported as "migra failed", making the tripwire fail on every run with
+        # zero real drift (2026-09-27). Both drivers are installed so the check
+        # survives that default flipping in either direction.
+        # `setuptools<81` is the same kind of insurance: schemainspect (migra's
+        # inspector) still imports the removed-as-of-81 `pkg_resources`, and it
+        # only works today because the runner image happens to ship setuptools.
+        run: pip install --quiet migra "psycopg[binary]" psycopg2-binary "setuptools<81"
 
       - name: Diff prod against committed migrations (migra)
         env:
@@ -86,6 +96,9 @@ jobs:
             # form keeps the job's default `bash -e` from aborting the script on
             # migra's nonzero exit before the drift DDL below gets printed (that
             # silent-failure mode is exactly what happened 2026-07-17).
+            # stderr is deliberately NOT folded into $out: schemainspect emits a
+            # pkg_resources DeprecationWarning there, and the `[ -n "$out" ]`
+            # test below would read that as drift.
             out=$(migra --unsafe --schema "$schema" "$local_url" "$prod_url") && code=0 || code=$?
             if [ "$code" -eq 0 ] && [ -z "$out" ]; then
               echo "Schema '$schema': no drift."
