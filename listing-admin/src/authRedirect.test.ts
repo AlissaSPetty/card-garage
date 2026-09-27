@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { sanitizeNextPath, signInPath } from "./authRedirect";
+import { describe, expect, it, vi } from "vitest";
+import { renderHook } from "@testing-library/react";
+import { createElement } from "react";
+import { MemoryRouter } from "react-router-dom";
+import { sanitizeNextPath, signInPath, useSignInRedirect } from "./authRedirect";
+
+const navigate = vi.fn();
+vi.mock("react-router-dom", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-router-dom")>();
+  return { ...actual, useNavigate: () => navigate };
+});
 
 describe("sanitizeNextPath", () => {
   it("falls back to / for null/undefined/empty", () => {
@@ -38,5 +47,29 @@ describe("signInPath", () => {
   it("sanitizes hostile input before encoding", () => {
     expect(signInPath("//evil.com")).toBe("/auth");
     expect(signInPath("https://evil.com")).toBe("/auth");
+  });
+});
+
+describe("useSignInRedirect", () => {
+  it("navigates to /auth carrying the pathname, search AND hash", () => {
+    // The hash is what carries a fragment target like /settings#set-sec-plan
+    // through the sign-in round-trip; it was previously dropped by this helper.
+    navigate.mockClear();
+    const { result } = renderHook(() => useSignInRedirect(), {
+      wrapper: ({ children }) =>
+        createElement(
+          MemoryRouter,
+          { initialEntries: ["/settings?tab=plan#set-sec-plan"] },
+          children,
+        ),
+    });
+    result.current();
+    expect(navigate).toHaveBeenCalledWith(
+      signInPath("/settings?tab=plan#set-sec-plan"),
+    );
+    // Guard against the regression: the encoded next path must include the hash.
+    expect(navigate.mock.calls[0][0]).toContain(
+      encodeURIComponent("#set-sec-plan"),
+    );
   });
 });

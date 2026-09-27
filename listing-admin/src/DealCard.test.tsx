@@ -168,4 +168,15 @@ describe("DealCard sold-source badge", () => {
     expect(screen.getByText("PriceCharting")).toBeInTheDocument();
     expect(screen.queryByText(/comp from/)).not.toBeInTheDocument();
   });
+
+  // market_deal_finder gates on is_real_sold_source, so a null/legacy source
+  // should never reach a deal card. Assert the "always real-sold" assumption is
+  // enforced client-side too: no "Legacy" badge if that gate ever slips.
+  it("renders NO badge for a null sold_source (never a Legacy badge)", () => {
+    renderCard({ ...DEAL, sold_source: null as unknown as string }, SESSION);
+    expect(screen.queryByText("Legacy")).not.toBeInTheDocument();
+    // The surrounding copy still renders around the absent badge.
+    expect(screen.getByText(/comp from 5 sales/)).toBeInTheDocument();
+    expect(screen.getByText(/listing seen/)).toBeInTheDocument();
+  });
 });
