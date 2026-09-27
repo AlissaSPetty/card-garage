@@ -1,0 +1,15 @@
+# Hand-curated press.pokemon.com product name -> pokemon_card_images.card_set map.
+#
+# Read by listing-pipeline/cli/scrape-pokemon-press-set-images.ts. Same posture as
+# tcgdex-set-image-map.tsv: press names and tcgcsv group names are different
+# vocabularies, so anything the automatic normalizer cannot resolve is a human
+# decision, recorded here.
+#
+# Format: <press product name><TAB><card_set>
+#   - a blank card_set means "deliberately skip this press product"
+#   - lines starting with # are comments
+#   - the press name is matched case/punctuation-insensitively
+#
+# Only add a row after checking the press product really IS that catalog set --
+# a wrong row silently publishes the wrong logo for a whole set.
+press_name	card_set
