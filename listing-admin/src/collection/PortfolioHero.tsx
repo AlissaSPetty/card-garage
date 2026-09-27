@@ -115,7 +115,7 @@ export default function PortfolioHero({
             label="Net today"
             value={netToday == null ? "—" : fmtDeltaDollars(netToday)}
             delta={netToday}
-            title="Today's TCGplayer move across your cards, counted once per card."
+            title="Today's TCGplayer move across your cards, counted once per card. Cards valued from an eBay sold comp are excluded — their value is pinned to that comp until it refreshes, so a TCGplayer move does not change it."
           />
         </dl>
 

@@ -1069,6 +1069,7 @@ export default function CardDetailPage({
             card={card}
             isSealed={sealedProduct}
             collectionFinishes={collectionFinishes}
+            soldByFinish={soldByFinish}
             collectionQuantities={collectionQuantities.data}
             collectionAdjust={collectionAdjust}
             collectionLots={collectionLots.data}

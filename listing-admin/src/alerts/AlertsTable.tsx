@@ -97,11 +97,18 @@ export default function AlertsTable({
               const thresholds = row.chips
                 .map((c) => c.thresholdCents)
                 .filter((t): t is number => t != null);
-              // The 24h move as a % of the prior price, on the same basis as
-              // the dollar delta already shown beside the figure.
+              // The 24h move as a % of the prior price, measured on the basis
+              // the delta is actually on: `deltaCents` is the TCGplayer move,
+              // so the denominator must be the TCG price, NOT "Price now"
+              // (which is the sold comp whenever one exists). Mixing them
+              // divided a TCG move by a sold value and printed an impossible
+              // figure — Lugia 149/147 showed "-$3,100 · -58.9%" against a
+              // $2,166 sold price whose real TCG move was $4,500 → $1,400
+              // (-68.9%). Null without a TCG baseline: there is no honest
+              // denominator, and no percentage is better than a wrong one.
               const deltaPct =
-                row.deltaCents != null && row.currentPriceCents != null
-                  ? pctChange(row.currentPriceCents - row.deltaCents, row.currentPriceCents)
+                row.deltaCents != null && row.tcgBaselineCents != null
+                  ? pctChange(row.tcgBaselineCents - row.deltaCents, row.tcgBaselineCents)
                   : null;
               // "Price now" is a sold comp only when a source-backed sample
               // exists; otherwise it's the plain TCG price (no sold claim, no

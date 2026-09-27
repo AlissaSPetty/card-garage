@@ -1098,6 +1098,15 @@ function sumDeltas(lines: readonly PortfolioLine[]): number | null {
   let any = false;
   for (const line of lines) {
     if (line.deltaCents == null || seen.has(line.cardId)) continue;
+    // The delta column is the TCGplayer move, but a line whose value is driven
+    // by a sold comp is PINNED to that comp — a TCG move does not change the
+    // number this figure sits under, so counting it reported a change the
+    // portfolio never made. Left unguarded it could also exceed the holding's
+    // whole value (Lugia 149/147: a -$3,100 TCG move on a $2,166 sold-driven
+    // holding read as "Net today -$3,100"), which is impossible on its face.
+    // Not marked `seen`: another finish of the same card may still be
+    // TCG-driven and is the honest carrier of that card's move.
+    if (soldCompDrivesValue(line)) continue;
     seen.add(line.cardId);
     sum += line.deltaCents * line.quantity;
     any = true;
@@ -1113,7 +1122,13 @@ export function netTodayCents(lines: readonly PortfolioLine[]): number | null {
 export type Mover = {
   line: PortfolioLine;
   deltaCents: number;
-  /** Move as a share of the holding's current unit value, 0–100. */
+  /**
+   * The move as a percentage of the TCGplayer price it was measured against —
+   * i.e. of YESTERDAY's TCG price, so a drop is bounded by -100%. Measuring it
+   * against `unitValueCents` mixed bases: that value can be a sold comp, and
+   * dividing a TCG move by a sold-driven value produced figures past -100%
+   * (a -$3,100 move on a $2,166 blended value read as -143%).
+   */
   deltaPct: number | null;
 };
 
@@ -1136,10 +1151,13 @@ export function topMovers(lines: readonly PortfolioLine[], limit: number): Mover
     .map((line) => ({
       line,
       deltaCents: line.deltaCents as number,
-      deltaPct:
-        line.unitValueCents && line.unitValueCents > 0
-          ? ((line.deltaCents as number) / line.unitValueCents) * 100
-          : null,
+      deltaPct: (() => {
+        const delta = line.deltaCents as number;
+        // Prior TCG price = today's TCG price minus today's move.
+        const priorTcg = line.tcgUnitCents == null ? null : line.tcgUnitCents - delta;
+        if (priorTcg == null || priorTcg <= 0) return null;
+        return (delta / priorTcg) * 100;
+      })(),
     }))
     .sort((a, b) => Math.abs(b.deltaCents) - Math.abs(a.deltaCents))
     .slice(0, limit);

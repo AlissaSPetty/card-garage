@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { TcgFinish } from "./tcgFinishScope";
 import { fmtCents, tcgcsvPricesForFinish, tcgPrimaryCents } from "./CardPricingPanel";
+import { combineUnitValueCents } from "./usePortfolioValuation";
 import { collectionKey, type CollectionQuantities, useCollectionAdjust } from "./useCollection";
 import {
   type CollectionLot,
@@ -49,6 +50,8 @@ export type MyCollectionPanelProps = {
    */
   isSealed?: boolean;
   collectionFinishes: string[];
+  /** Per-finish sold comps, so holding values match the SQL value-at-add capture. */
+  soldByFinish?: Record<string, { average_price_cents: number | null }> | undefined;
   collectionQuantities: CollectionQuantities | undefined;
   collectionAdjust: ReturnType<typeof useCollectionAdjust>;
   collectionLots: CollectionLot[] | undefined;
@@ -89,6 +92,7 @@ export default function MyCollectionPanel({
   card,
   isSealed = false,
   collectionFinishes,
+  soldByFinish,
   collectionQuantities,
   collectionAdjust,
   collectionLots,
@@ -140,10 +144,26 @@ export default function MyCollectionPanel({
 
   /** Today's TCGplayer unit price for a finish — the same figure the P&L block
    *  below sums, reused per lot row to express change since it was added. */
+  /**
+   * Today's unit value for a finish, on the SAME basis the DB captured
+   * `market_value_at_add_cents` with: `card_market_value_cents()` is
+   * `greatest(tcg_primary, sold_average)`, i.e. combineUnitValueCents. Reading
+   * TCG alone here made a lot added seconds ago report a change — a card whose
+   * sold comp sits above TCG was captured at the sold value and then measured
+   * against the lower TCG one (Lugia 149/147: captured $2166 sold, displayed
+   * $1400 TCG, "-35% since added" on a brand-new lot).
+   *
+   * Uncapped `combineUnitValueCents`, not the portfolio's asking-capped
+   * `blendUnitValueCents`: the cap targets the portfolio TOTAL only, and the
+   * per-card surfaces (catalog tiles, this panel) plus the SQL capture are all
+   * on the uncapped blend.
+   */
   const finishUnitCents = (finish: string): number | null => {
     const tcgRaw = card?.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
     const tcgDetail = tcgcsvPricesForFinish(tcgRaw ?? null, finish as TcgFinish);
-    return tcgPrimaryCents(tcgDetail) ?? card?.tcgplayer_price_cents ?? null;
+    const tcgCents = tcgPrimaryCents(tcgDetail) ?? card?.tcgplayer_price_cents ?? null;
+    const soldCents = soldByFinish?.[finish]?.average_price_cents ?? null;
+    return combineUnitValueCents(tcgCents, soldCents);
   };
 
   return (
