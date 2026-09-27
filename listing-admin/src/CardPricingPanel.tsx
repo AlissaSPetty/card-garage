@@ -22,7 +22,7 @@ import SoldTrustMeter from "./SoldTrustMeter";
 import { tcgPrimaryBasis, tcgPriceBadge } from "./tcgPriceBasis";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
-import { soldRangeLabel, isThinSoldSample } from "./catalogTile";
+import { soldRangeLabel, isThinSoldSample } from "./soldRange";
 import { timeAgo } from "./timeAgo";
 
 export type PricingCardInfo = {
