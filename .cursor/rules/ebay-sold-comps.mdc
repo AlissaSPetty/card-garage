@@ -187,7 +187,7 @@ Runbook hints:
 - `processSoldFinish` with `recordSnapshots=true` does one extra SELECT before the upsert to read prior values. This adds one DB round-trip per finish per queue-worker invocation.
 - `tcgcsv-catalog-retry-failed` gate on `ingest_running=true` is mandatory — not optional.
 - `MARKET_SOLD_COMPS_MAX_ATTEMPTS` minimum is 1. Clamped [1,20] in the worker.
-- `MARKET_SOLD_COMPS_BATCH_SIZE` default is 4 in the worker (vs 1 in the old batch ingest). Clamped [1,22] (ceiling raised 20→22 on 2026-09-16 for the `20261060000000` Stage-3 pair; the clamp lives in code, so a higher secret is silently reduced until a worker with a higher ceiling is deployed).
+- `MARKET_SOLD_COMPS_BATCH_SIZE` default is 4 in the worker (vs 1 in the old batch ingest). Clamped [1,22] (ceiling raised 20→22 on 2026-09-16 for the `20261072000000` Stage-3 pair; the clamp lives in code, so a higher secret is silently reduced until a worker with a higher ceiling is deployed).
 - Realtime: `market_sold_comps` and `listing_catalog_meta` are in `supabase_realtime`. Queue tables, dead letter, and `pokemon_card_market_refresh` are **not** realtime.
 - The `market_sold_comps_next_cards` RPC is retained but unused by the queue worker. May be dropped in a future migration.
 - `refresh_tier` and `recompute_pokemon_market_tiers` are still in service for the BIN/active comps path. Do NOT remove them — they are out of scope for the sold path.
