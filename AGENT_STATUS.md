@@ -183,11 +183,12 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none — feature complete
 
 ## collab-binders-capabilities-gates
-- Status: in-progress
+- Status: done
 - Owner: card-garage (lead, this session)
-- Updated: 2026-09-05T20:13Z
+- Updated: 2026-09-27
 - Task: Thread useCollectionCapabilities into every mutation-bearing leaf (Outstanding §4 of COLLABORATIVE_BINDERS.md)
-- Next: IC agent delivering; lead to verify tsc + tests
+- LANDED: commit `587e5cb` ("feat(binders): capabilities gate on mutation leaves") is an ancestor of `main`. Verified 2026-09-16 (read-only, per issue #33): 15 of the 16 leaves the commit lists (CatalogGrid, CollectionQuantityStepper, CardDetailPage, MyCollectionPanel, CollectionPage, PokemonDashboard, SearchPage, SetCompletionPage, HoldingsList, SealedHoldingsList, LotLineList, CollectionCsvImportModal, useQuickAddSearch, PriceAlertsPanel, CollectionPrimitives) reference `collectionWriteGate`/`useCollectionCapabilities` directly. The 16th, `HoldingsToolbar`, is a presentational search-bar shell whose callbacks come from the already-gated `HoldingsList`/`SealedHoldingsList` parents, so it needs no direct gate. This PR adds unit coverage for the gate (`collectionWriteGate.test.ts`).
+- Next: none — feature complete. Close issue #33 when this PR merges.
 - Blocker: none
 
 ## collab-binders-collection-scope
