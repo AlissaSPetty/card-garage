@@ -13,11 +13,12 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.1"
+    "@supabase/supabase-js": "^2.49.1",
+    "sharp": "^0.35.4"
   },
   "devDependencies": {
+    "@types/node": "^22.10.2",
     "dotenv": "^16.4.7",
-    "tsx": "^4.19.2",
-    "@types/node": "^22.10.2"
+    "tsx": "^4.19.2"
   }
 }
