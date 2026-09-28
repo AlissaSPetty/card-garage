@@ -102,7 +102,7 @@ describe("DealCard price anchors", () => {
   // 1 - 10000/15000 = 33.3% -> 33%; savings vs. the headline = $50.00.
   it("uses TCGplayer as the headline (lower anchor) with the comp as a footnote, and the badge/savings match it", () => {
     renderCard(DEAL, SESSION);
-    expect(screen.getByText(/^TCGplayer\s+\$150\.00$/)).toBeInTheDocument();
+    expect(screen.getByText(/^market\s+\$150\.00$/)).toBeInTheDocument();
     expect(screen.getByText("−33%")).toBeInTheDocument();
     expect(screen.getByText(/^Sold comp\s+\$180\.00$/)).toBeInTheDocument();
     expect(screen.getByText(/^Saves \$50\.00/)).toBeInTheDocument();
@@ -140,7 +140,7 @@ describe("DealCard price anchors", () => {
       SESSION,
     );
     expect(screen.getByText(/^comp\s+\$150\.00$/)).toBeInTheDocument();
-    expect(screen.getByText(/^TCGplayer market\s+\$150\.00$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Market\s+\$150\.00$/)).toBeInTheDocument();
     expect(screen.getByText("−33%")).toBeInTheDocument();
   });
 
@@ -152,8 +152,28 @@ describe("DealCard price anchors", () => {
       SESSION,
     );
     expect(screen.getByText(/^comp\s+\$150\.00$/)).toBeInTheDocument();
-    expect(screen.getByText(/^TCGplayer market\s+\$180\.00$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Market\s+\$180\.00$/)).toBeInTheDocument();
     expect(screen.getByText("−33%")).toBeInTheDocument();
+  });
+
+  // Each anchor carries a small badge naming its source: "TCGplayer" beside
+  // the market price, the comp's sold-source badge beside the comp — so the
+  // provenance travels with the number whether it's the headline or footnote.
+  it("labels each anchor with its source badge", () => {
+    renderCard(DEAL, SESSION);
+    const headline = screen.getByText(/^market\s+\$150\.00$/).parentElement!;
+    expect(headline).toHaveTextContent("TCGplayer");
+    const footnote = screen.getByText(/^Sold comp\s+\$180\.00$/).parentElement!;
+    expect(footnote).toHaveTextContent("Observed");
+  });
+
+  it("puts the comp's source badge on the headline when the comp is the lower anchor", () => {
+    renderCard(
+      { ...DEAL, sold_avg_cents: 15000, tcg_market_cents: 18000, discount_pct: 33, savings_cents: 5000 },
+      SESSION,
+    );
+    expect(screen.getByText(/^comp\s+\$150\.00$/).parentElement!).toHaveTextContent("Observed");
+    expect(screen.getByText(/^Market\s+\$180\.00$/).parentElement!).toHaveTextContent("TCGplayer");
   });
 
   // The badge and "Saves" are the view's headline columns verbatim — the same

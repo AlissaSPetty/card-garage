@@ -2,8 +2,13 @@ import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
 import MarkSoldControl from "./MarkSoldControl";
-import { isRealSoldSource, soldSourceMeta, soldSourceTooltip } from "./soldCompSource";
-import { resolveDealAnchors } from "./dealAnchors";
+import {
+  isRealSoldSource,
+  soldSourceMeta,
+  soldSourceTooltip,
+  type SoldSourceMeta,
+} from "./soldCompSource";
+import { resolveDealAnchors, type DealAnchor as DealAnchorValue } from "./dealAnchors";
 import type { DealRow } from "./useDealFinder";
 
 /**
@@ -87,18 +92,16 @@ export default function DealCard({
 
         <div className="deal-card-prices">
           <span className="deal-card-bin tabular-nums">{fmtCents(deal.bin_price_cents)}</span>
-          <DealAnchor label={headline.kind === "tcg" ? "TCGplayer" : "comp"} cents={headline.cents} />
+          <DealAnchor anchor={headline} deal={deal} soldSourceBadge={soldSourceBadge} />
           <span className="deal-card-badge">−{deal.headline_discount_pct}%</span>
         </div>
 
         {/* The other anchor, when there is one, reads as supporting context
-            rather than a second competing price — smaller, muted, no
-            strike-through, and no badge of its own. */}
+            rather than a second competing price — smaller, muted, italic, no
+            strike-through, and no discount badge of its own. */}
         {footnote && (
           <div className="deal-card-footnote text-muted tabular-nums">
-            {footnote.kind === "tcg"
-              ? `TCGplayer market ${fmtCents(footnote.cents)}`
-              : `Sold comp ${fmtCents(footnote.cents)}`}
+            <DealAnchor anchor={footnote} deal={deal} soldSourceBadge={soldSourceBadge} footnote />
           </div>
         )}
 
@@ -107,22 +110,11 @@ export default function DealCard({
               is_real_sold_source), but not every real source publishes a sale
               count — PriceCharting returns a bare aggregate, so sold_sample_size
               is NULL there. Drop the clause rather than print "from null sales".
-              This provenance describes the comp itself, so it applies whether
-              the comp is shown as the headline or as the footnote above. */}
+              The comp's source badge sits beside the comp price itself (headline
+              or footnote), next to the TCGplayer badge on the other anchor. */}
           {`Saves ${fmtCents(deal.headline_savings_cents)}`}
           {deal.sold_sample_size != null &&
             ` · comp from ${deal.sold_sample_size} sale${deal.sold_sample_size === 1 ? "" : "s"}`}
-          {soldSourceBadge && (
-            <>
-              {" · "}
-              <span
-                className={`sold-source-badge sold-source-badge--sm sold-source-badge--${soldSourceBadge.variant}`}
-                title={soldSourceTooltip(deal.sold_source, null, deal.sold_sample_size)}
-              >
-                {soldSourceBadge.label}
-              </span>
-            </>
-          )}
           {` · listing seen ${formatRelativeAgo(deal.bin_updated_at)}`}
         </div>
       </div>
@@ -149,15 +141,44 @@ export default function DealCard({
 }
 
 /**
- * The headline reference price the listing beats — whichever of the sold
- * comp or the TCGplayer market is lower (see dealAnchors.ts). The label is
- * text (not just the strike-through) so it reads correctly for screen
- * readers, not just visually.
+ * One reference price the listing is measured against — the sold comp or the
+ * TCGplayer market — followed by a small badge naming where the number came
+ * from (TCGplayer, or the comp's sold source: Est. / PriceCharting / Observed).
+ * The headline anchor is struck through beside the BIN price; the footnote one
+ * is not. Labels are text, so the price reads correctly for screen readers.
  */
-function DealAnchor({ label, cents }: { label: string; cents: number }) {
+function DealAnchor({
+  anchor,
+  deal,
+  soldSourceBadge,
+  footnote = false,
+}: {
+  anchor: DealAnchorValue;
+  deal: DealRow;
+  soldSourceBadge: SoldSourceMeta | null;
+  footnote?: boolean;
+}) {
+  const isTcg = anchor.kind === "tcg";
+  const label = isTcg ? (footnote ? "Market" : "market") : footnote ? "Sold comp" : "comp";
   return (
-    <span className="deal-card-comp text-muted tabular-nums">
-      {label} {fmtCents(cents)}
+    <span className="deal-card-anchor">
+      <span className={footnote ? undefined : "deal-card-comp text-muted tabular-nums"}>
+        {label} {fmtCents(anchor.cents)}
+      </span>
+      {isTcg ? (
+        <span className="tcg-basis-badge tcg-basis-badge--sm deal-card-source-badge">
+          TCGplayer
+        </span>
+      ) : (
+        soldSourceBadge && (
+          <span
+            className={`sold-source-badge sold-source-badge--sm sold-source-badge--${soldSourceBadge.variant} deal-card-source-badge`}
+            title={soldSourceTooltip(deal.sold_source, null, deal.sold_sample_size)}
+          >
+            {soldSourceBadge.label}
+          </span>
+        )
+      )}
     </span>
   );
 }
