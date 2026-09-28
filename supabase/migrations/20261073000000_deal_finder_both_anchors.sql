@@ -57,8 +57,21 @@
 --    Matching is on lower(btrim()) with internal whitespace collapsed, so case
 --    and stray spacing cannot defeat it. Full per-value classification (with
 --    prod counts) is in the PR description for data-audit PR 1.
--- 5. New LAST output column tcg_market_cents (create or replace view can only
---    append). discount_pct stays measured against the comp.
+-- 5. New output columns, appended LAST (create or replace view can only
+--    append), in this order:
+--    - tcg_market_cents: the per-finish TCGplayer baseline (t.tcg_cents), NULL
+--      when TCGplayer has no price for the finish.
+--    - headline_discount_pct / headline_savings_cents: the discount and dollar
+--      savings measured against the HEADLINE anchor — the LOWER of the comp
+--      and the per-finish TCGplayer price (h.anchor_cents; comp on a tie, and
+--      comp when there is no TCGplayer price). These are the numbers the deal
+--      card shows AND the ones every client filter/sort reads, so a card
+--      badged "-24%" can never pass a "25% or more" filter. Same expression
+--      shape, rounding and int types as discount_pct/savings_cents, so on a
+--      comp-headline row they are byte-identical to those columns. Because the
+--      band requires >= 20% under both anchors, headline_discount_pct >= 20.
+--    discount_pct / savings_cents are UNCHANGED (still measured against the
+--    comp) and kept for compatibility; nothing in the app filters on them.
 --
 -- WHAT DOES NOT CHANGE
 -- is_real_sold_source(), the 30-day comp freshness backstop, the low-value
@@ -95,7 +108,11 @@ select
     (1 - (b.bin_cents::numeric / s.average_price_cents)) * 100
   )::int as discount_pct,
   r.listing_condition            as bin_condition,
-  t.tcg_cents                    as tcg_market_cents
+  t.tcg_cents                    as tcg_market_cents,
+  round(
+    (1 - (b.bin_cents::numeric / h.anchor_cents)) * 100
+  )::int as headline_discount_pct,
+  h.anchor_cents - b.bin_cents   as headline_savings_cents
 from public.market_rss_cards r
 join public.market_sold_comps s
   on s.pokemon_card_image_id = r.pokemon_card_image_id
@@ -132,6 +149,18 @@ cross join lateral (
     ) as tcg_cents
   ) x
 ) t
+cross join lateral (
+  -- anchor_cents: the HEADLINE anchor the displayed discount is measured
+  -- against — the lower of the comp and the per-finish TCGplayer price. The
+  -- comp on a tie (same value either way) and whenever TCGplayer has no
+  -- positive price for the finish (NULL > 0 is not true -> else branch).
+  -- Both inputs are int, so headline_savings_cents stays int like
+  -- savings_cents.
+  select case
+    when t.tcg_cents > 0 and t.tcg_cents < s.average_price_cents then t.tcg_cents
+    else s.average_price_cents
+  end as anchor_cents
+) h
 cross join lateral (
   -- Normalized condition for the exclusion lists below: case-, edge- and
   -- internal-whitespace-insensitive. NULL stays NULL (unstated).
@@ -243,4 +272,4 @@ where r.pokemon_card_image_id is not null
   );
 
 comment on view public.market_deal_finder is
-  'Active BIN listings priced at least 20% under BOTH a REAL sold comp (never a browse_estimate asking value) AND the per-finish TCGplayer market price when one exists (20261073000000; comp-only when TCGplayer has no price for the finish). Quality gating lives here, not in the client: BIN freshness, comp freshness, sample_size is distinct from 0, the low-value floor, the [0.25, 0.80] BIN/comp band, the BIN <= 0.80 x TCG leg, listing-condition exclusions (graded/for-parts on anything; any non-new stated condition on sealed), and the per-finish TCGplayer ratio guard. PriceCharting is exempt from the ratio guard''s 0.25x LOW side only; its 4x HIGH side IS enforced (20261061000000). discount_pct is measured against the comp; tcg_market_cents (last column) is the per-finish TCGplayer baseline, NULL when there is none. bin_condition (20261063000000) is the eBay-reported condition of the linked listing (nullable). Anon-readable by design — every row is an eBay affiliate surface.';
+  'Active BIN listings priced at least 20% under BOTH a REAL sold comp (never a browse_estimate asking value) AND the per-finish TCGplayer market price when one exists (20261073000000; comp-only when TCGplayer has no price for the finish). Quality gating lives here, not in the client: BIN freshness, comp freshness, sample_size is distinct from 0, the low-value floor, the [0.25, 0.80] BIN/comp band, the BIN <= 0.80 x TCG leg, listing-condition exclusions (graded/for-parts on anything; any non-new stated condition on sealed), and the per-finish TCGplayer ratio guard. PriceCharting is exempt from the ratio guard''s 0.25x LOW side only; its 4x HIGH side IS enforced (20261061000000). discount_pct/savings_cents are measured against the comp; tcg_market_cents is the per-finish TCGplayer baseline, NULL when there is none; headline_discount_pct/headline_savings_cents (last two columns) are measured against the LOWER of comp and tcg_market_cents (comp on a tie or when there is no TCGplayer price) — the numbers the deal card displays and every client filter/sort reads. bin_condition (20261063000000) is the eBay-reported condition of the linked listing (nullable). Anon-readable by design — every row is an eBay affiliate surface.';

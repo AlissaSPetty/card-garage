@@ -39,11 +39,13 @@ export default function DealCard({
     : null;
 
   // The lower of the two anchors (sold comp vs. per-finish TCGplayer market)
-  // is the headline — shown full-size beside the BIN price, with the discount
-  // badge and "Saves $X" measured against it so the numbers always agree. The
-  // other anchor (if any) becomes a small footnote rather than a second
-  // competing price (operator feedback, data-audit PR 1 — see dealAnchors.ts).
-  const { headline, footnote, discountPct, savingsCents } = resolveDealAnchors(deal);
+  // is the headline — shown full-size beside the BIN price. The other anchor
+  // (if any) becomes a small footnote rather than a second competing price
+  // (operator feedback, data-audit PR 1 — see dealAnchors.ts). The badge and
+  // "Saves $X" are the view's headline_discount_pct / headline_savings_cents —
+  // measured against that same lower anchor server-side, and the exact numbers
+  // the min-discount filter and discount/savings sorts read (useDealFinder).
+  const { headline, footnote } = resolveDealAnchors(deal);
 
   return (
     <li className="deal-card">
@@ -86,14 +88,14 @@ export default function DealCard({
         <div className="deal-card-prices">
           <span className="deal-card-bin tabular-nums">{fmtCents(deal.bin_price_cents)}</span>
           <DealAnchor label={headline.kind === "tcg" ? "TCGplayer" : "comp"} cents={headline.cents} />
-          <span className="deal-card-badge">−{discountPct}%</span>
+          <span className="deal-card-badge">−{deal.headline_discount_pct}%</span>
         </div>
 
         {/* The other anchor, when there is one, reads as supporting context
             rather than a second competing price — smaller, muted, no
             strike-through, and no badge of its own. */}
         {footnote && (
-          <div className="deal-card-footnote text-muted text-xs tabular-nums">
+          <div className="deal-card-footnote text-muted tabular-nums">
             {footnote.kind === "tcg"
               ? `TCGplayer market ${fmtCents(footnote.cents)}`
               : `Sold comp ${fmtCents(footnote.cents)}`}
@@ -107,7 +109,7 @@ export default function DealCard({
               is NULL there. Drop the clause rather than print "from null sales".
               This provenance describes the comp itself, so it applies whether
               the comp is shown as the headline or as the footnote above. */}
-          {`Saves ${fmtCents(savingsCents)}`}
+          {`Saves ${fmtCents(deal.headline_savings_cents)}`}
           {deal.sold_sample_size != null &&
             ` · comp from ${deal.sold_sample_size} sale${deal.sold_sample_size === 1 ? "" : "s"}`}
           {soldSourceBadge && (

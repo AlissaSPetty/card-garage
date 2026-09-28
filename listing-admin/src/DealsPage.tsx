@@ -116,13 +116,13 @@ export default function DealsPage({ session }: Props) {
           <p className="text-muted">Loading…</p>
         ) : deals.length === 0 ? (
           <p className="text-muted">
-            No listings currently under comp at these thresholds. Try a lower minimum
+            No deals at these thresholds. Try a lower minimum
             discount — active listings are re-checked on a weekly crawl, so the list moves.
           </p>
         ) : (
           <>
             <p className="text-muted text-sm">
-              {deals.length} listing{deals.length === 1 ? "" : "s"} under comp
+              {deals.length} deal{deals.length === 1 ? "" : "s"}
             </p>
             <ul className="deal-list">
               {deals.map((d) => (

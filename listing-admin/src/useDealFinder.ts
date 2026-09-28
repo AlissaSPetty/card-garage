@@ -55,15 +55,30 @@ export type DealRow = {
    * this finish — the deal is then comp-only. `discount_pct` stays vs the comp.
    */
   tcg_market_cents: number | null;
+  /**
+   * Discount / dollar savings vs the HEADLINE anchor — the LOWER of the comp and
+   * `tcg_market_cents` (comp on a tie or when there is no TCGplayer price),
+   * computed by the view (20261073000000). These are the numbers DealCard shows
+   * and the ones the min-discount filter and discount/savings sorts read, so the
+   * badge and the filter can never disagree. Always >= 20 (the band requires
+   * >= 20% under both anchors). `discount_pct`/`savings_cents` above stay
+   * comp-based and are not used for filtering.
+   */
+  headline_discount_pct: number;
+  headline_savings_cents: number;
 };
 
 const DEAL_SELECT =
-  "pokemon_card_image_id, card_type, name, card_set, card_number, series, rarity, image_url, tcgplayer_price_cents, bin_price_cents, bin_listing_url, bin_ebay_item_id, bin_updated_at, sold_avg_cents, sold_sample_size, sold_source, sold_checked_at, savings_cents, discount_pct, bin_condition, tcg_market_cents";
+  "pokemon_card_image_id, card_type, name, card_set, card_number, series, rarity, image_url, tcgplayer_price_cents, bin_price_cents, bin_listing_url, bin_ebay_item_id, bin_updated_at, sold_avg_cents, sold_sample_size, sold_source, sold_checked_at, savings_cents, discount_pct, bin_condition, tcg_market_cents, headline_discount_pct, headline_savings_cents";
 
 export type DealSort = "discount" | "savings" | "price" | "newest" | "oldest";
 
 export type DealFilters = {
-  /** Minimum discount percent (the view floors at 20). */
+  /**
+   * Minimum discount percent, measured against the headline (lower) anchor —
+   * `headline_discount_pct`, so it is the same number the card's badge shows.
+   * The view floors at 20.
+   */
   minDiscountPct: number;
   /** Ignore listings under this price — sub-$5 "deals" are noise for most sellers. */
   minPriceCents: number;
@@ -98,7 +113,7 @@ export function useDealFinder(filters: DealFilters) {
       let q = supabase
         .from("market_deal_finder")
         .select(DEAL_SELECT)
-        .gte("discount_pct", filters.minDiscountPct)
+        .gte("headline_discount_pct", filters.minDiscountPct)
         .gte("bin_price_cents", filters.minPriceCents);
 
       // See DealFilters.minSampleSize: "any" must not become a NOT NULL filter.
@@ -110,14 +125,14 @@ export function useDealFinder(filters: DealFilters) {
       // time, the same value DealCard renders as "seen X ago".
       q =
         filters.sort === "savings"
-          ? q.order("savings_cents", { ascending: false })
+          ? q.order("headline_savings_cents", { ascending: false })
           : filters.sort === "price"
             ? q.order("bin_price_cents", { ascending: true })
             : filters.sort === "newest"
               ? q.order("bin_updated_at", { ascending: false })
               : filters.sort === "oldest"
                 ? q.order("bin_updated_at", { ascending: true })
-                : q.order("discount_pct", { ascending: false });
+                : q.order("headline_discount_pct", { ascending: false });
 
       const { data, error } = await q.limit(PAGE_SIZE);
       if (error) throw new Error(error.message);

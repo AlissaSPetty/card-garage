@@ -11,7 +11,11 @@
 //      any non-new stated condition on SEALED; Used on a single and an
 //      unstated condition stay visible,
 //   5. tcg_market_cents carries the per-finish baseline (NULL when none), and
-//      anon can still read the view (security_invoker + the function call).
+//      anon can still read the view (security_invoker + the function call),
+//   6. headline_discount_pct / headline_savings_cents (what DealCard shows and
+//      every client filter/sort reads) equal the comp-based discount_pct /
+//      savings_cents when TCGplayer is NULL or >= the comp, and are measured
+//      against TCGplayer (same round() semantics) when it is below the comp.
 //
 // Opt-in only (never runs under plain `npm test` / CI):
 //   1. `supabase start` (+ `supabase db reset` to be sure migrations are current)
@@ -213,6 +217,44 @@ const FIXTURES: Fixture[] = [
     condition: null,
   },
   {
+    // TCGplayer ABOVE the comp -> comp is the headline anchor; the headline
+    // columns must be byte-identical to discount_pct / savings_cents.
+    key: "tcg-above-comp",
+    cardType: "Holo",
+    cardNumber: "11/100",
+    rarity: "Rare Holo",
+    legacyTcgCents: 12000,
+    pricesByFinish: { Holofoil: { market_cents: 12000 } },
+    binCents: 5000,
+    soldCents: SOLD,
+    condition: "Ungraded",
+  },
+  {
+    // Tie -> comp headline (the value is the same either way).
+    key: "tcg-equals-comp",
+    cardType: "Holo",
+    cardNumber: "12/100",
+    rarity: "Rare Holo",
+    legacyTcgCents: SOLD,
+    pricesByFinish: { Holofoil: { market_cents: SOLD } },
+    binCents: 5000,
+    soldCents: SOLD,
+    condition: "Ungraded",
+  },
+  {
+    // TCGplayer below the comp, just clearing the TCG leg: 6000/7700 = 0.779.
+    // vs comp: 1 - 6000/9000 = 33.3% -> 33; vs TCG: 22.08% -> 22.
+    key: "tcg-below-comp-near-floor",
+    cardType: "Holo",
+    cardNumber: "13/100",
+    rarity: "Rare Holo",
+    legacyTcgCents: 7700,
+    pricesByFinish: { Holofoil: { market_cents: 7700 } },
+    binCents: 6000,
+    soldCents: 9000,
+    condition: "Ungraded",
+  },
+  {
     // Blank card_number but a rarity = a CARD (unnumbered energy / Blue Border
     // promo), not a sealed product, so "Ungraded" is a normal single condition.
     key: "blank-number-card",
@@ -309,7 +351,9 @@ describeIfEnabled("market_deal_finder both anchors (integration)", () => {
   async function dealFor(key: string, client: SupabaseClient = admin) {
     const { data, error } = await client
       .from("market_deal_finder")
-      .select("pokemon_card_image_id, discount_pct, tcg_market_cents, bin_condition")
+      .select(
+        "pokemon_card_image_id, discount_pct, savings_cents, tcg_market_cents, bin_condition, headline_discount_pct, headline_savings_cents",
+      )
       .eq("pokemon_card_image_id", cardIds.get(key)!);
     expect(error).toBeNull();
     return data ?? [];
@@ -365,9 +409,67 @@ describeIfEnabled("market_deal_finder both anchors (integration)", () => {
     expect(await dealFor("blank-number-card")).toHaveLength(1);
   });
 
-  it("stays anon-readable, including tcg_market_cents", async () => {
+  it("stays anon-readable, including tcg_market_cents and the headline columns", async () => {
     const rows = await dealFor("under-both", anon);
     expect(rows).toHaveLength(1);
     expect(rows[0].tcg_market_cents).toBe(8000);
+    expect(rows[0].headline_discount_pct).toBe(38);
+    expect(rows[0].headline_savings_cents).toBe(3000);
+  });
+
+  describe("headline_discount_pct / headline_savings_cents", () => {
+    it("equal the comp-based columns when there is no TCGplayer price", async () => {
+      const [row] = await dealFor("no-tcg");
+      expect(row.headline_discount_pct).toBe(row.discount_pct);
+      expect(row.headline_savings_cents).toBe(row.savings_cents);
+      expect(row.headline_discount_pct).toBe(50);
+      expect(row.headline_savings_cents).toBe(5000);
+    });
+
+    it("equal the comp-based columns when TCGplayer is above the comp", async () => {
+      const rows = await dealFor("tcg-above-comp");
+      expect(rows).toHaveLength(1);
+      expect(rows[0].tcg_market_cents).toBe(12000);
+      expect(rows[0].headline_discount_pct).toBe(rows[0].discount_pct);
+      expect(rows[0].headline_savings_cents).toBe(rows[0].savings_cents);
+      expect(rows[0].headline_discount_pct).toBe(50);
+    });
+
+    it("equal the comp-based columns on a comp/TCG tie", async () => {
+      const rows = await dealFor("tcg-equals-comp");
+      expect(rows).toHaveLength(1);
+      expect(rows[0].headline_discount_pct).toBe(rows[0].discount_pct);
+      expect(rows[0].headline_savings_cents).toBe(rows[0].savings_cents);
+    });
+
+    it("are measured against TCGplayer when it is below the comp (numeric round, half away from zero)", async () => {
+      // under-both: comp 10000, TCG 8000, BIN 5000 -> 37.5% rounds to 38.
+      const [a] = await dealFor("under-both");
+      expect(a.discount_pct).toBe(50);
+      expect(a.savings_cents).toBe(5000);
+      expect(a.headline_discount_pct).toBe(38);
+      expect(a.headline_savings_cents).toBe(3000);
+
+      const [b] = await dealFor("tcg-below-comp-near-floor");
+      expect(b.discount_pct).toBe(33);
+      expect(b.savings_cents).toBe(3000);
+      expect(b.headline_discount_pct).toBe(22);
+      expect(b.headline_savings_cents).toBe(1700);
+
+      // per-finish-guard: TCG (Holo) 9000 -> 1 - 5000/9000 = 44.4% -> 44.
+      const [c] = await dealFor("per-finish-guard");
+      expect(c.headline_discount_pct).toBe(44);
+      expect(c.headline_savings_cents).toBe(4000);
+    });
+
+    it("never exceed the comp-based discount and never fall below the 20% floor", async () => {
+      for (const key of cardIds.keys()) {
+        for (const row of await dealFor(key)) {
+          expect(row.headline_discount_pct).toBeLessThanOrEqual(row.discount_pct);
+          expect(row.headline_discount_pct).toBeGreaterThanOrEqual(20);
+          expect(row.headline_savings_cents).toBeLessThanOrEqual(row.savings_cents);
+        }
+      }
+    });
   });
 });

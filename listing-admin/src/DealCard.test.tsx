@@ -58,6 +58,9 @@ const DEAL: DealRow = {
   discount_pct: 44,
   bin_condition: "Ungraded",
   tcg_market_cents: 15000,
+  // As market_deal_finder computes them: vs the lower anchor (TCG $150).
+  headline_discount_pct: 33,
+  headline_savings_cents: 5000,
 };
 
 const SESSION = { user: { id: "user-1" } } as unknown as Session;
@@ -109,7 +112,10 @@ describe("DealCard price anchors", () => {
   // behaves exactly as before: headline, badge and savings all vs. the comp,
   // and no footnote.
   it("uses the comp as the headline with no footnote when the finish has no TCGplayer price", () => {
-    renderCard({ ...DEAL, tcg_market_cents: null }, SESSION);
+    renderCard(
+      { ...DEAL, tcg_market_cents: null, headline_discount_pct: 44, headline_savings_cents: 8000 },
+      SESSION,
+    );
     expect(screen.getByText(/^comp\s+\$180\.00$/)).toBeInTheDocument();
     expect(screen.getByText("−44%")).toBeInTheDocument();
     expect(screen.getByText(/^Saves \$80\.00/)).toBeInTheDocument();
@@ -117,7 +123,10 @@ describe("DealCard price anchors", () => {
   });
 
   it("treats a zero TCGplayer baseline as absent, not as $0", () => {
-    renderCard({ ...DEAL, tcg_market_cents: 0 }, SESSION);
+    renderCard(
+      { ...DEAL, tcg_market_cents: 0, headline_discount_pct: 44, headline_savings_cents: 8000 },
+      SESSION,
+    );
     expect(screen.getByText(/^comp\s+\$180\.00$/)).toBeInTheDocument();
     expect(screen.queryByText(/TCGplayer/)).not.toBeInTheDocument();
     expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
@@ -126,7 +135,10 @@ describe("DealCard price anchors", () => {
   // sold_avg_cents === tcg_market_cents: the comp wins the tie and the
   // TCGplayer figure still shows as a footnote (real corroborating data).
   it("prefers the comp as headline on a tie, showing TCGplayer as a footnote", () => {
-    renderCard({ ...DEAL, sold_avg_cents: 15000, tcg_market_cents: 15000 }, SESSION);
+    renderCard(
+      { ...DEAL, sold_avg_cents: 15000, tcg_market_cents: 15000, discount_pct: 33, savings_cents: 5000 },
+      SESSION,
+    );
     expect(screen.getByText(/^comp\s+\$150\.00$/)).toBeInTheDocument();
     expect(screen.getByText(/^TCGplayer market\s+\$150\.00$/)).toBeInTheDocument();
     expect(screen.getByText("−33%")).toBeInTheDocument();
@@ -135,10 +147,26 @@ describe("DealCard price anchors", () => {
   // sold_avg_cents lower than tcg_market_cents: comp stays the headline (as
   // in the base DEAL fixture's inverse) and TCGplayer is the footnote.
   it("uses the comp as the headline with TCGplayer as a footnote when the comp is the lower anchor", () => {
-    renderCard({ ...DEAL, sold_avg_cents: 15000, tcg_market_cents: 18000 }, SESSION);
+    renderCard(
+      { ...DEAL, sold_avg_cents: 15000, tcg_market_cents: 18000, discount_pct: 33, savings_cents: 5000 },
+      SESSION,
+    );
     expect(screen.getByText(/^comp\s+\$150\.00$/)).toBeInTheDocument();
     expect(screen.getByText(/^TCGplayer market\s+\$180\.00$/)).toBeInTheDocument();
     expect(screen.getByText("−33%")).toBeInTheDocument();
+  });
+
+  // The badge and "Saves" are the view's headline columns verbatim — the same
+  // numbers the min-discount filter reads — never the comp-based discount_pct
+  // and never recomputed client-side.
+  it("renders headline_discount_pct / headline_savings_cents from the view, not the comp-based columns", () => {
+    renderCard(
+      { ...DEAL, discount_pct: 44, savings_cents: 8000, headline_discount_pct: 37, headline_savings_cents: 5555 },
+      SESSION,
+    );
+    expect(screen.getByText("−37%")).toBeInTheDocument();
+    expect(screen.getByText(/^Saves \$55\.55/)).toBeInTheDocument();
+    expect(screen.queryByText("−44%")).not.toBeInTheDocument();
   });
 });
 
