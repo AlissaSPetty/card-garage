@@ -243,6 +243,11 @@ export function soldTrustAssessment(
     sampleSize: number | null | undefined;
     updatedAt: string | null | undefined;
     flagged: boolean;
+    /**
+     * Why the value is flagged, when the caller knows a more specific reason
+     * than the ratio band (see `soldCompFlagReason`). Ignored unless flagged.
+     */
+    flagReason?: string;
   },
   now: number = Date.now(),
 ): SoldTrustAssessment {
@@ -259,7 +264,7 @@ export function soldTrustAssessment(
   }
   if (input.flagged) {
     tier = "low";
-    reasons.push("outside plausible range vs TCGplayer");
+    reasons.push(input.flagReason ?? "outside plausible range vs TCGplayer");
   }
   return { tier, label: TIER_LABEL[tier], reasons, flagged: input.flagged };
 }
@@ -388,6 +393,64 @@ export function isAskingSource(source: string | null | undefined): boolean {
 }
 
 /**
+ * PokemonPriceTracker's ungraded `averagePrice` reads high on CHEAP cards:
+ * graded and pricier same-name printings leak into the mean, and on a
+ * sub-$50 card a handful of those moves the average a long way (DATA_AUDIT_FIX_
+ * PLAN.md PR 2 diagnosis, 2026-09-28 — the bias is price-driven, not
+ * sample-driven, so a large sample does NOT vouch for the value). Operator
+ * decision: a PPT comp is "cheap-inflated" when its TCG baseline is > 0 and
+ * under PPT_CHEAP_LINE_CENTS AND the comp is more than PPT_CHEAP_MAX_RATIO×
+ * that baseline. Both inequalities are strict; no baseline → no judgment.
+ *
+ * SYNC CONTRACT — the same constants + predicate exist in:
+ *   Edge  supabase/functions/_shared/listing/ppt_cheap_inflated.ts (portfolio-snapshot)
+ *   SQL   public.ppt_cheap_inflated() (20261074000000; gates due_sold_threshold_alerts)
+ * Parity: __tests__/listingPipeline/pptCheapInflatedParity.test.ts (Edge) and
+ * __tests__/integration/pptCheapInflatedAlerts.integration.test.ts (SQL).
+ */
+export const PPT_CHEAP_LINE_CENTS = 5000;
+export const PPT_CHEAP_MAX_RATIO = 2;
+
+/**
+ * Sources carrying PPT's ungraded sold mean. Only `pokemonpricetracker` is
+ * ever stored in market_sold_comps today; `_history` lives in snapshots, but it
+ * is the same mean day by day, so it is judged the same way wherever it lands.
+ */
+const PPT_SOURCES = new Set(["pokemonpricetracker", "pokemonpricetracker_history"]);
+
+export function pptCheapInflated(
+  source: string | null | undefined,
+  compCents: number | null | undefined,
+  baselineCents: number | null | undefined,
+): boolean {
+  if (source == null || !PPT_SOURCES.has(source)) return false;
+  if (compCents == null || baselineCents == null) return false;
+  if (!Number.isFinite(compCents) || !Number.isFinite(baselineCents)) return false;
+  if (baselineCents <= 0 || baselineCents >= PPT_CHEAP_LINE_CENTS) return false;
+  // Multiplied, not divided: integer-exact, so "exactly 2.0×" can never tip
+  // over on float rounding (the SQL copy does the same).
+  return compCents > PPT_CHEAP_MAX_RATIO * baselineCents;
+}
+
+/**
+ * True when a portfolio blend must cap this comp at the TCG price rather than
+ * let it exceed it: an ASKING comp (`isAskingSource`) or a cheap-inflated PPT
+ * comp (`pptCheapInflated`). ONE definition shared by `blendUnitValueCents`,
+ * `soldCompDrivesValue` (collectionMetrics.ts) and `rawValueCents`
+ * (gradingRoi.ts), so they cannot disagree about which comps are capped.
+ * Mirrored by `soldCompCappedAtTcg` in the portfolio-snapshot Edge Function.
+ * An asking comp is capped whatever its value; a PPT comp only when the
+ * cheap-inflated rule fires against `tcgCents`.
+ */
+export function soldCompCappedAtTcg(
+  source: string | null | undefined,
+  soldCents: number | null | undefined,
+  tcgCents: number | null | undefined,
+): boolean {
+  return isAskingSource(source) || pptCheapInflated(source, soldCents, tcgCents);
+}
+
+/**
  * The "N sales" / "N listings" sub-line under a catalog tile's sold value.
  * A `browse_estimate` sample is a count of ACTIVE ASKING listings (capped at
  * eBay Browse's 25-item page size), NOT sold transactions — labeling it
@@ -429,6 +492,10 @@ export function soldSampleCountLabel(
  * keep reviewing these). The frontend un-dims a well-sampled real sold price
  * while the operator surface still lists it — an intentional divergence, not a
  * broken mirror.
+ *
+ * Does NOT apply to a cheap-inflated PPT comp (`pptCheapInflated`, 2026-09-28):
+ * on sub-$50 cards PPT's inflation grows with the sample, so a large n is not
+ * evidence there. `soldCompFlagReason` checks that rule before this one.
  */
 export const SOLD_COMP_TRUST_MIN_SAMPLE = 30;
 
@@ -482,12 +549,38 @@ export function soldCompFlaggedForFinish(
   trust?: { source: string | null | undefined; sampleSize: number | null | undefined },
 ): boolean {
   if (avgCents == null || !card) return false;
-  const baselineCents = soldCompFinishBaselineCents(cardType, card);
-  if (!soldCompFlagged(avgCents, baselineCents)) return false;
-  if (trust && soldCompRealSoldTrusted(trust.source, trust.sampleSize, avgCents, baselineCents)) {
-    return false;
+  return soldCompFlagReason(avgCents, soldCompFinishBaselineCents(cardType, card), trust) != null;
+}
+
+const PPT_CHEAP_INFLATED_REASON =
+  "third-party average over 2× a sub-$50 TCGplayer price — likely includes graded or pricier-printing sales";
+
+/**
+ * The display flag, against an already-resolved baseline: null when the comp
+ * reads normally, else the trust-meter reason it is "under review". Shared by
+ * `soldCompFlaggedForFinish` and `soldTrustFor` so the tile and the meter agree.
+ *
+ * Order matters. A cheap-inflated PPT comp (`pptCheapInflated`) is flagged
+ * FIRST, at any sample size, so the well-sampled carve-out below can never
+ * un-dim it — on cheap cards PPT's inflation grows WITH the sample. This is a
+ * display-level divergence from the pure `soldCompFlagged()` / SQL
+ * `sold_comp_ratio_ok()`, like the carve-out itself: the 2–4× band is inside
+ * the SQL ratio, so `admin_sold_comp_outliers` does not list these rows.
+ */
+export function soldCompFlagReason(
+  avgCents: number | null | undefined,
+  baselineCents: number | null | undefined,
+  trust?: { source: string | null | undefined; sampleSize: number | null | undefined },
+): string | null {
+  if (avgCents == null) return null;
+  if (trust && pptCheapInflated(trust.source, avgCents, baselineCents)) {
+    return PPT_CHEAP_INFLATED_REASON;
   }
-  return true;
+  if (!soldCompFlagged(avgCents, baselineCents)) return null;
+  if (trust && soldCompRealSoldTrusted(trust.source, trust.sampleSize, avgCents, baselineCents)) {
+    return null;
+  }
+  return "outside plausible range vs TCGplayer";
 }
 
 /**
@@ -528,23 +621,19 @@ export function soldTrustFor(
   card: SoldCompBaselineCard | null | undefined,
 ): { assessment: SoldTrustAssessment; receipt: SoldTrustReceipt } {
   const baselineCents = soldCompFinishBaselineCents(cardType, card);
-  // Same well-sampled real-sold carve-out as soldCompFlaggedForFinish, so the
-  // trust meter and the tile agree: a heavily-sampled sold price just over the
-  // band is not shown as ⚠ "under review".
-  const flagged =
-    soldCompFlagged(row.average_price_cents, baselineCents) &&
-    !soldCompRealSoldTrusted(
-      row.source,
-      row.sample_size,
-      row.average_price_cents,
-      baselineCents,
-    );
+  // Same rule as soldCompFlaggedForFinish (cheap-inflated PPT first, then the
+  // ratio band minus the well-sampled carve-out), so the meter and the tile agree.
+  const flagReason = soldCompFlagReason(row.average_price_cents, baselineCents, {
+    source: row.source,
+    sampleSize: row.sample_size,
+  });
   const assessment = soldTrustAssessment({
     source: row.source,
     confidence: row.source_confidence,
     sampleSize: row.sample_size,
     updatedAt: row.updated_at,
-    flagged,
+    flagged: flagReason != null,
+    flagReason: flagReason ?? undefined,
   });
   return {
     assessment,

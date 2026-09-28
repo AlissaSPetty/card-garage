@@ -26,6 +26,27 @@ describe("combineUnitValueCents", () => {
   });
 });
 
+describe("blendUnitValueCents — cheap-inflated PPT cap (2026-09-28)", () => {
+  it("caps a PPT comp over 2x a sub-$50 TCG price at the TCG price", () => {
+    expect(blendUnitValueCents(1000, 2500, "pokemonpricetracker")).toBe(1000);
+    expect(blendUnitValueCents(4999, 10000, "pokemonpricetracker")).toBe(4999);
+  });
+
+  it("does not cap at exactly 2.0x or at exactly a $50 TCG price", () => {
+    expect(blendUnitValueCents(1000, 2000, "pokemonpricetracker")).toBe(2000);
+    expect(blendUnitValueCents(5000, 20000, "pokemonpricetracker")).toBe(20000);
+  });
+
+  it("leaves the comp standing with no TCG baseline", () => {
+    expect(blendUnitValueCents(null, 2500, "pokemonpricetracker")).toBe(2500);
+  });
+
+  it("does not cap the same ratio from a non-PPT source", () => {
+    expect(blendUnitValueCents(1000, 2500, "observed")).toBe(2500);
+    expect(blendUnitValueCents(1000, 2500, "pricecharting")).toBe(2500);
+  });
+});
+
 describe("blendUnitValueCents — asking cap", () => {
   it("caps an asking-sourced comp at TCG so a 4x asking outlier can't inflate the total", () => {
     // TCG $10, asking $40 (browse_estimate) → capped at $10, not lifted to $40.
@@ -33,8 +54,11 @@ describe("blendUnitValueCents — asking cap", () => {
   });
 
   it("leaves a real sold comp free to exceed TCG (genuine demand)", () => {
-    expect(blendUnitValueCents(1000, 4000, "pokemonpricetracker")).toBe(4000);
     expect(blendUnitValueCents(1000, 4000, "observed")).toBe(4000);
+    expect(blendUnitValueCents(1000, 4000, "pricecharting")).toBe(4000);
+    // PPT is free on a $50+ card, and up to 2x on a cheaper one.
+    expect(blendUnitValueCents(6000, 24000, "pokemonpricetracker")).toBe(24000);
+    expect(blendUnitValueCents(1000, 2000, "pokemonpricetracker")).toBe(2000);
   });
 
   it("does not cap a null/legacy source — neither confirmed asking nor sold", () => {
