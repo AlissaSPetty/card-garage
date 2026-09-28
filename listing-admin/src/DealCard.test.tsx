@@ -57,6 +57,7 @@ const DEAL: DealRow = {
   savings_cents: 8000,
   discount_pct: 44,
   bin_condition: "Ungraded",
+  tcg_market_cents: 15000,
 };
 
 const SESSION = { user: { id: "user-1" } } as unknown as Session;
@@ -89,6 +90,28 @@ describe("DealCard condition", () => {
   it("renders a muted fallback when condition is not stated", () => {
     renderCard({ ...DEAL, bin_condition: null }, SESSION);
     expect(screen.getByText("Condition not stated")).toBeInTheDocument();
+  });
+});
+
+describe("DealCard price anchors", () => {
+  it("shows the comp and the TCGplayer market side by side", () => {
+    renderCard(DEAL, SESSION);
+    expect(screen.getByText(/^comp\s+\$180\.00$/)).toBeInTheDocument();
+    expect(screen.getByText(/^TCGplayer\s+\$150\.00$/)).toBeInTheDocument();
+    // The discount badge stays measured against the comp.
+    expect(screen.getByText("−44%")).toBeInTheDocument();
+  });
+
+  it("shows no TCGplayer figure at all when the finish has no TCGplayer price", () => {
+    renderCard({ ...DEAL, tcg_market_cents: null }, SESSION);
+    expect(screen.getByText(/^comp\s+\$180\.00$/)).toBeInTheDocument();
+    expect(screen.queryByText(/TCGplayer/)).not.toBeInTheDocument();
+  });
+
+  it("treats a zero TCGplayer baseline as absent, not as $0", () => {
+    renderCard({ ...DEAL, tcg_market_cents: 0 }, SESSION);
+    expect(screen.queryByText(/TCGplayer/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
   });
 });
 

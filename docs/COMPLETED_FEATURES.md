@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Deals must beat both the sold comp and the TCGplayer market (data-audit PR 1)
+
+**Landed:** 2026-09-27 on branch `data-audit/pr1-deal-both-anchors` (not yet merged). Migration `20261073000000_deal_finder_both_anchors.sql` — **not applied to production**; it reaches prod only when the operator runs `supabase db push` after review.
+
+**What it does (user's view).** `/deals` and the alerts page's "25% off" tab only call a listing a deal when it is at least 20% under **both** the recent sold price and the TCGplayer market price for the same finish (when TCGplayer prices that finish at all). Graded slabs no longer appear as deals against ungraded prices, and opened/used sealed products no longer appear as deals against sealed prices. Each deal card now shows the TCGplayer market price next to the comp; the page copy stops claiming every comp is eBay data we pulled ourselves.
+
+**Why.** The prod data audit found half the deals were deals only against an inflated comp: of 2,359 live rows, 1,225 had a BIN not 20% under the TCGplayer market (all 17 `observed` deals among them). Simulating the new view body against prod: 2,359 → **1,115** (PPT 734 · PriceCharting 381 · observed 0), a strict subset; 0 rows with BIN > 0.8 × TCG; `admin_pricecharting_suspicious_tail.has_deal` false for all 518 rows.
+
+**Surfaces.** `market_deal_finder` (TCG leg of the band, per-finish ratio guard with card-level fallback, condition exclusions, new last column `tcg_market_cents`), `useDealFinder.ts`, `DealCard.tsx`, `DealsPage.tsx`, `alerts/DealsTab.tsx`.
+
+**Verified.** `tsc -b` clean; full Vitest (82 files / 1,203 tests, incl. 3 new `DealCard` cases) and root Jest (378) pass; the migration was applied to the local Supabase stack and `dealFinderBothAnchors.integration.test.ts` (10) + `markSold.integration.test.ts` (6) pass against real Postgres, including an anon read of the view. Prod numbers above come from running the view body as a read-only SELECT.
+
+**Not verified.** No browser pass — the second price anchor on the deal card has not been seen at desktop or ≤900px widths, in either theme. Not applied to prod, so the anon REST read against the real view is unverified until `db push`. The condition lists cover only values seen on prod on 2026-09-27; a new localized *graded* string on a single would slip through (singles fail open), while any unseen value on sealed is excluded (fails closed).
+
 ## Launch-window price freeze — catalog gate unfrozen, delta guard, "New release" labelling
 
 **Landed:** 2026-09-22 on branch `release-prices`, merged to `main` (`d6d560d` new-release labelling, `e7235f6` gate unfreeze + freeze-recovery delta guard, `7f2dbf1` delta-chip overflow; pushed as `e5aa937..f73d556`, CI green, `deploy-functions` succeeded). **Migration `20261070000000` was applied to production BEFORE the deploy, and the whole change is verified against live production data.** That is unusual for this file — most entries here are "merged, tests pass, not yet live". This one is live and measured.

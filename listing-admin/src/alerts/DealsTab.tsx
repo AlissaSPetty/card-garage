@@ -34,8 +34,10 @@ export default function DealsTab({ session }: { session: Session }) {
         </span>
       </div>
       <p className="cg-cd-methodology">
-        Active eBay Buy-It-Now listings priced at least {MIN_DISCOUNT_PCT}% below what the same card
-        and finish has actually been selling for. Comps are real eBay sold prices, not asking prices.
+        Active eBay Buy-It-Now listings for the same card and finish, priced at least{" "}
+        {MIN_DISCOUNT_PCT}% under recent sold prices (eBay sold data from our own tracking or
+        third-party sold aggregates) and at least 20% under the TCGplayer market price — never
+        asking prices.
       </p>
 
       {error ? (

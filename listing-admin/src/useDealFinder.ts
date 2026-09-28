@@ -7,7 +7,9 @@ import { supabase } from "./supabaseClient";
  * which owns every quality gate: BIN freshness, placeholder/low-value comps,
  * a real-sold-source gate (20261021000000 — never an asking-price estimate),
  * a 30-day sold-comp freshness backstop, the sold_comp_ratio_ok sanity check,
- * and the 20–75% deal band. `bin_price_cents` is the price of the SPECIFIC
+ * listing-condition exclusions, and the deal band — at least 20% under the
+ * comp AND (when TCGplayer prices the finish) at least 20% under the per-finish
+ * TCGplayer market (20261073000000). `bin_price_cents` is the price of the SPECIFIC
  * linked listing (`bin_listing_url`), not a rolling average, so the headline
  * price and discount match what "View on eBay" opens (20261022000000).
  *
@@ -47,10 +49,16 @@ export type DealRow = {
    * predates capture.
    */
   bin_condition: string | null;
+  /**
+   * The per-finish TCGplayer market price the deal was also measured against
+   * (the listing is at least 20% under it). NULL when TCGplayer has no price for
+   * this finish — the deal is then comp-only. `discount_pct` stays vs the comp.
+   */
+  tcg_market_cents: number | null;
 };
 
 const DEAL_SELECT =
-  "pokemon_card_image_id, card_type, name, card_set, card_number, series, rarity, image_url, tcgplayer_price_cents, bin_price_cents, bin_listing_url, bin_ebay_item_id, bin_updated_at, sold_avg_cents, sold_sample_size, sold_source, sold_checked_at, savings_cents, discount_pct, bin_condition";
+  "pokemon_card_image_id, card_type, name, card_set, card_number, series, rarity, image_url, tcgplayer_price_cents, bin_price_cents, bin_listing_url, bin_ebay_item_id, bin_updated_at, sold_avg_cents, sold_sample_size, sold_source, sold_checked_at, savings_cents, discount_pct, bin_condition, tcg_market_cents";
 
 export type DealSort = "discount" | "savings" | "price" | "newest" | "oldest";
 

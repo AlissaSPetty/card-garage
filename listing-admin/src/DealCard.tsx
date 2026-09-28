@@ -77,9 +77,14 @@ export default function DealCard({
 
         <div className="deal-card-prices">
           <span className="deal-card-bin tabular-nums">{fmtCents(deal.bin_price_cents)}</span>
-          <span className="deal-card-comp text-muted tabular-nums">
-            comp {fmtCents(deal.sold_avg_cents)}
-          </span>
+          <DealAnchor label="comp" cents={deal.sold_avg_cents} />
+          {/* The listing also beats the TCGplayer market for this finish
+              (market_deal_finder, 20261073000000). No TCGplayer price for the
+              finish means the deal is comp-only — show nothing rather than a
+              placeholder that reads as "TCGplayer says $0". */}
+          {deal.tcg_market_cents != null && deal.tcg_market_cents > 0 && (
+            <DealAnchor label="TCGplayer" cents={deal.tcg_market_cents} />
+          )}
           <span className="deal-card-badge">−{deal.discount_pct}%</span>
         </div>
 
@@ -124,5 +129,18 @@ export default function DealCard({
         />
       </div>
     </li>
+  );
+}
+
+/**
+ * A reference price the listing beats — the sold comp or the TCGplayer market.
+ * The label is text (not just the strike-through) so the two anchors read
+ * apart for screen readers and at a glance.
+ */
+function DealAnchor({ label, cents }: { label: string; cents: number }) {
+  return (
+    <span className="deal-card-comp text-muted tabular-nums">
+      {label} {fmtCents(cents)}
+    </span>
   );
 }

@@ -41,8 +41,9 @@ export default function DealsPage({ session }: Props) {
       <main className="billing-page deals-page">
         <h1 className="billing-page-title">Deals</h1>
         <p className="text-muted">
-          Active eBay Buy-It-Now listings priced below what the same card and finish has
-          actually been selling for. Comps come from real eBay sold prices, not asking prices.
+          Active eBay Buy-It-Now listings for the same card and finish, priced at least 20% under
+          both recent sold prices (eBay sold data from our own tracking or third-party sold
+          aggregates) and the TCGplayer market price — never asking prices.
         </p>
 
         <div className="deal-filters">
