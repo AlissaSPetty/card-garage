@@ -146,7 +146,8 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
   - [ ] PR 5 digest false positive + optional metrics (mig 20261076000000; ONLY PR allowed to restate run_data_health_digest) — can start now
   - [ ] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — NOT before 2026-10-01 (72h at batch 22)
   - [ ] PR 7 eBay quota audit (step 1 now, read-only) then deal-crawl cadence (mig 20261078000000)
-- Next: operator assigns PRs to agents.
+- Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = Agent-Teams, ON HOLD. PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
+- Next: operator picks run mode (a/b) + go for PRs 2/3/4/5; PR 1 when released.
 - Blocker: none — waiting on operator assignment (no push to main / no db push / no secrets set without operator).
 
 ## launch-window-price-freeze

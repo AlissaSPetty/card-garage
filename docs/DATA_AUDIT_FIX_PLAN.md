@@ -124,6 +124,98 @@ secret values (`supabase secrets list` returns SHA-256 digests):
 
 ---
 
+## Operator decisions log
+
+Record every answer to a decision gate here, with the date, so parallel agents don't
+re-ask. The execution-mode question, (a) Agent-Teams or (b) direct, is **never**
+recorded here: it is asked fresh for every PR.
+
+- **2026-09-28, PR 4, gates 1 and 2:** approved. Every PriceCharting comp above the
+  gross threshold (> 8× the TCGplayer price) is **deleted**, including the ones with
+  zero match-quality flags. That was 342 rows at audit time; re-measure before
+  writing the migration. Negative-cache the mapping in the same migration, so the
+  next pass can't re-store the value. Still open: whether the 128 non-Pokémon
+  mappings under 8× are also cleaned up (recommended: yes), and gate 3 (whether the
+  operator reviews the list first; they approved deletion, so a list in the PR
+  description is enough).
+- **2026-09-28, PR 2, gates 1 and 2:** do **all three**:
+  1. show cheap, inflated PPT comps as low confidence / "under review" at **any** sale
+     count (display);
+  2. cap them at the TCGplayer price in `blendUnitValueCents()` **and** its
+     `portfolio-snapshot` Edge mirror;
+  3. stop them firing sold-threshold alerts (`due_sold_threshold_alerts()`, migration
+     `20261074000000`).
+
+  The existing thin-sample (< 3 sales) degrade to "Low" stays. Gate 3 (the exact
+  $20 / 2× cut-offs) is set from the step-1 diagnosis; report the chosen values to the
+  operator before coding.
+- **2026-09-28, PR 4, non-Pokémon mappings:** option (a). Delete the comps (and
+  negative-cache the mappings) for **all** mappings whose `console_name` is not a
+  Pokémon product, at any ratio, and add a matcher guard that refuses them going
+  forward. **Operator caveat: the app will eventually be TCG-agnostic** (other games'
+  cards in the catalog). So write the guard as **"the matched product's game must
+  equal the card's game"**, not a hard-coded `^Pokemon` check buried in the extractor:
+  - one clearly named function (e.g. `priceChartingGameMatches(consoleName, expectedGame)`);
+  - the expected game supplied by the caller, today a single constant (`"pokemon"`)
+    that a future per-card game field can replace;
+  - the console-name → game prefix mapping kept in one place.
+
+  The cleanup migration's selection can stay Pokémon-specific (it's a one-off), but
+  its header must say so.
+- **2026-09-28, PR 4, gate 3:** no pre-review. The agent writes the migration and puts
+  the full list (card, PC product/console, PC price, TCG price, ratio, reason) in the
+  PR description; the operator reviews it there before `supabase db push`.
+- **2026-09-28, PR 5, gate 1:** yes, add `pricecharting_calls_24h` (from
+  `pricecharting_api_budget`) and `sold_queue_ready_by_priority` (a jsonb of
+  priority → ready count + oldest age) in the same restate as the
+  `suspicious_release_dates` fix. Metrics only, no new WARN.
+- **2026-09-28, PR 5, gate 2:** MEE group 24461: **acknowledge** it in the admin
+  failed-groups panel (operator action, no code). No price overrides.
+- **2026-09-28, PR 6, gate 1:** keep the PriceCharting enqueuer **daily for now**. On
+  **2026-10-01** (72 h after batch 22), measure: (1) whether the priority-30 backlog
+  drained; (2) whether daily PC refreshes actually change the price. Determine whether
+  an unchanged refresh writes a `market_sold_comp_snapshots` row before reading the
+  change rate (41% of recorded PC updates moved > 5% — inconclusive). Then choose
+  daily / every 3 days / weekly from the numbers. A follow-up reminder is scheduled for
+  that date.
+- **2026-09-28, PR 7 step 1: DONE (read-only).** The eBay Developer Analytics
+  `rate_limit` API, called with the prod app's keys (verified by secret hash), reports:
+  - `buy.browse` limit **5,000 per 24 h** (window resets 07:00 UTC);
+  - **1,150 used** at 03:40 UTC, i.e. ~20.6 h into the window, which is ~1,340/day
+    (~27% of quota).
+
+  **The plan's ~4,900/day estimate was wrong.** `sold_fetch_budget.calls_used`
+  (2,591/day) counts worker *jobs* that took a budget token, not actual eBay HTTP
+  calls: most jobs are answered by PPT or PriceCharting before the Browse leg runs.
+  **There is ~3,600/day of headroom**, so batch 22 is safe on eBay quota and step 2
+  (the deal-crawl cadence) is not quota-blocked. Still open: the cause of the 9/19–9/22
+  `invalid_client` 401s. Re-read the quota with:
+  `GET https://api.ebay.com/developer/analytics/v1_beta/rate_limit/?api_context=buy`
+  (client-credentials token).
+- **2026-09-28, PR 3, gate 1:** show **both** badges. A new-release card whose price
+  is asking-only (`market_cents` null, basis `low`/`direct`) shows "New release"
+  **and** "Asking". This replaces the one-badge precedence in `tcgPriceBadge()`, so
+  the helper must return a list, or the tile layout must fit two pills. Update the
+  CLAUDE.md sentence "Precedence inside `tcgPriceBadge()`: new-release BEFORE
+  asking". **Gate 2 (2026-09-28):** Top cards (`HomePage` + `SetsDirectoryPage` feeds)
+  rank market-priced cards first; asking-only cards follow, still shown, with both
+  badges.
+- **2026-09-28, scope:** legal and business pre-launch items (`docs/legal/PRE_LAUNCH_TODO.md`: entity, ToS placeholders, Stripe live mode, SMTP) are confirmed **out of scope** for this plan.
+- **PR 1:** the operator asked for the deal-rule change on 2026-09-28 and chose **(a)
+  Agent-Teams**. It is **ON HOLD: do not start it** until the operator says go. Gates
+  1–3 are being asked one at a time; see the entries below.
+  - **Gate 1 (the rule):** a BIN listing must be ≥ 20% under **both** the comp and the
+    per-finish TCG market price (~1,130 deals at audit time).
+  - **Gate 2 (displayed discount):** keep `discount_pct` measured against the comp,
+    and show the TCGplayer market price on the deal card so both anchors are visible.
+  - **Gate 3 (condition exclusions):** option (a), plus the operator's general rule:
+    **exclude any listing condition that could make the comparison misleading.** At
+    minimum: `Graded` (slab vs an ungraded comp), and `Used` / `Open Box/Used` / any
+    non-new condition on a SEALED product. Unstated (null) stays visible. The agent
+    lists **every** distinct `listing_condition` value on prod (including localized
+    ones like "Non gradata" = Ungraded) and classifies each as keep or exclude in the PR
+    description, e.g. "For parts or not working" / damaged → exclude.
+
 ## PR overview and sequencing
 
 | PR | Title | Touches | Migration | Can start |
@@ -697,6 +789,8 @@ again without knowing the app's real eBay quota. Step 1 is read-only and should 
 
   **If the app is on eBay's default Browse quota (5,000/day), it is at the edge.** The
   BIN crawl isn't counted in any DB budget table, so nothing in-app would notice.
+  **CORRECTED 2026-09-28 (step 1 done):** actual usage is ~1,340/day of 5,000; see the
+  decisions log. The sold-worker figure above counts jobs, not eBay calls.
 - `market-comps-ingest-trickle` and `market-comps-deal-refresh` returned **eBay token
   401 `invalid_client`** 23 times between 9/19 and 9/22 (`cron_http_errors`), then
   stopped. The eBay secrets were last changed 2026-06-08. Cause unknown.
