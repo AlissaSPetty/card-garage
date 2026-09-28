@@ -3,6 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
 import MarkSoldControl from "./MarkSoldControl";
 import { isRealSoldSource, soldSourceMeta, soldSourceTooltip } from "./soldCompSource";
+import { resolveDealAnchors } from "./dealAnchors";
 import type { DealRow } from "./useDealFinder";
 
 /**
@@ -36,6 +37,13 @@ export default function DealCard({
   const soldSourceBadge = isRealSoldSource(deal.sold_source)
     ? soldSourceMeta(deal.sold_source, null)
     : null;
+
+  // The lower of the two anchors (sold comp vs. per-finish TCGplayer market)
+  // is the headline — shown full-size beside the BIN price, with the discount
+  // badge and "Saves $X" measured against it so the numbers always agree. The
+  // other anchor (if any) becomes a small footnote rather than a second
+  // competing price (operator feedback, data-audit PR 1 — see dealAnchors.ts).
+  const { headline, footnote, discountPct, savingsCents } = resolveDealAnchors(deal);
 
   return (
     <li className="deal-card">
@@ -77,23 +85,29 @@ export default function DealCard({
 
         <div className="deal-card-prices">
           <span className="deal-card-bin tabular-nums">{fmtCents(deal.bin_price_cents)}</span>
-          <DealAnchor label="comp" cents={deal.sold_avg_cents} />
-          {/* The listing also beats the TCGplayer market for this finish
-              (market_deal_finder, 20261073000000). No TCGplayer price for the
-              finish means the deal is comp-only — show nothing rather than a
-              placeholder that reads as "TCGplayer says $0". */}
-          {deal.tcg_market_cents != null && deal.tcg_market_cents > 0 && (
-            <DealAnchor label="TCGplayer" cents={deal.tcg_market_cents} />
-          )}
-          <span className="deal-card-badge">−{deal.discount_pct}%</span>
+          <DealAnchor label={headline.kind === "tcg" ? "TCGplayer" : "comp"} cents={headline.cents} />
+          <span className="deal-card-badge">−{discountPct}%</span>
         </div>
+
+        {/* The other anchor, when there is one, reads as supporting context
+            rather than a second competing price — smaller, muted, no
+            strike-through, and no badge of its own. */}
+        {footnote && (
+          <div className="deal-card-footnote text-muted text-xs tabular-nums">
+            {footnote.kind === "tcg"
+              ? `TCGplayer market ${fmtCents(footnote.cents)}`
+              : `Sold comp ${fmtCents(footnote.cents)}`}
+          </div>
+        )}
 
         <div className="text-muted text-sm">
           {/* The comp is always a REAL sold source (market_deal_finder gates on
               is_real_sold_source), but not every real source publishes a sale
               count — PriceCharting returns a bare aggregate, so sold_sample_size
-              is NULL there. Drop the clause rather than print "from null sales". */}
-          {`Saves ${fmtCents(deal.savings_cents)}`}
+              is NULL there. Drop the clause rather than print "from null sales".
+              This provenance describes the comp itself, so it applies whether
+              the comp is shown as the headline or as the footnote above. */}
+          {`Saves ${fmtCents(savingsCents)}`}
           {deal.sold_sample_size != null &&
             ` · comp from ${deal.sold_sample_size} sale${deal.sold_sample_size === 1 ? "" : "s"}`}
           {soldSourceBadge && (
@@ -133,9 +147,10 @@ export default function DealCard({
 }
 
 /**
- * A reference price the listing beats — the sold comp or the TCGplayer market.
- * The label is text (not just the strike-through) so the two anchors read
- * apart for screen readers and at a glance.
+ * The headline reference price the listing beats — whichever of the sold
+ * comp or the TCGplayer market is lower (see dealAnchors.ts). The label is
+ * text (not just the strike-through) so it reads correctly for screen
+ * readers, not just visually.
  */
 function DealAnchor({ label, cents }: { label: string; cents: number }) {
   return (
