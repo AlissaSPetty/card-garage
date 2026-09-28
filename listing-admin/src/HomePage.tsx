@@ -8,7 +8,7 @@ import { useActiveCollection } from "./activeCollection";
 import CollectionQuickViewWidget from "./CollectionQuickViewWidget";
 import Top24Carousel from "./Top24Carousel";
 import CardImage from "./CardImage";
-import { useSetImagesQuery, EMPTY_SET_IMAGES } from "./useSetImages";
+import { useSetImages } from "./useSetImages";
 import DealCard from "./DealCard";
 import { useDealFinder, DEFAULT_DEAL_FILTERS } from "./useDealFinder";
 import { fetchSealedDashboardGrid, type PokemonCardImageRow } from "./pokemonDashboardGridFetch";
@@ -246,22 +246,17 @@ function LatestReleaseFeature({
 
   // The set's own logo, when TCGdex has one, reads better as the hero image
   // than a single representative card — it identifies the release at a
-  // glance instead of one arbitrary pull. Falls back to the card art (and
-  // CardImage's own gradient fallback) when no logo exists for this set.
+  // glance instead of one arbitrary pull. Never falls back to card art: the
+  // carousel beside the hero already shows the top cards, and the art (which
+  // resolves before the signed logo URL) flashed in ahead of the logo (issue
+  // #90). While loading, or for a set with no logo, CardImage renders its
+  // set-seeded gradient placeholder instead.
   // useSetImages must run unconditionally (rules of hooks) — ahead of the
   // early returns below, with an empty key list until feature resolves.
   const featureSetName = feature?.setName;
   const featureSetKeys = useMemo(() => (featureSetName ? [featureSetName] : []), [featureSetName]);
-  const featureSetImagesQuery = useSetImagesQuery(featureSetKeys);
-  const featureSetImages = featureSetImagesQuery.data ?? EMPTY_SET_IMAGES;
+  const featureSetImages = useSetImages(featureSetKeys);
   const featureLogoUrl = featureSetName ? featureSetImages.get(featureSetName)?.logoUrl : undefined;
-  // The set-logo lookup only starts once `feature` (the card/sealed data)
-  // resolves, so it always lags behind it. Until that lookup settles we must NOT
-  // fall back to the representative card art — doing so flashes the highest-value
-  // card in and then swaps to the logo (issue #90). `data === undefined` means
-  // the lookup hasn't resolved yet; once it has we either have the logo or fall
-  // back to card art, both with no misleading flash.
-  const featureLogoLoading = !!featureSetName && featureSetImagesQuery.data === undefined;
 
   if (query.isError) {
     return (
@@ -295,12 +290,6 @@ function LatestReleaseFeature({
   const status = releaseStatus(feature.releaseDate);
   const displaySet = stripSetCodePrefix(feature.setName);
   const browseSetHref = `/sets?set=${encodeURIComponent(feature.setName)}${isCards ? "&mode=singles" : "&mode=sealed"}${feature.seriesKey ? `&series=${encodeURIComponent(feature.seriesKey)}` : ""}`;
-  // Prefer the logo; while it is still loading show a neutral set-seeded
-  // placeholder (no card art); only once the lookup has resolved with no logo do
-  // we fall back to the representative card art (issue #90).
-  const showLogoPlaceholder = !featureLogoUrl && featureLogoLoading;
-  const heroImageUrl = featureLogoUrl ?? (showLogoPlaceholder ? null : feature.imageUrl);
-  const heroName = featureLogoUrl || showLogoPlaceholder ? displaySet : feature.repName ?? displaySet;
 
   return (
     <section className="cg-home-section cg-home-latest" aria-labelledby={headingId}>
@@ -318,8 +307,8 @@ function LatestReleaseFeature({
             aria-label={`Browse ${displaySet}`}
           >
             <CardImage
-              imageUrl={heroImageUrl}
-              name={heroName}
+              imageUrl={featureLogoUrl ?? null}
+              name={displaySet}
               alt={featureLogoUrl ? displaySet : undefined}
               seed={feature.setName}
             />
