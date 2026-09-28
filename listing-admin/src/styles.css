@@ -8658,6 +8658,21 @@ html[data-theme="dark"] .cd-pl-col-value {
     flex: 1 1 45%;
   }
 
+  /* /search filter bar: force exactly two fields per row on a phone. The
+     desktop `.sp-filter-bar .db-filter-field` rule pins a 200px basis + 160px
+     floor to keep the shared Series/Set columns identical across the Cards ⇄
+     Sealed toggle; at ~350px that floor plus the 10px gap can't fit two
+     columns, so each field dropped onto its own line (mobile audit, #79).
+     Drop the floor and split the row in half instead. */
+  .sp-filter-bar .db-filter-field {
+    flex: 1 1 calc(50% - 5px);
+    min-width: 0;
+  }
+  /* The sealed Category chips keep their own full-width line. */
+  .sp-filter-bar .db-filter-field--category {
+    flex-basis: 100%;
+  }
+
   .db-chip-filter-row {
     gap: 8px 10px;
     margin-bottom: 10px;
