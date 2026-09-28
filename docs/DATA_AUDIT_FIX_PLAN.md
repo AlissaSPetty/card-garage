@@ -53,7 +53,7 @@ Delete this file (or move it to `docs/decisions/`) once every PR below is closed
    | PR | Reserved migration |
    |---|---|
    | PR 1 | `20261073000000` |
-   | PR 2 | `20261074000000` (only if the write-guard option is chosen) |
+   | PR 2 | `20261074000000` (alerts gate — used) |
    | PR 4 | `20261075000000` |
    | PR 5 | `20261076000000` |
    | PR 6 | `20261077000000` |

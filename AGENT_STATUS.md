@@ -147,13 +147,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## data-audit-pr2-ppt-cheap-bias
 - Status: in-progress
 - Owner: lead (this session, Agent-Teams) — delegating diagnosis + build to an ic-specialist
-- Updated: 2026-09-28T05:45Z
+- Updated: 2026-09-28T06:20Z
 - Task: PR 2 of docs/DATA_AUDIT_FIX_PLAN.md — PPT sold comps read ~2x high on sub-$20 cards. Step 1 diagnosis (H1 shipping / H2 graded-lot contamination / H3 depressed TCG market), report to operator, then fix: display "under review" at any sample, cap in blendUnitValueCents + portfolio-snapshot mirror (+ soldCompDrivesValue), exclude from due_sold_threshold_alerts (mig 20261074000000). Branch `data-audit/pr2-ppt-cheap-bias`.
 - Decisions (2026-09-28, operator): run mode (a) Agent-Teams; gates 1+2 per plan decisions log (all three legs); gate 3 thresholds pending diagnosis.
 - STEP 1 DONE (IC, lead re-ran threshold counts on prod — identical): reproduces (4,974 comps; $5-10 n>=10 median 3.10x). H1 shipping ruled out (gap grows with price), H3 depressed-TCG ruled out (PriceCharting 1.03-1.12x TCG, agrees with PPT 0/66), H2 graded/look-alike leakage into PPT's ungraded `averagePrice` mean = mechanism (max ungraded sale ~0.71x PSA10 avg). No PPT key locally -> 0 PPT calls; `medianPrice` (unused) untested. Portfolio/alert exposure today $0 / 0.
 - Proposed gate 3: 2.0x with $50 line (1,412 newly flagged) or $20 (1,048); carve-out n>=30 must not override for PPT.
 - Decision (2026-09-28, operator): <$50 and >2.0x; carve-out does not override; median probe = follow-up after this PR.
-- Next: IC builds option (a) — display flag, blend cap + Edge mirror, alerts migration 20261074000000, docs; lead verifies.
+- BUILT (IC, 4 commits 319f0c2..3d7e7f8) + LEAD-VERIFIED: shared `pptCheapInflated`/`soldCompCappedAtTcg` (soldCompSource.ts) drive display flag (checked before the n>=30 carve-out), blend cap, soldCompDrivesValue, gradingRoi rawValueCents; Edge copy `_shared/listing/ppt_cheap_inflated.ts` (parity-tested) used by portfolio-snapshot; migration 20261074000000 = `ppt_cheap_inflated()` (immutable, NULL-safe) + due_sold_threshold_alerts restate (diffed vs 20261050000000: one predicate added). Lead re-ran: tsc clean, vitest 1253/1253, jest 382/382. IC: integration 16/16 on local stack (migration applied via psql). Prod: ~1,417 comps newly flagged; portfolio $0 change; 0 alerts change. Eevee-173 re-dimmed (by design).
+- Next: operator landing decision — push branch + open PR; then operator `supabase db push` (20261074000000) and deploy portfolio-snapshot with the frontend. No browser pass run.
 - Blocker: none
 
 ## data-audit-09-27
