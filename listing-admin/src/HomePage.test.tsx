@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@supabase/supabase-js";
@@ -26,7 +26,11 @@ vi.mock("./DealCard", () => ({
   default: () => <li>deal-card-stub</li>,
 }));
 vi.mock("./CardImage", () => ({
-  default: () => <div>card-image</div>,
+  default: ({ imageUrl, alt }: { imageUrl?: string | null; alt?: string }) => (
+    <div data-testid="card-image" data-img={imageUrl ?? ""} data-alt={alt ?? ""}>
+      card-image
+    </div>
+  ),
 }));
 
 // TCGdex set images. Absence is the normal case (68 of ~217 sets carry none),
@@ -61,6 +65,10 @@ vi.mock("./pokemonDashboardGridFetch", () => ({
   fetchSealedDashboardGrid: (...a: unknown[]) => fetchSealed(...a),
 }));
 
+// Representative (highest-value) card art URL. Real so tests can tell whether
+// the hero flashed it before the logo resolved.
+let cardImageUrl: string | null = null;
+
 const rpcMock = vi.fn();
 function makeBuilder(result: unknown) {
   const b: Record<string, unknown> = {};
@@ -93,7 +101,7 @@ vi.mock("./supabaseClient", () => ({
           })
         : makeBuilder({
             data: [
-              { id: "c1", name: "Rep Card", image_url: null, set_release_date: "2026-09-01" },
+              { id: "c1", name: "Rep Card", image_url: cardImageUrl, set_release_date: "2026-09-01" },
             ],
             error: null,
           }),
@@ -103,6 +111,7 @@ vi.mock("./supabaseClient", () => ({
 beforeEach(() => {
   domain = "cards";
   setImages = new Map();
+  cardImageUrl = null;
   dealsResult = { data: [], isPending: false, error: null };
   rpcMock.mockReset();
   rpcMock.mockImplementation((fn: string) => {
@@ -175,6 +184,25 @@ describe("HomePage", () => {
       const link = screen.getByRole("link", { name: "Browse Set" });
       expect(link.getAttribute("href")).toContain(encodeURIComponent("ME04: Test Set"));
     });
+  });
+
+  it("never shows the highest-value card art in the hero while the logo loads (issue #90)", async () => {
+    // Card data resolves first with real art; the signed logo URL hasn't
+    // arrived yet (useSetImages returns an empty map until it does).
+    cardImageUrl = "https://cdn.example/rep-card.png";
+    render(harness(null));
+    const heroLink = await screen.findByRole("link", { name: "Browse Test Set" });
+    const heroImg = within(heroLink).getByTestId("card-image");
+    expect(heroImg.getAttribute("data-img")).toBe("");
+  });
+
+  it("shows the set logo in the hero once it resolves", async () => {
+    cardImageUrl = "https://cdn.example/rep-card.png";
+    setImages = new Map([["ME04: Test Set", { logoUrl: "https://cdn.example/set-logo.png" }]]);
+    render(harness(null));
+    const heroLink = await screen.findByRole("link", { name: "Browse Test Set" });
+    const heroImg = within(heroLink).getByTestId("card-image");
+    expect(heroImg.getAttribute("data-img")).toBe("https://cdn.example/set-logo.png");
   });
 
   it("shows the sealed highlights block (not Top 24) in the sealed domain", async () => {

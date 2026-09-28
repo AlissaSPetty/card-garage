@@ -246,8 +246,11 @@ function LatestReleaseFeature({
 
   // The set's own logo, when TCGdex has one, reads better as the hero image
   // than a single representative card — it identifies the release at a
-  // glance instead of one arbitrary pull. Falls back to the card art (and
-  // CardImage's own gradient fallback) when no logo exists for this set.
+  // glance instead of one arbitrary pull. Never falls back to card art: the
+  // carousel beside the hero already shows the top cards, and the art (which
+  // resolves before the signed logo URL) flashed in ahead of the logo (issue
+  // #90). While loading, or for a set with no logo, CardImage renders its
+  // set-seeded gradient placeholder instead.
   // useSetImages must run unconditionally (rules of hooks) — ahead of the
   // early returns below, with an empty key list until feature resolves.
   const featureSetName = feature?.setName;
@@ -304,8 +307,8 @@ function LatestReleaseFeature({
             aria-label={`Browse ${displaySet}`}
           >
             <CardImage
-              imageUrl={featureLogoUrl ?? feature.imageUrl}
-              name={feature.repName ?? displaySet}
+              imageUrl={featureLogoUrl ?? null}
+              name={displaySet}
               alt={featureLogoUrl ? displaySet : undefined}
               seed={feature.setName}
             />
