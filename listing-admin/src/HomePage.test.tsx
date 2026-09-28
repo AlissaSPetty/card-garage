@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@supabase/supabase-js";
@@ -26,14 +26,23 @@ vi.mock("./DealCard", () => ({
   default: () => <li>deal-card-stub</li>,
 }));
 vi.mock("./CardImage", () => ({
-  default: () => <div>card-image</div>,
+  default: ({ imageUrl, alt }: { imageUrl?: string | null; alt?: string }) => (
+    <div data-testid="card-image" data-img={imageUrl ?? ""} data-alt={alt ?? ""}>
+      card-image
+    </div>
+  ),
 }));
 
 // TCGdex set images. Absence is the normal case (68 of ~217 sets carry none),
 // so the default is an empty map and each test opts in.
 let setImages = new Map<string, { logoUrl?: string; symbolUrl?: string }>();
+// Whether the logo lookup has resolved. When false the query still reports
+// `data: undefined` (in flight) — the state that must NOT flash the card art.
+let setImagesResolved = true;
 vi.mock("./useSetImages", () => ({
   useSetImages: () => setImages,
+  useSetImagesQuery: () => ({ data: setImagesResolved ? setImages : undefined }),
+  EMPTY_SET_IMAGES: new Map(),
 }));
 
 vi.mock("./activeCollection", () => ({
@@ -60,6 +69,10 @@ const fetchSealed = vi.fn();
 vi.mock("./pokemonDashboardGridFetch", () => ({
   fetchSealedDashboardGrid: (...a: unknown[]) => fetchSealed(...a),
 }));
+
+// Representative (highest-value) card art URL. Real so tests can tell whether
+// the hero flashed it before the logo resolved.
+let cardImageUrl: string | null = null;
 
 const rpcMock = vi.fn();
 function makeBuilder(result: unknown) {
@@ -93,7 +106,7 @@ vi.mock("./supabaseClient", () => ({
           })
         : makeBuilder({
             data: [
-              { id: "c1", name: "Rep Card", image_url: null, set_release_date: "2026-09-01" },
+              { id: "c1", name: "Rep Card", image_url: cardImageUrl, set_release_date: "2026-09-01" },
             ],
             error: null,
           }),
@@ -103,6 +116,8 @@ vi.mock("./supabaseClient", () => ({
 beforeEach(() => {
   domain = "cards";
   setImages = new Map();
+  setImagesResolved = true;
+  cardImageUrl = null;
   dealsResult = { data: [], isPending: false, error: null };
   rpcMock.mockReset();
   rpcMock.mockImplementation((fn: string) => {
@@ -175,6 +190,40 @@ describe("HomePage", () => {
       const link = screen.getByRole("link", { name: "Browse Set" });
       expect(link.getAttribute("href")).toContain(encodeURIComponent("ME04: Test Set"));
     });
+  });
+
+  it("does not flash the highest-value card art before the set logo loads (issue #90)", async () => {
+    // Card data resolves first with real art; the logo lookup is still in flight.
+    cardImageUrl = "https://cdn.example/rep-card.png";
+    setImagesResolved = false;
+    render(harness(null));
+    // Wait for the feature to resolve (the hero art link appears).
+    const heroLink = await screen.findByRole("link", { name: "Browse Test Set" });
+    const heroImg = within(heroLink).getByTestId("card-image");
+    // While the logo is still loading the hero shows a neutral placeholder,
+    // never the representative card art.
+    expect(heroImg.getAttribute("data-img")).toBe("");
+    expect(heroImg.getAttribute("data-img")).not.toBe(cardImageUrl);
+  });
+
+  it("shows the set logo in the hero once the lookup resolves", async () => {
+    cardImageUrl = "https://cdn.example/rep-card.png";
+    setImages = new Map([["ME04: Test Set", { logoUrl: "https://cdn.example/set-logo.png" }]]);
+    setImagesResolved = true;
+    render(harness(null));
+    const heroLink = await screen.findByRole("link", { name: "Browse Test Set" });
+    const heroImg = within(heroLink).getByTestId("card-image");
+    expect(heroImg.getAttribute("data-img")).toBe("https://cdn.example/set-logo.png");
+  });
+
+  it("falls back to card art once the logo lookup resolves with no logo", async () => {
+    cardImageUrl = "https://cdn.example/rep-card.png";
+    setImages = new Map(); // set has no image row
+    setImagesResolved = true;
+    render(harness(null));
+    const heroLink = await screen.findByRole("link", { name: "Browse Test Set" });
+    const heroImg = within(heroLink).getByTestId("card-image");
+    expect(heroImg.getAttribute("data-img")).toBe("https://cdn.example/rep-card.png");
   });
 
   it("shows the sealed highlights block (not Top 24) in the sealed domain", async () => {
