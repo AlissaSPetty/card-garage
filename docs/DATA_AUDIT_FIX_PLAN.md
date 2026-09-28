@@ -200,6 +200,13 @@ recorded here: it is asked fresh for every PR.
   asking". **Gate 2 (2026-09-28):** Top cards (`HomePage` + `SetsDirectoryPage` feeds)
   rank market-priced cards first; asking-only cards follow, still shown, with both
   badges.
+- **2026-09-28, PR 2, gate 3 + diagnosis:** step 1 found H2 (graded / pricier
+  same-name sales leaking into PPT's ungraded `averagePrice` mean); H1 (shipping) and H3
+  (depressed TCG) ruled out. Thresholds: a PPT comp is flagged / capped / alert-ineligible
+  when its per-finish TCG baseline is **< $50** and comp/TCG **> 2.0×** (~1,412 newly
+  flagged at decision time). The well-sampled carve-out (n ≥ 30, 4–8×) does **not**
+  override this rule. Build option (a) now; the `medianPrice` probe (~12 PPT calls with
+  the prod key) is a follow-up after this PR.
 - **2026-09-28, scope:** legal and business pre-launch items (`docs/legal/PRE_LAUNCH_TODO.md`: entity, ToS placeholders, Stripe live mode, SMTP) are confirmed **out of scope** for this plan.
 - **PR 1: DONE — merged 2026-09-28 (PR #95, `945a251`), migration `20261073000000`
   applied to prod before the merge.** Run as (a) Agent-Teams. Live: 2,358 → **1,115**
