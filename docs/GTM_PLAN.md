@@ -33,7 +33,7 @@ Depends on Phase 1 (domain registration requires a legal entity in practice; Sup
   - `RESEND_API_KEY` ✅ (already configured — alert emails are live)
   - `ALERT_EMAIL_FROM` ✅
   - `INVITE_EMAIL_FROM` ✅
-  - `PUBLIC_APP_URL` — verify this points at the production domain
+  - `LIVE_APP_URL` ✅ (set 2026-09-28; replaced the Edge `PUBLIC_APP_URL`, which was deleted) — re-point it if the production domain changes
   - `PRICECHARTING_API_KEY` — set this if not already; the leg is inert without it
   - `GITHUB_ISSUE_TOKEN` + `GITHUB_ISSUE_REPO` — for in-app feedback to file real issues
   - Stripe keys (see Phase 3)
@@ -42,7 +42,7 @@ Depends on Phase 1 (domain registration requires a legal entity in practice; Sup
   - Confirm `20261048000000`, `20261049000000`, `20261050000000` (PriceCharting) are applied
   - Query `select version from supabase_migrations.schema_migrations order by version desc limit 20` to see what's applied
 - [ ] Verify all pg_cron jobs are active in production (see `docs/OPERATIONS.md` for the full schedule)
-- [ ] Confirm `PUBLIC_APP_URL` env var is set for `listing-admin` in Vercel (used for Stripe return URLs and invite emails)
+- [ ] Confirm `PUBLIC_APP_URL` env var is set for `public-pages` in Vercel (its sign-up CTAs link to the app). Stripe return URLs and invite emails use the Edge secret `LIVE_APP_URL`, not a Vercel variable
 
 ---
 
