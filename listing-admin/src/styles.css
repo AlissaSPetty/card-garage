@@ -4399,6 +4399,25 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   border: 1px solid color-mix(in srgb, var(--cg-success) 30%, var(--cg-surface));
 }
 
+/* The non-headline anchor (data-audit PR 1) — supporting context under the
+   price row, deliberately smaller and un-struck so it never competes with
+   the headline price + discount badge above it. Sized one step BELOW the
+   "Saves $X · comp from N sales" meta row (.text-sm, 0.85rem) using the
+   stylesheet's recurring small step (0.78rem — there is no font-size token
+   scale); the element carries no text-size utility, so this rule alone owns
+   its size. Muted via .text-muted on the element. */
+.deal-card-footnote {
+  margin-top: -0.15rem;
+  font-size: 0.78rem;
+  font-style: italic;
+}
+
+/* Struck-through headline price + its source badge (TCGplayer / Est. /
+   PriceCharting / Observed); kept together on one line when the row wraps. */
+.deal-card-anchor {
+  white-space: nowrap;
+}
+
 /* Deal card condition row — neutral, distinct from the success-colored discount badge. */
 .deal-card-condition {
   display: flex;

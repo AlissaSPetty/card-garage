@@ -2,7 +2,13 @@ import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
 import MarkSoldControl from "./MarkSoldControl";
-import { isRealSoldSource, soldSourceMeta, soldSourceTooltip } from "./soldCompSource";
+import {
+  isRealSoldSource,
+  soldSourceMeta,
+  soldSourceTooltip,
+  type SoldSourceMeta,
+} from "./soldCompSource";
+import { resolveDealAnchors, type DealAnchor as DealAnchorValue } from "./dealAnchors";
 import type { DealRow } from "./useDealFinder";
 
 /**
@@ -36,6 +42,15 @@ export default function DealCard({
   const soldSourceBadge = isRealSoldSource(deal.sold_source)
     ? soldSourceMeta(deal.sold_source, null)
     : null;
+
+  // The lower of the two anchors (sold comp vs. per-finish TCGplayer market)
+  // is the headline — shown full-size beside the BIN price. The other anchor
+  // (if any) becomes a small footnote rather than a second competing price
+  // (operator feedback, data-audit PR 1 — see dealAnchors.ts). The badge and
+  // "Saves $X" are the view's headline_discount_pct / headline_savings_cents —
+  // measured against that same lower anchor server-side, and the exact numbers
+  // the min-discount filter and discount/savings sorts read (useDealFinder).
+  const { headline, footnote } = resolveDealAnchors(deal);
 
   return (
     <li className="deal-card">
@@ -77,31 +92,30 @@ export default function DealCard({
 
         <div className="deal-card-prices">
           <span className="deal-card-bin tabular-nums">{fmtCents(deal.bin_price_cents)}</span>
-          <span className="deal-card-comp text-muted tabular-nums">
-            comp {fmtCents(deal.sold_avg_cents)}
-          </span>
-          <span className="deal-card-badge">−{deal.discount_pct}%</span>
+          <DealHeadlineAnchor anchor={headline} deal={deal} soldSourceBadge={soldSourceBadge} />
+          <span className="deal-card-badge">−{deal.headline_discount_pct}%</span>
         </div>
+
+        {/* The other anchor, when there is one, reads as supporting context
+            rather than a second competing price — smaller, muted, italic, no
+            strike-through, and no badge of its own. */}
+        {footnote && (
+          <div className="deal-card-footnote text-muted tabular-nums">
+            {footnote.kind === "tcg"
+              ? `TCGplayer market ${fmtCents(footnote.cents)}`
+              : `Sold comp ${fmtCents(footnote.cents)}`}
+          </div>
+        )}
 
         <div className="text-muted text-sm">
           {/* The comp is always a REAL sold source (market_deal_finder gates on
               is_real_sold_source), but not every real source publishes a sale
               count — PriceCharting returns a bare aggregate, so sold_sample_size
-              is NULL there. Drop the clause rather than print "from null sales". */}
-          {`Saves ${fmtCents(deal.savings_cents)}`}
+              is NULL there. Drop the clause rather than print "from null sales".
+              The source badge sits beside the struck-through headline price. */}
+          {`Saves ${fmtCents(deal.headline_savings_cents)}`}
           {deal.sold_sample_size != null &&
             ` · comp from ${deal.sold_sample_size} sale${deal.sold_sample_size === 1 ? "" : "s"}`}
-          {soldSourceBadge && (
-            <>
-              {" · "}
-              <span
-                className={`sold-source-badge sold-source-badge--sm sold-source-badge--${soldSourceBadge.variant}`}
-                title={soldSourceTooltip(deal.sold_source, null, deal.sold_sample_size)}
-              >
-                {soldSourceBadge.label}
-              </span>
-            </>
-          )}
           {` · listing seen ${formatRelativeAgo(deal.bin_updated_at)}`}
         </div>
       </div>
@@ -124,5 +138,40 @@ export default function DealCard({
         />
       </div>
     </li>
+  );
+}
+
+/**
+ * The headline reference price the listing beats — whichever of the sold comp
+ * or the TCGplayer market is lower (see dealAnchors.ts) — struck through, with
+ * a small badge naming where the number came from instead of a text label:
+ * "TCGplayer", or the comp's sold source (Est. / PriceCharting / Observed).
+ * The badge text is real text, so the source still reads for screen readers.
+ */
+function DealHeadlineAnchor({
+  anchor,
+  deal,
+  soldSourceBadge,
+}: {
+  anchor: DealAnchorValue;
+  deal: DealRow;
+  soldSourceBadge: SoldSourceMeta | null;
+}) {
+  return (
+    <span className="deal-card-anchor">
+      <span className="deal-card-comp text-muted tabular-nums">{fmtCents(anchor.cents)}</span>
+      {anchor.kind === "tcg" ? (
+        <span className="tcg-basis-badge tcg-basis-badge--sm">TCGplayer</span>
+      ) : (
+        soldSourceBadge && (
+          <span
+            className={`sold-source-badge sold-source-badge--sm sold-source-badge--${soldSourceBadge.variant}`}
+            title={soldSourceTooltip(deal.sold_source, null, deal.sold_sample_size)}
+          >
+            {soldSourceBadge.label}
+          </span>
+        )
+      )}
+    </span>
   );
 }

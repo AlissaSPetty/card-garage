@@ -108,6 +108,11 @@ export type AlertDeal = {
   cardType: string;
   ebayItemId: string | null;
   binPriceCents: number;
+  /**
+   * `market_deal_finder.headline_discount_pct` — measured against the lower of
+   * the sold comp and the TCGplayer market, i.e. the same number DealCard's
+   * badge shows, so "biggest discount" means the same thing on every surface.
+   */
   discountPct: number;
 };
 

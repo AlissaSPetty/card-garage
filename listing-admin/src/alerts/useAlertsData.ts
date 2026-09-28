@@ -35,14 +35,15 @@ export type AlertsData = {
 };
 
 const DEAL_SELECT =
-  "pokemon_card_image_id, card_type, bin_price_cents, bin_ebay_item_id, discount_pct";
+  "pokemon_card_image_id, card_type, bin_price_cents, bin_ebay_item_id, headline_discount_pct";
 
 type DealFinderRow = {
   pokemon_card_image_id: string;
   card_type: string;
   bin_price_cents: number;
   bin_ebay_item_id: string | null;
-  discount_pct: number;
+  /** Discount vs the lower of comp / TCGplayer — the number DealCard shows. */
+  headline_discount_pct: number;
 };
 
 export function useAlertsData(userId: string | undefined): AlertsData {
@@ -91,7 +92,7 @@ export function useAlertsData(userId: string | undefined): AlertsData {
       cardType: r.card_type,
       ebayItemId: r.bin_ebay_item_id,
       binPriceCents: r.bin_price_cents,
-      discountPct: r.discount_pct,
+      discountPct: r.headline_discount_pct,
     }));
     return bestDealByCard(deals);
   }, [dealsQuery.data]);

@@ -41,8 +41,9 @@ export default function DealsPage({ session }: Props) {
       <main className="billing-page deals-page">
         <h1 className="billing-page-title">Deals</h1>
         <p className="text-muted">
-          Active eBay Buy-It-Now listings priced below what the same card and finish has
-          actually been selling for. Comps come from real eBay sold prices, not asking prices.
+          Active eBay Buy-It-Now listings for the same card and finish, priced at least 20% under
+          both recent sold prices (eBay sold data from our own tracking or third-party sold
+          aggregates) and the TCGplayer market price — never asking prices.
         </p>
 
         <div className="deal-filters">
@@ -115,13 +116,13 @@ export default function DealsPage({ session }: Props) {
           <p className="text-muted">Loading…</p>
         ) : deals.length === 0 ? (
           <p className="text-muted">
-            No listings currently under comp at these thresholds. Try a lower minimum
+            No deals at these thresholds. Try a lower minimum
             discount — active listings are re-checked on a weekly crawl, so the list moves.
           </p>
         ) : (
           <>
             <p className="text-muted text-sm">
-              {deals.length} listing{deals.length === 1 ? "" : "s"} under comp
+              {deals.length} deal{deals.length === 1 ? "" : "s"}
             </p>
             <ul className="deal-list">
               {deals.map((d) => (

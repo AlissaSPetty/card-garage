@@ -131,6 +131,18 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## data-audit-pr1-deal-both-anchors
+- Status: paused
+- Owner: lead (this session, Agent-Teams) — delegating implementation to an ic-specialist
+- Updated: 2026-09-28T04:40Z
+- Task: PR 1 of docs/DATA_AUDIT_FIX_PLAN.md — `market_deal_finder` must be ≥20% under BOTH the comp and the per-finish TCG market; ratio guard on the per-finish baseline; exclude misleading conditions (Graded; non-new on sealed); new end column `tcg_market_cents`; DealCard shows TCGplayer market (none when absent); suggested copy on /deals + alerts 25%-off tab. Branch `data-audit/pr1-deal-both-anchors`, migration `20261073000000`.
+- Decisions (2026-09-27, operator): run mode (a) Agent-Teams; gates 1–3 per plan decisions log; no TCG figure shown when baseline absent; copy = plan's suggested sentence; branch renamed.
+- DONE (IC + lead-verified): prod simulation 2,358 -> 1,115 deals (PPT 734 · PC 381 · observed 0), 0 rows with BIN > 0.8×TCG, 0 graded — lead re-ran the migration body against prod independently and got identical counts. tsc clean, vitest 1203/1203, jest 378/378, integration dealFinderBothAnchors+markSold 16/16 (local stack). IC judgement calls: ratio guard falls back to card-level price when the finish is unpriced (never looser than before); sealed = blank card_number AND blank rarity; "Ungraded" on sealed excluded.
+- BROWSER PASS (lead, 2026-09-28, local stack + Vite :5199, anon): /deals renders new copy + "TCGplayer $X" on every card with a baseline, none when absent (Lugia fixture); 1400 dark/light + 390 dark OK. Fixture scenarios verified: Graded single hidden, Used single kept, Used sealed hidden, New/Factory Sealed kept, BIN over TCG leg hidden. Alerts 25%-off tab not browser-checked (sign-in gated). Branch pushed.
+- DealCard iterated with operator: lower anchor = struck-through headline + source badge; other anchor = small italic footnote; view gained headline_discount_pct/headline_savings_cents so badge, filter and sorts agree. PR #95 opened.
+- Next: operator reviews PR #95; `supabase db push` 20261073000000 BEFORE merge.
+- Blocker: none (no push to main / no db push without operator).
+
 ## data-audit-09-27
 - Status: paused
 - Owner: operator (assigning PRs to agents); plan written by the audit session on branch `data-audit-09-27`
@@ -138,7 +150,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Task: Umbrella for the 2026-09-27 prod data audit fix plan — `docs/DATA_AUDIT_FIX_PLAN.md`. Overall data confidence ~6/10: pipelines healthy; sold-price accuracy is the problem (PPT ~2x high on sub-$20 cards, PriceCharting wrong matches incl. 128 non-Pokémon products, 1,230 of 2,362 deals not under the TCGplayer market, worker saturated, digest red daily since 9/9).
 - Ops step 0 DONE (operator, verified by secret hash): MARKET_SOLD_COMPS_BATCH_SIZE 18->22 (03:04Z), LIVE_APP_URL set (03:06Z — was missing since a284e7d; invites were stubbed, alert-email links empty).
 - PRs (each agent adds its own `data-audit-pr<N>-<slug>` block and ticks here; EVERY PR must first ask the operator (a) Agent-Teams or (b) direct, then its decision gates):
-  - [ ] PR 1 deals vs both comp and TCG market (mig 20261073000000) — can start now
+  - [~] PR 1 deals vs both comp and TCG market (mig 20261073000000) — IN PROGRESS, see `data-audit-pr1-deal-both-anchors`
   - [ ] PR 2 PPT cheap-card bias (diagnosis first; mig 20261074000000 only if write-guard option) — can start now
   - [ ] PR 3 Asking badge on new releases + home Top-cards ranking (frontend only) — can start now
   - [ ] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — can start now
