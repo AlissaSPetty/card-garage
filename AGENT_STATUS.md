@@ -131,6 +131,15 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## data-audit-pr1-deal-both-anchors
+- Status: in-progress
+- Owner: lead (this session, Agent-Teams) — delegating implementation to an ic-specialist
+- Updated: 2026-09-28T03:50Z
+- Task: PR 1 of docs/DATA_AUDIT_FIX_PLAN.md — `market_deal_finder` must be ≥20% under BOTH the comp and the per-finish TCG market; ratio guard on the per-finish baseline; exclude misleading conditions (Graded; non-new on sealed); new end column `tcg_market_cents`; DealCard shows TCGplayer market (none when absent); suggested copy on /deals + alerts 25%-off tab. Branch `data-audit/pr1-deal-both-anchors`, migration `20261073000000`.
+- Decisions (2026-09-27, operator): run mode (a) Agent-Teams; gates 1–3 per plan decisions log; no TCG figure shown when baseline absent; copy = plan's suggested sentence; branch renamed.
+- Next: IC implements + measures on prod (read-only); lead verifies; pause for landing.
+- Blocker: none (no push to main / no db push without operator).
+
 ## data-audit-09-27
 - Status: paused
 - Owner: operator (assigning PRs to agents); plan written by the audit session on branch `data-audit-09-27`
@@ -138,7 +147,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Task: Umbrella for the 2026-09-27 prod data audit fix plan — `docs/DATA_AUDIT_FIX_PLAN.md`. Overall data confidence ~6/10: pipelines healthy; sold-price accuracy is the problem (PPT ~2x high on sub-$20 cards, PriceCharting wrong matches incl. 128 non-Pokémon products, 1,230 of 2,362 deals not under the TCGplayer market, worker saturated, digest red daily since 9/9).
 - Ops step 0 DONE (operator, verified by secret hash): MARKET_SOLD_COMPS_BATCH_SIZE 18->22 (03:04Z), LIVE_APP_URL set (03:06Z — was missing since a284e7d; invites were stubbed, alert-email links empty).
 - PRs (each agent adds its own `data-audit-pr<N>-<slug>` block and ticks here; EVERY PR must first ask the operator (a) Agent-Teams or (b) direct, then its decision gates):
-  - [ ] PR 1 deals vs both comp and TCG market (mig 20261073000000) — can start now
+  - [~] PR 1 deals vs both comp and TCG market (mig 20261073000000) — IN PROGRESS, see `data-audit-pr1-deal-both-anchors`
   - [ ] PR 2 PPT cheap-card bias (diagnosis first; mig 20261074000000 only if write-guard option) — can start now
   - [ ] PR 3 Asking badge on new releases + home Top-cards ranking (frontend only) — can start now
   - [ ] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — can start now
