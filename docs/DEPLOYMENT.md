@@ -44,8 +44,12 @@ PRs get Vercel preview URLs automatically; the CI functions job runs only on
      Site URL `https://app.yourdomain.com`, and add
      `https://app.yourdomain.com/**` to the redirect allowlist (magic links,
      `/reset-password`, and `/auth?next=…` return-path links all need it).
-   - Edge secrets: `supabase secrets set PUBLIC_APP_URL=https://app.yourdomain.com`
-     (Stripe checkout/portal redirects + links in alert emails).
+   - Edge secrets: `supabase secrets set LIVE_APP_URL=https://app.yourdomain.com`
+     (Stripe checkout/portal redirects, invite links, links in alert emails —
+     resolved by `_shared/app_url.ts`; `DEV_APP_URL` is the local-stack twin).
+     The Edge secret `PUBLIC_APP_URL` was retired 2026-09-17 and deleted from prod
+     2026-09-28 — don't recreate it. (public-pages' Vercel `PUBLIC_APP_URL` above is
+     a different variable and still required.)
    - Stripe webhook endpoint is unaffected (it targets the Supabase functions
      host, not these sites).
 

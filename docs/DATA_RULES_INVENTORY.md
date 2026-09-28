@@ -225,7 +225,7 @@ the value here and mirror it, don't let the copies drift.
 | Alerts / price-history | paid-only | FE `tierConfig.ts` / SQL |
 | BIN reads | FREE (anon + authenticated) — planned affiliate surface | SQL `20260811000000` |
 | Price-ID allowlist | only 4 configured env price IDs → 400 otherwise | EDGE `stripe-create-checkout` / `stripe-webhook` |
-| Redirect allowlist | `success/cancel/return_url` origin must exactly equal `PUBLIC_APP_URL` | EDGE `stripe-create-checkout` / `-portal` |
+| Redirect allowlist | `success/cancel/return_url` origin must exactly equal the resolved app URL (`LIVE_APP_URL` in prod / `DEV_APP_URL` locally, `_shared/app_url.ts`) | EDGE `stripe-create-checkout` / `-portal` |
 | Trial gate | `STRIPE_TRIAL_DAYS` default 14; applied only if `>0 AND !had_paid_subscription` (monotonic — anti-trial-farming) | EDGE `stripe-create-checkout` |
 | Webhook out-of-order guard | apply only when event `created` strictly newer than watermark | SQL `20260804000000` |
 | Webhook idempotency | insert into `stripe_webhook_events`; `23505` → ack dup; failure → 500 + delete idempotency row | EDGE `stripe-webhook` |
