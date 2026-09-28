@@ -134,11 +134,12 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## data-audit-pr1-deal-both-anchors
 - Status: in-progress
 - Owner: lead (this session, Agent-Teams) — delegating implementation to an ic-specialist
-- Updated: 2026-09-28T04:00Z
+- Updated: 2026-09-28T04:06Z
 - Task: PR 1 of docs/DATA_AUDIT_FIX_PLAN.md — `market_deal_finder` must be ≥20% under BOTH the comp and the per-finish TCG market; ratio guard on the per-finish baseline; exclude misleading conditions (Graded; non-new on sealed); new end column `tcg_market_cents`; DealCard shows TCGplayer market (none when absent); suggested copy on /deals + alerts 25%-off tab. Branch `data-audit/pr1-deal-both-anchors`, migration `20261073000000`.
 - Decisions (2026-09-27, operator): run mode (a) Agent-Teams; gates 1–3 per plan decisions log; no TCG figure shown when baseline absent; copy = plan's suggested sentence; branch renamed.
 - DONE (IC + lead-verified): prod simulation 2,358 -> 1,115 deals (PPT 734 · PC 381 · observed 0), 0 rows with BIN > 0.8×TCG, 0 graded — lead re-ran the migration body against prod independently and got identical counts. tsc clean, vitest 1203/1203, jest 378/378, integration dealFinderBothAnchors+markSold 16/16 (local stack). IC judgement calls: ratio guard falls back to card-level price when the finish is unpriced (never looser than before); sealed = blank card_number AND blank rarity; "Ungraded" on sealed excluded.
-- Next: operator landing decision — push branch + open PR; `supabase db push` of 20261073000000 MUST precede merge (frontend selects tcg_market_cents; merging first breaks /deals).
+- BROWSER PASS (lead, 2026-09-28, local stack + Vite :5199, anon): /deals renders new copy + "TCGplayer $X" on every card with a baseline, none when absent (Lugia fixture); 1400 dark/light + 390 dark OK. Fixture scenarios verified: Graded single hidden, Used single kept, Used sealed hidden, New/Factory Sealed kept, BIN over TCG leg hidden. Alerts 25%-off tab not browser-checked (sign-in gated). Branch pushed.
+- Next: operator manual test, then landing decision — push branch + open PR; `supabase db push` of 20261073000000 MUST precede merge (frontend selects tcg_market_cents; merging first breaks /deals).
 - Blocker: none (no push to main / no db push without operator).
 
 ## data-audit-09-27
