@@ -532,7 +532,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 
 ## pokemon-press-set-images
-- Status: in-progress
+- Status: done — landed to prod 2026-09-28 (12 set logos uploaded via `--apply`; audit TSV committed; PR #86 ready for review). Browser pass of the new images still pending.
 - Owner: card-garage (lead, this session)
 - Updated: 2026-09-19T16:02Z
 - Task: Backfill `pokemon_set_images` (from `tcgdex-set-images`, `20261055000000`) for sets the TCGdex pass has no logo for (68 skipped rows) using official set logos/art scraped from `press.pokemon.com` (The Pokémon Company's official press portal), which also previews unreleased sets months ahead of tcgcsv (e.g. Mega Evolution—Delta Reign, Nov 2026). Operator run-mode = Agent-Teams (a). CLI script + Storage upload + table upsert; reuses the existing table/bucket — no new migration expected unless the IC finds a schema gap.
@@ -543,4 +543,4 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Next: delegate to IC agent (background), then lead-verify (read the diff, confirm gap-only writes, confirm bucket paths, confirm CLAUDE.md carries the ToS note) before any commit. No `supabase db push` unless a migration turns out to be needed, and only with separate operator approval.
 - Blocker: none
 - Updated: 2026-09-21T00:00Z
-- Follow-up (operator-requested): downscale the oversized uploads before they ship. Delegated to `press-images-ic` (resumed, has full context) to add an image-resize step (new `sharp` dependency in `listing-pipeline/package.json`) so nothing uploaded exceeds a sane size (target: longest side capped, matching TCGdex's small-file posture — the 12 already-uploaded local rows get re-processed via the script's existing `upsert:true` re-run, not a separate migration). Scope: script change + local re-run only; still nothing applied to prod; CLAUDE.md's "known limitation" bullet must be corrected once fixed (not just appended to).
+- Follow-up (operator-requested): downscale the oversized uploads before they ship. Delegated to `press-images-ic` (resumed, has full context) to add an image-resize step (new `sharp` dependency in `listing-pipeline/package.json`) so nothing uploaded exceeds a sane size (target: longest side capped, matching TCGdex's small-file posture — the 12 already-uploaded local rows get re-processed via the script's existing `upsert:true` re-run, not a separate migration). Scope: script change + local re-run only; still nothing applied to prod [superseded 2026-09-28: downscale done, then applied to prod]; CLAUDE.md's "known limitation" bullet must be corrected once fixed (not just appended to).
