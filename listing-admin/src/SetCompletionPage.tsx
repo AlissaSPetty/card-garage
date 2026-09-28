@@ -16,6 +16,9 @@ import { useIsOperator } from "./useIsOperator";
 import { collectionStepperFinishes } from "./tcgFinishScope";
 import { useSignInPrompt } from "./SignInPrompt";
 import { useSetImages } from "./useSetImages";
+import CatalogSearchSortBar from "./CatalogSearchSortBar";
+import { filterAndSortSetCards, SET_GRID_DEFAULT_SORT } from "./setCardFilter";
+import type { CardSortOption } from "./pokemonDashboardGridFetch";
 
 type Props = {
   /** null = logged-out visitor (public browsing, 2026-07-16). */
@@ -77,6 +80,11 @@ export default function SetCompletionPage({ session }: Props) {
   const series = searchParams.get("series") ?? "";
   const cardSet = (searchParams.get("set") ?? "").trim();
   const [ownedFilter, setOwnedFilter] = useState<OwnedFilter>("all");
+  // The same search + sort a collector gets on the dashboard and /search, but
+  // client-side: this page already loads every card in the set (for the
+  // completion count), so there is nothing to re-query — see setCardFilter.ts.
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<CardSortOption>(SET_GRID_DEFAULT_SORT);
   const [error, setError] = useState<string | null>(null);
 
   const cardsQuery = useQuery({
@@ -129,11 +137,23 @@ export default function SetCompletionPage({ session }: Props) {
     return { total, owned, tiers };
   }, [cards, ownedCardIds]);
 
+  // Search + sort run over the loaded set; the owned filter then narrows the
+  // searched result. The All/Owned/Missing counts reflect the SEARCH-scoped
+  // view (so the toggle matches what is on screen), while the completion box
+  // above always measures the whole set.
+  const searchedCards = useMemo(
+    () => filterAndSortSetCards(cards, { search, sort }),
+    [cards, search, sort],
+  );
+  const searchedOwned = useMemo(
+    () => searchedCards.filter((c) => ownedCardIds.has(c.id)).length,
+    [searchedCards, ownedCardIds],
+  );
   const visibleCards = useMemo(() => {
-    if (ownedFilter === "owned") return cards.filter((c) => ownedCardIds.has(c.id));
-    if (ownedFilter === "missing") return cards.filter((c) => !ownedCardIds.has(c.id));
-    return cards;
-  }, [cards, ownedCardIds, ownedFilter]);
+    if (ownedFilter === "owned") return searchedCards.filter((c) => ownedCardIds.has(c.id));
+    if (ownedFilter === "missing") return searchedCards.filter((c) => !ownedCardIds.has(c.id));
+    return searchedCards;
+  }, [searchedCards, ownedCardIds, ownedFilter]);
 
   const percent = stats.total > 0 ? (stats.owned / stats.total) * 100 : 0;
   const isLoading = cardsQuery.isLoading || collectionQuantities.isLoading;
@@ -196,24 +216,33 @@ export default function SetCompletionPage({ session }: Props) {
                   )}
                 </div>
 
+                <CatalogSearchSortBar
+                  search={search}
+                  onSearchChange={setSearch}
+                  sort={sort}
+                  onSortChange={setSort}
+                  searchPlaceholder={`Search ${setDisplayName || "this set"} — name or number`}
+                  idPrefix="set-completion-search"
+                />
+
                 <div className="db-view-toggle" style={{ marginBottom: 12 }}>
                   <button
                     className={ownedFilter === "all" ? "active" : ""}
                     onClick={() => setOwnedFilter("all")}
                   >
-                    All ({stats.total})
+                    All ({searchedCards.length})
                   </button>
                   <button
                     className={ownedFilter === "owned" ? "active" : ""}
                     onClick={() => setOwnedFilter("owned")}
                   >
-                    Owned ({stats.owned})
+                    Owned ({searchedOwned})
                   </button>
                   <button
                     className={ownedFilter === "missing" ? "active" : ""}
                     onClick={() => setOwnedFilter("missing")}
                   >
-                    Missing ({stats.total - stats.owned})
+                    Missing ({searchedCards.length - searchedOwned})
                   </button>
                 </div>
 
