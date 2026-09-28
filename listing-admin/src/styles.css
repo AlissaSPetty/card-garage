@@ -4404,6 +4404,7 @@ html[data-theme="dark"] .cd-meta-grid-cell {
    the headline price + discount badge above it. */
 .deal-card-footnote {
   margin-top: -0.15rem;
+  font-style: italic;
 }
 
 /* Deal card condition row — neutral, distinct from the success-colored discount badge. */
