@@ -201,9 +201,15 @@ recorded here: it is asked fresh for every PR.
   rank market-priced cards first; asking-only cards follow, still shown, with both
   badges.
 - **2026-09-28, scope:** legal and business pre-launch items (`docs/legal/PRE_LAUNCH_TODO.md`: entity, ToS placeholders, Stripe live mode, SMTP) are confirmed **out of scope** for this plan.
-- **PR 1:** the operator asked for the deal-rule change on 2026-09-28 and chose **(a)
-  Agent-Teams**. It is **ON HOLD: do not start it** until the operator says go. Gates
-  1–3 are being asked one at a time; see the entries below.
+- **PR 1: DONE — merged 2026-09-28 (PR #95, `945a251`), migration `20261073000000`
+  applied to prod before the merge.** Run as (a) Agent-Teams. Live: 2,358 → **1,115**
+  deals, 0 above 0.8 × the per-finish TCG price. Post-gate operator calls (UI review):
+  the deal card headlines the **lower** of comp vs TCG (struck through, with a source
+  badge instead of a text label) and shows the other as a small italic footnote; the view
+  gained `headline_discount_pct` / `headline_savings_cents` (vs that lower anchor) so the
+  badge, the min-discount filter, the sorts and the alerts "25% off" tab all read one
+  number. This supersedes gate 2's "keep `discount_pct` vs the comp" for display —
+  `discount_pct` itself is unchanged. The original gates, for the record:
   - **Gate 1 (the rule):** a BIN listing must be ≥ 20% under **both** the comp and the
     per-finish TCG market price (~1,130 deals at audit time).
   - **Gate 2 (displayed discount):** keep `discount_pct` measured against the comp,
@@ -220,7 +226,7 @@ recorded here: it is asked fresh for every PR.
 
 | PR | Title | Touches | Migration | Can start |
 |---|---|---|---|---|
-| 1 | Deals must beat both the comp and the TCGplayer market | `market_deal_finder` view + `/deals` copy | yes | now |
+| 1 | Deals must beat both the comp and the TCGplayer market | `market_deal_finder` view + `/deals` copy | yes | **DONE** (#95, 2026-09-28) |
 | 2 | PokemonPriceTracker reads ~2× high on cheap cards | diagnosis, then `soldCompSource.ts`, portfolio blend (+ Edge mirror) | only if write-guard option | now (diagnosis first) |
 | 3 | "Asking" badge is hidden on new releases; home "Top cards" ranks asking prices | `tcgPriceBasis.ts`, `HomePage.tsx` | no | now |
 | 4 | PriceCharting wrong matches: re-flag, block non-Pokémon, clean up | PC matcher, CLI script, cleanup migration | yes | now |
@@ -250,6 +256,9 @@ reviewer holds one mental model per PR:
 ---
 
 ## PR 1 — Deals must beat both the comp and the TCGplayer market
+
+> **DONE 2026-09-28** — merged as PR #95; live on prod (1,115 deals). See the decisions
+> log entry for the post-gate UI changes. The section below is the original spec.
 
 **Why these changes are grouped:** each change alters what `/deals` (and the alerts
 page's "25% off" tab, which renders the same `DealCard`) claims is a deal. Changing
