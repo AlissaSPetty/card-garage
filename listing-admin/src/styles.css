@@ -4412,14 +4412,10 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   font-style: italic;
 }
 
-/* Source badge beside each anchor price (TCGplayer / Est. / PriceCharting /
-   Observed) — upright even inside the italic footnote, and never struck. */
+/* Struck-through headline price + its source badge (TCGplayer / Est. /
+   PriceCharting / Observed); kept together on one line when the row wraps. */
 .deal-card-anchor {
   white-space: nowrap;
-}
-
-.deal-card-source-badge {
-  font-style: normal;
 }
 
 /* Deal card condition row — neutral, distinct from the success-colored discount badge. */

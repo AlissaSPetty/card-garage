@@ -92,16 +92,18 @@ export default function DealCard({
 
         <div className="deal-card-prices">
           <span className="deal-card-bin tabular-nums">{fmtCents(deal.bin_price_cents)}</span>
-          <DealAnchor anchor={headline} deal={deal} soldSourceBadge={soldSourceBadge} />
+          <DealHeadlineAnchor anchor={headline} deal={deal} soldSourceBadge={soldSourceBadge} />
           <span className="deal-card-badge">−{deal.headline_discount_pct}%</span>
         </div>
 
         {/* The other anchor, when there is one, reads as supporting context
             rather than a second competing price — smaller, muted, italic, no
-            strike-through, and no discount badge of its own. */}
+            strike-through, and no badge of its own. */}
         {footnote && (
           <div className="deal-card-footnote text-muted tabular-nums">
-            <DealAnchor anchor={footnote} deal={deal} soldSourceBadge={soldSourceBadge} footnote />
+            {footnote.kind === "tcg"
+              ? `TCGplayer market ${fmtCents(footnote.cents)}`
+              : `Sold comp ${fmtCents(footnote.cents)}`}
           </div>
         )}
 
@@ -110,8 +112,7 @@ export default function DealCard({
               is_real_sold_source), but not every real source publishes a sale
               count — PriceCharting returns a bare aggregate, so sold_sample_size
               is NULL there. Drop the clause rather than print "from null sales".
-              The comp's source badge sits beside the comp price itself (headline
-              or footnote), next to the TCGplayer badge on the other anchor. */}
+              The source badge sits beside the struck-through headline price. */}
           {`Saves ${fmtCents(deal.headline_savings_cents)}`}
           {deal.sold_sample_size != null &&
             ` · comp from ${deal.sold_sample_size} sale${deal.sold_sample_size === 1 ? "" : "s"}`}
@@ -141,38 +142,30 @@ export default function DealCard({
 }
 
 /**
- * One reference price the listing is measured against — the sold comp or the
- * TCGplayer market — followed by a small badge naming where the number came
- * from (TCGplayer, or the comp's sold source: Est. / PriceCharting / Observed).
- * The headline anchor is struck through beside the BIN price; the footnote one
- * is not. Labels are text, so the price reads correctly for screen readers.
+ * The headline reference price the listing beats — whichever of the sold comp
+ * or the TCGplayer market is lower (see dealAnchors.ts) — struck through, with
+ * a small badge naming where the number came from instead of a text label:
+ * "TCGplayer", or the comp's sold source (Est. / PriceCharting / Observed).
+ * The badge text is real text, so the source still reads for screen readers.
  */
-function DealAnchor({
+function DealHeadlineAnchor({
   anchor,
   deal,
   soldSourceBadge,
-  footnote = false,
 }: {
   anchor: DealAnchorValue;
   deal: DealRow;
   soldSourceBadge: SoldSourceMeta | null;
-  footnote?: boolean;
 }) {
-  const isTcg = anchor.kind === "tcg";
-  const label = isTcg ? (footnote ? "Market" : "market") : footnote ? "Sold comp" : "comp";
   return (
     <span className="deal-card-anchor">
-      <span className={footnote ? undefined : "deal-card-comp text-muted tabular-nums"}>
-        {label} {fmtCents(anchor.cents)}
-      </span>
-      {isTcg ? (
-        <span className="tcg-basis-badge tcg-basis-badge--sm deal-card-source-badge">
-          TCGplayer
-        </span>
+      <span className="deal-card-comp text-muted tabular-nums">{fmtCents(anchor.cents)}</span>
+      {anchor.kind === "tcg" ? (
+        <span className="tcg-basis-badge tcg-basis-badge--sm">TCGplayer</span>
       ) : (
         soldSourceBadge && (
           <span
-            className={`sold-source-badge sold-source-badge--sm sold-source-badge--${soldSourceBadge.variant} deal-card-source-badge`}
+            className={`sold-source-badge sold-source-badge--sm sold-source-badge--${soldSourceBadge.variant}`}
             title={soldSourceTooltip(deal.sold_source, null, deal.sold_sample_size)}
           >
             {soldSourceBadge.label}
