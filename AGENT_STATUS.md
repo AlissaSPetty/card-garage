@@ -154,7 +154,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Proposed gate 3: 2.0x with $50 line (1,412 newly flagged) or $20 (1,048); carve-out n>=30 must not override for PPT.
 - Decision (2026-09-28, operator): <$50 and >2.0x; carve-out does not override; median probe = follow-up after this PR.
 - BUILT (IC, 4 commits 319f0c2..3d7e7f8) + LEAD-VERIFIED: shared `pptCheapInflated`/`soldCompCappedAtTcg` (soldCompSource.ts) drive display flag (checked before the n>=30 carve-out), blend cap, soldCompDrivesValue, gradingRoi rawValueCents; Edge copy `_shared/listing/ppt_cheap_inflated.ts` (parity-tested) used by portfolio-snapshot; migration 20261074000000 = `ppt_cheap_inflated()` (immutable, NULL-safe) + due_sold_threshold_alerts restate (diffed vs 20261050000000: one predicate added). Lead re-ran: tsc clean, vitest 1253/1253, jest 382/382. IC: integration 16/16 on local stack (migration applied via psql). Prod: ~1,417 comps newly flagged; portfolio $0 change; 0 alerts change. Eevee-173 re-dimmed (by design).
-- RE-MEASURED 2026-10-05 (prod, read-only): 1,583 of 5,089 priced PPT comps match (1,455 newly dimmed); 0 of 102 collection lines capped; 0 of 2 alerts affected. PR opened (operator go 2026-10-05).
+- RE-MEASURED 2026-10-05 (prod, read-only): 1,583 of 5,089 priced PPT comps match (1,455 newly dimmed); 0 of 102 collection lines capped; 0 of 2 alerts affected. PR #98 opened (operator go 2026-10-05).
 - Next: operator review -> `supabase db push` (20261074000000) -> merge (CI deploys portfolio-snapshot with the frontend). No browser pass run.
 - Blocker: none
 
@@ -166,7 +166,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Ops step 0 DONE (operator, verified by secret hash): MARKET_SOLD_COMPS_BATCH_SIZE 18->22 (03:04Z), LIVE_APP_URL set (03:06Z — was missing since a284e7d; invites were stubbed, alert-email links empty).
 - PRs (each agent adds its own `data-audit-pr<N>-<slug>` block and ticks here; EVERY PR must first ask the operator (a) Agent-Teams or (b) direct, then its decision gates):
   - [x] PR 1 deals vs both comp and TCG market (mig 20261073000000) — DONE 2026-09-28, PR #95 merged, live on prod
-  - [ ] PR 2 PPT cheap-card bias (diagnosis first; mig 20261074000000 for the alerts leg) — PR OPEN, awaiting review + db push (block data-audit-pr2-ppt-cheap-bias)
+  - [ ] PR 2 PPT cheap-card bias (diagnosis first; mig 20261074000000 for the alerts leg) — PR #98 OPEN, awaiting review + db push (block data-audit-pr2-ppt-cheap-bias)
   - [ ] PR 3 Asking badge on new releases + home Top-cards ranking (frontend only) — can start now
   - [ ] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — can start now
   - [ ] Ops after PR 4: outlier backlog triage
