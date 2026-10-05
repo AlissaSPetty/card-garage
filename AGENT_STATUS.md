@@ -581,3 +581,12 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - BUILT: `tcgPriceBadges()` (0–2 list) on CatalogGrid / CardPricingPanel / LatestSetCarousel; shared `topSetCards.ts` ranking for Home + /sets. Vitest 1,262 pass; Playwright check on prod data done.
 - Next: operator review -> PR -> merge. Tick PR 3 in the data-audit-09-27 block on landing (left untouched here to avoid a conflict with open PR #99).
 - Blocker: none
+
+## data-audit-pr4-pricecharting-matches
+- Status: in-progress
+- Owner: lead (this session), run mode (a) Agent-Teams (operator, 2026-10-05); work delegated to an ic-specialist
+- Updated: 2026-10-05T04:42Z
+- Task: PR 4 of docs/DATA_AUDIT_FIX_PLAN.md — PriceCharting wrong matches. (1) game-match guard `priceChartingGameMatches(consoleName, expectedGame)`; (2) re-flag script `listing-pipeline/cli/recompute-pricecharting-flags.ts` (dry-run default); (3) cleanup migration `20261075000000`: negative-cache, then delete >8x PC comps (incl. zero-flag) + ALL non-Pokémon-mapped PC comps at any ratio, plus their snapshots. Branch `data-audit/pr4-pricecharting-matches`.
+- Decisions: gates 1–3 answered 2026-09-28 (plan's decisions log): delete all gross >8x incl. 0-flag; non-Pokémon = option (a) with a game-agnostic guard; no pre-review — the full list goes in the PR description.
+- Next: IC builds + tests on the local stack; lead verifies; operator reviews the list, then merge + `supabase db push` + runs the script with `--apply`.
+- Blocker: none (no push to main / no db push / no --apply without operator)
