@@ -124,26 +124,35 @@ export const NEW_RELEASE_BADGE: TcgBasisBadge = {
 };
 
 /**
- * The one honesty badge to show beside a TCGplayer price.
+ * The honesty badges to show beside a TCGplayer price — zero, one or two.
  *
- * PRECEDENCE: new release BEFORE the asking basis. Both can be true, and only
- * one badge fits on a tile; the launch-window distortion is the larger and more
- * directional of the two (measured up to ~2.5×, always upward), and it is the
- * one the basis badge structurally cannot catch — a presale row HAS a
- * `market_cents`, so `tcgPrimaryBasis()` returns `market` and the asking badge
- * stays silent on exactly the most-wrong prices in the app.
+ * BOTH CAN APPLY AND BOTH ARE SHOWN, "New release" then "Asking" (data-audit
+ * PR 3, operator decision 2026-09-28, confirmed 2026-10-05). This replaced a
+ * one-badge precedence (new release first) that hid the asking basis on exactly
+ * the launch-window tiles where it mattered: the home "Top cards" #2 was a
+ * single $3,800 asking listing with no TCGplayer market price, reading only
+ * "New release". The two say different things — the price is a launch price,
+ * and the price is a listing rather than a sale average — so neither subsumes
+ * the other.
+ *
+ * The new-release badge still covers the case the asking badge structurally
+ * cannot catch — a presale row HAS a `market_cents`, so `tcgPrimaryBasis()`
+ * returns `market` and the asking badge stays silent on it.
  *
  * `isSealed` suppresses the new-release badge only (sealed measured 1.01×); the
  * asking basis badge is unaffected by it.
  */
-export function tcgPriceBadge(
+export function tcgPriceBadges(
   basis: TcgPriceBasis | null | undefined,
   opts: {
     setReleaseDate?: string | null;
     isSealed?: boolean;
   } = {},
   now: number = Date.now(),
-): TcgBasisBadge | null {
-  if (!opts.isSealed && isNewReleaseDate(opts.setReleaseDate, now)) return NEW_RELEASE_BADGE;
-  return tcgPriceBasisBadge(basis);
+): TcgBasisBadge[] {
+  const out: TcgBasisBadge[] = [];
+  if (!opts.isSealed && isNewReleaseDate(opts.setReleaseDate, now)) out.push(NEW_RELEASE_BADGE);
+  const asking = tcgPriceBasisBadge(basis);
+  if (asking) out.push(asking);
+  return out;
 }

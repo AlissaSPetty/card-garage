@@ -241,6 +241,29 @@ describe("CatalogGrid", () => {
     expect(screen.queryByText("Asking")).toBeNull();
   });
 
+  it("tags an asking-only launch-window single with both 'New release' and 'Asking'", () => {
+    // Data-audit PR 3: both badges, not a one-badge precedence.
+    const recent = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+    render(
+      harness(
+        <CatalogGrid
+          {...baseProps({
+            rows: [
+              row({
+                id: "c1",
+                name: "Mew",
+                set_release_date: recent,
+                tcgplayer_prices_by_finish: { Normal: { market_cents: null, low_cents: 380000 } },
+              }),
+            ],
+          })}
+        />,
+      ),
+    );
+    expect(screen.getByText("New release")).toBeInTheDocument();
+    expect(screen.getByText("Asking")).toBeInTheDocument();
+  });
+
   it("does not tag a settled set, and never tags sealed", () => {
     const recent = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
     const { unmount } = render(

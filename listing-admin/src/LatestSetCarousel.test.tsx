@@ -130,4 +130,18 @@ describe("LatestSetCarousel — launch-window badge", () => {
     renderWith([{ ...SEALED_CARDS[0]!, setReleaseDate: recent(), isSealed: true }]);
     expect(screen.queryByText("New release")).toBeNull();
   });
+
+  it("shows both 'New release' and 'Asking' when a launch price is an asking listing", () => {
+    // Data-audit PR 3: the #2 tile was a single asking listing reading only
+    // "New release".
+    renderWith([{ ...CARDS[0]!, setReleaseDate: recent(), priceBasis: "low" }]);
+    expect(screen.getByText("New release")).toBeInTheDocument();
+    expect(screen.getByText("Asking")).toBeInTheDocument();
+  });
+
+  it("keeps 'New release' on a market-backed launch price", () => {
+    renderWith([{ ...CARDS[0]!, setReleaseDate: recent(), priceBasis: "market" }]);
+    expect(screen.getByText("New release")).toBeInTheDocument();
+    expect(screen.queryByText("Asking")).toBeNull();
+  });
 });

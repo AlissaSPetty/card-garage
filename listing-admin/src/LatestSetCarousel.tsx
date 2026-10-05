@@ -7,7 +7,7 @@ import { useCollectionQuantities, collectionKey } from "./useCollection";
 import { useQuickAdjustLot } from "./useCollectionLots";
 import { useSignInPrompt } from "./SignInPrompt";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
-import { NEW_RELEASE_BADGE, isNewReleaseDate } from "./tcgPriceBasis";
+import { tcgPriceBadges, type TcgPriceBasis } from "./tcgPriceBasis";
 
 export type TopSetCard = {
   id: string;
@@ -15,6 +15,13 @@ export type TopSetCard = {
   imageUrl: string | null;
   cardNumber: string | null;
   priceCents: number | null;
+  /**
+   * Basis of `priceCents` (`tcgCardLevelPriceBasis`, `legacy` mapped to null).
+   * `low`/`direct` = an asking listing, not a TCGplayer market price — the tile
+   * says "Asking" and `rankTopSetCards` ranks it after market-backed cards.
+   * Absent = unknown, which is silence (sealed tiles leave it unset).
+   */
+  priceBasis?: TcgPriceBasis | null;
   /** Collection finishes for quick-add (issue #64); the first is used. Falls
    *  back to "Normal" when absent (e.g. sealed products). */
   finishes?: string[];
@@ -87,8 +94,14 @@ export function LatestSetCarousel({
         {cards.map((c, i) => {
           const finish = c.finishes?.[0] ?? "Normal";
           // Gated on a price: a badge beside an em-dash describes nothing.
-          const newRelease =
-            c.priceCents != null && !c.isSealed && isNewReleaseDate(c.setReleaseDate);
+          // Up to two: "New release" and/or "Asking" (tcgPriceBadges).
+          const badges =
+            c.priceCents != null
+              ? tcgPriceBadges(c.priceBasis ?? null, {
+                  setReleaseDate: c.setReleaseDate,
+                  isSealed: c.isSealed,
+                })
+              : [];
           return (
             <li key={c.id} className="cg-home-lsc-item">
               <Link to={`/card/${c.id}`} className="cg-home-lsc-link">
@@ -104,14 +117,15 @@ export function LatestSetCarousel({
                 )}
                 <span className="cg-home-lsc-price">
                   {c.priceCents != null ? fmtCents(c.priceCents) : "—"}
-                  {newRelease && (
+                  {badges.map((b) => (
                     <span
+                      key={b.label}
                       className="tcg-basis-badge tcg-basis-badge--sm"
-                      title={NEW_RELEASE_BADGE.title}
+                      title={b.title}
                     >
-                      {NEW_RELEASE_BADGE.label}
+                      {b.label}
                     </span>
-                  )}
+                  ))}
                 </span>
               </Link>
               {/* Quick add to collection (issue #64) — outside the Link so a

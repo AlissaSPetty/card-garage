@@ -13869,6 +13869,33 @@ html[data-theme="dark"] .cg-binder-archived {
   color: var(--cg-accent);
   cursor: pointer;
   user-select: none;
+  list-style: none;
+  gap: 6px;
+}
+
+/* `display:flex` drops the native disclosure triangle, so draw a chevron that
+   points down when closed and flips up when open — without it the bare
+   "Details" label reads as a broken link. */
+.cg-t24-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.cg-t24-details-summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.cg-t24-details[open] > .cg-t24-details-summary::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-t24-details-summary::after { transition: none; }
 }
 
 .cg-t24-details-body {
@@ -14463,6 +14490,18 @@ html[data-theme="dark"] .cd-collection-fab {
   justify-content: center;
   padding-top: 8px;
   margin-top: auto;
+}
+
+/* The Top 24 tile is a bordered card: match its link's 10px inner padding so
+   the stepper doesn't sit on the bottom border. */
+.cg-t24-quickadd {
+  padding-bottom: 10px;
+}
+
+/* "Top cards" tiles are left-aligned text (name, number, price, badges), so
+   the stepper lines up with them rather than centering under the art. */
+.cg-home-lsc-quickadd {
+  justify-content: flex-start;
 }
 
 /* ── Search typo-correction notice (fuzzy search phase 2) ──────────────────

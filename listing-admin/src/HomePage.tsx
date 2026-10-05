@@ -14,7 +14,12 @@ import { useDealFinder, DEFAULT_DEAL_FILTERS } from "./useDealFinder";
 import { fetchSealedDashboardGrid, type PokemonCardImageRow } from "./pokemonDashboardGridFetch";
 import { stripSetCodePrefix, fmtCents } from "./catalogTile";
 import { LatestSetCarousel, type TopSetCard } from "./LatestSetCarousel";
-import { collectionStepperFinishes } from "./tcgFinishScope";
+import {
+  rankTopSetCards,
+  TOP_SET_CARDS_FETCH_LIMIT,
+  TOP_SET_CARDS_SELECT,
+  type TopSetCardRow,
+} from "./topSetCards";
 
 /**
  * Home dashboard (UI overhaul Phase 3, D1/D4). The browsable grid moved to
@@ -71,7 +76,9 @@ type LatestFeature = {
 
 function useLatestCardsFeature(enabled: boolean) {
   return useQuery({
-    queryKey: ["home-latest-cards"],
+    // v2: tiles carry priceBasis + market-first ranking (data-audit PR 3) —
+    // bumped so a persisted IDB entry cannot serve the old asking-first order.
+    queryKey: ["home-latest-cards-v2"],
     enabled,
     staleTime: 1000 * 60 * 15,
     queryFn: async (): Promise<LatestFeature | null> => {
@@ -101,50 +108,31 @@ function useLatestCardsFeature(enabled: boolean) {
           seriesGroup = gd.group_display_name;
         }
       }
-      // Top 20 SINGLES in the set by value — the first is the representative
-      // artwork; all 20 feed the latest-release carousel. Exclude sealed SKUs
+      // Top SINGLES in the set by value — the first is the representative
+      // artwork; all feed the latest-release carousel. Exclude sealed SKUs
       // (blank card_number is the app's sealed discriminator, cf. isSealedProduct)
-      // so booster-box "cases" don't dominate a cards feature.
+      // so booster-box "cases" don't dominate a cards feature. Fetched wider
+      // than the carousel and re-ranked market-backed first (rankTopSetCards):
+      // the card-level price falls back to an asking listing.
       const { data, error } = await supabase
         .from("pokemon_card_images")
-        .select("id, name, image_url, card_number, tcgplayer_price_cents, tcgplayer_prices_by_finish, set_release_date")
+        .select(TOP_SET_CARDS_SELECT)
         .eq("card_set", setName)
         .not("card_number", "is", null)
         .neq("card_number", "")
         .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
-        .limit(20);
+        .limit(TOP_SET_CARDS_FETCH_LIMIT);
       if (error) throw error;
-      const cards = (data ?? []) as Array<{
-        id: string;
-        name: string | null;
-        image_url: string | null;
-        card_number: string | null;
-        tcgplayer_price_cents: number | null;
-        tcgplayer_prices_by_finish: Record<string, unknown> | null;
-        set_release_date: string | null;
-      }>;
+      const cards = rankTopSetCards((data ?? []) as TopSetCardRow[]);
       const rep = cards[0];
       return {
         setName,
         seriesGroup: seriesGroup || null,
         seriesKey: groupKey || null,
-        imageUrl: rep?.image_url ?? null,
+        imageUrl: rep?.imageUrl ?? null,
         repName: rep?.name ?? null,
-        releaseDate: rep?.set_release_date ?? null,
-        topCards: cards.map((c) => ({
-          id: c.id,
-          name: c.name ?? "Card",
-          imageUrl: c.image_url,
-          cardNumber: c.card_number,
-          priceCents: c.tcgplayer_price_cents,
-          setReleaseDate: c.set_release_date,
-          // Quick-add finish (issue #64) — the real active finishes so a
-          // holo-only card doesn't get a bogus "Normal" quick-add.
-          finishes: collectionStepperFinishes({
-            tcgplayer_prices_by_finish: c.tcgplayer_prices_by_finish,
-            tcgplayer_price_cents: c.tcgplayer_price_cents,
-          }),
-        })),
+        releaseDate: rep?.setReleaseDate ?? null,
+        topCards: cards,
       };
     },
   });
