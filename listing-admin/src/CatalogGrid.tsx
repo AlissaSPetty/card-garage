@@ -22,7 +22,7 @@ import {
   soldTrustFor,
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
-import { tcgPrimaryBasis, tcgPriceBadge } from "./tcgPriceBasis";
+import { tcgPrimaryBasis, tcgPriceBadges } from "./tcgPriceBasis";
 import { formatRelativeAgo } from "./priceFormat";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { GRADED_SUMMARY_SELECT, gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummaries";
@@ -361,7 +361,7 @@ export default function CatalogGrid({
                   : tcgDetailPrimary
                     ? tcgPrimaryCents(tcgDetailPrimary)
                     : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
-                // TCG honesty badge. The ASKING half only applies when the
+                // TCG honesty badges (0–2: "New release" and/or "Asking"). The ASKING half only applies when the
                 // shown number came from the per-finish detail (never sealed,
                 // never the legacy card-level fallback, whose basis is
                 // unknown); the NEW RELEASE half applies to any single in the
@@ -369,12 +369,12 @@ export default function CatalogGrid({
                 // market_cents and the asking badge structurally cannot see it.
                 // Gated on a price actually being shown: a badge beside an
                 // em-dash describes nothing.
-                const tcgBasisBadge = !isSealedMode && tcgSummaryPrimary != null
-                  ? tcgPriceBadge(tcgDetailPrimary ? tcgPrimaryBasis(tcgDetailPrimary) : null, {
+                const tcgBasisBadges = !isSealedMode && tcgSummaryPrimary != null
+                  ? tcgPriceBadges(tcgDetailPrimary ? tcgPrimaryBasis(tcgDetailPrimary) : null, {
                       setReleaseDate: c.set_release_date,
                       isSealed: isSealedMode,
                     })
-                  : null;
+                  : [];
                 const deltaPrimary = primaryFinish ? tcgDeltaCentsForFinish(c, primaryFinish) : null;
                 // MSRP is sealed-only: it is null for effectively every
                 // single, and "vs MSRP" is not how singles are valued.
@@ -493,11 +493,11 @@ export default function CatalogGrid({
                           <div className="db-card-prices">
                             <div className="db-card-prices-head">
                               <span className="db-card-prices-label">TCGplayer</span>
-                              {tcgBasisBadge && (
-                                <span className="tcg-basis-badge tcg-basis-badge--sm" title={tcgBasisBadge.title}>
-                                  {tcgBasisBadge.label}
+                              {tcgBasisBadges.map((b) => (
+                                <span key={b.label} className="tcg-basis-badge tcg-basis-badge--sm" title={b.title}>
+                                  {b.label}
                                 </span>
-                              )}
+                              ))}
                             </div>
                             <div className="db-card-price-main-row">
                               <span className="db-card-price">{fmtCents(tcgSummaryPrimary)}</span>
@@ -660,7 +660,7 @@ export default function CatalogGrid({
                   : tcgDetailPrimary
                     ? tcgPrimaryCents(tcgDetailPrimary)
                     : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
-                // TCG honesty badge. The ASKING half only applies when the
+                // TCG honesty badges (0–2: "New release" and/or "Asking"). The ASKING half only applies when the
                 // shown number came from the per-finish detail (never sealed,
                 // never the legacy card-level fallback, whose basis is
                 // unknown); the NEW RELEASE half applies to any single in the
@@ -668,12 +668,12 @@ export default function CatalogGrid({
                 // market_cents and the asking badge structurally cannot see it.
                 // Gated on a price actually being shown: a badge beside an
                 // em-dash describes nothing.
-                const tcgBasisBadge = !isSealedMode && tcgSummaryPrimary != null
-                  ? tcgPriceBadge(tcgDetailPrimary ? tcgPrimaryBasis(tcgDetailPrimary) : null, {
+                const tcgBasisBadges = !isSealedMode && tcgSummaryPrimary != null
+                  ? tcgPriceBadges(tcgDetailPrimary ? tcgPrimaryBasis(tcgDetailPrimary) : null, {
                       setReleaseDate: c.set_release_date,
                       isSealed: isSealedMode,
                     })
-                  : null;
+                  : [];
                 const deltaPrimary = primaryFinish ? tcgDeltaCentsForFinish(c, primaryFinish) : null;
                 // MSRP is sealed-only: it is null for effectively every
                 // single, and "vs MSRP" is not how singles are valued.
@@ -779,11 +779,11 @@ export default function CatalogGrid({
                     <div className="db-list-col--tcg">
                       <div className="db-list-price db-list-price--tcg">
                         {fmtCents(tcgSummaryPrimary)}
-                        {tcgBasisBadge && (
-                          <span className="tcg-basis-badge tcg-basis-badge--sm" title={tcgBasisBadge.title}>
-                            {tcgBasisBadge.label}
+                        {tcgBasisBadges.map((b) => (
+                          <span key={b.label} className="tcg-basis-badge tcg-basis-badge--sm" title={b.title}>
+                            {b.label}
                           </span>
-                        )}
+                        ))}
                       </div>
                       {/* Under the TCG price rather than as a new column —
                           the list grid template is shared with singles,

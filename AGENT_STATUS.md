@@ -571,3 +571,13 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none
 - Updated: 2026-09-21T00:00Z
 - Follow-up (operator-requested): downscale the oversized uploads before they ship. Delegated to `press-images-ic` (resumed, has full context) to add an image-resize step (new `sharp` dependency in `listing-pipeline/package.json`) so nothing uploaded exceeds a sane size (target: longest side capped, matching TCGdex's small-file posture — the 12 already-uploaded local rows get re-processed via the script's existing `upsert:true` re-run, not a separate migration). Scope: script change + local re-run only; still nothing applied to prod [superseded 2026-09-28: downscale done, then applied to prod]; CLAUDE.md's "known limitation" bullet must be corrected once fixed (not just appended to).
+
+## data-audit-pr3-asking-new-release
+- Status: in-progress
+- Owner: this session, run mode (b) direct (operator, 2026-10-05)
+- Updated: 2026-10-05
+- Task: PR 3 of docs/DATA_AUDIT_FIX_PLAN.md — "Asking" hidden on new releases + home Top-cards ranking asking prices. Frontend only, no migration.
+- Decisions: gate 1 = both badges; gate 2 = market-backed first, asking-only after (both re-confirmed 2026-10-05).
+- BUILT: `tcgPriceBadges()` (0–2 list) on CatalogGrid / CardPricingPanel / LatestSetCarousel; shared `topSetCards.ts` ranking for Home + /sets. Vitest 1,262 pass; Playwright check on prod data done.
+- Next: operator review -> PR -> merge. Tick PR 3 in the data-audit-09-27 block on landing (left untouched here to avoid a conflict with open PR #99).
+- Blocker: none

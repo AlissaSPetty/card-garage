@@ -19,7 +19,7 @@ import {
   type SoldTrustTier,
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
-import { tcgPrimaryBasis, tcgPriceBadge } from "./tcgPriceBasis";
+import { tcgPrimaryBasis, tcgPriceBadges } from "./tcgPriceBasis";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
 import { soldRangeLabel, isThinSoldSample } from "./soldRange";
@@ -248,16 +248,16 @@ export default function CardPricingPanel({
                 // launch-window price is a launch-window price on Low/High/
                 // Direct too, and unlike the asking basis the tab does not
                 // already say so.
-                const tcgBasisBadge =
+                const tcgBasisBadges =
                   tcgValueCents != null
-                    ? tcgPriceBadge(
+                    ? tcgPriceBadges(
                         tcgMode === "market" && tcgDetail ? tcgPrimaryBasis(tcgDetail) : null,
                         {
                           setReleaseDate: card!.set_release_date,
                           isSealed: isSealedProduct(card),
                         },
                       )
-                    : null;
+                    : [];
 
                 return (
                   <div key={finish} className="cd-price-finish-block">
@@ -340,11 +340,11 @@ export default function CardPricingPanel({
                       <div className="cd-price-source-card">
                         <div className="cd-price-source-head">
                           <span className="cd-price-source-name">TCGplayer</span>
-                          {tcgBasisBadge && (
-                            <span className="sold-source-badge sold-source-badge--estimate" title={tcgBasisBadge.title}>
-                              {tcgBasisBadge.label}
+                          {tcgBasisBadges.map((b) => (
+                            <span key={b.label} className="sold-source-badge sold-source-badge--estimate" title={b.title}>
+                              {b.label}
                             </span>
-                          )}
+                          ))}
                         </div>
                         <div className="cd-price-source-value-row">
                           <span className="cd-market-price-value">{fmtCents(tcgValueCents)}</span>

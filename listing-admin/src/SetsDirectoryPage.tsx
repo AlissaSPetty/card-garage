@@ -19,7 +19,12 @@ import {
 import { LatestSetCarousel, type TopSetCard } from "./LatestSetCarousel";
 import PokemonDashboard, { type InitialCardSet } from "./PokemonDashboard";
 import { useActiveCollection } from "./activeCollection";
-import { collectionStepperFinishes } from "./tcgFinishScope";
+import {
+  rankTopSetCards,
+  TOP_SET_CARDS_FETCH_LIMIT,
+  TOP_SET_CARDS_SELECT,
+  type TopSetCardRow,
+} from "./topSetCards";
 
 /**
  * Sets directory (UI overhaul Phase 4, D5). Domain-aware (Cards vs Sealed via
@@ -298,7 +303,9 @@ type FeaturedLatest = {
 function useLatestFeature(domain: Domain) {
   const isCards = domain === "cards";
   return useQuery({
-    queryKey: ["sets-directory-latest", domain],
+    // v2: tiles carry priceBasis + market-first ranking (data-audit PR 3) —
+    // bumped so a persisted IDB entry cannot serve the old asking-first order.
+    queryKey: ["sets-directory-latest-v2", domain],
     staleTime: 1000 * 60 * 15,
     queryFn: async (): Promise<FeaturedLatest | null> => {
       // Shared helper: resolve group_display_name from pokemon_series_group.
@@ -327,40 +334,26 @@ function useLatestFeature(domain: Domain) {
         const [repResult, displayName] = await Promise.all([
           supabase
             .from("pokemon_card_images")
-            .select("id, name, image_url, card_number, tcgplayer_price_cents, tcgplayer_prices_by_finish, set_release_date")
+            .select(TOP_SET_CARDS_SELECT)
             .eq("card_set", setName)
             .not("card_number", "is", null)
             .neq("card_number", "")
             .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
-            .limit(20),
+            // Wider than the carousel: re-ranked market-backed first below.
+            .limit(TOP_SET_CARDS_FETCH_LIMIT),
           groupKey ? resolveDisplayName(groupKey) : Promise.resolve(null),
         ]);
         if (repResult.error) throw repResult.error;
-        const cards = (repResult.data ?? []) as Array<{
-          id: string; name: string | null; image_url: string | null;
-          card_number: string | null; tcgplayer_price_cents: number | null;
-          tcgplayer_prices_by_finish: Record<string, unknown> | null;
-          set_release_date: string | null;
-        }>;
+        const cards = rankTopSetCards((repResult.data ?? []) as TopSetCardRow[]);
         const rep = cards[0];
         return {
           card_set: setName,
           seriesLabel: displayName ?? (groupKey || null),
           seriesGroupKey: groupKey,
-          releaseDate: rep?.set_release_date ?? null,
-          imageUrl: rep?.image_url ?? null,
+          releaseDate: rep?.setReleaseDate ?? null,
+          imageUrl: rep?.imageUrl ?? null,
           repName: rep?.name ?? null,
-          topCards: cards.map((c) => ({
-            id: c.id, name: c.name ?? "Card",
-            imageUrl: c.image_url, cardNumber: c.card_number,
-            priceCents: c.tcgplayer_price_cents,
-            setReleaseDate: c.set_release_date,
-            // Quick-add finish (issue #64) — real active finishes for singles.
-            finishes: collectionStepperFinishes({
-              tcgplayer_prices_by_finish: c.tcgplayer_prices_by_finish,
-              tcgplayer_price_cents: c.tcgplayer_price_cents,
-            }),
-          })),
+          topCards: cards,
         };
       }
       const res = await fetchSealedDashboardGrid({

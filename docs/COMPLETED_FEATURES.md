@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## "Asking" shown on new releases; home "Top cards" ranks market prices first (data-audit PR 3)
+
+**Landed:** 2026-10-05 on branch `data-audit/pr3-asking-new-release` — **not yet merged.** Frontend only, no migration, no Edge Function.
+
+**What it does (user's view).** A TCGplayer price that is only an asking listing (no TCGplayer market price) now says "Asking" even when the card is from a new release; such a card shows both "New release" and "Asking". This applies on catalog tiles (card and list views), card detail and the latest-release carousel. The "Top cards" carousel on Home and `/sets` now lists cards that have a TCGplayer market price first, then any asking-only cards, so a single high asking listing can no longer take the top spot.
+
+**Why.** The audit found Home's #1 and #2 "Top cards" were single asking listings ($5,999 / $5,322) reading only "New release": the one-badge precedence hid the asking basis, and the ranking sorted on the card-level price, which falls back to an asking listing. Operator chose both badges and market-first ranking (2026-09-28, re-confirmed 2026-10-05).
+
+**Surfaces.** `tcgPriceBasis.ts` (`tcgPriceBadges()` replaces `tcgPriceBadge()`), `CatalogGrid.tsx`, `CardPricingPanel.tsx`, `LatestSetCarousel.tsx` (`TopSetCard.priceBasis`), new `topSetCards.ts` (`rankTopSetCards()`), `HomePage.tsx` + `SetsDirectoryPage.tsx` (fetch 40, re-rank, keep 20; query keys bumped to `-v2`).
+
+**Verified.** `tsc -b` clean; full listing-admin Vitest 1,262 passed (new `topSetCards.test.ts`, updated precedence cases in `tcgPriceBasis.test.ts`, `CatalogGrid.test.tsx`, `LatestSetCarousel.test.tsx`). Browser (Playwright, logged-out, local dev server on the prod anon key): `/` top 20 is all market-backed, with Mew B/RGB out of it; Mew B/RGB's card detail and `/search` tile show "New release" + "Asking" at 1400px and 390px.
+
+**Not verified.** No live carousel tile currently has both badges (prod's only asking-only card in the newest set ranks below 20), so the two-pill carousel tile was checked only by injecting a second pill in the browser: it wraps to a second line, making that tile one line taller than its neighbours. Not checked in the public-pages Astro build (`CardPricingPanel` changed only its internal badge call; `tcgPriceBasis.ts` stays dependency-free).
+
 ## Cheap-inflated PokemonPriceTracker comps: flagged, capped, not alerted (data-audit PR 2)
 
 **Landed:** 2026-09-28 on branch `data-audit/pr2-ppt-cheap-bias` — **not yet merged, migration `20261074000000` NOT applied to production, `portfolio-snapshot` not redeployed.**
