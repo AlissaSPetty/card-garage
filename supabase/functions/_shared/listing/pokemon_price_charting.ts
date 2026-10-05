@@ -198,6 +198,78 @@ export function consoleNameMatchesCardSet(
 }
 
 /**
+ * A trading-card game PriceCharting catalogues. Today the catalog holds only
+ * Pokémon, so this union has one member; adding a game is one entry here plus
+ * one row in PRICECHARTING_GAME_CONSOLE_PREFIXES below.
+ */
+export type PriceChartingGame = "pokemon";
+
+/**
+ * console-name -> game, the ONE place that mapping lives.
+ *
+ * PriceCharting's `console-name` names the product line, and for trading cards
+ * it leads with the game: "Pokemon Neo Destiny", "Pokemon Japanese Promo",
+ * "YuGiOh 2025 Mega Pack Tin", "Dragon Ball Fusion World Promos". Everything
+ * else it sells (video games, comics, sports/Marvel cards) has a console-name
+ * that does not lead with a card game ("Nintendo DS", "PAL Wii", "Comic Books
+ * Pokemon Adventures", "Marvel 2024 Upper Deck Studios").
+ *
+ * It is a PREFIX rule on purpose, not a containment test: "Comic Books Pokemon
+ * Adventures" contains "Pokemon" and is a comic, not a card (22 mappings on
+ * prod, 2026-10-05). The trailing `(?:\s|$)` stops "Pokemonster"-style
+ * run-ons. Accented and unaccented spellings are both accepted, case-
+ * insensitively.
+ *
+ * Known accepted residual: a Pokémon-prefixed console-name is not always the
+ * English TCG ("Pokemon Japanese …", "Pokemon 2000 Topps TV"). That is a
+ * wrong-PRINTING question, not a wrong-GAME one, and stays with the
+ * console_name_mismatch flag.
+ */
+export const PRICECHARTING_GAME_CONSOLE_PREFIXES: Readonly<
+  Record<PriceChartingGame, RegExp>
+> = {
+  pokemon: /^pok[eé]mon(?:\s|$)/iu,
+};
+
+/**
+ * The game a PriceCharting console-name belongs to, or null when it is not a
+ * card game we know (video game, comic, other TCG). Pure + exported for Jest.
+ */
+export function priceChartingGameForConsoleName(
+  consoleName: string | null,
+): PriceChartingGame | null {
+  const c = (consoleName ?? "").normalize("NFC").trim();
+  if (!c) return null;
+  for (const [game, prefix] of Object.entries(PRICECHARTING_GAME_CONSOLE_PREFIXES)) {
+    if (prefix.test(c)) return game as PriceChartingGame;
+  }
+  return null;
+}
+
+/**
+ * True when the matched product's game equals the card's game.
+ *
+ * The caller supplies `expectedGame` (today the single catalog constant
+ * "pokemon"; a future per-card game field replaces it) so this guard never
+ * hard-codes which game is "right".
+ *
+ * FAILS CLOSED on a missing/blank console-name — unlike the three
+ * match-quality flags, where absence is "no signal". The difference is
+ * deliberate: a wrong-game id is cached PERMANENTLY (resolve-once table) and a
+ * PriceCharting comp bypasses the TCG-ratio write guard, so an unverifiable game
+ * must not be accepted. The live /api/products response always carries a
+ * console-name, so this costs nothing in practice.
+ *
+ * Pure + exported for Jest.
+ */
+export function priceChartingGameMatches(
+  consoleName: string | null,
+  expectedGame: PriceChartingGame,
+): boolean {
+  return priceChartingGameForConsoleName(consoleName) === expectedGame;
+}
+
+/**
  * Words that carry no identity in a Pokémon TCG product name — they appear in
  * so many names that an overlap on one of them is not evidence of a match.
  */
@@ -265,6 +337,11 @@ export function nameTokensOverlap(
  * unrecognized or the top hit carries no usable id — the mapping table records
  * that as "searched, no match" and we never search the card again.
  *
+ * When `expectedGame` is supplied (the production caller always does), the top
+ * hit's console-name must belong to that game (priceChartingGameMatches) —
+ * otherwise null, logged as `[pricecharting_wrong_game_match]`. Checked before
+ * the name bar below.
+ *
  * When `searchName` is supplied (every production caller does; it is optional
  * so the extractor stays callable on a raw envelope in tests), the top hit must
  * also clear nameTokensOverlap() — otherwise null, because caching a wrong id
@@ -275,6 +352,7 @@ export function nameTokensOverlap(
 export function extractPriceChartingMatch(
   body: unknown,
   searchName?: string | null,
+  expectedGame?: PriceChartingGame,
 ): PriceChartingMatch | null {
   const root = asRecord(body);
   if (!root) return null;
@@ -292,6 +370,26 @@ export function extractPriceChartingMatch(
   const nameRaw = top["product-name"];
   const name = typeof nameRaw === "string" ? nameRaw.trim() : "";
 
+  const consoleNameRaw = top["console-name"];
+  const consoleName = typeof consoleNameRaw === "string" && consoleNameRaw.trim()
+    ? consoleNameRaw.trim()
+    : null;
+
+  // Game guard FIRST: the token-overlap bar below cannot catch a wrong game —
+  // a card named "Pikachu" overlaps a Pikachu comic or DS game. Refusing
+  // returns null, which the caller records as the negative cache (row + NULL
+  // id), exactly like a token-overlap refusal; the card falls to Browse.
+  if (expectedGame != null && !priceChartingGameMatches(consoleName, expectedGame)) {
+    console.log("[pricecharting_wrong_game_match]", JSON.stringify({
+      searched: searchName ?? null,
+      expected_game: expectedGame,
+      matched: name,
+      console_name: consoleName,
+      rejected_id: idStr,
+    }));
+    return null;
+  }
+
   if (searchName != null && !nameTokensOverlap(searchName, name)) {
     console.log("[pricecharting_no_token_overlap]", JSON.stringify({
       searched: searchName,
@@ -300,11 +398,6 @@ export function extractPriceChartingMatch(
     }));
     return null;
   }
-
-  const consoleNameRaw = top["console-name"];
-  const consoleName = typeof consoleNameRaw === "string" && consoleNameRaw.trim()
-    ? consoleNameRaw.trim()
-    : null;
 
   const names = rows
     .map((r) => (typeof r["product-name"] === "string" ? r["product-name"] as string : ""))
@@ -400,6 +493,11 @@ export function extractLoosePriceCents(body: unknown): number | null {
  * TCGplayer's ("(National Championships) [Staff]"), so the qualifier text is
  * noise in a full-text query either way.
  *
+ * `expectedGame` is the card's game (required, so no caller can forget it): a
+ * top hit from any other game is refused. PriceCharting's /api/products takes
+ * only `q` — there is no server-side category/console filter (checked against
+ * the API documentation, 2026-10-05) — so the guard has to be client-side.
+ *
  * Returns null when the token is unset, the request fails, or nothing matched.
  * Never throws.
  */
@@ -407,6 +505,7 @@ export async function searchPriceCharting(
   token: string | null,
   name: string,
   cardSet: string | null,
+  expectedGame: PriceChartingGame,
 ): Promise<PriceChartingMatch | null> {
   if (!token) {
     console.warn("[pricecharting] PRICECHARTING_API_KEY unset — search skipped");
@@ -442,7 +541,7 @@ export async function searchPriceCharting(
   // Pass the CARD NAME only (not `q`, which appends the set) — the bar is
   // "does the matched product name share an identity token with the card we
   // asked for", and set words rarely appear in a product-name.
-  const match = extractPriceChartingMatch(body, name);
+  const match = extractPriceChartingMatch(body, name, expectedGame);
   if (match?.lowConfidence) {
     // Surfaced for the verification pass the spike calls for — the mapping row
     // also stores the flag, so these are queryable later, not just log noise.

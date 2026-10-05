@@ -8,7 +8,10 @@ import {
   fetchPricechartingLoosePrice,
   nameTokens,
   nameTokensOverlap,
+  PRICECHARTING_GAME_CONSOLE_PREFIXES,
   priceChartingApiKey,
+  priceChartingGameForConsoleName,
+  priceChartingGameMatches,
   searchMatchIsLowConfidence,
   searchPriceCharting,
 } from "../../supabase/functions/_shared/listing/pokemon_price_charting";
@@ -309,6 +312,108 @@ describe("extractPriceChartingMatch", () => {
   });
 });
 
+describe("priceChartingGameMatches / priceChartingGameForConsoleName", () => {
+  // Real console-names observed on prod mappings, 2026-10-05.
+  const POKEMON = [
+    "Pokemon Neo Destiny",
+    "Pokemon Promo",
+    "Pokemon Japanese Promo",
+    "Pokemon Scarlet & Violet 151",
+    "Pokemon Go",
+    "Pokémon Base Set",
+    "POKEMON BASE SET",
+    "pokémon jungle",
+    "Pokemon",
+  ];
+  const NOT_POKEMON = [
+    "Comic Books Pokemon Adventures", // contains "Pokemon" — why it is a PREFIX rule
+    "Nintendo DS",
+    "PAL Nintendo DS",
+    "PAL Wii",
+    "Marvel 2024 Upper Deck Studios",
+    "YuGiOh 2025 Mega Pack Tin",
+    "YuGiOh Starter Deck: Joey",
+    "Dragon Ball Fusion World Promos",
+    "One Piece Romance Dawn",
+    "Playstation 2",
+    "Funko POP Games",
+    "Riftbound Spiritforged",
+    "Pokemonster Cards", // no word boundary after the prefix
+  ];
+
+  it.each(POKEMON)("accepts %p as pokemon", (c) => {
+    expect(priceChartingGameForConsoleName(c)).toBe("pokemon");
+    expect(priceChartingGameMatches(c, "pokemon")).toBe(true);
+  });
+
+  it.each(NOT_POKEMON)("refuses %p", (c) => {
+    expect(priceChartingGameForConsoleName(c)).toBeNull();
+    expect(priceChartingGameMatches(c, "pokemon")).toBe(false);
+  });
+
+  it("accepts a decomposed (NFD) accent", () => {
+    expect(priceChartingGameMatches("Poke\u0301mon Fossil", "pokemon")).toBe(true);
+  });
+
+  it("fails CLOSED on a missing or blank console-name (wrong ids are cached forever)", () => {
+    expect(priceChartingGameMatches(null, "pokemon")).toBe(false);
+    expect(priceChartingGameMatches("", "pokemon")).toBe(false);
+    expect(priceChartingGameMatches("   ", "pokemon")).toBe(false);
+  });
+
+  it("keeps the console-name -> game mapping in one table keyed by game", () => {
+    expect(Object.keys(PRICECHARTING_GAME_CONSOLE_PREFIXES)).toEqual(["pokemon"]);
+  });
+});
+
+describe("extractPriceChartingMatch game guard", () => {
+  it("refuses a non-Pokémon top hit even when the name overlaps", () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    const body = {
+      products: [{ id: "5", "product-name": "Pikachu #3", "console-name": "Comic Books Pokemon Adventures" }],
+    };
+    expect(extractPriceChartingMatch(body, "Pikachu", "pokemon")).toBeNull();
+    expect(log.mock.calls[0][0]).toBe("[pricecharting_wrong_game_match]");
+    expect(JSON.parse(log.mock.calls[0][1])).toMatchObject({
+      expected_game: "pokemon",
+      console_name: "Comic Books Pokemon Adventures",
+      rejected_id: "5",
+    });
+  });
+
+  it("refuses a video-game top hit", () => {
+    jest.spyOn(console, "log").mockImplementation(() => {});
+    const body = { products: [{ id: "6", "product-name": "Pokemon Platinum", "console-name": "Nintendo DS" }] };
+    expect(extractPriceChartingMatch(body, "Platinum", "pokemon")).toBeNull();
+  });
+
+  it("refuses a top hit with no console-name when a game is expected", () => {
+    jest.spyOn(console, "log").mockImplementation(() => {});
+    const body = { products: [{ id: "7", "product-name": "Charizard #4" }] };
+    expect(extractPriceChartingMatch(body, "Charizard", "pokemon")).toBeNull();
+  });
+
+  it("accepts a Pokémon top hit", () => {
+    expect(extractPriceChartingMatch(SEARCH_BODY, "Shining Charizard", "pokemon")?.id).toBe("6910");
+  });
+
+  it("only judges the TOP hit — a Pokémon second hit does not rescue a wrong-game first", () => {
+    jest.spyOn(console, "log").mockImplementation(() => {});
+    const body = {
+      products: [
+        { id: "8", "product-name": "Pikachu", "console-name": "Nintendo DS" },
+        { id: "9", "product-name": "Pikachu #58", "console-name": "Pokemon Base Set" },
+      ],
+    };
+    expect(extractPriceChartingMatch(body, "Pikachu", "pokemon")).toBeNull();
+  });
+
+  it("applies no game guard when no game is passed (raw-envelope callers)", () => {
+    const body = { products: [{ id: "6", "product-name": "Pokemon Platinum", "console-name": "Nintendo DS" }] };
+    expect(extractPriceChartingMatch(body)?.id).toBe("6");
+  });
+});
+
 describe("extractLoosePriceCents", () => {
   it("passes integer pennies through with NO unit conversion", () => {
     expect(extractLoosePriceCents(PRODUCT_BODY)).toBe(136825);
@@ -338,13 +443,13 @@ describe("searchPriceCharting", () => {
   it("returns null and makes NO request when the token is unset", async () => {
     const fetchMock = mockFetchOnce(SEARCH_BODY);
     jest.spyOn(console, "warn").mockImplementation(() => {});
-    expect(await searchPriceCharting(null, "Shining Charizard", "Neo Destiny")).toBeNull();
+    expect(await searchPriceCharting(null, "Shining Charizard", "Neo Destiny", "pokemon")).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("queries name + set and returns the top match (including consoleName)", async () => {
     const fetchMock = mockFetchOnce(SEARCH_BODY);
-    const match = await searchPriceCharting("tok", "Shining Charizard", "Neo Destiny");
+    const match = await searchPriceCharting("tok", "Shining Charizard", "Neo Destiny", "pokemon");
     expect(match).toEqual({
       id: "6910",
       name: "Shining Charizard #107",
@@ -360,7 +465,7 @@ describe("searchPriceCharting", () => {
 
   it("omits a missing set from the query rather than sending 'undefined'", async () => {
     const fetchMock = mockFetchOnce(SEARCH_BODY);
-    await searchPriceCharting("tok", "Shining Charizard", null);
+    await searchPriceCharting("tok", "Shining Charizard", null, "pokemon");
     const url = String(fetchMock.mock.calls[0][0]);
     expect(url).toContain(encodeURIComponent("Shining Charizard"));
     expect(url).not.toContain("undefined");
@@ -369,7 +474,7 @@ describe("searchPriceCharting", () => {
   it("logs low-confidence matches for the verification pass", async () => {
     mockFetchOnce(AMBIGUOUS_SEARCH_BODY);
     const log = jest.spyOn(console, "log").mockImplementation(() => {});
-    const match = await searchPriceCharting("tok", "Judge", "Professor Program");
+    const match = await searchPriceCharting("tok", "Judge", "Professor Program", "pokemon");
     expect(match?.lowConfidence).toBe(true);
     expect(log.mock.calls[0][0]).toBe("[pricecharting_low_confidence_match]");
   });
@@ -380,18 +485,28 @@ describe("searchPriceCharting", () => {
       status: "success",
       products: [{ id: "77", "product-name": "Bulbasaur #1", "console-name": "Pokemon Base Set" }],
     });
-    expect(await searchPriceCharting("tok", "Shining Charizard", "Neo Destiny")).toBeNull();
+    expect(await searchPriceCharting("tok", "Shining Charizard", "Neo Destiny", "pokemon")).toBeNull();
     expect(log.mock.calls[0][0]).toBe("[pricecharting_no_token_overlap]");
+  });
+
+  it("refuses a top hit from another game (logged, so the caller negative-caches)", async () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    mockFetchOnce({
+      status: "success",
+      products: [{ id: "88", "product-name": "Pikachu #1", "console-name": "YuGiOh 2025 Mega Pack Tin" }],
+    });
+    expect(await searchPriceCharting("tok", "Pikachu", "Base Set", "pokemon")).toBeNull();
+    expect(log.mock.calls[0][0]).toBe("[pricecharting_wrong_game_match]");
   });
 
   it("returns null on a non-2xx, on non-JSON, and on a thrown fetch", async () => {
     jest.spyOn(console, "error").mockImplementation(() => {});
     mockFetchOnce("rate limited", { ok: false, status: 429 });
-    expect(await searchPriceCharting("tok", "X", "Y")).toBeNull();
+    expect(await searchPriceCharting("tok", "X", "Y", "pokemon")).toBeNull();
     mockFetchOnce("<html>nope</html>");
-    expect(await searchPriceCharting("tok", "X", "Y")).toBeNull();
+    expect(await searchPriceCharting("tok", "X", "Y", "pokemon")).toBeNull();
     (globalThis as { fetch: unknown }).fetch = jest.fn().mockRejectedValue(new Error("boom"));
-    expect(await searchPriceCharting("tok", "X", "Y")).toBeNull();
+    expect(await searchPriceCharting("tok", "X", "Y", "pokemon")).toBeNull();
   });
 });
 

@@ -23,6 +23,7 @@ import {
   consoleNameMatchesCardSet,
   fetchPricechartingLoosePrice,
   priceChartingApiKey,
+  type PriceChartingGame,
   searchPriceCharting,
 } from "./pokemon_price_charting.ts";
 import {
@@ -535,6 +536,15 @@ async function tryPptSoldFallback(
 export const PRICECHARTING_SOURCE_CONFIDENCE = 0.75;
 
 /**
+ * The game every catalog card belongs to, passed to searchPriceCharting() so a
+ * top hit from another game (a Nintendo DS title, a Pokémon comic, a Yu-Gi-Oh!
+ * card) is refused rather than cached. A single constant today because the
+ * catalog is Pokémon-only; when cards gain a per-row game field, read it from
+ * the card here instead (data-audit PR 4, 2026-10-05).
+ */
+const CATALOG_CARD_GAME: PriceChartingGame = "pokemon";
+
+/**
  * The ONE finish a PriceCharting value may be written to.
  *
  * PriceCharting stores ONE ungraded price per product — it has no finish
@@ -655,7 +665,12 @@ export async function tryPriceChartingSoldFallback(
     // Championships) [Staff]"), so the qualifier text is noise in a full-text
     // query. Same helper the eBay query builder uses.
     const query = stripNameQualifiers(name);
-    const match = await searchPriceCharting(token, query, card.card_set ?? null);
+    const match = await searchPriceCharting(
+      token,
+      query,
+      card.card_set ?? null,
+      CATALOG_CARD_GAME,
+    );
 
     const consoleMismatch = !consoleNameMatchesCardSet(
       match?.consoleName ?? null,
