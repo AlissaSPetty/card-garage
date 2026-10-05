@@ -208,6 +208,14 @@ recorded here: it is asked fresh for every PR.
   override this rule. Build option (a) now; the `medianPrice` probe (~12 PPT calls with
   the prod key) is a follow-up after this PR.
 - **2026-09-28, scope:** legal and business pre-launch items (`docs/legal/PRE_LAUNCH_TODO.md`: entity, ToS placeholders, Stripe live mode, SMTP) are confirmed **out of scope** for this plan.
+- **PR 2: DONE — merged 2026-10-05 (PR #98, `f10dff8`), migration `20261074000000`
+  applied to prod before the merge; `portfolio-snapshot` deployed by CI.** Run as (a)
+  Agent-Teams. Rule: a PPT comp > 2× a per-finish TCG price under $50 reads "under
+  review" at any sample size, is capped at TCG in the portfolio (live + daily snapshot)
+  and grading ROI, and never fires a sold-threshold alert. At ship: 1,583 of 5,089 priced
+  PPT comps match (1,455 newly dimmed); $0 portfolio change; 0 alerts affected.
+  **Open follow-ups:** the `medianPrice` probe (~12 PPT calls with the prod key —
+  would PPT's median avoid the bias at the source?) and a browser pass.
 - **PR 1: DONE — merged 2026-09-28 (PR #95, `945a251`), migration `20261073000000`
   applied to prod before the merge.** Run as (a) Agent-Teams. Live: 2,358 → **1,115**
   deals, 0 above 0.8 × the per-finish TCG price. Post-gate operator calls (UI review):
@@ -234,7 +242,7 @@ recorded here: it is asked fresh for every PR.
 | PR | Title | Touches | Migration | Can start |
 |---|---|---|---|---|
 | 1 | Deals must beat both the comp and the TCGplayer market | `market_deal_finder` view + `/deals` copy | yes | **DONE** (#95, 2026-09-28) |
-| 2 | PokemonPriceTracker reads ~2× high on cheap cards | diagnosis, then `soldCompSource.ts`, portfolio blend (+ Edge mirror) | only if write-guard option | now (diagnosis first) |
+| 2 | PokemonPriceTracker reads ~2× high on cheap cards | diagnosis, then `soldCompSource.ts`, portfolio blend (+ Edge mirror), alerts gate | yes (`20261074000000`) | **DONE** (#98, 2026-10-05) |
 | 3 | "Asking" badge is hidden on new releases; home "Top cards" ranks asking prices | `tcgPriceBasis.ts`, `HomePage.tsx` | no | now |
 | 4 | PriceCharting wrong matches: re-flag, block non-Pokémon, clean up | PC matcher, CLI script, cleanup migration | yes | now |
 | 5 | Health digest: fix the false alarm | `run_data_health_digest()` restate | yes | now |
@@ -371,6 +379,9 @@ PPT's valuation elsewhere (PR 2); deal coverage (PR 7).
 ---
 
 ## PR 2 — PokemonPriceTracker reads ~2× high on cheap cards
+
+> **DONE 2026-10-05** — merged as PR #98; live on prod. See the decisions log entry
+> "PR 2: DONE" for what shipped and how it was verified.
 
 **Why these changes are grouped:** this is one data defect, PPT's sold average on
 low-value cards, and three places it leaks: the displayed trust level, the portfolio
