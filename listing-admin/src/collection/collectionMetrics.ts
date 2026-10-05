@@ -13,8 +13,8 @@
 
 import type { PortfolioLine } from "../usePortfolioValuation";
 import {
-  isAskingSource,
   isRealSoldSource,
+  soldCompCappedAtTcg,
   soldTrustAssessment,
   type SoldTrustTier,
 } from "../soldCompSource";
@@ -437,16 +437,18 @@ function tcgRestingBand(line: PortfolioLine, now: number): ConfidenceBand {
  * True when the sold comp — not the TCG price — is the number on screen.
  *
  * MIRRORS `blendUnitValueCents()` in usePortfolioValuation.ts: value is
- * `max(tcg, sold)` except an ASKING comp is capped at the TCG price, so an
- * asking comp never drives the value while a TCG price exists. Keep the two in
- * sync — this decides which input a band is a statement ABOUT.
+ * `max(tcg, sold)` except a comp `soldCompCappedAtTcg` names (an ASKING comp,
+ * or a cheap-inflated PPT comp) is capped at the TCG price, so it never drives
+ * the value while a TCG price exists. Both call the same predicate, which keeps
+ * them in sync — this decides which input a band is a statement ABOUT, so a
+ * capped line bands on the TCG price (`market`), exactly like an asking comp.
  */
 function soldCompDrivesValue(line: PortfolioLine): boolean {
   const sold = line.soldUnitCents;
   if (sold == null) return false;
   const tcg = line.tcgUnitCents;
   if (tcg == null) return true;
-  if (isAskingSource(line.soldTrust?.source)) return false;
+  if (soldCompCappedAtTcg(line.soldTrust?.source, sold, tcg)) return false;
   return sold > tcg;
 }
 
@@ -528,7 +530,9 @@ export function confidenceBandFor(line: PortfolioLine, now = Date.now()): Confid
     updatedAt: trust.updatedAt,
     // Plausibility is judged per-finish against the TCG baseline by the
     // caller-facing helpers; a holding whose comp lost the guard would not
-    // have been stored, so nothing to re-flag here.
+    // have been stored, so nothing to re-flag here. A cheap-inflated PPT comp
+    // needs no flag either: PPT never starts "high", and the blend caps it, so
+    // `compDrivesValue` is false and the line bands on the TCG price below.
     flagged: false,
   }, now).tier;
   // `isRealSoldSource` is redundant with tier "high" today (only real sold

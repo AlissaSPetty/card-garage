@@ -360,6 +360,25 @@ describe("value confidence", () => {
     ).toBe("estimated");
   });
 
+  it("counts a cheap-inflated PPT comp as market, because it is capped at the TCG price", () => {
+    // TCG $10, PPT $25 on n=204: blendUnitValueCents caps it, so the number on
+    // screen is the TCG price — banded exactly like a capped asking comp.
+    const trust = realTrust({ source: "pokemonpricetracker", confidence: null, sampleSize: 204 });
+    expect(
+      confidenceBandFor(
+        line({ soldTrust: trust, soldUnitCents: 2_500, tcgUnitCents: 1_000 }),
+        NOW,
+      ),
+    ).toBe("market");
+    // At exactly 2x it is not capped and drives the value → estimated.
+    expect(
+      confidenceBandFor(
+        line({ soldTrust: trust, soldUnitCents: 2_000, tcgUnitCents: 1_000 }),
+        NOW,
+      ),
+    ).toBe("estimated");
+  });
+
   it("counts a medium-trust comp sitting UNDER the TCG price as market", () => {
     // PPT is medium tier by source; below TCG it is not the number on screen.
     const trust = realTrust({ source: "pokemonpricetracker", confidence: null });
@@ -860,6 +879,17 @@ describe("movers", () => {
       unitValueCents: 2_166_00,
     });
     expect(netTodayCents([soldDriven])).toBeNull();
+  });
+
+  it("counts a cheap-inflated PPT holding in net today — the capped value follows TCG", () => {
+    const capped = line({
+      deltaCents: 200,
+      tcgUnitCents: 1_000,
+      soldUnitCents: 2_500,
+      unitValueCents: 1_000,
+      soldTrust: realTrust({ source: "pokemonpricetracker", confidence: null }),
+    });
+    expect(netTodayCents([capped])).toBe(200);
   });
 
   it("still counts a card whose other finish is TCG-driven", () => {

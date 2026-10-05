@@ -5,7 +5,8 @@
  * Recomputes every COLLECTION's current portfolio total (same blend as
  * POST-08's usePortfolioValuation.ts: max(tcg, sold) per owned card+finish,
  * falling back to whichever is present, EXCEPT an asking-sourced comp
- * (`browse_estimate`) is capped at TCG so it can't inflate the total) and
+ * (`browse_estimate`) or a cheap-inflated PPT comp is capped at TCG so it
+ * can't inflate the total) and
  * upserts one row/collection/day into portfolio_value_snapshots. Sole writer of
  * that table (service role, bypasses RLS) — the frontend only ever reads it.
  *
@@ -24,11 +25,13 @@
  * collection holding nothing produces no row for the day, so an emptied binder's
  * chart ends rather than plotting a zero. Same as an emptied account before.
  *
- * combineUnitValueCents(), blendUnitValueCents(), isAskingSource() and
- * gradedUnitValueCents() below must stay in sync with the identically named
- * functions in listing-admin/src/usePortfolioValuation.ts (isAskingSource
- * lives in listing-admin/src/soldCompSource.ts). If the live blend and this
- * one diverge, the value-history chart stops describing the total above it.
+ * combineUnitValueCents(), blendUnitValueCents() and gradedUnitValueCents()
+ * below must stay in sync with the identically named functions in
+ * listing-admin/src/usePortfolioValuation.ts; the cap predicate
+ * (soldCompCappedAtTcg → isAskingSource / pptCheapInflated) is imported from
+ * _shared/listing/ppt_cheap_inflated.ts, the parity-tested copy of the ones in
+ * listing-admin/src/soldCompSource.ts. If the live blend and this one diverge,
+ * the value-history chart stops describing the total above it.
  *
  * Graded holdings (graded-cards plan Phase 4): user_graded_cards rows are
  * valued at their grade's graded_card_sold_summaries display price
@@ -54,6 +57,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { serviceClient } from "../_shared/listing/supabase_admin.ts";
 import { maintenanceGate } from "../_shared/maintenance.ts";
 import { primaryPriceCentsForFinish } from "../_shared/listing/tcg_finish_scope.ts";
+import { soldCompCappedAtTcg } from "../_shared/listing/ppt_cheap_inflated.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -87,19 +91,11 @@ function combineUnitValueCents(
 }
 
 /**
- * True for a sold source whose value is active ASKING listings, not sold
- * transactions. Sync copy of isAskingSource() in
- * listing-admin/src/soldCompSource.ts — browse_estimate is the only such source.
- */
-function isAskingSource(source: string | null): boolean {
-  return source === "browse_estimate";
-}
-
-/**
  * Portfolio blend — sync copy of blendUnitValueCents() in
  * listing-admin/src/usePortfolioValuation.ts: the higher of TCG and sold,
- * except an asking-sourced (browse_estimate) comp is capped at TCG so it can't
- * inflate the total. Keeps the daily snapshot equal to the live hero total.
+ * except an asking-sourced (browse_estimate) comp or a cheap-inflated PPT comp
+ * (TCG under $50, comp over 2× it) is capped at TCG so it can't inflate the
+ * total. Keeps the daily snapshot equal to the live hero total.
  */
 function blendUnitValueCents(
   tcgCents: number | null,
@@ -108,7 +104,7 @@ function blendUnitValueCents(
 ): number | null {
   const combined = combineUnitValueCents(tcgCents, soldCents);
   if (combined == null) return null;
-  if (soldCents != null && tcgCents != null && isAskingSource(soldSource)) {
+  if (soldCents != null && tcgCents != null && soldCompCappedAtTcg(soldSource, soldCents, tcgCents)) {
     return Math.min(combined, tcgCents);
   }
   return combined;

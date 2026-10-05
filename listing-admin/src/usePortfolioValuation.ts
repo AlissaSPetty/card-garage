@@ -18,7 +18,7 @@ import {
 import { chunkedIn } from "./idChunks";
 import { collectionKeyPart } from "./activeCollection";
 import { acquisitionValueCents } from "./lotValueAtAdd";
-import { isAskingSource } from "./soldCompSource";
+import { soldCompCappedAtTcg } from "./soldCompSource";
 
 /**
  * POST-08 portfolio valuation — blends TCGplayer market price with the eBay
@@ -210,12 +210,16 @@ export function combineUnitValueCents(
 
 /**
  * Portfolio blend for one raw single or sealed line: `combineUnitValueCents`
- * (the higher of TCG and sold), EXCEPT an asking-sourced comp
- * (`browse_estimate`) is capped at the TCGplayer market price so a 4× asking
- * outlier can't inflate the total. Asking prices are what live sellers WANT,
- * which runs materially above sold; a real sold comp is left free to exceed TCG
- * (genuine demand does). With no TCG baseline the asking value is all there is,
- * so it stands.
+ * (the higher of TCG and sold), EXCEPT a comp `soldCompCappedAtTcg` names is
+ * capped at the TCGplayer price:
+ * - an asking-sourced comp (`browse_estimate`), so a 4× asking outlier can't
+ *   inflate the total — asking prices are what live sellers WANT, which runs
+ *   materially above sold;
+ * - a cheap-inflated PPT comp (`pptCheapInflated`: TCG under $50 and the comp
+ *   over 2× it — graded/pricier-printing sales leaking into PPT's ungraded
+ *   mean; DATA_AUDIT_FIX_PLAN.md PR 2, 2026-09-28).
+ * Any other real sold comp is left free to exceed TCG (genuine demand does).
+ * With no TCG baseline the comp is all there is, so it stands.
  *
  * Mirrored in the portfolio-snapshot Edge Function (same sync contract as
  * `combineUnitValueCents`) so the daily history matches the live hero total.
@@ -229,7 +233,7 @@ export function blendUnitValueCents(
 ): number | null {
   const combined = combineUnitValueCents(tcgCents, soldCents);
   if (combined == null) return null;
-  if (soldCents != null && tcgCents != null && isAskingSource(soldSource)) {
+  if (soldCents != null && tcgCents != null && soldCompCappedAtTcg(soldSource, soldCents, tcgCents)) {
     return Math.min(combined, tcgCents);
   }
   return combined;

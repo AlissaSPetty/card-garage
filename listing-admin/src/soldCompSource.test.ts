@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   isAskingSource,
   isRealSoldSource,
+  PPT_CHEAP_LINE_CENTS,
+  PPT_CHEAP_MAX_RATIO,
+  pptCheapInflated,
+  soldCompCappedAtTcg,
   soldCompFinishBaselineCents,
   soldCompFlagged,
   soldCompFlaggedForFinish,
+  soldCompFlagReason,
   soldCompRealSoldTrusted,
   soldMetaDescriptionPhrase,
   soldSampleCountLabel,
@@ -168,21 +173,104 @@ describe("soldCompRealSoldTrusted / high-sample carve-out", () => {
   it("un-dims the flag only when trust is passed and qualifies", () => {
     // Without trust: the pure ratio flag still fires (4.5x).
     expect(soldCompFlaggedForFinish(5913, "Holo", eevee)).toBe(true);
-    // With qualifying trust: undimmed.
+    // With qualifying trust from a non-PPT real-sold source: undimmed.
     expect(
-      soldCompFlaggedForFinish(5913, "Holo", eevee, { source: "pokemonpricetracker", sampleSize: 204 }),
+      soldCompFlaggedForFinish(5913, "Holo", eevee, { source: "observed", sampleSize: 204 }),
     ).toBe(false);
     // Trust that does not qualify leaves it flagged.
     expect(
-      soldCompFlaggedForFinish(5913, "Holo", eevee, { source: "pokemonpricetracker", sampleSize: 10 }),
+      soldCompFlaggedForFinish(5913, "Holo", eevee, { source: "observed", sampleSize: 10 }),
     ).toBe(true);
     expect(
       soldCompFlaggedForFinish(5913, "Holo", eevee, { source: "browse_estimate", sampleSize: 204 }),
     ).toBe(true);
     // A gross value (>8x) stays flagged even well-sampled.
     expect(
-      soldCompFlaggedForFinish(12000, "Holo", eevee, { source: "pokemonpricetracker", sampleSize: 204 }),
+      soldCompFlaggedForFinish(12000, "Holo", eevee, { source: "observed", sampleSize: 204 }),
     ).toBe(true);
+  });
+
+  it("no longer un-dims a well-sampled PPT comp on a cheap card (2026-09-28)", () => {
+    // Eevee-173 itself: PPT at 4.5x a $13.14 market on n=204 — the case the
+    // carve-out was written for. The cheap-inflated rule runs first, so it
+    // reads "under review" again (DATA_AUDIT_FIX_PLAN.md PR 2 operator call).
+    expect(
+      soldCompFlaggedForFinish(5913, "Holo", eevee, { source: "pokemonpricetracker", sampleSize: 204 }),
+    ).toBe(true);
+    // The carve-out still applies to PPT on a card at or above $50.
+    const pricey = { tcgplayer_prices_by_finish: { Holofoil: { market_cents: 5000 } } };
+    expect(
+      soldCompFlaggedForFinish(22500, "Holo", pricey, { source: "pokemonpricetracker", sampleSize: 204 }),
+    ).toBe(false);
+  });
+});
+
+describe("pptCheapInflated / cheap-card PPT rule", () => {
+  it("keeps the constants at the operator's values", () => {
+    expect(PPT_CHEAP_LINE_CENTS).toBe(5000);
+    expect(PPT_CHEAP_MAX_RATIO).toBe(2);
+  });
+
+  it("fires for a PPT comp over 2x a sub-$50 baseline", () => {
+    expect(pptCheapInflated("pokemonpricetracker", 2001, 1000)).toBe(true);
+    expect(pptCheapInflated("pokemonpricetracker", 20000, 4999)).toBe(true);
+    expect(pptCheapInflated("pokemonpricetracker_history", 5000, 1000)).toBe(true);
+  });
+
+  it("is strict at both edges: exactly 2.0x and exactly $50 do not fire", () => {
+    expect(pptCheapInflated("pokemonpricetracker", 2000, 1000)).toBe(false);
+    expect(pptCheapInflated("pokemonpricetracker", 20000, 5000)).toBe(false);
+  });
+
+  it("makes no judgment without a positive baseline or a comp", () => {
+    expect(pptCheapInflated("pokemonpricetracker", 5000, null)).toBe(false);
+    expect(pptCheapInflated("pokemonpricetracker", 5000, undefined)).toBe(false);
+    expect(pptCheapInflated("pokemonpricetracker", 5000, 0)).toBe(false);
+    expect(pptCheapInflated("pokemonpricetracker", 5000, -100)).toBe(false);
+    expect(pptCheapInflated("pokemonpricetracker", null, 1000)).toBe(false);
+    expect(pptCheapInflated("pokemonpricetracker", Number.NaN, 1000)).toBe(false);
+  });
+
+  it("applies only to PokemonPriceTracker sources", () => {
+    for (const source of ["observed", "pricecharting", "browse_estimate", "finding_api", "legacy", null]) {
+      expect(pptCheapInflated(source, 5000, 1000)).toBe(false);
+    }
+  });
+
+  it("caps asking comps always and PPT comps only when cheap-inflated", () => {
+    expect(soldCompCappedAtTcg("browse_estimate", 1000, 5000)).toBe(true);
+    expect(soldCompCappedAtTcg("pokemonpricetracker", 2500, 1000)).toBe(true);
+    expect(soldCompCappedAtTcg("pokemonpricetracker", 2000, 1000)).toBe(false);
+    expect(soldCompCappedAtTcg("pokemonpricetracker", 15000, 6000)).toBe(false);
+    expect(soldCompCappedAtTcg("observed", 5000, 1000)).toBe(false);
+  });
+
+  it("flags a cheap-inflated PPT comp at ANY sample size, inside the SQL ratio band", () => {
+    const cheap = { tcgplayer_prices_by_finish: { Normal: { market_cents: 1000 } } };
+    // 2.5x is inside sold_comp_ratio_ok()'s [0.25, 4] band — the pure mirror
+    // stays unflagged; the display flag diverges on purpose.
+    expect(soldCompFlagged(2500, 1000)).toBe(false);
+    for (const sampleSize of [1, 5, 30, 204, null]) {
+      expect(
+        soldCompFlaggedForFinish(2500, "Normal", cheap, { source: "pokemonpricetracker", sampleSize }),
+      ).toBe(true);
+    }
+    // The same value from another source reads normally.
+    expect(
+      soldCompFlaggedForFinish(2500, "Normal", cheap, { source: "observed", sampleSize: 5 }),
+    ).toBe(false);
+    // Without source/sample trust there is nothing to apply the rule to.
+    expect(soldCompFlaggedForFinish(2500, "Normal", cheap)).toBe(false);
+  });
+
+  it("returns a specific reason for the trust meter", () => {
+    expect(soldCompFlagReason(2500, 1000, { source: "pokemonpricetracker", sampleSize: 40 })).toMatch(
+      /graded or pricier-printing/,
+    );
+    expect(soldCompFlagReason(50000, 1000, { source: "observed", sampleSize: 3 })).toBe(
+      "outside plausible range vs TCGplayer",
+    );
+    expect(soldCompFlagReason(1500, 1000, { source: "pokemonpricetracker", sampleSize: 40 })).toBe(null);
   });
 });
 
@@ -368,13 +456,38 @@ describe("soldTrustFor", () => {
       updated_at: FRESH,
       average_price_cents: 5913,
     };
-    const { assessment } = soldTrustFor(eeveeRow, "Holo", eeveeCard);
+    // Carve-out demonstrated with a non-PPT real-sold source: PPT on a sub-$50
+    // card is the cheap-inflated rule's (below), which the carve-out cannot undo.
+    const observedRow = { ...eeveeRow, source: "observed", source_confidence: 0.98 };
+    const { assessment } = soldTrustFor(observedRow, "Holo", eeveeCard);
     expect(assessment.flagged).toBe(false); // no ⚠, no "under review"
-    expect(assessment.tier).toBe("medium"); // PPT base, not degraded by the flag
+    expect(assessment.tier).toBe("high"); // observed base, not degraded by the flag
     // The same value stays flagged when the sample is thin.
-    const thin = soldTrustFor({ ...eeveeRow, sample_size: 12 }, "Holo", eeveeCard);
+    const thin = soldTrustFor({ ...observedRow, sample_size: 12 }, "Holo", eeveeCard);
     expect(thin.assessment.flagged).toBe(true);
     expect(thin.assessment.tier).toBe("low");
+  });
+
+  it("reads a cheap-inflated PPT comp as low / under review, whatever its sample", () => {
+    const eeveeCard = {
+      tcgplayer_prices_by_finish: { Holofoil: { market_cents: 1314 } },
+      tcgplayer_price_cents: 1314,
+    };
+    const eeveeRow = {
+      source: "pokemonpricetracker",
+      source_confidence: null,
+      sample_size: 204,
+      updated_at: FRESH,
+      average_price_cents: 5913,
+    };
+    const { assessment } = soldTrustFor(eeveeRow, "Holo", eeveeCard);
+    expect(assessment.flagged).toBe(true);
+    expect(assessment.tier).toBe("low");
+    expect(assessment.reasons.join(" ")).toMatch(/graded or pricier-printing/);
+    // 2.5x — inside the SQL ratio band — still flagged for PPT on a cheap card.
+    const mild = soldTrustFor({ ...eeveeRow, average_price_cents: 3285 }, "Holo", eeveeCard);
+    expect(mild.assessment.flagged).toBe(true);
+    expect(mild.assessment.tier).toBe("low");
   });
 });
 
