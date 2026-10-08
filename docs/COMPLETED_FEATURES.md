@@ -23,7 +23,7 @@ records kept for the paper trail their migrations cite).
 
 ## Health digest: presale false positive fixed, PriceCharting + queue metrics (data-audit PR 5)
 
-**Landed:** PR open 2026-10-08, branch `data-audit/pr5-digest-false-positive`. **Not live** until the operator applies migration `20261076000000`.
+**Landed:** PR #105, 2026-10-08. **Migration `20261076000000` applied to prod by the operator 2026-10-08.** Verified after apply (read-only): the remote migration history lists it, the live function contains the `current_date + 3` bound and the new metrics, and grants are still `postgres, service_role`.
 
 **What it does (operator's view).** The daily health digest stops flagging future-dated presale sets as a "suspicious release date". It now also records two numbers every day: yesterday's PriceCharting API calls (with the daily cap) and the sold-queue backlog per priority (ready count and oldest age in hours). Both are metrics only and raise no warning.
 
@@ -33,7 +33,7 @@ records kept for the paper trail their migrations cite).
 
 **Verified.** On prod, read-only: the bounded query returns 0 sets (the unbounded one returns 1). On the local stack, the migration and the digest ran inside a rolled-back transaction. A probe presale set dated +30 days stopped being flagged, while the same set re-dated to yesterday was still flagged. No metric key was removed, and exactly three were added: a seeded budget row read back as 1234 / 15000, and the queue metric returned the per-priority map. Grants stayed `postgres, service_role`.
 
-**Not verified.** No committed DB-backed test (the checks above were ad hoc). Not yet run on prod. The next 13:00 UTC digest after the operator applies the migration should have no `suspicious_release_dates` issue. Still red after this PR, by design: `catalog_failed_groups` for MEE 24461 needs an operator acknowledge (gate 2). Its error text changed from 8/16 to 9/16 on 10-06, and an ack expires whenever that text changes again. `outlier_growth` is a real signal (PR 4 plus the triage). On 10-07, `cron_http_timeouts` fired once; that is out of scope here.
+**Not verified.** No committed DB-backed test (the checks above were ad hoc). The digest itself hasn't run since the apply. The next 13:00 UTC digest after the operator applies the migration should have no `suspicious_release_dates` issue. Still red after this PR, by design: `catalog_failed_groups` for MEE 24461 needs an operator acknowledge (gate 2). Its error text changed from 8/16 to 9/16 on 10-06, and an ack expires whenever that text changes again. `outlier_growth` is a real signal (PR 4 plus the triage). On 10-07, `cron_http_timeouts` fired once; that is out of scope here.
 
 ---
 

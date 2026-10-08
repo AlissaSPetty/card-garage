@@ -160,13 +160,13 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none
 
 ## data-audit-pr5-digest-false-positive
-- Status: in-review
+- Status: in-review (migration applied to prod 2026-10-08; awaiting merge)
 - Owner: data-pr-5 session (direct, run mode b)
 - Updated: 2026-10-08T05:00Z
 - Task: DATA_AUDIT_FIX_PLAN PR 5. Branch `data-audit/pr5-digest-false-positive`, migration `20261076000000_digest_release_date_upper_bound.sql`: a full restate of `run_data_health_digest()` from 20261046000000 (byte-identical to prod's pg_get_functiondef). It changes three things: (1) adds the `<= current_date + 3` upper bound to `suspicious_release_dates`; (2) adds `pricecharting_calls_24h` + `pricecharting_daily_cap` (YESTERDAY's full UTC day, because the budget table is day-bucketed); (3) adds `sold_queue_ready_by_priority`. Metrics only, no new WARN, revoke re-asserted.
 - Re-measured 2026-10-08: the FP reproduces (ME06: Delta Reign fired on every digest 10-03..10-07; the bounded query returns 0 on prod). MEE 24461 error is now 9/16 (was 8/16) and still unacked. Only priority 30 has a ready backlog (2,811, ~2 d old). New on 10-07: `cron_http_timeouts` x1 (out of scope).
 - Verified on the local stack in a rolled-back transaction: a presale probe is excluded and a clobbered date is still caught; +3 metric keys, 0 removed; grants are unchanged.
-- Next: operator reviews the PR, applies the migration (`supabase db push`), and acknowledges MEE 24461 in the admin panel (gate 2). Then check that the next 13:00 UTC digest has no `suspicious_release_dates`.
+- Next: merge #105; the operator acknowledges MEE 24461 in the admin panel (gate 2). Then check that the next 13:00 UTC digest has no `suspicious_release_dates`.
 - Blocker: none (waiting on operator).
 
 ## data-audit-09-27

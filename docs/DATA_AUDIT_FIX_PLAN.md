@@ -181,7 +181,7 @@ recorded here: it is asked fresh for every PR.
   The MEE 24461 error text changed `8/16` → `9/16` on 10-06 and is still unacknowledged.
   An ack is pinned to that text, so it lapses if another energy moves. `pricecharting_api_budget`
   is bucketed by UTC day, so `pricecharting_calls_24h` reports **yesterday's complete UTC day**,
-  with `pricecharting_daily_cap` alongside it. PR open; migration `20261076000000` not yet applied.
+  with `pricecharting_daily_cap` alongside it. PR #105; migration `20261076000000` applied to prod 2026-10-08.
 - **2026-09-28, PR 6, gate 1:** keep the PriceCharting enqueuer **daily for now**. On
   **2026-10-01** (72 h after batch 22), measure: (1) whether the priority-30 backlog
   drained; (2) whether daily PC refreshes actually change the price. Determine whether
