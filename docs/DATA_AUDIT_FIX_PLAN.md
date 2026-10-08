@@ -165,6 +165,11 @@ recorded here: it is asked fresh for every PR.
 - **2026-09-28, PR 4, gate 3:** no pre-review. The agent writes the migration and puts
   the full list (card, PC product/console, PC price, TCG price, ratio, reason) in the
   PR description; the operator reviews it there before `supabase db push`.
+  **PR 4: DONE — merged 2026-10-08 (PR #103, `c5c094d`), run as (a) Agent-Teams;
+  migration applied and flags recomputed on prod the same day.** The ~36 gross comps
+  on a self-contradictory TCG baseline were kept (20261017000000 precedent). A refused
+  wrong-game match is negative-cached, not left re-searchable (the plan's Fix §1 was
+  wrong on that point).
 - **2026-09-28, PR 5, gate 1:** yes, add `pricecharting_calls_24h` (from
   `pricecharting_api_budget`) and `sold_queue_ready_by_priority` (a jsonb of
   priority → ready count + oldest age) in the same restate as the
@@ -244,8 +249,8 @@ recorded here: it is asked fresh for every PR.
 |---|---|---|---|---|
 | 1 | Deals must beat both the comp and the TCGplayer market | `market_deal_finder` view + `/deals` copy | yes | **DONE** (#95, 2026-09-28) |
 | 2 | PokemonPriceTracker reads ~2× high on cheap cards | diagnosis, then `soldCompSource.ts`, portfolio blend (+ Edge mirror), alerts gate | yes (`20261074000000`) | **DONE** (#98, 2026-10-05) |
-| 3 | "Asking" badge is hidden on new releases; home "Top cards" ranks asking prices | `tcgPriceBasis.ts`, `HomePage.tsx` | no | now |
-| 4 | PriceCharting wrong matches: re-flag, block non-Pokémon, clean up | PC matcher, CLI script, cleanup migration | yes | now |
+| 3 | "Asking" badge is hidden on new releases; home "Top cards" ranks asking prices | `tcgPriceBasis.ts`, `HomePage.tsx` | no | **DONE** (#100, 2026-10-05) |
+| 4 | PriceCharting wrong matches: re-flag, block non-Pokémon, clean up | PC matcher, CLI script, cleanup migration | yes | **DONE** (#103, live 2026-10-08) |
 | 5 | Health digest: fix the false alarm | `run_data_health_digest()` restate | yes | now |
 | 6 | Sold-comp refresh capacity and freshness | enqueuers, refresh tiers | yes | **2026-10-01** (after 72 h at batch 22) |
 | 7 | Deal coverage and the eBay call quota | eBay quota audit, then deal-crawl cadence | yes (step 2) | step 1 now, step 2 after PR 6's measurement |
@@ -553,6 +558,14 @@ and then used to rank. Frontend only, with no migration.
 ---
 
 ## PR 4 — PriceCharting wrong matches: re-flag, block non-Pokémon, clean up
+
+> **DONE 2026-10-08** — merged as PR #103, migration `20261075000000` applied,
+> `recompute-pricecharting-flags --apply` run. Selection at review time (2026-10-07):
+> 652 cards (gross 426, non-Pokémon 173, both 53) / 570 comps / 1,451 snapshots.
+> After: non-Pokémon mappings with an id 0; `admin_pricecharting_suspicious_tail`
+> 697 → 290; `admin_sold_comp_outliers` 1,554 (PriceCharting 1,296);
+> `console_name_mismatch` 7,361 → 5,281, `card_number_mismatch` 1,112 → 1,407.
+> 48 h re-acquire check: pg_cron job 94 posts to Discord 2026-10-10 04:15 UTC.
 
 **Why these changes are grouped:** every change concerns whether a PriceCharting
 number belongs to the card it's attached to. The order matters inside one PR:
