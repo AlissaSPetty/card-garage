@@ -37,7 +37,7 @@ records kept for the paper trail their migrations cite).
 
 ## "Asking" shown on new releases; home "Top cards" ranks market prices first (data-audit PR 3)
 
-**Landed:** 2026-10-05 on branch `data-audit/pr3-asking-new-release` — **not yet merged.** Frontend only, no migration, no Edge Function.
+**Landed:** 2026-10-05 — PR #100 (branch `data-audit/pr3-asking-new-release`) merged to `main` as `dacd9e1`, CI green. Frontend only, no migration, no Edge Function — live once Vercel deploys `main`. The same PR carried three Home carousel CSS fixes (Top 24 stepper bottom padding, a chevron on the Top 24 "Details" toggle, Top cards stepper left-aligned).
 
 **What it does (user's view).** A TCGplayer price that is only an asking listing (no TCGplayer market price) now says "Asking" even when the card is from a new release; such a card shows both "New release" and "Asking". This applies on catalog tiles (card and list views), card detail and the latest-release carousel. The "Top cards" carousel on Home and `/sets` now lists cards that have a TCGplayer market price first, then any asking-only cards, so a single high asking listing can no longer take the top spot.
 

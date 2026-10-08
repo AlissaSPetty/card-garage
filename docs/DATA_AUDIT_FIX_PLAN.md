@@ -200,6 +200,7 @@ recorded here: it is asked fresh for every PR.
   asking". **Gate 2 (2026-09-28):** Top cards (`HomePage` + `SetsDirectoryPage` feeds)
   rank market-priced cards first; asking-only cards follow, still shown, with both
   badges. **Re-confirmed 2026-10-05** (both gates) when PR 3 started, run as (b) direct.
+  **PR 3: DONE — merged 2026-10-05 (PR #100, `dacd9e1`).**
 - **2026-09-28, PR 2, gate 3 + diagnosis:** step 1 found H2 (graded / pricier
   same-name sales leaking into PPT's ungraded `averagePrice` mean); H1 (shipping) and H3
   (depressed TCG) ruled out. Thresholds: a PPT comp is flagged / capped / alert-ineligible
@@ -492,8 +493,8 @@ PriceCharting's low-side (< 0.5×) tail; that belongs to PR 4's follow-up.
 
 ## PR 3 — "Asking" badge is hidden on new releases; home "Top cards" ranks asking prices
 
-> **BUILT 2026-10-05** on branch `data-audit/pr3-asking-new-release` (run as (b)
-> direct). `tcgPriceBadges()` returns both badges; Home + `/sets` rank through the
+> **DONE 2026-10-05** — merged as PR #100 (`dacd9e1`), run as (b) direct; frontend
+> only, no migration. `tcgPriceBadges()` returns both badges; Home + `/sets` rank through the
 > shared `topSetCards.ts`. Prod moved since the audit: Mew R/RGB now has a market
 > price ($6,000.27) and stays #1; Mew B/RGB ($3,800, asking-only) is the only
 > asking-only card in the newest set's top 100 and now falls out of the top 20.
