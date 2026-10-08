@@ -192,6 +192,15 @@ recorded here: it is asked fresh for every PR.
   change rate (41% of recorded PC updates moved > 5% — inconclusive). Then choose
   daily / every 3 days / weekly from the numbers. A follow-up reminder is scheduled for
   that date.
+- **2026-10-08, PR 6 gates (all answered; supersedes the 2026-09-28 "daily for now"):**
+  run as (a) Agent-Teams. Diagnosis: the 7–11 `time_budget_hits`/24 h are the :50
+  worker run, filled by first-pass PriceCharting searches from the :45 tranche's
+  unmapped cards — not PPT pacing. Decisions: (1) split the tranche into 4 × 25 at
+  :05/:20/:35/:50; (2) PriceCharting enqueuer every **3 days** (missing or stale
+  target comp, stalest first, no silent cap); (3) fix B: shorten the cold interval to
+  21 d for cards with a priced comp; (4) fix C: yes; (5) cache PPT "empty" results with
+  the miss-cache TTL (7 d / 2 d), unless graded is data. All five are in
+  `20261077000000` + the Edge change (branch `data-audit/pr6-sold-capacity`).
 - **2026-09-28, PR 7 step 1: DONE (read-only).** The eBay Developer Analytics
   `rate_limit` API, called with the prod app's keys (verified by secret hash), reports:
   - `buy.browse` limit **5,000 per 24 h** (window resets 07:00 UTC);
@@ -261,7 +270,7 @@ recorded here: it is asked fresh for every PR.
 | 3 | "Asking" badge is hidden on new releases; home "Top cards" ranks asking prices | `tcgPriceBasis.ts`, `HomePage.tsx` | no | **DONE** (#100, 2026-10-05) |
 | 4 | PriceCharting wrong matches: re-flag, block non-Pokémon, clean up | PC matcher, CLI script, cleanup migration | yes | **DONE** (#103, live 2026-10-08) |
 | 5 | Health digest: fix the false alarm | `run_data_health_digest()` restate | yes | now |
-| 6 | Sold-comp refresh capacity and freshness | enqueuers, refresh tiers | yes | **2026-10-01** (after 72 h at batch 22) |
+| 6 | Sold-comp refresh capacity and freshness | enqueuers, refresh tiers | yes | **implemented** on `data-audit/pr6-sold-capacity` (`20261077000000`), not merged |
 | 7 | Deal coverage and the eBay call quota | eBay quota audit, then deal-crawl cadence | yes (step 2) | step 1 now, step 2 after PR 6's measurement |
 
 **Why this grouping.** Each PR owns one user-facing claim and the code behind it, so a
@@ -750,6 +759,15 @@ digest that is "healthy" when nothing is wrong. It has been unhealthy daily sinc
 ---
 
 ## PR 6 — Sold-comp refresh capacity and freshness
+
+> **IMPLEMENTED 2026-10-08** on `data-audit/pr6-sold-capacity` (not merged, not
+> applied): migration `20261077000000_sold_capacity_rotation.sql` + Edge changes in
+> `_shared/listing/market_refresh.ts`, `pokemon_price_tracker.ts`,
+> `market_sold_comps_ingest_card.ts`. Done: [x] tranche split 4 × 25 (time-budget
+> fix) · [x] A, PriceCharting 3-day rotation (+ sealed → Normal target, stale p30
+> queue rows dropped) · [x] B, cold 21 d for priced cards (+ one-off pull-in) ·
+> [x] C, non-primary finishes (sweep Part C) · [x] PPT "empty" cache. Land the
+> migration before the Edge deploy. The section below is the original spec.
 
 **Earliest start: 2026-10-01** (72 h after the batch-22 change at 2026-09-28 03:04
 UTC). Changing enqueue policy while the capacity change is still settling would make

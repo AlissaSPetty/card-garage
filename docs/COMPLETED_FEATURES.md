@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Sold-comp refresh capacity and freshness (data-audit PR 6)
+
+**Landed:** built 2026-10-08 on `data-audit/pr6-sold-capacity`; **not merged, not applied to prod.** Migration `20261077000000_sold_capacity_rotation.sql` must be applied before the Edge deploy.
+
+**What it does (operator's view).** Sold prices stay fresher without making the worker any bigger, and the worker stops running out of time. Five changes: the hourly PPT tranche runs as four smaller jobs; PriceCharting-mapped cards refresh every 3 days instead of all of them every day; a cold card with a real price refreshes every 21 days instead of 30; priced comps on non-primary finishes (Reverse Holo, etc.) refresh too; and a card PPT knows but has no sales for stops costing PPT credits for 7 days.
+
+**Why.** Measured on prod 2026-10-08: `time_budget_hits` 7–11/24 h (the :50 worker run, full of first-pass PriceCharting searches from one 100-card tranche lump); 3,783 rows / 37 h stuck at priority 30 because every mapped card was enqueued daily, 3,666 of them already < 3 days fresh; `stale_ratio_pct` 20.5 → 27.9 in six days, because a 30-day cold cadence outlives the 21-day staleness threshold and non-primary finishes never refreshed (191 stale).
+
+**Verified.** Local Supabase stack (data copy ~2026-09-17): migration applied, both functions exercised (counts, priorities, sealed → Normal, stalest-first dequeue order, idempotent second run, anon/authenticated denied), cron jobs inspected. DB-backed `__tests__/integration/soldCapacityRotation.integration.test.ts` (14; mutation-checked) plus Jest `marketRefresh.test.ts` / `pokemonPriceTracker.test.ts`; `deno check` on the worker.
+
+**Not verified.** No prod run yet. Whether `time_budget_hits` returns to 0; how much PPT credit the empty cache actually saves (empties were never recorded before, so it is unmeasured — likely small, because most PPT "empty" responses carry graded data and are deliberately not cached); the PPT empty→data flip rate (only a proxy population was measurable: 2 of 3,818 within 7 days).
+
+---
+
 ## Health digest: presale false positive fixed, PriceCharting + queue metrics (data-audit PR 5)
 
 **Landed:** merged 2026-10-08 as PR #105 (`a614fad`). **Live on prod 2026-10-08:** the operator applied migration `20261076000000` before the merge. Verified after apply (read-only): the remote migration history lists it, the live function contains the `current_date + 3` bound and the new metrics, grants are still `postgres, service_role`, and the schema-drift check passes.

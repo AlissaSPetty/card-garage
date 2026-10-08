@@ -5,6 +5,8 @@ import {
   parseGradeKey,
   PPT_MISS_TTL_DAYS,
   PPT_MISS_TTL_DAYS_NEWEST_SET,
+  pptEmptyIsCacheable,
+  pptLookupCacheFresh,
   pptMissCacheFresh,
 } from "../../supabase/functions/_shared/listing/pokemon_price_tracker";
 
@@ -412,5 +414,56 @@ describe("pptMissCacheFresh", () => {
   it("treats a missing or unparseable last miss as not fresh", () => {
     expect(pptMissCacheFresh(null, false, now)).toBe(false);
     expect(pptMissCacheFresh("not-a-date", true, now)).toBe(false);
+  });
+});
+
+describe("pptLookupCacheFresh (miss OR empty, data-audit PR 6)", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const now = Date.parse("2026-10-08T12:00:00Z");
+  const daysAgo = (d: number) => new Date(now - d * DAY_MS).toISOString();
+
+  it("is cold with no row, or a row with neither timestamp", () => {
+    expect(pptLookupCacheFresh(null, false, now)).toBe(false);
+    expect(pptLookupCacheFresh({ last_miss_at: null, last_empty_at: null }, false, now)).toBe(false);
+  });
+
+  it("honours a fresh miss alone (pre-PR-6 rows have no last_empty_at)", () => {
+    expect(pptLookupCacheFresh({ last_miss_at: daysAgo(1) }, false, now)).toBe(true);
+  });
+
+  it("honours a fresh empty alone, with the same 7 d / 2 d TTL as a miss", () => {
+    expect(pptLookupCacheFresh({ last_miss_at: null, last_empty_at: daysAgo(PPT_MISS_TTL_DAYS - 1) }, false, now)).toBe(true);
+    expect(pptLookupCacheFresh({ last_miss_at: null, last_empty_at: daysAgo(PPT_MISS_TTL_DAYS + 1) }, false, now)).toBe(false);
+    expect(pptLookupCacheFresh({ last_empty_at: daysAgo(PPT_MISS_TTL_DAYS_NEWEST_SET - 1) }, true, now)).toBe(true);
+    expect(pptLookupCacheFresh({ last_empty_at: daysAgo(3) }, true, now)).toBe(false);
+  });
+
+  it("is fresh when either is fresh, and cold only when both expired", () => {
+    expect(pptLookupCacheFresh({ last_miss_at: daysAgo(30), last_empty_at: daysAgo(1) }, false, now)).toBe(true);
+    expect(pptLookupCacheFresh({ last_miss_at: daysAgo(1), last_empty_at: daysAgo(30) }, false, now)).toBe(true);
+    expect(pptLookupCacheFresh({ last_miss_at: daysAgo(30), last_empty_at: daysAgo(30) }, false, now)).toBe(false);
+  });
+});
+
+describe("pptEmptyIsCacheable", () => {
+  const ungradedEmpty = { kind: "empty" } as const;
+  const gradedData = extractPptGradedSold(PROBE_SHAPE_CARD);
+
+  it("caches an ungraded empty when graded is empty or absent", () => {
+    expect(pptEmptyIsCacheable(ungradedEmpty, { kind: "empty" })).toBe(true);
+    expect(pptEmptyIsCacheable(ungradedEmpty, null)).toBe(true);
+    expect(pptEmptyIsCacheable(ungradedEmpty, undefined)).toBe(true);
+  });
+
+  it("never caches a graded-only card (its lookup refreshes graded prices)", () => {
+    expect(gradedData.kind).toBe("data");
+    expect(pptEmptyIsCacheable(ungradedEmpty, gradedData)).toBe(false);
+  });
+
+  it("never caches data or an unavailable result", () => {
+    const data = extractPptUngradedSold(PROBE_SHAPE_CARD);
+    expect(data.kind).toBe("data");
+    expect(pptEmptyIsCacheable(data, { kind: "empty" })).toBe(false);
+    expect(pptEmptyIsCacheable({ kind: "unavailable", reason: "ppt_no_card_in_response" }, null)).toBe(false);
   });
 });
