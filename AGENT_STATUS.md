@@ -145,9 +145,9 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none
 
 ## data-audit-pr2-ppt-cheap-bias
-- Status: in-progress
+- Status: done
 - Owner: lead (this session, Agent-Teams) — delegating diagnosis + build to an ic-specialist
-- Updated: 2026-10-05T00:00Z
+- Updated: 2026-10-05T04:20Z
 - Task: PR 2 of docs/DATA_AUDIT_FIX_PLAN.md — PPT sold comps read ~2x high on sub-$20 cards. Step 1 diagnosis (H1 shipping / H2 graded-lot contamination / H3 depressed TCG market), report to operator, then fix: display "under review" at any sample, cap in blendUnitValueCents + portfolio-snapshot mirror (+ soldCompDrivesValue), exclude from due_sold_threshold_alerts (mig 20261074000000). Branch `data-audit/pr2-ppt-cheap-bias`.
 - Decisions (2026-09-28, operator): run mode (a) Agent-Teams; gates 1+2 per plan decisions log (all three legs); gate 3 thresholds pending diagnosis.
 - STEP 1 DONE (IC, lead re-ran threshold counts on prod — identical): reproduces (4,974 comps; $5-10 n>=10 median 3.10x). H1 shipping ruled out (gap grows with price), H3 depressed-TCG ruled out (PriceCharting 1.03-1.12x TCG, agrees with PPT 0/66), H2 graded/look-alike leakage into PPT's ungraded `averagePrice` mean = mechanism (max ungraded sale ~0.71x PSA10 avg). No PPT key locally -> 0 PPT calls; `medianPrice` (unused) untested. Portfolio/alert exposure today $0 / 0.
@@ -155,26 +155,27 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Decision (2026-09-28, operator): <$50 and >2.0x; carve-out does not override; median probe = follow-up after this PR.
 - BUILT (IC, 4 commits 319f0c2..3d7e7f8) + LEAD-VERIFIED: shared `pptCheapInflated`/`soldCompCappedAtTcg` (soldCompSource.ts) drive display flag (checked before the n>=30 carve-out), blend cap, soldCompDrivesValue, gradingRoi rawValueCents; Edge copy `_shared/listing/ppt_cheap_inflated.ts` (parity-tested) used by portfolio-snapshot; migration 20261074000000 = `ppt_cheap_inflated()` (immutable, NULL-safe) + due_sold_threshold_alerts restate (diffed vs 20261050000000: one predicate added). Lead re-ran: tsc clean, vitest 1253/1253, jest 382/382. IC: integration 16/16 on local stack (migration applied via psql). Prod: ~1,417 comps newly flagged; portfolio $0 change; 0 alerts change. Eevee-173 re-dimmed (by design).
 - RE-MEASURED 2026-10-05 (prod, read-only): 1,583 of 5,089 priced PPT comps match (1,455 newly dimmed); 0 of 102 collection lines capped; 0 of 2 alerts affected. PR #98 opened (operator go 2026-10-05).
-- Next: operator review -> `supabase db push` (20261074000000) -> merge (CI deploys portfolio-snapshot with the frontend). No browser pass run.
+- LANDED 2026-10-05: operator ran `supabase db push` (20261074000000), then merged PR #98 (`f10dff8`). CI green incl. `deploy-functions` (portfolio-snapshot deployed). Lead verified on prod: `ppt_cheap_inflated()` edge cases correct, `due_sold_threshold_alerts()` gated, 0 due.
+- Next: none for PR 2. Follow-ups (not blocking): PPT `medianPrice` probe; browser pass; check first post-deploy portfolio snapshot vs live total.
 - Blocker: none
 
 ## data-audit-09-27
 - Status: paused
 - Owner: operator (assigning PRs to agents); plan written by the audit session on branch `data-audit-09-27`
-- Updated: 2026-09-28T04:45Z
+- Updated: 2026-10-05T04:20Z
 - Task: Umbrella for the 2026-09-27 prod data audit fix plan — `docs/DATA_AUDIT_FIX_PLAN.md`. Overall data confidence ~6/10: pipelines healthy; sold-price accuracy is the problem (PPT ~2x high on sub-$20 cards, PriceCharting wrong matches incl. 128 non-Pokémon products, 1,230 of 2,362 deals not under the TCGplayer market, worker saturated, digest red daily since 9/9).
 - Ops step 0 DONE (operator, verified by secret hash): MARKET_SOLD_COMPS_BATCH_SIZE 18->22 (03:04Z), LIVE_APP_URL set (03:06Z — was missing since a284e7d; invites were stubbed, alert-email links empty).
 - PRs (each agent adds its own `data-audit-pr<N>-<slug>` block and ticks here; EVERY PR must first ask the operator (a) Agent-Teams or (b) direct, then its decision gates):
   - [x] PR 1 deals vs both comp and TCG market (mig 20261073000000) — DONE 2026-09-28, PR #95 merged, live on prod
-  - [ ] PR 2 PPT cheap-card bias (diagnosis first; mig 20261074000000 for the alerts leg) — PR #98 OPEN, awaiting review + db push (block data-audit-pr2-ppt-cheap-bias)
+  - [x] PR 2 PPT cheap-card bias (mig 20261074000000) — DONE 2026-10-05, PR #98 merged, live on prod
   - [ ] PR 3 Asking badge on new releases + home Top-cards ranking (frontend only) — can start now
   - [ ] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — can start now
   - [ ] Ops after PR 4: outlier backlog triage
   - [ ] PR 5 digest false positive + optional metrics (mig 20261076000000; ONLY PR allowed to restate run_data_health_digest) — can start now
   - [ ] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — NOT before 2026-10-01 (72h at batch 22)
   - [ ] PR 7 eBay quota audit (step 1 now, read-only) then deal-crawl cadence (mig 20261078000000)
-- Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
-- Next: operator picks run mode (a/b) + go for PRs 2/3/4/5.
+- Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 2 = DONE (merged #98, live 2026-10-05). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
+- Next: operator picks run mode (a/b) + go for PRs 3/4/5 (PR 6 measurement window opened 2026-10-01).
 - Blocker: none — waiting on operator assignment (no push to main / no db push / no secrets set without operator).
 
 ## launch-window-price-freeze
