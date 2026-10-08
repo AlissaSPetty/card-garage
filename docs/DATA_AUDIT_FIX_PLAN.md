@@ -165,6 +165,11 @@ recorded here: it is asked fresh for every PR.
 - **2026-09-28, PR 4, gate 3:** no pre-review. The agent writes the migration and puts
   the full list (card, PC product/console, PC price, TCG price, ratio, reason) in the
   PR description; the operator reviews it there before `supabase db push`.
+  **PR 4: DONE — merged 2026-10-08 (PR #103, `c5c094d`), run as (a) Agent-Teams;
+  migration applied and flags recomputed on prod the same day.** The ~36 gross comps
+  on a self-contradictory TCG baseline were kept (20261017000000 precedent). A refused
+  wrong-game match is negative-cached, not left re-searchable (the plan's Fix §1 was
+  wrong on that point).
 - **2026-09-28, PR 5, gate 1:** yes, add `pricecharting_calls_24h` (from
   `pricecharting_api_budget`) and `sold_queue_ready_by_priority` (a jsonb of
   priority → ready count + oldest age) in the same restate as the
@@ -200,6 +205,7 @@ recorded here: it is asked fresh for every PR.
   asking". **Gate 2 (2026-09-28):** Top cards (`HomePage` + `SetsDirectoryPage` feeds)
   rank market-priced cards first; asking-only cards follow, still shown, with both
   badges. **Re-confirmed 2026-10-05** (both gates) when PR 3 started, run as (b) direct.
+  **PR 3: DONE — merged 2026-10-05 (PR #100, `dacd9e1`).**
 - **2026-09-28, PR 2, gate 3 + diagnosis:** step 1 found H2 (graded / pricier
   same-name sales leaking into PPT's ungraded `averagePrice` mean); H1 (shipping) and H3
   (depressed TCG) ruled out. Thresholds: a PPT comp is flagged / capped / alert-ineligible
@@ -208,6 +214,14 @@ recorded here: it is asked fresh for every PR.
   override this rule. Build option (a) now; the `medianPrice` probe (~12 PPT calls with
   the prod key) is a follow-up after this PR.
 - **2026-09-28, scope:** legal and business pre-launch items (`docs/legal/PRE_LAUNCH_TODO.md`: entity, ToS placeholders, Stripe live mode, SMTP) are confirmed **out of scope** for this plan.
+- **PR 2: DONE — merged 2026-10-05 (PR #98, `f10dff8`), migration `20261074000000`
+  applied to prod before the merge; `portfolio-snapshot` deployed by CI.** Run as (a)
+  Agent-Teams. Rule: a PPT comp > 2× a per-finish TCG price under $50 reads "under
+  review" at any sample size, is capped at TCG in the portfolio (live + daily snapshot)
+  and grading ROI, and never fires a sold-threshold alert. At ship: 1,583 of 5,089 priced
+  PPT comps match (1,455 newly dimmed); $0 portfolio change; 0 alerts affected.
+  **Open follow-ups:** the `medianPrice` probe (~12 PPT calls with the prod key —
+  would PPT's median avoid the bias at the source?) and a browser pass.
 - **PR 1: DONE — merged 2026-09-28 (PR #95, `945a251`), migration `20261073000000`
   applied to prod before the merge.** Run as (a) Agent-Teams. Live: 2,358 → **1,115**
   deals, 0 above 0.8 × the per-finish TCG price. Post-gate operator calls (UI review):
@@ -234,9 +248,9 @@ recorded here: it is asked fresh for every PR.
 | PR | Title | Touches | Migration | Can start |
 |---|---|---|---|---|
 | 1 | Deals must beat both the comp and the TCGplayer market | `market_deal_finder` view + `/deals` copy | yes | **DONE** (#95, 2026-09-28) |
-| 2 | PokemonPriceTracker reads ~2× high on cheap cards | diagnosis, then `soldCompSource.ts`, portfolio blend (+ Edge mirror) | only if write-guard option | now (diagnosis first) |
-| 3 | "Asking" badge is hidden on new releases; home "Top cards" ranks asking prices | `tcgPriceBasis.ts`, `HomePage.tsx` | no | now |
-| 4 | PriceCharting wrong matches: re-flag, block non-Pokémon, clean up | PC matcher, CLI script, cleanup migration | yes | now |
+| 2 | PokemonPriceTracker reads ~2× high on cheap cards | diagnosis, then `soldCompSource.ts`, portfolio blend (+ Edge mirror), alerts gate | yes (`20261074000000`) | **DONE** (#98, 2026-10-05) |
+| 3 | "Asking" badge is hidden on new releases; home "Top cards" ranks asking prices | `tcgPriceBasis.ts`, `HomePage.tsx` | no | **DONE** (#100, 2026-10-05) |
+| 4 | PriceCharting wrong matches: re-flag, block non-Pokémon, clean up | PC matcher, CLI script, cleanup migration | yes | **DONE** (#103, live 2026-10-08) |
 | 5 | Health digest: fix the false alarm | `run_data_health_digest()` restate | yes | now |
 | 6 | Sold-comp refresh capacity and freshness | enqueuers, refresh tiers | yes | **2026-10-01** (after 72 h at batch 22) |
 | 7 | Deal coverage and the eBay call quota | eBay quota audit, then deal-crawl cadence | yes (step 2) | step 1 now, step 2 after PR 6's measurement |
@@ -372,6 +386,9 @@ PPT's valuation elsewhere (PR 2); deal coverage (PR 7).
 
 ## PR 2 — PokemonPriceTracker reads ~2× high on cheap cards
 
+> **DONE 2026-10-05** — merged as PR #98; live on prod. See the decisions log entry
+> "PR 2: DONE" for what shipped and how it was verified.
+
 **Why these changes are grouped:** this is one data defect, PPT's sold average on
 low-value cards, and three places it leaks: the displayed trust level, the portfolio
 value, and sold-threshold alerts. `/deals` is already handled by PR 1's
@@ -481,8 +498,8 @@ PriceCharting's low-side (< 0.5×) tail; that belongs to PR 4's follow-up.
 
 ## PR 3 — "Asking" badge is hidden on new releases; home "Top cards" ranks asking prices
 
-> **BUILT 2026-10-05** on branch `data-audit/pr3-asking-new-release` (run as (b)
-> direct). `tcgPriceBadges()` returns both badges; Home + `/sets` rank through the
+> **DONE 2026-10-05** — merged as PR #100 (`dacd9e1`), run as (b) direct; frontend
+> only, no migration. `tcgPriceBadges()` returns both badges; Home + `/sets` rank through the
 > shared `topSetCards.ts`. Prod moved since the audit: Mew R/RGB now has a market
 > price ($6,000.27) and stays #1; Mew B/RGB ($3,800, asking-only) is the only
 > asking-only card in the newest set's top 100 and now falls out of the top 20.
@@ -541,6 +558,14 @@ and then used to rank. Frontend only, with no migration.
 ---
 
 ## PR 4 — PriceCharting wrong matches: re-flag, block non-Pokémon, clean up
+
+> **DONE 2026-10-08** — merged as PR #103, migration `20261075000000` applied,
+> `recompute-pricecharting-flags --apply` run. Selection at review time (2026-10-07):
+> 652 cards (gross 426, non-Pokémon 173, both 53) / 570 comps / 1,451 snapshots.
+> After: non-Pokémon mappings with an id 0; `admin_pricecharting_suspicious_tail`
+> 697 → 290; `admin_sold_comp_outliers` 1,554 (PriceCharting 1,296);
+> `console_name_mismatch` 7,361 → 5,281, `card_number_mismatch` 1,112 → 1,407.
+> 48 h re-acquire check: pg_cron job 94 posts to Discord 2026-10-10 04:15 UTC.
 
 **Why these changes are grouped:** every change concerns whether a PriceCharting
 number belongs to the card it's attached to. The order matters inside one PR:

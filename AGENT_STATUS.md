@@ -145,9 +145,9 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none
 
 ## data-audit-pr2-ppt-cheap-bias
-- Status: in-progress
+- Status: done
 - Owner: lead (this session, Agent-Teams) — delegating diagnosis + build to an ic-specialist
-- Updated: 2026-10-05T00:00Z
+- Updated: 2026-10-05T04:20Z
 - Task: PR 2 of docs/DATA_AUDIT_FIX_PLAN.md — PPT sold comps read ~2x high on sub-$20 cards. Step 1 diagnosis (H1 shipping / H2 graded-lot contamination / H3 depressed TCG market), report to operator, then fix: display "under review" at any sample, cap in blendUnitValueCents + portfolio-snapshot mirror (+ soldCompDrivesValue), exclude from due_sold_threshold_alerts (mig 20261074000000). Branch `data-audit/pr2-ppt-cheap-bias`.
 - Decisions (2026-09-28, operator): run mode (a) Agent-Teams; gates 1+2 per plan decisions log (all three legs); gate 3 thresholds pending diagnosis.
 - STEP 1 DONE (IC, lead re-ran threshold counts on prod — identical): reproduces (4,974 comps; $5-10 n>=10 median 3.10x). H1 shipping ruled out (gap grows with price), H3 depressed-TCG ruled out (PriceCharting 1.03-1.12x TCG, agrees with PPT 0/66), H2 graded/look-alike leakage into PPT's ungraded `averagePrice` mean = mechanism (max ungraded sale ~0.71x PSA10 avg). No PPT key locally -> 0 PPT calls; `medianPrice` (unused) untested. Portfolio/alert exposure today $0 / 0.
@@ -155,26 +155,27 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Decision (2026-09-28, operator): <$50 and >2.0x; carve-out does not override; median probe = follow-up after this PR.
 - BUILT (IC, 4 commits 319f0c2..3d7e7f8) + LEAD-VERIFIED: shared `pptCheapInflated`/`soldCompCappedAtTcg` (soldCompSource.ts) drive display flag (checked before the n>=30 carve-out), blend cap, soldCompDrivesValue, gradingRoi rawValueCents; Edge copy `_shared/listing/ppt_cheap_inflated.ts` (parity-tested) used by portfolio-snapshot; migration 20261074000000 = `ppt_cheap_inflated()` (immutable, NULL-safe) + due_sold_threshold_alerts restate (diffed vs 20261050000000: one predicate added). Lead re-ran: tsc clean, vitest 1253/1253, jest 382/382. IC: integration 16/16 on local stack (migration applied via psql). Prod: ~1,417 comps newly flagged; portfolio $0 change; 0 alerts change. Eevee-173 re-dimmed (by design).
 - RE-MEASURED 2026-10-05 (prod, read-only): 1,583 of 5,089 priced PPT comps match (1,455 newly dimmed); 0 of 102 collection lines capped; 0 of 2 alerts affected. PR #98 opened (operator go 2026-10-05).
-- Next: operator review -> `supabase db push` (20261074000000) -> merge (CI deploys portfolio-snapshot with the frontend). No browser pass run.
+- LANDED 2026-10-05: operator ran `supabase db push` (20261074000000), then merged PR #98 (`f10dff8`). CI green incl. `deploy-functions` (portfolio-snapshot deployed). Lead verified on prod: `ppt_cheap_inflated()` edge cases correct, `due_sold_threshold_alerts()` gated, 0 due.
+- Next: none for PR 2. Follow-ups (not blocking): PPT `medianPrice` probe; browser pass; check first post-deploy portfolio snapshot vs live total.
 - Blocker: none
 
 ## data-audit-09-27
 - Status: paused
 - Owner: operator (assigning PRs to agents); plan written by the audit session on branch `data-audit-09-27`
-- Updated: 2026-09-28T04:45Z
+- Updated: 2026-10-08T04:20Z
 - Task: Umbrella for the 2026-09-27 prod data audit fix plan — `docs/DATA_AUDIT_FIX_PLAN.md`. Overall data confidence ~6/10: pipelines healthy; sold-price accuracy is the problem (PPT ~2x high on sub-$20 cards, PriceCharting wrong matches incl. 128 non-Pokémon products, 1,230 of 2,362 deals not under the TCGplayer market, worker saturated, digest red daily since 9/9).
 - Ops step 0 DONE (operator, verified by secret hash): MARKET_SOLD_COMPS_BATCH_SIZE 18->22 (03:04Z), LIVE_APP_URL set (03:06Z — was missing since a284e7d; invites were stubbed, alert-email links empty).
 - PRs (each agent adds its own `data-audit-pr<N>-<slug>` block and ticks here; EVERY PR must first ask the operator (a) Agent-Teams or (b) direct, then its decision gates):
   - [x] PR 1 deals vs both comp and TCG market (mig 20261073000000) — DONE 2026-09-28, PR #95 merged, live on prod
-  - [ ] PR 2 PPT cheap-card bias (diagnosis first; mig 20261074000000 for the alerts leg) — PR #98 OPEN, awaiting review + db push (block data-audit-pr2-ppt-cheap-bias)
-  - [ ] PR 3 Asking badge on new releases + home Top-cards ranking (frontend only) — can start now
-  - [ ] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — can start now
-  - [ ] Ops after PR 4: outlier backlog triage
+  - [x] PR 2 PPT cheap-card bias (mig 20261074000000) — DONE 2026-10-05, PR #98 merged, live on prod
+  - [x] PR 3 Asking badge on new releases + home Top-cards ranking (frontend only) — DONE 2026-10-05, PR #100 merged
+  - [x] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — DONE 2026-10-08, PR #103 merged, migration applied + flags recomputed on prod; 48 h re-acquire check auto-posts to Discord 2026-10-10 04:15Z (pg_cron job 94)
+  - [ ] Ops after PR 4: outlier backlog triage — can start now (admin_sold_comp_outliers = 1,554 rows on 2026-10-08, 1,296 of them PriceCharting)
   - [ ] PR 5 digest false positive + optional metrics (mig 20261076000000; ONLY PR allowed to restate run_data_health_digest) — can start now
   - [ ] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — NOT before 2026-10-01 (72h at batch 22)
   - [ ] PR 7 eBay quota audit (step 1 now, read-only) then deal-crawl cadence (mig 20261078000000)
-- Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
-- Next: operator picks run mode (a/b) + go for PRs 2/3/4/5.
+- Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 2 = DONE (merged #98, live 2026-10-05). PR 3 = DONE (merged #100). PR 4 = DONE (merged #103, live 2026-10-08). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
+- Next: operator picks run mode (a/b) for the next piece. Open: Ops outlier triage (after PR 4), PR 5 (digest), PR 6 (measurement window opened 2026-10-01), PR 7 step 2 (waits on PR 6). PRs 5/6 and the triage don't conflict with each other except that ONLY PR 5 may restate run_data_health_digest().
 - Blocker: none — waiting on operator assignment (no push to main / no db push / no secrets set without operator).
 
 ## launch-window-price-freeze
@@ -573,24 +574,26 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Follow-up (operator-requested): downscale the oversized uploads before they ship. Delegated to `press-images-ic` (resumed, has full context) to add an image-resize step (new `sharp` dependency in `listing-pipeline/package.json`) so nothing uploaded exceeds a sane size (target: longest side capped, matching TCGdex's small-file posture — the 12 already-uploaded local rows get re-processed via the script's existing `upsert:true` re-run, not a separate migration). Scope: script change + local re-run only; still nothing applied to prod [superseded 2026-09-28: downscale done, then applied to prod]; CLAUDE.md's "known limitation" bullet must be corrected once fixed (not just appended to).
 
 ## data-audit-pr3-asking-new-release
-- Status: in-progress
+- Status: done
 - Owner: this session, run mode (b) direct (operator, 2026-10-05)
-- Updated: 2026-10-05
+- Updated: 2026-10-05T04:45Z
 - Task: PR 3 of docs/DATA_AUDIT_FIX_PLAN.md — "Asking" hidden on new releases + home Top-cards ranking asking prices. Frontend only, no migration.
 - Decisions: gate 1 = both badges; gate 2 = market-backed first, asking-only after (both re-confirmed 2026-10-05).
-- BUILT: `tcgPriceBadges()` (0–2 list) on CatalogGrid / CardPricingPanel / LatestSetCarousel; shared `topSetCards.ts` ranking for Home + /sets. Vitest 1,262 pass; Playwright check on prod data done.
-- Next: operator review -> PR -> merge. Tick PR 3 in the data-audit-09-27 block on landing (left untouched here to avoid a conflict with open PR #99).
+- LANDED 2026-10-05: PR #100 merged as `dacd9e1` (CI green; Vercel deploys on push to main). No migration, no Edge Function, no secrets. Also carried three Home carousel CSS fixes (Top 24 stepper padding, Top 24 "Details" chevron, Top cards stepper left-aligned).
+- Next: none for PR 3. Tick PR 3 in the data-audit-09-27 block once #99 lands (left untouched to avoid a conflict). Follow-ups (not blocking): browser pass on the deployed site; public-pages build not run locally (CI/Vercel covers it).
 - Blocker: none
 
 ## data-audit-pr4-pricecharting-matches
-- Status: in-progress
+- Status: done
 - Owner: lead (this session), run mode (a) Agent-Teams (operator, 2026-10-05); work delegated to an ic-specialist
-- Updated: 2026-10-08T03:55Z
+- Updated: 2026-10-08T04:20Z
 - Task: PR 4 of docs/DATA_AUDIT_FIX_PLAN.md — PriceCharting wrong matches. (1) game-match guard `priceChartingGameMatches(consoleName, expectedGame)`; (2) re-flag script `listing-pipeline/cli/recompute-pricecharting-flags.ts` (dry-run default); (3) cleanup migration `20261075000000`: negative-cache, then delete >8x PC comps (incl. zero-flag) + ALL non-Pokémon-mapped PC comps at any ratio, plus their snapshots. Branch `data-audit/pr4-pricecharting-matches`.
 - Decisions: gates 1–3 answered 2026-09-28 (plan's decisions log): delete all gross >8x incl. 0-flag; non-Pokémon = option (a) with a game-agnostic guard; no pre-review — the full list goes in the PR description.
 - BUILT (IC, commits 3479cde guard / 5f44660 script / c35e12e migration+test / e81901c docs): `priceChartingGameMatches()` + single prefix table, refused hit logs `[pricecharting_wrong_game_match]` and is negative-cached like a token-overlap refusal (corrects the plan's "re-searchable" line). Migration selects 555 cards / 489 comps / 1,299 snapshots (gross 370, non-Pokémon 142, both 43). Script dry run on prod: console_name_mismatch 6,924->4,768, card_number_mismatch 926->1,292.
 - LEAD VERIFIED: jest listingPipeline 415/415; integration pricechartingCleanup 13/13 (local, rolled-back txn); read the migration + guard diff; independent prod SELECTs agree (card-level gross 449, of which 413 self-consistent; non-Pokémon maps 186 vs IC's 185 = live drift; only "Comic Books Pokemon Adventures" is contains-but-not-prefix, 22 rows).
 - PR #103 OPEN (pushed 2026-10-07). Re-measured selection on prod 2026-10-07: 652 cards (gross 426, non-Pokémon 173, both 53) / 570 comps / 1,451 snapshots; full list posted as 2 PR comments.
-- OPEN for operator: keep or delete the 36 gross comps on self-contradictory TCG baselines (kept, per 20261017000000 precedent). Adjacent, not fixed: 224 PC comps with no mapping row are never refreshed.
-- Next (was): IC builds + tests on the local stack; lead verifies; operator reviews the list, then merge + `supabase db push` + runs the script with `--apply`.
-- Blocker: none (no push to main / no db push / no --apply without operator)
+- LANDED 2026-10-08: #103 merged (`c5c094d`); operator applied `20261075000000` and ran the script with `--apply`. Lead verified read-only on prod: non-Pokémon mappings with an id 186 -> 0; `admin_pricecharting_suspicious_tail` 697 -> 290 (28 still > 8x = the kept self-contradictory-baseline set); `has_deal` 0; `admin_sold_comp_outliers` 1,554 (PriceCharting 1,296); 685 mappings negative-cached. Flag re-run dry run shows 0 rows to update (console_name_mismatch 7,361 -> 5,281, card_number_mismatch 1,112 -> 1,407 of 10,144 mapped).
+- 48 h CHECK: one-shot pg_cron job `pr4-pricecharting-recheck-20261010` (jobid 94, `15 4 10 10 *`) runs the re-acquire count, posts the result + instructions to the digest's Discord webhook, then unschedules itself. Baseline 2026-10-08: 0. Cancel: `select cron.unschedule('pr4-pricecharting-recheck-20261010');`. If it reports > 0, see the instructions in the message.
+- Kept by default (operator did not ask to change): the ~36 gross comps on self-contradictory TCG baselines (20261017000000 precedent).
+- Adjacent, NOT fixed: 224 PriceCharting comps have no mapping row, so the daily PC enqueuer never refreshes them. Also measure-only: the PC low side (< 0.5x TCG, 1,645 comps on 2026-10-05).
+- Blocker: none
