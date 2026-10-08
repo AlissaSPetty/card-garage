@@ -160,14 +160,15 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none
 
 ## data-audit-pr5-digest-false-positive
-- Status: in-review
+- Status: done
 - Owner: data-pr-5 session (direct, run mode b)
-- Updated: 2026-10-08T05:00Z
+- Updated: 2026-10-08T06:00Z
 - Task: DATA_AUDIT_FIX_PLAN PR 5. Branch `data-audit/pr5-digest-false-positive`, migration `20261076000000_digest_release_date_upper_bound.sql`: a full restate of `run_data_health_digest()` from 20261046000000 (byte-identical to prod's pg_get_functiondef). It changes three things: (1) adds the `<= current_date + 3` upper bound to `suspicious_release_dates`; (2) adds `pricecharting_calls_24h` + `pricecharting_daily_cap` (YESTERDAY's full UTC day, because the budget table is day-bucketed); (3) adds `sold_queue_ready_by_priority`. Metrics only, no new WARN, revoke re-asserted.
 - Re-measured 2026-10-08: the FP reproduces (ME06: Delta Reign fired on every digest 10-03..10-07; the bounded query returns 0 on prod). MEE 24461 error is now 9/16 (was 8/16) and still unacked. Only priority 30 has a ready backlog (2,811, ~2 d old). New on 10-07: `cron_http_timeouts` x1 (out of scope).
 - Verified on the local stack in a rolled-back transaction: a presale probe is excluded and a clobbered date is still caught; +3 metric keys, 0 removed; grants are unchanged.
-- Next: operator reviews the PR, applies the migration (`supabase db push`), and acknowledges MEE 24461 in the admin panel (gate 2). Then check that the next 13:00 UTC digest has no `suspicious_release_dates`.
-- Blocker: none (waiting on operator).
+- DONE 2026-10-08: PR #105 merged (`a614fad`); the operator applied the migration before the merge; verified live (function body + grants + schema-drift green).
+- Follow-ups (operator): acknowledge MEE 24461 (gate 2), then check that the next 13:00 UTC digest has no `suspicious_release_dates`.
+- Blocker: none.
 
 ## data-audit-09-27
 - Status: paused
@@ -181,11 +182,11 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
   - [x] PR 3 Asking badge on new releases + home Top-cards ranking (frontend only) — DONE 2026-10-05, PR #100 merged
   - [x] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — DONE 2026-10-08, PR #103 merged, migration applied + flags recomputed on prod; 48 h re-acquire check auto-posts to Discord 2026-10-10 04:15Z (pg_cron job 94)
   - [ ] Ops after PR 4: outlier backlog triage — can start now (admin_sold_comp_outliers = 1,554 rows on 2026-10-08, 1,296 of them PriceCharting)
-  - [ ] PR 5 digest false positive + optional metrics (mig 20261076000000; ONLY PR allowed to restate run_data_health_digest) — IN REVIEW 2026-10-08 (PR #105), run as (b) direct; see `data-audit-pr5-digest-false-positive`
+  - [x] PR 5 digest false positive + PC/queue metrics (mig 20261076000000) — DONE 2026-10-08, PR #105 merged, live on prod; MEE 24461 ack still an operator action
   - [ ] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — NOT before 2026-10-01 (72h at batch 22)
   - [ ] PR 7 eBay quota audit (step 1 now, read-only) then deal-crawl cadence (mig 20261078000000)
-- Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 2 = DONE (merged #98, live 2026-10-05). PR 3 = DONE (merged #100). PR 4 = DONE (merged #103, live 2026-10-08). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
-- Next: operator picks run mode (a/b) for the next piece. Open: Ops outlier triage (after PR 4), PR 5 (digest), PR 6 (measurement window opened 2026-10-01), PR 7 step 2 (waits on PR 6). PRs 5/6 and the triage don't conflict with each other except that ONLY PR 5 may restate run_data_health_digest().
+- Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 2 = DONE (merged #98, live 2026-10-05). PR 3 = DONE (merged #100). PR 4 = DONE (merged #103, live 2026-10-08). PR 5 = DONE (merged #105, live 2026-10-08). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
+- Next: operator picks run mode (a/b) for the next piece. Open: Ops outlier triage (after PR 4), PR 6 (measurement window opened 2026-10-01), PR 7 step 2 (waits on PR 6). PR 5 is done; any further digest metric needs its own `run_data_health_digest()` restate from 20261076000000.
 - Blocker: none — waiting on operator assignment (no push to main / no db push / no secrets set without operator).
 
 ## launch-window-price-freeze
