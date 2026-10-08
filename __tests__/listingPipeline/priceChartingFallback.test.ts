@@ -310,6 +310,33 @@ describe("tryPriceChartingSoldFallback", () => {
     expect(stub.rpcCalls).toHaveLength(1);
   });
 
+  it("negative-caches a WRONG-GAME top hit (comic / video game) and writes no value", async () => {
+    const stub = makeAdmin({ mapRow: null });
+    jest.spyOn(console, "log").mockImplementation(() => {});
+    mockFetchSequence([{
+      status: "success",
+      products: [{
+        id: "4242",
+        "product-name": "Charizard #4",
+        "console-name": "Comic Books Pokemon Adventures",
+        "loose-price": 2_500,
+      }],
+    }]);
+
+    expect(
+      await tryPriceChartingSoldFallback(asAdmin(stub), HOLO_CARD, "Holo", false),
+    ).toBeNull();
+    // Same three-state contract as any no-match: row kept, id NULL, never
+    // re-searched; the wrong product's id and name are not recorded.
+    expect(stub.upserts).toHaveLength(1);
+    expect(stub.upserts[0]).toMatchObject({
+      pricecharting_id: null,
+      matched_name: null,
+      console_name: null,
+    });
+    expect(stub.rpcCalls).toHaveLength(1);
+  });
+
   it("(c) skips a card whose cached mapping is a null id (searched, no match)", async () => {
     const stub = makeAdmin({ mapRow: { pricecharting_id: null } });
     const fetchMock = mockFetchSequence([]);

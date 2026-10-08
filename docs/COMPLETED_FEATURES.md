@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## PriceCharting wrong matches: wrong-game guard, flag recompute, cleanup (data-audit PR 4)
+
+**Landed:** 2026-10-05 on branch `data-audit/pr4-pricecharting-matches` — **not yet merged, migration `20261075000000` NOT applied to production, the sold worker NOT redeployed, the re-flag script NOT run with `--apply` anywhere.**
+
+**What it does (user's view).** PriceCharting values that belong to a different product stop showing. A card is no longer matched to a Nintendo DS game, a Pokémon comic, or another trading-card game, and the sold values already stored from such matches (and from any match more than 8× the TCGplayer price) are removed, so those cards fall back to the next sold source or show no sold value.
+
+**Why.** The Round 3 audit found PriceCharting was the largest source of unreviewed outliers, with 342 comps > 8× TCG and 128 mappings to non-Pokémon products. Re-measured 2026-10-05: 413 gross cards (self-consistent baseline) and 185 non-Pokémon mappings (119 with a comp). Operator decisions (2026-09-28): delete every gross comp including zero-flag rows, delete + negative-cache every non-Pokémon mapping at any ratio, write the guard game-agnostically, no list pre-review.
+
+**Surfaces.** `_shared/listing/pokemon_price_charting.ts` (`priceChartingGameMatches`, `priceChartingGameForConsoleName`, `PRICECHARTING_GAME_CONSOLE_PREFIXES`; `searchPriceCharting` now requires `expectedGame`), `market_sold_comps_ingest_card.ts` (`CATALOG_CARD_GAME`), new `listing-pipeline/cli/recompute-pricecharting-flags.ts` (+ `npm run recompute-pricecharting-flags`), migration `20261075000000_cleanup_wrong_pricecharting_matches.sql`.
+
+**Verified.** Root Jest 415 passed (`pokemonPriceCharting.test.ts` 95 incl. real prod console-names, `priceChartingFallback.test.ts` 17 incl. wrong-game → negative cache). Both Edge modules type-check under Deno. `pricechartingCleanup.integration.test.ts` 13/13 on the local stack: runs the migration verbatim in a rolled-back transaction and checks the gross / non-Pokémon / card-level-fallback / no-mapping-row cases are cleaned and the 4–8× band, PPT > 8×, self-contradictory baseline, shared PC id, null console-name and "Pokémon" accent controls survive; a mutation (threshold 80×, containment instead of prefix) made 4 cases fail. Script dry run against prod (read-only): `console_name_mismatch` 6,924 → 4,768, `card_number_mismatch` 926 → 1,292 of 9,286 mapped rows. Projected effect from a read-only prod SELECT of the migration's selection: 555 cards, 489 comps, 1,299 snapshots; `admin_pricecharting_suspicious_tail` 697 → ~261; PriceCharting rows in `admin_sold_comp_outliers` 1,548 → ~1,133.
+
+**Not verified.** The migration has not run against prod data (counts above are projections and will drift as the daily PC enqueuer maps more cards). The local migration history has drifted from the files, so the migration was not applied through `supabase migration up`; it was exercised only inside the test's transaction. No live search has exercised the guard. The 48 h post-apply check (deleted cards have not re-acquired a `pricecharting` comp) is outstanding. 224 other PriceCharting comps have no mapping row (mappings deleted after the comp was written) and are not refreshed by the PC enqueuer; they are out of scope here. Pokémon-prefixed but non-English or non-TCG products ("Pokemon Japanese …", "Pokemon 2000 Topps TV") pass the game guard by design; that is a wrong-printing question for `console_name_mismatch`.
+
 ## "Asking" shown on new releases; home "Top cards" ranks market prices first (data-audit PR 3)
 
 **Landed:** 2026-10-05 on branch `data-audit/pr3-asking-new-release` — **not yet merged.** Frontend only, no migration, no Edge Function.

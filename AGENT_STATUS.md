@@ -581,3 +581,16 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - BUILT: `tcgPriceBadges()` (0–2 list) on CatalogGrid / CardPricingPanel / LatestSetCarousel; shared `topSetCards.ts` ranking for Home + /sets. Vitest 1,262 pass; Playwright check on prod data done.
 - Next: operator review -> PR -> merge. Tick PR 3 in the data-audit-09-27 block on landing (left untouched here to avoid a conflict with open PR #99).
 - Blocker: none
+
+## data-audit-pr4-pricecharting-matches
+- Status: in-progress
+- Owner: lead (this session), run mode (a) Agent-Teams (operator, 2026-10-05); work delegated to an ic-specialist
+- Updated: 2026-10-08T03:55Z
+- Task: PR 4 of docs/DATA_AUDIT_FIX_PLAN.md — PriceCharting wrong matches. (1) game-match guard `priceChartingGameMatches(consoleName, expectedGame)`; (2) re-flag script `listing-pipeline/cli/recompute-pricecharting-flags.ts` (dry-run default); (3) cleanup migration `20261075000000`: negative-cache, then delete >8x PC comps (incl. zero-flag) + ALL non-Pokémon-mapped PC comps at any ratio, plus their snapshots. Branch `data-audit/pr4-pricecharting-matches`.
+- Decisions: gates 1–3 answered 2026-09-28 (plan's decisions log): delete all gross >8x incl. 0-flag; non-Pokémon = option (a) with a game-agnostic guard; no pre-review — the full list goes in the PR description.
+- BUILT (IC, commits 3479cde guard / 5f44660 script / c35e12e migration+test / e81901c docs): `priceChartingGameMatches()` + single prefix table, refused hit logs `[pricecharting_wrong_game_match]` and is negative-cached like a token-overlap refusal (corrects the plan's "re-searchable" line). Migration selects 555 cards / 489 comps / 1,299 snapshots (gross 370, non-Pokémon 142, both 43). Script dry run on prod: console_name_mismatch 6,924->4,768, card_number_mismatch 926->1,292.
+- LEAD VERIFIED: jest listingPipeline 415/415; integration pricechartingCleanup 13/13 (local, rolled-back txn); read the migration + guard diff; independent prod SELECTs agree (card-level gross 449, of which 413 self-consistent; non-Pokémon maps 186 vs IC's 185 = live drift; only "Comic Books Pokemon Adventures" is contains-but-not-prefix, 22 rows).
+- PR #103 OPEN (pushed 2026-10-07). Re-measured selection on prod 2026-10-07: 652 cards (gross 426, non-Pokémon 173, both 53) / 570 comps / 1,451 snapshots; full list posted as 2 PR comments.
+- OPEN for operator: keep or delete the 36 gross comps on self-contradictory TCG baselines (kept, per 20261017000000 precedent). Adjacent, not fixed: 224 PC comps with no mapping row are never refreshed.
+- Next (was): IC builds + tests on the local stack; lead verifies; operator reviews the list, then merge + `supabase db push` + runs the script with `--apply`.
+- Blocker: none (no push to main / no db push / no --apply without operator)
