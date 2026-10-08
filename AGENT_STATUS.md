@@ -167,7 +167,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Note: the "Pre-measurement 2026-10-08" subsection the handoff cites is NOT on main; the handoff's own numbers are used as the starting point and re-measured.
 - Diagnosis DONE (IC, lead-verified on prod 2026-10-08): over-budget runs are the :50 worker slot (avg 65 s / p95 87 s vs ~40 s elsewhere; 6 of 10 hits since 9-29), driven by first-pass PriceCharting /api/products searches (10–18 per over-budget run, ~3.8 s each) from the :45 PPT tranche's unmapped cards — NOT PPT pacing (no PPT throttle in code; per-item delay secret is 1000 ms). Worse 00–03Z. Priority 30: 4,086 ready, 34 h old. stale_ratio 20.5 → 27.9 (10-02→10-08).
 - Gates answered 2026-10-08 (see the decisions log in DATA_AUDIT_FIX_PLAN.md): tranche 4x25; PC every 3 d; B shorten cold to 21 d for priced; C yes; PPT empty cache 7 d/2 d (in this PR).
-- Implemented (IC, `453d4be`), lead-verified: migration reviewed (cron split, the 2-arg sweep caller `sold-comps-background-sweep` still resolves via the new default, grants re-asserted), Edge diff reviewed, unit tests 53/53 green. PR opened.
+- Implemented (IC, `453d4be`), PR #108; lead-verified: migration reviewed (cron split, the 2-arg sweep caller `sold-comps-background-sweep` still resolves via the new default, grants re-asserted), Edge diff reviewed, unit tests 53/53 green. PR opened.
 - LANDING ORDER: `supabase db push` BEFORE merge (CI deploys Edge on push to main; the new code selects `ppt_lookup_misses.last_empty_at`).
 - Open: the PPT empty cache saves only ~100–150 credits/day because most empties carry graded data (deliberately not cached) — operator to decide whether graded-only cards get their own slower cadence.
 - Blocker: operator review + db push.
