@@ -184,7 +184,8 @@ recorded here: it is asked fresh for every PR.
   with `pricecharting_daily_cap` alongside it.
   **PR 5: DONE — merged 2026-10-08 (PR #105, `a614fad`), run as (b) direct; migration
   `20261076000000` applied to prod before the merge.** Gate 2 (acknowledge MEE 24461) is
-  still an open operator action. `outlier_growth` stays red until the outlier triage is done.
+  done: the operator acknowledged it 2026-10-08 14:16Z. The first digest on the new function (10-08) had
+  `suspicious_release_dates` = 0 and no `outlier_growth`.
 - **2026-09-28, PR 6, gate 1:** keep the PriceCharting enqueuer **daily for now**. On
   **2026-10-01** (72 h after batch 22), measure: (1) whether the priority-30 backlog
   drained; (2) whether daily PC refreshes actually change the price. Determine whether
@@ -785,6 +786,26 @@ must be sized together from one measurement.
     (the PPT tranche, priority 35, 100/hr). It enqueues the **primary finish only**, so
     non-primary-finish comps never refresh through it: **409 of 426** are stale.
   - `market_sold_enqueue_due()` only enqueues Hot 24.
+
+### Pre-measurement 2026-10-08 (PR 5 session, read-only — re-check before building)
+- **`time_budget_hits` = 7 in 24 h; the rule above says it must stay 0.** Seven runs
+  (10-07 22:51Z → 10-08 03:51Z, all at :51 or :01) dequeued 22 items, processed 13–19 of
+  them, and ran 101–112 s against the 100 s budget. The leftover leases are released,
+  not lost, but that capacity is wasted.
+  - Daily p95 run time: 44–51 s before batch 22 → 64–78 s after → **101 s on 10-08**.
+    Avg 34 s → 51 s.
+  - Earlier days had 0–2 hits each.
+  - Find the cause before choosing between dropping the secret back to 18 and fixing a
+    slow leg. The clustering at :51/:01 suggests one hourly job's calls are slowing the
+    worker's runs; check that first.
+- `market_sold_fetch_health`: processed 3,091/24 h. `api_budget_hits` 0, `errors` 0.
+- **Priority 30 did NOT drain:** 4,316 ready, oldest 32 h (2,485 at audit time). It is
+  the only band with a backlog. The digest now records this daily as
+  `sold_queue_ready_by_priority` (PR 5).
+- **`stale_ratio_pct` fell, then came back up:** 25.8 (9/28) → 19.2 (10/3) → **27.9**
+  (10/7–10/8), above the audit value. It is not falling, so this PR is **not** shrinking
+  to B + C.
+- PriceCharting calls: ~2,900/day of the 15,000 cap (`pricecharting_calls_24h`).
 
 ### Fix (choose after measuring; may split into 6a/6b)
 - **A. PriceCharting rotation.** Change `market_sold_enqueue_pricecharting_mapped()` to
