@@ -159,6 +159,17 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Next: none for PR 2. Follow-ups (not blocking): PPT `medianPrice` probe; browser pass; check first post-deploy portfolio snapshot vs live total.
 - Blocker: none
 
+## data-audit-pr6-sold-capacity
+- Status: in-progress
+- Owner: data-pr-6 session (lead, run mode a — Agent-Teams); diagnosis delegated to an IC
+- Updated: 2026-10-08
+- Task: DATA_AUDIT_FIX_PLAN PR 6 — sold-comp refresh capacity + freshness. Branch `data-audit/pr6-sold-capacity`, reserved migration `20261077000000`. Step 1 (read-only): diagnose `time_budget_hits` = 7/24 h at batch 22 (hypothesis: PPT-heavy batches right after the :45 PPT tranche), re-measure queue/staleness/budgets. Then gates: PC cadence (A), cold tier vs staleness (B), non-primary finishes (C), time-budget fix.
+- Note: the "Pre-measurement 2026-10-08" subsection the handoff cites is NOT on main; the handoff's own numbers are used as the starting point and re-measured.
+- Diagnosis DONE (IC, lead-verified on prod 2026-10-08): over-budget runs are the :50 worker slot (avg 65 s / p95 87 s vs ~40 s elsewhere; 6 of 10 hits since 9-29), driven by first-pass PriceCharting /api/products searches (10–18 per over-budget run, ~3.8 s each) from the :45 PPT tranche's unmapped cards — NOT PPT pacing (no PPT throttle in code; per-item delay secret is 1000 ms). Worse 00–03Z. Priority 30: 4,086 ready, 34 h old. stale_ratio 20.5 → 27.9 (10-02→10-08).
+- Gates answered 2026-10-08 (see the decisions log in DATA_AUDIT_FIX_PLAN.md): tranche 4x25; PC every 3 d; B shorten cold to 21 d for priced; C yes; PPT empty cache 7 d/2 d (in this PR).
+- Next: IC implements (migration 20261077000000 + ingest code + tests + docs); lead verifies.
+- Blocker: none.
+
 ## data-audit-pr5-digest-false-positive
 - Status: done
 - Owner: data-pr-5 session (direct, run mode b)
