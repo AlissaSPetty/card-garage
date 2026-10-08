@@ -21,6 +21,22 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Health digest: presale false positive fixed, PriceCharting + queue metrics (data-audit PR 5)
+
+**Landed:** PR open 2026-10-08, branch `data-audit/pr5-digest-false-positive`. **Not live** until the operator applies migration `20261076000000`.
+
+**What it does (operator's view).** The daily health digest stops flagging future-dated presale sets as a "suspicious release date". It now also records two numbers every day: yesterday's PriceCharting API calls (with the daily cap) and the sold-queue backlog per priority (ready count and oldest age in hours). Both are metrics only and raise no warning.
+
+**Why.** The digest has been unhealthy every day since 2026-09-09, and an alarm that is always red gets ignored. Measured on prod 2026-10-08: `suspicious_release_dates` fired on every digest from 10-03 to 10-07 for `ME06: Delta Reign`, a real presale set (21 cards dated 2026-11-06, first seen 2026-08-22), because the query had no upper date bound. Operator gate 1 (2026-09-28) added the two metrics to the same restate.
+
+**Surfaces.** Migration `20261076000000_digest_release_date_upper_bound.sql`, a full restate of `run_data_health_digest()` from `20261046000000` (byte-identical to prod's live definition, checked 2026-10-08) with three changes: `and pci.set_release_date <= current_date + 3`, `pricecharting_calls_24h` + `pricecharting_daily_cap`, and `sold_queue_ready_by_priority`. The invariant-#9 revoke is re-asserted unchanged.
+
+**Verified.** On prod, read-only: the bounded query returns 0 sets (the unbounded one returns 1). On the local stack, the migration and the digest ran inside a rolled-back transaction. A probe presale set dated +30 days stopped being flagged, while the same set re-dated to yesterday was still flagged. No metric key was removed, and exactly three were added: a seeded budget row read back as 1234 / 15000, and the queue metric returned the per-priority map. Grants stayed `postgres, service_role`.
+
+**Not verified.** No committed DB-backed test (the checks above were ad hoc). Not yet run on prod. The next 13:00 UTC digest after the operator applies the migration should have no `suspicious_release_dates` issue. Still red after this PR, by design: `catalog_failed_groups` for MEE 24461 needs an operator acknowledge (gate 2). Its error text changed from 8/16 to 9/16 on 10-06, and an ack expires whenever that text changes again. `outlier_growth` is a real signal (PR 4 plus the triage). On 10-07, `cron_http_timeouts` fired once; that is out of scope here.
+
+---
+
 ## PriceCharting wrong matches: wrong-game guard, flag recompute, cleanup (data-audit PR 4)
 
 **Landed:** merged 2026-10-08 as PR #103 (`c5c094d`). **Live on prod 2026-10-08:** migration `20261075000000` applied and `recompute-pricecharting-flags --apply` run by the operator; the guard ships with the CI function deploy on main. Verified on prod after apply (read-only): non-Pokémon mappings with an id 186 → 0; `admin_pricecharting_suspicious_tail` 697 → 290 (28 still > 8×, the kept self-contradictory-baseline set); no PriceCharting comp on a negative-cached card; flags `console_name_mismatch` 7,361 → 5,281 and `card_number_mismatch` 1,112 → 1,407 of 10,144 mapped rows, with a follow-up dry run showing 0 rows left to change. The 48 h re-acquire check runs as a one-shot pg_cron job (94) that posts to Discord on 2026-10-10.
