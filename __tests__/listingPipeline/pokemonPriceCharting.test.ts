@@ -14,6 +14,12 @@ import {
   priceChartingGameMatches,
   searchMatchIsLowConfidence,
   searchPriceCharting,
+  cardNumbersEquivalent,
+  isSealedForPriceCharting,
+  productPrintingMatchesCard,
+  sealedScope,
+  selectPriceChartingCandidates,
+  type PriceChartingMatchTarget,
 } from "../../supabase/functions/_shared/listing/pokemon_price_charting";
 
 /**
@@ -52,6 +58,9 @@ const PRODUCT_BODY = {
   "console-name": "Pokemon Neo Destiny",
   "loose-price": 136825,
 };
+
+/** A single with no number: the matcher judges printing only (today's top-1 shape). */
+const NO_NUMBER: PriceChartingMatchTarget = { cardName: null, cardSet: null, cardNumber: null, sealed: false };
 
 type EnvHost = { Deno?: { env: { get: (k: string) => string | undefined } } };
 
@@ -443,13 +452,15 @@ describe("searchPriceCharting", () => {
   it("returns null and makes NO request when the token is unset", async () => {
     const fetchMock = mockFetchOnce(SEARCH_BODY);
     jest.spyOn(console, "warn").mockImplementation(() => {});
-    expect(await searchPriceCharting(null, "Shining Charizard", "Neo Destiny", "pokemon")).toBeNull();
+    expect(await searchPriceCharting(null, "Shining Charizard", "Neo Destiny", "pokemon", NO_NUMBER)).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("queries name + set and returns the top match (including consoleName)", async () => {
     const fetchMock = mockFetchOnce(SEARCH_BODY);
-    const match = await searchPriceCharting("tok", "Shining Charizard", "Neo Destiny", "pokemon");
+    const match = await searchPriceCharting("tok", "Shining Charizard", "Neo Destiny", "pokemon", {
+      cardName: "Shining Charizard", cardSet: "Neo Destiny", cardNumber: "107/105", sealed: false,
+    });
     expect(match).toEqual({
       id: "6910",
       name: "Shining Charizard #107",
@@ -465,7 +476,7 @@ describe("searchPriceCharting", () => {
 
   it("omits a missing set from the query rather than sending 'undefined'", async () => {
     const fetchMock = mockFetchOnce(SEARCH_BODY);
-    await searchPriceCharting("tok", "Shining Charizard", null, "pokemon");
+    await searchPriceCharting("tok", "Shining Charizard", null, "pokemon", NO_NUMBER);
     const url = String(fetchMock.mock.calls[0][0]);
     expect(url).toContain(encodeURIComponent("Shining Charizard"));
     expect(url).not.toContain("undefined");
@@ -474,7 +485,7 @@ describe("searchPriceCharting", () => {
   it("logs low-confidence matches for the verification pass", async () => {
     mockFetchOnce(AMBIGUOUS_SEARCH_BODY);
     const log = jest.spyOn(console, "log").mockImplementation(() => {});
-    const match = await searchPriceCharting("tok", "Judge", "Professor Program", "pokemon");
+    const match = await searchPriceCharting("tok", "Judge", "Professor Program", "pokemon", NO_NUMBER);
     expect(match?.lowConfidence).toBe(true);
     expect(log.mock.calls[0][0]).toBe("[pricecharting_low_confidence_match]");
   });
@@ -485,7 +496,7 @@ describe("searchPriceCharting", () => {
       status: "success",
       products: [{ id: "77", "product-name": "Bulbasaur #1", "console-name": "Pokemon Base Set" }],
     });
-    expect(await searchPriceCharting("tok", "Shining Charizard", "Neo Destiny", "pokemon")).toBeNull();
+    expect(await searchPriceCharting("tok", "Shining Charizard", "Neo Destiny", "pokemon", NO_NUMBER)).toBeNull();
     expect(log.mock.calls[0][0]).toBe("[pricecharting_no_token_overlap]");
   });
 
@@ -495,18 +506,18 @@ describe("searchPriceCharting", () => {
       status: "success",
       products: [{ id: "88", "product-name": "Pikachu #1", "console-name": "YuGiOh 2025 Mega Pack Tin" }],
     });
-    expect(await searchPriceCharting("tok", "Pikachu", "Base Set", "pokemon")).toBeNull();
+    expect(await searchPriceCharting("tok", "Pikachu", "Base Set", "pokemon", NO_NUMBER)).toBeNull();
     expect(log.mock.calls[0][0]).toBe("[pricecharting_wrong_game_match]");
   });
 
   it("returns null on a non-2xx, on non-JSON, and on a thrown fetch", async () => {
     jest.spyOn(console, "error").mockImplementation(() => {});
     mockFetchOnce("rate limited", { ok: false, status: 429 });
-    expect(await searchPriceCharting("tok", "X", "Y", "pokemon")).toBeNull();
+    expect(await searchPriceCharting("tok", "X", "Y", "pokemon", NO_NUMBER)).toBeNull();
     mockFetchOnce("<html>nope</html>");
-    expect(await searchPriceCharting("tok", "X", "Y", "pokemon")).toBeNull();
+    expect(await searchPriceCharting("tok", "X", "Y", "pokemon", NO_NUMBER)).toBeNull();
     (globalThis as { fetch: unknown }).fetch = jest.fn().mockRejectedValue(new Error("boom"));
-    expect(await searchPriceCharting("tok", "X", "Y", "pokemon")).toBeNull();
+    expect(await searchPriceCharting("tok", "X", "Y", "pokemon", NO_NUMBER)).toBeNull();
   });
 });
 
@@ -525,6 +536,14 @@ describe("extractPriceChartingCardNumber", () => {
 
   it("lowercases the result so comparison is case-insensitive", () => {
     expect(extractPriceChartingCardNumber("Card #SV042")).toBe("sv042");
+  });
+
+  it("returns null for a digit-less '#' token — PriceCharting's 'number not recorded' placeholder (PR 8)", () => {
+    expect(extractPriceChartingCardNumber("Crobat BREAK #XY-P")).toBeNull();
+    expect(cardNumberMatchesProductName("Crobat BREAK #XY-P", "XY181")).toBe(true);
+    expect(selectPriceChartingCandidates(
+      ["Crobat BREAK #XY-P"], { cardName: "Crobat BREAK", cardSet: "XY Promos", cardNumber: "XY181", sealed: false },
+    )).toEqual({ eligible: [0] });
   });
 
   it("returns null when there is no '#N' pattern", () => {
@@ -595,5 +614,285 @@ describe("fetchPricechartingLoosePrice", () => {
     expect(await fetchPricechartingLoosePrice("tok", "6910")).toBeNull();
     (globalThis as { fetch: unknown }).fetch = jest.fn().mockRejectedValue(new Error("boom"));
     expect(await fetchPricechartingLoosePrice("tok", "6910")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Data-audit PR 8 (2026-10-11): number normalization + prefer-then-refuse.
+// ---------------------------------------------------------------------------
+
+describe("cardNumbersEquivalent (PR 8 normalization)", () => {
+  it("strips leading zeros and keeps the letter suffix as identity", () => {
+    expect(cardNumbersEquivalent("039a", "39a")).toBe(true);
+    expect(cardNumbersEquivalent("004", "4")).toBe(true);
+    expect(cardNumbersEquivalent("39a", "39")).toBe(false);
+    expect(cardNumbersEquivalent("39a", "39b")).toBe(false);
+  });
+
+  it("strips leading zeros under a shared letter prefix ('H03' == 'H3', 'TG04' == 'TG4')", () => {
+    expect(cardNumbersEquivalent("h03", "H3")).toBe(true);
+    expect(cardNumbersEquivalent("TG04", "tg4")).toBe(true);
+  });
+
+  it("treats the promo prefixes as optional on either side", () => {
+    expect(cardNumbersEquivalent("xy39", "39")).toBe(true);
+    expect(cardNumbersEquivalent("210", "SM210")).toBe(true);
+    expect(cardNumbersEquivalent("swsh020", "20")).toBe(true);
+    expect(cardNumbersEquivalent("SWS020", "SWSH20")).toBe(true);
+    expect(cardNumbersEquivalent("SVP193", "193")).toBe(true);
+    expect(cardNumbersEquivalent("BW100", "100")).toBe(true);
+    expect(cardNumbersEquivalent("HGSS01", "1")).toBe(true);
+  });
+
+  it("never matches a gallery / sub-set prefix to a bare main-set number", () => {
+    expect(cardNumbersEquivalent("TG04", "26")).toBe(false);
+    expect(cardNumbersEquivalent("TG04", "4")).toBe(false);
+    expect(cardNumbersEquivalent("GG05", "5")).toBe(false);
+    expect(cardNumbersEquivalent("RC5", "5")).toBe(false);
+    expect(cardNumbersEquivalent("H3", "3")).toBe(false);
+    // Bare SV is the Shiny Vault gallery in this catalog, not a promo prefix.
+    expect(cardNumbersEquivalent("SV49", "49")).toBe(false);
+    expect(cardNumbersEquivalent("SV49", "sv049")).toBe(true);
+    // Two different gallery prefixes never match either.
+    expect(cardNumbersEquivalent("TG04", "GG04")).toBe(false);
+  });
+
+  it("still requires the digits to agree under optional prefixes", () => {
+    expect(cardNumbersEquivalent("xy39", "40")).toBe(false);
+  });
+
+  it("falls back to exact equality for values outside the letters-digits-letters shape", () => {
+    expect(cardNumbersEquivalent("SM-P", "sm-p")).toBe(true);
+    expect(cardNumbersEquivalent("ABC-1", "abc1")).toBe(false);
+  });
+});
+
+describe("cardNumberMatchesProductName (PR 8 normalization)", () => {
+  it("matches the formats the old exact compare wrongly flagged", () => {
+    expect(cardNumberMatchesProductName("Venusaur #39a", "039a/185")).toBe(true);
+    expect(cardNumberMatchesProductName("Mewtwo #H3", "H03/H32")).toBe(true);
+    expect(cardNumberMatchesProductName("Pikachu #TG4", "TG04/TG30")).toBe(true);
+    expect(cardNumberMatchesProductName("Pikachu #39", "XY39")).toBe(true);
+  });
+
+  it("still flags a gallery card matched to a main-set product", () => {
+    expect(cardNumberMatchesProductName("Pikachu #26", "TG04/TG30")).toBe(false);
+  });
+});
+
+describe("isSealedForPriceCharting", () => {
+  it("is sealed only for blank number AND blank rarity", () => {
+    expect(isSealedForPriceCharting("", "")).toBe(true);
+    expect(isSealedForPriceCharting(null, undefined)).toBe(true);
+    expect(isSealedForPriceCharting("  ", "Common")).toBe(false); // unnumbered energy
+    expect(isSealedForPriceCharting("4/102", "")).toBe(false);
+  });
+});
+
+describe("productPrintingMatchesCard", () => {
+  it("rejects a product with a bracketed variant tag our card lacks (rule C2)", () => {
+    expect(productPrintingMatchesCard("Pikachu [Reverse Holo] #25", "Pikachu", "Base Set")).toBe(false);
+    expect(productPrintingMatchesCard("Charizard [1st Edition] #4", "Charizard", "Base Set")).toBe(false);
+    expect(productPrintingMatchesCard("Pikachu [Cosmos Holo] #1", "Pikachu", "Promos")).toBe(false);
+  });
+
+  it("accepts the tag when our card (name or set) carries it", () => {
+    expect(productPrintingMatchesCard("Pikachu [Reverse Holo] #25", "Pikachu (Reverse Holofoil)", "Base Set")).toBe(true);
+    expect(productPrintingMatchesCard("Charizard [1st Edition] #4", "Charizard", "Base Set (1st Edition)")).toBe(true);
+    expect(productPrintingMatchesCard("Pikachu [Worlds 2023] #1", "Pikachu", "World Championships 2023")).toBe(true);
+  });
+
+  it("requires the Staff / Master Ball / Poke Ball marker our card carries (rule C1n)", () => {
+    expect(productPrintingMatchesCard("Mienshao #53", "Mienshao (Master Ball Pattern)", "SV: White Flare")).toBe(false);
+    expect(productPrintingMatchesCard("Mienshao [Master Ball] #53", "Mienshao (Master Ball Pattern)", "SV: White Flare")).toBe(true);
+    expect(productPrintingMatchesCard("Hilda #84", "Hilda (Poke Ball Pattern)", "SV: White Flare")).toBe(false);
+    expect(productPrintingMatchesCard("Serperior #64", "Serperior - 064 [Staff]", "ME: Mega Evolution Promo")).toBe(false);
+    expect(productPrintingMatchesCard("Serperior [Staff] #64", "Serperior - 064 [Staff]", "ME: Mega Evolution Promo")).toBe(true);
+  });
+
+  it("passes a plain product for a plain card", () => {
+    expect(productPrintingMatchesCard("Pikachu #25", "Pikachu", "Base Set")).toBe(true);
+  });
+});
+
+describe("sealedScope", () => {
+  it("classifies multi-unit lots and code cards", () => {
+    expect(sealedScope("Surging Sparks Booster Box Case")).toEqual({ multi: true, codeCard: false });
+    expect(sealedScope("Surging Sparks Booster Display")).toEqual({ multi: true, codeCard: false });
+    expect(sealedScope("Prismatic Evolutions Booster Bundle Set of 2")).toEqual({ multi: true, codeCard: false });
+    expect(sealedScope("Booster Pack Bundle of 6")).toEqual({ multi: true, codeCard: false });
+    expect(sealedScope("Surging Sparks Booster Box")).toEqual({ multi: false, codeCard: false });
+    expect(sealedScope("Code Card - Surging Sparks Booster Pack")).toEqual({ multi: false, codeCard: true });
+  });
+});
+
+describe("selectPriceChartingCandidates", () => {
+  const single = (cardName: string, cardNumber: string | null, cardSet = "Test Set"): PriceChartingMatchTarget => ({
+    cardName, cardSet, cardNumber, sealed: false,
+  });
+  const sealed = (cardName: string): PriceChartingMatchTarget => ({
+    cardName, cardSet: "Test Set", cardNumber: null, sealed: true,
+  });
+
+  it("singles: picks the in-set Full Art by number over the regular top hit", () => {
+    expect(selectPriceChartingCandidates(
+      ["Charizard ex #6", "Charizard ex #199"], single("Charizard ex - 199/165", "199/165"),
+    )).toEqual({ eligible: [1] });
+  });
+
+  it("singles: picks the Trainer Gallery product over the main-set number", () => {
+    expect(selectPriceChartingCandidates(
+      ["Pikachu #26", "Pikachu #TG4"], single("Pikachu", "TG04/TG30"),
+    )).toEqual({ eligible: [1] });
+  });
+
+  it("singles: skips a reverse-holo-tagged candidate with the right number", () => {
+    expect(selectPriceChartingCandidates(
+      ["Pikachu [Reverse Holo] #25", "Pikachu #25"], single("Pikachu", "25/102"),
+    )).toEqual({ eligible: [1] });
+  });
+
+  it("singles: refuses when no candidate's number matches", () => {
+    expect(selectPriceChartingCandidates(
+      ["Pikachu #25", "Pikachu #60"], single("Pikachu", "58/102"),
+    )).toEqual({ refusal: "no_number_match" });
+  });
+
+  it("singles: refuses when the number matches only the wrong printing", () => {
+    expect(selectPriceChartingCandidates(
+      ["Mienshao #53"], single("Mienshao (Master Ball Pattern)", "053/086"),
+    )).toEqual({ refusal: "no_printing_match" });
+  });
+
+  it("singles: with no number on our side, keeps top-1 (skipping a wrong printing)", () => {
+    expect(selectPriceChartingCandidates(["Pikachu #25", "Pikachu #60"], single("Pikachu", null)))
+      .toEqual({ eligible: [0, 1] });
+    expect(selectPriceChartingCandidates(["Pikachu [Jumbo] #25", "Pikachu #60"], single("Pikachu", null)))
+      .toEqual({ eligible: [1] });
+  });
+
+  it("singles: when no candidate carries a number, the number is not judged", () => {
+    expect(selectPriceChartingCandidates(
+      ["Judge [Professor Program]", "Judge [Professor Program]"], single("Judge", "BW100"),
+    )).toEqual({ eligible: [0, 1] });
+  });
+
+  it("sealed: case vs unit, both directions", () => {
+    expect(selectPriceChartingCandidates(
+      ["Base Set Booster Box Case", "Base Set Booster Box"], sealed("Base Set Booster Box"),
+    )).toEqual({ eligible: [1] });
+    expect(selectPriceChartingCandidates(
+      ["Base Set Booster Box", "Base Set Booster Box Case"], sealed("Base Set Booster Box Case"),
+    )).toEqual({ eligible: [1] });
+    expect(selectPriceChartingCandidates(
+      ["Base Set Booster Box Case"], sealed("Base Set Booster Box"),
+    )).toEqual({ refusal: "no_scope_match" });
+  });
+
+  it("sealed: set-of-N matches set-of-N, not the single unit", () => {
+    expect(selectPriceChartingCandidates(
+      ["Prismatic Evolutions Booster Bundle", "Prismatic Evolutions Booster Bundle Set of 2"],
+      sealed("Prismatic Evolutions Booster Bundle Set of 2"),
+    )).toEqual({ eligible: [1] });
+  });
+
+  it("sealed: a card candidate (#N) is never eligible", () => {
+    expect(selectPriceChartingCandidates(
+      ["Elite Trainer Box Pikachu #12", "Surging Sparks Elite Trainer Box"],
+      sealed("Surging Sparks Elite Trainer Box"),
+    )).toEqual({ eligible: [1] });
+    expect(selectPriceChartingCandidates(
+      ["Elite Trainer Box Pikachu #12"], sealed("Surging Sparks Elite Trainer Box"),
+    )).toEqual({ refusal: "no_scope_match" });
+  });
+
+  it("sealed: a code card matches a code card, never the product it unlocks", () => {
+    expect(selectPriceChartingCandidates(
+      ["Surging Sparks Booster Pack", "Surging Sparks Code Card"],
+      sealed("Code Card - Surging Sparks Booster Pack"),
+    )).toEqual({ eligible: [1] });
+    expect(selectPriceChartingCandidates(
+      ["Surging Sparks Code Card", "Surging Sparks Booster Pack"],
+      sealed("Surging Sparks Booster Pack"),
+    )).toEqual({ eligible: [1] });
+  });
+});
+
+describe("extractPriceChartingMatch with a target (prefer-then-refuse)", () => {
+  const P = (id: string, name: string, console = "Pokemon Test Set", price?: number) => ({
+    id, "product-name": name, "console-name": console, ...(price != null ? { "loose-price": price } : {}),
+  });
+  const body = (...products: unknown[]) => ({ status: "success", products });
+  const target = (cardName: string, cardNumber: string | null): PriceChartingMatchTarget => ({
+    cardName, cardSet: "Test Set", cardNumber, sealed: false,
+  });
+
+  beforeEach(() => {
+    jest.spyOn(console, "log").mockImplementation(() => {});
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it("returns the chosen candidate's id, name, console and inline loose-price", () => {
+    expect(extractPriceChartingMatch(
+      body(P("1", "Charizard ex #6", "Pokemon Test Set", 500), P("2", "Charizard ex #199", "Pokemon Test Set", 45_000)),
+      "Charizard ex", "pokemon", target("Charizard ex", "199/165"),
+    )).toEqual({
+      id: "2", name: "Charizard ex #199", consoleName: "Pokemon Test Set",
+      lowConfidence: false, loosePriceCents: 45_000,
+    });
+  });
+
+  it("refuses (null) and logs when no candidate's number matches", () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    expect(extractPriceChartingMatch(
+      body(P("1", "Pikachu #25"), P("2", "Pikachu #60")), "Pikachu", "pokemon", target("Pikachu", "58/102"),
+    )).toBeNull();
+    expect(log.mock.calls[0][0]).toBe("[pricecharting_no_number_match]");
+  });
+
+  it("the wrong-game refusal of the TOP hit still wins over a matching lower candidate", () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    expect(extractPriceChartingMatch(
+      body(P("1", "Pikachu #25", "YuGiOh 2025 Mega Pack Tin"), P("2", "Pikachu #25")),
+      "Pikachu", "pokemon", target("Pikachu", "25/102"),
+    )).toBeNull();
+    expect(log.mock.calls[0][0]).toBe("[pricecharting_wrong_game_match]");
+  });
+
+  it("the token-overlap refusal of the TOP hit still wins over a matching lower candidate", () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    expect(extractPriceChartingMatch(
+      body(P("1", "Bulbasaur #1"), P("2", "Pikachu #25")),
+      "Pikachu", "pokemon", target("Pikachu", "25/102"),
+    )).toBeNull();
+    expect(log.mock.calls[0][0]).toBe("[pricecharting_no_token_overlap]");
+  });
+
+  it("never chooses a lower candidate that fails the game or overlap bar", () => {
+    // #25 is the right number but from another game; #24 overlaps but is the wrong number.
+    expect(extractPriceChartingMatch(
+      body(P("1", "Pikachu #24"), P("2", "Pikachu #25", "Nintendo DS"), P("3", "Bulbasaur #25")),
+      "Pikachu", "pokemon", target("Pikachu", "25/102"),
+    )).toBeNull();
+  });
+
+  it("computes low confidence over the ELIGIBLE candidates, not the raw top two", () => {
+    // Raw top two ("Charizard ex" / "Charizard ex #199") are a prefix pair, but
+    // only #199 is eligible -> not low confidence.
+    expect(extractPriceChartingMatch(
+      body(P("1", "Charizard ex"), P("2", "Charizard ex #199")),
+      "Charizard ex", "pokemon", target("Charizard ex", "199/165"),
+    )?.lowConfidence).toBe(false);
+    // Two eligible entries with the same name (two consoles) -> low confidence.
+    expect(extractPriceChartingMatch(
+      body(P("1", "Charizard ex #6"), P("2", "Charizard ex #199", "Pokemon A"), P("3", "Charizard ex #199", "Pokemon B")),
+      "Charizard ex", "pokemon", target("Charizard ex", "199/165"),
+    )).toMatchObject({ id: "2", lowConfidence: true });
+  });
+
+  it("without a target keeps the old top-1 behaviour", () => {
+    expect(extractPriceChartingMatch(
+      body(P("1", "Pikachu #24"), P("2", "Pikachu #25")), "Pikachu", "pokemon",
+    )?.id).toBe("1");
   });
 });

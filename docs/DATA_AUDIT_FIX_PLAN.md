@@ -58,6 +58,7 @@ Delete this file (or move it to `docs/decisions/`) once every PR below is closed
    | PR 5 | `20261076000000` |
    | PR 6 | `20261077000000` |
    | PR 7 | `20261078000000` |
+   | PR 8 | `20261079000000` |
 
 6. **Prod is read-only for you.** Measure with SELECTs only:
    ```sh
@@ -209,6 +210,24 @@ recorded here: it is asked fresh for every PR.
   coverage target **≥ 75%**, `deal_coverage_low` floor stays 55. eBay `buy.browse`
   re-read 2026-10-11: 1,220/5,000 ~22 h into the window (~1,330/day); projected
   ~3,000/day after both levers. Apply is held until the PR 6 settle check (≥ 2026-10-13).
+- **2026-10-11, PR 8 (all recommendations approved), run as (a) Agent-Teams:**
+  1. **Cleanup scope = rules A + B + C2 + C1n** (see PR 8 below), one migration
+     (`20261079000000`), PR 4's order: negative-cache, then snapshots, then comps. The
+     rejected candidates stay rejected: a variant-word rule over our names (48%
+     precision) and "every low-side PC comp" (82–93%).
+  2. **Matcher: prefer, then refuse.** Choose the search hit whose number and
+     printing (or sealed scope) match the card; refuse (negative-cache) when none
+     does. The wrong-game and token-overlap bars are not loosened.
+  3. **Normalize the number comparison and recompute the flags** with
+     `recompute-pricecharting-flags.ts --apply` after landing.
+  4. **Deal gate:** the PriceCharting low-side exemption needs a live mapping with
+     no `card_number_mismatch` / `console_name_mismatch`.
+  5. **Bulk outlier-review tool** (negative-cache + delete) = a separate follow-up PR,
+     sized after PR 8 lands. `review_sold_comp('bad_data')` does not stick for
+     PriceCharting (the next refresh re-writes the value from the same mapping), so
+     that tool must act on the mapping.
+  6. **Recorded follow-up, NOT in PR 8:** tighten the token-overlap bar so a
+     digit-only token cannot satisfy it.
 - **2026-09-28, PR 7 step 1: DONE (read-only).** The eBay Developer Analytics
   `rate_limit` API, called with the prod app's keys (verified by secret hash), reports:
   - `buy.browse` limit **5,000 per 24 h** (window resets 07:00 UTC);
@@ -277,9 +296,10 @@ recorded here: it is asked fresh for every PR.
 | 2 | PokemonPriceTracker reads ~2× high on cheap cards | diagnosis, then `soldCompSource.ts`, portfolio blend (+ Edge mirror), alerts gate | yes (`20261074000000`) | **DONE** (#98, 2026-10-05) |
 | 3 | "Asking" badge is hidden on new releases; home "Top cards" ranks asking prices | `tcgPriceBasis.ts`, `HomePage.tsx` | no | **DONE** (#100, 2026-10-05) |
 | 4 | PriceCharting wrong matches: re-flag, block non-Pokémon, clean up | PC matcher, CLI script, cleanup migration | yes | **DONE** (#103, live 2026-10-08) |
-| 5 | Health digest: fix the false alarm | `run_data_health_digest()` restate | yes | now |
-| 6 | Sold-comp refresh capacity and freshness | enqueuers, refresh tiers | yes | **implemented** on `data-audit/pr6-sold-capacity` (`20261077000000`), not merged |
-| 7 | Deal coverage and the eBay call quota | eBay quota audit, then deal-crawl cadence | yes (step 2) | step 1 now, step 2 after PR 6's measurement |
+| 5 | Health digest: fix the false alarm | `run_data_health_digest()` restate | yes | **DONE** (#105, live 2026-10-08) |
+| 6 | Sold-comp refresh capacity and freshness | enqueuers, refresh tiers | yes | **DONE** (#108, live 2026-10-11) |
+| 7 | Deal coverage and the eBay call quota | eBay quota audit, then deal-crawl cadence | yes (step 2) | step 1 **DONE**; step 2 now (PR 6 landed) |
+| 8 | PriceCharting wrong-printing matches + outlier backlog | PC matcher, cleanup migration, `market_deal_finder` PC exemption | yes (`20261079000000`) | **DONE** (#111, live 2026-10-11) |
 
 **Why this grouping.** Each PR owns one user-facing claim and the code behind it, so a
 reviewer holds one mental model per PR:
@@ -295,7 +315,8 @@ reviewer holds one mental model per PR:
 - **PR 5 is the only PR allowed to restate `run_data_health_digest()`.** If another PR
   wants a digest metric, hand it to PR 5 rather than restating the function in parallel.
   The body is ~850 lines and a parallel restate silently drops one side's change.
-- PR 1 is the only PR that restates `market_deal_finder`.
+- PR 1 is the only PR that restates `market_deal_finder` — until PR 8, which restates
+  it again (PriceCharting low-side exemption only) after PR 1 landed.
 - PR 2 and PR 3 are both frontend, but in different files (`soldCompSource.ts` /
   `usePortfolioValuation.ts` vs `tcgPriceBasis.ts` / `HomePage.tsx`).
 - PR 4 finishes before the outlier triage (ops task after PR 4).
@@ -591,7 +612,7 @@ and then used to rank. Frontend only, with no migration.
 > After: non-Pokémon mappings with an id 0; `admin_pricecharting_suspicious_tail`
 > 697 → 290; `admin_sold_comp_outliers` 1,554 (PriceCharting 1,296);
 > `console_name_mismatch` 7,361 → 5,281, `card_number_mismatch` 1,112 → 1,407.
-> 48 h re-acquire check: pg_cron job 94 posts to Discord 2026-10-10 04:15 UTC.
+> 48 h re-acquire check: PASSED 2026-10-10 — 0 PriceCharting comps on negative-cached cards (expected 0).
 
 **Why these changes are grouped:** every change concerns whether a PriceCharting
 number belongs to the card it's attached to. The order matters inside one PR:
@@ -907,6 +928,66 @@ again without knowing the app's real eBay quota. Step 1 is read-only and should 
    Recommended: decide on the step-1 numbers.
 2. The coverage target. Recommended: ≥ 75%, with the digest's `deal_coverage_low` floor
    (55) left as-is.
+
+## PR 8 — PriceCharting wrong-printing matches and the outlier backlog
+
+> Opened 2026-10-11 from the outlier triage that followed PR 4 (`admin_sold_comp_outliers`
+> 1,557 rows, PriceCharting 1,325). Decisions: the 2026-10-11 log entry.
+
+### Observed (2026-10-11, prod, read-only)
+- PriceCharting's search query is the card name with our qualifiers stripped plus the
+  set, and **no collector number**. Every printing in a set (regular, Full Art / SIR,
+  Trainer Gallery, Master Ball / Poké Ball Pattern, Staff; a booster box and its case)
+  therefore gets the **same** response, and the matcher took its top hit for all of them.
+  The mapping is resolve-once and PC comps skip the TCG-ratio write guard, so the wrong
+  printing is stored and refreshed forever.
+- `review_sold_comp('bad_data')` does not stick for PriceCharting: 38 reviewed rows were
+  re-written at the identical value by the next refresh.
+- 224 PC comps have no mapping row (all last written 2026-09-15; never refreshed).
+- Not verified: whether the correct printing is present in the same search response
+  (no PriceCharting key locally). The matcher refuses when it is not.
+
+### Rules (hand-checked sample precision)
+| Rule | Selects | Precision |
+|---|---|---|
+| A | `card_number_mismatch` and the numbers differ after normalization (leading zeros, letter suffix, optional promo prefixes; gallery prefixes TG/GG/RC/H/SV are identity) | ~98% |
+| B | sealed (blank number **and** blank rarity) matched to a different scope: lot vs unit, a card (`#N`), a code card vs the product | 100% / 95% / 100% |
+| C2 | the PC product carries a bracketed variant tag our card lacks | 100% / 90% strict |
+| C1n | our card is Staff / Master Ball Pattern / Poké Ball Pattern and the PC product is not | 100% |
+
+### Fix
+1. **Migration `20261079000000`:** negative-cache + delete the PC comps/snapshots the
+   four rules select. Orphan comps are judged by C1n only (A/B/C2 need `matched_name`);
+   live mappings with no comp are negative-cached too. Same migration: the
+   `market_deal_finder` PC low-side exemption requires `pricecharting_mapping_trusted()`
+   (live id, no number/console flag; SECURITY DEFINER because the mapping is
+   operator-only under RLS and the view is anon-readable).
+2. **Matcher:** `selectPriceChartingCandidates()` — prefer the hit with the matching
+   number and printing (singles) or scope (sealed); refuse when none matches.
+3. **Normalization:** `cardNumbersEquivalent()`; a digit-less `#XY-P` is no number.
+   Recompute stored flags after landing.
+
+### Measured at authoring (2026-10-11)
+- Selection: 2,588 cards (2,361 with a PC comp, incl. 44 orphans; 227 comp-less live
+  mappings), 2,361 comps, 6,154 snapshots.
+- Outliers 1,557 → 634 (PriceCharting 1,325 → 402; other sources unchanged).
+- PC comps < 0.25× TCG 1,090 → 347; PC comps 10,383 → 8,022.
+- Deals 1,234 → 1,118 (PC 630 → 514); deals on a PC outlier comp 33 → 1.
+- Flag recompute dry run (pre-cleanup): `card_number_mismatch` 1,496 → 1,452,
+  `console_name_mismatch` unchanged (5,610).
+
+### Land order
+Merge first (CI deploys the queue worker with the new matcher), **then**
+`supabase db push`, then `recompute-pricecharting-flags.ts --apply`. This reverses the
+usual push-then-merge on purpose: nothing in the code needs the migration, and the
+cleanup is self-selecting at push time, so merging first means no card is newly mapped
+by the OLD matcher after the cleanup has run (push-first leaves that window open, and
+nothing would catch what it creates). Either order is otherwise safe.
+
+### Follow-ups (not in PR 8)
+- Bulk outlier-review tool acting on the mapping (separate PR, sized after landing).
+- Digit-only token tightening of the overlap bar.
+- The 180 orphan PC comps no rule can judge.
 
 ---
 

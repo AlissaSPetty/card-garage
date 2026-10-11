@@ -132,18 +132,32 @@ function mockFetchSequence(bodies: unknown[]) {
 
 // /api/products returns loose-price and console-name inline.
 // HOLO_CARD has card_set "Base Set" -> "Pokemon Base Set" matches -> no mismatch.
+// HOLO_CARD is a [Staff] print, so the product must carry the Staff marker too
+// (the matcher's printing check, data-audit PR 8).
 const SEARCH_HIT = {
   status: "success",
-  products: [{ id: "6910", "product-name": "Charizard #4", "console-name": "Pokemon Base Set", "loose-price": 136_825 }],
+  products: [{ id: "6910", "product-name": "Charizard [Staff] #4", "console-name": "Pokemon Base Set", "loose-price": 136_825 }],
 };
 const SEARCH_HIT_WRONG_SET = {
   status: "success",
-  products: [{ id: "9999", "product-name": "Charizard #4", "console-name": "Pokemon Base Set 2", "loose-price": 80_000 }],
+  products: [{ id: "9999", "product-name": "Charizard [Staff] #4", "console-name": "Pokemon Base Set 2", "loose-price": 80_000 }],
 };
 /** Same set, same name, but PriceCharting embeds a different card number (#25 vs catalog 4/102). */
 const SEARCH_HIT_WRONG_NUMBER = {
   status: "success",
-  products: [{ id: "9999", "product-name": "Charizard #25", "console-name": "Pokemon Base Set" }],
+  products: [{ id: "9999", "product-name": "Charizard [Staff] #25", "console-name": "Pokemon Base Set" }],
+};
+/**
+ * The in-set printing collision PR 8 fixes: the query omits the number and
+ * strips qualifiers, so the regular card ranks first; the Staff print we want
+ * is second.
+ */
+const SEARCH_HIT_PRINTINGS = {
+  status: "success",
+  products: [
+    { id: "1111", "product-name": "Charizard #4", "console-name": "Pokemon Base Set", "loose-price": 30_000 },
+    { id: "2222", "product-name": "Charizard [Staff] #4", "console-name": "Pokemon Base Set", "loose-price": 136_825 },
+  ],
 };
 const SEARCH_MISS = { status: "success", products: [] };
 const PRODUCT = { status: "success", id: "6910", "loose-price": 136_825 };
@@ -277,10 +291,13 @@ describe("tryPriceChartingSoldFallback", () => {
     expect(log.mock.calls.some((c) => c[0] === "[pricecharting_console_name_mismatch]")).toBe(true);
   });
 
-  it("sets card_number_mismatch=true and still stores the value when the product-name number differs from the catalog card_number", async () => {
+  it("REFUSES a top hit whose number differs from the catalog card_number and negative-caches it (PR 8)", async () => {
     const stub = makeAdmin({ mapRow: null });
-    // SEARCH_HIT_WRONG_NUMBER: product-name "#25" vs HOLO_CARD.card_number "4/102" → mismatch.
-    mockFetchSequence([SEARCH_HIT_WRONG_NUMBER, PRODUCT]);
+    // SEARCH_HIT_WRONG_NUMBER: product-name "#25" vs HOLO_CARD.card_number "4/102".
+    // Before PR 8 this was stored with card_number_mismatch=true; now the
+    // matcher refuses it, so the card is negative-cached and no value written.
+    const fetchMock = mockFetchSequence([SEARCH_HIT_WRONG_NUMBER, PRODUCT]);
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
 
     const result = await tryPriceChartingSoldFallback(
       asAdmin(stub),
@@ -289,13 +306,59 @@ describe("tryPriceChartingSoldFallback", () => {
       false,
     );
 
+    expect(result).toBeNull();
     expect(stub.upserts).toHaveLength(1);
     expect(stub.upserts[0]).toMatchObject({
       table: "pokemon_card_pricecharting_id",
-      card_number_mismatch: true,
+      pricecharting_id: null,
+      matched_name: null,
+      card_number_mismatch: false,
     });
-    // NOT a refusal — the value is stored, the flag is the verification handle.
+    expect(fetchMock).toHaveBeenCalledTimes(1); // no /api/product fetch
+    expect(log.mock.calls.some((c) => c[0] === "[pricecharting_no_number_match]")).toBe(true);
+  });
+
+  it("prefers the matching PRINTING over the top hit, and takes that product's inline price (PR 8)", async () => {
+    const stub = makeAdmin({ mapRow: null });
+    const fetchMock = mockFetchSequence([SEARCH_HIT_PRINTINGS]);
+
+    const result = await tryPriceChartingSoldFallback(
+      asAdmin(stub),
+      HOLO_CARD,
+      "Holo",
+      false,
+    );
+
+    expect(stub.upserts[0]).toMatchObject({
+      pricecharting_id: "2222",
+      matched_name: "Charizard [Staff] #4",
+      card_number_mismatch: false,
+    });
     expect(result?.averageCents).toBe(136_825);
+    // Still ONE call on a first pass: the chosen candidate's loose-price is inline.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(stub.rpcCalls).toHaveLength(1);
+  });
+
+  it("matches a sealed product by scope: the unit, not the case ranked above it (PR 8)", async () => {
+    const stub = makeAdmin({ mapRow: null });
+    mockFetchSequence([{
+      status: "success",
+      products: [
+        { id: "case", "product-name": "Base Set Booster Box Case", "console-name": "Pokemon Base Set", "loose-price": 9_000_000 },
+        { id: "box", "product-name": "Base Set Booster Box", "console-name": "Pokemon Base Set", "loose-price": 1_500_000 },
+      ],
+    }]);
+
+    const result = await tryPriceChartingSoldFallback(
+      asAdmin(stub),
+      { ...NORMAL_ONLY_CARD, name: "Base Set Booster Box", card_number: "", rarity: null },
+      "Normal",
+      true,
+    );
+
+    expect(stub.upserts[0]).toMatchObject({ pricecharting_id: "box" });
+    expect(result?.averageCents).toBe(1_500_000);
   });
 
   it("records a NO-MATCH search as a null id so the card is never re-searched", async () => {

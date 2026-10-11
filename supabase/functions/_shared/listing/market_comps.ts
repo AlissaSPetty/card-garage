@@ -20,6 +20,13 @@ export interface PokemonCardCompSource {
   tcgplayer_product_id?: number | string | null;
   /** Hand-entered MSRP (sealed products). Guard baseline when TCG has none. */
   retail_price_cents?: number | null;
+  /**
+   * TCGplayer rarity. With a blank card_number it separates a real sealed
+   * product (blank rarity) from an unnumbered single (20261003020000); the
+   * PriceCharting matcher reads it (isSealedForPriceCharting). Absent = unknown,
+   * treated as blank.
+   */
+  rarity?: string | null;
 }
 
 /**

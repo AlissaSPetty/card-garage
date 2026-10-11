@@ -61,11 +61,13 @@ export type PriceChartingMatch = {
    */
   consoleName: string | null;
   /**
-   * True when the top two results are the same product under different
-   * consoles/sets (e.g. two "Judge [Professor Program]" entries), so the
-   * top-1 pick is a coin flip. Recorded on the mapping row and logged, NOT
-   * a refusal — a low-confidence value is still better than no value, and
-   * flagging it is what makes a verification pass possible.
+   * True when the pick and the next ACCEPTABLE candidate are the same product
+   * under different consoles/sets (e.g. two "Judge [Professor Program]"
+   * entries), so the pick is a coin flip. Since PR 8 (2026-10-11) "acceptable"
+   * means passing the same printing/number/scope selection as the pick; with
+   * no match target it is still the top two hits. Recorded on the mapping row
+   * and logged, NOT a refusal — a low-confidence value is still better than no
+   * value, and flagging it is what makes a verification pass possible.
    */
   lowConfidence: boolean;
   /**
@@ -332,112 +334,417 @@ export function nameTokensOverlap(
 }
 
 /**
+ * What the matcher knows about the catalog card it is resolving, so it can
+ * choose the right PRINTING among the search hits (data-audit PR 8,
+ * 2026-10-11). Every field comes straight off the pokemon_card_images row.
+ */
+export type PriceChartingMatchTarget = {
+  /** Our FULL card name, qualifiers included ("Mienshao (Master Ball Pattern)"). */
+  cardName: string | null;
+  cardSet: string | null;
+  cardNumber: string | null;
+  /**
+   * Sealed product = blank card_number AND blank rarity — the catalog's
+   * measured discriminator (20261003020000). A blank-number row WITH a rarity
+   * (unnumbered energy, Blue Border promo, deck card) is a single.
+   */
+  sealed: boolean;
+};
+
+/** True for a sealed product per the catalog discriminator. Pure + exported. */
+export function isSealedForPriceCharting(
+  cardNumber: string | null | undefined,
+  rarity: string | null | undefined,
+): boolean {
+  return !(cardNumber ?? "").trim() && !(rarity ?? "").trim();
+}
+
+/**
+ * PriceCharting's bracketed variant tags, each with the pattern that marks OUR
+ * card (name + set, lowercased) as that variant. A product carrying `[<tag>`
+ * that our card does not carry is a different printing: "Pikachu [Reverse
+ * Holo] #25" is not the regular Pikachu #25. The SQL twin is rule C2 of
+ * 20261079000000 (same list; measured 100% / 90% strict precision on prod).
+ */
+export const PRICECHARTING_VARIANT_TAGS: ReadonlyArray<{ tag: string; ours: RegExp }> = [
+  { tag: "reverse holo", ours: /reverse/ },
+  { tag: "1st edition", ours: /1st edition|first edition/ },
+  { tag: "staff", ours: /staff/ },
+  { tag: "stamped", ours: /stamp/ },
+  { tag: "jumbo", ours: /jumbo/ },
+  { tag: "league", ours: /league/ },
+  { tag: "championship", ours: /championship|worlds|world/ },
+  { tag: "prize pack", ours: /prize pack/ },
+  { tag: "cosmos holo", ours: /cosmos/ },
+  { tag: "prerelease", ours: /prerelease/ },
+  { tag: "shadowless", ours: /shadowless/ },
+  { tag: "master ball", ours: /master ball/ },
+  { tag: "poke ball", ours: /poke ball|pokeball/ },
+];
+
+/**
+ * The reverse direction (rule C1n of 20261079000000): OUR card is one of these
+ * special printings and the product must say so too. The query strips our
+ * qualifiers (stripNameQualifiers), so a "Mienshao (Master Ball Pattern)"
+ * search returns the regular Mienshao first — measured 100% wrong on prod.
+ */
+export const PRICECHARTING_REQUIRED_MARKERS: ReadonlyArray<{ ours: RegExp; product: RegExp }> = [
+  { ours: /staff/i, product: /staff/i },
+  { ours: /master ball pattern/i, product: /master ball/i },
+  { ours: /poke ?ball pattern/i, product: /poke ?ball/i },
+];
+
+/**
+ * True when a product-name is the same PRINTING as our single as far as the
+ * variant tags can tell: it carries no bracketed tag our card lacks (C2) and
+ * it carries every special-printing marker our card has (C1n). Pure + exported.
+ */
+export function productPrintingMatchesCard(
+  productName: string | null,
+  cardName: string | null,
+  cardSet: string | null,
+): boolean {
+  const product = (productName ?? "").toLowerCase();
+  const ours = `${cardName ?? ""} ${cardSet ?? ""}`.toLowerCase();
+  const bracket = product.indexOf("[");
+  if (bracket >= 0) {
+    const tagged = product.slice(bracket);
+    for (const { tag, ours: ourPat } of PRICECHARTING_VARIANT_TAGS) {
+      if (tagged.includes(tag) && !ourPat.test(ours)) return false;
+    }
+  }
+  for (const { ours: ourPat, product: productPat } of PRICECHARTING_REQUIRED_MARKERS) {
+    if (ourPat.test(cardName ?? "") && !productPat.test(productName ?? "")) return false;
+  }
+  return true;
+}
+
+/**
+ * The scope of a SEALED product name: is it a multi-unit lot (case / display /
+ * set of N / bundle of N) and is it a code card. A sealed match must agree on
+ * both — a Booster Box Case is not a Booster Box, and a code card is not the
+ * product it unlocks. Pure + exported for Jest.
+ *
+ * The cleanup's rule B (20261079000000) is the measured, slightly NARROWER
+ * one-off selection (its "unit matched a lot" leg does not count "bundle of N"
+ * on the product side); this matcher check is the symmetric statement of the
+ * same rule, which is the right shape for choosing among candidates.
+ */
+export function sealedScope(name: string | null): { multi: boolean; codeCard: boolean } {
+  const n = name ?? "";
+  return {
+    multi: /\b(case|display|displays)\b/i.test(n) || /set of \d+/i.test(n) ||
+      /\bbundle of \d+/i.test(n),
+    codeCard: /\bcode card\b/i.test(n),
+  };
+}
+
+/** A product-name carrying a collector number `#N` is a card, not a product. */
+function productIsCard(productName: string | null): boolean {
+  return /#[A-Za-z]*\d/.test(productName ?? "");
+}
+
+type Candidate = { row: Record<string, unknown>; id: string; name: string; consoleName: string | null };
+
+/** Why the matcher refused a search response. Logged with a `[pricecharting_<reason>]` tag. */
+export type PriceChartingRefusal =
+  | "no_number_match"
+  | "no_printing_match"
+  | "no_scope_match";
+
+/**
+ * Choose a candidate among the search hits that already passed the game guard
+ * and the token-overlap bar (the bars are applied BEFORE this, to every
+ * candidate, and are never relaxed here). Returns the indices of the eligible
+ * candidates in rank order — the first is the pick, the rest feed the
+ * low-confidence test — or a refusal. Pure + exported for Jest.
+ *
+ * SINGLES
+ *   * eligible = printing matches (productPrintingMatchesCard: no variant tag
+ *     we lack, every special marker we carry);
+ *   * when our card has a number AND at least one candidate carries a `#N`,
+ *     eligible must ALSO match that number (cardNumbersEquivalent). If no
+ *     candidate's number matches -> refuse `no_number_match`; if some do but
+ *     none is the right printing -> refuse `no_printing_match`;
+ *   * when either side has no number (our card is numberless, or no candidate
+ *     carries one) the number is not judged — today's top-1 behaviour, except
+ *     that a wrong-printing hit is skipped for the next one (and refused,
+ *     `no_printing_match`, when every hit is the wrong printing — the
+ *     matcher must not create what the 20261079000000 cleanup deletes).
+ * SEALED
+ *   * a candidate with a `#N` is a card -> never eligible;
+ *   * eligible = sealedScope agrees on multi-unit AND code card;
+ *   * none eligible -> refuse `no_scope_match`.
+ */
+export function selectPriceChartingCandidates(
+  productNames: ReadonlyArray<string | null>,
+  target: PriceChartingMatchTarget,
+): { eligible: number[] } | { refusal: PriceChartingRefusal } {
+  const idx = productNames.map((_, i) => i);
+
+  if (target.sealed) {
+    const ours = sealedScope(target.cardName);
+    const eligible = idx.filter((i) => {
+      const name = productNames[i];
+      if (productIsCard(name)) return false;
+      const theirs = sealedScope(name);
+      return theirs.multi === ours.multi && theirs.codeCard === ours.codeCard;
+    });
+    return eligible.length ? { eligible } : { refusal: "no_scope_match" };
+  }
+
+  const printingOk = (i: number) =>
+    productPrintingMatchesCard(productNames[i], target.cardName, target.cardSet);
+  const ourNumber = primaryCardNumber(target.cardNumber);
+  const anyNumbered = idx.some((i) => extractPriceChartingCardNumber(productNames[i]) != null);
+
+  if (ourNumber && anyNumbered) {
+    const numberOk = idx.filter((i) => {
+      const n = extractPriceChartingCardNumber(productNames[i]);
+      return n != null && cardNumbersEquivalent(n, ourNumber);
+    });
+    if (numberOk.length === 0) return { refusal: "no_number_match" };
+    const eligible = numberOk.filter(printingOk);
+    return eligible.length ? { eligible } : { refusal: "no_printing_match" };
+  }
+
+  const eligible = idx.filter(printingOk);
+  return eligible.length ? { eligible } : { refusal: "no_printing_match" };
+}
+
+/**
  * Pull the best match out of a /api/products response envelope.
  * Pure + exported for Jest. Returns null rather than guessing when the shape is
  * unrecognized or the top hit carries no usable id — the mapping table records
  * that as "searched, no match" and we never search the card again.
  *
- * When `expectedGame` is supplied (the production caller always does), the top
- * hit's console-name must belong to that game (priceChartingGameMatches) —
- * otherwise null, logged as `[pricecharting_wrong_game_match]`. Checked before
- * the name bar below.
+ * Bars (unchanged by PR 8, and never loosened by the selection below):
+ *   * When `expectedGame` is supplied (the production caller always does), the
+ *     TOP hit's console-name must belong to that game (priceChartingGameMatches)
+ *     — otherwise null, logged as `[pricecharting_wrong_game_match]`.
+ *   * When `searchName` is supplied, the TOP hit must also clear
+ *     nameTokensOverlap() — otherwise null, `[pricecharting_no_token_overlap]`.
+ *   Both stay TOP-1 refusals exactly as before: a response whose best hit is a
+ *   wrong-game or no-overlap product is refused outright, never rescued by a
+ *   lower-ranked hit. Every candidate considered below must ALSO clear both.
  *
- * When `searchName` is supplied (every production caller does; it is optional
- * so the extractor stays callable on a raw envelope in tests), the top hit must
- * also clear nameTokensOverlap() — otherwise null, because caching a wrong id
- * is worse than caching "no match": the value it yields is a real price for the
- * WRONG card, and PriceCharting comps deliberately bypass the TCG-ratio write
- * guard, so nothing downstream would catch it.
+ * Selection (data-audit PR 8, 2026-10-11): when `target` is supplied (the
+ * production caller always does) the pick is no longer blindly the top hit.
+ * The query strips our qualifiers and omits the number, so every printing in a
+ * set shares one response and the top hit was the same product for all of them
+ * (the regular card for its Full Art, its Master Ball Pattern, its Trainer
+ * Gallery twin; the single box for its case). selectPriceChartingCandidates()
+ * prefers the right printing and REFUSES (null, logged as
+ * `[pricecharting_<refusal>]`) when the response does not contain it — the
+ * caller negative-caches a refusal like any no-match. Without `target` the
+ * extractor keeps the old top-1 behaviour (raw-envelope callers / tests).
+ *
+ * `lowConfidence` is computed over the ELIGIBLE candidates (the pick and the
+ * next eligible one), so it keeps meaning "the chosen product is
+ * indistinguishable by name from another acceptable product" — a coin flip
+ * between two catalogue entries of the same card — rather than comparing
+ * against hits the selection already ruled out. Without `target` it is the old
+ * top-two test.
+ *
+ * `loosePriceCents` is read off the CHOSEN product's row (the search response
+ * carries `loose-price` per product); null there makes the caller fall back to
+ * the /api/product fetch, so a missing inline price costs a call, never a value.
  */
 export function extractPriceChartingMatch(
   body: unknown,
   searchName?: string | null,
   expectedGame?: PriceChartingGame,
+  target?: PriceChartingMatchTarget,
 ): PriceChartingMatch | null {
   const root = asRecord(body);
   if (!root) return null;
   const raw = root.products ?? root.data ?? root.results;
   if (!Array.isArray(raw)) return null;
 
-  const rows = raw.map(asRecord).filter((r): r is Record<string, unknown> => r != null);
-  if (rows.length === 0) return null;
+  const candidates: Candidate[] = raw
+    .map(asRecord)
+    .filter((r): r is Record<string, unknown> => r != null)
+    .map((row) => {
+      const id = row["id"];
+      const nameRaw = row["product-name"];
+      const consoleRaw = row["console-name"];
+      return {
+        row,
+        id: typeof id === "string" || typeof id === "number" ? String(id).trim() : "",
+        name: typeof nameRaw === "string" ? nameRaw.trim() : "",
+        consoleName: typeof consoleRaw === "string" && consoleRaw.trim() ? consoleRaw.trim() : null,
+      };
+    });
+  if (candidates.length === 0) return null;
 
-  const top = rows[0];
-  const id = top["id"];
-  const idStr = typeof id === "string" || typeof id === "number" ? String(id).trim() : "";
-  if (!idStr) return null;
-
-  const nameRaw = top["product-name"];
-  const name = typeof nameRaw === "string" ? nameRaw.trim() : "";
-
-  const consoleNameRaw = top["console-name"];
-  const consoleName = typeof consoleNameRaw === "string" && consoleNameRaw.trim()
-    ? consoleNameRaw.trim()
-    : null;
+  const top = candidates[0];
+  if (!top.id) return null;
 
   // Game guard FIRST: the token-overlap bar below cannot catch a wrong game —
   // a card named "Pikachu" overlaps a Pikachu comic or DS game. Refusing
   // returns null, which the caller records as the negative cache (row + NULL
   // id), exactly like a token-overlap refusal; the card falls to Browse.
-  if (expectedGame != null && !priceChartingGameMatches(consoleName, expectedGame)) {
+  if (expectedGame != null && !priceChartingGameMatches(top.consoleName, expectedGame)) {
     console.log("[pricecharting_wrong_game_match]", JSON.stringify({
       searched: searchName ?? null,
       expected_game: expectedGame,
-      matched: name,
-      console_name: consoleName,
-      rejected_id: idStr,
+      matched: top.name,
+      console_name: top.consoleName,
+      rejected_id: top.id,
     }));
     return null;
   }
 
-  if (searchName != null && !nameTokensOverlap(searchName, name)) {
+  if (searchName != null && !nameTokensOverlap(searchName, top.name)) {
     console.log("[pricecharting_no_token_overlap]", JSON.stringify({
       searched: searchName,
-      matched: name,
-      rejected_id: idStr,
+      matched: top.name,
+      rejected_id: top.id,
     }));
     return null;
   }
 
-  const names = rows
-    .map((r) => (typeof r["product-name"] === "string" ? r["product-name"] as string : ""))
-    .filter((n) => n !== "");
+  if (!target) {
+    const names = candidates.map((c) => c.name).filter((n) => n !== "");
+    return {
+      id: top.id,
+      name: top.name,
+      consoleName: top.consoleName,
+      lowConfidence: searchMatchIsLowConfidence(names),
+      // The search response already includes loose-price — extract it here so
+      // the caller can skip the second /api/product fetch on first pass.
+      loosePriceCents: extractLoosePriceCents(top.row),
+    };
+  }
 
+  // Every candidate must clear the same two bars the top hit just cleared.
+  const pool = candidates.filter((c) =>
+    c.id !== "" &&
+    (expectedGame == null || priceChartingGameMatches(c.consoleName, expectedGame)) &&
+    (searchName == null || nameTokensOverlap(searchName, c.name))
+  );
+  const picked = selectPriceChartingCandidates(pool.map((c) => c.name), target);
+  if ("refusal" in picked) {
+    console.log(`[pricecharting_${picked.refusal}]`, JSON.stringify({
+      searched: searchName ?? null,
+      card_name: target.cardName,
+      card_number: target.cardNumber,
+      sealed: target.sealed,
+      candidates: pool.slice(0, 5).map((c) => c.name),
+      top_id: top.id,
+    }));
+    return null;
+  }
+
+  const chosen = pool[picked.eligible[0]];
   return {
-    id: idStr,
-    name,
-    consoleName,
-    lowConfidence: searchMatchIsLowConfidence(names),
-    // The search response already includes loose-price — extract it here so the
-    // caller can skip the second /api/product fetch on first pass.
-    loosePriceCents: extractLoosePriceCents(top),
+    id: chosen.id,
+    name: chosen.name,
+    consoleName: chosen.consoleName,
+    lowConfidence: searchMatchIsLowConfidence(
+      picked.eligible.slice(0, 2).map((i) => pool[i].name),
+    ),
+    loosePriceCents: extractLoosePriceCents(chosen.row),
   };
 }
 
 /**
- * Extracts the number after '#' from a PriceCharting product-name.
+ * Extracts the collector number after '#' from a PriceCharting product-name.
  *
  * "Shining Charizard #107"        → "107"
  * "Judge [Professor Program] #BW100" → "bw100"
- * Returns null when no '#N' pattern is present or the input is empty.
- * Result is lowercased so callers can compare against a normalised catalog value.
+ * "Crobat BREAK #XY-P"            → null  (PR 8: a '#' token with no digit is
+ *                                         PriceCharting's "promo, number not
+ *                                         recorded" placeholder — no signal,
+ *                                         not a mismatch)
+ * Returns null when no '#N' pattern with a digit is present or the input is
+ * empty. Result is lowercased so callers can compare against a normalised
+ * catalog value. The SQL twin in 20261079000000 uses the same pattern.
  *
  * Pure + exported for Jest.
  */
 export function extractPriceChartingCardNumber(productName: string | null): string | null {
   if (!productName) return null;
-  const m = productName.match(/#([A-Za-z0-9]+)/);
+  const m = productName.match(/#([A-Za-z]*\d[A-Za-z0-9]*)/);
   if (!m) return null;
   return m[1].toLowerCase();
 }
 
 /**
- * True when the number embedded in a PriceCharting product-name matches the
- * primary number from our catalog's card_number.
+ * Collector-number prefixes that are OPTIONAL when comparing our card_number to
+ * PriceCharting's `#N`: promo-series prefixes one side prints and the other
+ * drops ("XY39" vs "#39", "SWSH020" vs "#20", "SWS020" vs "#SWSH20").
  *
- * "Charizard #4" vs "4/102"   → extract "4" vs "4"     → match → true (no mismatch)
- * "Pikachu #25"  vs "4/102"   → extract "25" vs "4"    → mismatch → false
- * "Foo #004/102" vs "4/102"   → "004" stripped to "4"  → match → true
+ * Deliberately ABSENT: the gallery / sub-set prefixes — TG (Trainer Gallery),
+ * GG (Galarian Gallery), RC (Radiant Collection), H (Aquapolis/Skyridge holo
+ * series), and bare SV. Those number a DIFFERENT card than the bare main-set
+ * number ("TG04" is not "#26", and in this catalog a bare "SV" prefix is only
+ * ever the Hidden/Shining Fates Shiny Vault — "SV49/SV94" is not "#49"), so they
+ * must match on BOTH sides. Scarlet & Violet promos carry "SVP", which is here.
+ * The SQL twin in 20261079000000 (rule A) uses this exact list.
+ */
+export const OPTIONAL_CARD_NUMBER_PREFIXES: ReadonlySet<string> = new Set([
+  "xy",
+  "sm",
+  "swsh",
+  "sws",
+  "svp",
+  "bw",
+  "dp",
+  "hgss",
+  "np",
+]);
+
+/** `<letters><digits><letters>`, lowercased — the shape both sides normally take. */
+const CARD_NUMBER_PARTS = /^([a-z]*)(\d+)([a-z]*)$/;
+
+/**
+ * True when two collector numbers name the same printing after normalization:
+ *   * the digit runs are equal once leading zeros are stripped ("004" == "4",
+ *     "H03" == "H3", "TG04" == "TG4");
+ *   * the letter suffixes are equal ("039a" == "39a", "39a" != "39");
+ *   * the letter prefixes are equal, OR both are blank-or-optional
+ *     (OPTIONAL_CARD_NUMBER_PREFIXES: "XY39" == "39", "SWS020" == "SWSH20"),
+ *     so a gallery prefix still never matches a bare number ("TG04" != "26",
+ *     and "TG04" != "4").
+ * Anything not of the `<letters><digits><letters>` shape falls back to exact
+ * (lowercased, trimmed) equality — the pre-2026-10-11 behaviour for those.
+ *
+ * Inputs are the PRIMARY part only (before any "/"). Pure + exported for Jest.
+ */
+export function cardNumbersEquivalent(a: string, b: string): boolean {
+  const x = a.trim().toLowerCase();
+  const y = b.trim().toLowerCase();
+  if (x === y) return true;
+  const px = x.match(CARD_NUMBER_PARTS);
+  const py = y.match(CARD_NUMBER_PARTS);
+  if (!px || !py) return false;
+  const digits = (d: string) => d.replace(/^0+(?=\d)/, "");
+  if (digits(px[2]) !== digits(py[2])) return false;
+  if (px[3] !== py[3]) return false;
+  if (px[1] === py[1]) return true;
+  const optional = (pre: string) => pre === "" || OPTIONAL_CARD_NUMBER_PREFIXES.has(pre);
+  return optional(px[1]) && optional(py[1]);
+}
+
+/** The primary part (before the first "/") of a catalog card_number, or null. */
+function primaryCardNumber(cardNumber: string | null): string | null {
+  const raw = (cardNumber ?? "").trim();
+  if (!raw) return null;
+  const primary = raw.split("/")[0].trim().toLowerCase();
+  return primary || null;
+}
+
+/**
+ * True when the number embedded in a PriceCharting product-name matches the
+ * primary number from our catalog's card_number (cardNumbersEquivalent).
+ *
+ * "Charizard #4"    vs "4/102"    → match
+ * "Pikachu #25"     vs "4/102"    → mismatch
+ * "Foo #39a"        vs "039a/185" → match (leading zeros, suffix kept)
+ * "Bar #H3"         vs "H03/H32"  → match
+ * "Baz #26"         vs "TG04/TG30"→ mismatch (gallery prefix is identity)
+ * "Qux #SWSH20"     vs "SWS020"   → match (optional promo prefixes)
  *
  * Returns true (no mismatch) when either side has no number — absence of a
  * '#N' in the product-name, or a blank/null catalog card_number, is not a
@@ -451,19 +758,9 @@ export function cardNumberMatchesProductName(
 ): boolean {
   const pcNum = extractPriceChartingCardNumber(productName);
   if (!pcNum) return true;
-
-  const raw = (cardNumber ?? "").trim();
-  if (!raw) return true;
-
-  // Take the portion before the first '/'.
-  const primary = raw.split("/")[0].trim().toLowerCase();
+  const primary = primaryCardNumber(cardNumber);
   if (!primary) return true;
-
-  // Strip leading zeros for purely numeric values so "004" == "4".
-  const normalize = (s: string): string =>
-    /^\d+$/.test(s) ? String(parseInt(s, 10)) : s;
-
-  return normalize(pcNum) === normalize(primary);
+  return cardNumbersEquivalent(pcNum, primary);
 }
 
 /**
@@ -498,6 +795,12 @@ export function extractLoosePriceCents(body: unknown): number | null {
  * only `q` — there is no server-side category/console filter (checked against
  * the API documentation, 2026-10-05) — so the guard has to be client-side.
  *
+ * `target` (required) is the card being resolved — full name, set, number and
+ * sealed-ness — so extractPriceChartingMatch() can choose the right PRINTING
+ * among the hits, or refuse when it is absent (data-audit PR 8). The query
+ * string itself is unchanged: it still omits the number, so every printing in
+ * a set gets the same response and the choice happens client-side.
+ *
  * Returns null when the token is unset, the request fails, or nothing matched.
  * Never throws.
  */
@@ -506,6 +809,7 @@ export async function searchPriceCharting(
   name: string,
   cardSet: string | null,
   expectedGame: PriceChartingGame,
+  target: PriceChartingMatchTarget,
 ): Promise<PriceChartingMatch | null> {
   if (!token) {
     console.warn("[pricecharting] PRICECHARTING_API_KEY unset — search skipped");
@@ -541,7 +845,7 @@ export async function searchPriceCharting(
   // Pass the CARD NAME only (not `q`, which appends the set) — the bar is
   // "does the matched product name share an identity token with the card we
   // asked for", and set words rarely appear in a product-name.
-  const match = extractPriceChartingMatch(body, name, expectedGame);
+  const match = extractPriceChartingMatch(body, name, expectedGame, target);
   if (match?.lowConfidence) {
     // Surfaced for the verification pass the spike calls for — the mapping row
     // also stores the flag, so these are queryable later, not just log noise.
