@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Bulk sold-comp outlier review on /admin (data-audit PR 9)
+
+**Landed:** built 2026-10-11 on `data-audit/pr9-outlier-review-tool`; **not merged, not applied to prod.** Land order: `supabase db push` (`20261080000000`) first, then merge — the panel reads the new view columns and calls the new RPCs.
+
+**What it does (operator's view).** The Sold Comp Outliers panel can be filtered (source, low/high side, PriceCharting flags, set, reviewed/unreviewed) and reviewed in bulk: tick rows or "select all matching" (up to 200 per action, and it says when the filter matches more), see a preview with counts by source, then confirm. **Wrong match** (PriceCharting rows only) also negative-caches each card's PriceCharting mapping so the next refresh cannot bring the wrong value back; **Looks right** in bulk is only offered once a filter narrows the list; **Bad data** works for any source.
+
+**Why.** 634 outliers on prod after PR 8, reviewable only one click at a time, and a PriceCharting `bad_data` verdict does not stick (the next refresh re-writes it from the same mapping).
+
+**Verified.** DB-backed `bulkOutlierReview.integration.test.ts` 18/18 on the local stack (anon has no EXECUTE, non-operators refused by the body and see no rows/facets; cap 201 refused, 200 accepted; empty list refused; wrong match negative-caches with audit columns kept, inserts an orphan NULL row, deletes the card's PriceCharting snapshots on every finish and the comp, records bad_data with the operator as reviewer, skips non-PriceCharting/comp-less pairs; bulk verdicts produce rows identical to single `review_sold_comp()`; a bulk confirmed_correct drops the digest's `outlier_count` by exactly the confirmed rows, run in a rolled-back psql transaction). Vitest `outlierReview.test.ts` 17 + `SoldCompOutlierPanel.test.tsx` 5; full listing-admin Vitest 1,284/1,284; `tsc --noEmit` clean; root Jest 461/461.
+
+**Not verified.** No browser pass of the panel (layout, wrapping of the filter row, the confirm box styling in either theme). No prod run. The outlier list is ordered by the view's ORDER BY, which PostgREST does not restate — "first 200" relies on that order surviving the LIMIT.
+
+---
+
 ## PriceCharting wrong-printing matches: prefer-then-refuse matcher, cleanup, deal gate (data-audit PR 8)
 
 **Landed:** built 2026-10-11 on `data-audit/pr8-pricecharting-printing-matches`; **not merged, not applied to prod.** Land order: merge (deploys the worker), then `supabase db push` (`20261079000000`), then `recompute-pricecharting-flags.ts --apply`.

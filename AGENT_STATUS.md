@@ -131,6 +131,17 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## data-audit-pr9-outlier-review-tool
+- Status: review
+- Owner: lead (data-pr-8 session), run mode (a) Agent-Teams (operator, 2026-10-11); build delegated to an ic-specialist
+- Updated: 2026-10-11T07:10Z
+- Task: Bulk outlier-review tool for the post-PR-8 `admin_sold_comp_outliers` remainder (634 on 2026-10-11: PC 307 low / 95 high, PPT 33/140, browse 55/1, observed 1/2). Branch `data-audit/pr9-outlier-review-tool`, migration `20261080000000`.
+- Decisions (2026-10-11, operator, all recommendations): (1) operator-only DEFINER RPC "wrong match" for PC rows = negative-cache mapping (keep matched_name/console_name) + delete comp + snapshots + record bad_data, list input, per-call cap, inv #9 revoke; (2) non-PC: bulk bad_data / confirmed_correct via existing review_sold_comp semantics, PPT high-side PR-2-capped rows can be bulk confirmed_correct; per-card source suppression for PPT/browse deferred until re-acquisition is measured; (3) Admin UI: filters (source/side/flags/set), select-all-in-filter capped ~200, count preview, confirm; (4) no default/unfiltered bulk confirmed_correct.
+- BUILT (IC, 9890d6f..7297856; restarted once after a session ended with nothing saved) + LEAD-VERIFIED 2026-10-11: integration bulkOutlierReview 18/18 (local), root jest 461/461, vitest outlierReview+SoldCompOutlierPanel 22/22 (IC: full suite 1284/1284), listing-admin tsc clean. New outlier view body run on prod as a SELECT = identical row set to the live view (634/634, 0 diff both ways), so the digest's outlier_count is unaffected. RPCs `review_sold_comps_bulk` + `mark_pricecharting_wrong_match_bulk`: DEFINER, direct profiles.is_operator check, cap 200, empty refused, revoked from public/anon, granted authenticated/service_role (added to inv #9 keep list). Wrong-match = negative-cache mapping -> delete card's PC snapshots -> review_sold_comp(bad_data) (deletes comp).
+- PR #113 OPENED 2026-10-11.
+- Next: operator review. Land order: `supabase db push` FIRST (panel reads new view columns + RPCs), then merge.
+- Blocker: none
+
 ## data-audit-pr8-pricecharting-printing-matches
 - Status: done
 - Owner: lead (data-pr-8 session), run mode (a) Agent-Teams (operator, 2026-10-11); investigation delegated to an ic-specialist
