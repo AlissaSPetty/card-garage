@@ -269,9 +269,9 @@ recorded here: it is asked fresh for every PR.
 | 2 | PokemonPriceTracker reads ~2× high on cheap cards | diagnosis, then `soldCompSource.ts`, portfolio blend (+ Edge mirror), alerts gate | yes (`20261074000000`) | **DONE** (#98, 2026-10-05) |
 | 3 | "Asking" badge is hidden on new releases; home "Top cards" ranks asking prices | `tcgPriceBasis.ts`, `HomePage.tsx` | no | **DONE** (#100, 2026-10-05) |
 | 4 | PriceCharting wrong matches: re-flag, block non-Pokémon, clean up | PC matcher, CLI script, cleanup migration | yes | **DONE** (#103, live 2026-10-08) |
-| 5 | Health digest: fix the false alarm | `run_data_health_digest()` restate | yes | now |
-| 6 | Sold-comp refresh capacity and freshness | enqueuers, refresh tiers | yes | **implemented** on `data-audit/pr6-sold-capacity` (`20261077000000`), not merged |
-| 7 | Deal coverage and the eBay call quota | eBay quota audit, then deal-crawl cadence | yes (step 2) | step 1 now, step 2 after PR 6's measurement |
+| 5 | Health digest: fix the false alarm | `run_data_health_digest()` restate | yes | **DONE** (#105, live 2026-10-08) |
+| 6 | Sold-comp refresh capacity and freshness | enqueuers, refresh tiers | yes | **DONE** (#108, live 2026-10-11) |
+| 7 | Deal coverage and the eBay call quota | eBay quota audit, then deal-crawl cadence | yes (step 2) | step 1 **DONE**; step 2 now (PR 6 landed) |
 
 **Why this grouping.** Each PR owns one user-facing claim and the code behind it, so a
 reviewer holds one mental model per PR:
