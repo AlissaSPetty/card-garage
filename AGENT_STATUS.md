@@ -134,10 +134,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## data-audit-pr8-pricecharting-printing-matches
 - Status: in-progress
 - Owner: lead (data-pr-8 session), run mode (a) Agent-Teams (operator, 2026-10-11); investigation delegated to an ic-specialist
-- Updated: 2026-10-11T05:02Z
+- Updated: 2026-10-11T05:40Z
 - Task: PR 8 of docs/DATA_AUDIT_FIX_PLAN.md — PriceCharting wrong-PRINTING matches (variant/full-art/secret → regular; sealed case/display/set-of-N → single unit) + the `admin_sold_comp_outliers` backlog (1,555 rows on 2026-10-11, PriceCharting 1,323). Branch `data-audit/pr8-pricecharting-printing-matches`, reserved migration `20261079000000`.
-- Step 1 (read-only, in progress): precision of each candidate rule on ~30-row samples (card_number_mismatch, sealed scope, missing variant marker, unflagged low side); what card_number_mismatch flags outside the outlier list (1,496 mappings); whether PC's search response contains the correct variant (refuse vs prefer); what the non-PC outliers are.
-- Next: report findings + precision table to operator, then decision gates (cleanup scope, matcher change, flag recompute, residual review, deal-gate tightening).
+- Step 1 DONE (IC, lead re-ran populations on prod 2026-10-11 — identical): rules A (card_number_mismatch, format-normalized, 1,288 comps, ~98%), B (sealed scope: case/display/set-of-N vs unit, product→card, code card→product; 100%/95%/100%), C2 (PC bracketed tag our card lacks, 100%/90% strict), C1n (Staff / Master Ball / Poké Ball pattern missing on PC side, 100%) together = 2,363 cards/comps, 5,922 snapshots; outliers 1,557 -> ~634. Rejected: variant-word rule as briefed (48%), all-low-side (82–93%). Root cause: query strips qualifiers and omits the number, so every in-set printing gets the same top hit. No PC API key locally, so the claim that the correct variant is in the same response is unverified. Also: review_sold_comp('bad_data') does not stick (38 rows re-written at identical value). 224 PC comps have no mapping row.
+- Next: operator answers decision gates (cleanup scope, matcher prefer/refuse, flag normalization + recompute, residual ~634 review tooling, deal-gate tightening).
 - Coordination: PR 7 (`data-audit/pr7-deal-crawl-coverage`) raises deal-crawl coverage; until this lands part of that gain is fake deals on low-side PC comps (33 live /deals rows on 2026-10-11).
 - Blocker: none
 
