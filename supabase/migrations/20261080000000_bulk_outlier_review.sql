@@ -152,7 +152,7 @@ with (security_invoker = true)
 as
 with o as (
   select * from public.admin_sold_comp_outliers
-)
+), f as (
 select 'total'::text as dimension, 'all'::text as label, count(*)::int as n from o
 union all
 select 'source', o.source, count(*)::int from o group by o.source
@@ -164,15 +164,21 @@ select 'review', case when o.review_verdict is null then 'unreviewed' else 'revi
 union all
 select 'card_set', coalesce(o.card_set, ''), count(*)::int from o group by o.card_set
 union all
-select 'pc_flag', f.flag, count(*)::int
+select 'pc_flag', fl.flag, count(*)::int
   from o
   cross join lateral (values
     ('card_number_mismatch', o.pc_card_number_mismatch),
     ('console_name_mismatch', o.pc_console_name_mismatch),
     ('low_confidence', o.pc_low_confidence)
-  ) as f(flag, val)
- where f.val is true
- group by f.flag;
+  ) as fl(flag, val)
+ where fl.val is true
+ group by fl.flag
+)
+-- Explicit gate (invariant #8): the source view already returns no rows to a
+-- non-operator, but the 'total' branch would still emit a zero row.
+select f.dimension, f.label, f.n
+  from f
+ where (select public.is_operator());
 
 comment on view public.admin_sold_comp_outlier_facets is
   'Operator-only (security_invoker over the is_operator()-gated admin_sold_comp_outliers): long-format (dimension, label, n) counts — total, source, source:side, review state, card_set, PriceCharting flag — so the admin outlier panel never derives a count from a row-capped client read (20261080000000).';
