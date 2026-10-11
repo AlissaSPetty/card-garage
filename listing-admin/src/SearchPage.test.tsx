@@ -319,6 +319,12 @@ describe("SearchPage", () => {
 
       render(harness("/search?q=charizrd"));
       await screen.findByText(/Showing results for/);
+      // Sample only once the corrected term's own fetch has landed: the notice
+      // can render before that (legitimate) fetch fires, which read as a 4th
+      // call and flaked CI (expected 4 to be 3).
+      await waitFor(() =>
+        expect(screen.getByTestId("singles-grid")).toHaveTextContent("1 rows / 7 total"),
+      );
 
       const settled = fetchSingles.mock.calls.length;
       await new Promise((r) => setTimeout(r, 300));
