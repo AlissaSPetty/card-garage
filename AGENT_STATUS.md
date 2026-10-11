@@ -159,6 +159,16 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Next: none for PR 2. Follow-ups (not blocking): PPT `medianPrice` probe; browser pass; check first post-deploy portfolio snapshot vs live total.
 - Blocker: none
 
+## data-audit-pr7-deal-crawl-coverage
+- Status: in-progress (draft — HOLD apply until the PR 6 settle check on/after 2026-10-13)
+- Owner: data-pr-7 session (direct, run mode b)
+- Updated: 2026-10-11
+- Task: DATA_AUDIT_FIX_PLAN PR 7 step 2. Branch `data-audit/pr7-deal-crawl-coverage`, migration `20261078000000_deal_crawl_cadence_4min.sql` (market-comps-deal-refresh */6 -> */4).
+- Measured 2026-10-11 (prod, read-only): coverage 55.0% (8,626/15,684); ~620 eligible cards/day refreshed vs ~1,120 needed. EVERY deal + trickle run stops partial=true at the per-run Browse search cap (MARKET_COMPS_MAX_SEARCHES=2, clamped to the code min of 3) -> ~2 cards/run, ~1.4 searches/card. eBay buy.browse 1,220/5,000 ~22 h into the window (~1,330/day). invalid_client 401s: one more on 9-28 16:40, none since (intermittent eBay-side; token fetch has no retry — follow-up).
+- Gates answered 2026-10-11: (1) BOTH levers — */4 migration + operator sets MARKET_COMPS_MAX_SEARCHES=6; (2) target >= 75%, deal_coverage_low floor stays 55.
+- Next: on/after 2026-10-13 confirm PR 6 settled (time_budget_hits 0; stale_ratio_pct + sold_queue_ready_by_priority trending down), re-read the eBay quota, then mark PR ready. Operator: db push 20261078000000 + set the secret. Verify 7 d later: coverage up, no 429s, time_budget_hits 0.
+- Blocker: PR 6 settle check (date-gated).
+
 ## data-audit-pr6-sold-capacity
 - Status: review
 - Owner: data-pr-6 session (lead, run mode a — Agent-Teams); diagnosis delegated to an IC
@@ -197,7 +207,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
   - [ ] Ops after PR 4: outlier backlog triage — can start now (admin_sold_comp_outliers = 1,554 rows on 2026-10-08, 1,296 of them PriceCharting)
   - [x] PR 5 digest false positive + PC/queue metrics (mig 20261076000000) — DONE 2026-10-08, PR #105 merged, live on prod; MEE 24461 ack still an operator action
   - [ ] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — NOT before 2026-10-01 (72h at batch 22)
-  - [ ] PR 7 eBay quota audit (step 1 now, read-only) then deal-crawl cadence (mig 20261078000000)
+  - [ ] PR 7 eBay quota audit (step 1 DONE) then deal-crawl cadence (mig 20261078000000) — step 2 drafted 2026-10-11, see the data-audit-pr7-deal-crawl-coverage block
 - Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 2 = DONE (merged #98, live 2026-10-05). PR 3 = DONE (merged #100). PR 4 = DONE (merged #103, live 2026-10-08). PR 5 = DONE (merged #105, live 2026-10-08). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
 - Next: operator picks run mode (a/b) for the next piece. Open: Ops outlier triage (after PR 4), PR 6 (measurement window opened 2026-10-01), PR 7 step 2 (waits on PR 6). PR 5 is done; any further digest metric needs its own `run_data_health_digest()` restate from 20261076000000.
 - Blocker: none — waiting on operator assignment (no push to main / no db push / no secrets set without operator).
