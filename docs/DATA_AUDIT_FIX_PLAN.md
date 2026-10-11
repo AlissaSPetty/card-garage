@@ -318,7 +318,7 @@ recorded here: it is asked fresh for every PR.
 | 6 | Sold-comp refresh capacity and freshness | enqueuers, refresh tiers | yes | **DONE** (#108, live 2026-10-11) |
 | 7 | Deal coverage and the eBay call quota | eBay quota audit, then deal-crawl cadence | yes (step 2) | step 1 **DONE**; step 2 now (PR 6 landed) |
 | 8 | PriceCharting wrong-printing matches + outlier backlog | PC matcher, cleanup migration, `market_deal_finder` PC exemption | yes (`20261079000000`) | **DONE** (#111, live 2026-10-11) |
-| 9 | Bulk outlier-review tool | review RPCs, outlier view columns, `/admin` outliers panel | yes (`20261080000000`) | built 2026-10-11, not landed |
+| 9 | Bulk outlier-review tool | review RPCs, outlier view columns, `/admin` outliers panel | yes (`20261080000000`) | **DONE** (#113, live 2026-10-11) |
 
 **Why this grouping.** Each PR owns one user-facing claim and the code behind it, so a
 reviewer holds one mental model per PR:

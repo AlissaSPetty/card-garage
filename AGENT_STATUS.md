@@ -132,14 +132,17 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## data-audit-pr9-outlier-review-tool
-- Status: review
+- Status: done
 - Owner: lead (data-pr-8 session), run mode (a) Agent-Teams (operator, 2026-10-11); build delegated to an ic-specialist
-- Updated: 2026-10-11T07:10Z
+- Updated: 2026-10-11T08:00Z
 - Task: Bulk outlier-review tool for the post-PR-8 `admin_sold_comp_outliers` remainder (634 on 2026-10-11: PC 307 low / 95 high, PPT 33/140, browse 55/1, observed 1/2). Branch `data-audit/pr9-outlier-review-tool`, migration `20261080000000`.
 - Decisions (2026-10-11, operator, all recommendations): (1) operator-only DEFINER RPC "wrong match" for PC rows = negative-cache mapping (keep matched_name/console_name) + delete comp + snapshots + record bad_data, list input, per-call cap, inv #9 revoke; (2) non-PC: bulk bad_data / confirmed_correct via existing review_sold_comp semantics, PPT high-side PR-2-capped rows can be bulk confirmed_correct; per-card source suppression for PPT/browse deferred until re-acquisition is measured; (3) Admin UI: filters (source/side/flags/set), select-all-in-filter capped ~200, count preview, confirm; (4) no default/unfiltered bulk confirmed_correct.
 - BUILT (IC, 9890d6f..7297856; restarted once after a session ended with nothing saved) + LEAD-VERIFIED 2026-10-11: integration bulkOutlierReview 18/18 (local), root jest 461/461, vitest outlierReview+SoldCompOutlierPanel 22/22 (IC: full suite 1284/1284), listing-admin tsc clean. New outlier view body run on prod as a SELECT = identical row set to the live view (634/634, 0 diff both ways), so the digest's outlier_count is unaffected. RPCs `review_sold_comps_bulk` + `mark_pricecharting_wrong_match_bulk`: DEFINER, direct profiles.is_operator check, cap 200, empty refused, revoked from public/anon, granted authenticated/service_role (added to inv #9 keep list). Wrong-match = negative-cache mapping -> delete card's PC snapshots -> review_sold_comp(bad_data) (deletes comp).
 - PR #113 OPENED 2026-10-11.
-- Next: operator review. Land order: `supabase db push` FIRST (panel reads new view columns + RPCs), then merge.
+- LANDED 2026-10-11: operator applied `20261080000000` then merged #113 (`b168bdf`); main ci + schema-drift green. Lead verified on prod: migration recorded; bulk RPCs EXECUTE authenticated yes / anon + PUBLIC no; item parser not callable by authenticated; outlier view 634 rows (unchanged row set), facets view populated.
+- FIRST REVIEW PASS (operator, same day): outliers 634 -> 234 (400 reviews); PC low 308 -> 3; remaining PPT 172 (139 high / 33 low), browse 56, observed 3. 20 reviewed rows already back at the identical value after bad_data (PPT/browse/observed — no mapping to null) = the measurement the deferred per-card source block was waiting on.
+- CHECK-IN: one-shot pg_cron `data-audit-checkin-20261014` (jobid 101, `0 16 14 10 *`) posts deal coverage (PR 7, target >= 75%), deals, outliers by source/side, reviewed/re-acquired counts and the latest digest issues to the digest's Discord webhook, then unschedules itself. Body dry-run on prod 2026-10-11 (no post, no unschedule) completed without error. Cancel: `select cron.unschedule('data-audit-checkin-20261014');`
+- Next: follow-ups, not blocking: per-card source block for PPT/browse re-acquisition (decide after the 10-14 check-in); digit-only token tightening of the PC overlap bar; the 178 orphan PC comps; browser pass of the panel.
 - Blocker: none
 
 ## data-audit-pr8-pricecharting-printing-matches
@@ -230,7 +233,8 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
   - [x] PR 2 PPT cheap-card bias (mig 20261074000000) — DONE 2026-10-05, PR #98 merged, live on prod
   - [x] PR 3 Asking badge on new releases + home Top-cards ranking (frontend only) — DONE 2026-10-05, PR #100 merged
   - [x] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — DONE 2026-10-08, PR #103 merged, migration applied + flags recomputed on prod; 48 h re-acquire check PASSED 2026-10-10 (0 PC comps on negative-cached cards)
-  - [ ] Ops after PR 4: outlier backlog triage — PR 8 cleared the rule-selectable part (1,557 -> 634 on 2026-10-11); the remainder waits on the bulk-review tool follow-up
+  - [x] Ops after PR 4: outlier backlog triage — PR 8 cleared the rule-selectable part (1,557 -> 634); PR 9's tool + the operator's first pass took it to 234 on 2026-10-11 (remainder mostly PPT/browse; re-check 2026-10-14 via the data-audit-checkin job)
+  - [x] PR 9 bulk outlier-review tool (mig 20261080000000) — DONE 2026-10-11, PR #113 merged, live on prod
   - [x] PR 8 PriceCharting wrong-printing matches + deal-gate tightening (mig 20261079000000) — DONE 2026-10-11, PR #111 merged, live on prod
   - [x] PR 5 digest false positive + PC/queue metrics (mig 20261076000000) — DONE 2026-10-08, PR #105 merged, live on prod; MEE 24461 ack still an operator action
   - [x] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — DONE 2026-10-11, PR #108 merged, migration applied on prod
