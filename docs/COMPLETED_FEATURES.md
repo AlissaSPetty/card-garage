@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## PriceCharting wrong-printing matches: prefer-then-refuse matcher, cleanup, deal gate (data-audit PR 8)
+
+**Landed:** built 2026-10-11 on `data-audit/pr8-pricecharting-printing-matches`; **not merged, not applied to prod.** Land order: merge (deploys the worker), then `supabase db push` (`20261079000000`), then `recompute-pricecharting-flags.ts --apply`.
+
+**What it does (operator's view).** A PriceCharting price on a Full Art, Trainer Gallery, Master Ball Pattern or Staff card is no longer the regular card's price, and a booster box's price is no longer its case's. The matcher picks the search hit with the right number and printing (or sealed scope) and refuses when there is none; the one-off migration removes the wrong-printing values already stored and negative-caches their mappings; `/deals` no longer exempts a low PriceCharting comp unless its mapping is live and unflagged.
+
+**Why.** The PriceCharting query omits the collector number and strips our qualifiers, so every printing in a set got the same response and the same top hit. Measured on prod 2026-10-11: `admin_sold_comp_outliers` 1,557 (PriceCharting 1,325); 33 live deals rested on a PriceCharting outlier comp; operator `bad_data` reviews were being re-written by the next refresh.
+
+**Verified.** Root Jest `__tests__/listingPipeline` 461/461 (matcher: normalization, prefer/refuse for singles and sealed, wrong-game and token-overlap refusals still win). DB-backed `pricechartingPrintingCleanup.integration.test.ts` 29/29 on the local stack (migration run verbatim twice in a rolled-back txn: each rule's fixture selected, neighbours untouched, orphan handling, idempotent second run, deal view incl. as anon); mutation-checked (an INVOKER helper fails the anon case; dropping the gate fails both flag cases). Worker `deno check` clean. Prod measured read-only: 2,588 cards / 2,361 comps / 6,154 snapshots; outliers 1,557 → 634; deals 1,234 → 1,118 (PriceCharting outlier deals 33 → 1); flag recompute dry run `card_number_mismatch` 1,496 → 1,452.
+
+**Not verified.** No prod run. Whether the correct printing is actually present in PriceCharting's search response for most cards (no API key locally) — where it is not, the matcher now refuses and the card falls to Browse. Precision figures are hand-checked samples, not the full selection. The 180 orphan comps no rule can judge are untouched.
+
+---
+
 ## Sold-comp refresh capacity and freshness (data-audit PR 6)
 
 **Landed:** built 2026-10-08 on `data-audit/pr6-sold-capacity`; **not merged, not applied to prod.** Migration `20261077000000_sold_capacity_rotation.sql` must be applied before the Edge deploy.
