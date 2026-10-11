@@ -131,6 +131,16 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## data-audit-pr8-pricecharting-printing-matches
+- Status: in-progress
+- Owner: lead (data-pr-8 session), run mode (a) Agent-Teams (operator, 2026-10-11); investigation delegated to an ic-specialist
+- Updated: 2026-10-11T05:02Z
+- Task: PR 8 of docs/DATA_AUDIT_FIX_PLAN.md — PriceCharting wrong-PRINTING matches (variant/full-art/secret → regular; sealed case/display/set-of-N → single unit) + the `admin_sold_comp_outliers` backlog (1,555 rows on 2026-10-11, PriceCharting 1,323). Branch `data-audit/pr8-pricecharting-printing-matches`, reserved migration `20261079000000`.
+- Step 1 (read-only, in progress): precision of each candidate rule on ~30-row samples (card_number_mismatch, sealed scope, missing variant marker, unflagged low side); what card_number_mismatch flags outside the outlier list (1,496 mappings); whether PC's search response contains the correct variant (refuse vs prefer); what the non-PC outliers are.
+- Next: report findings + precision table to operator, then decision gates (cleanup scope, matcher change, flag recompute, residual review, deal-gate tightening).
+- Coordination: PR 7 (`data-audit/pr7-deal-crawl-coverage`) raises deal-crawl coverage; until this lands part of that gain is fake deals on low-side PC comps (33 live /deals rows on 2026-10-11).
+- Blocker: none
+
 ## data-audit-pr1-deal-both-anchors
 - Status: done
 - Owner: lead (this session, Agent-Teams) — delegating implementation to an ic-specialist
