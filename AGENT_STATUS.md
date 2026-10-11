@@ -195,12 +195,12 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
   - [x] PR 2 PPT cheap-card bias (mig 20261074000000) — DONE 2026-10-05, PR #98 merged, live on prod
   - [x] PR 3 Asking badge on new releases + home Top-cards ranking (frontend only) — DONE 2026-10-05, PR #100 merged
   - [x] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — DONE 2026-10-08, PR #103 merged, migration applied + flags recomputed on prod; 48 h re-acquire check auto-posts to Discord 2026-10-10 04:15Z (pg_cron job 94)
-  - [ ] Ops after PR 4: outlier backlog triage — can start now (admin_sold_comp_outliers = 1,554 rows on 2026-10-08, 1,296 of them PriceCharting)
+  - [ ] PR 8 PriceCharting wrong-printing matches + outlier backlog (mig 20261079000000) — replaces the "Ops after PR 4: outlier triage" item: re-measured 2026-10-11, the 1,030 low-side PC outliers are mostly wrong matches (variant→regular printing, case→single unit), not genuine prices; see DATA_AUDIT_FIX_PLAN.md "Ops task after PR 4"
   - [x] PR 5 digest false positive + PC/queue metrics (mig 20261076000000) — DONE 2026-10-08, PR #105 merged, live on prod; MEE 24461 acked 2026-10-08
   - [x] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — DONE 2026-10-11, PR #108 merged, live on prod; 48 h time_budget_hits check pending
   - [ ] PR 7 eBay quota audit (step 1 DONE 2026-09-28) then deal-crawl cadence (mig 20261078000000) — step 2 unblocked by PR 6
 - Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 2 = DONE (merged #98, live 2026-10-05). PR 3 = DONE (merged #100). PR 4 = DONE (merged #103, live 2026-10-08). PR 5 = DONE (merged #105, live 2026-10-08; MEE 24461 acked). PR 6 = DONE (merged #108, live 2026-10-11). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
-- Next: operator picks run mode (a/b) for the next piece. Open: Ops outlier triage (after PR 4), PR 7 step 2 (unblocked 2026-10-11). PR 5 is done; any further digest metric needs its own `run_data_health_digest()` restate from 20261076000000.
+- Next: operator picks run mode (a/b) for the next piece. Open: PR 7 step 2 (unblocked 2026-10-11), PR 8 (PC wrong matches + outlier backlog). PR 5 is done; any further digest metric needs its own `run_data_health_digest()` restate from 20261076000000.
 - Blocker: none — waiting on operator assignment (no push to main / no db push / no secrets set without operator).
 
 ## launch-window-price-freeze
