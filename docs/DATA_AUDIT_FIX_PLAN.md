@@ -202,6 +202,24 @@ recorded here: it is asked fresh for every PR.
   21 d for cards with a priced comp; (4) fix C: yes; (5) cache PPT "empty" results with
   the miss-cache TTL (7 d / 2 d), unless graded is data. All five are in
   `20261077000000` + the Edge change (branch `data-audit/pr6-sold-capacity`).
+- **2026-10-11, PR 9 (bulk outlier-review tool), operator decisions:**
+  1. **"Wrong match" for PriceCharting rows** = a new operator-only SECURITY DEFINER RPC
+     over a capped list of (card, finish) pairs: negative-cache the mapping (id NULL,
+     audit columns kept, a NULL row inserted if none), delete the card's PriceCharting
+     snapshots, then the comp, and record `bad_data` with `review_sold_comp()`'s
+     semantics. Non-PriceCharting pairs are skipped and reported. Direct
+     `profiles.is_operator` check; invariant #9 grants as `review_sold_comp`.
+  2. **Bulk `bad_data` / `confirmed_correct` for any source**, same cap, exactly
+     `review_sold_comp()`'s semantics; bulk `confirmed_correct` refuses an empty list.
+     No per-card source suppression for PPT/Browse in this PR.
+  3. **Admin UI** in the existing outliers panel: filters (source, low/high side, the
+     three PriceCharting flags, card set, reviewed/unreviewed), row checkboxes + "select
+     all matching" capped at the RPC cap (and saying so), a preview stating counts by
+     source before submit, then a confirm step; "Wrong match" only when every selected
+     row is PriceCharting. Counts come from the server.
+  4. **Bulk `confirmed_correct` is never the default and never offered unfiltered** —
+     disabled until a filter is set and rows are explicitly selected (intended use:
+     source = PPT + high side, the PR 2 cheap-inflated rows).
 - **2026-10-11, PR 7 step 2 gates (run as (b) direct):** (1) do **both**: migration
   `20261078000000` moves `market-comps-deal-refresh` `*/6` → `*/4`, **and** the operator
   sets `MARKET_COMPS_MAX_SEARCHES` 2 → 6. Re-measurement found every crawl run stops at the
@@ -300,6 +318,7 @@ recorded here: it is asked fresh for every PR.
 | 6 | Sold-comp refresh capacity and freshness | enqueuers, refresh tiers | yes | **DONE** (#108, live 2026-10-11) |
 | 7 | Deal coverage and the eBay call quota | eBay quota audit, then deal-crawl cadence | yes (step 2) | step 1 **DONE**; step 2 now (PR 6 landed) |
 | 8 | PriceCharting wrong-printing matches + outlier backlog | PC matcher, cleanup migration, `market_deal_finder` PC exemption | yes (`20261079000000`) | **DONE** (#111, live 2026-10-11) |
+| 9 | Bulk outlier-review tool | review RPCs, outlier view columns, `/admin` outliers panel | yes (`20261080000000`) | built 2026-10-11, not landed |
 
 **Why this grouping.** Each PR owns one user-facing claim and the code behind it, so a
 reviewer holds one mental model per PR:
@@ -985,9 +1004,56 @@ by the OLD matcher after the cleanup has run (push-first leaves that window open
 nothing would catch what it creates). Either order is otherwise safe.
 
 ### Follow-ups (not in PR 8)
-- Bulk outlier-review tool acting on the mapping (separate PR, sized after landing).
+- Bulk outlier-review tool acting on the mapping → **PR 9** below.
 - Digit-only token tightening of the overlap bar.
 - The 180 orphan PC comps no rule can judge.
+
+---
+
+## PR 9 — Bulk outlier-review tool
+
+> Built 2026-10-11 on `data-audit/pr9-outlier-review-tool`. Decisions: the 2026-10-11
+> PR 9 log entry. Not landed.
+
+### Observed (2026-10-11, prod, read-only, after PR 8)
+`admin_sold_comp_outliers` = 634: PriceCharting 308 low / 95 high, PPT 33 low / 139
+high, browse_estimate 55 low / 1 high, observed 1 low / 2 high. Only
+`review_sold_comp()` (one row per click) existed, and for PriceCharting a `bad_data`
+verdict does not stick. What the new filters show today:
+- **PPT high side: 139**, of which **119** match `ppt_cheap_inflated()` (PR 2 class,
+  already dimmed / capped / alert-gated) — the intended bulk "Looks right" target.
+  127 are unreviewed; **12 carry a `bad_data` verdict whose pin still matches**, i.e. PPT
+  re-wrote the same value after a bad_data review (the PriceCharting "doesn't stick"
+  pattern exists for PPT too, at a smaller scale).
+- **PriceCharting low: 308** (all unreviewed): `console_name_mismatch` 278,
+  `low_confidence` 35, `card_number_mismatch` **0** (PR 8 rule A removed them), 20 with
+  no mapping row (orphans). **PriceCharting high: 95**: `console_name_mismatch` 71,
+  `low_confidence` 10, 3 orphans, 10 pinned `bad_data`.
+- Browse low 55 (all unreviewed).
+
+### Fix
+1. **Migration `20261080000000`:**
+   - `admin_sold_comp_outliers` gains appended columns `card_set`, `side`,
+     `pc_card_number_mismatch`, `pc_console_name_mismatch`, `pc_low_confidence`,
+     `pc_mapping_live` (flags NULL unless source = pricecharting). Same row set — the
+     digest's `outlier_count` is unchanged.
+   - `admin_sold_comp_outlier_facets` (security_invoker, operator-gated):
+     `(dimension, label, n)` counts for the panel's filter options.
+   - `review_sold_comps_bulk(p_items jsonb, p_verdict text, p_note text)` and
+     `mark_pricecharting_wrong_match_bulk(p_items jsonb, p_note text)`; cap
+     `bulk_outlier_review_cap()` = 200 (raw list length; more is refused, never
+     truncated); empty lists refused; jsonb counts returned.
+2. **UI:** `listing-admin/src/SoldCompOutlierPanel.tsx` + pure `outlierReview.ts`.
+
+### Land order
+`supabase db push` **first**, then merge: the panel queries the new view columns and
+calls the new RPCs, so merging first breaks `/admin`'s outlier panel until the push.
+Nothing in the migration depends on the code.
+
+### Verification
+- DB-backed `__tests__/integration/bulkOutlierReview.integration.test.ts` (18).
+- Vitest `outlierReview.test.ts` (17) + `SoldCompOutlierPanel.test.tsx` (5).
+- Not verified: a browser pass of the panel; behaviour against prod data.
 
 ---
 
