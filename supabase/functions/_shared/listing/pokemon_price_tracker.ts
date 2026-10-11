@@ -111,6 +111,42 @@ export function pptMissCacheFresh(
   return missedAt > nowMs - ttlDays * 24 * 60 * 60 * 1000;
 }
 
+/**
+ * PPT negative-cache check across BOTH cached outcomes on a
+ * ppt_lookup_misses row (data-audit PR 6, 2026-10-08):
+ *   - last_miss_at  — the card is not in PPT's database at all;
+ *   - last_empty_at — PPT knows the card but has no ungraded sold data AND no
+ *                     graded data either (see pptEmptyIsCacheable).
+ * Same TTL for both (7 d, 2 d for newest-release sets): an empty flips to data
+ * no faster than a miss does — measured 2026-10-08 on the closest observable
+ * population (PPT returned graded data but no ungraded comp), 2 of 3,818
+ * cards gained a PPT ungraded comp within 7 days (0 of 120 on the
+ * PriceCharting-mapped cards re-polled ~daily). Pure.
+ */
+export function pptLookupCacheFresh(
+  row: { last_miss_at?: string | null; last_empty_at?: string | null } | null,
+  isNewestReleaseSet: boolean,
+  nowMs: number,
+): boolean {
+  if (!row) return false;
+  return (
+    pptMissCacheFresh(row.last_miss_at ?? null, isNewestReleaseSet, nowMs) ||
+    pptMissCacheFresh(row.last_empty_at ?? null, isNewestReleaseSet, nowMs)
+  );
+}
+
+/**
+ * True when a PPT response is a cacheable "empty": no ungraded sold data AND
+ * no graded data. A graded-only card (ungraded empty, graded data) must NOT be
+ * cached — the lookup is how its graded prices refresh. Pure.
+ */
+export function pptEmptyIsCacheable(
+  sold: PptSoldResult,
+  graded: PptGradedResult | null | undefined,
+): boolean {
+  return sold.kind === "empty" && graded?.kind !== "data";
+}
+
 function dollarsToCents(value: unknown): number | null {
   const n = typeof value === "number" ? value : Number.parseFloat(String(value ?? ""));
   if (!Number.isFinite(n) || n <= 0 || n > MAX_PLAUSIBLE_PRICE_USD) return null;
