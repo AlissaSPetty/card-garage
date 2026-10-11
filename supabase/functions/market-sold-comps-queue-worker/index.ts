@@ -209,7 +209,9 @@ async function processQueue(
     .from("pokemon_card_images")
     .select(
       // retail_price_cents: MSRP baseline for the sealed sold guard (2026-07-25).
-      "id, name, card_set, card_number, tcgplayer_prices_by_finish, tcgplayer_price_cents, tcgplayer_product_id, retail_price_cents",
+      // rarity: the PriceCharting matcher's sealed-vs-single discriminator
+      // (blank number AND blank rarity = sealed; data-audit PR 8).
+      "id, name, card_set, card_number, rarity, tcgplayer_prices_by_finish, tcgplayer_price_cents, tcgplayer_product_id, retail_price_cents",
     )
     .in("id", uniqueCardIds);
   if (cardError) {
@@ -221,6 +223,7 @@ async function processQueue(
       name: string | null;
       card_set: string | null;
       card_number: string | null;
+      rarity: string | null;
       tcgplayer_prices_by_finish: unknown;
       tcgplayer_price_cents: number | null;
       tcgplayer_product_id: number | string | null;
