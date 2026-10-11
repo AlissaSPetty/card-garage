@@ -51,7 +51,7 @@ records kept for the paper trail their migrations cite).
 
 ## Sold-comp refresh capacity and freshness (data-audit PR 6)
 
-**Landed:** built 2026-10-08 on `data-audit/pr6-sold-capacity`; **not merged, not applied to prod.** Migration `20261077000000_sold_capacity_rotation.sql` must be applied before the Edge deploy.
+**Landed:** merged 2026-10-11 as PR #108 (`81baf09`). **Live on prod 2026-10-11:** the operator applied migration `20261077000000_sold_capacity_rotation.sql` before the merge, so the Edge deploy found the new `ppt_lookup_misses` columns. Verified after apply (read-only): the remote migration history lists it; the four `sold-comps-ppt-tranche-05/-20/-35/-50` jobs (`market_sold_sweep_background(0, 25, 2)`) replaced the single `:45` job; the one-off cleanup took the ready priority-30 queue from 3,992 rows to 17; `last_empty_at`/`empties` exist on `ppt_lookup_misses`; CI `deploy-functions` deployed the Edge code and `schema-drift` passes on main.
 
 **What it does (operator's view).** Sold prices stay fresher without making the worker any bigger, and the worker stops running out of time. Five changes: the hourly PPT tranche runs as four smaller jobs; PriceCharting-mapped cards refresh every 3 days instead of all of them every day; a cold card with a real price refreshes every 21 days instead of 30; priced comps on non-primary finishes (Reverse Holo, etc.) refresh too; and a card PPT knows but has no sales for stops costing PPT credits for 7 days.
 
@@ -59,7 +59,7 @@ records kept for the paper trail their migrations cite).
 
 **Verified.** Local Supabase stack (data copy ~2026-09-17): migration applied, both functions exercised (counts, priorities, sealed → Normal, stalest-first dequeue order, idempotent second run, anon/authenticated denied), cron jobs inspected. DB-backed `__tests__/integration/soldCapacityRotation.integration.test.ts` (14; mutation-checked) plus Jest `marketRefresh.test.ts` / `pokemonPriceTracker.test.ts`; `deno check` on the worker.
 
-**Not verified.** No prod run yet. Whether `time_budget_hits` returns to 0; how much PPT credit the empty cache actually saves (empties were never recorded before, so it is unmeasured — likely small, because most PPT "empty" responses carry graded data and are deliberately not cached); the PPT empty→data flip rate (only a proxy population was measurable: 2 of 3,818 within 7 days).
+**Not verified.** Prod effect over time: whether `time_budget_hits` returns to 0 (it was 3/24 h just before landing, 7–11 on 10-08); whether `stale_ratio_pct` (30.6 on 10-10) and the priority-30 backlog fall; how much PPT credit the empty cache actually saves (empties were never recorded before, so it is unmeasured — likely small, because most PPT "empty" responses carry graded data and are deliberately not cached); the PPT empty→data flip rate (only a proxy population was measurable: 2 of 3,818 within 7 days).
 
 ---
 

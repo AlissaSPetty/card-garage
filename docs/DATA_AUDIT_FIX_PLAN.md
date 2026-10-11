@@ -58,7 +58,7 @@ Delete this file (or move it to `docs/decisions/`) once every PR below is closed
    | PR 5 | `20261076000000` |
    | PR 6 | `20261077000000` |
    | PR 7 | `20261078000000` |
-   | PR 8 | `20261079000000` |
+   | PR 8 | `20261079000000` (added 2026-10-11) |
 
 6. **Prod is read-only for you.** Measure with SELECTs only:
    ```sh
@@ -202,7 +202,12 @@ recorded here: it is asked fresh for every PR.
   target comp, stalest first, no silent cap); (3) fix B: shorten the cold interval to
   21 d for cards with a priced comp; (4) fix C: yes; (5) cache PPT "empty" results with
   the miss-cache TTL (7 d / 2 d), unless graded is data. All five are in
-  `20261077000000` + the Edge change (branch `data-audit/pr6-sold-capacity`).
+  `20261077000000` + the Edge change. **PR 6: DONE — merged 2026-10-11 (PR #108,
+  `81baf09`), run as (a) Agent-Teams; migration applied to prod before the merge.**
+  Open follow-up (operator): whether graded-only cards get their own slower PPT
+  cadence — the empty cache only saves ~100–150 credits/day because most empties carry
+  graded data. PR 7 step 2 is unblocked; it should read `time_budget_hits` after 48 h
+  before spending more eBay calls.
 - **2026-10-11, PR 9 (bulk outlier-review tool), operator decisions:**
   1. **"Wrong match" for PriceCharting rows** = a new operator-only SECURITY DEFINER RPC
      over a capped list of (card, finish) pairs: negative-cache the mapping (id NULL,
@@ -752,6 +757,34 @@ row by row, propose a small bulk-review tool as its own PR, and ask the operator
 first. Target: `outlier_growth` stops firing because new outliers are rare and get
 reviewed, not because the metric was muted.
 
+**Re-measured 2026-10-11 → promoted to PR 8 (see below).** 1,555 outliers, 1,519
+unreviewed (36 `bad_data`, 0 `confirmed_correct`): PriceCharting 1,323 · PPT 173 ·
+browse_estimate 56 · observed 3. `outlier_growth` still fires (digest `outlier_count`
+1,542 on 10-10).
+
+**The low side is NOT genuine vintage pricing — it is mostly wrong PriceCharting
+matches.** An earlier recap assumed the 1,030 PriceCharting comps under 0.25× TCG were
+the "vintage ungraded sits below TCGplayer" case; sampling refuted it:
+- Singles (852 low-side): secret / full-art / promo / variant matched to the REGULAR
+  printing — e.g. Gyarados V (Full Art) 171/203, TCG $18.89, stored PC $2.62 from
+  "Gyarados V #28"; Flannery (Secret) 215/198 → "Flannery #139". 349 carry
+  `card_number_mismatch`, 531 `console_name_mismatch` (weaker: known false positives
+  on promo/League sets), 115 no flag, 59 no mapping row at all.
+- Sealed (178 low-side): 104 are case / display / "[Set of N]" SKUs matched to ONE
+  unit — e.g. Rebel Clash Booster Box **Case** (TCG $5,800) → "Booster Box" ($443).
+- High side (293, > 4×): 241 singles (116 number-mismatch) + 52 sealed.
+- 33 live `/deals` rows rest on a PriceCharting comp that is in the outlier list
+  (the low side is exempt from the deal ratio gate since `20261061000000`).
+- 1,496 live mappings carry `card_number_mismatch` catalog-wide, not just outliers.
+
+**Why review verdicts alone don't work here:** `confirmed_correct` only silences the
+alarm (display still dims it, deals/alerts still use it, and the next 3-day PC refresh
+writes a new value that breaks the pin). `bad_data` deletes the comp but leaves the
+mapping, so the next refresh rewrites the same wrong price. The fix for a wrong match
+is the mapping (NULL `pricecharting_id` = negative cache), then the comp — PR 4's
+`20261075000000` pattern — plus a matcher change so the same class is refused at match
+time.
+
 ---
 
 ## PR 5 — Health digest: fix the false alarm
@@ -809,14 +842,16 @@ digest that is "healthy" when nothing is wrong. It has been unhealthy daily sinc
 
 ## PR 6 — Sold-comp refresh capacity and freshness
 
-> **IMPLEMENTED 2026-10-08** on `data-audit/pr6-sold-capacity` (not merged, not
-> applied): migration `20261077000000_sold_capacity_rotation.sql` + Edge changes in
+> **DONE 2026-10-11 — merged as PR #108 (`81baf09`), migration applied to prod
+> before the merge.** Migration `20261077000000_sold_capacity_rotation.sql` + Edge changes in
 > `_shared/listing/market_refresh.ts`, `pokemon_price_tracker.ts`,
 > `market_sold_comps_ingest_card.ts`. Done: [x] tranche split 4 × 25 (time-budget
 > fix) · [x] A, PriceCharting 3-day rotation (+ sealed → Normal target, stale p30
 > queue rows dropped) · [x] B, cold 21 d for priced cards (+ one-off pull-in) ·
-> [x] C, non-primary finishes (sweep Part C) · [x] PPT "empty" cache. Land the
-> migration before the Edge deploy. The section below is the original spec.
+> [x] C, non-primary finishes (sweep Part C) · [x] PPT "empty" cache. Post-apply
+> check: 4 tranche jobs live, ready priority-30 queue 3,992 → 17. Still to watch:
+> `time_budget_hits` → 0, `stale_ratio_pct` falling. The section below is the
+> original spec.
 
 **Earliest start: 2026-10-01** (72 h after the batch-22 change at 2026-09-28 03:04
 UTC). Changing enqueue policy while the capacity change is still settling would make
@@ -913,7 +948,8 @@ must be sized together from one measurement.
 **Why these changes are grouped:** raising the deal crawl spends eBay Browse calls,
 and the sold worker just started spending ~576 more of them. Nobody should raise either
 again without knowing the app's real eBay quota. Step 1 is read-only and should happen
-**now**; step 2 waits for it and for PR 6's measurement.
+**now**; step 2 waits for it and for PR 6's measurement. **Status 2026-10-11: step 1
+done (decisions log); PR 6 landed, so step 2 is unblocked.**
 
 ### Observed
 - Deal coverage 86% (9/9) → **66%** (9/27): 14,424 eligible cards, 9,507 with a BIN
