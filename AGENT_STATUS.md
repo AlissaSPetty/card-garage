@@ -131,6 +131,34 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## data-audit-pr9-outlier-review-tool
+- Status: done
+- Owner: lead (data-pr-8 session), run mode (a) Agent-Teams (operator, 2026-10-11); build delegated to an ic-specialist
+- Updated: 2026-10-11T08:00Z
+- Task: Bulk outlier-review tool for the post-PR-8 `admin_sold_comp_outliers` remainder (634 on 2026-10-11: PC 307 low / 95 high, PPT 33/140, browse 55/1, observed 1/2). Branch `data-audit/pr9-outlier-review-tool`, migration `20261080000000`.
+- Decisions (2026-10-11, operator, all recommendations): (1) operator-only DEFINER RPC "wrong match" for PC rows = negative-cache mapping (keep matched_name/console_name) + delete comp + snapshots + record bad_data, list input, per-call cap, inv #9 revoke; (2) non-PC: bulk bad_data / confirmed_correct via existing review_sold_comp semantics, PPT high-side PR-2-capped rows can be bulk confirmed_correct; per-card source suppression for PPT/browse deferred until re-acquisition is measured; (3) Admin UI: filters (source/side/flags/set), select-all-in-filter capped ~200, count preview, confirm; (4) no default/unfiltered bulk confirmed_correct.
+- BUILT (IC, 9890d6f..7297856; restarted once after a session ended with nothing saved) + LEAD-VERIFIED 2026-10-11: integration bulkOutlierReview 18/18 (local), root jest 461/461, vitest outlierReview+SoldCompOutlierPanel 22/22 (IC: full suite 1284/1284), listing-admin tsc clean. New outlier view body run on prod as a SELECT = identical row set to the live view (634/634, 0 diff both ways), so the digest's outlier_count is unaffected. RPCs `review_sold_comps_bulk` + `mark_pricecharting_wrong_match_bulk`: DEFINER, direct profiles.is_operator check, cap 200, empty refused, revoked from public/anon, granted authenticated/service_role (added to inv #9 keep list). Wrong-match = negative-cache mapping -> delete card's PC snapshots -> review_sold_comp(bad_data) (deletes comp).
+- PR #113 OPENED 2026-10-11.
+- LANDED 2026-10-11: operator applied `20261080000000` then merged #113 (`b168bdf`); main ci + schema-drift green. Lead verified on prod: migration recorded; bulk RPCs EXECUTE authenticated yes / anon + PUBLIC no; item parser not callable by authenticated; outlier view 634 rows (unchanged row set), facets view populated.
+- FIRST REVIEW PASS (operator, same day): outliers 634 -> 234 (400 reviews); PC low 308 -> 3; remaining PPT 172 (139 high / 33 low), browse 56, observed 3. 20 reviewed rows already back at the identical value after bad_data (PPT/browse/observed — no mapping to null) = the measurement the deferred per-card source block was waiting on.
+- CHECK-IN: one-shot pg_cron `data-audit-checkin-20261014` (jobid 101, `0 16 14 10 *`) posts deal coverage (PR 7, target >= 75%), deals, outliers by source/side, reviewed/re-acquired counts and the latest digest issues to the digest's Discord webhook, then unschedules itself. Body dry-run on prod 2026-10-11 (no post, no unschedule) completed without error. Cancel: `select cron.unschedule('data-audit-checkin-20261014');`
+- Next: follow-ups, not blocking: per-card source block for PPT/browse re-acquisition (decide after the 10-14 check-in); digit-only token tightening of the PC overlap bar; the 178 orphan PC comps; browser pass of the panel.
+- Blocker: none
+
+## data-audit-pr8-pricecharting-printing-matches
+- Status: done
+- Owner: lead (data-pr-8 session), run mode (a) Agent-Teams (operator, 2026-10-11); investigation delegated to an ic-specialist
+- Updated: 2026-10-11T07:45Z
+- Task: PR 8 of docs/DATA_AUDIT_FIX_PLAN.md — PriceCharting wrong-PRINTING matches (variant/full-art/secret → regular; sealed case/display/set-of-N → single unit) + the `admin_sold_comp_outliers` backlog (1,555 rows on 2026-10-11, PriceCharting 1,323). Branch `data-audit/pr8-pricecharting-printing-matches`, reserved migration `20261079000000`.
+- Step 1 DONE (IC, lead re-ran populations on prod 2026-10-11 — identical): rules A (card_number_mismatch, format-normalized, 1,288 comps, ~98%), B (sealed scope: case/display/set-of-N vs unit, product→card, code card→product; 100%/95%/100%), C2 (PC bracketed tag our card lacks, 100%/90% strict), C1n (Staff / Master Ball / Poké Ball pattern missing on PC side, 100%) together = 2,363 cards/comps, 5,922 snapshots; outliers 1,557 -> ~634. Rejected: variant-word rule as briefed (48%), all-low-side (82–93%). Root cause: query strips qualifiers and omits the number, so every in-set printing gets the same top hit. No PC API key locally, so the claim that the correct variant is in the same response is unverified. Also: review_sold_comp('bad_data') does not stick (38 rows re-written at identical value). 224 PC comps have no mapping row.
+- Decisions (2026-10-11, operator): all recommendations. PR 8 = cleanup A+B+C2+C1n (mig 20261079000000) + matcher prefer-then-refuse + number normalization (recompute flags after landing) + deal-gate low-side exemption requires a live mapping with no cnm/cons flag. Bulk review tool (negative-cache + delete) = separate follow-up PR, sized after PR 8 lands. Digit-only token tightening of the overlap bar = recorded follow-up, not in PR 8.
+- BUILT (IC, 30bbbdd..9c8c94b) + LEAD-VERIFIED 2026-10-11: jest listingPipeline 461/461; integration pricechartingPrintingCleanup 29/29 + pricechartingCleanup 13/13 (local stack); migration selection re-run on prod as a SELECT = 2,588 cards (44 orphans), identical to IC; deal view diffed vs 20261073000000 = only the trusted-mapping branch + comment + grant; matcher keeps wrong-game + token-overlap on the top hit and on every candidate. Projection: outliers 1,557 -> 634, PC deals 630 -> 514, PC outlier deals 33 -> 1. New DEFINER helper pricecharting_mapping_trusted() (inv #9 exception, anon-executable; CLAUDE.md inv #9 keep-list edited). PR 7's 20261078000000 does not restate the view (no conflict).
+- PR #111 OPENED 2026-10-11 (operator approved the 4 deviations: comp-less mappings nulled, C1n-only orphans, refuse-without-number, inv #9 keep-list edit). Rebased onto origin/main (e53ccb1).
+- LANDED 2026-10-11: #111 merged (`00cd0c3`); operator applied `20261079000000` and ran `recompute-pricecharting-flags -- --apply`. Main CI's listing-admin hit the flaky SearchPage oscillation test (4 vs 3 fetches; also flaked on the PR, passes locally 5/5) so deploy-functions was skipped; lead re-ran the failed jobs -> deploy-functions success (new matcher live). Lead verified on prod: migration recorded; `pricecharting_mapping_trusted()` exists, anon EXECUTE yes / PUBLIC no; outliers 1,557 -> 634 (PC 307 low / 95 high; PPT 33/140, browse 55/1, observed 1/2 — exactly as projected); deals 1,118 total, 513 PC-backed (projected 514), 1 on a PC outlier comp; 0 PC comps on a negative-cached card; 178 orphan PC comps; live mappings 8,161 with card_number_mismatch 0, console_name_mismatch 4,299; 3,412 negative-cached.
+- Next: follow-up PR — bulk outlier-review tool (negative-cache the mapping + delete the comp) sized on the ~634 remainder; then digit-only token tightening of the overlap bar; the 178 orphan PC comps. Flaky SearchPage oscillation test fixed in #112.
+- Coordination: PR 7 (`data-audit/pr7-deal-crawl-coverage`) raises deal-crawl coverage; until this lands part of that gain is fake deals on low-side PC comps (33 live /deals rows on 2026-10-11).
+- Blocker: none
+
 ## data-audit-pr1-deal-both-anchors
 - Status: done
 - Owner: lead (this session, Agent-Teams) — delegating implementation to an ic-specialist
@@ -159,10 +187,20 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Next: none for PR 2. Follow-ups (not blocking): PPT `medianPrice` probe; browser pass; check first post-deploy portfolio snapshot vs live total.
 - Blocker: none
 
+## data-audit-pr7-deal-crawl-coverage
+- Status: in-progress (draft — HOLD apply until the PR 6 settle check on/after 2026-10-13)
+- Owner: data-pr-7 session (direct, run mode b)
+- Updated: 2026-10-11
+- Task: DATA_AUDIT_FIX_PLAN PR 7 step 2. Branch `data-audit/pr7-deal-crawl-coverage`, migration `20261078000000_deal_crawl_cadence_4min.sql` (market-comps-deal-refresh */6 -> */4).
+- Measured 2026-10-11 (prod, read-only): coverage 55.0% (8,626/15,684); ~620 eligible cards/day refreshed vs ~1,120 needed. EVERY deal + trickle run stops partial=true at the per-run Browse search cap (MARKET_COMPS_MAX_SEARCHES=2, clamped to the code min of 3) -> ~2 cards/run, ~1.4 searches/card. eBay buy.browse 1,220/5,000 ~22 h into the window (~1,330/day). invalid_client 401s: one more on 9-28 16:40, none since (intermittent eBay-side; token fetch has no retry — follow-up).
+- Gates answered 2026-10-11: (1) BOTH levers — */4 migration + operator sets MARKET_COMPS_MAX_SEARCHES=6; (2) target >= 75%, deal_coverage_low floor stays 55.
+- Next: on/after 2026-10-13 confirm PR 6 settled (time_budget_hits 0; stale_ratio_pct + sold_queue_ready_by_priority trending down), re-read the eBay quota, then mark PR ready. Operator: db push 20261078000000 + set the secret. Verify 7 d later: coverage up, no 429s, time_budget_hits 0.
+- Blocker: PR 6 settle check (date-gated).
+
 ## data-audit-pr6-sold-capacity
 - Status: done
 - Owner: data-pr-6 session (lead, run mode a — Agent-Teams); diagnosis delegated to an IC
-- Updated: 2026-10-08
+- Updated: 2026-10-11
 - Task: DATA_AUDIT_FIX_PLAN PR 6 — sold-comp refresh capacity + freshness. Branch `data-audit/pr6-sold-capacity`, reserved migration `20261077000000`. Step 1 (read-only): diagnose `time_budget_hits` = 7/24 h at batch 22 (hypothesis: PPT-heavy batches right after the :45 PPT tranche), re-measure queue/staleness/budgets. Then gates: PC cadence (A), cold tier vs staleness (B), non-primary finishes (C), time-budget fix.
 - Note: the "Pre-measurement 2026-10-08" subsection the handoff cites is NOT on main; the handoff's own numbers are used as the starting point and re-measured.
 - Diagnosis DONE (IC, lead-verified on prod 2026-10-08): over-budget runs are the :50 worker slot (avg 65 s / p95 87 s vs ~40 s elsewhere; 6 of 10 hits since 9-29), driven by first-pass PriceCharting /api/products searches (10–18 per over-budget run, ~3.8 s each) from the :45 PPT tranche's unmapped cards — NOT PPT pacing (no PPT throttle in code; per-item delay secret is 1000 ms). Worse 00–03Z. Priority 30: 4,086 ready, 34 h old. stale_ratio 20.5 → 27.9 (10-02→10-08).
@@ -194,13 +232,15 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
   - [x] PR 1 deals vs both comp and TCG market (mig 20261073000000) — DONE 2026-09-28, PR #95 merged, live on prod
   - [x] PR 2 PPT cheap-card bias (mig 20261074000000) — DONE 2026-10-05, PR #98 merged, live on prod
   - [x] PR 3 Asking badge on new releases + home Top-cards ranking (frontend only) — DONE 2026-10-05, PR #100 merged
-  - [x] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — DONE 2026-10-08, PR #103 merged, migration applied + flags recomputed on prod; 48 h re-acquire check auto-posts to Discord 2026-10-10 04:15Z (pg_cron job 94)
-  - [ ] PR 8 PriceCharting wrong-printing matches + outlier backlog (mig 20261079000000) — replaces the "Ops after PR 4: outlier triage" item: re-measured 2026-10-11, the 1,030 low-side PC outliers are mostly wrong matches (variant→regular printing, case→single unit), not genuine prices; see DATA_AUDIT_FIX_PLAN.md "Ops task after PR 4"
+  - [x] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — DONE 2026-10-08, PR #103 merged, migration applied + flags recomputed on prod; 48 h re-acquire check PASSED 2026-10-10 (0 PC comps on negative-cached cards)
+  - [x] Ops after PR 4: outlier backlog triage — PR 8 cleared the rule-selectable part (1,557 -> 634); PR 9's tool + the operator's first pass took it to 234 on 2026-10-11 (remainder mostly PPT/browse; re-check 2026-10-14 via the data-audit-checkin job)
+  - [x] PR 9 bulk outlier-review tool (mig 20261080000000) — DONE 2026-10-11, PR #113 merged, live on prod
+  - [x] PR 8 PriceCharting wrong-printing matches + deal-gate tightening (mig 20261079000000) — DONE 2026-10-11, PR #111 merged, live on prod
   - [x] PR 5 digest false positive + PC/queue metrics (mig 20261076000000) — DONE 2026-10-08, PR #105 merged, live on prod; MEE 24461 acked 2026-10-08
-  - [x] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — DONE 2026-10-11, PR #108 merged, live on prod; 48 h time_budget_hits check pending
-  - [ ] PR 7 eBay quota audit (step 1 DONE 2026-09-28) then deal-crawl cadence (mig 20261078000000) — step 2 unblocked by PR 6
-- Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 2 = DONE (merged #98, live 2026-10-05). PR 3 = DONE (merged #100). PR 4 = DONE (merged #103, live 2026-10-08). PR 5 = DONE (merged #105, live 2026-10-08; MEE 24461 acked). PR 6 = DONE (merged #108, live 2026-10-11). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
-- Next: operator picks run mode (a/b) for the next piece. Open: PR 7 step 2 (unblocked 2026-10-11), PR 8 (PC wrong matches + outlier backlog). PR 5 is done; any further digest metric needs its own `run_data_health_digest()` restate from 20261076000000.
+  - [x] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — DONE 2026-10-11, PR #108 merged, migration applied on prod
+  - [ ] PR 7 eBay quota audit (step 1 DONE) then deal-crawl cadence (mig 20261078000000) — step 2 drafted 2026-10-11, see the data-audit-pr7-deal-crawl-coverage block
+- Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 2 = DONE (merged #98, live 2026-10-05). PR 3 = DONE (merged #100). PR 4 = DONE (merged #103, live 2026-10-08). PR 5 = DONE (merged #105, live 2026-10-08). PR 6 = DONE (merged #108, live 2026-10-11). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
+- Next: PR 7 is applied (cadence */4 + MAX_SEARCHES 6, 2026-10-11) and its block is owned by the PR 7 session; the one-shot `data-audit-checkin-20261014` Discord check-in reports coverage + outlier state on 2026-10-14. Follow-ups: per-card source block for PPT/browse re-acquisition (decide after the check-in); graded-only PPT cadence (PR 6); digit-only token tightening of the PC overlap bar; 178 orphan PC comps.
 - Blocker: none — waiting on operator assignment (no push to main / no db push / no secrets set without operator).
 
 ## launch-window-price-freeze
@@ -611,14 +651,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## data-audit-pr4-pricecharting-matches
 - Status: done
 - Owner: lead (this session), run mode (a) Agent-Teams (operator, 2026-10-05); work delegated to an ic-specialist
-- Updated: 2026-10-08T04:20Z
+- Updated: 2026-10-11
 - Task: PR 4 of docs/DATA_AUDIT_FIX_PLAN.md — PriceCharting wrong matches. (1) game-match guard `priceChartingGameMatches(consoleName, expectedGame)`; (2) re-flag script `listing-pipeline/cli/recompute-pricecharting-flags.ts` (dry-run default); (3) cleanup migration `20261075000000`: negative-cache, then delete >8x PC comps (incl. zero-flag) + ALL non-Pokémon-mapped PC comps at any ratio, plus their snapshots. Branch `data-audit/pr4-pricecharting-matches`.
 - Decisions: gates 1–3 answered 2026-09-28 (plan's decisions log): delete all gross >8x incl. 0-flag; non-Pokémon = option (a) with a game-agnostic guard; no pre-review — the full list goes in the PR description.
 - BUILT (IC, commits 3479cde guard / 5f44660 script / c35e12e migration+test / e81901c docs): `priceChartingGameMatches()` + single prefix table, refused hit logs `[pricecharting_wrong_game_match]` and is negative-cached like a token-overlap refusal (corrects the plan's "re-searchable" line). Migration selects 555 cards / 489 comps / 1,299 snapshots (gross 370, non-Pokémon 142, both 43). Script dry run on prod: console_name_mismatch 6,924->4,768, card_number_mismatch 926->1,292.
 - LEAD VERIFIED: jest listingPipeline 415/415; integration pricechartingCleanup 13/13 (local, rolled-back txn); read the migration + guard diff; independent prod SELECTs agree (card-level gross 449, of which 413 self-consistent; non-Pokémon maps 186 vs IC's 185 = live drift; only "Comic Books Pokemon Adventures" is contains-but-not-prefix, 22 rows).
 - PR #103 OPEN (pushed 2026-10-07). Re-measured selection on prod 2026-10-07: 652 cards (gross 426, non-Pokémon 173, both 53) / 570 comps / 1,451 snapshots; full list posted as 2 PR comments.
 - LANDED 2026-10-08: #103 merged (`c5c094d`); operator applied `20261075000000` and ran the script with `--apply`. Lead verified read-only on prod: non-Pokémon mappings with an id 186 -> 0; `admin_pricecharting_suspicious_tail` 697 -> 290 (28 still > 8x = the kept self-contradictory-baseline set); `has_deal` 0; `admin_sold_comp_outliers` 1,554 (PriceCharting 1,296); 685 mappings negative-cached. Flag re-run dry run shows 0 rows to update (console_name_mismatch 7,361 -> 5,281, card_number_mismatch 1,112 -> 1,407 of 10,144 mapped).
-- 48 h CHECK: one-shot pg_cron job `pr4-pricecharting-recheck-20261010` (jobid 94, `15 4 10 10 *`) runs the re-acquire count, posts the result + instructions to the digest's Discord webhook, then unschedules itself. Baseline 2026-10-08: 0. Cancel: `select cron.unschedule('pr4-pricecharting-recheck-20261010');`. If it reports > 0, see the instructions in the message.
+- 48 h CHECK: one-shot pg_cron job `pr4-pricecharting-recheck-20261010` (jobid 94, `15 4 10 10 *`) runs the re-acquire count, posts the result + instructions to the digest's Discord webhook, then unschedules itself. Baseline 2026-10-08: 0. RESULT 2026-10-10: **0** (expected 0) — PASSED; job self-unscheduled.
 - Kept by default (operator did not ask to change): the ~36 gross comps on self-contradictory TCG baselines (20261017000000 precedent).
 - Adjacent, NOT fixed: 224 PriceCharting comps have no mapping row, so the daily PC enqueuer never refreshes them. Also measure-only: the PC low side (< 0.5x TCG, 1,645 comps on 2026-10-05).
 - Blocker: none

@@ -184,8 +184,9 @@ recorded here: it is asked fresh for every PR.
   is bucketed by UTC day, so `pricecharting_calls_24h` reports **yesterday's complete UTC day**,
   with `pricecharting_daily_cap` alongside it.
   **PR 5: DONE — merged 2026-10-08 (PR #105, `a614fad`), run as (b) direct; migration
-  `20261076000000` applied to prod before the merge.** Gate 2 DONE: MEE 24461
-  acknowledged 2026-10-08 (digests 10-09/10-10: 0 unacknowledged failed groups). `outlier_growth` stays red until the outlier triage is done.
+  `20261076000000` applied to prod before the merge.** Gate 2 (acknowledge MEE 24461) is
+  done: the operator acknowledged it 2026-10-08 14:16Z. The first digest on the new function (10-08) had
+  `suspicious_release_dates` = 0 and no `outlier_growth`.
 - **2026-09-28, PR 6, gate 1:** keep the PriceCharting enqueuer **daily for now**. On
   **2026-10-01** (72 h after batch 22), measure: (1) whether the priority-30 backlog
   drained; (2) whether daily PC refreshes actually change the price. Determine whether
@@ -207,6 +208,50 @@ recorded here: it is asked fresh for every PR.
   cadence — the empty cache only saves ~100–150 credits/day because most empties carry
   graded data. PR 7 step 2 is unblocked; it should read `time_budget_hits` after 48 h
   before spending more eBay calls.
+- **2026-10-11, PR 9 (bulk outlier-review tool), operator decisions:**
+  1. **"Wrong match" for PriceCharting rows** = a new operator-only SECURITY DEFINER RPC
+     over a capped list of (card, finish) pairs: negative-cache the mapping (id NULL,
+     audit columns kept, a NULL row inserted if none), delete the card's PriceCharting
+     snapshots, then the comp, and record `bad_data` with `review_sold_comp()`'s
+     semantics. Non-PriceCharting pairs are skipped and reported. Direct
+     `profiles.is_operator` check; invariant #9 grants as `review_sold_comp`.
+  2. **Bulk `bad_data` / `confirmed_correct` for any source**, same cap, exactly
+     `review_sold_comp()`'s semantics; bulk `confirmed_correct` refuses an empty list.
+     No per-card source suppression for PPT/Browse in this PR.
+  3. **Admin UI** in the existing outliers panel: filters (source, low/high side, the
+     three PriceCharting flags, card set, reviewed/unreviewed), row checkboxes + "select
+     all matching" capped at the RPC cap (and saying so), a preview stating counts by
+     source before submit, then a confirm step; "Wrong match" only when every selected
+     row is PriceCharting. Counts come from the server.
+  4. **Bulk `confirmed_correct` is never the default and never offered unfiltered** —
+     disabled until a filter is set and rows are explicitly selected (intended use:
+     source = PPT + high side, the PR 2 cheap-inflated rows).
+- **2026-10-11, PR 7 step 2 gates (run as (b) direct):** (1) do **both**: migration
+  `20261078000000` moves `market-comps-deal-refresh` `*/6` → `*/4`, **and** the operator
+  sets `MARKET_COMPS_MAX_SEARCHES` 2 → 6. Re-measurement found every crawl run stops at the
+  per-run search cap (the secret's 2 is clamped to the code minimum of 3), so a run
+  refreshes ~2 cards; cadence alone would give ~900 eligible/day vs ~1,120 needed. (2)
+  coverage target **≥ 75%**, `deal_coverage_low` floor stays 55. eBay `buy.browse`
+  re-read 2026-10-11: 1,220/5,000 ~22 h into the window (~1,330/day); projected
+  ~3,000/day after both levers. Apply is held until the PR 6 settle check (≥ 2026-10-13).
+- **2026-10-11, PR 8 (all recommendations approved), run as (a) Agent-Teams:**
+  1. **Cleanup scope = rules A + B + C2 + C1n** (see PR 8 below), one migration
+     (`20261079000000`), PR 4's order: negative-cache, then snapshots, then comps. The
+     rejected candidates stay rejected: a variant-word rule over our names (48%
+     precision) and "every low-side PC comp" (82–93%).
+  2. **Matcher: prefer, then refuse.** Choose the search hit whose number and
+     printing (or sealed scope) match the card; refuse (negative-cache) when none
+     does. The wrong-game and token-overlap bars are not loosened.
+  3. **Normalize the number comparison and recompute the flags** with
+     `recompute-pricecharting-flags.ts --apply` after landing.
+  4. **Deal gate:** the PriceCharting low-side exemption needs a live mapping with
+     no `card_number_mismatch` / `console_name_mismatch`.
+  5. **Bulk outlier-review tool** (negative-cache + delete) = a separate follow-up PR,
+     sized after PR 8 lands. `review_sold_comp('bad_data')` does not stick for
+     PriceCharting (the next refresh re-writes the value from the same mapping), so
+     that tool must act on the mapping.
+  6. **Recorded follow-up, NOT in PR 8:** tighten the token-overlap bar so a
+     digit-only token cannot satisfy it.
 - **2026-09-28, PR 7 step 1: DONE (read-only).** The eBay Developer Analytics
   `rate_limit` API, called with the prod app's keys (verified by secret hash), reports:
   - `buy.browse` limit **5,000 per 24 h** (window resets 07:00 UTC);
@@ -275,9 +320,11 @@ recorded here: it is asked fresh for every PR.
 | 2 | PokemonPriceTracker reads ~2× high on cheap cards | diagnosis, then `soldCompSource.ts`, portfolio blend (+ Edge mirror), alerts gate | yes (`20261074000000`) | **DONE** (#98, 2026-10-05) |
 | 3 | "Asking" badge is hidden on new releases; home "Top cards" ranks asking prices | `tcgPriceBasis.ts`, `HomePage.tsx` | no | **DONE** (#100, 2026-10-05) |
 | 4 | PriceCharting wrong matches: re-flag, block non-Pokémon, clean up | PC matcher, CLI script, cleanup migration | yes | **DONE** (#103, live 2026-10-08) |
-| 5 | Health digest: fix the false alarm | `run_data_health_digest()` restate | yes | now |
-| 6 | Sold-comp refresh capacity and freshness | enqueuers, refresh tiers | yes | **implemented** on `data-audit/pr6-sold-capacity` (`20261077000000`), not merged |
-| 7 | Deal coverage and the eBay call quota | eBay quota audit, then deal-crawl cadence | yes (step 2) | step 1 now, step 2 after PR 6's measurement |
+| 5 | Health digest: fix the false alarm | `run_data_health_digest()` restate | yes | **DONE** (#105, live 2026-10-08) |
+| 6 | Sold-comp refresh capacity and freshness | enqueuers, refresh tiers | yes | **DONE** (#108, live 2026-10-11) |
+| 7 | Deal coverage and the eBay call quota | eBay quota audit, then deal-crawl cadence | yes (step 2) | step 1 **DONE**; step 2 now (PR 6 landed) |
+| 8 | PriceCharting wrong-printing matches + outlier backlog | PC matcher, cleanup migration, `market_deal_finder` PC exemption | yes (`20261079000000`) | **DONE** (#111, live 2026-10-11) |
+| 9 | Bulk outlier-review tool | review RPCs, outlier view columns, `/admin` outliers panel | yes (`20261080000000`) | **DONE** (#113, live 2026-10-11) |
 
 **Why this grouping.** Each PR owns one user-facing claim and the code behind it, so a
 reviewer holds one mental model per PR:
@@ -293,7 +340,8 @@ reviewer holds one mental model per PR:
 - **PR 5 is the only PR allowed to restate `run_data_health_digest()`.** If another PR
   wants a digest metric, hand it to PR 5 rather than restating the function in parallel.
   The body is ~850 lines and a parallel restate silently drops one side's change.
-- PR 1 is the only PR that restates `market_deal_finder`.
+- PR 1 is the only PR that restates `market_deal_finder` — until PR 8, which restates
+  it again (PriceCharting low-side exemption only) after PR 1 landed.
 - PR 2 and PR 3 are both frontend, but in different files (`soldCompSource.ts` /
   `usePortfolioValuation.ts` vs `tcgPriceBasis.ts` / `HomePage.tsx`).
 - PR 4 finishes before the outlier triage (ops task after PR 4).
@@ -589,7 +637,7 @@ and then used to rank. Frontend only, with no migration.
 > After: non-Pokémon mappings with an id 0; `admin_pricecharting_suspicious_tail`
 > 697 → 290; `admin_sold_comp_outliers` 1,554 (PriceCharting 1,296);
 > `console_name_mismatch` 7,361 → 5,281, `card_number_mismatch` 1,112 → 1,407.
-> 48 h re-acquire check: pg_cron job 94 posts to Discord 2026-10-10 04:15 UTC.
+> 48 h re-acquire check: PASSED 2026-10-10 — 0 PriceCharting comps on negative-cached cards (expected 0).
 
 **Why these changes are grouped:** every change concerns whether a PriceCharting
 number belongs to the card it's attached to. The order matters inside one PR:
@@ -840,6 +888,26 @@ must be sized together from one measurement.
     non-primary-finish comps never refresh through it: **409 of 426** are stale.
   - `market_sold_enqueue_due()` only enqueues Hot 24.
 
+### Pre-measurement 2026-10-08 (PR 5 session, read-only — re-check before building)
+- **`time_budget_hits` = 7 in 24 h; the rule above says it must stay 0.** Seven runs
+  (10-07 22:51Z → 10-08 03:51Z, all at :51 or :01) dequeued 22 items, processed 13–19 of
+  them, and ran 101–112 s against the 100 s budget. The leftover leases are released,
+  not lost, but that capacity is wasted.
+  - Daily p95 run time: 44–51 s before batch 22 → 64–78 s after → **101 s on 10-08**.
+    Avg 34 s → 51 s.
+  - Earlier days had 0–2 hits each.
+  - Find the cause before choosing between dropping the secret back to 18 and fixing a
+    slow leg. The clustering at :51/:01 suggests one hourly job's calls are slowing the
+    worker's runs; check that first.
+- `market_sold_fetch_health`: processed 3,091/24 h. `api_budget_hits` 0, `errors` 0.
+- **Priority 30 did NOT drain:** 4,316 ready, oldest 32 h (2,485 at audit time). It is
+  the only band with a backlog. The digest now records this daily as
+  `sold_queue_ready_by_priority` (PR 5).
+- **`stale_ratio_pct` fell, then came back up:** 25.8 (9/28) → 19.2 (10/3) → **27.9**
+  (10/7–10/8), above the audit value. It is not falling, so this PR is **not** shrinking
+  to B + C.
+- PriceCharting calls: ~2,900/day of the 15,000 cap (`pricecharting_calls_24h`).
+
 ### Fix (choose after measuring; may split into 6a/6b)
 - **A. PriceCharting rotation.** Change `market_sold_enqueue_pricecharting_mapped()` to
   enqueue only cards whose PC comp is missing or older than N days (recommended 7),
@@ -936,6 +1004,113 @@ done (decisions log); PR 6 landed, so step 2 is unblocked.**
    Recommended: decide on the step-1 numbers.
 2. The coverage target. Recommended: ≥ 75%, with the digest's `deal_coverage_low` floor
    (55) left as-is.
+
+## PR 8 — PriceCharting wrong-printing matches and the outlier backlog
+
+> Opened 2026-10-11 from the outlier triage that followed PR 4 (`admin_sold_comp_outliers`
+> 1,557 rows, PriceCharting 1,325). Decisions: the 2026-10-11 log entry.
+
+### Observed (2026-10-11, prod, read-only)
+- PriceCharting's search query is the card name with our qualifiers stripped plus the
+  set, and **no collector number**. Every printing in a set (regular, Full Art / SIR,
+  Trainer Gallery, Master Ball / Poké Ball Pattern, Staff; a booster box and its case)
+  therefore gets the **same** response, and the matcher took its top hit for all of them.
+  The mapping is resolve-once and PC comps skip the TCG-ratio write guard, so the wrong
+  printing is stored and refreshed forever.
+- `review_sold_comp('bad_data')` does not stick for PriceCharting: 38 reviewed rows were
+  re-written at the identical value by the next refresh.
+- 224 PC comps have no mapping row (all last written 2026-09-15; never refreshed).
+- Not verified: whether the correct printing is present in the same search response
+  (no PriceCharting key locally). The matcher refuses when it is not.
+
+### Rules (hand-checked sample precision)
+| Rule | Selects | Precision |
+|---|---|---|
+| A | `card_number_mismatch` and the numbers differ after normalization (leading zeros, letter suffix, optional promo prefixes; gallery prefixes TG/GG/RC/H/SV are identity) | ~98% |
+| B | sealed (blank number **and** blank rarity) matched to a different scope: lot vs unit, a card (`#N`), a code card vs the product | 100% / 95% / 100% |
+| C2 | the PC product carries a bracketed variant tag our card lacks | 100% / 90% strict |
+| C1n | our card is Staff / Master Ball Pattern / Poké Ball Pattern and the PC product is not | 100% |
+
+### Fix
+1. **Migration `20261079000000`:** negative-cache + delete the PC comps/snapshots the
+   four rules select. Orphan comps are judged by C1n only (A/B/C2 need `matched_name`);
+   live mappings with no comp are negative-cached too. Same migration: the
+   `market_deal_finder` PC low-side exemption requires `pricecharting_mapping_trusted()`
+   (live id, no number/console flag; SECURITY DEFINER because the mapping is
+   operator-only under RLS and the view is anon-readable).
+2. **Matcher:** `selectPriceChartingCandidates()` — prefer the hit with the matching
+   number and printing (singles) or scope (sealed); refuse when none matches.
+3. **Normalization:** `cardNumbersEquivalent()`; a digit-less `#XY-P` is no number.
+   Recompute stored flags after landing.
+
+### Measured at authoring (2026-10-11)
+- Selection: 2,588 cards (2,361 with a PC comp, incl. 44 orphans; 227 comp-less live
+  mappings), 2,361 comps, 6,154 snapshots.
+- Outliers 1,557 → 634 (PriceCharting 1,325 → 402; other sources unchanged).
+- PC comps < 0.25× TCG 1,090 → 347; PC comps 10,383 → 8,022.
+- Deals 1,234 → 1,118 (PC 630 → 514); deals on a PC outlier comp 33 → 1.
+- Flag recompute dry run (pre-cleanup): `card_number_mismatch` 1,496 → 1,452,
+  `console_name_mismatch` unchanged (5,610).
+
+### Land order
+Merge first (CI deploys the queue worker with the new matcher), **then**
+`supabase db push`, then `recompute-pricecharting-flags.ts --apply`. This reverses the
+usual push-then-merge on purpose: nothing in the code needs the migration, and the
+cleanup is self-selecting at push time, so merging first means no card is newly mapped
+by the OLD matcher after the cleanup has run (push-first leaves that window open, and
+nothing would catch what it creates). Either order is otherwise safe.
+
+### Follow-ups (not in PR 8)
+- Bulk outlier-review tool acting on the mapping → **PR 9** below.
+- Digit-only token tightening of the overlap bar.
+- The 180 orphan PC comps no rule can judge.
+
+---
+
+## PR 9 — Bulk outlier-review tool
+
+> Built 2026-10-11 on `data-audit/pr9-outlier-review-tool`. Decisions: the 2026-10-11
+> PR 9 log entry. Not landed.
+
+### Observed (2026-10-11, prod, read-only, after PR 8)
+`admin_sold_comp_outliers` = 634: PriceCharting 308 low / 95 high, PPT 33 low / 139
+high, browse_estimate 55 low / 1 high, observed 1 low / 2 high. Only
+`review_sold_comp()` (one row per click) existed, and for PriceCharting a `bad_data`
+verdict does not stick. What the new filters show today:
+- **PPT high side: 139**, of which **119** match `ppt_cheap_inflated()` (PR 2 class,
+  already dimmed / capped / alert-gated) — the intended bulk "Looks right" target.
+  127 are unreviewed; **12 carry a `bad_data` verdict whose pin still matches**, i.e. PPT
+  re-wrote the same value after a bad_data review (the PriceCharting "doesn't stick"
+  pattern exists for PPT too, at a smaller scale).
+- **PriceCharting low: 308** (all unreviewed): `console_name_mismatch` 278,
+  `low_confidence` 35, `card_number_mismatch` **0** (PR 8 rule A removed them), 20 with
+  no mapping row (orphans). **PriceCharting high: 95**: `console_name_mismatch` 71,
+  `low_confidence` 10, 3 orphans, 10 pinned `bad_data`.
+- Browse low 55 (all unreviewed).
+
+### Fix
+1. **Migration `20261080000000`:**
+   - `admin_sold_comp_outliers` gains appended columns `card_set`, `side`,
+     `pc_card_number_mismatch`, `pc_console_name_mismatch`, `pc_low_confidence`,
+     `pc_mapping_live` (flags NULL unless source = pricecharting). Same row set — the
+     digest's `outlier_count` is unchanged.
+   - `admin_sold_comp_outlier_facets` (security_invoker, operator-gated):
+     `(dimension, label, n)` counts for the panel's filter options.
+   - `review_sold_comps_bulk(p_items jsonb, p_verdict text, p_note text)` and
+     `mark_pricecharting_wrong_match_bulk(p_items jsonb, p_note text)`; cap
+     `bulk_outlier_review_cap()` = 200 (raw list length; more is refused, never
+     truncated); empty lists refused; jsonb counts returned.
+2. **UI:** `listing-admin/src/SoldCompOutlierPanel.tsx` + pure `outlierReview.ts`.
+
+### Land order
+`supabase db push` **first**, then merge: the panel queries the new view columns and
+calls the new RPCs, so merging first breaks `/admin`'s outlier panel until the push.
+Nothing in the migration depends on the code.
+
+### Verification
+- DB-backed `__tests__/integration/bulkOutlierReview.integration.test.ts` (18).
+- Vitest `outlierReview.test.ts` (17) + `SoldCompOutlierPanel.test.tsx` (5).
+- Not verified: a browser pass of the panel; behaviour against prod data.
 
 ---
 

@@ -23,6 +23,7 @@ import {
   cardNumberMatchesProductName,
   consoleNameMatchesCardSet,
   fetchPricechartingLoosePrice,
+  isSealedForPriceCharting,
   priceChartingApiKey,
   type PriceChartingGame,
   searchPriceCharting,
@@ -687,11 +688,22 @@ export async function tryPriceChartingSoldFallback(
     // Championships) [Staff]"), so the qualifier text is noise in a full-text
     // query. Same helper the eBay query builder uses.
     const query = stripNameQualifiers(name);
+    // The target lets the matcher pick the right PRINTING among the hits (or
+    // refuse) — the query omits the number, so every printing in a set gets the
+    // same response (data-audit PR 8). Sealed-ness uses the catalog
+    // discriminator (blank number AND blank rarity), not isSealedProduct(),
+    // so an unnumbered energy is matched as the single it is.
     const match = await searchPriceCharting(
       token,
       query,
       card.card_set ?? null,
       CATALOG_CARD_GAME,
+      {
+        cardName: name,
+        cardSet: card.card_set ?? null,
+        cardNumber: card.card_number ?? null,
+        sealed: isSealedForPriceCharting(card.card_number, card.rarity),
+      },
     );
 
     const consoleMismatch = !consoleNameMatchesCardSet(

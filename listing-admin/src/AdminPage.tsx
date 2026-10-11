@@ -4,6 +4,8 @@ import type { Session } from "@supabase/supabase-js";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Theme } from "./theme";
 import { supabase } from "./supabaseClient";
+import { relativeTime } from "./adminTime";
+import SoldCompOutlierPanel from "./SoldCompOutlierPanel";
 import {
   buildGuardRejectionNotes,
   buildGuardVerdict,
@@ -141,21 +143,6 @@ type CronErrorRow = {
   detected_at: string;
 };
 
-type SoldCompOutlierRow = {
-  pokemon_card_image_id: string;
-  card_name: string;
-  card_type: string;
-  source: string;
-  sample_size: number | null;
-  average_price_cents: number;
-  tcgplayer_price_cents: number;
-  price_ratio: number;
-  updated_at: string;
-  baseline_finish: string | null;
-  /** 'confirmed_correct' | 'bad_data' while the reviewed value still matches; null = needs review. */
-  review_verdict: string | null;
-};
-
 type GuardRejectionRow = {
   id: string;
   pokemon_card_image_id: string;
@@ -219,14 +206,6 @@ const GUARD_DIMENSIONS: { key: string; title: string; note: string }[] = [
   },
   { key: "finish", title: "Finish", note: "Expect this to track catalog mix." },
 ];
-
-function relativeTime(iso: string): string {
-  const diff = (Date.now() - new Date(iso).getTime()) / 1000;
-  if (diff < 90) return `${Math.round(diff)}s ago`;
-  if (diff < 3600) return `${Math.round(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.round(diff / 3600)}h ago`;
-  return `${Math.round(diff / 86400)}d ago`;
-}
 
 function formatDuration(ms: number | null): string {
   if (ms == null) return "—";
@@ -464,38 +443,7 @@ export default function AdminPage(_props: Props) {
     refetchInterval: 60_000,
   });
 
-  const { data: soldCompOutliers } = useQuery({
-    queryKey: ["admin-sold-comp-outliers"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("admin_sold_comp_outliers")
-        .select("pokemon_card_image_id, card_name, card_type, source, sample_size, average_price_cents, tcgplayer_price_cents, price_ratio, updated_at, baseline_finish, review_verdict")
-        .limit(50);
-      if (error) throw error;
-      return (data ?? []) as SoldCompOutlierRow[];
-    },
-    refetchInterval: 120_000,
-  });
-
   const queryClient = useQueryClient();
-  // Manual verdicts on outlier rows: 'confirmed_correct' records the verdict
-  // (pinned to the current value — it expires if the comp changes) and stops
-  // the row counting toward the digest's outlier_count; 'bad_data' also
-  // deletes the comp + its same-source snapshots server-side.
-  const reviewMutation = useMutation({
-    mutationFn: async (input: { cardId: string; cardType: string; verdict: "confirmed_correct" | "bad_data" }) => {
-      const { error } = await supabase.rpc("review_sold_comp", {
-        p_card_id: input.cardId,
-        p_card_type: input.cardType,
-        p_verdict: input.verdict,
-      });
-      if (error) throw error;
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-sold-comp-outliers"] });
-    },
-  });
-
   // Failed-catalog-group acknowledgement (20261027000000), same shape as the
   // outlier verdict above: acknowledging pins the CURRENT last_error and stops
   // the row counting toward the digest's catalog_failed_groups WARN. The row
@@ -949,108 +897,9 @@ export default function AdminPage(_props: Props) {
       </section>
 
       {/* ------------------------------------------------------------------ */}
-      {/* Sold Comp Outliers                                                   */}
+      {/* Sold Comp Outliers (bulk review — data-audit PR 9)                    */}
       {/* ------------------------------------------------------------------ */}
-      <section>
-        <h2>
-          Sold Comp Outliers
-          {soldCompOutliers && soldCompOutliers.length > 0 && (
-            <span className="admin-status admin-status--warn" style={{ marginLeft: "0.6em" }}>
-              {soldCompOutliers.length}{soldCompOutliers.length === 50 ? "+" : ""}
-            </span>
-          )}
-        </h2>
-        <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
-          Sold comps whose price is outside 25%–400% of their finish's TCGplayer baseline — likely parse errors, wrong-card matches, or lots/slabs that slipped through. "Looks right" acknowledges a row (it stops counting toward the digest until its value changes); "Bad data" deletes the comp and its snapshots.
-        </p>
-        {!soldCompOutliers ? (
-          <p className="text-muted text-sm">Loading…</p>
-        ) : soldCompOutliers.length === 0 ? (
-          <p className="success text-sm">No outliers — all sold comps are within the plausibility range.</p>
-        ) : (
-          <div className="admin-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Card</th>
-                  <th>Finish</th>
-                  <th>Source</th>
-                  <th title="Sample size">n</th>
-                  <th>Sold comp</th>
-                  <th>TCGplayer</th>
-                  <th title="sold comp / TCGplayer">Ratio</th>
-                  <th>Last updated</th>
-                  <th>Review</th>
-                </tr>
-              </thead>
-              <tbody>
-                {soldCompOutliers.map((row) => (
-                  <tr
-                    key={`${row.pokemon_card_image_id}::${row.card_type}`}
-                    className={row.review_verdict === "confirmed_correct" ? undefined : "admin-row--warn"}
-                  >
-                    <td className="text-xs" title={row.pokemon_card_image_id}>
-                      <Link to={`/card/${row.pokemon_card_image_id}`} className="admin-nav-link">
-                        {row.card_name.length > 30 ? row.card_name.slice(0, 30) + "…" : row.card_name}
-                      </Link>
-                    </td>
-                    <td>{row.card_type}</td>
-                    <td className="text-xs">{sourceLabel(row.source)}</td>
-                    <td>{row.sample_size ?? "—"}</td>
-                    <td>${(row.average_price_cents / 100).toFixed(2)}</td>
-                    <td title={row.baseline_finish ? `Baseline: ${row.baseline_finish}` : undefined}>
-                      ${(row.tcgplayer_price_cents / 100).toFixed(2)}
-                    </td>
-                    <td className={row.price_ratio < 0.25 || row.price_ratio > 4 ? "admin-fail-count" : ""}>
-                      {row.price_ratio}×
-                    </td>
-                    <td className="admin-time-cell text-xs" title={row.updated_at}>
-                      {relativeTime(row.updated_at)}
-                    </td>
-                    <td className="text-xs" style={{ whiteSpace: "nowrap" }}>
-                      {row.review_verdict === "confirmed_correct" ? (
-                        <span className="admin-status" title="Acknowledged — re-enters the queue if the value changes">
-                          ✓ verified
-                        </span>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            disabled={reviewMutation.isPending}
-                            title="Acknowledge: the price is real; stop alarming on this row until its value changes"
-                            onClick={() =>
-                              reviewMutation.mutate({
-                                cardId: row.pokemon_card_image_id,
-                                cardType: row.card_type,
-                                verdict: "confirmed_correct",
-                              })}
-                          >
-                            Looks right
-                          </button>{" "}
-                          <button
-                            type="button"
-                            disabled={reviewMutation.isPending}
-                            title="Delete this comp and its snapshots — the pipeline will re-fetch through the guards"
-                            onClick={() => {
-                              reviewMutation.mutate({
-                                cardId: row.pokemon_card_image_id,
-                                cardType: row.card_type,
-                                verdict: "bad_data",
-                              });
-                            }}
-                          >
-                            Bad data
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <SoldCompOutlierPanel />
 
       <section>
         <h2>
