@@ -583,7 +583,7 @@ and then used to rank. Frontend only, with no migration.
 > After: non-Pokémon mappings with an id 0; `admin_pricecharting_suspicious_tail`
 > 697 → 290; `admin_sold_comp_outliers` 1,554 (PriceCharting 1,296);
 > `console_name_mismatch` 7,361 → 5,281, `card_number_mismatch` 1,112 → 1,407.
-> 48 h re-acquire check: pg_cron job 94 posts to Discord 2026-10-10 04:15 UTC.
+> 48 h re-acquire check: PASSED 2026-10-10 — 0 PriceCharting comps on negative-cached cards (expected 0).
 
 **Why these changes are grouped:** every change concerns whether a PriceCharting
 number belongs to the card it's attached to. The order matters inside one PR:

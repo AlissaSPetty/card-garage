@@ -193,7 +193,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
   - [x] PR 1 deals vs both comp and TCG market (mig 20261073000000) — DONE 2026-09-28, PR #95 merged, live on prod
   - [x] PR 2 PPT cheap-card bias (mig 20261074000000) — DONE 2026-10-05, PR #98 merged, live on prod
   - [x] PR 3 Asking badge on new releases + home Top-cards ranking (frontend only) — DONE 2026-10-05, PR #100 merged
-  - [x] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — DONE 2026-10-08, PR #103 merged, migration applied + flags recomputed on prod; 48 h re-acquire check auto-posts to Discord 2026-10-10 04:15Z (pg_cron job 94)
+  - [x] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — DONE 2026-10-08, PR #103 merged, migration applied + flags recomputed on prod; 48 h re-acquire check PASSED 2026-10-10 (0 PC comps on negative-cached cards)
   - [ ] Ops after PR 4: outlier backlog triage — can start now (admin_sold_comp_outliers = 1,554 rows on 2026-10-08, 1,296 of them PriceCharting)
   - [x] PR 5 digest false positive + PC/queue metrics (mig 20261076000000) — DONE 2026-10-08, PR #105 merged, live on prod; MEE 24461 ack still an operator action
   - [ ] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — NOT before 2026-10-01 (72h at batch 22)
@@ -610,14 +610,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## data-audit-pr4-pricecharting-matches
 - Status: done
 - Owner: lead (this session), run mode (a) Agent-Teams (operator, 2026-10-05); work delegated to an ic-specialist
-- Updated: 2026-10-08T04:20Z
+- Updated: 2026-10-11
 - Task: PR 4 of docs/DATA_AUDIT_FIX_PLAN.md — PriceCharting wrong matches. (1) game-match guard `priceChartingGameMatches(consoleName, expectedGame)`; (2) re-flag script `listing-pipeline/cli/recompute-pricecharting-flags.ts` (dry-run default); (3) cleanup migration `20261075000000`: negative-cache, then delete >8x PC comps (incl. zero-flag) + ALL non-Pokémon-mapped PC comps at any ratio, plus their snapshots. Branch `data-audit/pr4-pricecharting-matches`.
 - Decisions: gates 1–3 answered 2026-09-28 (plan's decisions log): delete all gross >8x incl. 0-flag; non-Pokémon = option (a) with a game-agnostic guard; no pre-review — the full list goes in the PR description.
 - BUILT (IC, commits 3479cde guard / 5f44660 script / c35e12e migration+test / e81901c docs): `priceChartingGameMatches()` + single prefix table, refused hit logs `[pricecharting_wrong_game_match]` and is negative-cached like a token-overlap refusal (corrects the plan's "re-searchable" line). Migration selects 555 cards / 489 comps / 1,299 snapshots (gross 370, non-Pokémon 142, both 43). Script dry run on prod: console_name_mismatch 6,924->4,768, card_number_mismatch 926->1,292.
 - LEAD VERIFIED: jest listingPipeline 415/415; integration pricechartingCleanup 13/13 (local, rolled-back txn); read the migration + guard diff; independent prod SELECTs agree (card-level gross 449, of which 413 self-consistent; non-Pokémon maps 186 vs IC's 185 = live drift; only "Comic Books Pokemon Adventures" is contains-but-not-prefix, 22 rows).
 - PR #103 OPEN (pushed 2026-10-07). Re-measured selection on prod 2026-10-07: 652 cards (gross 426, non-Pokémon 173, both 53) / 570 comps / 1,451 snapshots; full list posted as 2 PR comments.
 - LANDED 2026-10-08: #103 merged (`c5c094d`); operator applied `20261075000000` and ran the script with `--apply`. Lead verified read-only on prod: non-Pokémon mappings with an id 186 -> 0; `admin_pricecharting_suspicious_tail` 697 -> 290 (28 still > 8x = the kept self-contradictory-baseline set); `has_deal` 0; `admin_sold_comp_outliers` 1,554 (PriceCharting 1,296); 685 mappings negative-cached. Flag re-run dry run shows 0 rows to update (console_name_mismatch 7,361 -> 5,281, card_number_mismatch 1,112 -> 1,407 of 10,144 mapped).
-- 48 h CHECK: one-shot pg_cron job `pr4-pricecharting-recheck-20261010` (jobid 94, `15 4 10 10 *`) runs the re-acquire count, posts the result + instructions to the digest's Discord webhook, then unschedules itself. Baseline 2026-10-08: 0. Cancel: `select cron.unschedule('pr4-pricecharting-recheck-20261010');`. If it reports > 0, see the instructions in the message.
+- 48 h CHECK: one-shot pg_cron job `pr4-pricecharting-recheck-20261010` (jobid 94, `15 4 10 10 *`) runs the re-acquire count, posts the result + instructions to the digest's Discord webhook, then unschedules itself. Baseline 2026-10-08: 0. RESULT 2026-10-10: **0** (expected 0) — PASSED; job self-unscheduled.
 - Kept by default (operator did not ask to change): the ~36 gross comps on self-contradictory TCG baselines (20261017000000 precedent).
 - Adjacent, NOT fixed: 224 PriceCharting comps have no mapping row, so the daily PC enqueuer never refreshes them. Also measure-only: the PC low side (< 0.5x TCG, 1,645 comps on 2026-10-05).
 - Blocker: none
