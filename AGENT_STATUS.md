@@ -132,15 +132,16 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## data-audit-pr8-pricecharting-printing-matches
-- Status: review
+- Status: done
 - Owner: lead (data-pr-8 session), run mode (a) Agent-Teams (operator, 2026-10-11); investigation delegated to an ic-specialist
-- Updated: 2026-10-11T07:05Z
+- Updated: 2026-10-11T07:45Z
 - Task: PR 8 of docs/DATA_AUDIT_FIX_PLAN.md — PriceCharting wrong-PRINTING matches (variant/full-art/secret → regular; sealed case/display/set-of-N → single unit) + the `admin_sold_comp_outliers` backlog (1,555 rows on 2026-10-11, PriceCharting 1,323). Branch `data-audit/pr8-pricecharting-printing-matches`, reserved migration `20261079000000`.
 - Step 1 DONE (IC, lead re-ran populations on prod 2026-10-11 — identical): rules A (card_number_mismatch, format-normalized, 1,288 comps, ~98%), B (sealed scope: case/display/set-of-N vs unit, product→card, code card→product; 100%/95%/100%), C2 (PC bracketed tag our card lacks, 100%/90% strict), C1n (Staff / Master Ball / Poké Ball pattern missing on PC side, 100%) together = 2,363 cards/comps, 5,922 snapshots; outliers 1,557 -> ~634. Rejected: variant-word rule as briefed (48%), all-low-side (82–93%). Root cause: query strips qualifiers and omits the number, so every in-set printing gets the same top hit. No PC API key locally, so the claim that the correct variant is in the same response is unverified. Also: review_sold_comp('bad_data') does not stick (38 rows re-written at identical value). 224 PC comps have no mapping row.
 - Decisions (2026-10-11, operator): all recommendations. PR 8 = cleanup A+B+C2+C1n (mig 20261079000000) + matcher prefer-then-refuse + number normalization (recompute flags after landing) + deal-gate low-side exemption requires a live mapping with no cnm/cons flag. Bulk review tool (negative-cache + delete) = separate follow-up PR, sized after PR 8 lands. Digit-only token tightening of the overlap bar = recorded follow-up, not in PR 8.
 - BUILT (IC, 30bbbdd..9c8c94b) + LEAD-VERIFIED 2026-10-11: jest listingPipeline 461/461; integration pricechartingPrintingCleanup 29/29 + pricechartingCleanup 13/13 (local stack); migration selection re-run on prod as a SELECT = 2,588 cards (44 orphans), identical to IC; deal view diffed vs 20261073000000 = only the trusted-mapping branch + comment + grant; matcher keeps wrong-game + token-overlap on the top hit and on every candidate. Projection: outliers 1,557 -> 634, PC deals 630 -> 514, PC outlier deals 33 -> 1. New DEFINER helper pricecharting_mapping_trusted() (inv #9 exception, anon-executable; CLAUDE.md inv #9 keep-list edited). PR 7's 20261078000000 does not restate the view (no conflict).
 - PR #111 OPENED 2026-10-11 (operator approved the 4 deviations: comp-less mappings nulled, C1n-only orphans, refuse-without-number, inv #9 keep-list edit). Rebased onto origin/main (e53ccb1).
-- Next: operator review. Land order: merge -> `supabase db push` (20261079000000) -> `recompute-pricecharting-flags.ts --apply` -> lead post-apply check (outliers by source; no PC comp on a negative-cached card). Then the follow-up PR: bulk outlier-review tool.
+- LANDED 2026-10-11: #111 merged (`00cd0c3`); operator applied `20261079000000` and ran `recompute-pricecharting-flags -- --apply`. Main CI's listing-admin hit the flaky SearchPage oscillation test (4 vs 3 fetches; also flaked on the PR, passes locally 5/5) so deploy-functions was skipped; lead re-ran the failed jobs -> deploy-functions success (new matcher live). Lead verified on prod: migration recorded; `pricecharting_mapping_trusted()` exists, anon EXECUTE yes / PUBLIC no; outliers 1,557 -> 634 (PC 307 low / 95 high; PPT 33/140, browse 55/1, observed 1/2 — exactly as projected); deals 1,118 total, 513 PC-backed (projected 514), 1 on a PC outlier comp; 0 PC comps on a negative-cached card; 178 orphan PC comps; live mappings 8,161 with card_number_mismatch 0, console_name_mismatch 4,299; 3,412 negative-cached.
+- Next: follow-up PR — bulk outlier-review tool (negative-cache the mapping + delete the comp) sized on the ~634 remainder; then digit-only token tightening of the overlap bar; the 178 orphan PC comps; harden the flaky SearchPage oscillation test.
 - Coordination: PR 7 (`data-audit/pr7-deal-crawl-coverage`) raises deal-crawl coverage; until this lands part of that gain is fake deals on low-side PC comps (33 live /deals rows on 2026-10-11).
 - Blocker: none
 
@@ -208,7 +209,8 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
   - [x] PR 2 PPT cheap-card bias (mig 20261074000000) — DONE 2026-10-05, PR #98 merged, live on prod
   - [x] PR 3 Asking badge on new releases + home Top-cards ranking (frontend only) — DONE 2026-10-05, PR #100 merged
   - [x] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — DONE 2026-10-08, PR #103 merged, migration applied + flags recomputed on prod; 48 h re-acquire check PASSED 2026-10-10 (0 PC comps on negative-cached cards)
-  - [ ] Ops after PR 4: outlier backlog triage — can start now (admin_sold_comp_outliers = 1,554 rows on 2026-10-08, 1,296 of them PriceCharting)
+  - [ ] Ops after PR 4: outlier backlog triage — PR 8 cleared the rule-selectable part (1,557 -> 634 on 2026-10-11); the remainder waits on the bulk-review tool follow-up
+  - [x] PR 8 PriceCharting wrong-printing matches + deal-gate tightening (mig 20261079000000) — DONE 2026-10-11, PR #111 merged, live on prod
   - [x] PR 5 digest false positive + PC/queue metrics (mig 20261076000000) — DONE 2026-10-08, PR #105 merged, live on prod; MEE 24461 ack still an operator action
   - [x] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — DONE 2026-10-11, PR #108 merged, migration applied on prod
   - [ ] PR 7 eBay quota audit (step 1 now, read-only) then deal-crawl cadence (mig 20261078000000)
