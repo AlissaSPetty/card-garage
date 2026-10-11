@@ -202,6 +202,14 @@ recorded here: it is asked fresh for every PR.
   21 d for cards with a priced comp; (4) fix C: yes; (5) cache PPT "empty" results with
   the miss-cache TTL (7 d / 2 d), unless graded is data. All five are in
   `20261077000000` + the Edge change (branch `data-audit/pr6-sold-capacity`).
+- **2026-10-11, PR 7 step 2 gates (run as (b) direct):** (1) do **both**: migration
+  `20261078000000` moves `market-comps-deal-refresh` `*/6` → `*/4`, **and** the operator
+  sets `MARKET_COMPS_MAX_SEARCHES` 2 → 6. Re-measurement found every crawl run stops at the
+  per-run search cap (the secret's 2 is clamped to the code minimum of 3), so a run
+  refreshes ~2 cards; cadence alone would give ~900 eligible/day vs ~1,120 needed. (2)
+  coverage target **≥ 75%**, `deal_coverage_low` floor stays 55. eBay `buy.browse`
+  re-read 2026-10-11: 1,220/5,000 ~22 h into the window (~1,330/day); projected
+  ~3,000/day after both levers. Apply is held until the PR 6 settle check (≥ 2026-10-13).
 - **2026-10-11, PR 8 (all recommendations approved), run as (a) Agent-Teams:**
   1. **Cleanup scope = rules A + B + C2 + C1n** (see PR 8 below), one migration
      (`20261079000000`), PR 4's order: negative-cache, then snapshots, then comps. The
