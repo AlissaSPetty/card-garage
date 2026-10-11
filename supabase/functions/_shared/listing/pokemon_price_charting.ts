@@ -649,18 +649,23 @@ export function extractPriceChartingMatch(
 }
 
 /**
- * Extracts the number after '#' from a PriceCharting product-name.
+ * Extracts the collector number after '#' from a PriceCharting product-name.
  *
  * "Shining Charizard #107"        → "107"
  * "Judge [Professor Program] #BW100" → "bw100"
- * Returns null when no '#N' pattern is present or the input is empty.
- * Result is lowercased so callers can compare against a normalised catalog value.
+ * "Crobat BREAK #XY-P"            → null  (PR 8: a '#' token with no digit is
+ *                                         PriceCharting's "promo, number not
+ *                                         recorded" placeholder — no signal,
+ *                                         not a mismatch)
+ * Returns null when no '#N' pattern with a digit is present or the input is
+ * empty. Result is lowercased so callers can compare against a normalised
+ * catalog value. The SQL twin in 20261079000000 uses the same pattern.
  *
  * Pure + exported for Jest.
  */
 export function extractPriceChartingCardNumber(productName: string | null): string | null {
   if (!productName) return null;
-  const m = productName.match(/#([A-Za-z0-9]+)/);
+  const m = productName.match(/#([A-Za-z]*\d[A-Za-z0-9]*)/);
   if (!m) return null;
   return m[1].toLowerCase();
 }

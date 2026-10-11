@@ -538,6 +538,14 @@ describe("extractPriceChartingCardNumber", () => {
     expect(extractPriceChartingCardNumber("Card #SV042")).toBe("sv042");
   });
 
+  it("returns null for a digit-less '#' token — PriceCharting's 'number not recorded' placeholder (PR 8)", () => {
+    expect(extractPriceChartingCardNumber("Crobat BREAK #XY-P")).toBeNull();
+    expect(cardNumberMatchesProductName("Crobat BREAK #XY-P", "XY181")).toBe(true);
+    expect(selectPriceChartingCandidates(
+      ["Crobat BREAK #XY-P"], { cardName: "Crobat BREAK", cardSet: "XY Promos", cardNumber: "XY181", sealed: false },
+    )).toEqual({ eligible: [0] });
+  });
+
   it("returns null when there is no '#N' pattern", () => {
     expect(extractPriceChartingCardNumber("Shining Charizard")).toBeNull();
     expect(extractPriceChartingCardNumber("")).toBeNull();
