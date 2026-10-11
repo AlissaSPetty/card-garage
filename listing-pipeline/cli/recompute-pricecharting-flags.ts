@@ -9,7 +9,12 @@
  *     consoleNameMatchesCardSet() ("SV08: Surging Sparks" == "Pokemon Surging
  *     Sparks"); rows resolved before it still carry the old, ~83%-noisy flag.
  *   * card_number_mismatch — the column was added 2026-09-10 and defaulted to
- *     false on every row resolved before then.
+ *     false on every row resolved before then; and data-audit PR 8
+ *     (2026-10-11) normalized the comparison (cardNumbersEquivalent: leading
+ *     zeros, letter suffixes, optional promo prefixes; a digit-less "#XY-P" is
+ *     no number), which clears format-only mismatches. Run --apply after the
+ *     20261079000000 migration lands: market_deal_finder's PriceCharting
+ *     low-side exemption reads this stored flag.
  *
  * It calls the EXPORTED PURE HELPERS from the Edge module (the same import the
  * Jest tests use) — never a SQL re-implementation, which would be a second copy
