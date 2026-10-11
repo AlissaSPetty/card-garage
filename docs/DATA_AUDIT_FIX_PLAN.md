@@ -200,7 +200,12 @@ recorded here: it is asked fresh for every PR.
   target comp, stalest first, no silent cap); (3) fix B: shorten the cold interval to
   21 d for cards with a priced comp; (4) fix C: yes; (5) cache PPT "empty" results with
   the miss-cache TTL (7 d / 2 d), unless graded is data. All five are in
-  `20261077000000` + the Edge change (branch `data-audit/pr6-sold-capacity`).
+  `20261077000000` + the Edge change. **PR 6: DONE — merged 2026-10-11 (PR #108,
+  `81baf09`), run as (a) Agent-Teams; migration applied to prod before the merge.**
+  Open follow-up (operator): whether graded-only cards get their own slower PPT
+  cadence — the empty cache only saves ~100–150 credits/day because most empties carry
+  graded data. PR 7 step 2 is unblocked; it should read `time_budget_hits` after 48 h
+  before spending more eBay calls.
 - **2026-09-28, PR 7 step 1: DONE (read-only).** The eBay Developer Analytics
   `rate_limit` API, called with the prod app's keys (verified by secret hash), reports:
   - `buy.browse` limit **5,000 per 24 h** (window resets 07:00 UTC);
@@ -760,14 +765,16 @@ digest that is "healthy" when nothing is wrong. It has been unhealthy daily sinc
 
 ## PR 6 — Sold-comp refresh capacity and freshness
 
-> **IMPLEMENTED 2026-10-08** on `data-audit/pr6-sold-capacity` (not merged, not
-> applied): migration `20261077000000_sold_capacity_rotation.sql` + Edge changes in
+> **DONE 2026-10-11 — merged as PR #108 (`81baf09`), migration applied to prod
+> before the merge.** Migration `20261077000000_sold_capacity_rotation.sql` + Edge changes in
 > `_shared/listing/market_refresh.ts`, `pokemon_price_tracker.ts`,
 > `market_sold_comps_ingest_card.ts`. Done: [x] tranche split 4 × 25 (time-budget
 > fix) · [x] A, PriceCharting 3-day rotation (+ sealed → Normal target, stale p30
 > queue rows dropped) · [x] B, cold 21 d for priced cards (+ one-off pull-in) ·
-> [x] C, non-primary finishes (sweep Part C) · [x] PPT "empty" cache. Land the
-> migration before the Edge deploy. The section below is the original spec.
+> [x] C, non-primary finishes (sweep Part C) · [x] PPT "empty" cache. Post-apply
+> check: 4 tranche jobs live, ready priority-30 queue 3,992 → 17. Still to watch:
+> `time_budget_hits` → 0, `stale_ratio_pct` falling. The section below is the
+> original spec.
 
 **Earliest start: 2026-10-01** (72 h after the batch-22 change at 2026-09-28 03:04
 UTC). Changing enqueue policy while the capacity change is still settling would make
@@ -844,7 +851,8 @@ must be sized together from one measurement.
 **Why these changes are grouped:** raising the deal crawl spends eBay Browse calls,
 and the sold worker just started spending ~576 more of them. Nobody should raise either
 again without knowing the app's real eBay quota. Step 1 is read-only and should happen
-**now**; step 2 waits for it and for PR 6's measurement.
+**now**; step 2 waits for it and for PR 6's measurement. **Status 2026-10-11: step 1
+done (decisions log); PR 6 landed, so step 2 is unblocked.**
 
 ### Observed
 - Deal coverage 86% (9/9) → **66%** (9/27): 14,424 eligible cards, 9,507 with a BIN

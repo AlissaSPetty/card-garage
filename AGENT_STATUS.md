@@ -160,7 +160,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none
 
 ## data-audit-pr6-sold-capacity
-- Status: review
+- Status: done
 - Owner: data-pr-6 session (lead, run mode a — Agent-Teams); diagnosis delegated to an IC
 - Updated: 2026-10-08
 - Task: DATA_AUDIT_FIX_PLAN PR 6 — sold-comp refresh capacity + freshness. Branch `data-audit/pr6-sold-capacity`, reserved migration `20261077000000`. Step 1 (read-only): diagnose `time_budget_hits` = 7/24 h at batch 22 (hypothesis: PPT-heavy batches right after the :45 PPT tranche), re-measure queue/staleness/budgets. Then gates: PC cadence (A), cold tier vs staleness (B), non-primary finishes (C), time-budget fix.
@@ -169,8 +169,9 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Gates answered 2026-10-08 (see the decisions log in DATA_AUDIT_FIX_PLAN.md): tranche 4x25; PC every 3 d; B shorten cold to 21 d for priced; C yes; PPT empty cache 7 d/2 d (in this PR).
 - Implemented (IC, `453d4be`), PR #108; lead-verified: migration reviewed (cron split, the 2-arg sweep caller `sold-comps-background-sweep` still resolves via the new default, grants re-asserted), Edge diff reviewed, unit tests 53/53 green. PR opened.
 - LANDING ORDER: `supabase db push` BEFORE merge (CI deploys Edge on push to main; the new code selects `ppt_lookup_misses.last_empty_at`).
-- Open: the PPT empty cache saves only ~100–150 credits/day because most empties carry graded data (deliberately not cached) — operator to decide whether graded-only cards get their own slower cadence.
-- Blocker: operator review + db push.
+- DONE 2026-10-11: operator applied `20261077000000` then merged PR #108 (`81baf09`). Verified on prod: migration listed; 4 `sold-comps-ppt-tranche-*` jobs replaced the :45 job; ready p30 queue 3,992 → 17; `ppt_lookup_misses.last_empty_at`/`empties` present.
+- Follow-ups: (1) 24–48 h check — `time_budget_hits` → 0 (was 3/24 h pre-land), `stale_ratio_pct` falling (30.6 on 10-10), p30 backlog stays small; (2) operator: do graded-only cards get their own slower PPT cadence? (empty cache saves only ~100–150 credits/day).
+- Blocker: none.
 
 ## data-audit-pr5-digest-false-positive
 - Status: done
@@ -196,10 +197,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
   - [x] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — DONE 2026-10-08, PR #103 merged, migration applied + flags recomputed on prod; 48 h re-acquire check auto-posts to Discord 2026-10-10 04:15Z (pg_cron job 94)
   - [ ] Ops after PR 4: outlier backlog triage — can start now (admin_sold_comp_outliers = 1,554 rows on 2026-10-08, 1,296 of them PriceCharting)
   - [x] PR 5 digest false positive + PC/queue metrics (mig 20261076000000) — DONE 2026-10-08, PR #105 merged, live on prod; MEE 24461 ack still an operator action
-  - [ ] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — NOT before 2026-10-01 (72h at batch 22)
-  - [ ] PR 7 eBay quota audit (step 1 now, read-only) then deal-crawl cadence (mig 20261078000000)
-- Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 2 = DONE (merged #98, live 2026-10-05). PR 3 = DONE (merged #100). PR 4 = DONE (merged #103, live 2026-10-08). PR 5 = DONE (merged #105, live 2026-10-08). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
-- Next: operator picks run mode (a/b) for the next piece. Open: Ops outlier triage (after PR 4), PR 6 (measurement window opened 2026-10-01), PR 7 step 2 (waits on PR 6). PR 5 is done; any further digest metric needs its own `run_data_health_digest()` restate from 20261076000000.
+  - [x] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — DONE 2026-10-11, PR #108 merged, live on prod; 48 h time_budget_hits check pending
+  - [ ] PR 7 eBay quota audit (step 1 DONE 2026-09-28) then deal-crawl cadence (mig 20261078000000) — step 2 unblocked by PR 6
+- Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 2 = DONE (merged #98, live 2026-10-05). PR 3 = DONE (merged #100). PR 4 = DONE (merged #103, live 2026-10-08). PR 5 = DONE (merged #105, live 2026-10-08). PR 6 = DONE (merged #108, live 2026-10-11). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
+- Next: operator picks run mode (a/b) for the next piece. Open: Ops outlier triage (after PR 4), PR 7 step 2 (unblocked 2026-10-11). PR 5 is done; any further digest metric needs its own `run_data_health_digest()` restate from 20261076000000.
 - Blocker: none — waiting on operator assignment (no push to main / no db push / no secrets set without operator).
 
 ## launch-window-price-freeze
