@@ -1,6 +1,8 @@
 import {
   nextActiveRefreshAtIso,
   nextSoldRefreshAtIso,
+  PRICED_COLD_SOLD_REFRESH_DAYS,
+  soldRefreshDays,
 } from "../../supabase/functions/_shared/listing/market_refresh";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -74,5 +76,29 @@ describe("nextSoldRefreshAtIso", () => {
   it("returns a date strictly after now", () => {
     const result = nextSoldRefreshAtIso("hot");
     expect(new Date(result).getTime()).toBeGreaterThan(Date.now());
+  });
+});
+
+describe("priced cold sold cadence (data-audit PR 6)", () => {
+  it("is 21 days, matching the staleness threshold", () => {
+    expect(PRICED_COLD_SOLD_REFRESH_DAYS).toBe(21);
+  });
+
+  it("cold + priced schedules 21 days ahead", () => {
+    expect(approxDaysFromNow(nextSoldRefreshAtIso("cold", { priced: true }), 21)).toBe(true);
+    expect(soldRefreshDays("COLD", { priced: true })).toBe(21);
+  });
+
+  it("cold + unpriced (empty placeholder) keeps 30 days", () => {
+    expect(approxDaysFromNow(nextSoldRefreshAtIso("cold", { priced: false }), 30)).toBe(true);
+    expect(soldRefreshDays("cold")).toBe(30);
+  });
+
+  it("priced does not change any other tier, and never shortens dormancy", () => {
+    expect(soldRefreshDays("dormant", { priced: true })).toBe(365);
+    expect(soldRefreshDays("hot", { priced: true })).toBe(1);
+    expect(soldRefreshDays("warm", { priced: true })).toBe(7);
+    expect(soldRefreshDays("normal", { priced: true })).toBe(3);
+    expect(soldRefreshDays(null, { priced: true })).toBe(3);
   });
 });

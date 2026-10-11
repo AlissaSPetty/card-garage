@@ -15,13 +15,15 @@ import {
 import {
   fetchPptSoldByTcgplayerId,
   pptApiKey,
-  pptMissCacheFresh,
+  pptEmptyIsCacheable,
+  pptLookupCacheFresh,
   type PptGradedResult,
 } from "./pokemon_price_tracker.ts";
 import {
   cardNumberMatchesProductName,
   consoleNameMatchesCardSet,
   fetchPricechartingLoosePrice,
+  isSealedForPriceCharting,
   priceChartingApiKey,
   type PriceChartingGame,
   searchPriceCharting,
@@ -418,15 +420,17 @@ async function tryPptSoldFallback(
   // and retry churn repeats that daily. Skip cards that missed within the TTL
   // — 7 days normally, 2 days for newest-release-set cards (PPT adds new sets
   // within days, so the long cache holds closed exactly while the answer is
-  // flipping to yes; see pptMissCacheFresh).
+  // flipping to yes; see pptMissCacheFresh). The same row also caches a
+  // PPT "empty" (known card, no ungraded AND no graded data) under
+  // last_empty_at, same TTL — see pptLookupCacheFresh (data-audit PR 6).
   const { data: missRow } = await admin
     .from("ppt_lookup_misses")
-    .select("last_miss_at")
+    .select("last_miss_at, last_empty_at")
     .eq("pokemon_card_image_id", card.id)
     .maybeSingle();
   if (
-    pptMissCacheFresh(
-      missRow?.last_miss_at ?? null,
+    pptLookupCacheFresh(
+      missRow ?? null,
       await isNewestReleaseSet(admin, card.card_set),
       Date.now(),
     )
@@ -503,6 +507,25 @@ async function tryPptSoldFallback(
     };
   }
   if (result.kind === "empty") {
+    // Cache the empty so later lookups skip PPT within the TTL — but only when
+    // graded is not data: a graded-only card keeps paying for the lookup
+    // because that lookup is what refreshes its graded prices. Kept apart from
+    // `misses` (last_empty_at / empties) so "not in PPT" and "PPT has no
+    // sales" stay distinguishable. Best-effort: a cache-write failure only
+    // costs a repeat lookup.
+    if (pptEmptyIsCacheable(result, graded)) {
+      const { data: prevRow } = await admin
+        .from("ppt_lookup_misses")
+        .select("empties")
+        .eq("pokemon_card_image_id", card.id)
+        .maybeSingle();
+      const { error: emptyErr } = await admin.from("ppt_lookup_misses").upsert({
+        pokemon_card_image_id: card.id,
+        last_empty_at: new Date().toISOString(),
+        empties: (prevRow?.empties ?? 0) + 1,
+      });
+      if (emptyErr) console.error("ppt_lookup_misses empty write:", emptyErr.message);
+    }
     return null;
   }
   // Card not in PPT's database — cache the miss so retries don't re-burn
@@ -665,11 +688,22 @@ export async function tryPriceChartingSoldFallback(
     // Championships) [Staff]"), so the qualifier text is noise in a full-text
     // query. Same helper the eBay query builder uses.
     const query = stripNameQualifiers(name);
+    // The target lets the matcher pick the right PRINTING among the hits (or
+    // refuse) — the query omits the number, so every printing in a set gets the
+    // same response (data-audit PR 8). Sealed-ness uses the catalog
+    // discriminator (blank number AND blank rarity), not isSealedProduct(),
+    // so an unnumbered energy is matched as the single it is.
     const match = await searchPriceCharting(
       token,
       query,
       card.card_set ?? null,
       CATALOG_CARD_GAME,
+      {
+        cardName: name,
+        cardSet: card.card_set ?? null,
+        cardNumber: card.card_number ?? null,
+        sealed: isSealedForPriceCharting(card.card_number, card.rarity),
+      },
     );
 
     const consoleMismatch = !consoleNameMatchesCardSet(
@@ -1185,6 +1219,25 @@ export async function processSoldFinish(
       ? "dormant"
       : refreshTier;
 
+  // Cold-tier cards with a PRICED comp refresh every 21 d instead of 30 d so
+  // they come due before the 21-day staleness threshold (data-audit PR 6; see
+  // PRICED_COLD_SOLD_REFRESH_DAYS). next_sold_refresh_at is CARD-level, so
+  // "priced" is card-level too: this finish carries a price after this pass
+  // (a verified-empty recheck keeps last-known-good, so the previous value
+  // counts), else any other finish of the card does. The fallback read only
+  // runs for a cold pass that left this finish unpriced.
+  let cardPriced = isEmptyResult ? prevAverageCents != null : sold.averageCents != null;
+  if (!cardPriced && effectiveTier === "cold") {
+    const { data: pricedRow } = await admin
+      .from("market_sold_comps")
+      .select("id")
+      .eq("pokemon_card_image_id", card.id)
+      .not("average_price_cents", "is", null)
+      .limit(1)
+      .maybeSingle();
+    cardPriced = pricedRow != null;
+  }
+
   // Update refresh row (last_sold_ingest_at, next_sold_refresh_at).
   const { error: refErr } = await admin
     .from("pokemon_card_market_refresh")
@@ -1192,7 +1245,7 @@ export async function processSoldFinish(
       {
         pokemon_card_image_id: card.id,
         last_sold_ingest_at: nowIso,
-        next_sold_refresh_at: nextSoldRefreshAtIso(effectiveTier),
+        next_sold_refresh_at: nextSoldRefreshAtIso(effectiveTier, { priced: cardPriced }),
         consecutive_empty_sold_count: emptyStreak,
         updated_at: nowIso,
         ...lowValueExclusionFields(card.tcgplayer_price_cents ?? null),

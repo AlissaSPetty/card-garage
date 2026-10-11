@@ -21,6 +21,48 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Bulk sold-comp outlier review on /admin (data-audit PR 9)
+
+**Landed:** built 2026-10-11 on `data-audit/pr9-outlier-review-tool`; **not merged, not applied to prod.** Land order: `supabase db push` (`20261080000000`) first, then merge — the panel reads the new view columns and calls the new RPCs.
+
+**What it does (operator's view).** The Sold Comp Outliers panel can be filtered (source, low/high side, PriceCharting flags, set, reviewed/unreviewed) and reviewed in bulk: tick rows or "select all matching" (up to 200 per action, and it says when the filter matches more), see a preview with counts by source, then confirm. **Wrong match** (PriceCharting rows only) also negative-caches each card's PriceCharting mapping so the next refresh cannot bring the wrong value back; **Looks right** in bulk is only offered once a filter narrows the list; **Bad data** works for any source.
+
+**Why.** 634 outliers on prod after PR 8, reviewable only one click at a time, and a PriceCharting `bad_data` verdict does not stick (the next refresh re-writes it from the same mapping).
+
+**Verified.** DB-backed `bulkOutlierReview.integration.test.ts` 18/18 on the local stack (anon has no EXECUTE, non-operators refused by the body and see no rows/facets; cap 201 refused, 200 accepted; empty list refused; wrong match negative-caches with audit columns kept, inserts an orphan NULL row, deletes the card's PriceCharting snapshots on every finish and the comp, records bad_data with the operator as reviewer, skips non-PriceCharting/comp-less pairs; bulk verdicts produce rows identical to single `review_sold_comp()`; a bulk confirmed_correct drops the digest's `outlier_count` by exactly the confirmed rows, run in a rolled-back psql transaction). Vitest `outlierReview.test.ts` 17 + `SoldCompOutlierPanel.test.tsx` 5; full listing-admin Vitest 1,284/1,284; `tsc --noEmit` clean; root Jest 461/461.
+
+**Not verified.** No browser pass of the panel (layout, wrapping of the filter row, the confirm box styling in either theme). No prod run. The outlier list is ordered by the view's ORDER BY, which PostgREST does not restate — "first 200" relies on that order surviving the LIMIT.
+
+---
+
+## PriceCharting wrong-printing matches: prefer-then-refuse matcher, cleanup, deal gate (data-audit PR 8)
+
+**Landed:** built 2026-10-11 on `data-audit/pr8-pricecharting-printing-matches`; **not merged, not applied to prod.** Land order: merge (deploys the worker), then `supabase db push` (`20261079000000`), then `recompute-pricecharting-flags.ts --apply`.
+
+**What it does (operator's view).** A PriceCharting price on a Full Art, Trainer Gallery, Master Ball Pattern or Staff card is no longer the regular card's price, and a booster box's price is no longer its case's. The matcher picks the search hit with the right number and printing (or sealed scope) and refuses when there is none; the one-off migration removes the wrong-printing values already stored and negative-caches their mappings; `/deals` no longer exempts a low PriceCharting comp unless its mapping is live and unflagged.
+
+**Why.** The PriceCharting query omits the collector number and strips our qualifiers, so every printing in a set got the same response and the same top hit. Measured on prod 2026-10-11: `admin_sold_comp_outliers` 1,557 (PriceCharting 1,325); 33 live deals rested on a PriceCharting outlier comp; operator `bad_data` reviews were being re-written by the next refresh.
+
+**Verified.** Root Jest `__tests__/listingPipeline` 461/461 (matcher: normalization, prefer/refuse for singles and sealed, wrong-game and token-overlap refusals still win). DB-backed `pricechartingPrintingCleanup.integration.test.ts` 29/29 on the local stack (migration run verbatim twice in a rolled-back txn: each rule's fixture selected, neighbours untouched, orphan handling, idempotent second run, deal view incl. as anon); mutation-checked (an INVOKER helper fails the anon case; dropping the gate fails both flag cases). Worker `deno check` clean. Prod measured read-only: 2,588 cards / 2,361 comps / 6,154 snapshots; outliers 1,557 → 634; deals 1,234 → 1,118 (PriceCharting outlier deals 33 → 1); flag recompute dry run `card_number_mismatch` 1,496 → 1,452.
+
+**Not verified.** No prod run. Whether the correct printing is actually present in PriceCharting's search response for most cards (no API key locally) — where it is not, the matcher now refuses and the card falls to Browse. Precision figures are hand-checked samples, not the full selection. The 180 orphan comps no rule can judge are untouched.
+
+---
+
+## Sold-comp refresh capacity and freshness (data-audit PR 6)
+
+**Landed:** built 2026-10-08 on `data-audit/pr6-sold-capacity`; **not merged, not applied to prod.** Migration `20261077000000_sold_capacity_rotation.sql` must be applied before the Edge deploy.
+
+**What it does (operator's view).** Sold prices stay fresher without making the worker any bigger, and the worker stops running out of time. Five changes: the hourly PPT tranche runs as four smaller jobs; PriceCharting-mapped cards refresh every 3 days instead of all of them every day; a cold card with a real price refreshes every 21 days instead of 30; priced comps on non-primary finishes (Reverse Holo, etc.) refresh too; and a card PPT knows but has no sales for stops costing PPT credits for 7 days.
+
+**Why.** Measured on prod 2026-10-08: `time_budget_hits` 7–11/24 h (the :50 worker run, full of first-pass PriceCharting searches from one 100-card tranche lump); 3,783 rows / 37 h stuck at priority 30 because every mapped card was enqueued daily, 3,666 of them already < 3 days fresh; `stale_ratio_pct` 20.5 → 27.9 in six days, because a 30-day cold cadence outlives the 21-day staleness threshold and non-primary finishes never refreshed (191 stale).
+
+**Verified.** Local Supabase stack (data copy ~2026-09-17): migration applied, both functions exercised (counts, priorities, sealed → Normal, stalest-first dequeue order, idempotent second run, anon/authenticated denied), cron jobs inspected. DB-backed `__tests__/integration/soldCapacityRotation.integration.test.ts` (14; mutation-checked) plus Jest `marketRefresh.test.ts` / `pokemonPriceTracker.test.ts`; `deno check` on the worker.
+
+**Not verified.** No prod run yet. Whether `time_budget_hits` returns to 0; how much PPT credit the empty cache actually saves (empties were never recorded before, so it is unmeasured — likely small, because most PPT "empty" responses carry graded data and are deliberately not cached); the PPT empty→data flip rate (only a proxy population was measurable: 2 of 3,818 within 7 days).
+
+---
+
 ## Health digest: presale false positive fixed, PriceCharting + queue metrics (data-audit PR 5)
 
 **Landed:** merged 2026-10-08 as PR #105 (`a614fad`). **Live on prod 2026-10-08:** the operator applied migration `20261076000000` before the merge. Verified after apply (read-only): the remote migration history lists it, the live function contains the `current_date + 3` bound and the new metrics, grants are still `postgres, service_role`, and the schema-drift check passes.
