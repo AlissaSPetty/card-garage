@@ -181,7 +181,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Re-measured 2026-10-08: the FP reproduces (ME06: Delta Reign fired on every digest 10-03..10-07; the bounded query returns 0 on prod). MEE 24461 error is now 9/16 (was 8/16) and still unacked. Only priority 30 has a ready backlog (2,811, ~2 d old). New on 10-07: `cron_http_timeouts` x1 (out of scope).
 - Verified on the local stack in a rolled-back transaction: a presale probe is excluded and a clobbered date is still caught; +3 metric keys, 0 removed; grants are unchanged.
 - DONE 2026-10-08: PR #105 merged (`a614fad`); the operator applied the migration before the merge; verified live (function body + grants + schema-drift green).
-- Follow-ups (operator): acknowledge MEE 24461 (gate 2), then check that the next 13:00 UTC digest has no `suspicious_release_dates`.
+- Follow-ups DONE: MEE 24461 acknowledged 2026-10-08 14:16Z (pinned to the `9/16` error); digests 10-09/10-10 show `catalog_failed_groups` 0 (1 acknowledged) and no `suspicious_release_dates`.
 - Blocker: none.
 
 ## data-audit-09-27
@@ -196,10 +196,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
   - [x] PR 3 Asking badge on new releases + home Top-cards ranking (frontend only) — DONE 2026-10-05, PR #100 merged
   - [x] PR 4 PriceCharting wrong matches: matcher guard + re-flag script + cleanup (mig 20261075000000) — DONE 2026-10-08, PR #103 merged, migration applied + flags recomputed on prod; 48 h re-acquire check auto-posts to Discord 2026-10-10 04:15Z (pg_cron job 94)
   - [ ] Ops after PR 4: outlier backlog triage — can start now (admin_sold_comp_outliers = 1,554 rows on 2026-10-08, 1,296 of them PriceCharting)
-  - [x] PR 5 digest false positive + PC/queue metrics (mig 20261076000000) — DONE 2026-10-08, PR #105 merged, live on prod; MEE 24461 ack still an operator action
+  - [x] PR 5 digest false positive + PC/queue metrics (mig 20261076000000) — DONE 2026-10-08, PR #105 merged, live on prod; MEE 24461 acked 2026-10-08
   - [x] PR 6 sold-refresh capacity/freshness (mig 20261077000000) — DONE 2026-10-11, PR #108 merged, live on prod; 48 h time_budget_hits check pending
   - [ ] PR 7 eBay quota audit (step 1 DONE 2026-09-28) then deal-crawl cadence (mig 20261078000000) — step 2 unblocked by PR 6
-- Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 2 = DONE (merged #98, live 2026-10-05). PR 3 = DONE (merged #100). PR 4 = DONE (merged #103, live 2026-10-08). PR 5 = DONE (merged #105, live 2026-10-08). PR 6 = DONE (merged #108, live 2026-10-11). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
+- Decisions: all PR gates answered 2026-09-28 — see "Operator decisions log" in docs/DATA_AUDIT_FIX_PLAN.md. PR 1 = DONE (merged #95, live 2026-09-28). PR 2 = DONE (merged #98, live 2026-10-05). PR 3 = DONE (merged #100). PR 4 = DONE (merged #103, live 2026-10-08). PR 5 = DONE (merged #105, live 2026-10-08; MEE 24461 acked). PR 6 = DONE (merged #108, live 2026-10-11). PR 7 step 1 DONE: eBay Browse ~1,340/5,000 calls/day (headroom ~3,600). PR 6 measurement reminder routine trig_0169JQCehXveKQGvSoTsgrs6 fires 2026-10-01 16:00Z.
 - Next: operator picks run mode (a/b) for the next piece. Open: Ops outlier triage (after PR 4), PR 7 step 2 (unblocked 2026-10-11). PR 5 is done; any further digest metric needs its own `run_data_health_digest()` restate from 20261076000000.
 - Blocker: none — waiting on operator assignment (no push to main / no db push / no secrets set without operator).
 
