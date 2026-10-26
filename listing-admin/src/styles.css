@@ -11762,6 +11762,10 @@ html[data-theme="dark"] .cg-sh-pop {
   border-radius: 8px;
   background: var(--sh-inset);
   text-align: left;
+  /* Anchors the name-suggestion dropdown (.cg-sh-suggest-list), which
+     positions itself absolutely under the field — see nameSuggestions.ts /
+     SiteHeader.tsx's SearchCombobox. */
+  position: relative;
 }
 .cg-sh-search:hover { border-color: var(--sh-border-hover); }
 /* Row-1 global search: grows to fill the space between the domain switch and
@@ -11807,6 +11811,54 @@ html[data-theme="dark"] .cg-sh-pop {
   border: 1px solid var(--sh-divider);
   border-radius: 4px;
   padding: 2px 5px;
+}
+
+/* ── Name-suggestion dropdown (SearchCombobox, SiteHeader.tsx) ──────────── */
+/* Anchored under .cg-sh-search (position:relative, above) on BOTH the
+   desktop and mobile fields — same markup for each, just a different parent
+   width. Not portalled: unlike the binder popover this never needs to escape
+   a scroll container, and inline positioning keeps the a11y relationship
+   (aria-controls) trivially correct. */
+.cg-sh-suggest-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  background: var(--sh-panel);
+  border: 1px solid var(--sh-border);
+  border-radius: 10px;
+  box-shadow: var(--sh-shadow-pop);
+  padding: 4px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.cg-sh-suggest-group-label {
+  padding: 6px 10px 2px;
+  font: 700 10px var(--sh-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sh-text-3);
+}
+.cg-sh-suggest-option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font: 500 12px var(--sh-font);
+  color: var(--sh-text);
+}
+.cg-sh-suggest-option:hover,
+.cg-sh-suggest-option.is-active { background: var(--sh-tint); }
+.cg-sh-suggest-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cg-sh-suggest-count {
+  flex: none;
+  font: 500 11px var(--sh-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--sh-text-3);
 }
 
 /* ── Account area ──────────────────────────────────────────────────────── */

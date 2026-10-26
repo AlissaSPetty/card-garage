@@ -667,10 +667,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ---
 
 ## name-suggestions
-- Status: in-progress
+- Status: paused
 - Owner: card-garage (lead, name-search worktree) — delegating to IC agents
-- Updated: 2026-10-26T05:30Z
+- Updated: 2026-10-26T05:48Z
 - Task: Header search-bar name suggestions ("Pikachu ex (18)") from 3 chars. Branch `name-search`. Decisions: card names with qualifiers stripped (keep ex/V/VMAX); singles only (Pokémon + trainers + energies, no sealed); count = every printing; word-prefix match, fuzzy trigram fallback ONLY when prefix finds nothing, shown under a "Did you mean" header; top header bar only (desktop + mobile); max 8, most cards first, arrows/Enter/Escape, pick → fill bar + /search?q=.
 - Plan: (1) measure the qualifier-stripping rule against the real catalog; (2) migration `card_name_base()` + `pokemon_card_name_suggestions` + `refresh_card_name_suggestions()` (pg_cron after 07:45 token refresh, revoked) + `suggest_card_names(term, max)` INVOKER RPC returning match_kind prefix|fuzzy (ic-specialist); (3) `nameSuggestions.ts` hook + SiteHeader combobox dropdown (ic-generalist); (4) Vitest + DB integration tests; (5) CLAUDE.md / DATABASE / OPERATIONS / COMPLETED_FEATURES.
-- Next: ICs running in parallel — ns-db (ic-specialist: migration 20261083000000 card_name_base() + stored generated pokemon_card_images.name_base + view append + suggestions table/refresh/cron + suggest_card_names RPC + integration test) and ns-ui (ic-generalist: nameSuggestions.ts + SiteHeader combobox + /search exact mode `?q=&exact=1` filtering name_base). Lead verifies both, then docs.
-- Blocker: none. Measured: rule gives ~4,335 singles base names; count decision changed to (c) — exact-name count AND clicking runs an exact base-name search (Pikachu 227 exact vs 485 contains). Local card-garage stack running (homebase stack stopped by operator OK).
+- Next: operator landing decision — commit on `name-search`, then `supabase db push` (20261083000000) BEFORE merging the frontend.
+- Blocker: none. BUILT + LEAD-VERIFIED: tsc clean, vitest 1303/1303, integration 38/38 (6 unrelated pre-existing failures in dealRefreshSelector/portfolioValuation/pricechartingPrintingCleanup), anon REST checks, headless-Chrome pass (dark/light/mobile, pick→/search?q=Pikachu+ex&exact=1 = 19 cards, keystroke drops exact). Docs updated (CLAUDE.md row, DATABASE, OPERATIONS, COMPLETED_FEATURES). Local-only: migration 83 applied via psql (ledger out of sync from 20261065/66).

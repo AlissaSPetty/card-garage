@@ -218,6 +218,40 @@ describe("search relevance ordering", () => {
   });
 });
 
+describe("exactName (header autocomplete pick)", () => {
+  it("matches name_base exactly instead of the tokenized/ladder filter", async () => {
+    await fetchPokemonDashboardGrid({
+      page: 1,
+      filters: filtersWith({ name: "pika" }), // omnibox text is ignored in this mode
+      hotIds: [],
+      exactName: "Pikachu ex",
+    });
+
+    expect(callsFor("eq")).toEqual([{ method: "eq", args: ["name_base", "Pikachu ex"] }]);
+    // Neither the word-boundary patterns nor the phrase ilike fire — the
+    // omnibox parse is skipped entirely when exactName is set.
+    expect(namePatterns()).toEqual([]);
+    expect(callsFor("ilike")).toEqual([]);
+  });
+
+  it("still ANDs the dedicated Card # field and every other filter on top", async () => {
+    await fetchPokemonDashboardGrid({
+      page: 1,
+      filters: filtersWith({ card_number: "58", card_set: "Jungle" }),
+      hotIds: [],
+      exactName: "Pikachu",
+    });
+
+    expect(callsFor("eq")).toEqual(
+      expect.arrayContaining([
+        { method: "eq", args: ["name_base", "Pikachu"] },
+        { method: "eq", args: ["card_set", "Jungle"] },
+      ]),
+    );
+    expect(callsFor("ilike")).toEqual([{ method: "ilike", args: ["card_number", "%58%"] }]);
+  });
+});
+
 describe("gridRowComparator mirrors the relevance order", () => {
   // The chunked "owned" path sorts in the client; if this drifts from the
   // .order() chain above, the owned filter pages in a different order.

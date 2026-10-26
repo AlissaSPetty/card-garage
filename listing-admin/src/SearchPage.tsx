@@ -133,6 +133,13 @@ export default function SearchPage({ session }: Props) {
   const q = searchParams.get("q") ?? "";
   const trimmed = q.trim();
   const enabled = trimmed.length > 0;
+  // Header autocomplete pick (SiteHeader.tsx / nameSuggestions.ts):
+  // /search?q=<name>&exact=1 means "search name_base = q exactly", not a typed
+  // query — so the singles section bypasses the whole relaxation
+  // ladder/typo-correction/zero-result-logging machinery below rather than
+  // treating this as a fuzzy search that happens to have one obvious answer.
+  // Sealed is unaffected — it keeps its normal contains search on q.
+  const exact = searchParams.get("exact") === "1";
 
   const { view, setView } = useCatalogView();
 
@@ -280,6 +287,9 @@ export default function SearchPage({ session }: Props) {
     setParams((p) => {
       for (const k of ["cseries", "cset", "cnum", "crar", "csort", "cowned", "ctrend", "cpage"]) p.delete(k);
     });
+  // "Show all matches" — drops exact-name mode and reruns the SAME typed term
+  // through the normal ladder/typo-correction path.
+  const clearExact = () => setParams((p) => { p.delete("exact"); p.delete("cpage"); });
 
   // Sealed setters
   const setSealedSeries = (value: string) =>
@@ -444,7 +454,12 @@ export default function SearchPage({ session }: Props) {
       singlesOwned,
       singlesOwned !== "all" ? ownedCardIds.length : 0,
     ]),
-    enabled,
+    // Exact-name mode bypasses the ladder entirely — disabling it here also
+    // disables the suggestion notice, the typed-exhausted zero-result log and
+    // rarity routing for free (useSearchLadder's inactive branch returns
+    // `name: term` / `typedExhausted: false` / `suggestion: null` /
+    // `routedRarityValues: []`), so there is nothing else to special-case.
+    enabled: enabled && !exact,
     optedOut: suggestionOptedOut,
     // Singles only, and an explicit dropdown pick wins over an inferred one —
     // see the same gate on the dashboard.
@@ -488,7 +503,10 @@ export default function SearchPage({ session }: Props) {
       singlesName,
       // The tier is part of the key: without it, climbing a rung would not
       // refetch and the ladder would sit on tier 0's empty answer forever.
-      singlesLadder.tier,
+      // Exact mode is its own key segment — the fetch shape (name_base `.eq`)
+      // is unrelated to any tier, so it must never collide with a tiered
+      // cache entry for the same name.
+      exact ? "exact" : singlesLadder.tier,
       singlesPage,
       singlesSeries,
       singlesSet,
@@ -506,6 +524,7 @@ export default function SearchPage({ session }: Props) {
         page: singlesPage,
         pageSize: SEARCH_PAGE_SIZE,
         nameTier: singlesLadder.tier,
+        exactName: exact ? trimmed : undefined,
         filters: {
           ...EMPTY_POKEMON_CARD_FILTERS,
           name: singlesName,
@@ -806,9 +825,29 @@ export default function SearchPage({ session }: Props) {
                 </button>
               </div>
 
+              {/* Header autocomplete pick: an exact-name search, not a typed
+                  query — so this is a statement of fact, not a correction, and
+                  reuses SearchSuggestionNotice's classes rather than its
+                  component (the shape is different: no "did you mean", no
+                  rarity clause, and the undo clears `exact` rather than
+                  pinning a typed term). */}
+              {exact && (
+                <div className="search-suggest" role="status">
+                  <span className="search-suggest-applied">
+                    Exact name: <strong>“{trimmed}”</strong>
+                  </span>
+                  <span className="search-suggest-sep" aria-hidden>·</span>
+                  <button type="button" className="search-suggest-undo" onClick={clearExact}>
+                    Show all matches
+                  </button>
+                </div>
+              )}
+
               {/* Auto-applied typo correction says so, and offers the way
                   back — searchSuggest.ts. Only ever shown after the term as
-                  typed already returned nothing in this section. */}
+                  typed already returned nothing in this section. Never
+                  alongside the exact-name notice (the ladder is disabled in
+                  exact mode, so singlesSuggestion is always null then). */}
               {singlesSuggestion && (
                 <SearchSuggestionNotice
                   suggestion={singlesSuggestion}

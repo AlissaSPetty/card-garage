@@ -488,10 +488,21 @@ export function fetchPokemonDashboardGrid(args: {
   /** Rows per page. Defaults to POKEMON_CARDS_PAGE_SIZE (the dashboard's); the
    *  /search page passes a smaller value. */
   pageSize?: number;
+  /**
+   * Exact-name search (header autocomplete pick, SiteHeader.tsx /
+   * nameSuggestions.ts): when set, the name match is `.eq("name_base",
+   * exactName)` instead of the tokenized/ladder filter — `name_base` already
+   * has print-run qualifiers stripped server-side, so this is the same column
+   * `suggest_card_names()` counted. `nameTier`/`filters.name`'s omnibox parse
+   * are skipped entirely in this mode; every OTHER filter (series/set/card #/
+   * rarity/owned) and sort still ANDs on top exactly as normal. Never set for
+   * sealed (fetchSealedDashboardGrid has no equivalent) or the dashboard path.
+   */
+  exactName?: string;
   /** See fetchSealedDashboardGrid — cancels the server-side query on abort. */
   signal?: AbortSignal;
 }): Promise<DashboardGridQueryResult> {
-  const { page, filters, seriesValues = [], hotIds, ownedCardIds = [], nameTier = 2, pageSize = POKEMON_CARDS_PAGE_SIZE, signal } = args;
+  const { page, filters, seriesValues = [], hotIds, ownedCardIds = [], nameTier = 2, pageSize = POKEMON_CARDS_PAGE_SIZE, exactName, signal } = args;
 
   // Short-circuit: "owned" filter with no owned cards → always empty.
   if (filters.owned === "owned" && ownedCardIds.length === 0) {
@@ -558,19 +569,28 @@ export function fetchPokemonDashboardGrid(args: {
         for (const pat of f.patterns) q = q.filter("name", "imatch", pat);
       }
     };
-    // The search box is an omnibox: "Charizard 199/165" carries a name AND a
-    // collector number, because that is what is printed on the card in the
-    // user's hand. parseCardSearchQuery() splits them; the dedicated Card #
-    // field below still ANDs on top, so an explicit entry there always narrows.
-    const parsed = parseCardSearchQuery(filters.name);
-    addNameSearch(parsed.name);
-    // Exact match on the numeric sort columns, not a substring on the printed
-    // string: "4" means card 4, never 4 / 14 / 142. The columns are derived
-    // from card_number either side of the "/" (see the view definition), so
-    // this matches whether the set prints "4" or "004/102".
-    if (parsed.number != null) q = q.eq("card_number_sort_primary", parsed.number);
-    if (parsed.setTotal != null) q = q.eq("card_number_sort_secondary", parsed.setTotal);
-    if (parsed.numberText != null) addIlike("card_number", parsed.numberText);
+    if (exactName) {
+      // Header autocomplete pick: match the exact (qualifier-stripped) name
+      // the suggestion counted, not a word/prefix search over the typed term.
+      // The omnibox parse below is skipped entirely — an exact pick carries no
+      // collector number to extract, and the dedicated Card # field still ANDs
+      // on top via addIlike() further down.
+      q = q.eq("name_base", exactName);
+    } else {
+      // The search box is an omnibox: "Charizard 199/165" carries a name AND a
+      // collector number, because that is what is printed on the card in the
+      // user's hand. parseCardSearchQuery() splits them; the dedicated Card #
+      // field below still ANDs on top, so an explicit entry there always narrows.
+      const parsed = parseCardSearchQuery(filters.name);
+      addNameSearch(parsed.name);
+      // Exact match on the numeric sort columns, not a substring on the printed
+      // string: "4" means card 4, never 4 / 14 / 142. The columns are derived
+      // from card_number either side of the "/" (see the view definition), so
+      // this matches whether the set prints "4" or "004/102".
+      if (parsed.number != null) q = q.eq("card_number_sort_primary", parsed.number);
+      if (parsed.setTotal != null) q = q.eq("card_number_sort_secondary", parsed.setTotal);
+      if (parsed.numberText != null) addIlike("card_number", parsed.numberText);
+    }
     // Set beats group: card_set identifies a set on its own (see the note
     // above fetchSetValueRankRows), and a set always lives in exactly one
     // group, so adding the group's `series in (…)` alongside it only costs

@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Header search name suggestions + exact-name search
+
+**Landed:** built 2026-10-26 on `name-search`; **not merged, not applied to prod.** Land order: `supabase db push` (`20261083000000`) first, then merge — the header calls the new RPC and `/search?exact=1` filters on the new `name_base` view column.
+
+**What it does (user's view).** After 3 characters in the top search bar, a dropdown suggests up to 8 card names with how many cards carry each, e.g. `Pikachu ex (19)`. A typo with no matches shows close spellings under "Did you mean". Picking a name (click, or arrow keys + Enter) opens the search page filtered to exactly that name, so the result count matches the number shown, with a "Show all matches" link back to the broad search.
+
+**Surfaces.** `SiteHeader.tsx` (desktop + mobile), `SearchPage.tsx`, `pokemonDashboardGridFetch.ts`, `nameSuggestions.ts`, `styles.css`; migration `20261083000000_card_name_suggestions.sql`.
+
+**Verified.** Vitest 1,303/1,303; DB-backed `cardNameSuggestions.integration.test.ts` 38/38 against the local stack holding the real catalog (all 4,309 suggestion counts equal the exact filter); anon REST checks (RPC callable, refresh and table writes refused 42501); headless-Chrome pass logged out in dark, light and 390 px mobile.
+
+**Not verified.** Not on prod; not exercised signed-in or with a screen reader; prod timing of the fuzzy path (~12 ms locally) unmeasured.
+
+---
+
 ## Bulk sold-comp outlier review on /admin (data-audit PR 9)
 
 **Landed:** built 2026-10-11 on `data-audit/pr9-outlier-review-tool`; **not merged, not applied to prod.** Land order: `supabase db push` (`20261080000000`) first, then merge — the panel reads the new view columns and calls the new RPCs.

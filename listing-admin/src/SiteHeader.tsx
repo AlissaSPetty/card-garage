@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
@@ -14,6 +15,12 @@ import { useDomain } from "./domainScope";
 import { useActiveCollection } from "./activeCollection";
 import { useDismiss, AnchoredPopover, useAnchoredPopover } from "./ui";
 import BinderSwitcher from "./BinderSwitcher";
+import {
+  useNameSuggestions,
+  formatNameSuggestion,
+  nameSuggestionsEligible,
+  type NameSuggestionMatchKind,
+} from "./nameSuggestions";
 
 interface Props {
   session: Session | null;
@@ -255,6 +262,177 @@ function BinderControl({
   );
 }
 
+/**
+ * Header search field + autocomplete dropdown — one implementation shared by
+ * the desktop and mobile search rows, since both need identical combobox
+ * behaviour (and must never drift from each other the way the two inline
+ * <form>s this replaced could have).
+ *
+ * The dropdown shows up to 8 card-name suggestions (nameSuggestions.ts) once
+ * the trimmed value has >=3 chars. Rows are already ordered by the RPC:
+ * start-of-word ("prefix") matches first, or — only when nothing matched that
+ * way — fuzzy matches, grouped under a non-selectable "Did you mean" label so
+ * a loose match is never shown unlabeled. Picking one (click, or Enter on the
+ * highlighted row) fills the field and hands off to `onPick`, which is the
+ * caller's job: SiteHeader's `pickSuggestion` is what actually navigates to
+ * the exact-name search.
+ *
+ * Combobox a11y: the input is `role="combobox"` with `aria-expanded` /
+ * `aria-controls` / `aria-activedescendant`; the dropdown is `role="listbox"`
+ * with `role="option"` rows. Up/Down move the highlight (wrapping); Enter
+ * picks the highlighted row, or — with nothing highlighted — falls through to
+ * the form's own submit (today's behaviour, unchanged); Escape closes.
+ * Dismissed on outside-click/Escape via the shared useDismiss (the trigger
+ * input lives INSIDE the dismissed ref, so no separate `ignore` is needed).
+ *
+ * Suggestion rows are picked with onMouseDown→preventDefault rather than a
+ * blur-delay: that stops the browser's default focus hand-off before the
+ * click fires, so the input never blurs (and the dropdown never closes out
+ * from under the click) on the way to onClick's onPick.
+ */
+function SearchCombobox({
+  variant,
+  inputRef,
+  value,
+  onChange,
+  onPick,
+  onFocus,
+  onBlur,
+  onSubmit,
+  placeholder,
+  expanded,
+  showKbdHint,
+}: {
+  variant: "desktop" | "mobile";
+  inputRef: RefObject<HTMLInputElement | null>;
+  value: string;
+  onChange: (v: string) => void;
+  onPick: (name: string) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  onSubmit: () => void;
+  placeholder: string;
+  expanded?: boolean;
+  showKbdHint?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
+  const formRef = useRef<HTMLFormElement>(null);
+  const suggestQuery = useNameSuggestions(value);
+  const suggestions = suggestQuery.data ?? [];
+  const showList = open && nameSuggestionsEligible(value) && suggestions.length > 0;
+
+  useDismiss({ active: showList, ref: formRef, onDismiss: () => setOpen(false), closeOnScroll: false });
+
+  // A fresh value invalidates any highlight the previous list had.
+  useEffect(() => {
+    setHighlight(-1);
+  }, [value]);
+
+  const listId = `cg-sh-suggest-list-${variant}`;
+  const optionId = (i: number) => `cg-sh-suggest-opt-${variant}-${i}`;
+
+  const pick = (name: string) => {
+    setOpen(false);
+    setHighlight(-1);
+    onPick(name);
+  };
+
+  const handleKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (!showList) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setHighlight((h) => (h + 1) % suggestions.length);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlight((h) => (h <= 0 ? suggestions.length - 1 : h - 1));
+    } else if (e.key === "Enter") {
+      // Nothing highlighted → fall through to the form's own submit.
+      if (highlight >= 0 && highlight < suggestions.length) {
+        e.preventDefault();
+        pick(suggestions[highlight].display_name);
+      }
+    } else if (e.key === "Escape") {
+      setOpen(false);
+    }
+  };
+
+  // "Did you mean" labels only the first row of a run of fuzzy matches — the
+  // common case (prefix matches) gets no header at all, and the RPC never
+  // mixes the two kinds in a way that would need more than one label.
+  let prevKind: NameSuggestionMatchKind | null = null;
+
+  return (
+    <form
+      ref={formRef}
+      className={`cg-sh-search cg-sh-search--${variant}${expanded ? " is-expanded" : ""}`}
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setOpen(false);
+        onSubmit();
+      }}
+    >
+      <span className="cg-sh-search-ic">{ic.search}</span>
+      <input
+        ref={inputRef}
+        type="search"
+        className="cg-sh-search-input"
+        role="combobox"
+        aria-expanded={showList}
+        aria-controls={listId}
+        aria-activedescendant={highlight >= 0 ? optionId(highlight) : undefined}
+        aria-autocomplete="list"
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => {
+          setOpen(true);
+          onFocus?.();
+        }}
+        onBlur={() => onBlur?.()}
+        onKeyDown={handleKeyDown}
+        placeholder={placeholder}
+        aria-label="Search cards"
+        autoComplete="off"
+      />
+      {showKbdHint && <span className="cg-sh-kbd" aria-hidden>/</span>}
+      {showList && (
+        <div className="cg-sh-suggest-list" role="listbox" id={listId} aria-label="Card name suggestions">
+          {suggestions.map((s, i) => {
+            const isGroupStart = s.match_kind === "fuzzy" && prevKind !== "fuzzy";
+            prevKind = s.match_kind;
+            return (
+              <div key={`${s.match_kind}-${s.display_name}-${i}`} className="cg-sh-suggest-item">
+                {isGroupStart && (
+                  <div className="cg-sh-suggest-group-label" role="presentation">
+                    Did you mean
+                  </div>
+                )}
+                <div
+                  id={optionId(i)}
+                  role="option"
+                  aria-selected={highlight === i}
+                  aria-label={formatNameSuggestion(s.display_name, s.card_count)}
+                  className={`cg-sh-suggest-option${highlight === i ? " is-active" : ""}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => pick(s.display_name)}
+                  onMouseEnter={() => setHighlight(i)}
+                >
+                  <span className="cg-sh-suggest-name">{s.display_name}</span>
+                  <span className="cg-sh-suggest-count">({s.card_count})</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </form>
+  );
+}
+
 export default function SiteHeader({ session, theme, setTheme, onSignOut }: Props) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -363,6 +541,10 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     if (onSearch) {
       const params = new URLSearchParams(location.search);
       params.set("q", term);
+      // A real keystroke exits exact-name mode — only picking a suggestion
+      // (pickSuggestion, below) ever sets `exact`, and it navigates directly
+      // rather than through this builder.
+      params.delete("exact");
       return `/search?${params.toString()}`;
     }
     return `/search?q=${encodeURIComponent(term)}`;
@@ -451,6 +633,22 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     navigate(buildSearchTarget(q), { replace: onSearchPage });
   };
 
+  // Picking a name suggestion: fill the field with the exact name and jump
+  // straight to an exact-name search (pokemonDashboardGridFetch.ts's
+  // `exactName`) — not a typed query, so it bypasses the debounced live-search
+  // effect above entirely rather than racing it. `lastSearchTermRef` is
+  // updated in the SAME tick as `setSearchTerm`, before that effect's next run
+  // sees either value, so it reads "no real keystroke happened" and does not
+  // re-navigate and strip `exact` out from under this pick.
+  const pickSuggestion = (name: string) => {
+    lastSearchTermRef.current = name;
+    setSearchTerm(name);
+    const params = new URLSearchParams();
+    params.set("q", name);
+    params.set("exact", "1");
+    navigate(`/search?${params.toString()}`);
+  };
+
   const pickScope = (scope: CollectionScopePref) => {
     writeCollectionScope(scope);
     setDrawerOpen(false);
@@ -489,29 +687,19 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   );
 
   const searchField = (
-    <form
-      className={`cg-sh-search cg-sh-search--desktop${searchExpanded ? " is-expanded" : ""}`}
-      role="search"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submitSearch();
-      }}
-    >
-      <span className="cg-sh-search-ic">{ic.search}</span>
-      <input
-        ref={searchInputRef}
-        type="search"
-        className="cg-sh-search-input"
-        value={searchTerm}
-        onChange={(e) => setSearchTerm(e.target.value)}
-        onFocus={() => setSearchFocused(true)}
-        onBlur={() => setSearchFocused(false)}
-        placeholder="Search cards, sets, sealed…"
-        aria-label="Search cards"
-        autoComplete="off"
-      />
-      <span className="cg-sh-kbd" aria-hidden>/</span>
-    </form>
+    <SearchCombobox
+      variant="desktop"
+      inputRef={searchInputRef}
+      value={searchTerm}
+      onChange={setSearchTerm}
+      onPick={pickSuggestion}
+      onFocus={() => setSearchFocused(true)}
+      onBlur={() => setSearchFocused(false)}
+      onSubmit={submitSearch}
+      placeholder="Search cards, sets, sealed…"
+      expanded={searchExpanded}
+      showKbdHint
+    />
   );
 
   const accountMenu = (
@@ -797,26 +985,15 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
               )}
             </div>
             <div className="cg-sh-mobile-searchrow">
-              <form
-                className="cg-sh-search cg-sh-search--mobile"
-                role="search"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  submitSearch();
-                }}
-              >
-                <span className="cg-sh-search-ic">{ic.search}</span>
-                <input
-                  ref={mobileSearchInputRef}
-                  type="search"
-                  className="cg-sh-search-input"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search cards, sets, sealed…"
-                  aria-label="Search cards"
-                  autoComplete="off"
-                />
-              </form>
+              <SearchCombobox
+                variant="mobile"
+                inputRef={mobileSearchInputRef}
+                value={searchTerm}
+                onChange={setSearchTerm}
+                onPick={pickSuggestion}
+                onSubmit={submitSearch}
+                placeholder="Search cards, sets, sealed…"
+              />
               {/* Cards/Sealed domain switch (D1): mobile had no way to reach
                   it at all -- desktop only renders <DomainSwitch> in its top
                   brand row, which has no mobile equivalent. Placed beside the

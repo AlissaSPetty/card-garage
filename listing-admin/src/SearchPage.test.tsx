@@ -417,4 +417,71 @@ describe("SearchPage", () => {
       expect(screen.getByRole("button", { name: /Reset filters/i })).toBeEnabled();
     });
   });
+
+  describe("exact-name mode (?exact=1, from the header autocomplete pick)", () => {
+    it("searches name_base exactly and never escalates the relaxation ladder", async () => {
+      fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 19 });
+      fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+
+      render(harness("/search?q=Pikachu+ex&exact=1"));
+
+      await waitFor(() =>
+        expect(fetchSingles).toHaveBeenCalledWith(
+          expect.objectContaining({ exactName: "Pikachu ex" }),
+        ),
+      );
+      // Defaults to the Cards tab.
+      expect(screen.getByTestId("singles-grid")).toBeInTheDocument();
+      // Never asks the suggestion/ladder machinery anything in exact mode.
+      expect(suggestEnabledCalls.every((c) => c.enabled === false)).toBe(true);
+      expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument();
+    });
+
+    it("shows the exact-name notice, and 'Show all matches' drops exact and reruns the typed term normally", async () => {
+      fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 19 });
+      fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+
+      render(harness("/search?q=Pikachu+ex&exact=1"));
+
+      await waitFor(() =>
+        expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ exactName: "Pikachu ex" })),
+      );
+      expect(screen.getByText(/Exact name:/)).toHaveTextContent("Pikachu ex");
+
+      fetchSingles.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Show all matches" }));
+
+      await waitFor(() =>
+        expect(fetchSingles).toHaveBeenCalledWith(
+          expect.objectContaining({ exactName: undefined }),
+        ),
+      );
+      expect(screen.queryByText(/Exact name:/)).not.toBeInTheDocument();
+    });
+
+    it("does not log a zero-result event in exact mode even when nothing matches", async () => {
+      fetchSingles.mockResolvedValue({ rows: [], total: 0 });
+      fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+
+      render(harness("/search?q=Pikachu+ex&exact=1"));
+
+      await waitFor(() => expect(fetchSingles).toHaveBeenCalled());
+      expect(logZeroResult).not.toHaveBeenCalledWith(
+        expect.objectContaining({ catalogMode: "singles" }),
+      );
+    });
+
+    it("leaves the sealed section on its normal contains search over q", async () => {
+      fetchSingles.mockResolvedValue({ rows: [], total: 0 });
+      fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 2 });
+
+      render(harness("/search?q=Pikachu+ex&exact=1&tab=sealed"));
+
+      await waitFor(() =>
+        expect(fetchSealed).toHaveBeenCalledWith(
+          expect.objectContaining({ filters: expect.objectContaining({ name: "Pikachu ex" }) }),
+        ),
+      );
+    });
+  });
 });
