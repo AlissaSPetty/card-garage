@@ -396,7 +396,32 @@ async function isNewestReleaseSet(
   return newestSetsCache.sets.has(cardSet);
 }
 
-async function tryPptSoldFallback(
+/**
+ * True when an operator 'bad_data' review blocked PPT for this (card, finish)
+ * — see sold_comp_source_blocks (20261082000000). A read error FAILS OPEN
+ * (returns false and logs): failing closed would let one DB blip replace good
+ * PPT comps with weaker Browse estimates across a whole worker run.
+ */
+export async function pptSoldSourceBlocked(
+  admin: ServiceAdmin,
+  cardId: string,
+  cardType: MarketCardType,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("sold_comp_source_blocks")
+    .select("pokemon_card_image_id")
+    .eq("pokemon_card_image_id", cardId)
+    .eq("card_type", cardType)
+    .eq("source", "pokemonpricetracker")
+    .maybeSingle();
+  if (error) {
+    console.error("sold_comp_source_blocks read error:", error.message);
+    return false;
+  }
+  return data != null;
+}
+
+export async function tryPptSoldFallback(
   admin: ServiceAdmin,
   card: PokemonCardCompSource,
   cardType: MarketCardType,
@@ -453,6 +478,20 @@ async function tryPptSoldFallback(
   // graded-only card (ungraded "empty") must still keep its graded data.
   if (graded && graded.kind === "data") {
     await persistPptGradedData(admin, card, primaryFinish, graded);
+  }
+
+  // Per-card source block (20261082000000): an operator judged this pair's
+  // PPT comp bad_data, and PPT has no mapping to negative-cache, so without
+  // this the same aggregate is written straight back. Checked after graded
+  // persistence on purpose — the block covers the ungraded value that was
+  // reviewed, not the per-grade prices.
+  if (result.kind === "data" && await pptSoldSourceBlocked(admin, card.id, cardType)) {
+    console.log("[ppt_sold_blocked]", JSON.stringify({
+      card: card.id,
+      cardType,
+      average_cents: result.averageCents,
+    }));
+    return null;
   }
 
   if (result.kind === "data") {

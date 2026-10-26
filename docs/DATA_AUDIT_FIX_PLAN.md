@@ -218,6 +218,9 @@ recorded here: it is asked fresh for every PR.
   2. **Bulk `bad_data` / `confirmed_correct` for any source**, same cap, exactly
      `review_sold_comp()`'s semantics; bulk `confirmed_correct` refuses an empty list.
      No per-card source suppression for PPT/Browse in this PR.
+     **Follow-up done 2026-10-26 (`20261082000000`):** PPT-only per-card source block
+     (`sold_comp_source_blocks`) after measuring 50/149 PPT `bad_data` reviews re-acquired;
+     Browse/observed did not re-acquire, so they are not blocked.
   3. **Admin UI** in the existing outliers panel: filters (source, low/high side, the
      three PriceCharting flags, card set, reviewed/unreviewed), row checkboxes + "select
      all matching" capped at the RPC cap (and saying so), a preview stating counts by
