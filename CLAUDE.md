@@ -137,7 +137,7 @@ tcgcard-research-price-app/
 | CLI runtime | Node + `tsx` (listing-pipeline) |
 | Testing | Jest 29 + ts-jest (root, pure-function unit tests), Vitest 4 (listing-admin), Jest DB-integration project (`jest.integration.config.js`, `__tests__/integration/`, opt-in via `RUN_DB_INTEGRATION_TESTS=1` against local Supabase — not run by plain `npm test` or CI) |
 | Scheduling | pg_cron only — no GitHub Actions cron |
-| CI | GitHub Actions (`.github/workflows/`) — build/test + Edge Function deploy on main (`ci.yml` `deploy-functions` job, added 2026-07-15 after prod ran pre-remediation function code for four days; needs the `SUPABASE_ACCESS_TOKEN` repo secret; migrations stay a manual `supabase db push`; the deploy step retries 3× with backoff since bundling resolves every remote import over the network), not scheduling |
+| CI | GitHub Actions (`.github/workflows/`) — build/test + Edge Function deploy on main (`ci.yml` `deploy-functions` job, added 2026-07-15 after prod ran pre-remediation function code for four days; needs the `SUPABASE_ACCESS_TOKEN` repo secret; migrations stay a manual `supabase db push`; the deploy step retries 3× with backoff since bundling resolves every remote import over the network; it bundles server-side with `--use-api` since 2026-10-26, because Docker bundling pulls the edge-runtime image from ECR Public, whose anonymous per-IP quota failed two deploys on GitHub's shared runner IPs), not scheduling |
 | Hosting / deploys | Vercel GitHub integration, two projects off this monorepo: `listing-admin` (Vite SPA + `vercel.json` rewrite) and `public-pages` (Astro SSR, `@astrojs/vercel@^8`); deploys on push to main, PR previews automatic — full setup + env-var matrix in `docs/DEPLOYMENT.md` (2026-07-15) |
 
 ---

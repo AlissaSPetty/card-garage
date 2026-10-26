@@ -107,12 +107,19 @@ jobs:
       # @supabase/supabase-js and failed the whole deploy) is transient, not a
       # code problem. Three attempts with backoff; deploy is idempotent —
       # unchanged bundles are skipped with "No change found".
+      #
+      # --use-api (2026-10-26): bundle server-side instead of in Docker. Local
+      # bundling pulls public.ecr.aws/supabase/edge-runtime on every fresh
+      # runner, and ECR Public's anonymous per-IP data quota ("toomanyrequests:
+      # Data limit exceeded") failed two main deploys that day. GitHub runners
+      # share IPs, and the retries below run on the same runner, so they could
+      # not help. Server-side bundling needs no image pull.
       - name: Deploy edge functions
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           for attempt in 1 2 3; do
-            if supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF"; then
+            if supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF" --use-api; then
               exit 0
             fi
             echo "::warning::functions deploy attempt $attempt failed"
