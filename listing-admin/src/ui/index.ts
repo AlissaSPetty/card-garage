@@ -11,6 +11,7 @@
 
 // New shared primitives (this folder)
 export { useDismiss } from "./useDismiss";
+export { RollingCount } from "./RollingCount";
 export {
   AnchoredPopover,
   useAnchoredPopover,

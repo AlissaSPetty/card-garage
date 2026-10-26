@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import CardImage from "../CardImage";
 import PaidLock from "../ui/PaidLock";
+import { RollingCount } from "../ui/RollingCount";
 import { directionOf, type Direction } from "./collectionMetrics";
 
 /**
@@ -501,7 +502,7 @@ export function QuantityStepper({
           −
         </button>
         <span className="cg-cd-step-count" aria-live="polite">
-          {quantity}
+          <RollingCount value={quantity} />
         </span>
         <button
           type="button"

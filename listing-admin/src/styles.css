@@ -370,7 +370,7 @@ html[data-theme="dark"] .auth-method-toggle {
   cursor: pointer;
   font-family: inherit;
   font-weight: 600;
-  transition: all 0.15s;
+  transition: all 400ms;
   white-space: nowrap;
 }
 
@@ -770,9 +770,7 @@ button {
   font-weight: var(--btn-font-weight, 600);
   font-size: 0.9rem;
   box-shadow: var(--shadow-sm);
-  transition:
-    filter 0.15s ease,
-    transform 0.05s ease;
+  transition: filter 400ms ease, transform 0.05s ease;
 }
 
 button:hover:not(:disabled) {
@@ -1054,9 +1052,7 @@ section.market-dashboard table {
   min-height: 100%;
   box-sizing: border-box;
   box-shadow: var(--shadow-card);
-  transition:
-    box-shadow 0.2s ease,
-    border-color 0.2s ease;
+  transition: box-shadow 400ms ease, border-color 400ms ease;
 }
 
 .pokemon-card-delta-arrow {
@@ -2304,7 +2300,7 @@ html[data-theme="dark"] .db-csv-table th {
   border-radius: var(--radius-sm);
   cursor: pointer;
   border: 1px solid;
-  transition: background 0.1s, opacity 0.1s;
+  transition: background 400ms, opacity 0.1s;
 }
 
 /* Minus — neutral */
@@ -2453,7 +2449,7 @@ html[data-theme="dark"] .collection-stepper-inline-plus:hover:not(:disabled) {
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--shadow-card);
-  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+  transition: box-shadow 400ms ease, border-color 400ms ease;
   overflow: hidden;
 }
 
@@ -3057,7 +3053,7 @@ html[data-theme="dark"] .sold-trust-receipt-warn {
   border: 1px solid var(--pk-blue-100);
   background: var(--pk-blue-50);
   white-space: nowrap;
-  transition: background 0.15s ease;
+  transition: background 400ms ease;
 }
 .admin-nav-link:hover {
   background: var(--pk-blue-100);
@@ -5516,7 +5512,7 @@ html[data-theme="dark"] .cd-set-completion-chip-count {
   border-radius: 6px;
   padding: 7px 10px;
   text-decoration: none;
-  transition: background 0.15s;
+  transition: background 400ms;
 }
 
 .cd-set-completion-link:hover {
@@ -5657,7 +5653,7 @@ a.cd-tag:hover {
   border-radius: 20px;
   padding: 5px 12px;
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  transition: background 400ms ease, color 400ms ease, border-color 400ms ease;
 }
 
 .db-hot-tab:hover {
@@ -5709,7 +5705,7 @@ html[data-theme="dark"] .db-hot-tab--active {
   border-radius: 20px;
   padding: 4px 11px;
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  transition: background 400ms ease, color 400ms ease, border-color 400ms ease;
 }
 
 .db-hot-sort-option:hover {
@@ -6870,7 +6866,7 @@ html[data-theme="dark"] .db-filter-tabs {
   cursor: pointer;
   font-family: inherit;
   font-weight: 500;
-  transition: all 0.15s;
+  transition: all 400ms;
   white-space: nowrap;
 }
 
@@ -6963,7 +6959,7 @@ html[data-theme="dark"] .db-catalog-mode-toggle {
   cursor: pointer;
   font-family: inherit;
   font-weight: 800;
-  transition: all 0.15s;
+  transition: all 400ms;
   white-space: nowrap;
 }
 
@@ -7036,7 +7032,7 @@ html[data-theme="dark"] .db-controls-count strong {
   align-items: center;
   justify-content: center;
   color: var(--neutral-500);
-  transition: all 0.15s;
+  transition: all 400ms;
   font-family: inherit;
 }
 
@@ -7073,7 +7069,7 @@ html[data-theme="dark"] .db-view-toggle button:hover:not(.active) {
   border: 2px solid rgba(30, 58, 95, 0.35);
   border-radius: var(--radius-md, 10px);
   overflow: hidden;
-  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 400ms ease;
   position: relative;
   padding: 10px;
 }
@@ -7097,7 +7093,7 @@ html[data-theme="dark"] .db-card-tile {
 @media (prefers-reduced-motion: reduce) {
   .db-card-tile,
   .db-card-art-img {
-    transition: box-shadow 0.15s ease;
+    transition: box-shadow 400ms ease;
   }
   .db-card-tile:hover {
     transform: none;
@@ -7617,7 +7613,7 @@ html[data-theme="dark"] .db-list-header {
   text-decoration: none;
   color: inherit;
   border-bottom: 1px solid var(--border-subtle);
-  transition: background 0.12s ease;
+  transition: background 400ms ease;
   cursor: pointer;
 }
 
@@ -8001,7 +7997,7 @@ html[data-theme="dark"] .cd-lot-price {
   color: var(--neutral-500);
   padding: 0 3px;
   border-radius: 3px;
-  transition: color 0.15s, background 0.15s;
+  transition: color 400ms, background 400ms;
   font-family: inherit;
 }
 
@@ -8061,7 +8057,7 @@ html[data-theme="dark"] .cd-lot-price {
   font-family: inherit;
   color: var(--neutral-950);
   outline: none;
-  transition: border-color 0.15s;
+  transition: border-color 400ms;
 }
 
 html[data-theme="dark"] .cd-lot-input {
@@ -8088,7 +8084,7 @@ html[data-theme="dark"] .cd-lot-input {
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
+  transition: background 400ms, border-color 400ms;
 }
 
 .cd-lot-save {
@@ -8235,7 +8231,7 @@ html[data-theme="dark"] .cd-alert-sentence-text {
   color: var(--cg-accent, var(--pk-blue-700));
   text-decoration: none;
   border-bottom: 1px solid transparent;
-  transition: border-color 0.15s, color 0.15s;
+  transition: border-color 400ms, color 400ms;
 }
 
 .cd-alert-email-link svg {
@@ -8345,7 +8341,7 @@ html[data-theme="dark"] .cd-pl-col-value {
   background: var(--neutral-100);
   color: var(--neutral-600);
   border: 1px solid var(--border-subtle);
-  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  transition: background 400ms ease, color 400ms ease, border-color 400ms ease;
 }
 
 .db-chip:hover {
@@ -8383,11 +8379,7 @@ html[data-theme="dark"] .cd-pl-col-value {
   background: var(--cg-surface-hi, #fff);
   color: var(--cg-text-muted, var(--neutral-700));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-  transition:
-    background 0.12s ease,
-    color 0.12s ease,
-    border-color 0.12s ease,
-    box-shadow 0.12s ease;
+  transition: background 400ms ease, color 400ms ease, border-color 400ms ease, box-shadow 400ms ease;
 }
 
 .db-chip--category:hover {
@@ -8448,10 +8440,7 @@ html[data-theme="dark"] .cd-pl-col-value {
   background: transparent;
   color: var(--cg-accent-hover, var(--pk-blue-800));
   border: 1px solid var(--cg-accent, var(--pk-blue-600));
-  transition:
-    background 0.12s ease,
-    color 0.12s ease,
-    border-color 0.12s ease;
+  transition: background 400ms ease, color 400ms ease, border-color 400ms ease;
 }
 
 .db-reset-filters:hover:not(:disabled) {
@@ -9030,7 +9019,7 @@ html[data-theme="dark"] .cg-cd {
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background-color 400ms ease, border-color 400ms ease, color 400ms ease;
 }
 
 .cg-cd-btn--primary {
@@ -9073,7 +9062,7 @@ html[data-theme="dark"] .cg-cd {
   color: var(--cd-muted);
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 400ms ease, color 400ms ease;
 }
 
 .cg-cd-seg--md .cg-cd-seg-btn { padding: 7px 15px; font-size: 11px; }
@@ -9203,7 +9192,7 @@ html[data-theme="dark"] .cg-cd {
   border-radius: var(--cd-radius-sm);
   text-decoration: none;
   color: inherit;
-  transition: background-color 140ms ease;
+  transition: background-color 400ms ease;
 }
 .cg-cd-row:hover { background: var(--cd-fill); }
 
@@ -9435,7 +9424,7 @@ html[data-theme="dark"] .cg-cd {
   background: transparent;
   color: var(--cd-muted);
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background-color 400ms ease, border-color 400ms ease, color 400ms ease;
 }
 .cg-cd-range-btn:hover:not(:disabled) { color: var(--cd-text); }
 .cg-cd-range-btn.is-active {
@@ -10267,7 +10256,7 @@ html[data-theme="dark"] .cg-cd {
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color 400ms ease, border-color 400ms ease;
 }
 .cg-cd-step-btn:hover:not(:disabled) { background: var(--cd-sunken); border-color: var(--cd-muted); }
 .cg-cd-step-btn:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -10930,7 +10919,7 @@ html[data-theme="dark"] .cg-cd {
   vertical-align: baseline;
   transform: translateY(0.15em);
   cursor: pointer;
-  transition: color 0.12s ease, transform 0.08s ease;
+  transition: color 400ms ease, transform 0.08s ease;
 }
 .cg-cd-alert-star:hover { color: var(--cg-accent); }
 .cg-cd-alert-star:active { transform: translateY(0.15em) scale(0.9); }
@@ -11035,7 +11024,7 @@ html[data-theme="dark"] .cg-cd {
   padding: 9px 20px; border: none; background: transparent; cursor: pointer;
   font: 500 13px "Space Grotesk"; color: var(--cd-muted);
   border-left: 2px solid transparent; text-align: left;
-  transition: color 0.14s ease, background 0.14s ease;
+  transition: color 400ms ease, background 400ms ease;
 }
 .cg-set-nav-item:hover { color: var(--cd-text); }
 .cg-set-nav-item.is-active {
@@ -11136,7 +11125,7 @@ html[data-theme="dark"] .cg-cd {
 .cg-set-btn {
   font: 700 10px "Space Mono"; letter-spacing: 0.02em; text-transform: uppercase;
   padding: 8px 13px; border-radius: 6px; cursor: pointer; flex: none;
-  border: 1px solid transparent; transition: all 0.14s ease; white-space: nowrap;
+  border: 1px solid transparent; transition: all 400ms ease; white-space: nowrap;
 }
 .cg-set-btn:disabled { opacity: 0.6; cursor: default; }
 .cg-set-btn--ghost { border-color: var(--set-border); color: var(--cd-text-2); background: transparent; }
@@ -11290,7 +11279,7 @@ html[data-theme="dark"] .cg-cd {
 .cg-set-row--toggle:hover { background: var(--cd-fill); }
 .cg-set-switch {
   position: relative; width: 40px; height: 23px; flex: none; border-radius: 12px;
-  background: var(--set-border); transition: background 0.15s ease;
+  background: var(--set-border); transition: background 400ms ease;
 }
 .cg-set-switch.is-on { background: var(--cd-accent); }
 .cg-set-switch i {
@@ -11569,7 +11558,7 @@ html[data-theme="dark"] .cg-cd {
   margin-bottom: 1.25rem;
   background: var(--sh-surface);
   border-bottom: 1px solid var(--sh-hdr-border);
-  transition: box-shadow 0.15s ease;
+  transition: box-shadow 400ms ease;
   font-family: var(--sh-font);
 }
 .cg-sh.is-scrolled { box-shadow: var(--sh-shadow-scroll); }
@@ -11778,7 +11767,7 @@ html[data-theme="dark"] .cg-sh-pop {
 /* Row-1 global search: grows to fill the space between the domain switch and
    the account area. is-expanded (focus / holds a term / on /search) lifts the
    border to the hover tone as a subtle focus cue. */
-.cg-sh-search--desktop { flex: 1; width: auto; min-width: 200px; max-width: 640px; transition: border-color 0.15s ease; }
+.cg-sh-search--desktop { flex: 1; width: auto; min-width: 200px; max-width: 640px; transition: border-color 400ms ease; }
 .cg-sh-search--desktop.is-expanded { border-color: var(--sh-border-hover); }
 .cg-sh-search-ic { color: var(--sh-text-2); font-size: 15px; display: flex; }
 .cg-sh-search-ph { font: 500 12px var(--sh-font); color: var(--sh-text-3); flex: 1; }
@@ -13113,7 +13102,7 @@ html[data-theme="dark"] .cg-binder-archived {
   border: 1px solid var(--cg-border, rgba(128,128,128,.18));
   text-decoration: none;
   color: inherit;
-  transition: box-shadow .15s;
+  transition: box-shadow 400ms;
 }
 .cg-pub-binder-card:hover { box-shadow: 0 2px 10px rgba(0,0,0,.15); }
 
@@ -13492,7 +13481,7 @@ html[data-theme="dark"] .cg-binder-archived {
   border: none;
   border-radius: 50%;
   background: var(--cg-border);
-  transition: background 0.15s ease, transform 0.15s ease;
+  transition: background 400ms ease, transform 0.15s ease;
 }
 
 /* Invisible ≥20px hit area around the 8px dot, without changing its look. */
@@ -13959,7 +13948,7 @@ html[data-theme="dark"] .cg-binder-archived {
   border-radius: 50%;
   background: var(--cg-border);
   cursor: pointer;
-  transition: background 0.15s ease, transform 0.15s ease;
+  transition: background 400ms ease, transform 0.15s ease;
 }
 
 /* Invisible ≥20px hit area around the 8px dot, matching .cg-home-lsc-dot. */
@@ -14544,4 +14533,228 @@ html[data-theme="dark"] .cd-collection-fab {
 .search-suggest-undo:hover,
 .search-suggest-undo:focus-visible {
   text-decoration-thickness: 2px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Button + stepper motion (2026-10-26, operator-picked from
+   public/button-interactions-demo.html):
+   - Stepper counts roll like an odometer (`ui/RollingCount.tsx`).
+   - Everything with a hover state fades its colours over 400ms.
+   - Buttons invert their colours on hover (a 400ms fade, no size change),
+     then press down to 90% and spring back on click.
+   Scoped to an explicit list of button families — NOT every <button> — so
+   tabs, chips, menu rows and reset/link buttons are unaffected. Hover effects
+   only apply on devices that really hover, so a tap never leaves a button
+   stuck inverted. Everything is off under prefers-reduced-motion.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── App-wide hover colour fade ──
+   Every element fades its colours over 400ms when they change (hover, mostly),
+   matching the button inversion below. :where() keeps this at zero
+   specificity, so any component that declares its own `transition` keeps it.
+   `html.cg-theme-switching` (set by theme.ts for one frame) suppresses it so a
+   light/dark switch is instant rather than a 400ms fade of the whole page. */
+:where(*) {
+  transition-property: color, background-color, border-color, outline-color,
+    text-decoration-color, fill, stroke, box-shadow;
+  transition-duration: 400ms;
+  transition-timing-function: ease;
+}
+html.cg-theme-switching,
+html.cg-theme-switching * {
+  transition: none !important;
+}
+
+/* ── Odometer count ── */
+.cg-roll {
+  position: relative;
+  display: inline-flex;
+  justify-content: center;
+  overflow: hidden;
+  vertical-align: middle;
+}
+.cg-roll-digit {
+  position: relative;
+  display: block;
+}
+/* The outgoing number sits one row above (up) or below (down) the incoming
+   one and moves with it, so the pair slides like an odometer strip. Empty alt
+   text keeps it out of the accessible name. */
+.cg-roll-digit[data-dir]::before {
+  content: attr(data-prev);
+  content: attr(data-prev) / "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  animation: cg-roll-out 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.cg-roll-digit[data-dir="up"] { animation: cg-roll-in-up 280ms cubic-bezier(0.22, 1, 0.36, 1); }
+.cg-roll-digit[data-dir="up"]::before { bottom: 100%; }
+.cg-roll-digit[data-dir="down"] { animation: cg-roll-in-down 280ms cubic-bezier(0.22, 1, 0.36, 1); }
+.cg-roll-digit[data-dir="down"]::before { top: 100%; }
+@keyframes cg-roll-in-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes cg-roll-in-down { from { transform: translateY(-100%); } to { transform: none; } }
+@keyframes cg-roll-out { from { opacity: 1; } to { opacity: 0; } }
+
+/* ── Press-scale + colour transitions (shared by every family below) ── */
+:is(
+  button:not([class]),
+  button.secondary,
+  .cg-cd-btn,
+  .cg-set-btn,
+  button.cd-fab-btn,
+  .collection-stepper-button,
+  .collection-stepper-quickadd-btn,
+  .collection-stepper-details-btn,
+  .collection-stepper-inline-minus,
+  .collection-stepper-inline-plus,
+  .cg-cd-step-btn
+) {
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 400ms ease,
+    border-color 400ms ease,
+    color 400ms ease,
+    box-shadow 400ms ease,
+    filter 400ms ease,
+    opacity 150ms ease;
+}
+
+@media (hover: hover) {
+  /* No hover grow: the operator wants colour only (2026-10-26). */
+  :is(
+    button:not([class]),
+    button.secondary,
+    .cg-cd-btn,
+    .cg-set-btn,
+    button.cd-fab-btn,
+    .collection-stepper-button,
+    .collection-stepper-quickadd-btn,
+    .collection-stepper-details-btn,
+    .collection-stepper-inline-minus,
+    .collection-stepper-inline-plus,
+    .cg-cd-step-btn
+  ):hover:not(:disabled) {
+    filter: none;
+  }
+
+  /* ── Colour inversion on hover, per family ── */
+
+  /* Bare primary <button>: fill ↔ ink. Swaps the --btn-* properties so it
+     tracks whatever the theme sets them to. */
+  button:not([class]):hover:not(:disabled) {
+    --btn-bg: var(--surface);
+    --btn-text: var(--pk-blue-800);
+  }
+  html[data-theme="dark"] button:not([class]):hover:not(:disabled) {
+    --btn-bg: var(--cg-action-ink);
+    --btn-text: var(--cg-action);
+    box-shadow: inset 0 0 0 1.5px var(--cg-action);
+  }
+
+  /* Outline buttons fill with their own text colour. */
+  button.secondary:hover:not(:disabled) {
+    background: var(--btn-secondary-text, var(--pk-blue-800));
+    color: var(--surface);
+    border-color: var(--btn-secondary-text, var(--pk-blue-800));
+  }
+
+  .cg-cd-btn--primary:hover,
+  .cg-set-btn--accent:hover:not(:disabled) {
+    background: var(--cd-on-accent);
+    color: var(--cd-accent);
+    border-color: var(--cd-accent);
+  }
+  .cg-cd-btn--ghost:hover,
+  .cg-set-btn--ghost:hover:not(:disabled) {
+    background: var(--cd-text);
+    color: var(--cd-surface);
+    border-color: var(--cd-text);
+  }
+  .cg-cd-btn--danger:hover,
+  .cg-set-btn--danger:hover:not(:disabled) {
+    background: var(--cd-surface);
+    color: var(--cd-negative);
+    border-color: var(--cd-negative);
+  }
+  /* --quiet is text-only: it grows but has no fill to invert. */
+
+  button.cd-fab-btn--add:hover:not(:disabled) {
+    background: var(--fab-on-accent);
+    color: var(--cg-accent, var(--pk-blue-700));
+    border-color: var(--cg-accent, var(--pk-blue-700));
+  }
+  button.cd-fab-btn--owned-pill:hover {
+    background: var(--cg-accent, var(--pk-blue-600));
+    color: var(--surface);
+  }
+
+  .collection-stepper-button:hover:not(:disabled),
+  .collection-stepper-quickadd-btn:hover:not(:disabled) {
+    background: var(--cg-accent, var(--pk-blue-600));
+    color: var(--surface);
+  }
+  .collection-stepper-details-btn:hover:not(:disabled) {
+    background: var(--pk-green-700);
+    color: var(--surface);
+  }
+  .collection-stepper-inline-minus:hover:not(:disabled) {
+    background: var(--neutral-600);
+    border-color: var(--neutral-600);
+    color: var(--surface);
+  }
+  .collection-stepper-inline-plus:hover:not(:disabled) {
+    background: var(--pk-green-700);
+    color: var(--surface);
+  }
+  .cg-cd-step-btn:hover:not(:disabled) {
+    background: var(--cd-text);
+    border-color: var(--cd-text);
+    color: var(--cd-fill);
+  }
+}
+
+/* Press: listed after hover so it wins while the pointer is down. */
+:is(
+  button:not([class]),
+  button.secondary,
+  .cg-cd-btn,
+  .cg-set-btn,
+  button.cd-fab-btn,
+  .collection-stepper-button,
+  .collection-stepper-quickadd-btn,
+  .collection-stepper-details-btn,
+  .collection-stepper-inline-minus,
+  .collection-stepper-inline-plus,
+  .cg-cd-step-btn
+):active:not(:disabled) {
+  transform: scale(0.9);
+  /* Fast press; colours keep their 400ms fade (order matches the list above). */
+  transition-duration: 60ms, 400ms, 400ms, 400ms, 400ms, 400ms, 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cg-roll-digit,
+  .cg-roll-digit::before {
+    animation: none !important;
+  }
+  .cg-roll-digit[data-dir]::before {
+    content: none;
+  }
+  :is(
+    button:not([class]),
+    button.secondary,
+    .cg-cd-btn,
+    .cg-set-btn,
+    button.cd-fab-btn,
+    .collection-stepper-button,
+    .collection-stepper-quickadd-btn,
+    .collection-stepper-details-btn,
+    .collection-stepper-inline-minus,
+    .collection-stepper-inline-plus,
+    .cg-cd-step-btn
+  ):is(:hover, :active) {
+    transform: none !important;
+  }
 }

@@ -21,6 +21,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnchoredPopover, useAnchoredPopover } from "./ui/AnchoredPopover";
 import { IconPencil, IconCalendar, IconPlus } from "./ui/icons";
+import { RollingCount } from "./ui/RollingCount";
 import { MAX_LOT_PRICE_CENTS } from "./useCollectionLots";
 
 const MAX_LOT_PRICE_DOLLARS = MAX_LOT_PRICE_CENTS / 100;
@@ -624,7 +625,7 @@ function QuickAddDropdownBody({
         aria-live="polite"
         aria-label={`${quantity} ${finishLabel} in collection`}
       >
-        {quantity}
+        <RollingCount value={quantity} />
       </span>
       <button
         type="button"
@@ -726,7 +727,7 @@ export default function CollectionQuantityStepper({
           aria-live="polite"
           aria-label={`${quantity} ${finishLabel} in collection`}
         >
-          {quantity}
+          <RollingCount value={quantity} />
         </span>
         <button
           type="button"

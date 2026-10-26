@@ -10,7 +10,15 @@ export function getStoredTheme(): Theme | null {
 }
 
 export function applyThemeToDocument(theme: Theme): void {
-  document.documentElement.dataset.theme = theme;
+  const root = document.documentElement;
+  // Skip the app-wide 400ms colour fade (styles.css) for the theme swap itself.
+  if (root.dataset.theme !== theme) {
+    root.classList.add("cg-theme-switching");
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => root.classList.remove("cg-theme-switching")),
+    );
+  }
+  root.dataset.theme = theme;
   localStorage.setItem(STORAGE_KEY, theme);
 }
 
