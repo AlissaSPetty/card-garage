@@ -663,3 +663,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Kept by default (operator did not ask to change): the ~36 gross comps on self-contradictory TCG baselines (20261017000000 precedent).
 - Adjacent, NOT fixed: 224 PriceCharting comps have no mapping row, so the daily PC enqueuer never refreshes them. Also measure-only: the PC low side (< 0.5x TCG, 1,645 comps on 2026-10-05).
 - Blocker: none
+
+---
+
+## name-suggestions
+- Status: blocked
+- Owner: card-garage (lead, name-search worktree) — delegating to IC agents
+- Updated: 2026-10-26T05:21Z
+- Task: Header search-bar name suggestions ("Pikachu ex (18)") from 3 chars. Branch `name-search`. Decisions: card names with qualifiers stripped (keep ex/V/VMAX); singles only (Pokémon + trainers + energies, no sealed); count = every printing; word-prefix match, fuzzy trigram fallback ONLY when prefix finds nothing, shown under a "Did you mean" header; top header bar only (desktop + mobile); max 8, most cards first, arrows/Enter/Escape, pick → fill bar + /search?q=.
+- Plan: (1) measure the qualifier-stripping rule against the real catalog; (2) migration `card_name_base()` + `pokemon_card_name_suggestions` + `refresh_card_name_suggestions()` (pg_cron after 07:45 token refresh, revoked) + `suggest_card_names(term, max)` INVOKER RPC returning match_kind prefix|fuzzy (ic-specialist); (3) `nameSuggestions.ts` hook + SiteHeader combobox dropdown (ic-generalist); (4) Vitest + DB integration tests; (5) CLAUDE.md / DATABASE / OPERATIONS / COMPLETED_FEATURES.
+- Next: run step 1 measurement once a DB with the real catalog is reachable.
+- Blocker: no card-garage DB reachable — the running local Supabase stack is a different project (`homebase`, holding ports 54322 etc.); card-garage's stack (`tcgcard-research-price-app`) is stopped. Needs operator: OK to stop homebase + start card-garage's stack, or run a read-only query on prod.
