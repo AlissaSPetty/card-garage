@@ -667,10 +667,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ---
 
 ## name-suggestions
-- Status: paused
+- Status: done
 - Owner: card-garage (lead, name-search worktree) — delegating to IC agents
-- Updated: 2026-10-26T05:48Z
+- Updated: 2026-10-26T06:04Z
 - Task: Header search-bar name suggestions ("Pikachu ex (18)") from 3 chars. Branch `name-search`. Decisions: card names with qualifiers stripped (keep ex/V/VMAX); singles only (Pokémon + trainers + energies, no sealed); count = every printing; word-prefix match, fuzzy trigram fallback ONLY when prefix finds nothing, shown under a "Did you mean" header; top header bar only (desktop + mobile); max 8, most cards first, arrows/Enter/Escape, pick → fill bar + /search?q=.
 - Plan: (1) measure the qualifier-stripping rule against the real catalog; (2) migration `card_name_base()` + `pokemon_card_name_suggestions` + `refresh_card_name_suggestions()` (pg_cron after 07:45 token refresh, revoked) + `suggest_card_names(term, max)` INVOKER RPC returning match_kind prefix|fuzzy (ic-specialist); (3) `nameSuggestions.ts` hook + SiteHeader combobox dropdown (ic-generalist); (4) Vitest + DB integration tests; (5) CLAUDE.md / DATABASE / OPERATIONS / COMPLETED_FEATURES.
-- Next: operator landing decision — commit on `name-search`, then `supabase db push` (20261083000000) BEFORE merging the frontend.
-- Blocker: none. BUILT + LEAD-VERIFIED: tsc clean, vitest 1303/1303, integration 38/38 (6 unrelated pre-existing failures in dealRefreshSelector/portfolioValuation/pricechartingPrintingCleanup), anon REST checks, headless-Chrome pass (dark/light/mobile, pick→/search?q=Pikachu+ex&exact=1 = 19 cards, keystroke drops exact). Docs updated (CLAUDE.md row, DATABASE, OPERATIONS, COMPLETED_FEATURES). Local-only: migration 83 applied via psql (ledger out of sync from 20261065/66).
+- Next: none. LANDED 2026-10-26: migration 20261083000000 applied to prod, 0cdf5e9 on main, CI + schema-drift + both Vercel deploys green. Prod-verified as anon (suggestions, fuzzy, exact count 227 = view filter, refresh/write refused 42501, 4,310 names) and in headless Chrome on card-garage.vercel.app. Unverified on prod: cron job row + first 07:50 UTC run, noop-suppressor behaviour (both verified locally).
+- Blocker: none
