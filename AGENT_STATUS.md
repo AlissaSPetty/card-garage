@@ -675,3 +675,11 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Plan: (1) measure the qualifier-stripping rule against the real catalog; (2) migration `card_name_base()` + `pokemon_card_name_suggestions` + `refresh_card_name_suggestions()` (pg_cron after 07:45 token refresh, revoked) + `suggest_card_names(term, max)` INVOKER RPC returning match_kind prefix|fuzzy (ic-specialist); (3) `nameSuggestions.ts` hook + SiteHeader combobox dropdown (ic-generalist); (4) Vitest + DB integration tests; (5) CLAUDE.md / DATABASE / OPERATIONS / COMPLETED_FEATURES.
 - Next: none. LANDED 2026-10-26: migration 20261083000000 applied to prod, 0cdf5e9 on main, CI + schema-drift + both Vercel deploys green. Prod-verified as anon (suggestions, fuzzy, exact count 227 = view filter, refresh/write refused 42501, 4,310 names) and in headless Chrome on card-garage.vercel.app. Unverified on prod: cron job row + first 07:50 UTC run, noop-suppressor behaviour (both verified locally).
 - Blocker: none
+
+## ios-capacitor-testflight
+- Status: in-progress
+- Owner: card-garage (lead, this session) — delegating to IC agent
+- Updated: 2026-11-02T01:57Z
+- Task: Wrap listing-admin as an iOS app ("Card Garage", bundle id io.petty.cardgarage — placeholder pending operator confirmation) via Capacitor so it can be archived and uploaded to TestFlight. Branch `iphone-app`. Scope: Capacitor + ios/ project, native-platform detection, hide Stripe checkout/portal on iOS (Guideline 3.1.1), email/password-first auth in-app (magic-link/reset deep links deferred to Universal Links follow-up), safe-area/status-bar/splash/icon, docs/IOS.md TestFlight steps.
+- Next: IC implements; lead verifies build + cap sync + xcodebuild, then pauses for landing decision.
+- Blocker: none
