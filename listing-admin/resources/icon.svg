@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Card Garage app icon — source of truth. Rendered to PNG by
+  resources/render-icons.mjs (npm run ios:icons); do not hand-edit the PNGs.
+
+  The mark is the header's CG squircle glyph (SiteHeader .cg-sh-glyph) rebuilt
+  as pure geometry: the brand gradient (cg-accent #6243a8 → cg-petrol
+  #403251 at 150deg, the light-theme sh-brand-grad) with a stroked "CG"
+  monogram in cg-text dark-theme ink (#f4efff). Letters are paths, not text,
+  so the render never depends on which fonts the build machine has.
+
+  Full-bleed square on purpose: iOS applies its own rounded mask — no corners
+  drawn here. The monogram sits inside the central ~72% (x 150..874), well
+  within the ~80% safe area.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- CSS 150deg: direction vector (sin150, -cos150) = (0.5, 0.866). -->
+    <linearGradient id="brand" x1="0.25" y1="0.067" x2="0.75" y2="0.933">
+      <stop offset="0" stop-color="#7752c4"/>
+      <stop offset="0.55" stop-color="#5a3d9a"/>
+      <stop offset="1" stop-color="#3a2d4b"/>
+    </linearGradient>
+    <!-- Soft top-left light so the flat gradient reads as a surface, not a fill. -->
+    <radialGradient id="glow" cx="0.3" cy="0.22" r="0.75">
+      <stop offset="0" stop-color="#ceb2ff" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#ceb2ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#brand)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+
+  <g fill="none" stroke="#f4efff" stroke-width="96" stroke-linecap="round" stroke-linejoin="round">
+    <!-- C: centre (340, 512), r 142; opens to the right between -45deg and +45deg. -->
+    <path d="M 440.4 411.6 A 142 142 0 1 0 440.4 612.4"/>
+    <!-- G: centre (684, 512), r 142; opens at the upper right, closes into a crossbar. -->
+    <path d="M 784.4 411.6 A 142 142 0 1 0 826 512 L 712 512"/>
+  </g>
+</svg>
