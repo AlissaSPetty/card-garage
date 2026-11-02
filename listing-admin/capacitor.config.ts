@@ -21,9 +21,8 @@ const config: CapacitorConfig = {
     // Content runs edge-to-edge under the status bar / home indicator; the
     // CSS pads with env(safe-area-inset-*) (viewport-fit=cover in index.html).
     contentInset: "never",
-    // A single scroll container (the document). Rubber-band overscroll on the
-    // root reveals the webview background behind the fixed header/tab bar.
-    scrollEnabled: true,
+    // Shown behind the page before first paint and during any overscroll —
+    // the dark-theme page colour, matching the launch screen.
     backgroundColor: "#191623",
   },
   plugins: {

@@ -14835,9 +14835,14 @@ html.cg-native {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Side padding is SYMMETRIC (the larger inset on both sides): the header's
+   full-bleed breakout (margin-inline: calc(50% - 50vw)) assumes the body's
+   content box is centred in the viewport, and an asymmetric inset would slide
+   the whole header sideways off-screen. */
 html.cg-native body {
-  padding-left: max(1rem, env(safe-area-inset-left, 0px));
-  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+  --cg-native-side: max(1rem, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  padding-left: var(--cg-native-side);
+  padding-right: var(--cg-native-side);
   padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
 }
 
