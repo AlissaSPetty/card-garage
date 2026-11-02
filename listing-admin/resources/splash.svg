@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Launch-screen image (2732x2732, rendered by resources/render-icons.mjs).
+  The same CG mark as icon.svg, drawn as a rounded squircle (the splash is NOT
+  masked by iOS, unlike the icon) centred on the dark-theme page colour
+  cg-bg #191623. The storyboard aspect-fills this square, so everything
+  outside the centre ~1100px may be cropped on a phone — keep content central.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="2732" height="2732" viewBox="0 0 2732 2732">
+  <defs>
+    <linearGradient id="brand" x1="0.25" y1="0.067" x2="0.75" y2="0.933">
+      <stop offset="0" stop-color="#7752c4"/>
+      <stop offset="0.55" stop-color="#5a3d9a"/>
+      <stop offset="1" stop-color="#3a2d4b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.22" r="0.75">
+      <stop offset="0" stop-color="#ceb2ff" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#ceb2ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="2732" height="2732" fill="#191623"/>
+  <!-- 440px mark at the centre: the icon's 1024 artboard scaled by 0.4297. -->
+  <g transform="translate(1146 1146) scale(0.4296875)">
+    <rect width="1024" height="1024" rx="230" fill="url(#brand)"/>
+    <rect width="1024" height="1024" rx="230" fill="url(#glow)"/>
+    <g fill="none" stroke="#f4efff" stroke-width="96" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 440.4 411.6 A 142 142 0 1 0 440.4 612.4"/>
+      <path d="M 784.4 411.6 A 142 142 0 1 0 826 512 L 712 512"/>
+    </g>
+  </g>
+</svg>

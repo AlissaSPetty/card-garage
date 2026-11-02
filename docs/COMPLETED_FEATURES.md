@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## iOS app shell (Capacitor → TestFlight-ready Xcode project)
+
+**Landed:** built 2026-11-01 on `iphone-app`; **not merged, never uploaded.** No migration; the web build is unchanged apart from runtime-gated native branches.
+
+**What it does (user's view).** The Card Garage web app as an installable iPhone app: same pages and data, launch screen and icon (CG monogram), status bar matching the theme, content clear of the notch / home indicator, edge-swipe back, eBay and legal links opening in an in-app browser. Sign-in is email + password. No purchase or upgrade UI appears anywhere in the app (App Store 3.1.1); someone who subscribed on the web keeps their paid features.
+
+**Surfaces.** `listing-admin/capacitor.config.ts`, `listing-admin/ios/`, `listing-admin/resources/`, `src/nativePlatform.ts`, `src/nativeShell.ts`, `main.tsx`, `styles.css` (Native iOS shell block), `AuthPage.tsx`, `ResetPasswordPage.tsx`, `CardDetailPage.tsx`, `BinderManagePanel.tsx`, and the purchase gate in `SettingsPage.tsx`, `SiteHeader.tsx`, `ui/PaidLock.tsx`, `PriceAlertsPanel.tsx`, `DowngradeCountdownBanner.tsx`, `useBinder.ts`. Full guide: `docs/IOS.md`.
+
+**Verified.** `tsc --noEmit` clean; Vitest 1,325/1,325 (new: `nativePlatform.test.ts`, `nativeShell.test.ts`, `ui/PaidLock.test.tsx`, two native cases in `SiteHeader.test.tsx`); `vite build` + `cap sync ios` clean; unsigned `xcodebuild … -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build` succeeds (Xcode 27.1). Installed and launched on the iOS 27.1 simulator against prod data (logged out): the home page renders with live data, the header and Feedback FAB sit inside the safe area, and the native log shows the JS bridge working (`SplashScreen hide` after first paint, `StatusBar setStyle`).
+
+**Not verified.** No physical-device run, no archive/signing, no TestFlight upload. The only simulator device the installed iOS 27.1 runtime supports is "iPhone Duo" (two displays, status bar on the side), so the notch / Dynamic Island top inset, landscape, and the home-indicator inset were never seen on a standard iPhone. Signed-in flows in the app (password sign-in, Settings "Plan" section, paid locks) were checked by unit tests only, not on the simulator. External links opening in SFSafariViewController, swipe-back, and keyboard/input zoom behaviour were not exercised by hand. Bundle id `com.pettyfolk.cardgarage` (confirmed). The legal docs still have `[CONTACT EMAIL]` / `[MAILING ADDRESS]` / `[STATE]` placeholders (privacy policy URL required for submission).
+
+---
+
 ## Header search name suggestions + exact-name search
 
 **Landed:** built 2026-10-26 on `name-search`; **not merged, not applied to prod.** Land order: `supabase db push` (`20261083000000`) first, then merge — the header calls the new RPC and `/search?exact=1` filters on the new `name_base` view column.

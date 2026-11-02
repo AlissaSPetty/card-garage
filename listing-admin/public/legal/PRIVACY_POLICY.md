@@ -3,7 +3,7 @@
 **Effective date:** June 23, 2026  
 **Last updated:** June 23, 2026
 
-This Privacy Policy describes how **[COMPANY NAME]** ("we," "us," or "our") collects, uses, and shares information when you use our card pricing and collection platform (the "Service"). It also describes your rights under applicable privacy laws, including the EU/UK General Data Protection Regulation (GDPR) and the California Consumer Privacy Act (CCPA).
+This Privacy Policy describes how **Pettyfolk LLC** ("we," "us," or "our") collects, uses, and shares information when you use our card pricing and collection platform (the "Service"). It also describes your rights under applicable privacy laws, including the EU/UK General Data Protection Regulation (GDPR) and the California Consumer Privacy Act (CCPA).
 
 Please read this policy carefully. By using the Service, you confirm that you have read and understood it.
 
@@ -11,7 +11,7 @@ Please read this policy carefully. By using the Service, you confirm that you ha
 
 ## 1. Who We Are (Data Controller)
 
-[COMPANY NAME] is the data controller for personal data processed through the Service.
+Pettyfolk LLC is the data controller for personal data processed through the Service.
 
 **Contact:**  
 **[CONTACT EMAIL]**  
@@ -104,17 +104,17 @@ We share data with trusted third-party services that help us operate the platfor
 |----------|---------|----------|
 | Supabase | Database, authentication, and hosting | US (AWS) |
 | Stripe | Payment processing | US |
-| **[EMAIL PROVIDER]** | Transactional email | **[LOCATION]** |
+| Resend | Transactional email | US |
 
 Each provider is bound by data processing agreements and is only permitted to use your data to perform services for us.
 
 ### 4.2 Legal requirements
 
-We may disclose data if required to do so by law, court order, or government authority, or if we believe in good faith that disclosure is necessary to protect the rights, property, or safety of [COMPANY NAME], our users, or the public.
+We may disclose data if required to do so by law, court order, or government authority, or if we believe in good faith that disclosure is necessary to protect the rights, property, or safety of Pettyfolk LLC, our users, or the public.
 
 ### 4.3 Business transfers
 
-If [COMPANY NAME] is acquired, merges with another company, or transfers substantially all of its assets, your data may be transferred as part of that transaction. We will notify you before your data is subject to a different privacy policy.
+If Pettyfolk LLC is acquired, merges with another company, or transfers substantially all of its assets, your data may be transferred as part of that transaction. We will notify you before your data is subject to a different privacy policy.
 
 ---
 
@@ -220,7 +220,7 @@ We may update this Privacy Policy from time to time. We will notify you of mater
 
 For any privacy-related questions, requests, or complaints:
 
-**[COMPANY NAME]**  
+**Pettyfolk LLC**  
 **[CONTACT EMAIL]**  
 **[MAILING ADDRESS]**
 

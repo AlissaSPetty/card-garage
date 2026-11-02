@@ -25,6 +25,9 @@ PRs get Vercel preview URLs automatically; the CI functions job runs only on
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
    - `VITE_PUBLIC_SITE_URL` — the public-pages origin (e.g. `https://yourdomain.com`)
+   - `VITE_PUBLIC_APP_URL` — optional; this app's own origin. Only the native iOS build
+     reads it (auth email redirects / share links — `docs/IOS.md`); the iOS app is built
+     locally from `listing-admin/`, not deployed by Vercel.
 
    **`card-garage-public`** — Root Directory `public-pages`, framework Astro
    (adapter `@astrojs/vercel` is already in the repo; pinned `^8` for Astro 5 —

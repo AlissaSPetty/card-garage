@@ -72,6 +72,13 @@ vi.mock("./nameSuggestions", async (orig) => {
   };
 });
 
+// App Store 3.1.1: purchase UI is hidden inside the iOS app. Default to the web
+// (purchases allowed) so every other test sees the shipped web header.
+const native = vi.hoisted(() => ({ purchasesAllowed: true }));
+vi.mock("./nativePlatform", () => ({
+  purchasesAllowed: () => native.purchasesAllowed,
+}));
+
 const SEARCH_DEBOUNCE_MS = 300;
 
 // A tiny app: the persistent header over a couple of routes, plus a live
@@ -411,5 +418,46 @@ describe("SiteHeader name-suggestion dropdown", () => {
     fireEvent.change(searchBox(), { target: { value: "Pikachu x" } });
     act(() => vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS));
     expect(loc()).toBe("/search?q=Pikachu+x");
+  });
+});
+
+// A signed-in FREE user sees upgrade CTAs on the web; inside the iOS app every
+// one of them is gone and "Plan & billing" becomes a neutral "Plan" (App Store
+// Guideline 3.1.1/3.1.3 — no purchase UI and no steering without IAP).
+describe("SiteHeader purchase UI on native iOS", () => {
+  const session = {
+    access_token: "t",
+    user: { id: "u1", email: "free@example.com" },
+  } as unknown as import("@supabase/supabase-js").Session;
+
+  function SignedIn() {
+    return (
+      <MemoryRouter initialEntries={["/"]}>
+        <SiteHeader session={session} theme="dark" setTheme={() => {}} onSignOut={() => {}} />
+      </MemoryRouter>
+    );
+  }
+
+  afterEach(() => {
+    native.purchasesAllowed = true;
+  });
+
+  it("shows the upgrade CTA to a free user on the web", () => {
+    render(<SignedIn />);
+    expect(screen.getAllByText(/UPGRADE TO PRO/).length).toBeGreaterThan(0);
+  });
+
+  it("renders no upgrade CTA or billing link inside the iOS app", () => {
+    native.purchasesAllowed = false;
+    const { container } = render(<SignedIn />);
+    expect(screen.queryByText(/UPGRADE/i)).toBeNull();
+    expect(container.querySelector(".cg-sh-upgradebtn")).toBeNull();
+    // Open the account menu: still no upgrade row, and the plan item is neutral.
+    fireEvent.click(container.querySelector(".cg-sh-avatarbtn") as HTMLElement);
+    expect(container.querySelector(".cg-sh-accountpop")).not.toBeNull();
+    expect(container.querySelector(".cg-sh-upgraderow")).toBeNull();
+    expect(screen.getByText("Plan")).toBeInTheDocument();
+    expect(screen.queryByText(/Plan & billing/)).toBeNull();
+    expect(screen.queryByText(/Seller Pro/)).toBeNull();
   });
 });

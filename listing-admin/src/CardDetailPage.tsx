@@ -13,6 +13,7 @@ import { useSubscriptionTier } from "./useSubscriptionTier";
 import { useIsOperator } from "./useIsOperator";
 import { signInPath } from "./authRedirect";
 import { hasAppHistory } from "./navBack";
+import { publicAppOrigin } from "./nativePlatform";
 import { alertCapForTier, tierAllowsAlerts, tierAllowsGradedPrices, tierAllowsPriceHistory } from "./tierConfig";
 import CardPricingPanel, {
   fmtCents,
@@ -555,7 +556,9 @@ export default function CardDetailPage({
 
   const handleShare = useCallback(async () => {
     if (!card) return;
-    const url = window.location.href;
+    // publicAppOrigin(): in the iOS app window.location.href is a
+    // capacitor://localhost URL nobody else can open — share the web URL.
+    const url = `${publicAppOrigin()}${window.location.pathname}${window.location.search}`;
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ title: card.name, url });

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "./supabaseClient";
 import { sanitizeNextPath } from "./authRedirect";
+import { isNativeApp, publicAppOrigin } from "./nativePlatform";
 import { friendlyError, validateNewPassword, MIN_PASSWORD_LENGTH } from "./authErrors";
 import { passwordStrength } from "./settings/settingsModel";
 import { type Theme } from "./theme";
@@ -31,14 +32,22 @@ export default function AuthPage({ theme, setTheme }: Props) {
   // there once a session lands. Email flows must round-trip it through
   // emailRedirectTo so the emailed link comes back to /auth?next=… (requires
   // the <origin>/** entry in Supabase Auth's redirect-URL allowlist).
+  // publicAppOrigin(): in the iOS app the current origin is capacitor://localhost,
+  // which must never be sent — native emails point at the production web app.
   const [searchParams] = useSearchParams();
   const nextPath = sanitizeNextPath(searchParams.get("next"));
+  const origin = publicAppOrigin();
   const emailRedirectTo =
     nextPath === "/"
-      ? `${window.location.origin}/auth`
-      : `${window.location.origin}/auth?next=${encodeURIComponent(nextPath)}`;
+      ? `${origin}/auth`
+      : `${origin}/auth?next=${encodeURIComponent(nextPath)}`;
 
-  const [authMethod, setAuthMethod] = useState<AuthMethod>("magic-link");
+  // In the iOS app a magic link can only complete in the system browser (it
+  // points at the web app — there are no Universal Links yet, docs/IOS.md), so
+  // it would sign the user in THERE, not here. Native offers password sign-in
+  // only; confirmation/reset emails still work, they just finish in a browser.
+  const native = isNativeApp();
+  const [authMethod, setAuthMethod] = useState<AuthMethod>(native ? "password" : "magic-link");
 
   const [magicLinkMode, setMagicLinkMode] = useState<MagicLinkMode>("request-link");
   const [passwordMode, setPasswordMode] = useState<PasswordMode>("sign-in");
@@ -111,7 +120,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
     setBusy(true);
     try {
       const { error: authError } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: `${publicAppOrigin()}/reset-password`,
       });
 
       if (authError) {
@@ -207,26 +216,28 @@ export default function AuthPage({ theme, setTheme }: Props) {
         <Link to="/">← Back to browsing</Link>
       </p>
 
-      <div className="auth-method-toggle" role="tablist" aria-label="Sign-in method">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={authMethod === "magic-link"}
-          className={authMethod === "magic-link" ? "active" : ""}
-          onClick={() => switchAuthMethod("magic-link")}
-        >
-          Magic Link
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={authMethod === "password"}
-          className={authMethod === "password" ? "active" : ""}
-          onClick={() => switchAuthMethod("password")}
-        >
-          Password
-        </button>
-      </div>
+      {!native && (
+        <div className="auth-method-toggle" role="tablist" aria-label="Sign-in method">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={authMethod === "magic-link"}
+            className={authMethod === "magic-link" ? "active" : ""}
+            onClick={() => switchAuthMethod("magic-link")}
+          >
+            Magic Link
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={authMethod === "password"}
+            className={authMethod === "password" ? "active" : ""}
+            onClick={() => switchAuthMethod("password")}
+          >
+            Password
+          </button>
+        </div>
+      )}
 
       {authMethod === "magic-link" && magicLinkMode === "request-link" && (
         <section>
@@ -437,7 +448,8 @@ export default function AuthPage({ theme, setTheme }: Props) {
             <div className="auth-password-help">
               <p className="text-muted">
                 Signed up with a magic link? You may not have a password yet — set one
-                with <strong>Forgot password?</strong>, or sign in with a link instead.
+                with <strong>Forgot password?</strong>
+                {native ? "." : ", or sign in with a link instead."}
               </p>
               <p className="auth-switch-mode">
                 <button
@@ -449,14 +461,19 @@ export default function AuthPage({ theme, setTheme }: Props) {
                   }}
                 >
                   Forgot password?
-                </button>{" "}
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => switchAuthMethod("magic-link")}
-                >
-                  Email me a sign-in link
                 </button>
+                {!native && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => switchAuthMethod("magic-link")}
+                    >
+                      Email me a sign-in link
+                    </button>
+                  </>
+                )}
               </p>
             </div>
           )}
@@ -541,7 +558,9 @@ export default function AuthPage({ theme, setTheme }: Props) {
             We sent a password reset link to <strong>{email}</strong>.
           </p>
           <p className="text-muted">
-            Click the link in the email to set a new password. The link expires after 1 hour.
+            {native
+              ? "Open the link in the email to set a new password in your browser, then come back and sign in here. The link expires after 1 hour."
+              : "Click the link in the email to set a new password. The link expires after 1 hour."}
           </p>
           <button
             type="button"

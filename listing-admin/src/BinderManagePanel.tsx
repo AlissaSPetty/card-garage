@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
 import { writeActiveCollectionId } from "./activeCollection";
+import { publicAppOrigin } from "./nativePlatform";
 import { avatarInitials } from "./settings/settingsModel";
 import { useIsOperator } from "./useIsOperator";
 import { useSubscriptionTier } from "./useSubscriptionTier";
@@ -844,14 +845,14 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
         {caps.isPublic && collection.share_token && (
           <div className="cg-binder-sharerow">
             <span className="cg-binder-shareurl" aria-label="Public share URL">
-              {window.location.origin}/b/{collection.share_token}
+              {publicAppOrigin()}/b/{collection.share_token}
             </span>
             <button
               type="button"
               className="cg-cd-btn cg-cd-btn--ghost"
               onClick={() => {
                 void navigator.clipboard
-                  .writeText(`${window.location.origin}/b/${collection.share_token!}`)
+                  .writeText(`${publicAppOrigin()}/b/${collection.share_token!}`)
                   .then(() => {
                     setCopiedLink(true);
                     setTimeout(() => setCopiedLink(false), 2000);

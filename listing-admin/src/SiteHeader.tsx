@@ -7,6 +7,7 @@ import { signInPath } from "./authRedirect";
 import { useIsOperator } from "./useIsOperator";
 import { useSubscriptionTier } from "./useSubscriptionTier";
 import { isPaidTier } from "./tierConfig";
+import { purchasesAllowed } from "./nativePlatform";
 import { useProfile } from "./settings/useAccountSettings";
 import { avatarInitials } from "./settings/settingsModel";
 import { useDealsBadgeCount, useAlertsBadgeCount } from "./useHeaderBadges";
@@ -450,6 +451,8 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
   const alertsCount = useAlertsBadgeCount(userId);
 
   const paid = isPaidTier(tier);
+  // iOS app: no upgrade CTAs anywhere (App Store 3.1.1/3.1.3 — nativePlatform.ts).
+  const canPurchase = purchasesAllowed();
   const email = session?.user?.email ?? "";
   const displayName = profile?.display_name?.trim() || "";
   const chipName = (displayName || email.split("@")[0] || "Account").split(" ")[0];
@@ -713,7 +716,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
         <span className={`cg-sh-planpill${paid ? " is-pro" : ""}`}>{paid ? "PRO" : "FREE"}</span>
       </div>
 
-      {!paid && (
+      {!paid && canPurchase && (
         <Link to="/settings#set-sec-plan" className="cg-sh-upgraderow" onClick={() => setAccountOpen(false)}>
           <div className="cg-sh-upgraderow-copy">
             <div className="cg-sh-upgraderow-title">Upgrade to Seller Pro</div>
@@ -730,7 +733,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
         </Link>
         <Link to="/settings#set-sec-plan" className="cg-sh-menuitem" onClick={() => setAccountOpen(false)}>
           <span className="cg-sh-menuitem-ic">{ic.billing}</span>
-          <span className="cg-sh-menuitem-label">Plan &amp; billing</span>
+          <span className="cg-sh-menuitem-label">{canPurchase ? "Plan & billing" : "Plan"}</span>
           <span className={`cg-sh-menutag${paid ? " is-pro" : ""}`}>{paid ? "PRO" : "FREE"}</span>
         </Link>
         {isOperator && (
@@ -798,7 +801,9 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
     </div>
   ) : (
     <div className="cg-sh-account" ref={accountRef}>
-      <Link to="/settings#set-sec-plan" className="cg-sh-upgradebtn">◆ UPGRADE TO PRO</Link>
+      {canPurchase && (
+        <Link to="/settings#set-sec-plan" className="cg-sh-upgradebtn">◆ UPGRADE TO PRO</Link>
+      )}
       <button
         type="button"
         className="cg-sh-avatarbtn"
@@ -909,7 +914,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
           </button>
         </div>
 
-        {userId && !paid && (
+        {userId && !paid && canPurchase && (
           <Link to="/settings#set-sec-plan" className="cg-sh-drawer-upgrade" onClick={() => setDrawerOpen(false)}>
             <div className="cg-sh-upgraderow-copy">
               <div className="cg-sh-upgraderow-title">Seller Pro</div>

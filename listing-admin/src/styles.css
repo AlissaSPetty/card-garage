@@ -14810,3 +14810,94 @@ html.cg-theme-switching * {
     transform: none !important;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Native iOS shell (Capacitor — docs/IOS.md)
+   ──────────────────────────────────────────────────────────────────────────
+   nativeShell.ts adds `html.cg-native` and switches the viewport to
+   `viewport-fit=cover` ONLY inside the app, so the webview draws edge-to-edge
+   under the status bar / notch / home indicator. Everything here is scoped to
+   that class: on the web the viewport is not `cover`, env(safe-area-inset-*)
+   resolves to 0 anyway, and the web layout is untouched. (The ≤900px FAB rules
+   above already add env(safe-area-inset-bottom); these cover the rest.)
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* Rubber-band overscroll on the document drags the sticky header away from
+   the status bar and flashes the webview background — off in the app. */
+html.cg-native,
+html.cg-native body {
+  overscroll-behavior: none;
+}
+
+/* No grey flash on tap; no long-press callout on chrome (links in content
+   keep their normal behaviour — they open in the in-app browser). */
+html.cg-native {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Side padding is SYMMETRIC (the larger inset on both sides): the header's
+   full-bleed breakout (margin-inline: calc(50% - 50vw)) assumes the body's
+   content box is centred in the viewport, and an asymmetric inset would slide
+   the whole header sideways off-screen. */
+html.cg-native body {
+  --cg-native-side: max(1rem, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  padding-left: var(--cg-native-side);
+  padding-right: var(--cg-native-side);
+  padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Global header: its background extends under the status bar; content starts
+   below it. Sticky top:0 keeps the padded band in place while scrolling. */
+html.cg-native .cg-sh {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+html.cg-native .cg-sh-inner {
+  padding-left: max(28px, env(safe-area-inset-left, 0px));
+  padding-right: max(28px, env(safe-area-inset-right, 0px));
+}
+@media (max-width: 900px) {
+  html.cg-native .cg-sh-inner {
+    padding-left: max(14px, env(safe-area-inset-left, 0px));
+    padding-right: max(14px, env(safe-area-inset-right, 0px));
+  }
+}
+
+/* /auth and /reset-password render without the global header. */
+html.cg-native .app-shell--auth {
+  padding-top: calc(2rem + env(safe-area-inset-top, 0px));
+}
+
+/* Mobile drawer: clear the status bar, home indicator and landscape notch. */
+html.cg-native .cg-sh-drawer {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Floating controls: clear the home indicator in every width (the >900px
+   desktop offsets apply on a landscape Pro Max) and the landscape notch. */
+html.cg-native .cg-fb-fab {
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  left: calc(20px + env(safe-area-inset-left, 0px));
+}
+html.cg-native .cd-collection-fab {
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  right: calc(20px + env(safe-area-inset-right, 0px));
+}
+@media (max-width: 900px) {
+  html.cg-native .cg-fb-fab {
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    left: calc(14px + env(safe-area-inset-left, 0px));
+  }
+  html.cg-native .cd-collection-fab {
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    right: calc(14px + env(safe-area-inset-right, 0px));
+  }
+}
+html.cg-native .cg-toaster {
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+html.cg-native .cg-cd-bottomnav {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}

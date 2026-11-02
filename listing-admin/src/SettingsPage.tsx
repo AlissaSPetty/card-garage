@@ -7,6 +7,7 @@ import { supabase, supabaseUrl } from "./supabaseClient";
 import { BILLING_QUERY_PREFIX } from "./billingQuery";
 import { normalizeTier, isPaidTier } from "./tierConfig";
 import { Button } from "./ui";
+import { purchasesAllowed } from "./nativePlatform";
 import { IconUpload, IconTrash, IconPencil, IconClose } from "./ui/icons";
 import {
   NOTIF_ROWS,
@@ -123,12 +124,20 @@ export default function SettingsPage({ session }: Props) {
       })
     : null;
 
+  // App Store 3.1.1/3.1.3: in the iOS app the plan section is status-only —
+  // no prices, no Upgrade/Manage buttons, no Stripe Checkout or portal, and no
+  // copy pointing at buying elsewhere (nativePlatform.ts purchasesAllowed()).
+  const canPurchase = purchasesAllowed();
+
   const [planBusy, setPlanBusy] = useState(false);
   const [planError, setPlanError] = useState<string | null>(null);
   const [signOutAllBusy, setSignOutAllBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   async function callStripe(path: string) {
+    // Defence in depth: nothing renders a Stripe trigger on iOS, but never
+    // open Checkout / the portal from inside the app even if one slips in.
+    if (!canPurchase) return;
     setPlanError(null);
     setPlanBusy(true);
     try {
@@ -226,7 +235,7 @@ export default function SettingsPage({ session }: Props) {
                 onClick={() => scrollToSection(item.key)}
               >
                 <span className="cg-set-nav-dot" aria-hidden />
-                {item.label}
+                {item.key === "plan" && !canPurchase ? "Plan" : item.label}
               </button>
             ))}
           </nav>
@@ -479,99 +488,119 @@ export default function SettingsPage({ session }: Props) {
             {/* ═══ Plan & billing ═══ */}
             <section id="set-sec-plan" className="cg-set-section">
               <SectionHead
-                title="Plan & billing"
+                title={canPurchase ? "Plan & billing" : "Plan"}
                 eyebrow={paid ? "YOUR SUBSCRIPTION" : "CURRENT PLAN"}
               />
 
-              <div className={`cg-set-plan-banner ${paid ? "" : "is-free"}`}>
-                <span className={`cg-set-plan-badge ${paid ? "is-pro" : ""}`}>
-                  {paid ? "PRO" : "FREE"}
-                </span>
-                <div className="cg-set-plan-banner-main">
-                  <div className="cg-set-plan-headline">
-                    {paid
-                      ? `${TIER_LABEL[tier]} — active`
-                      : "Upgrade to Seller Pro"}
-                  </div>
-                  <div className="cg-set-plan-sub">
-                    {paid
-                      ? `${renewal ? `Renews ${renewal} · ` : ""}${TIER_PRICE[tier]} · unlimited cards & alerts`
-                      : "You're on the Free plan. Unlock unlimited cards, live comps and alerts."}
-                  </div>
-                </div>
-                {paid ? (
-                  <Button
-                    family="set"
-                    variant="ghost"
-                    onClick={() => callStripe("stripe-create-portal")}
-                    disabled={planBusy}
-                  >
-                    {planBusy ? "…" : "Manage"}
-                  </Button>
-                ) : (
-                  <Button
-                    family="set"
-                    variant="primary"
-                    onClick={() => setModal("upgrade")}
-                  >
-                    Upgrade
-                  </Button>
-                )}
-              </div>
-
-              <div className="cg-set-plan-cards">
-                <PlanCard
-                  name="Free"
-                  price="$0"
-                  per="/ forever"
-                  current={!paid}
-                  features={[
-                    "Track up to 100 cards",
-                    "Daily price refresh",
-                    "3 active price alerts",
-                    "Portfolio value chart",
-                  ]}
-                />
-                <PlanCard
-                  name="Seller Pro"
-                  price="$12"
-                  per="/ month"
-                  accent
-                  current={paid}
-                  features={[
-                    "Unlimited cards & sealed",
-                    "Live intraday comps + graded prices",
-                    "Unlimited price alerts",
-                    "Full set-completion & P&L tracking",
-                  ]}
-                />
-              </div>
-
-              {planError && (
-                <p className="cg-set-error" role="alert">
-                  {planError}
-                </p>
-              )}
-
-              {paid && billing?.stripe_subscription_id && (
-                <div className="cg-set-stripe-row">
-                  <span className="cg-set-stripe-icon" aria-hidden>⇱</span>
-                  <div className="cg-set-row-main">
-                    <div className="cg-set-row-label">Billing is handled by Stripe</div>
-                    <div className="cg-set-row-desc">
-                      {renewal ? `Renews ${renewal} · ` : ""}manage your card, receipts and
-                      invoices in the Stripe billing portal
+              {!canPurchase ? (
+                <div className={`cg-set-plan-banner ${paid ? "" : "is-free"}`}>
+                  <span className={`cg-set-plan-badge ${paid ? "is-pro" : ""}`}>
+                    {paid ? "PRO" : "FREE"}
+                  </span>
+                  <div className="cg-set-plan-banner-main">
+                    <div className="cg-set-plan-headline">
+                      {paid ? `${TIER_LABEL[tier]} — active` : "Free plan"}
+                    </div>
+                    <div className="cg-set-plan-sub">
+                      {paid
+                        ? "All of your plan's features are available in this app."
+                        : "You're on the Free plan."}
                     </div>
                   </div>
-                  <Button
-                    family="set"
-                    variant="primary"
-                    onClick={() => callStripe("stripe-create-portal")}
-                    disabled={planBusy}
-                  >
-                    {planBusy ? "…" : "Open billing portal →"}
-                  </Button>
                 </div>
+              ) : (
+                <>
+                  <div className={`cg-set-plan-banner ${paid ? "" : "is-free"}`}>
+                    <span className={`cg-set-plan-badge ${paid ? "is-pro" : ""}`}>
+                      {paid ? "PRO" : "FREE"}
+                    </span>
+                    <div className="cg-set-plan-banner-main">
+                      <div className="cg-set-plan-headline">
+                        {paid
+                          ? `${TIER_LABEL[tier]} — active`
+                          : "Upgrade to Seller Pro"}
+                      </div>
+                      <div className="cg-set-plan-sub">
+                        {paid
+                          ? `${renewal ? `Renews ${renewal} · ` : ""}${TIER_PRICE[tier]} · unlimited cards & alerts`
+                          : "You're on the Free plan. Unlock unlimited cards, live comps and alerts."}
+                      </div>
+                    </div>
+                    {paid ? (
+                      <Button
+                        family="set"
+                        variant="ghost"
+                        onClick={() => callStripe("stripe-create-portal")}
+                        disabled={planBusy}
+                      >
+                        {planBusy ? "…" : "Manage"}
+                      </Button>
+                    ) : (
+                      <Button
+                        family="set"
+                        variant="primary"
+                        onClick={() => setModal("upgrade")}
+                      >
+                        Upgrade
+                      </Button>
+                    )}
+                  </div>
+
+                  <div className="cg-set-plan-cards">
+                    <PlanCard
+                      name="Free"
+                      price="$0"
+                      per="/ forever"
+                      current={!paid}
+                      features={[
+                        "Track up to 100 cards",
+                        "Daily price refresh",
+                        "3 active price alerts",
+                        "Portfolio value chart",
+                      ]}
+                    />
+                    <PlanCard
+                      name="Seller Pro"
+                      price="$12"
+                      per="/ month"
+                      accent
+                      current={paid}
+                      features={[
+                        "Unlimited cards & sealed",
+                        "Live intraday comps + graded prices",
+                        "Unlimited price alerts",
+                        "Full set-completion & P&L tracking",
+                      ]}
+                    />
+                  </div>
+
+                  {planError && (
+                    <p className="cg-set-error" role="alert">
+                      {planError}
+                    </p>
+                  )}
+
+                  {paid && billing?.stripe_subscription_id && (
+                    <div className="cg-set-stripe-row">
+                      <span className="cg-set-stripe-icon" aria-hidden>⇱</span>
+                      <div className="cg-set-row-main">
+                        <div className="cg-set-row-label">Billing is handled by Stripe</div>
+                        <div className="cg-set-row-desc">
+                          {renewal ? `Renews ${renewal} · ` : ""}manage your card, receipts and
+                          invoices in the Stripe billing portal
+                        </div>
+                      </div>
+                      <Button
+                        family="set"
+                        variant="primary"
+                        onClick={() => callStripe("stripe-create-portal")}
+                        disabled={planBusy}
+                      >
+                        {planBusy ? "…" : "Open billing portal →"}
+                      </Button>
+                    </div>
+                  )}
+                </>
               )}
             </section>
 
@@ -660,7 +689,7 @@ export default function SettingsPage({ session }: Props) {
         </main>
       </div>
 
-      {modal === "upgrade" && (
+      {modal === "upgrade" && canPurchase && (
         <UpgradeModal
           ownedCardCount={cardCount ?? null}
           busy={planBusy}

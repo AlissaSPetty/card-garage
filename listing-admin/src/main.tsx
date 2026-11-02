@@ -28,10 +28,14 @@ import {
   pendingInvitesKey,
 } from "./useBinder";
 import { SET_IMAGES_QUERY_PREFIX } from "./useSetImages";
+import { hideNativeSplashAfterFirstPaint, initNativeShell } from "./nativeShell";
 import "./fonts.css";
 import "./styles.css";
 
 initThemeFromStorage();
+// iOS app shell (no-op on the web) — before render so the safe-area class and
+// viewport are in place for the first paint. See nativeShell.ts / docs/IOS.md.
+initNativeShell();
 
 /**
  * useBinder.ts exports the key builder rather than the prefix constant, so
@@ -119,4 +123,5 @@ if (el) {
       </PersistQueryClientProvider>
     </StrictMode>,
   );
+  hideNativeSplashAfterFirstPaint();
 }

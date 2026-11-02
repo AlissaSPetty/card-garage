@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
+import { purchasesAllowed } from "../nativePlatform";
 
 /**
  * The single "this is behind a paywall / sign-in" affordance.
@@ -15,6 +16,10 @@ import type { ReactNode } from "react";
  *  - `signInHref` provided → signed-in (any tier, still RLS-blocked) shows
  *    "Upgrade →"; logged out shows "Sign in →". `requiresPaidTier={false}`
  *    is a session-only gate that never shows the Upgrade branch.
+ *
+ * In the iOS app (App Store 3.1.1/3.1.3) the Upgrade branch renders NO CTA at
+ * all — just the message — since there is no in-app purchase and pointing at
+ * buying elsewhere is forbidden. The Sign-in branch is unaffected.
  */
 
 export type PaidLockVariant = "inline" | "centered" | "panel";
@@ -41,15 +46,18 @@ export default function PaidLock({
   const canSignIn = signInHref != null;
   const showUpgrade = requiresPaidTier && (!canSignIn || Boolean(sessionUserId));
   const upgradeLabel = cta ?? (variant === "panel" ? "Upgrade to Collector Pro →" : "Upgrade →");
+  const canPurchase = purchasesAllowed();
 
   if (variant === "panel") {
     return (
       <div className="cg-cd-locked">
         <p className="cg-cd-locked-copy">{message}</p>
         {showUpgrade ? (
-          <Link to="/settings#set-sec-plan" className="cg-cd-locked-cta">
-            {upgradeLabel}
-          </Link>
+          canPurchase && (
+            <Link to="/settings#set-sec-plan" className="cg-cd-locked-cta">
+              {upgradeLabel}
+            </Link>
+          )
         ) : (
           <Link to={signInHref!} className="cg-cd-locked-cta">
             Sign in →
@@ -60,9 +68,11 @@ export default function PaidLock({
   }
 
   const ctaLink = showUpgrade ? (
-    <Link to="/settings#set-sec-plan" className="header-nav-link">
-      {upgradeLabel}
-    </Link>
+    canPurchase ? (
+      <Link to="/settings#set-sec-plan" className="header-nav-link">
+        {upgradeLabel}
+      </Link>
+    ) : null
   ) : (
     <Link to={signInHref!} className="header-nav-link">
       Sign in →
