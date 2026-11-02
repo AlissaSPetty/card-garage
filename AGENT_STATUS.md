@@ -677,9 +677,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none
 
 ## ios-capacitor-testflight
-- Status: in-progress
+- Status: paused
 - Owner: card-garage (lead, this session) — delegating to IC agent
-- Updated: 2026-11-02T01:57Z
+- Updated: 2026-11-02T02:22Z
 - Task: Wrap listing-admin as an iOS app ("Card Garage", bundle id io.petty.cardgarage — placeholder pending operator confirmation) via Capacitor so it can be archived and uploaded to TestFlight. Branch `iphone-app`. Scope: Capacitor + ios/ project, native-platform detection, hide Stripe checkout/portal on iOS (Guideline 3.1.1), email/password-first auth in-app (magic-link/reset deep links deferred to Universal Links follow-up), safe-area/status-bar/splash/icon, docs/IOS.md TestFlight steps.
-- Next: IC implements; lead verifies build + cap sync + xcodebuild, then pauses for landing decision.
+- Done (d1446d9..7627a23): Capacitor 8 SPM iOS shell, purchase UI hidden on iOS, password-only native auth, safe areas, CG icon/splash, docs/IOS.md. LEAD VERIFIED: tsc clean, 1325 vitest, simulator xcodebuild BUILD SUCCEEDED, icon + sim screenshot reviewed.
+- Next: operator registers bundle id + App Store Connect record, sets Team in Xcode, archives + uploads per docs/IOS.md. Landing decision (merge/push) pending operator.
 - Blocker: none
