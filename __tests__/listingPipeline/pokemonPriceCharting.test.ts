@@ -243,6 +243,15 @@ describe("nameTokensOverlap", () => {
   it("returns true (no signal) when the search name has no meaningful tokens", () => {
     expect(nameTokensOverlap("Ho-Oh", "Pokemon Lugia #9")).toBe(true);
     expect(nameTokensOverlap(null, "Pokemon Lugia #9")).toBe(true);
+    expect(nameTokensOverlap("Ho-Oh ex (Non-Holo)", "Ho-Oh EX [Holo] #17")).toBe(true);
+  });
+
+  it("does not accept a shared collector number alone", () => {
+    expect(nameTokensOverlap("Aarune - 139/103", "Flannery #139")).toBe(false);
+    expect(nameTokensOverlap("Zacian - 015", "Latios #015")).toBe(false);
+    expect(nameTokensOverlap("Aarune - 139/103", "Aarune #139")).toBe(true);
+    // digits-only search name: any token still counts
+    expect(nameTokensOverlap("151", "Pokemon 151 Booster")).toBe(true);
   });
 });
 
@@ -708,6 +717,13 @@ describe("productPrintingMatchesCard", () => {
     expect(productPrintingMatchesCard("Hilda #84", "Hilda (Poke Ball Pattern)", "SV: White Flare")).toBe(false);
     expect(productPrintingMatchesCard("Serperior #64", "Serperior - 064 [Staff]", "ME: Mega Evolution Promo")).toBe(false);
     expect(productPrintingMatchesCard("Serperior [Staff] #64", "Serperior - 064 [Staff]", "ME: Mega Evolution Promo")).toBe(true);
+  });
+
+  it("requires the code card / Pokemon Center marker our card carries", () => {
+    expect(productPrintingMatchesCard("Mythical Collection [Magearna]", "Code Card - Mythical Collection [Volcanion]", "XY - Evolutions")).toBe(false);
+    expect(productPrintingMatchesCard("Code Card Mythical Collection", "Code Card - Mythical Collection [Volcanion]", "XY - Evolutions")).toBe(true);
+    expect(productPrintingMatchesCard("Charmander #44", "Charmander - 044 (Pokemon Center Exclusive)", "SV: Scarlet & Violet Promo Cards")).toBe(false);
+    expect(productPrintingMatchesCard("Charmander [Pokemon Center] #44", "Charmander - 044 (Pokemon Center Exclusive)", "SV: Scarlet & Violet Promo Cards")).toBe(true);
   });
 
   it("passes a plain product for a plain card", () => {

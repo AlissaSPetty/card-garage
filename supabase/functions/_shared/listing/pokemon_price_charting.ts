@@ -285,6 +285,7 @@ const NAME_NOISE_TOKENS = new Set([
   "common",
   "uncommon",
   "promo",
+  "non",
 ]);
 
 /**
@@ -309,6 +310,9 @@ export function nameTokens(name: string | null): string[] {
  * The minimum bar a top-1 search hit must clear: at least ONE meaningful token
  * of the name we searched for also appears in the matched product-name.
  *
+ * The shared token must contain a letter when the search name has any
+ * letter-bearing token (2026-11-01) — a collector number alone is not identity.
+ *
  * Deliberately one token, not a ratio — PriceCharting's product-names carry
  * their own tagging ("Judge [Professor Program] #BW100") and ours carry
  * TCGplayer's, so requiring agreement on most tokens would refuse correct
@@ -329,8 +333,15 @@ export function nameTokensOverlap(
 ): boolean {
   const wanted = nameTokens(searchName);
   if (wanted.length === 0) return true;
+  // A shared token must carry a letter whenever the search name has one: our
+  // names embed the collector number ("Aarune - 139/103"), so an all-digit
+  // token let a different card with the same number through ("Flannery #139").
+  // Measured 2026-11-01: 52 live mappings overlapped on digits alone, nearly
+  // all wrong. A digits-only search name keeps the old any-token bar.
+  const lettered = wanted.filter((t) => /\p{L}/u.test(t));
+  const need = lettered.length > 0 ? lettered : wanted;
   const got = new Set(nameTokens(productName));
-  return wanted.some((t) => got.has(t));
+  return need.some((t) => got.has(t));
 }
 
 /**
@@ -392,6 +403,14 @@ export const PRICECHARTING_REQUIRED_MARKERS: ReadonlyArray<{ ours: RegExp; produ
   { ours: /staff/i, product: /staff/i },
   { ours: /master ball pattern/i, product: /master ball/i },
   { ours: /poke ?ball pattern/i, product: /poke ?ball/i },
+  // 2026-11-01, measured on prod's live mappings: a code card matched to a
+  // product without "code card" (85, median 27× TCG — the product it unlocks),
+  // and a Pokémon Center exclusive matched to the plain printing (median 0.23×
+  // TCG, vs 0.98× when the product says so). Prerelease / stamp / cosmos /
+  // non-holo were measured too and NOT added: the products missing them sit at
+  // ~1× TCG, i.e. PriceCharting just names those printings differently.
+  { ours: /\bcode card\b/i, product: /\bcode card\b/i },
+  { ours: /pok[eé]mon center/i, product: /pok[eé]mon center/i },
 ];
 
 /**
