@@ -14,7 +14,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
  * Xcode → Signing & Capabilities, then here). See docs/IOS.md "Bundle id".
  */
 const config: CapacitorConfig = {
-  appId: "io.petty.cardgarage",
+  appId: "com.pettyfolk.cardgarage",
   appName: "Card Garage",
   webDir: "dist",
   ios: {

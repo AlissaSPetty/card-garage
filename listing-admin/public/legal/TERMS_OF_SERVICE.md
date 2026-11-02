@@ -3,7 +3,7 @@
 **Effective date:** June 23, 2026  
 **Last updated:** June 23, 2026
 
-These Terms of Service ("Terms") govern your access to and use of the platform operated by **[COMPANY NAME]** ("we," "us," or "our"), including the card pricing dashboard, collection tracker, and all related services (collectively, the "Service"). By creating an account or using the Service, you agree to these Terms. If you do not agree, do not use the Service.
+These Terms of Service ("Terms") govern your access to and use of the platform operated by **Pettyfolk LLC** ("we," "us," or "our"), including the card pricing dashboard, collection tracker, and all related services (collectively, the "Service"). By creating an account or using the Service, you agree to these Terms. If you do not agree, do not use the Service.
 
 ---
 
@@ -81,7 +81,7 @@ You also grant us the right to derive **anonymized, aggregated signals** from Yo
 
 ## 7. Intellectual Property
 
-The Service, including its software, design, and content (excluding pricing data sourced from third parties and Your Content), is owned by [COMPANY NAME] and protected by copyright, trademark, and other intellectual property laws. You may not copy, reproduce, or create derivative works from any part of the Service without our written permission.
+The Service, including its software, design, and content (excluding pricing data sourced from third parties and Your Content), is owned by Pettyfolk LLC and protected by copyright, trademark, and other intellectual property laws. You may not copy, reproduce, or create derivative works from any part of the Service without our written permission.
 
 ---
 
@@ -105,7 +105,7 @@ THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIN
 
 ## 10. Limitation of Liability
 
-TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, [COMPANY NAME] AND ITS OFFICERS, EMPLOYEES, AND AGENTS WILL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR ANY LOSS OF PROFITS OR REVENUES, WHETHER INCURRED DIRECTLY OR INDIRECTLY, OR ANY LOSS OF DATA, GOODWILL, OR OTHER INTANGIBLE LOSSES, ARISING OUT OF OR RELATED TO YOUR USE OF THE SERVICE.
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, Pettyfolk LLC AND ITS OFFICERS, EMPLOYEES, AND AGENTS WILL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, OR ANY LOSS OF PROFITS OR REVENUES, WHETHER INCURRED DIRECTLY OR INDIRECTLY, OR ANY LOSS OF DATA, GOODWILL, OR OTHER INTANGIBLE LOSSES, ARISING OUT OF OR RELATED TO YOUR USE OF THE SERVICE.
 
 OUR TOTAL CUMULATIVE LIABILITY TO YOU FOR ANY CLAIMS ARISING OUT OF OR RELATED TO THESE TERMS OR THE SERVICE WILL NOT EXCEED THE GREATER OF (A) THE AMOUNT YOU PAID US IN THE 12 MONTHS BEFORE THE CLAIM OR (B) $100 USD.
 
@@ -115,7 +115,7 @@ Some jurisdictions do not allow the exclusion of certain warranties or limitatio
 
 ## 11. Indemnification
 
-You agree to indemnify and hold harmless [COMPANY NAME] and its officers, employees, and agents from any claims, damages, losses, and expenses (including reasonable legal fees) arising out of your use of the Service or violation of these Terms.
+You agree to indemnify and hold harmless Pettyfolk LLC and its officers, employees, and agents from any claims, damages, losses, and expenses (including reasonable legal fees) arising out of your use of the Service or violation of these Terms.
 
 ---
 
@@ -139,7 +139,7 @@ We may update these Terms from time to time. We will notify you of material chan
 
 ## 14. Contact
 
-**[COMPANY NAME]**  
+**Pettyfolk LLC**  
 **[CONTACT EMAIL]**  
 **[MAILING ADDRESS]**
 

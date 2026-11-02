@@ -74,7 +74,7 @@ SVG, re-render, commit both.
 
 ## Bundle id
 
-The bundle id is `io.petty.cardgarage` — **a placeholder until the operator confirms it.** It
+The bundle id is `com.pettyfolk.cardgarage` (confirmed by the operator 2026-11-01; developer team Pettyfolk LLC). It
 lives in two places that must agree:
 
 1. `listing-admin/capacitor.config.ts` → `appId`
@@ -176,7 +176,7 @@ swipe-back, and focusing a search field (no zoom).
   existing `appUrlOpen` listener in `nativeShell.ts` routes the path into the SPA. Session
   exchange from an emailed link inside the app also needs handling (implicit-grant hash).
 - **Privacy policy URL** — required in App Store Connect: `https://cardgarage.io/privacy`.
-  **The policy still contains `[COMPANY NAME]` placeholders** (`docs/legal/PRE_LAUNCH_TODO.md`)
+  **The policy still contains `[CONTACT EMAIL]` / `[MAILING ADDRESS]` placeholders** (`docs/legal/PRE_LAUNCH_TODO.md`)
   — fill them before external TestFlight / submission.
 - **App Privacy questionnaire** (App Store Connect → App Privacy). Based on the code today,
   all **linked to the user**, **not used for tracking**, purpose **App Functionality**:
