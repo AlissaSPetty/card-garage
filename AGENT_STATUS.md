@@ -679,8 +679,8 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## ios-capacitor-testflight
 - Status: paused
 - Owner: card-garage (lead, this session) — delegating to IC agent
-- Updated: 2026-11-02T02:22Z
+- Updated: 2026-11-02T04:03Z
 - Task: Wrap listing-admin as an iOS app ("Card Garage", bundle id io.petty.cardgarage — placeholder pending operator confirmation) via Capacitor so it can be archived and uploaded to TestFlight. Branch `iphone-app`. Scope: Capacitor + ios/ project, native-platform detection, hide Stripe checkout/portal on iOS (Guideline 3.1.1), email/password-first auth in-app (magic-link/reset deep links deferred to Universal Links follow-up), safe-area/status-bar/splash/icon, docs/IOS.md TestFlight steps.
 - Done (d1446d9..7627a23): Capacitor 8 SPM iOS shell, purchase UI hidden on iOS, password-only native auth, safe areas, CG icon/splash, docs/IOS.md. LEAD VERIFIED: tsc clean, 1325 vitest, simulator xcodebuild BUILD SUCCEEDED, icon + sim screenshot reviewed.
-- Next: operator registers bundle id + App Store Connect record, sets Team in Xcode, archives + uploads per docs/IOS.md. Landing decision (merge/push) pending operator.
+- Next: TestFlight build 1 installed on the operator's iPhone (2026-11-01). Branch rebased on main + pushed, PR open; operator checks the Vercel preview (web auth, settings plan section, header) before merging. Follow-ups: Universal Links for email links, legal [CONTACT EMAIL]/[MAILING ADDRESS]/[STATE].
 - Blocker: none
