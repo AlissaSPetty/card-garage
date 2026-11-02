@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
 import { myCollectionsKey } from "./useMyCollections";
+import { purchasesAllowed } from "./nativePlatform";
 
 export type PendingTransfer = {
   id: string;
@@ -806,9 +807,22 @@ export const BINDER_ERROR_CODES: Record<string, string> = {
   ZB086: "That person isn't blocked on this binder.",
 };
 
+/**
+ * iOS-app wording for the cap errors whose web copy says "upgrade" — App Store
+ * 3.1.1/3.1.3 forbid upgrade prompts without in-app purchase
+ * (nativePlatform.ts purchasesAllowed()).
+ */
+const NATIVE_BINDER_ERROR_OVERRIDES: Record<string, string> = {
+  ZB066: "Private binder cap reached — make an existing private binder public to add another.",
+  ZB067: "Collaborator cap reached for this binder — remove an existing collaborator to add another.",
+};
+
 export function binderErrorMessage(err: unknown): string {
   if (err && typeof err === "object" && "code" in err) {
     const code = (err as { code: string }).code;
+    if (!purchasesAllowed() && NATIVE_BINDER_ERROR_OVERRIDES[code]) {
+      return NATIVE_BINDER_ERROR_OVERRIDES[code];
+    }
     if (BINDER_ERROR_CODES[code]) return BINDER_ERROR_CODES[code];
   }
   if (err && typeof err === "object" && "message" in err) {

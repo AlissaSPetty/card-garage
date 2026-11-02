@@ -5,6 +5,7 @@ import {
   DOWNGRADE_PREVIEW_QUERY_PREFIX,
 } from "./billingQuery";
 import { isPaidTier } from "./tierConfig";
+import { purchasesAllowed } from "./nativePlatform";
 import { Button } from "./ui";
 import { useSubscriptionTier } from "./useSubscriptionTier";
 
@@ -164,20 +165,27 @@ export default function DowngradeCountdownBanner({ userId }: { userId: string })
       ? `Your plan renews ${dateLabel}.`
       : "Your plan is ending soon.";
 
+  // iOS app: same warning, but no plan link and no "upgrade" wording (App
+  // Store 3.1.1/3.1.3 — nativePlatform.ts purchasesAllowed()).
+  const canPurchase = purchasesAllowed();
+
   return (
     <div className="cg-downgrade-banner" role="status">
       <p className="cg-downgrade-text">
         <strong>{lead}</strong> If it doesn&apos;t renew, {effects.join("; ")}. Archived
-        binders keep everything in them and can be restored by upgrading again.
+        binders keep everything in them
+        {canPurchase ? " and can be restored by upgrading again." : "."}
       </p>
-      <Button
-        family="cd"
-        variant="ghost"
-        to="/settings#set-sec-plan"
-        className="cg-downgrade-action"
-      >
-        Manage plan →
-      </Button>
+      {canPurchase && (
+        <Button
+          family="cd"
+          variant="ghost"
+          to="/settings#set-sec-plan"
+          className="cg-downgrade-action"
+        >
+          Manage plan →
+        </Button>
+      )}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import {
   type AlertSubscription,
 } from "./useAlerts";
 import PaidFeatureLock from "./PaidFeatureLock";
+import { purchasesAllowed } from "./nativePlatform";
 
 export type PriceAlertsPanelProps = {
   activeFinishes: TcgFinish[];
@@ -189,8 +190,14 @@ export default function PriceAlertsPanel({
             <p className="text-muted text-sm cd-alert-cap-note">
               You've used all {alertCap} alerts on your plan.{" "}
               <Link to="/alerts" className="cd-alert-email-link">Manage alerts</Link>
-              {" or "}
-              <Link to="/settings#set-sec-plan" className="cd-alert-email-link">upgrade</Link> for more.
+              {purchasesAllowed() ? (
+                <>
+                  {" or "}
+                  <Link to="/settings#set-sec-plan" className="cd-alert-email-link">upgrade</Link> for more.
+                </>
+              ) : (
+                "."
+              )}
             </p>
           ) : (
             <button type="button" className="cd-lot-add-btn" onClick={openAddAlert}>
