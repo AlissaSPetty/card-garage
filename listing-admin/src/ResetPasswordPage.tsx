@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "./supabaseClient";
 import { friendlyError, validateNewPassword } from "./authErrors";
+import { publicAppOrigin } from "./nativePlatform";
 import { type Theme } from "./theme";
 import ThemeToggle from "./ThemeToggle";
 
@@ -104,7 +105,7 @@ export default function ResetPasswordPage({ theme, setTheme }: Props) {
     setResendBusy(true);
     try {
       const { error: authError } = await supabase.auth.resetPasswordForEmail(resendEmail, {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: `${publicAppOrigin()}/reset-password`,
       });
       if (authError) {
         setResendError(
