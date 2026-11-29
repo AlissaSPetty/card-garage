@@ -26,7 +26,7 @@ the hard, narrow, or high-stakes tasks and get them right. A lead has scoped thi
   live database.** Write the migration file so it rides in the PR for the human to apply with a
   manual `supabase db push` after review. The runner has no prod credentials by design.
 - If a migration adds/changes a table, view, RPC, or pg_cron schedule, remember invariant #7:
-  update `CLAUDE.md` in the same change. New SECURITY DEFINER functions need the invariant-#9
+  add details to `docs/where-to-start.md` in the same change (CLAUDE.md only gets a one-line row for a new area). New SECURITY DEFINER functions need the invariant-#9
   execute-revoke unless they are a deliberate client surface.
 - Honor the project's `CLAUDE.md` invariants exactly; keep the change scoped; flag adjacent issues
   rather than fixing them silently.

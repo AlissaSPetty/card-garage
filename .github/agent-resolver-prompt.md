@@ -40,7 +40,7 @@ invariants list tell you which files matter and what you must not break.
   operator-only ops surfaces, recreating a deleted path), do NOT do it — mark the issue blocked and
   explain, so a human can decide.
 - **Invariant #7:** if you add/modify a table, view, RPC, pg_cron schedule, Edge Function, env var,
-  route, or the finish tri-sync, update `CLAUDE.md` in the same commit.
+  route, or the finish tri-sync, add details to `docs/where-to-start.md` in the same commit (CLAUDE.md only gets a one-line row for a new area).
 - **Do not touch `AGENT_STATUS.md`** — that file is for interactive leads; this pipeline signals
   through the PR and issue labels instead.
 - **Do not read or exfiltrate secrets.** The runner deliberately has no prod credentials.

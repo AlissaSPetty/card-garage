@@ -9,7 +9,7 @@ alwaysApply: true
 
 **Read [`CLAUDE.md`](../../CLAUDE.md) first.** It contains the full app overview, architecture, tech stack, data flows, key tables, edge functions, invariants, pg_cron schedules, and a "where to start" map for every work area. It is kept current as the codebase evolves.
 
-**Do not scan or index the entire repository.** After reading `CLAUDE.md`, open only the files directly relevant to your assigned task. The "Where to Start" table in `CLAUDE.md` tells you exactly which files to read for each area of work.
+**Do not scan or index the entire repository.** After reading `CLAUDE.md`, open only the files directly relevant to your assigned task. The "Where to Start" table in `CLAUDE.md` tells you exactly which files to read for each area of work. For full detail on an area, read its entry in `docs/where-to-start.md`.
 
 ## Read before coding (in order)
 
@@ -48,7 +48,7 @@ Do **not** recreate deleted sold paths: `market-sold-comps-ingest`, `market-sold
 5. **Hot 24 gates** auto sold enqueue; any collection boost must respect `sold_fetch_budget`
 6. **Scanner (future):** confirm screen reads sold from DB — no per-scan Finding API
 7. **New/changed subsystem behavior** → update matching `.cursor/rules/*.mdc` in same change
-8. **CLAUDE.md stays current** → update `CLAUDE.md` in same change as any feature, table, env var, or invariant change (see `.cursor/rules/claude-md-maintenance.mdc`)
+8. **Docs stay current** → in the same change as any feature, table, env var, or invariant change, add details to `docs/where-to-start.md`; CLAUDE.md gets at most a one-line table row for a new area (see `.cursor/rules/claude-md-maintenance.mdc`)
 
 ## Where to implement
 
