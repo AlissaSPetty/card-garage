@@ -1,44 +1,28 @@
 ---
-description: Rule — keep CLAUDE.md current whenever features or subsystems change
+description: Keep CLAUDE.md small; route detail to docs/where-to-start.md
+globs:
 alwaysApply: true
 ---
 
-# CLAUDE.md maintenance rule
+# Docs maintenance: CLAUDE.md + docs/where-to-start.md
 
-**`CLAUDE.md` is the single source of truth for all AI agents entering this repository.** It must be kept current so that future agents can orient themselves from that file alone without re-indexing the codebase.
+CLAUDE.md is loaded into every AI session, so it must stay small (target under ~50 KB). Detail belongs in `docs/`.
 
-## When to update CLAUDE.md
+## When to update docs
+In the same PR/commit as any of:
+- A new Edge Function that reads or writes market/catalog data
+- A migration that adds or changes a table, view, RPC, or pg_cron schedule
+- A change to a non-negotiable invariant
+- A new environment variable for an Edge Function
+- A new frontend route or major component
+- A change to the finish tri-sync logic
+- A subsystem moving from "not built" to "shipped"
 
-Update `CLAUDE.md` in the **same commit or PR** as any of the following:
+## Where updates go
+- **Details, history, gotchas, dated notes** → `docs/where-to-start.md` under the matching area's entry (or the relevant subsystem doc). Create an entry if the area is new.
+- **CLAUDE.md "Where to Start" table** → only add a row for a NEW area: `| Task | starting files |`, one line, no explanation.
+- **Never** append explanations, dates, or change notes to an existing CLAUDE.md row. If a row's starting files changed, edit the row in place and keep it to one line.
+- Invariant changes still go in CLAUDE.md's "Non-Negotiable Invariants" section, stated briefly.
 
-- A new Edge Function is added or an existing one is renamed/deleted
-- A new Postgres table, view, RPC, or trigger is added or significantly changed
-- A pg_cron schedule is added, removed, or its timing changes
-- A new environment variable is introduced to any Edge Function
-- A non-negotiable invariant is added, modified, or removed
-- A frontend route or major component is added
-- The finish tri-sync logic changes (SQL / Edge / Frontend must all be updated together)
-- A feature moves from "not yet built" to "shipped" (update the built-vs-roadmap status)
-- A subsystem is deleted or replaced (e.g., an Edge Function replaced by a queue worker)
-- The repository layout changes (new top-level directory, CLI, or shared module)
-
-## What to update
-
-Keep the relevant section of `CLAUDE.md` accurate:
-
-- **Repository Layout** — add/remove paths and their roles
-- **Data Flows** — update the flow diagram for the affected pipeline
-- **Key Database Tables** — add new tables; update role descriptions
-- **Key Shared Modules** — reflect new or renamed shared files
-- **Frontend** — update component/file table if routes or files change
-- **pg_cron Schedules** — keep the schedule table exact
-- **Environment Variables** — add new vars with defaults
-- **Non-Negotiable Invariants** — add new ones; strike deleted ones
-- **Where to Start** — add rows for new work areas
-- **Ops Runbook** — add new failure modes and fixes
-
-## What not to do
-
-- Do not copy the full content of `.cursor/rules/*.mdc` into `CLAUDE.md` — just ensure `CLAUDE.md` references the subsystem rule file and keeps the high-level facts accurate.
-- Do not leave `CLAUDE.md` stale. A stale overview is worse than no overview because it misleads future agents.
-- Do not defer the update to a follow-up PR unless the change is purely additive (e.g., a new draft migration not yet deployed).
+## Size check
+If `wc -c CLAUDE.md` exceeds ~50,000 characters, move content into `docs/` before merging.
