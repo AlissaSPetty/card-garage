@@ -6,7 +6,7 @@ alwaysApply: true
 
 # Docs maintenance: CLAUDE.md + docs/where-to-start.md
 
-CLAUDE.md is loaded into every AI session, so it must stay small (target under ~50 KB). Detail belongs in `docs/`.
+CLAUDE.md is loaded into every AI session, so it must stay small (target under 40,000 characters). Detail belongs in `docs/`.
 
 ## When to update docs
 In the same PR/commit as any of:
@@ -25,4 +25,4 @@ In the same PR/commit as any of:
 - Invariant changes still go in CLAUDE.md's "Non-Negotiable Invariants" section, stated briefly.
 
 ## Size check
-If `wc -c CLAUDE.md` exceeds ~50,000 characters, move content into `docs/` before merging.
+If `wc -c CLAUDE.md` exceeds 40,000 characters, move content into `docs/` before merging.
