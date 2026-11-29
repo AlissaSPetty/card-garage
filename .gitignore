@@ -9,6 +9,9 @@ supabase/edge-secrets.env
 .astro
 .vercel
 
+# Claude Code per-user local settings (agents create these in subdirs too)
+**/.claude/settings.local.json
+
 # Temporary files/handoffs — anything prefixed with TEMP is never committed
 TEMP*
 .worktrees/

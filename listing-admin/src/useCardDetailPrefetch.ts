@@ -31,13 +31,18 @@ export function useCardDetailPrefetch(): {
             queryKey: ["card-detail-identity", cardId],
             staleTime: 60_000,
             queryFn: async () => {
-              const { data } = await supabase
+              const { data, error } = await supabase
                 .from("pokemon_card_images_with_market_activity")
                 .select(
                   "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, created_at, updated_at",
                 )
                 .eq("id", cardId)
                 .maybeSingle();
+              // Throw on error — a swallowed failure would cache null as a
+              // SUCCESS for 60s (and into the IDB-persisted cache), and
+              // CardDetailPage's hadCached check treats a cached null as a
+              // real "no such card" with no error path.
+              if (error) throw error;
               return data ?? null;
             },
           }),
@@ -45,10 +50,13 @@ export function useCardDetailPrefetch(): {
             queryKey: ["card-detail-sold-comps", cardId],
             staleTime: 60_000,
             queryFn: async () => {
-              const { data } = await supabase
+              const { data, error } = await supabase
                 .from("market_sold_comps")
                 .select(SOLD_COMP_SELECT)
                 .eq("pokemon_card_image_id", cardId);
+              // Same contract as the identity query: a failure must stay a
+              // failure, never a cached empty list.
+              if (error) throw error;
               return data ?? [];
             },
           }),
