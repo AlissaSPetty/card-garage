@@ -30,6 +30,7 @@ export function useCardDetailPrefetch(): {
           queryClient.prefetchQuery({
             queryKey: ["card-detail-identity", cardId],
             staleTime: 60_000,
+            retry: false,
             queryFn: async () => {
               const { data, error } = await supabase
                 .from("pokemon_card_images_with_market_activity")
@@ -49,6 +50,7 @@ export function useCardDetailPrefetch(): {
           queryClient.prefetchQuery({
             queryKey: ["card-detail-sold-comps", cardId],
             staleTime: 60_000,
+            retry: false,
             queryFn: async () => {
               const { data, error } = await supabase
                 .from("market_sold_comps")

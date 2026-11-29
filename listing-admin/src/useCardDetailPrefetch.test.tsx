@@ -258,4 +258,24 @@ describe("useCardDetailPrefetch", () => {
       queryClient.getQueryState(["card-detail-identity", CARD_ID])?.error?.message,
     ).toBe("boom");
   });
+
+  it("a failing prefetch calls each table exactly once (no retry)", async () => {
+    mockFrom.mockImplementation(() =>
+      makeBuilder({ data: null, error: { message: "boom" } }),
+    );
+    // Retries ON at the client level — only the hook's own retry:false can
+    // stop them. (setup()'s client disables retries, which would make this
+    // test pass even if the hook dropped retry:false.)
+    queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: 3, retryDelay: 10 } },
+    });
+    const { result } = renderHook(() => useCardDetailPrefetch(), { wrapper });
+    act(() => {
+      result.current.prefetchCardDetail(CARD_ID);
+    });
+    await vi.advanceTimersByTimeAsync(200 + 1_000); // debounce + time for any retries
+    const calls = tablesQueried();
+    expect(calls.filter((t) => t === "pokemon_card_images_with_market_activity")).toHaveLength(1);
+    expect(calls.filter((t) => t === "market_sold_comps")).toHaveLength(1);
+  });
 });
