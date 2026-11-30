@@ -69,7 +69,7 @@ select public.set_listing_catalog_ingest_running(false);
 
 ## Sold comps
 
-`market-sold-comps-queue-worker` is the **only** writer to `market_sold_comps`. It processes a priority queue, falling back through: observed sales inference → PokemonPriceTracker → Browse BIN estimate → error. Only cards in `dashboard_hot_movers` (top 24 by TCGplayer delta) auto-enqueue for refresh.
+`market-sold-comps-queue-worker` is the **only** writer to `market_sold_comps`. It processes a priority queue, falling back through: observed sales (qty-delta) → PriceCharting → Browse BIN estimate → error. PokemonPriceTracker is graded-only (since 2026-11-30) and never produces a sold comp. Only cards in `dashboard_hot_movers` (top 24 by TCGplayer delta) auto-enqueue for refresh.
 
 PPT budget is split into two isolated buckets — `hot_mover` (48 credits/day) and `sweep` (48 credits/day) — so neither path can starve the other.
 

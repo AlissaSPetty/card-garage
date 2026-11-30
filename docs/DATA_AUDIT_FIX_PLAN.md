@@ -221,6 +221,10 @@ recorded here: it is asked fresh for every PR.
      **Follow-up done 2026-10-26 (`20261082000000`):** PPT-only per-card source block
      (`sold_comp_source_blocks`) after measuring 50/149 PPT `bad_data` reviews re-acquired;
      Browse/observed did not re-acquire, so they are not blocked.
+     **Inert since 2026-11-30 (workstream `ppt-graded-only`):** PPT stopped serving
+     ungraded sales on 2026-10-14 and its sold leg was removed, so there is no PPT value
+     left to block — the worker no longer reads the table. The table, its rows and
+     `review_sold_comp()`'s write to it are left in place (DB-side cleanup is a follow-up).
   3. **Admin UI** in the existing outliers panel: filters (source, low/high side, the
      three PriceCharting flags, card set, reviewed/unreviewed), row checkboxes + "select
      all matching" capped at the RPC cap (and saying so), a preview stating counts by
@@ -294,6 +298,11 @@ recorded here: it is asked fresh for every PR.
   PPT comps match (1,455 newly dimmed); $0 portfolio change; 0 alerts affected.
   **Open follow-ups:** the `medianPrice` probe (~12 PPT calls with the prod key —
   would PPT's median avoid the bias at the source?) and a browser pass.
+  **2026-11-30: the `medianPrice` probe is moot** — PPT removed ungraded sales from its
+  API on 2026-10-14 (there is no ungraded `medianPrice` to probe), the PPT sold leg was
+  removed (workstream `ppt-graded-only`), and `20261084000000` deleted the 91 frozen PPT
+  comps. The cheap-inflated rule itself is now inert (every consumer reads current comps,
+  and no PPT comp remains); its three copies were left in place.
 - **PR 1: DONE — merged 2026-09-28 (PR #95, `945a251`), migration `20261073000000`
   applied to prod before the merge.** Run as (a) Agent-Teams. Live: 2,358 → **1,115**
   deals, 0 above 0.8 × the per-finish TCG price. Post-gate operator calls (UI review):

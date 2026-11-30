@@ -20,7 +20,7 @@ Do **not** ask for read-only work — questions, investigations, code reading �
 A **Pokémon TCG market-intelligence platform** for operators/sellers. It unifies three data sources on a single catalog of 32k+ cards (32,548 `pokemon_card_images` rows, singles + sealed, measured 2026-08-10 — the old "250k+" figure was never accurate; ~32.5k is a roughly-complete English Pokémon universe):
 
 - **TCGplayer prices** — nightly sync via [tcgcsv.com](https://tcgcsv.com) (free, no API key)
-- **eBay sold comps** — per-finish (Normal / Holo / Reverse Holo) via observed qty-delta sales → PokemonPriceTracker → PriceCharting → Browse estimate (the Finding API is dead — see Data Flow §2)
+- **eBay sold comps** — per-finish (Normal / Holo / Reverse Holo) via observed qty-delta sales → PriceCharting → Browse estimate; PokemonPriceTracker is graded-only (the Finding API is dead — see Data Flow §2)
 - **eBay active BIN comps** — Browse API, triggered on card detail page view (cooldown-gated)
 
 The catalog grid shows sold + TCGplayer prices. BIN (active listings) data appears only on the card detail page. A **Hot 24** widget surfaces the top-24 cards by TCGplayer price movement, and those are the only cards that auto-refresh sold comps.
@@ -147,7 +147,7 @@ tcgcard-research-price-app/
 The three core pipelines are documented in full in **[`docs/DATA_FLOWS.md`](docs/DATA_FLOWS.md)** — read it before touching ingest, the sold-comp queue worker, observed sales, or BIN fetch paths:
 
 1. **TCGplayer Catalog** (nightly) — tcgcsv → `pokemon-card-images-ingest` → snapshots + hot-mover/sealed dashboards + series/set summaries; finalize + safety nets.
-2. **eBay Sold Comps** (queue-based, hot-movers + newest-release sets only) — `market_sold_finish_queue` → `market-sold-comps-queue-worker` → observed qty-delta sales → PokemonPriceTracker → **PriceCharting** (2026-09-09, the second real-sold vendor — see the PriceCharting row in Where to Start) → Browse BIN estimate; write-guard/plausibility gates, dead-letter recovery, graded via PPT.
+2. **eBay Sold Comps** (queue-based, hot-movers + newest-release sets only) — `market_sold_finish_queue` → `market-sold-comps-queue-worker` → observed qty-delta sales → **PriceCharting** (see the PriceCharting row in Where to Start) → Browse BIN estimate; write-guard/plausibility gates, dead-letter recovery, graded via PPT (graded-only since 2026-11-30; never a sold comp).
 3. **eBay BIN / Active Comps** (demand-triggered) — card-detail view → `market-comps-card-fetch` (cooldown + per-user rate limit) → `market_rss_cards`; weekly full-catalog crawl.
 
 ---
@@ -159,7 +159,7 @@ The full table-by-table reference — roles, RLS posture, single-writer invarian
 
 ## Key Shared Modules (`supabase/functions/_shared/listing/`)
 
-The Deno Edge shared-module reference (sold/BIN ingest, write/plausibility guards, low-value guard, PPT source + graded extract, tcgcsv contract validation, eBay/market helpers) lives in **[`docs/BACKEND.md`](docs/BACKEND.md)**. Read it before editing anything under `supabase/functions/_shared/listing/` or the queue worker's fetch logic.
+The Deno Edge shared-module reference (sold/BIN ingest, write/plausibility guards, low-value guard, PPT graded source, tcgcsv contract validation, eBay/market helpers) lives in **[`docs/BACKEND.md`](docs/BACKEND.md)**. Read it before editing anything under `supabase/functions/_shared/listing/` or the queue worker's fetch logic.
 
 ---
 
