@@ -1,40 +1,47 @@
 /**
- * PokemonPriceTracker sold-price source (paid tier since 2026-07-09).
+ * PokemonPriceTracker GRADED sold-price source (graded-only since 2026-11-30).
  *
- * GET /api/v2/cards?tcgPlayerId=<id>&includeEbay=true — 2 credits per call
- * (1 base + 1 eBay). Joins on pokemon_card_images.tcgplayer_product_id.
+ * GET /api/v2/cards?tcgPlayerId=<id>&includeEbay=true&days=90 — 2 credits per
+ * call (1 base + 1 eBay). Joins on pokemon_card_images.tcgplayer_product_id.
  * Budget-gated by consume_ppt_call().
  *
- * Reliability rule: the ungraded extractor only accepts an unambiguous
- * ungraded/raw eBay sold price. Unknown response shapes are REFUSED
- * (kind: "unavailable") and the raw payload is logged for inspection — never
- * guessed values.
+ * WHY GRADED-ONLY. PPT stopped serving raw/ungraded eBay sales on 2026-10-14:
+ * its changelog entry "Improved grading detection for eBay sales data"
+ * (2026-10-14T17:05:49Z) says listings that don't clearly specify a grader and
+ * grade are no longer included, and its llms.txt says sales cover graded cards
+ * only — the former `ungraded` key (in soldListings, salesByGrade and the
+ * type=ebay export) was removed in October 2026. Our last PPT ungraded comp
+ * snapshot is 2026-10-14 17:01Z. The ungraded extractor that used to live here
+ * silently returned "empty" from then on and the sold chain fell through to
+ * PriceCharting, so it was removed rather than left dormant: PPT no longer
+ * produces a market_sold_comps value at all. What remains is the per-grade
+ * data, persisted by refreshPptGradedData() in market_sold_comps_ingest_card.ts
+ * to graded_card_sold_summaries / graded_card_sold_comps.
  *
- * Graded extraction (2026-07-09, paid tier): the same 2-credit response also
- * embeds per-grade sold aggregates (ebay.salesByGrade.psa10 etc., incl.
- * smartMarketPrice) and per-grade daily history buckets
- * (ebay.priceHistory.psa10) — zero incremental credit cost.
- * extractPptGradedSold() parses them fully independently of the ungraded
- * path: the live probe (2026-07-09) showed priceHistory can carry graded keys
- * while lacking `ungraded` entirely, and vice versa, so neither extractor may
- * depend on the other. Graded data is supplemental — a graded parse failure
- * never degrades an ungraded result.
+ * Response shape (live probe 2026-07-09): ebay.salesByGrade.psa10 etc. carry
+ * per-grade sold aggregates (incl. smartMarketPrice) and ebay.priceHistory.psa10
+ * carries per-grade daily buckets.
+ *
+ * Reliability rule: values are never guessed. A response is classified into
+ * exactly one outcome (see fetchPptGradedByTcgplayerId) and only the two that
+ * PROVE something about the card are cached in ppt_lookup_misses:
+ *   - card not in PPT's database               → not_found (cached as a miss)
+ *   - card known, no graded sales: NO grade-looking key at all (absent or
+ *     empty ebay section included), or only explicit zero-count grade
+ *     blocks                                   → empty (cached as an empty)
+ *   - card known, parseable graded data        → data (persisted, NOT cached —
+ *                                                the lookup is the refresh)
+ *   - grade-looking keys, none parseable       → unavailable, NOT cached,
+ *     logged [ppt_graded_unrecognized_shape] — a graded shape break; caching
+ *     it for 7 days would hide it exactly the way the ungraded break was hidden
+ *   - HTTP error / 429 / non-JSON / fetch error → unavailable, NOT cached
+ *
+ * Before this change a card whose ebay section had no grade keys at all came
+ * back as ppt_unrecognized_ebay_shape, which was never cached: ~290 lookups a
+ * day re-spent 2 credits each and ppt_lookup_misses.last_empty_at was never
+ * set on prod. That case is the "empty" outcome now.
  */
 import { MAX_PLAUSIBLE_PRICE_USD } from "./plausibility.ts";
-
-export type PptSoldResult =
-  | {
-    kind: "data";
-    averageCents: number;
-    sampleSize: number;
-    minCents: number | null;
-    maxCents: number | null;
-    mostRecentSoldCents: number | null;
-    mostRecentSoldEndAt: string | null;
-    priceHistory: PptPriceHistoryDay[];
-  }
-  | { kind: "empty" }
-  | { kind: "unavailable"; reason: string };
 
 export type PptPriceHistoryDay = {
   dateIso: string;
@@ -64,16 +71,32 @@ export type PptGradedGrade = {
   history: PptPriceHistoryDay[];
 };
 
+/**
+ * Result of the pure graded extractor (extractPptGradedSold).
+ *   data         — at least one grade parsed (count >= 1 and a usable average).
+ *   empty        — the card has NO graded sales: no grade-looking key at all in
+ *                  the grade host (absent/empty ebay section included), or only
+ *                  grade blocks with an explicit numeric zero count ("tracked,
+ *                  no sales"). Cacheable.
+ *   unrecognized — grade-looking keys exist but none parsed into a grade and
+ *                  they are not all explicit zero-count blocks: a graded shape
+ *                  break. `sample` is a truncated dump of the grade host for
+ *                  the [ppt_graded_unrecognized_shape] log. NOT cacheable.
+ */
 export type PptGradedResult =
   | { kind: "data"; grades: PptGradedGrade[] }
-  | { kind: "empty" };
+  | { kind: "empty" }
+  | { kind: "unrecognized"; sample: string };
 
-/** Combined result of one PPT card fetch: ungraded sold + graded sold. */
-export type PptFetchResult = {
-  sold: PptSoldResult;
-  /** Null only when no card/ebay section was found (envelope-level failure). */
-  graded: PptGradedResult | null;
-};
+/**
+ * Outcome of one PPT card fetch. Exactly one; the caller caches only
+ * `not_found` (last_miss_at) and `empty` (last_empty_at).
+ */
+export type PptGradedFetchResult =
+  | { kind: "data"; grades: PptGradedGrade[] }
+  | { kind: "empty" }
+  | { kind: "not_found" }
+  | { kind: "unavailable"; reason: string };
 
 const PPT_BASE = "https://www.pokemonpricetracker.com/api/v2";
 
@@ -115,13 +138,17 @@ export function pptMissCacheFresh(
  * PPT negative-cache check across BOTH cached outcomes on a
  * ppt_lookup_misses row (data-audit PR 6, 2026-10-08):
  *   - last_miss_at  — the card is not in PPT's database at all;
- *   - last_empty_at — PPT knows the card but has no ungraded sold data AND no
- *                     graded data either (see pptEmptyIsCacheable).
+ *   - last_empty_at — PPT knows the card but has no graded sales for it (see
+ *                     PptGradedResult "empty"). Until 2026-11-30 this also
+ *                     required "no ungraded sales"; PPT stopped serving
+ *                     ungraded sales on 2026-10-14, so graded is the whole
+ *                     answer now.
  * Same TTL for both (7 d, 2 d for newest-release sets): an empty flips to data
  * no faster than a miss does — measured 2026-10-08 on the closest observable
  * population (PPT returned graded data but no ungraded comp), 2 of 3,818
  * cards gained a PPT ungraded comp within 7 days (0 of 120 on the
- * PriceCharting-mapped cards re-polled ~daily). Pure.
+ * PriceCharting-mapped cards re-polled ~daily). That measurement predates the
+ * graded-only change; the TTLs were deliberately kept as they were. Pure.
  */
 export function pptLookupCacheFresh(
   row: { last_miss_at?: string | null; last_empty_at?: string | null } | null,
@@ -133,18 +160,6 @@ export function pptLookupCacheFresh(
     pptMissCacheFresh(row.last_miss_at ?? null, isNewestReleaseSet, nowMs) ||
     pptMissCacheFresh(row.last_empty_at ?? null, isNewestReleaseSet, nowMs)
   );
-}
-
-/**
- * True when a PPT response is a cacheable "empty": no ungraded sold data AND
- * no graded data. A graded-only card (ungraded empty, graded data) must NOT be
- * cached — the lookup is how its graded prices refresh. Pure.
- */
-export function pptEmptyIsCacheable(
-  sold: PptSoldResult,
-  graded: PptGradedResult | null | undefined,
-): boolean {
-  return sold.kind === "empty" && graded?.kind !== "data";
 }
 
 function dollarsToCents(value: unknown): number | null {
@@ -159,17 +174,19 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-/** Keys that plausibly hold the ungraded/raw price block or value.
- * Confirmed live 2026-06-10: ebay.salesByGrade.ungraded. */
-const UNGRADED_KEYS = ["ungraded", "raw", "Ungraded", "Raw", "loose", "base"];
 /** Keys that plausibly hold an average price inside a grade block.
  * Confirmed live: averagePrice (dollars). */
 const AVG_KEYS = ["averagePrice", "avg", "average", "avgPrice", "price", "value"];
 const COUNT_KEYS = ["count", "sales", "salesCount", "numSales", "volume", "sampleSize"];
 const MIN_KEYS = ["minPrice", "min"];
 const MAX_KEYS = ["maxPrice", "max"];
-const RECENT_PRICE_KEYS = ["lastSoldPrice", "latestSalePrice", "mostRecentPrice", "lastSale"];
-const RECENT_DATE_KEYS = ["lastSoldDate", "latestSaleDate", "mostRecentDate", "lastSaleDate"];
+/**
+ * A key that LOOKS like a grade block (psa10, cgc8_5, and also malformed
+ * variants such as "PSA 10" or "psa-10" that parseGradeKey() refuses). Wider
+ * than parseGradeKey() on purpose: a renamed grade key must surface as an
+ * unrecognized shape, never be silently read as "no grade keys" and cached.
+ */
+const GRADE_LOOKING_KEY = /^(psa|cgc|bgs|sgc)/i;
 
 function pickNumber(block: Record<string, unknown>, keys: string[]): number | null {
   for (const k of keys) {
@@ -191,46 +208,11 @@ function pickCount(block: Record<string, unknown>, keys: string[]): number | nul
   return null;
 }
 
-function pickDateIso(block: Record<string, unknown>, keys: string[]): string | null {
-  for (const k of keys) {
-    const raw = block[k];
-    if (typeof raw === "string") {
-      const d = new Date(raw);
-      if (!Number.isNaN(d.getTime())) return d.toISOString();
-    }
-  }
-  return null;
-}
-
 /**
- * Most recent ungraded sale from ebay.priceHistory.ungraded daily buckets
- * (confirmed live shape: { "2026-06-08": { average: 2100, count: 2 } }).
- */
-function mostRecentFromPriceHistory(
-  ebay: Record<string, unknown>,
-): { cents: number | null; dateIso: string | null } {
-  const history = asRecord(ebay.priceHistory);
-  const ungradedDays = history ? asRecord(history.ungraded) : null;
-  if (!ungradedDays) return { cents: null, dateIso: null };
-  const dates = Object.keys(ungradedDays)
-    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
-    .sort();
-  for (let i = dates.length - 1; i >= 0; i--) {
-    const day = asRecord(ungradedDays[dates[i]]);
-    const cents = day ? pickNumber(day, AVG_KEYS) : null;
-    if (cents != null) {
-      return { cents, dateIso: `${dates[i]}T00:00:00.000Z` };
-    }
-  }
-  return { cents: null, dateIso: null };
-}
-
-/**
- * All valid daily sold buckets from ebay.priceHistory[key], date-ascending.
- * key is "ungraded" for the raw series or a grade key (psa10, cgc8_5) for the
- * graded series — the bucket shape is identical. Skips individual malformed
- * days rather than discarding the whole call. Capped defensively against a
- * pathological payload.
+ * All valid daily sold buckets from ebay.priceHistory[key], date-ascending,
+ * for one grade key (psa10, cgc8_5). Skips individual malformed days rather
+ * than discarding the whole call. Capped defensively against a pathological
+ * payload.
  */
 function daysFromPriceHistoryKey(
   ebay: Record<string, unknown>,
@@ -260,71 +242,6 @@ function daysFromPriceHistoryKey(
 }
 
 /**
- * Extract the ungraded/raw eBay sold aggregate from a card payload.
- * Pure + exported for Jest. Returns "unavailable" rather than guessing.
- */
-export function extractPptUngradedSold(cardPayload: unknown): PptSoldResult {
-  const card = asRecord(cardPayload);
-  if (!card) return { kind: "unavailable", reason: "ppt_card_not_object" };
-
-  const ebay = asRecord(card.ebay) ?? asRecord(card.ebayData) ?? asRecord(card.ebaySales);
-  if (!ebay) return { kind: "unavailable", reason: "ppt_no_ebay_section" };
-
-  // Confirmed live shape hosts grade blocks under salesByGrade; older/other
-  // shapes may nest under prices/grades or directly on the ebay object.
-  const gradeHost = asRecord(ebay.salesByGrade) ??
-    asRecord(ebay.prices) ??
-    asRecord(ebay.grades) ??
-    ebay;
-
-  for (const key of UNGRADED_KEYS) {
-    if (!(key in gradeHost)) continue;
-    const block = asRecord(gradeHost[key]);
-    if (block) {
-      const avgCents = pickNumber(block, AVG_KEYS);
-      if (avgCents == null) {
-        return { kind: "unavailable", reason: `ppt_ungraded_block_no_avg:${key}` };
-      }
-      const count = pickCount(block, COUNT_KEYS);
-      const recent = mostRecentFromPriceHistory(ebay);
-      return {
-        kind: "data",
-        averageCents: avgCents,
-        // Sample size unknown when the API omits a count; 1 = "at least one sale".
-        sampleSize: count && count > 0 ? count : 1,
-        minCents: pickNumber(block, MIN_KEYS),
-        maxCents: pickNumber(block, MAX_KEYS),
-        mostRecentSoldCents: recent.cents ?? pickNumber(block, RECENT_PRICE_KEYS),
-        mostRecentSoldEndAt: recent.dateIso ?? pickDateIso(block, RECENT_DATE_KEYS),
-        priceHistory: daysFromPriceHistoryKey(ebay, "ungraded"),
-      };
-    }
-    // Ungraded value directly as a number (e.g. { ungraded: 12.5 }).
-    const direct = dollarsToCents(gradeHost[key]);
-    if (direct != null) {
-      return {
-        kind: "data",
-        averageCents: direct,
-        sampleSize: 1,
-        minCents: null,
-        maxCents: null,
-        mostRecentSoldCents: null,
-        mostRecentSoldEndAt: null,
-        // No grade block for this shape, so no priceHistory is available.
-        priceHistory: [],
-      };
-    }
-  }
-
-  // Grade blocks present (psa10 etc.) but no ungraded data → genuinely no
-  // raw-card sold signal.
-  const hasGradeBlocks = Object.keys(gradeHost).some((k) => /^(psa|cgc|bgs|sgc)/i.test(k));
-  if (hasGradeBlocks) return { kind: "empty" };
-
-  return { kind: "unavailable", reason: "ppt_unrecognized_ebay_shape" };
-}
-
-/**
  * Parse a salesByGrade/priceHistory grade key into company + grade.
  * psa10 → {company:"PSA", grade:"10"}; cgc8_5 → {company:"CGC", grade:"8.5"};
  * bgs9 → {company:"BGS", grade:"9"}. Returns null for "ungraded"/"raw"/junk.
@@ -342,40 +259,70 @@ export function parseGradeKey(
 }
 
 /**
+ * True when a grade block carries an explicit numeric zero sale count — PPT
+ * tracks the grade but has no sales for it (e.g. { count: 0, averagePrice: 0 }).
+ * Strict on purpose: pickCount() would read `count: null` or `count: ""` as 0
+ * (Number(null) === 0), and a nulled count is a shape change, not "no sales".
+ */
+function explicitZeroCount(block: Record<string, unknown>): boolean {
+  let sawZero = false;
+  for (const k of COUNT_KEYS) {
+    if (!(k in block)) continue;
+    const v = block[k];
+    if (typeof v !== "number" || !Number.isFinite(v)) return false;
+    if (v > 0) return false;
+    if (v === 0) sawZero = true;
+  }
+  return sawZero;
+}
+
+/**
  * Extract per-grade eBay sold aggregates + daily history from a card payload.
- * Pure + exported for Jest. Fully independent of extractPptUngradedSold —
- * neither may regress the other (see module docblock). Malformed grade blocks
- * are skipped individually; graded-looking keys that all fail to parse log
- * [ppt_graded_unrecognized_shape] and return "empty" — graded is supplemental
- * and must never turn a good ungraded result into an error.
+ * Pure + exported for Jest. Malformed grade blocks are skipped individually.
+ * When nothing parses, the result says WHY (see PptGradedResult): "empty" (no
+ * graded sales — cacheable) vs "unrecognized" (grade-looking keys that do not
+ * parse — a shape break, never cacheable). Logging is the caller's job.
  */
 export function extractPptGradedSold(cardPayload: unknown): PptGradedResult {
+  if (cardPayload == null) return { kind: "empty" };
   const card = asRecord(cardPayload);
-  if (!card) return { kind: "empty" };
+  // A card that is not an object is an envelope shape break, not "no sales".
+  if (!card) {
+    return { kind: "unrecognized", sample: String(JSON.stringify(cardPayload)).slice(0, 800) };
+  }
 
   const ebay = asRecord(card.ebay) ?? asRecord(card.ebayData) ?? asRecord(card.ebaySales);
   if (!ebay) return { kind: "empty" };
 
-  // Same host resolution as the ungraded extractor (confirmed live:
-  // salesByGrade; defensive fallbacks for older/other shapes).
+  // Confirmed live: salesByGrade; defensive fallbacks for older/other shapes.
   const gradeHost = asRecord(ebay.salesByGrade) ??
     asRecord(ebay.prices) ??
     asRecord(ebay.grades) ??
     ebay;
 
   const grades: PptGradedGrade[] = [];
-  let sawGradedKey = false;
+  // Grade-looking keys that produced no grade, split by whether the block is
+  // a recognized "tracked, zero sales" block or genuinely unparseable.
+  let unparseable = 0;
   for (const key of Object.keys(gradeHost)) {
+    // Every key parseGradeKey() accepts is processed exactly as before; the
+    // wider GRADE_LOOKING_KEY only decides whether a key it refuses counts as
+    // an unparseable grade block or as an unrelated field (totalSales, ...).
     const parsed = parseGradeKey(key);
-    if (!parsed) continue;
-    sawGradedKey = true;
+    if (!parsed && !GRADE_LOOKING_KEY.test(key.trim())) continue;
     const block = asRecord(gradeHost[key]);
-    if (!block) continue;
+    if (!parsed || !block) {
+      unparseable++;
+      continue;
+    }
     const avgCents = pickNumber(block, AVG_KEYS);
     const count = pickCount(block, COUNT_KEYS);
     // count >= 1 and a parseable average are required — a grade block PPT
     // tracks but has zero sales for carries no price signal.
-    if (avgCents == null || count == null || count < 1) continue;
+    if (avgCents == null || count == null || count < 1) {
+      if (!explicitZeroCount(block)) unparseable++;
+      continue;
+    }
     const smart = asRecord(block.smartMarketPrice);
     const smartPriceCents = smart ? dollarsToCents(smart.price) : null;
     const smartConfidence = smart && typeof smart.confidence === "string"
@@ -396,18 +343,11 @@ export function extractPptGradedSold(cardPayload: unknown): PptGradedResult {
     });
   }
 
-  if (grades.length === 0) {
-    if (sawGradedKey) {
-      // Grade-looking keys exist but nothing parsed — log the shape so the
-      // extractor can be extended against reality (mirrors
-      // [ppt_unrecognized_shape] on the ungraded path).
-      console.log("[ppt_graded_unrecognized_shape]", JSON.stringify({
-        sample: JSON.stringify(gradeHost).slice(0, 800),
-      }));
-    }
-    return { kind: "empty" };
+  if (grades.length > 0) return { kind: "data", grades };
+  if (unparseable > 0) {
+    return { kind: "unrecognized", sample: JSON.stringify(gradeHost).slice(0, 800) };
   }
-  return { kind: "data", grades };
+  return { kind: "empty" };
 }
 
 /** Locate the card object inside the API envelope ({ data: [...] } etc.). */
@@ -423,14 +363,15 @@ export function firstCardFromPptResponse(body: unknown): unknown {
 }
 
 /**
- * Fetch the eBay sold data (ungraded aggregate + graded per-grade aggregates)
- * for a TCGplayer product ID in one 2-credit call.
- * Caller is responsible for budget gating (consume_ppt_call) BEFORE calling.
+ * Fetch the per-grade eBay sold data for a TCGplayer product ID in one
+ * 2-credit call and classify the response (see the module docblock).
+ * Caller is responsible for budget gating (consume_ppt_call) BEFORE calling,
+ * and for caching `not_found` / `empty` in ppt_lookup_misses.
  */
-export async function fetchPptSoldByTcgplayerId(
+export async function fetchPptGradedByTcgplayerId(
   apiKey: string,
   tcgplayerProductId: number | string,
-): Promise<PptFetchResult> {
+): Promise<PptGradedFetchResult> {
   // days=90 balances recency against sample size for the sold aggregates.
   const url = `${PPT_BASE}/cards?tcgPlayerId=${encodeURIComponent(String(tcgplayerProductId))}&includeEbay=true&days=90`;
 
@@ -440,49 +381,35 @@ export async function fetchPptSoldByTcgplayerId(
       headers: { Authorization: `Bearer ${apiKey}` },
     });
   } catch (e) {
-    return {
-      sold: { kind: "unavailable", reason: `ppt_fetch_error:${(e as Error).message.slice(0, 80)}` },
-      graded: null,
-    };
+    return { kind: "unavailable", reason: `ppt_fetch_error:${(e as Error).message.slice(0, 80)}` };
   }
 
   const text = await res.text();
   if (!res.ok) {
     // 429 / limit responses are unavailable (retry later), not empties.
-    return {
-      sold: { kind: "unavailable", reason: `ppt_http_${res.status}:${text.slice(0, 80)}` },
-      graded: null,
-    };
+    return { kind: "unavailable", reason: `ppt_http_${res.status}:${text.slice(0, 80)}` };
   }
 
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    return {
-      sold: { kind: "unavailable", reason: `ppt_non_json:${text.slice(0, 80)}` },
-      graded: null,
-    };
+    return { kind: "unavailable", reason: `ppt_non_json:${text.slice(0, 80)}` };
   }
 
   const card = firstCardFromPptResponse(body);
-  if (card == null) {
-    return {
-      sold: { kind: "unavailable", reason: "ppt_no_card_in_response" },
-      graded: null,
-    };
-  }
+  if (card == null) return { kind: "not_found" };
 
-  const result = extractPptUngradedSold(card);
-  if (result.kind === "unavailable") {
-    // Log the shape so the extractor can be extended against reality.
-    console.log("[ppt_unrecognized_shape]", JSON.stringify({
+  const graded = extractPptGradedSold(card);
+  if (graded.kind === "unrecognized") {
+    // Log the shape so the extractor can be extended against reality. Not
+    // cached: a graded shape break must keep showing up here, not go quiet
+    // for a 7-day TTL.
+    console.log("[ppt_graded_unrecognized_shape]", JSON.stringify({
       tcgplayerProductId: String(tcgplayerProductId),
-      reason: result.reason,
-      sample: JSON.stringify(card).slice(0, 800),
+      sample: graded.sample,
     }));
+    return { kind: "unavailable", reason: "ppt_graded_unrecognized_shape" };
   }
-  // Graded extraction is independent: even an ungraded-unavailable card (odd
-  // ebay shape) may still carry parseable graded blocks.
-  return { sold: result, graded: extractPptGradedSold(card) };
+  return graded;
 }

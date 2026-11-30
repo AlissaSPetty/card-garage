@@ -1,10 +1,12 @@
 /**
  * Which cards ANY sold source can serve.
  *
- * The worker's sold chain is observed sales → PokemonPriceTracker → Browse BIN
- * estimate. This module lets the worker recognise up front that a queue item
- * has no source at all and skip it, instead of manufacturing an error and
- * retrying forever (the 53-row stall of 2026-07-17).
+ * The worker's sold chain is observed sales → PriceCharting → Browse BIN
+ * estimate (PokemonPriceTracker was a leg until 2026-11-30; it is graded-only
+ * now and never produces a sold comp). This module lets the worker recognise
+ * up front that a queue item has no source at all and skip it, instead of
+ * manufacturing an error and retrying forever (the 53-row stall of
+ * 2026-07-17).
  *
  * 2026-07-25 — SEALED PRODUCTS ARE NOW SERVABLE. The original reason code was
  * `sealed_no_sold_source`, because all three legs refused sealed. Two of those
@@ -15,7 +17,8 @@
  *     Finding API is dead.
  *   * tryObservedSoldFallback() always worked for sealed (per-finish, and
  *     sealed maps to a single 'Normal' row); it just needs sampleSize >= 3.
- *   * PPT remains singles-only — but it is one leg of three, not the chain.
+ *   * PPT was singles-only — but it was one leg of three, not the chain (and
+ *     it left the chain entirely on 2026-11-30).
  * What is left unservable is narrow: a row with no usable eBay search text at
  * all. `ebaySealedSearchQuery()` returns null for a blank name, and for a
  * single a blank name yields a query that cannot identify the card either, so

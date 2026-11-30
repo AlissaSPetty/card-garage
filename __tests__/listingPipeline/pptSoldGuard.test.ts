@@ -4,6 +4,12 @@ import {
 } from "../../supabase/functions/_shared/listing/ppt_sold_guard";
 import { tcgFinishBaselineForFinish } from "../../supabase/functions/_shared/listing/tcg_finish_scope";
 
+// pptSoldAcceptable() was written for PPT's ungraded sold values. PPT left the
+// sold chain on 2026-11-30 (graded-only upstream since 2026-10-14); the guard
+// stays because the observed leg (tryObservedSoldFallback) still calls it.
+// The PPT-era fixtures below are kept — they are why the guard is shaped this
+// way, and the logic is source-agnostic.
+
 // Real rows from the 2026-07-08 admin_sold_comp_outliers audit.
 const LUGIA = { marketCents: 50000, lowCents: 230000, highCents: 1000188 }; // market < own low
 const PIKACHU_VMAX = { marketCents: 67500, lowCents: 49999, highCents: 50000 }; // market > own high

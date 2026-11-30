@@ -1,21 +1,20 @@
 import {
   extractPptGradedSold,
-  extractPptUngradedSold,
+  fetchPptGradedByTcgplayerId,
   firstCardFromPptResponse,
   parseGradeKey,
   PPT_MISS_TTL_DAYS,
   PPT_MISS_TTL_DAYS_NEWEST_SET,
-  pptEmptyIsCacheable,
   pptLookupCacheFresh,
   pptMissCacheFresh,
 } from "../../supabase/functions/_shared/listing/pokemon_price_tracker";
 
 /**
  * Fixture mirroring the live paid-tier probe shape (2026-07-09, Charizard EX
- * XY29): salesByGrade carries `ungraded` + graded keys incl. a CGC half grade
- * and smartMarketPrice; priceHistory carries graded keys but deliberately NO
- * `ungraded` key — exactly what the probe returned, and the reason the graded
- * extractor must be independent of the ungraded one.
+ * XY29): salesByGrade carries graded keys incl. a CGC half grade and
+ * smartMarketPrice, plus the `ungraded` block PPT served until 2026-10-14
+ * (kept here to prove the graded extractor ignores it); priceHistory carries
+ * graded keys only — exactly what the probe returned.
  */
 const PROBE_SHAPE_CARD = {
   name: "Charizard EX - XY29",
@@ -77,171 +76,6 @@ describe("firstCardFromPptResponse", () => {
   it("returns null for unrecognized envelopes", () => {
     expect(firstCardFromPptResponse({ foo: "bar" })).toBeNull();
     expect(firstCardFromPptResponse("nope")).toBeNull();
-  });
-});
-
-describe("extractPptUngradedSold", () => {
-  it("extracts the real salesByGrade shape (confirmed live 2026-06-10)", () => {
-    const result = extractPptUngradedSold({
-      name: "Mew Star (Delta Species)",
-      tcgPlayerId: "87408",
-      ebay: {
-        updatedAt: "2026-06-10T07:47:55.100Z",
-        salesByGrade: {
-          psa9: { count: 36, averagePrice: 7774.03, medianPrice: 7700 },
-          ungraded: {
-            count: 21,
-            averagePrice: 2194.07,
-            medianPrice: 1802.5,
-            minPrice: 750,
-            maxPrice: 4999.99,
-            marketTrend: "down",
-          },
-        },
-        priceHistory: {
-          psa9: {},
-          ungraded: { "2026-06-08": { average: 2100, count: 2 } },
-        },
-        totalSales: 275,
-      },
-    });
-    expect(result).toEqual({
-      kind: "data",
-      averageCents: 219407,
-      sampleSize: 21,
-      minCents: 75000,
-      maxCents: 499999,
-      mostRecentSoldCents: 210000,
-      mostRecentSoldEndAt: "2026-06-08T00:00:00.000Z",
-      priceHistory: [
-        { dateIso: "2026-06-08T00:00:00.000Z", averageCents: 210000, sampleSize: 2 },
-      ],
-    });
-  });
-
-  it("extracts an ungraded block with avg and count (legacy plausible shape)", () => {
-    const result = extractPptUngradedSold({
-      name: "Charizard",
-      ebay: {
-        prices: {
-          ungraded: { avg: 42.5, count: 17, lastSoldPrice: 45.0, lastSoldDate: "2026-06-09T12:00:00Z" },
-          psa10: { avg: 450 },
-        },
-      },
-    });
-    expect(result).toEqual({
-      kind: "data",
-      averageCents: 4250,
-      sampleSize: 17,
-      minCents: null,
-      maxCents: null,
-      mostRecentSoldCents: 4500,
-      mostRecentSoldEndAt: "2026-06-09T12:00:00.000Z",
-      priceHistory: [],
-    });
-  });
-
-  it("extracts a raw key with direct numeric value", () => {
-    const result = extractPptUngradedSold({ ebay: { raw: 12.5, psa10: { avg: 99 } } });
-    expect(result.kind).toBe("data");
-    if (result.kind === "data") {
-      expect(result.averageCents).toBe(1250);
-      expect(result.sampleSize).toBe(1);
-      expect(result.priceHistory).toEqual([]);
-    }
-  });
-
-  it("returns empty when only graded blocks exist (no raw sales) — but the graded extractor still reads them", () => {
-    const gradedOnly = { ebay: { psa10: { avg: 450, count: 4 }, psa9: { avg: 200, count: 2 } } };
-    expect(extractPptUngradedSold(gradedOnly)).toEqual({ kind: "empty" });
-    // The same payload is NOT discarded anymore: graded data survives.
-    const graded = extractPptGradedSold(gradedOnly);
-    expect(graded.kind).toBe("data");
-    if (graded.kind === "data") {
-      expect(graded.grades.map((g) => `${g.company} ${g.grade}`).sort())
-        .toEqual(["PSA 10", "PSA 9"]);
-    }
-  });
-
-  it("refuses cards without an ebay section", () => {
-    const result = extractPptUngradedSold({ name: "Pikachu", prices: { market: 1.5 } });
-    expect(result).toEqual({ kind: "unavailable", reason: "ppt_no_ebay_section" });
-  });
-
-  it("refuses unrecognized ebay shapes rather than guessing", () => {
-    const result = extractPptUngradedSold({ ebay: { somethingNew: [1, 2, 3] } });
-    expect(result.kind).toBe("unavailable");
-  });
-
-  it("refuses an ungraded block whose average field is unrecognized", () => {
-    const result = extractPptUngradedSold({ ebay: { ungraded: { mystery: 42 } } });
-    expect(result).toEqual({
-      kind: "unavailable",
-      reason: "ppt_ungraded_block_no_avg:ungraded",
-    });
-  });
-
-  it("extracts a multi-day priceHistory in date-ascending order", () => {
-    const result = extractPptUngradedSold({
-      ebay: {
-        ungraded: { averagePrice: 20, count: 5 },
-        priceHistory: {
-          ungraded: {
-            "2026-06-10": { average: 22, count: 2 },
-            "2026-06-08": { average: 18, count: 1 },
-            "2026-06-09": { average: 20, count: 3 },
-          },
-        },
-      },
-    });
-    expect(result.kind).toBe("data");
-    if (result.kind === "data") {
-      expect(result.priceHistory).toEqual([
-        { dateIso: "2026-06-08T00:00:00.000Z", averageCents: 1800, sampleSize: 1 },
-        { dateIso: "2026-06-09T00:00:00.000Z", averageCents: 2000, sampleSize: 3 },
-        { dateIso: "2026-06-10T00:00:00.000Z", averageCents: 2200, sampleSize: 2 },
-      ]);
-    }
-  });
-
-  it("skips a malformed priceHistory day without discarding the others", () => {
-    const result = extractPptUngradedSold({
-      ebay: {
-        ungraded: { averagePrice: 20, count: 5 },
-        priceHistory: {
-          ungraded: {
-            "2026-06-08": { average: 18, count: 1 },
-            "2026-06-09": { mystery: 999 }, // no recognized avg key — skipped
-            "2026-06-10": { average: 22, count: 2 },
-          },
-        },
-      },
-    });
-    expect(result.kind).toBe("data");
-    if (result.kind === "data") {
-      expect(result.priceHistory).toEqual([
-        { dateIso: "2026-06-08T00:00:00.000Z", averageCents: 1800, sampleSize: 1 },
-        { dateIso: "2026-06-10T00:00:00.000Z", averageCents: 2200, sampleSize: 2 },
-      ]);
-    }
-  });
-
-  it("returns an empty priceHistory when no priceHistory section exists", () => {
-    const result = extractPptUngradedSold({ ebay: { ungraded: { averagePrice: 20, count: 5 } } });
-    expect(result.kind).toBe("data");
-    if (result.kind === "data") {
-      expect(result.priceHistory).toEqual([]);
-    }
-  });
-
-  it("still extracts ungraded aggregates when priceHistory lacks an ungraded key (live probe shape)", () => {
-    const result = extractPptUngradedSold(PROBE_SHAPE_CARD);
-    expect(result.kind).toBe("data");
-    if (result.kind === "data") {
-      expect(result.averageCents).toBe(1558); // 15.584 → rounded cents
-      expect(result.sampleSize).toBe(13);
-      expect(result.priceHistory).toEqual([]); // no ungraded history served
-    }
   });
 });
 
@@ -312,7 +146,7 @@ describe("extractPptGradedSold", () => {
     expect(psa9?.smartConfidence).toBe("low");
   });
 
-  it("is independent of the ungraded extractor (works with no ungraded data anywhere)", () => {
+  it("works with no ungraded data anywhere (PPT's graded-only shape since 2026-10-14)", () => {
     const result = extractPptGradedSold({
       ebay: {
         salesByGrade: { psa10: { averagePrice: 500, count: 2 } },
@@ -388,9 +222,101 @@ describe("extractPptGradedSold", () => {
   });
 
   it("rejects a grade whose average is out of bounds entirely", () => {
-    expect(extractPptGradedSold({
+    // Nothing is extracted (same as before). Since 2026-11-30 the result also
+    // says why: a sold grade (count 3) with no usable average is not "no
+    // graded sales", so it is unrecognized — never cached.
+    const result = extractPptGradedSold({
       ebay: { salesByGrade: { psa10: { averagePrice: -1, count: 3 } } },
+    });
+    expect(result.kind).toBe("unrecognized");
+  });
+
+  it("reads grade keys sitting directly on the ebay object (no salesByGrade host)", () => {
+    // Formerly the "graded-only card" case of the removed ungraded extractor.
+    const result = extractPptGradedSold({
+      ebay: { psa10: { avg: 450, count: 4 }, psa9: { avg: 200, count: 2 } },
+    });
+    expect(result.kind).toBe("data");
+    if (result.kind === "data") {
+      expect(result.grades.map((g) => `${g.company} ${g.grade}`).sort())
+        .toEqual(["PSA 10", "PSA 9"]);
+    }
+  });
+});
+
+/**
+ * The cache-relevant classification (2026-11-30). "empty" is the ONLY
+ * known-card outcome that may be cached; "unrecognized" is a graded shape
+ * break and must keep surfacing instead of hiding behind a 7-day TTL.
+ */
+describe("extractPptGradedSold — empty vs unrecognized", () => {
+  it("is empty (cacheable) when there are no grade keys at all", () => {
+    expect(extractPptGradedSold({ name: "no ebay section" })).toEqual({ kind: "empty" });
+    expect(extractPptGradedSold({ ebay: {} })).toEqual({ kind: "empty" });
+    expect(extractPptGradedSold({ ebay: { salesByGrade: {} } })).toEqual({ kind: "empty" });
+    expect(extractPptGradedSold({ ebay: null })).toEqual({ kind: "empty" });
+    // The exact shape that used to come back as ppt_unrecognized_ebay_shape
+    // and re-spend 2 credits on every lookup.
+    expect(extractPptGradedSold({ ebay: { somethingNew: [1, 2, 3] } })).toEqual({ kind: "empty" });
+    expect(extractPptGradedSold({
+      ebay: { updatedAt: "2026-11-01T00:00:00Z", totalSales: 0, priceHistory: {} },
     })).toEqual({ kind: "empty" });
+  });
+
+  it("ignores a leftover ungraded block (PPT's pre-2026-10-14 shape) — still empty", () => {
+    expect(extractPptGradedSold({
+      ebay: { salesByGrade: { ungraded: { averagePrice: 20, count: 5 } } },
+    })).toEqual({ kind: "empty" });
+  });
+
+  it("is empty when every grade block is an explicit zero-count 'tracked, no sales' block", () => {
+    expect(extractPptGradedSold({
+      ebay: { salesByGrade: { bgs9: { count: 0, averagePrice: 0 }, psa10: { count: 0 } } },
+    })).toEqual({ kind: "empty" });
+  });
+
+  it("is unrecognized when a grade block's count is not a real number (null is not zero)", () => {
+    // pickCount() alone would read Number(null) as 0 and call this "no sales".
+    expect(extractPptGradedSold({
+      ebay: { salesByGrade: { psa10: { count: null, averagePrice: 500 } } },
+    }).kind).toBe("unrecognized");
+    expect(extractPptGradedSold({
+      ebay: { salesByGrade: { psa10: { count: "0", averagePrice: 500 } } },
+    }).kind).toBe("unrecognized");
+  });
+
+  it("is unrecognized when grade-looking keys do not parse (renamed key format)", () => {
+    const r = extractPptGradedSold({
+      ebay: { salesByGrade: { "PSA 10": { count: 4, averagePrice: 500 }, "psa-9": { count: 2, averagePrice: 200 } } },
+    });
+    expect(r.kind).toBe("unrecognized");
+    if (r.kind === "unrecognized") expect(r.sample).toContain("PSA 10");
+  });
+
+  it("is unrecognized when grade blocks are not objects or lack a count/average", () => {
+    expect(extractPptGradedSold({ ebay: { salesByGrade: { psa10: 450 } } }).kind).toBe("unrecognized");
+    expect(extractPptGradedSold({ ebay: { salesByGrade: { psa10: { averagePrice: 450 } } } }).kind)
+      .toBe("unrecognized");
+    expect(extractPptGradedSold({ ebay: { salesByGrade: { psa10: { count: 4, mystery: 1 } } } }).kind)
+      .toBe("unrecognized");
+  });
+
+  it("is unrecognized when zero-count blocks are mixed with an unparseable one", () => {
+    expect(extractPptGradedSold({
+      ebay: { salesByGrade: { bgs9: { count: 0 }, psa10: { count: 3, mystery: 1 } } },
+    }).kind).toBe("unrecognized");
+  });
+
+  it("is unrecognized for a card payload that is not an object", () => {
+    expect(extractPptGradedSold("a string").kind).toBe("unrecognized");
+    expect(extractPptGradedSold([1, 2]).kind).toBe("unrecognized");
+  });
+
+  it("is data whenever at least one grade parses, even beside unparseable keys", () => {
+    const r = extractPptGradedSold({
+      ebay: { salesByGrade: { psa10: { count: 2, averagePrice: 500 }, "PSA 9": { count: 1, averagePrice: 1 } } },
+    });
+    expect(r.kind).toBe("data");
   });
 });
 
@@ -445,25 +371,87 @@ describe("pptLookupCacheFresh (miss OR empty, data-audit PR 6)", () => {
   });
 });
 
-describe("pptEmptyIsCacheable", () => {
-  const ungradedEmpty = { kind: "empty" } as const;
-  const gradedData = extractPptGradedSold(PROBE_SHAPE_CARD);
+describe("fetchPptGradedByTcgplayerId — outcome classification", () => {
+  const originalFetch = globalThis.fetch;
+  let log: jest.SpyInstance;
 
-  it("caches an ungraded empty when graded is empty or absent", () => {
-    expect(pptEmptyIsCacheable(ungradedEmpty, { kind: "empty" })).toBe(true);
-    expect(pptEmptyIsCacheable(ungradedEmpty, null)).toBe(true);
-    expect(pptEmptyIsCacheable(ungradedEmpty, undefined)).toBe(true);
+  function mockFetch(impl: () => Promise<unknown>) {
+    (globalThis as { fetch: unknown }).fetch = jest.fn().mockImplementation(impl);
+  }
+  const ok = (body: unknown) => async () => ({
+    ok: true,
+    status: 200,
+    text: async () => (typeof body === "string" ? body : JSON.stringify(body)),
+  });
+  const logged = (tag: string) => log.mock.calls.some((c) => c[0] === tag);
+
+  beforeEach(() => {
+    log = jest.spyOn(console, "log").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    (globalThis as { fetch: unknown }).fetch = originalFetch;
+    jest.restoreAllMocks();
   });
 
-  it("never caches a graded-only card (its lookup refreshes graded prices)", () => {
-    expect(gradedData.kind).toBe("data");
-    expect(pptEmptyIsCacheable(ungradedEmpty, gradedData)).toBe(false);
+  it("returns data for a card with parseable grades, using the 2-credit card URL", async () => {
+    mockFetch(ok({ data: [PROBE_SHAPE_CARD] }));
+    const r = await fetchPptGradedByTcgplayerId("k", 96392);
+    expect(r.kind).toBe("data");
+    if (r.kind === "data") {
+      expect(r.grades.map((g) => `${g.company} ${g.grade}`).sort())
+        .toEqual(["CGC 8.5", "PSA 10", "PSA 9"]);
+    }
+    const [url, init] = (globalThis.fetch as unknown as jest.Mock).mock.calls[0];
+    expect(url).toBe(
+      "https://www.pokemonpricetracker.com/api/v2/cards?tcgPlayerId=96392&includeEbay=true&days=90",
+    );
+    expect(init).toEqual({ headers: { Authorization: "Bearer k" } });
   });
 
-  it("never caches data or an unavailable result", () => {
-    const data = extractPptUngradedSold(PROBE_SHAPE_CARD);
-    expect(data.kind).toBe("data");
-    expect(pptEmptyIsCacheable(data, { kind: "empty" })).toBe(false);
-    expect(pptEmptyIsCacheable({ kind: "unavailable", reason: "ppt_no_card_in_response" }, null)).toBe(false);
+  it("returns empty — and logs nothing — for a known card with no grade keys", async () => {
+    mockFetch(ok({ data: [{ name: "Pikachu", tcgPlayerId: 1, ebay: { somethingNew: [1] } }] }));
+    await expect(fetchPptGradedByTcgplayerId("k", 1)).resolves.toEqual({ kind: "empty" });
+    mockFetch(ok({ data: [{ name: "Pikachu", tcgPlayerId: 1 }] }));
+    await expect(fetchPptGradedByTcgplayerId("k", 1)).resolves.toEqual({ kind: "empty" });
+    expect(logged("[ppt_unrecognized_shape]")).toBe(false);
+    expect(logged("[ppt_graded_unrecognized_shape]")).toBe(false);
+  });
+
+  it("returns unavailable and logs the shape when grade keys do not parse", async () => {
+    mockFetch(ok({ data: [{ name: "X", ebay: { salesByGrade: { "PSA 10": { count: 3, averagePrice: 9 } } } }] }));
+    await expect(fetchPptGradedByTcgplayerId("k", 7)).resolves.toEqual({
+      kind: "unavailable",
+      reason: "ppt_graded_unrecognized_shape",
+    });
+    expect(logged("[ppt_graded_unrecognized_shape]")).toBe(true);
+  });
+
+  it("returns not_found when the envelope carries no card", async () => {
+    mockFetch(ok({ data: [] }));
+    await expect(fetchPptGradedByTcgplayerId("k", 1)).resolves.toEqual({ kind: "not_found" });
+    mockFetch(ok({ foo: "bar" }));
+    await expect(fetchPptGradedByTcgplayerId("k", 1)).resolves.toEqual({ kind: "not_found" });
+  });
+
+  it("returns unavailable for HTTP errors, 429s, non-JSON and fetch failures", async () => {
+    mockFetch(async () => ({ ok: false, status: 429, text: async () => "rate limited" }));
+    const r429 = await fetchPptGradedByTcgplayerId("k", 1);
+    expect(r429.kind).toBe("unavailable");
+    if (r429.kind === "unavailable") expect(r429.reason).toMatch(/^ppt_http_429:/);
+
+    mockFetch(async () => ({ ok: false, status: 503, text: async () => "" }));
+    expect((await fetchPptGradedByTcgplayerId("k", 1)).kind).toBe("unavailable");
+
+    mockFetch(ok("<html>not json</html>"));
+    const nonJson = await fetchPptGradedByTcgplayerId("k", 1);
+    expect(nonJson.kind).toBe("unavailable");
+    if (nonJson.kind === "unavailable") expect(nonJson.reason).toMatch(/^ppt_non_json:/);
+
+    mockFetch(async () => {
+      throw new Error("socket hang up");
+    });
+    const err = await fetchPptGradedByTcgplayerId("k", 1);
+    expect(err.kind).toBe("unavailable");
+    if (err.kind === "unavailable") expect(err.reason).toBe("ppt_fetch_error:socket hang up");
   });
 });

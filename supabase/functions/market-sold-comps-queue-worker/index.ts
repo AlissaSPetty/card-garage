@@ -97,12 +97,13 @@ function timeBudgetMs(): number {
  * and carries a PostgREST message tail) to a stable reason code so the fetch
  * log can store a per-run reason histogram. Without this, error_count is an
  * opaque total: an operator cannot tell the benign "no data for this card" case
- * (`no_data_source` — by far the most common, a card whose observed/PPT/Browse
- * legs all returned null) from a real DB-write regression (`db_*`) or an
- * unexpected crash (`exception`). NOTE: genuinely transient PPT/eBay outages
- * (503/429/401) never reach errors[] at all — the fetch legs swallow them to
- * null — so an outage shows up here as a spike in `no_data_source`, not a
- * distinct code. See the header comment on error_reasons in the health migration.
+ * (`no_data_source` — by far the most common, a card whose observed /
+ * PriceCharting / Browse legs all returned null) from a real DB-write
+ * regression (`db_*`) or an unexpected crash (`exception`). NOTE: genuinely
+ * transient PriceCharting/eBay outages (503/429/401) never reach errors[] at
+ * all — the fetch legs swallow them to null — so an outage shows up here as a
+ * spike in `no_data_source`, not a distinct code. See the header comment on
+ * error_reasons in the health migration.
  */
 function classifySoldError(msg: string): string {
   if (msg.includes("no_sold_data_source_available")) return "no_data_source";
@@ -454,7 +455,7 @@ async function handleItemFailure(
       .eq("card_type", item.card_type);
     // Sink the card in the background-sweep ordering: Part B orders by
     // next_sold_refresh_at asc, and a failure that leaves it unset lets the
-    // same unservable card monopolize the hourly PPT tranche forever
+    // same unservable card monopolize the hourly Part B tranche forever
     // (2026-07-02 dead-letter loop). Resurrection stays on the requeue
     // ladder's own schedule regardless of this timestamp.
     const sinkDays = decision.sinkRefreshDays ?? 30;
