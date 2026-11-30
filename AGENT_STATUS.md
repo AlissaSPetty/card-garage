@@ -131,6 +131,15 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## ppt-graded-only
+- Status: in-progress
+- Owner: lead (dev-29 data check-in session), run mode (a) Agent-Teams (operator, 2026-11-30); build delegated to an ic-specialist
+- Updated: 2026-11-30T05:52Z
+- Task: PPT removed raw/ungraded eBay sales upstream (changelog "Improved grading detection for eBay sales data", 2026-10-14T17:05Z; llms.txt: "the former `ungraded` key ... was removed in October 2026"). Our last ungraded PPT write was 17:01:37Z that day; graded keeps landing. Cleanup on branch `ppt-graded-only`: (1) PPT leg graded-only — remove ungraded extractor/write guard/source-block check + tests, and cache "no grade blocks" as an empty (fixes ~290/day uncached 2-credit re-lookups); (2) migration `20261084000000` deletes the 91 frozen PPT comps (current rows only — the ~11.6k PPT snapshots are kept as history); (3) migration `20261085000000` restates `run_data_health_digest()` with a `sold_source_silent` WARN (≥35 snapshots in the prior 7 d, 0 in the last 48 h); (4) PPT tranche jobs unchanged (they are the general singles rotation), docs corrected; (5) docs + tests.
+- Decisions (2026-11-30, operator, all recommendations): stay on the $9.99 PPT API plan, no Business upgrade now; remove the ungraded code (not dormant); keep PPT snapshot history; WARN threshold as above.
+- Next: IC builds; lead verifies; pause for landing (operator applies migrations, merges).
+- Blocker: none
+
 ## data-audit-pr9-outlier-review-tool
 - Status: done
 - Owner: lead (data-pr-8 session), run mode (a) Agent-Teams (operator, 2026-10-11); build delegated to an ic-specialist
