@@ -298,7 +298,7 @@ create or replace view public.admin_sold_comp_outliers as
      LEFT JOIN sold_comp_reviews rev ON rev.pokemon_card_image_id = r.pokemon_card_image_id AND rev.card_type = r.card_type AND rev.reviewed_average_price_cents = r.average_price_cents
      LEFT JOIN pokemon_card_pricecharting_id pcm ON pcm.pokemon_card_image_id = r.pokemon_card_image_id
   WHERE NOT sold_comp_ratio_ok(r.average_price_cents, r.baseline_cents) AND r.baseline_cents >= public.low_value_price_threshold_cents() AND ( SELECT is_operator() AS is_operator)
-  ORDER BY (abs(r.average_price_cents::numeric / NULLIF(r.baseline_cents, 0)::numeric - 1::numeric)) DESC;;
+  ORDER BY (abs(r.average_price_cents::numeric / NULLIF(r.baseline_cents, 0)::numeric - 1::numeric)) DESC;
 
 comment on view public.admin_sold_comp_outliers is
   'Operator-only (is_operator() predicate, invariant #8): sold comps outside sold_comp_ratio_ok() against their finish''s TCGplayer baseline. review_verdict is null when unreviewed or when the pinned value no longer matches. Appended by 20261080000000: card_set, side (low|high), and the PriceCharting mapping flags pc_card_number_mismatch / pc_console_name_mismatch / pc_low_confidence / pc_mapping_live (NULL unless source = pricecharting). Appended by 20261086000000: corroboration (sold_comp_corroboration() of the comp against its OWN finish''s TCGplayer market -- corroborated | near | uncorroborated | cant_tell; independent of this view''s closest-finish baseline). Counted by run_data_health_digest() for outlier_count.';
