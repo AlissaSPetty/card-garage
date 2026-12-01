@@ -221,6 +221,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | PriceCharting sold source | `_shared/listing/pokemon_price_charting.ts` |
 | Write-guard rejection analytics (Admin) | migration `20260921000000_admin_guard_rejection_stats.sql` |
 | Bulk outlier review (Admin) | migration `20261080000000_bulk_outlier_review.sql`, `listing-admin/src/SoldCompOutlierPanel.tsx` |
+| Sold-comp TCG corroboration | `listing-admin/src/soldCompSource.ts` (`soldCompCorroboration`), migration `20261086000000_sold_comp_corroboration.sql` |
 | Low-value card exclusion (< $0.99) | `_shared/listing/low_value_guard.ts` |
 | BIN / active comps | `supabase/functions/market-comps-ingest/`, `market-comps-card-fetch/` |
 | TCGplayer catalog sync | `supabase/functions/pokemon-card-images-ingest/`; price gate in `_shared/listing/tcgcsv_product.ts` |
