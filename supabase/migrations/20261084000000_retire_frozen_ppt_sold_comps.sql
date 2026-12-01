@@ -82,6 +82,18 @@
 -- follow-up, not fixed here. market_sold_enqueue_background() re-checks
 -- servability and the low-value exclusion itself.
 --
+-- CONCURRENCY. The target rows are locked FOR UPDATE by the same statement
+-- that captures their ids, and stay locked to commit. While locked, no worker
+-- upsert can change their source or value (it waits, then finds the row gone
+-- and inserts a fresh comp), and no snapshot can be inserted against them (its
+-- FK check needs a KEY SHARE lock, which conflicts). So the locked set is
+-- exactly the set deleted; the delete still re-checks source =
+-- 'pokemonpricetracker' as belt-and-braces, and the migration raises (rolling
+-- back the snapshot detach too) unless it deleted every locked row. That is
+-- what guarantees the FK-nulling touched only snapshots of comps that were
+-- actually deleted. Lock scope: the ~91 target rows only, held for the length
+-- of one small transaction.
+--
 -- market_sold_comps is single-writer (queue worker, invariant #1); this is the
 -- sanctioned migration-borne one-off correction (precedents 20260702150000,
 -- 20260720000000, 20261017000000, 20261019000000, 20261025000000,
@@ -99,6 +111,7 @@
 do $$
 declare
   v_comp_ids    uuid[];
+  v_deleted_ids uuid[];
   v_snap_ids    uuid[];
   v_re_cards    uuid[];
   v_re_types    public.market_rss_card_type[];
@@ -109,10 +122,16 @@ declare
   v_comps       int;
   v_enqueued    int := 0;
 begin
-  select coalesce(array_agg(c.id), '{}')
+  -- 0. Lock the targets and capture their ids in one statement (see
+  --    CONCURRENCY in the header). Held until commit.
+  select coalesce(array_agg(t.id), '{}')
     into v_comp_ids
-    from public.market_sold_comps c
-   where c.source = 'pokemonpricetracker';
+    from (
+      select c.id
+        from public.market_sold_comps c
+       where c.source = 'pokemonpricetracker'
+         for update
+    ) t;
 
   select coalesce(array_agg(s.id), '{}')
     into v_snap_ids
@@ -141,10 +160,22 @@ begin
    where s.id = any (v_snap_ids);
   get diagnostics v_nulled = row_count;
 
-  -- 2. The frozen comps themselves.
-  delete from public.market_sold_comps c
-   where c.id = any (v_comp_ids);
-  get diagnostics v_comps = row_count;
+  -- 2. The frozen comps themselves. The source re-check is belt-and-braces:
+  --    the rows are locked, so it cannot exclude any of them.
+  with d as (
+    delete from public.market_sold_comps c
+     where c.id = any (v_comp_ids)
+       and c.source = 'pokemonpricetracker'
+    returning c.id
+  )
+  select coalesce(array_agg(d.id), '{}') into v_deleted_ids from d;
+  v_comps := coalesce(array_length(v_deleted_ids, 1), 0);
+  if v_comps <> coalesce(array_length(v_comp_ids, 1), 0) then
+    -- Step 1 detached snapshots of every locked comp; if any of them survived
+    -- the delete, that detach was wrong for it. Roll the whole thing back.
+    raise exception 'retire_frozen_ppt_sold_comps: locked % comps but deleted % — aborting',
+      coalesce(array_length(v_comp_ids, 1), 0), v_comps;
+  end if;
 
   -- 3. Assert nothing was lost from the history we are keeping.
   select count(*) into v_kept
