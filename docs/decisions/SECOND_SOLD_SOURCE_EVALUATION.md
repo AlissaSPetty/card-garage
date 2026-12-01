@@ -26,8 +26,19 @@ wrong. This doc surveys what would actually reduce that single-vendor risk, and 
 - Sold comps by source: `pricecharting` 12,868 · `browse_estimate` 4,634 · `observed` 70 · (null,
   legacy/verified-empty) 9,790.
 - Of 27,946 TCG-priced singles: **11,206 (40.1%) have a real sold comp** (PriceCharting/observed),
-  **3,606 (12.9%) are asking-only** (`browse_estimate`), and **13,134 (47.0%) have none** — that
-  47% is the backlog a second vendor would be chasing.
+  **3,606 (12.9%) are asking-only** (`browse_estimate`), and **13,298 (47.6%) have none**. **Most
+  of that 13,298 is sub-99¢ cards `low_value_guard` deliberately never comps — it is NOT the real
+  backlog.** Re-measured by price floor: only **1,073 are ≥$0.99** and **852 are ≥$5**. That ~1,073
+  is the actual uncomped target, not 13k — see the corrected §3 sizing.
+- Of the 3,606 asking-only (`browse_estimate`) singles, **2,842 are ≥$0.99** — the second real
+  target (a card a second vendor could upgrade from "asking price" to "real sold").
+- Part 1 of this workstream (TCG-agreement corroboration) measured roughly **786 PriceCharting
+  comps as uncorroborated** against the TCG baseline, concentrated at $5–500 and mostly attributable
+  to wrong-variant/printing matches rather than genuine price divergence — the third real target
+  (a corroborating second opinion precisely where PriceCharting is weakest).
+- **Combined one-time backlog a second vendor would actually need to clear: ~1,073 + 2,842 + 786 ≈
+  4,700 cards**, not the full 13,298/27,946 headline gap. This is a one-time catch-up volume, with
+  a much smaller steady-state trickle afterward (new releases + price moves) — see §3.
 - Sold-rotation throughput (`market_sold_comps.last_checked_at`, last 10 full days,
   2026-11-21–2026-11-30): 261 / 694 / 900 / 682 / 201 / 144 / 932 / 2,406 / 2,953 / 3,041 cards/day.
   Noisy — average ≈1,220/day, but the most recent 4 days ran 900–3,041/day (likely a backlog sweep
@@ -164,9 +175,10 @@ placeholders; nothing here overclaims traffic/revenue):
 > Finding API (our prior sold-data source) was retired and PokemonPriceTracker's API removed raw
 > eBay sales coverage in October 2026. Marketplace Insights would let us source completed-sale data
 > for ungraded Pokémon cards directly from eBay, reducing dependence on a single third-party vendor
-> and improving the accuracy of the "real sold" signal we show our users (today ~40% of our priced
-> catalog has a real sold comp; the remainder is asking-price-derived or has no price-history signal
-> at all).
+> and improving the accuracy of the "real sold" signal we show our users (today **73.8%** of our priced
+> catalog at $0.99 and above has a real sold comp; the remainder is asking-price-derived or has no
+> price-history signal at all — sub-$0.99 cards are intentionally excluded from our pricing as too
+> low-value to be worth comping).
 >
 > **How the data would be used and displayed:** Marketplace Insights sold-price data would appear on
 > a card's detail page as a clearly labeled, source-attributed "eBay sold" data point, visually
@@ -341,14 +353,14 @@ spot-checked for free:
 
 ## 3. Recommendation
 
-**Do not apply for eBay Marketplace Insights as the next action.** It is the structurally cleanest
-fix (first-party eBay data, the only one of these fully "ours" to interpret), but it is a long-lead,
-low-certainty-of-approval application per community reports, its sold window is only 90 days (worse
-than PriceCharting's point-in-time aggregate for vintage-chase cards that trade rarely), and its
-caching terms are the one open question that could make it unbuildable even if granted — not
-something to discover after approval. **Do submit the draft application in §1e now** (it costs
-nothing but the operator's time and starts the clock on an uncertain-length review), but don't plan
-the next engineering quarter around it landing.
+**Submit the eBay Marketplace Insights application in §1e now, as a free parallel track — but do
+not plan engineering around it.** It is the structurally cleanest fix (first-party eBay data, the
+only one of these fully "ours" to interpret), so it costs nothing but the operator's time to start
+the clock. But it is a long-lead, low-certainty-of-approval application per community reports, its
+sold window is only 90 days (worse than PriceCharting's point-in-time aggregate for vintage-chase
+cards that trade rarely), and its caching terms are the one open question that could make it
+unbuildable even if granted — not something to discover after approval. Treat it as a background
+application, not the next build.
 
 **For a near-term second vendor, PokeInvest is the most promising technical fit (per-sale rows at
 $29/mo for 10,000 calls/month), but it has the one commercial-use conflict in this doc that must be
@@ -363,14 +375,18 @@ per-sale-row shape, unambiguous commercial terms, but 3.4× the cost and its cov
 (account-gated).
 
 **Cost at our volume:** none of these should be sized to the full 1,500–3,000 cards/day sold-worker
-throughput (§0a) — like PriceCharting's actual build, a second vendor should target the **13,134
-uncomped-singles backlog** (§0a) as a periodic backfill leg, not a per-cycle call for every queue
-item. At even 500 calls/day against that backlog (clearing it over ~26 days once, then dropping to
-steady-state new-release/price-change volume), PokeInvest's $29/mo-for-10,000/month cap (≈330/day
-average) is tight but plausibly workable with a resolve-once mapping table (exactly the
-`pokemon_card_pricecharting_id` pattern) to avoid re-querying cards already resolved; tcgapi.dev's
-$49.99/mo-for-10,000/day is comfortably ahead of any backlog-clearing rate; HobbyCardIndex's $99/mo
-entry tier is the most expensive but has the most daily headroom.
+throughput (§0a), nor to the 13,298-card headline gap — most of that is sub-99¢ cards
+`low_value_guard` already excludes from pricing entirely. The real one-time target (§0a) is **~4,700
+cards**: 1,073 uncomped ≥$0.99 + 2,842 asking-only ≥$0.99 + 786 PriceCharting comps Part 1 flagged
+as uncorroborated (concentrated at $5–500, mostly wrong-variant/printing matches) that a second
+vendor could corroborate or override. At that volume, **PokeInvest's $29/mo-for-10,000/calls-month
+cap is comfortable, not tight** — clearing the full ~4,700-card backlog fits in a single month with
+room to spare for steady-state new-release/price-change volume afterward, using a resolve-once
+mapping table (the `pokemon_card_pricecharting_id` pattern) so already-resolved cards aren't
+re-queried. tcgapi.dev's $49.99/mo-for-10,000/day and HobbyCardIndex's $99/mo entry tier both have
+far more headroom than this volume needs — they only become relevant if the steady-state trickle
+turns out much larger than expected, or if PokeInvest's commercial-terms question (§2.2) doesn't
+resolve favorably.
 
 **Integration effort sketch** (if a vendor clears its commercial-terms question): follows
 `PRICECHARTING_FEASIBILITY_SPIKE.md` §6/§8 almost exactly — a new `source` value, a resolve-once
