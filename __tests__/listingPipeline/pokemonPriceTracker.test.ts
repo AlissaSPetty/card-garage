@@ -463,7 +463,8 @@ describe("fetchPptGradedByTcgplayerId — outcome classification", () => {
     expect(url).toBe(
       "https://www.pokemonpricetracker.com/api/v2/cards?tcgPlayerId=96392&includeEbay=true&days=90",
     );
-    expect(init).toEqual({ headers: { Authorization: "Bearer k" } });
+    expect(init.headers).toEqual({ Authorization: "Bearer k" });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("returns empty — and logs nothing — for a known card whose grade host has no grade keys", async () => {
@@ -524,5 +525,59 @@ describe("fetchPptGradedByTcgplayerId — outcome classification", () => {
     const err = await fetchPptGradedByTcgplayerId("k", 1);
     expect(err.kind).toBe("unavailable");
     if (err.kind === "unavailable") expect(err.reason).toBe("ppt_fetch_error:socket hang up");
+  });
+
+  describe("timeout and body-read failures (never throw, never cached)", () => {
+    const named = (name: string, message = name) => Object.assign(new Error(message), { name });
+    /** Replace AbortSignal.timeout with a signal that fires after `ms` real ms. */
+    function fastTimeout(ms = 5) {
+      const requested: number[] = [];
+      jest.spyOn(AbortSignal, "timeout").mockImplementation((t: number) => {
+        requested.push(t);
+        const c = new AbortController();
+        setTimeout(() => c.abort(named("TimeoutError", "signal timed out")), ms);
+        return c.signal;
+      });
+      return requested;
+    }
+    const rejectOnAbort = (signal: AbortSignal) =>
+      new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+
+    it("bounds the request with a 10 s AbortSignal.timeout and maps expiry to ppt_timeout", async () => {
+      const requested = fastTimeout();
+      mockFetch(async (_url?: unknown, init?: unknown) => rejectOnAbort((init as RequestInit).signal!));
+      await expect(fetchPptGradedByTcgplayerId("k", 1))
+        .resolves.toEqual({ kind: "unavailable", reason: "ppt_timeout" });
+      expect(requested).toEqual([10_000]);
+    });
+
+    it("maps a timeout while reading the body to ppt_timeout (the signal covers the body)", async () => {
+      fastTimeout();
+      mockFetch(async (_url?: unknown, init?: unknown) => ({
+        ok: true,
+        status: 200,
+        text: () => rejectOnAbort((init as RequestInit).signal!),
+      }));
+      await expect(fetchPptGradedByTcgplayerId("k", 1))
+        .resolves.toEqual({ kind: "unavailable", reason: "ppt_timeout" });
+    });
+
+    it("maps a body-read error to ppt_body_read_error and an abort to ppt_aborted", async () => {
+      mockFetch(async () => ({
+        ok: true,
+        status: 200,
+        text: async () => {
+          throw new Error("connection reset");
+        },
+      }));
+      await expect(fetchPptGradedByTcgplayerId("k", 1))
+        .resolves.toEqual({ kind: "unavailable", reason: "ppt_body_read_error:connection reset" });
+
+      mockFetch(async () => {
+        throw named("AbortError");
+      });
+      await expect(fetchPptGradedByTcgplayerId("k", 1))
+        .resolves.toEqual({ kind: "unavailable", reason: "ppt_aborted" });
+    });
   });
 });

@@ -1010,8 +1010,19 @@ export async function processSoldFinish(
   // serves graded sales only since 2026-10-14). It runs exactly where the old
   // PPT leg did — only when the observed leg came back empty — so the
   // (card, finish, bucket) population that spends PPT credits is unchanged.
+  // Isolated: graded data is supplemental, so a PPT/DB/parse failure here is
+  // logged and the item carries on to PriceCharting/Browse — it must never
+  // fail or dead-letter the sold-comp item.
   if (!observed) {
-    await refreshPptGradedData(admin, card, cardType, sealed, pptBucket);
+    try {
+      await refreshPptGradedData(admin, card, cardType, sealed, pptBucket);
+    } catch (e) {
+      console.error("[ppt_graded_refresh_error]", JSON.stringify({
+        card: card.id,
+        cardType,
+        message: String((e as Error | null)?.message ?? e).slice(0, 200),
+      }));
+    }
   }
 
   const fallback =

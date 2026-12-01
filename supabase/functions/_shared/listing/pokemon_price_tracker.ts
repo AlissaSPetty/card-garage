@@ -40,7 +40,8 @@
  *     ppt_no_grade_host, NOT cached
  *   - grade-looking keys, none parseable        → unavailable
  *     ppt_graded_unrecognized_shape, NOT cached
- *   - HTTP error / 429 / non-JSON / fetch error → unavailable, NOT cached
+ *   - HTTP error / 429 / non-JSON / fetch error / timeout (10 s, body
+ *     included) / body-read error              → unavailable, NOT cached
  * Every unrecognized outcome is logged [ppt_graded_unrecognized_shape] with
  * its reason and the sorted keys of the ebay section and the grade host — a
  * missing or renamed host is exactly the silent vendor change that hid PPT's
@@ -123,7 +124,8 @@ export type PptGradedResult =
  * Outcome of one PPT card fetch. Exactly one; the caller caches only
  * `not_found` (last_miss_at) and `empty` (last_empty_at). `unavailable.reason`
  * is a PptGradedUnrecognizedReason for a shape problem, else ppt_http_<n>:… /
- * ppt_fetch_error:… / ppt_non_json:….
+ * ppt_timeout / ppt_aborted / ppt_fetch_error:… / ppt_body_read_error:… /
+ * ppt_non_json:….
  */
 export type PptGradedFetchResult =
   | { kind: "data"; grades: PptGradedGrade[] }
@@ -426,11 +428,15 @@ export function firstCardFromPptResponse(body: unknown): unknown {
   return null;
 }
 
+/** Per-call PPT HTTP timeout (connect + headers + body). */
+export const PPT_FETCH_TIMEOUT_MS = 10_000;
+
 /**
  * Fetch the per-grade eBay sold data for a TCGplayer product ID in one
  * 2-credit call and classify the response (see the module docblock).
  * Caller is responsible for budget gating (consume_ppt_call) BEFORE calling,
- * and for caching `not_found` / `empty` in ppt_lookup_misses.
+ * and for caching `not_found` / `empty` in ppt_lookup_misses. Never throws:
+ * a timeout, abort, network error or body-read error is `unavailable`.
  */
 export async function fetchPptGradedByTcgplayerId(
   apiKey: string,
@@ -440,15 +446,23 @@ export async function fetchPptGradedByTcgplayerId(
   const url = `${PPT_BASE}/cards?tcgPlayerId=${encodeURIComponent(String(tcgplayerProductId))}&includeEbay=true&days=90`;
 
   let res: Response;
+  let text: string;
   try {
     res = await fetch(url, {
       headers: { Authorization: `Bearer ${apiKey}` },
+      // A hung PPT call would otherwise hold the worker's per-item budget.
+      signal: AbortSignal.timeout(PPT_FETCH_TIMEOUT_MS),
     });
   } catch (e) {
-    return { kind: "unavailable", reason: `ppt_fetch_error:${(e as Error).message.slice(0, 80)}` };
+    return { kind: "unavailable", reason: fetchFailureReason("ppt_fetch_error", e) };
+  }
+  try {
+    // The same timeout signal covers the body: a stalled body aborts here.
+    text = await res.text();
+  } catch (e) {
+    return { kind: "unavailable", reason: fetchFailureReason("ppt_body_read_error", e) };
   }
 
-  const text = await res.text();
   if (!res.ok) {
     // 429 / limit responses are unavailable (retry later), not empties.
     return { kind: "unavailable", reason: `ppt_http_${res.status}:${text.slice(0, 80)}` };
@@ -480,4 +494,12 @@ export async function fetchPptGradedByTcgplayerId(
     return { kind: "unavailable", reason: graded.reason };
   }
   return graded;
+}
+
+/** ppt_timeout / ppt_aborted for an aborted signal; `<prefix>:<message>` otherwise. */
+function fetchFailureReason(prefix: string, e: unknown): string {
+  const name = (e as { name?: string } | null)?.name;
+  if (name === "TimeoutError") return "ppt_timeout";
+  if (name === "AbortError") return "ppt_aborted";
+  return `${prefix}:${String((e as Error | null)?.message ?? e).slice(0, 80)}`;
 }

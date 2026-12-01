@@ -275,6 +275,39 @@ describe("processSoldFinish — PPT is a side step, never a sold comp", () => {
     expect(writesTo(writes, "market_sold_comp_snapshots")).toHaveLength(0);
   });
 
+  it("a THROWING graded refresh is logged and never fails the item — the chain carries on", async () => {
+    fetchPptMock.mockRejectedValue(new Error("ppt exploded"));
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    const { admin, writes } = makeAdmin({ observed: null });
+    const r = await processSoldFinish(admin, "app-id", CARD, "Holo", OPTS);
+    // Reached the end of the chain (PriceCharting/Browse inert here), same
+    // outcome as a refresh that returned normally — not an exception.
+    expect(r.errors).toEqual(["card-1 Holo: no_sold_data_source_available"]);
+    const logged = errorSpy.mock.calls.find((c) => c[0] === "[ppt_graded_refresh_error]");
+    expect(logged).toBeDefined();
+    expect(JSON.parse(logged![1] as string)).toEqual({
+      card: "card-1",
+      cardType: "Holo",
+      message: "ppt exploded",
+    });
+    expect(writesTo(writes, "market_sold_comps")).toHaveLength(0);
+  });
+
+  it("a throwing DB call inside the refresh is isolated the same way", async () => {
+    const { admin } = makeAdmin({ observed: null });
+    const realRpc = admin.rpc;
+    admin.rpc = jest.fn(async (fn: string, args: unknown) => {
+      if (fn === "consume_ppt_call") throw new Error("rpc transport down");
+      return realRpc(fn, args);
+    });
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    await expect(processSoldFinish(admin, "app-id", CARD, "Holo", OPTS)).resolves.toMatchObject({
+      upserted: false,
+      errors: ["card-1 Holo: no_sold_data_source_available"],
+    });
+    expect(errorSpy.mock.calls.some((c) => c[0] === "[ppt_graded_refresh_error]")).toBe(true);
+  });
+
   it("runs the graded refresh only when the observed leg came back empty", async () => {
     const { admin, writes } = makeAdmin({
       observed: {
