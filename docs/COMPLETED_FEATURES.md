@@ -21,6 +21,42 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Observed-sales growth: qty poll at 2× volume, biased toward ≥ $20 and vintage cards
+
+**Landed:** built 2026-12-01 on `sold-source-p2-observed-growth` (workstream `sold-source-corroboration`, Part 2 Step B). **Not merged and not applied to prod.** Migrations `20261090000000_qty_poll_double_volume_ge20_bias.sql` (budget, cadence, targets) and `20261091000000_digest_observed_sales_ge20.sql` (digest metrics). No Edge behaviour change. The only Edge diff is a header comment in `market-observed-qty-poll/index.ts`. No secrets change.
+
+**LANDING GATE.** Before applying `20261090000000`, the operator reads eBay's real buy-API usage: `GET https://api.ebay.com/developer/analytics/v1_beta/rate_limit/?api_context=buy` (client-credentials token, prod app keys). The migration adds about 360 getItem calls/day. Total `buy.browse` use is only estimated, at about 3,000–3,400/day before this change and about 3,400–3,800/day after, against a quota of 5,000 per 24 h. It has not been re-read since 2026-09-28.
+
+**What it does (operator's view).** It produces more of our own sold prices, and puts them where PriceCharting is weakest. The observed-sales poll now runs every 2 hours instead of every 4. The getItem budget cap goes from 400 to 800 calls/day, so usage is about 720/day at the existing batch of 60. Target selection changes as follows:
+- Half of the 60% revisit slots go to listings for cards worth ≥ $20.
+- First look keeps a 25% newest-set/Hot-24 share.
+- The rest of first look goes to ≥ $20 listings, with 30% of that reserved for vintage (pre-2010) cards. These picks are spread so every unwatched card gets a listing before any card gets a second.
+- Unused reservations fall through to the next tier.
+
+The daily digest gains three metric lines with no thresholds: `observed_sales_ge20_24h`, `observed_cards_ge20_24h`, and `observed_cards_ge20_30d`. The last one tracks progress toward the target of ≥ 300 distinct ≥ $20 cards with an observed sale per 30 days (44 on 2026-12-01).
+
+**Why first look changed shape (a deviation from "add a ≥ $20 tier after Tier 1/2").** On prod, the newest-set/Hot-24 tier took 100% of first-look slots: 144 of 144 seeds/day for 7 straight days, with 2,875 more queued. A tier placed after it would never have run. The old broad ≥ $3 tier had not run since `20260930010000` either.
+
+**How it was verified.**
+- `supabase db reset` applies the full migration chain.
+- The new DB integration test `__tests__/integration/qtyPollObservedGrowth.integration.test.ts` passes 8/8. It covers the revisit share, the ≥ $20 revisit reservation, the newest/hot and vintage reservations, card-breadth ordering, fall-through for each reservation, revisit→first-look spill, ended/cooldown exclusion, the 800 cap (column default, cold start, carry-forward, at-cap/over-cap), the cron schedule, and the digest metrics.
+- A mutation run with both reservations zeroed fails 3 of the 8 tests.
+- `soldSourceSilentDigest` still passes.
+- The digest body diff against `20261085000000` is additions only.
+- Prod `EXPLAIN` (no ANALYZE) of both target queries: total cost about 30k (first look) and about 2.8k (revisit). A prod-scale synthetic local run takes about 0.6–0.9 s.
+- Root `npm test` passes.
+
+**What is NOT verified.**
+- eBay's real `buy.browse` usage (see the landing gate).
+- The `MARKET_OBSERVED_QTY_BATCH` = 60 value. It is inferred from `docs/OPERATIONS.md` and the measured 360 calls/day; the secret itself was not read.
+- That a tick of 60 still fits the Edge function's 100 s time budget on prod. This change does not alter it.
+- The yield projections: about 30–45 ≥ $20 qty_delta sales/day, and about 250–500 distinct ≥ $20 cards in the first 30 days, rising toward 700–1,000 at steady state. These come from the 30-day per-band yields and assume ≥ $20 revisits land about 12–14 days after seeding, a gap that has not been measured. Vintage yield rests on 13 listings.
+- Nothing has run on prod.
+
+The digest's existing `qty_delta_stalled` detail still estimates "poll ticks" as days × 6. It is left verbatim (additions-only rule) and now under-reads by 2×.
+
+---
+
 ## Sold comps checked against TCGplayer: "disagrees" reads Low and never fires an alert (sold-source corroboration, Part 1)
 
 **Landed:** built 2026-12-01 on branch `sold-source-p1-corroboration`; **not merged, migrations not applied to prod, `portfolio-snapshot` not redeployed.** Migrations `20261086000000_sold_comp_corroboration.sql` (rule + alert gate + outlier column) and `20261087000000_drop_ppt_cheap_inflated.sql`.
