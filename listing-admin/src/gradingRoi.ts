@@ -115,9 +115,9 @@ export function computeGradingRoi(
  * never disagree about what a raw copy is worth.
  *
  * Mirrors `blendUnitValueCents()` in usePortfolioValuation.ts: an
- * asking-sourced comp (`browse_estimate`) or a cheap-inflated PPT comp is
- * capped at the TCGplayer market price (the shared `soldCompCappedAtTcg`) so
- * neither can inflate the raw cost the ROI table nets against. Any other real
+ * asking-sourced comp (`browse_estimate`) is capped at the TCGplayer market
+ * price (the shared `soldCompCappedAtTcg`) so it cannot inflate the raw cost
+ * the ROI table nets against. Any other real
  * sold comp is left free to exceed TCG. Reimplemented
  * here rather than imported — usePortfolioValuation.ts pulls in Supabase/React
  * Query, and this file stays a plain data transform.

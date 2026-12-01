@@ -5,6 +5,7 @@ import { supabase } from "./supabaseClient";
 import { relativeTime } from "./adminTime";
 import {
   BULK_OUTLIER_REVIEW_CAP,
+  CORROBORATION_LABEL,
   EMPTY_OUTLIER_FILTERS,
   OUTLIER_ROW_SELECT,
   PC_FLAGS,
@@ -366,6 +367,7 @@ export default function SoldCompOutlierPanel() {
                 <th>Sold comp</th>
                 <th>TCGplayer</th>
                 <th title="sold comp / TCGplayer">Ratio</th>
+                <th title="Does the comp agree with its own finish's TCGplayer market? (sold_comp_corroboration)">TCG check</th>
                 <th title="PriceCharting mapping flags">Flags</th>
                 <th>Last updated</th>
                 <th>Review</th>
@@ -401,6 +403,7 @@ export default function SoldCompOutlierPanel() {
                     <td className={row.price_ratio < 0.25 || row.price_ratio > 4 ? "admin-fail-count" : ""}>
                       {row.price_ratio}×
                     </td>
+                    <td className="text-xs">{CORROBORATION_LABEL[row.corroboration] ?? "—"}</td>
                     <td className="text-xs">{flags.length > 0 ? flags.join(", ") : "—"}</td>
                     <td className="admin-time-cell text-xs" title={row.updated_at}>
                       {relativeTime(row.updated_at)}

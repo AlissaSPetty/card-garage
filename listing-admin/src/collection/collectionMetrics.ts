@@ -437,11 +437,11 @@ function tcgRestingBand(line: PortfolioLine, now: number): ConfidenceBand {
  * True when the sold comp — not the TCG price — is the number on screen.
  *
  * MIRRORS `blendUnitValueCents()` in usePortfolioValuation.ts: value is
- * `max(tcg, sold)` except a comp `soldCompCappedAtTcg` names (an ASKING comp,
- * or a cheap-inflated PPT comp) is capped at the TCG price, so it never drives
- * the value while a TCG price exists. Both call the same predicate, which keeps
- * them in sync — this decides which input a band is a statement ABOUT, so a
- * capped line bands on the TCG price (`market`), exactly like an asking comp.
+ * `max(tcg, sold)` except a comp `soldCompCappedAtTcg` names (an ASKING comp)
+ * is capped at the TCG price, so it never drives the value while a TCG price
+ * exists. Both call the same predicate, which keeps them in sync — this
+ * decides which input a band is a statement ABOUT, so a capped line bands on
+ * the TCG price (`market`).
  */
 function soldCompDrivesValue(line: PortfolioLine): boolean {
   const sold = line.soldUnitCents;
@@ -530,10 +530,12 @@ export function confidenceBandFor(line: PortfolioLine, now = Date.now()): Confid
     updatedAt: trust.updatedAt,
     // Plausibility is judged per-finish against the TCG baseline by the
     // caller-facing helpers; a holding whose comp lost the guard would not
-    // have been stored, so nothing to re-flag here. A cheap-inflated PPT comp
-    // needs no flag either: PPT never starts "high", and the blend caps it, so
-    // `compDrivesValue` is false and the line bands on the TCG price below.
+    // have been stored, so nothing to re-flag here.
     flagged: false,
+    // An uncorroborated comp (disagrees with its finish's TCG market) is Low
+    // here exactly as on the trust meter, so it can never band `real`.
+    corroboration: trust.corroboration,
+    corroborationMarketCents: trust.corroborationMarketCents,
   }, now).tier;
   // `isRealSoldSource` is redundant with tier "high" today (only real sold
   // sources start high in soldTrustBase) and is stated anyway: "real" must
@@ -612,6 +614,8 @@ export function trustLevelFor(
     sampleSize: trust.sampleSize,
     updatedAt: trust.updatedAt,
     flagged: false,
+    corroboration: trust.corroboration,
+    corroborationMarketCents: trust.corroborationMarketCents,
   }, now).tier;
   return tier === "medium" ? { level: 2, label: "fair" } : { level: 1, label: "thin" };
 }

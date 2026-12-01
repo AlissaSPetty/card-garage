@@ -28,8 +28,8 @@
  * combineUnitValueCents(), blendUnitValueCents() and gradedUnitValueCents()
  * below must stay in sync with the identically named functions in
  * listing-admin/src/usePortfolioValuation.ts; the cap predicate
- * (soldCompCappedAtTcg → isAskingSource / pptCheapInflated) is imported from
- * _shared/listing/ppt_cheap_inflated.ts, the parity-tested copy of the ones in
+ * (soldCompCappedAtTcg → isAskingSource) is imported from
+ * _shared/listing/sold_comp_cap.ts, the parity-tested copy of the ones in
  * listing-admin/src/soldCompSource.ts. If the live blend and this one diverge,
  * the value-history chart stops describing the total above it.
  *
@@ -57,7 +57,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { serviceClient } from "../_shared/listing/supabase_admin.ts";
 import { maintenanceGate } from "../_shared/maintenance.ts";
 import { primaryPriceCentsForFinish } from "../_shared/listing/tcg_finish_scope.ts";
-import { soldCompCappedAtTcg } from "../_shared/listing/ppt_cheap_inflated.ts";
+import { soldCompCappedAtTcg } from "../_shared/listing/sold_comp_cap.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -93,9 +93,8 @@ function combineUnitValueCents(
 /**
  * Portfolio blend — sync copy of blendUnitValueCents() in
  * listing-admin/src/usePortfolioValuation.ts: the higher of TCG and sold,
- * except an asking-sourced (browse_estimate) comp or a cheap-inflated PPT comp
- * (TCG under $50, comp over 2× it) is capped at TCG so it can't inflate the
- * total. Keeps the daily snapshot equal to the live hero total.
+ * except an asking-sourced (browse_estimate) comp is capped at TCG so it
+ * can't inflate the total. Keeps the daily snapshot equal to the live hero total.
  */
 function blendUnitValueCents(
   tcgCents: number | null,

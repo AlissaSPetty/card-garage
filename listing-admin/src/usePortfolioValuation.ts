@@ -18,7 +18,12 @@ import {
 import { chunkedIn } from "./idChunks";
 import { collectionKeyPart } from "./activeCollection";
 import { acquisitionValueCents } from "./lotValueAtAdd";
-import { soldCompCappedAtTcg } from "./soldCompSource";
+import {
+  corroborationBaseline,
+  soldCompCappedAtTcg,
+  soldCompCorroborationFromCents,
+  type SoldCompCorroboration,
+} from "./soldCompSource";
 
 /**
  * POST-08 portfolio valuation — blends TCGplayer market price with the eBay
@@ -96,6 +101,16 @@ export type SoldTrustInputs = {
   updatedAt: string;
   /** coalesce(last_checked_at, updated_at) — last time we looked at all. */
   checkedAt: string;
+  /**
+   * TCG corroboration of the comp against its own finish's TCGplayer market
+   * (`soldCompCorroboration`), so the collection's confidence band agrees with
+   * the trust meter on the grid / card detail. Descriptive only — it does NOT
+   * enter `blendUnitValueCents` (the valuation and its portfolio-snapshot
+   * mirror are unchanged). Optional: absent reads as "no judgment".
+   */
+  corroboration?: SoldCompCorroboration;
+  /** The TCG market the corroboration judged against (reason line). */
+  corroborationMarketCents?: number | null;
 };
 
 /**
@@ -211,13 +226,11 @@ export function combineUnitValueCents(
 /**
  * Portfolio blend for one raw single or sealed line: `combineUnitValueCents`
  * (the higher of TCG and sold), EXCEPT a comp `soldCompCappedAtTcg` names is
- * capped at the TCGplayer price:
- * - an asking-sourced comp (`browse_estimate`), so a 4× asking outlier can't
- *   inflate the total — asking prices are what live sellers WANT, which runs
- *   materially above sold;
- * - a cheap-inflated PPT comp (`pptCheapInflated`: TCG under $50 and the comp
- *   over 2× it — graded/pricier-printing sales leaking into PPT's ungraded
- *   mean; DATA_AUDIT_FIX_PLAN.md PR 2, 2026-09-28).
+ * capped at the TCGplayer price: an asking-sourced comp (`browse_estimate`),
+ * so a 4× asking outlier can't inflate the total — asking prices are what live
+ * sellers WANT, which runs materially above sold. (The cheap-inflated PPT cap
+ * was retired 2026-12-01 with PPT's raw comps; TCG corroboration deliberately
+ * does NOT cap — operator decision, sold-source-corroboration Part 1.)
  * Any other real sold comp is left free to exceed TCG (genuine demand does).
  * With no TCG baseline the comp is all there is, so it stands.
  *
@@ -276,14 +289,24 @@ export function signedDeltaCents(card: {
 }
 
 /** Narrows a sold-comp row to the trust inputs carried on a PortfolioLine. */
-function soldTrustInputsFrom(row: SoldCompRow | undefined): SoldTrustInputs | null {
+function soldTrustInputsFrom(
+  row: SoldCompRow | undefined,
+  card: OwnedCardRow,
+): SoldTrustInputs | null {
   if (!row) return null;
+  const corr = corroborationBaseline(row.card_type, card);
   return {
     source: row.source,
     confidence: row.source_confidence,
     sampleSize: row.sample_size ?? null,
     updatedAt: row.updated_at,
     checkedAt: row.last_checked_at ?? row.updated_at,
+    corroboration: soldCompCorroborationFromCents(
+      row.average_price_cents,
+      corr.marketCents,
+      corr.highCents,
+    ),
+    corroborationMarketCents: corr.marketCents,
   };
 }
 
@@ -675,7 +698,7 @@ export function usePortfolioValuation(
         lineTotalCents,
         soldMissing: soldUnitCents == null,
         deltaCents: signedDeltaCents(card),
-        soldTrust: soldTrustInputsFrom(soldRow),
+        soldTrust: soldTrustInputsFrom(soldRow, card),
         costBasisUnitCents: costBasisUnitCents == null ? null : Math.round(costBasisUnitCents),
         costBasisTotalCents,
         unrealizedPnlCents: costBasisTotalCents == null ? null : lineTotalCents - costBasisTotalCents,

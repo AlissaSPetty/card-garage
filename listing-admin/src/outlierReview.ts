@@ -13,6 +13,8 @@
  * BULK_OUTLIER_REVIEW_CAP and therefore always fully in hand.
  */
 
+import type { SoldCompCorroboration } from "./soldCompSource";
+
 /** Mirrors public.bulk_outlier_review_cap() — keep the two in sync. */
 export const BULK_OUTLIER_REVIEW_CAP = 200;
 
@@ -25,6 +27,14 @@ export const PC_FLAGS: ReadonlyArray<{ key: PcFlag; column: string; label: strin
   { key: "console_name_mismatch", column: "pc_console_name_mismatch", label: "Set mismatch" },
   { key: "low_confidence", column: "pc_low_confidence", label: "Low confidence" },
 ];
+
+/** Short labels for the panel's "TCG check" column (admin_sold_comp_outliers.corroboration). */
+export const CORROBORATION_LABEL: Record<SoldCompCorroboration, string> = {
+  corroborated: "agrees",
+  near: "near",
+  uncorroborated: "disagrees",
+  cant_tell: "can't tell",
+};
 
 export type OutlierFilters = {
   source: string | null;
@@ -62,10 +72,17 @@ export type OutlierRow = {
   pc_console_name_mismatch: boolean | null;
   pc_low_confidence: boolean | null;
   pc_mapping_live: boolean | null;
+  /**
+   * TCG corroboration of the comp against its OWN finish's TCGplayer market
+   * (appended by 20261086000000; `sold_comp_corroboration()`, mirrored by
+   * `soldCompCorroboration()` in soldCompSource.ts). Independent of this
+   * view's closest-finish baseline, so a listed row can read `cant_tell`.
+   */
+  corroboration: SoldCompCorroboration;
 };
 
 export const OUTLIER_ROW_SELECT =
-  "pokemon_card_image_id, card_name, card_type, source, sample_size, average_price_cents, tcgplayer_price_cents, price_ratio, updated_at, baseline_finish, review_verdict, card_set, side, pc_card_number_mismatch, pc_console_name_mismatch, pc_low_confidence, pc_mapping_live";
+  "pokemon_card_image_id, card_name, card_type, source, sample_size, average_price_cents, tcgplayer_price_cents, price_ratio, updated_at, baseline_finish, review_verdict, card_set, side, pc_card_number_mismatch, pc_console_name_mismatch, pc_low_confidence, pc_mapping_live, corroboration";
 
 export const outlierKey = (r: Pick<OutlierRow, "pokemon_card_image_id" | "card_type">): string =>
   `${r.pokemon_card_image_id}::${r.card_type}`;
