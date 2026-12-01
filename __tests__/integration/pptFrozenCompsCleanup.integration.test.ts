@@ -141,7 +141,12 @@ type Outcome = {
   queued: { card_type: string; priority: number }[] | null;
 };
 
-function run(): { first: Map<string, Outcome>; second: Map<string, Outcome>; seededSnaps: number } {
+function run(): {
+  first: Map<string, Outcome>;
+  second: Map<string, Outcome>;
+  seededSnaps: number;
+  comments: Record<string, string>;
+} {
   const ids = SEEDS.map((s, i) => `('${uuid(i)}'::uuid, '${s.key}')`).join(",");
   const migration = readFileSync(MIGRATION, "utf8");
   const resultSelect = (tag: string) => `
@@ -165,6 +170,9 @@ ${migration}
 ${resultSelect("FIRST")}
 ${migration}
 ${resultSelect("SECOND")}
+select 'COMMENTS:' || json_object_agg(a.attname, col_description('public.ppt_lookup_misses'::regclass, a.attnum))::text
+  from pg_attribute a
+ where a.attrelid = 'public.ppt_lookup_misses'::regclass and a.attname in ('last_empty_at', 'empties');
 rollback;
 `;
   let stdout: string;
@@ -184,16 +192,22 @@ rollback;
     return line.slice(tag.length + 1);
   };
   const toMap = (json: string) => new Map((JSON.parse(json) as Outcome[]).map((r) => [r.key, r]));
-  return { first: toMap(grab("FIRST")), second: toMap(grab("SECOND")), seededSnaps: Number(grab("SEEDED")) };
+  return {
+    first: toMap(grab("FIRST")),
+    second: toMap(grab("SECOND")),
+    seededSnaps: Number(grab("SEEDED")),
+    comments: JSON.parse(grab("COMMENTS")) as Record<string, string>,
+  };
 }
 
 describeIfEnabled("20261084000000 retire frozen PPT sold comps (integration)", () => {
   let first: Map<string, Outcome>;
   let second: Map<string, Outcome>;
   let seededSnaps: number;
+  let comments: Record<string, string>;
 
   beforeAll(() => {
-    ({ first, second, seededSnaps } = run());
+    ({ first, second, seededSnaps, comments } = run());
   });
 
   const get = (m: Map<string, Outcome>, k: string): Outcome => {
@@ -248,6 +262,14 @@ describeIfEnabled("20261084000000 retire frozen PPT sold comps (integration)", (
     }
     // ... while the unservable PPT comp itself is still deleted
     expect(get(first, "ppt_unservable_finish").ppt_comps).toBe(0);
+  });
+
+  it("re-describes ppt_lookup_misses.last_empty_at / empties for the graded-only meaning", () => {
+    expect(comments.last_empty_at).toContain("grade host");
+    expect(comments.last_empty_at).toContain("no graded sales");
+    expect(comments.last_empty_at).toContain("2026-11-30");
+    expect(comments.last_empty_at).not.toMatch(/^Last time PPT knew the card but returned no ungraded/);
+    expect(comments.empties).toContain("no graded sales");
   });
 
   it("is a no-op on re-run", () => {

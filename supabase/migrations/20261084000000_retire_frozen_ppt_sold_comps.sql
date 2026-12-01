@@ -102,9 +102,15 @@
 -- deletes NO snapshots. It writes no value — it only removes values and
 -- enqueues work for the worker, which stays the only comp writer.
 --
+-- COLUMN COMMENTS. ppt_lookup_misses.last_empty_at / empties are re-described
+-- for the graded-only meaning of "empty" (20261077000000's comments still say
+-- "no ungraded AND no graded sold data"). Metadata only; the TTL logic lives in
+-- pptLookupCacheFresh() and is unchanged.
+--
 -- Properties: self-selecting (no hardcoded ids — the counts above are the
--- authoring-time snapshot of the same selection), data-only (no schema /
--- function / cron change), no-op-safe (re-running finds nothing). Deploy order
+-- authoring-time snapshot of the same selection), data-only apart from the two
+-- column comments (no table / function / cron change), no-op-safe (re-running
+-- finds nothing to delete and rewrites the same comments). Deploy order
 -- does not matter: the pre-change worker cannot write a PPT comp either, since
 -- PPT returns no ungraded data.
 -- ---------------------------------------------------------------------------
@@ -205,3 +211,11 @@ begin
   raise notice 'retire_frozen_ppt_sold_comps: deleted % comps; detached % snapshots (all kept); % pokemonpricetracker snapshots kept; re-enqueued % non-low-value pairs',
     v_comps, v_nulled, v_ppt_snaps_after, v_enqueued;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- ppt_lookup_misses: "empty" is graded-only now (see COLUMN COMMENTS above).
+-- ---------------------------------------------------------------------------
+comment on column public.ppt_lookup_misses.last_empty_at is
+  'Last time PPT knew the card and its grade host (ebay.salesByGrade, else prices/grades) held no grade keys — no graded sales. Set by the graded-only refresh (refreshPptGradedData) since 2026-11-30; 20261077000000-era rows meant "no ungraded AND no graded data". Never set for a card with graded data (its lookup is the refresh), nor for a missing ebay section / grade host or unparseable grade keys (logged, retried). Same TTL as last_miss_at: 7 d, 2 d newest-release sets.';
+comment on column public.ppt_lookup_misses.empties is
+  'Count of cached PPT empties (last_empty_at: card known, no graded sales). Kept apart from misses so "not in PPT" and "no graded sales in PPT" stay distinguishable.';
