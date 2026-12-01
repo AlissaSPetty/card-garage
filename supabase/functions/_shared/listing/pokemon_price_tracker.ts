@@ -22,24 +22,37 @@
  * per-grade sold aggregates (incl. smartMarketPrice) and ebay.priceHistory.psa10
  * carries per-grade daily buckets.
  *
- * Reliability rule: values are never guessed. A response is classified into
- * exactly one outcome (see fetchPptGradedByTcgplayerId) and only the two that
- * PROVE something about the card are cached in ppt_lookup_misses:
- *   - card not in PPT's database               → not_found (cached as a miss)
- *   - card known, no graded sales: NO grade-looking key at all (absent or
- *     empty ebay section included), or only explicit zero-count grade
- *     blocks                                   → empty (cached as an empty)
- *   - card known, parseable graded data        → data (persisted, NOT cached —
- *                                                the lookup is the refresh)
- *   - grade-looking keys, none parseable       → unavailable, NOT cached,
- *     logged [ppt_graded_unrecognized_shape] — a graded shape break; caching
- *     it for 7 days would hide it exactly the way the ungraded break was hidden
+ * Reliability rule: values are never guessed, and a shape we do not recognise
+ * is never cached. A response is classified into exactly one outcome (see
+ * fetchPptGradedByTcgplayerId); only the two that PROVE something about the
+ * card are cached in ppt_lookup_misses. The "grade host" is
+ * ebay.salesByGrade (confirmed live), else ebay.prices / ebay.grades.
+ *   - card not in PPT's database                → not_found (cached as a miss)
+ *   - grade host present, ZERO grade-looking keys in it (or only explicit
+ *     zero-count grade blocks)                  → empty (cached as an empty)
+ *   - parseable graded data (from the grade host, or — legacy fallback —
+ *     from grade keys sitting directly on ebay) → data (persisted, NOT cached;
+ *                                                 the lookup is the refresh)
+ *   - no ebay / ebayData / ebaySales section    → unavailable
+ *     ppt_no_ebay_section, NOT cached
+ *   - ebay present but no grade host, and nothing parseable on ebay itself
+ *                                               → unavailable
+ *     ppt_no_grade_host, NOT cached
+ *   - grade-looking keys, none parseable        → unavailable
+ *     ppt_graded_unrecognized_shape, NOT cached
  *   - HTTP error / 429 / non-JSON / fetch error → unavailable, NOT cached
+ * Every unrecognized outcome is logged [ppt_graded_unrecognized_shape] with
+ * its reason and the sorted keys of the ebay section and the grade host — a
+ * missing or renamed host is exactly the silent vendor change that hid PPT's
+ * ungraded removal for six weeks, so it must keep surfacing, never sit behind
+ * a 7-day TTL.
  *
  * Before this change a card whose ebay section had no grade keys at all came
  * back as ppt_unrecognized_ebay_shape, which was never cached: ~290 lookups a
  * day re-spent 2 credits each and ppt_lookup_misses.last_empty_at was never
- * set on prod. That case is the "empty" outcome now.
+ * set on prod. If those responses carry a grade host they are the cacheable
+ * "empty" now; if they lack one they stay uncached (accepted) — the logged
+ * keys say which, for the follow-up.
  */
 import { MAX_PLAUSIBLE_PRICE_USD } from "./plausibility.ts";
 
@@ -71,26 +84,46 @@ export type PptGradedGrade = {
   history: PptPriceHistoryDay[];
 };
 
+/** Why a card payload was not classifiable as data or a cacheable empty. */
+export type PptGradedUnrecognizedReason =
+  /** The card payload is not an object. */
+  | "ppt_card_not_object"
+  /** No ebay / ebayData / ebaySales object on the card. */
+  | "ppt_no_ebay_section"
+  /** ebay has no salesByGrade / prices / grades object and nothing on ebay
+   * itself parses as graded data. */
+  | "ppt_no_grade_host"
+  /** Grade-looking keys exist but none parses into a grade. */
+  | "ppt_graded_unrecognized_shape";
+
 /**
  * Result of the pure graded extractor (extractPptGradedSold).
  *   data         — at least one grade parsed (count >= 1 and a usable average).
- *   empty        — the card has NO graded sales: no grade-looking key at all in
- *                  the grade host (absent/empty ebay section included), or only
- *                  grade blocks with an explicit numeric zero count ("tracked,
- *                  no sales"). Cacheable.
- *   unrecognized — grade-looking keys exist but none parsed into a grade and
- *                  they are not all explicit zero-count blocks: a graded shape
- *                  break. `sample` is a truncated dump of the grade host for
- *                  the [ppt_graded_unrecognized_shape] log. NOT cacheable.
+ *   empty        — a grade host is present and the card has NO graded sales:
+ *                  zero grade-looking keys in the host, or only grade blocks
+ *                  with an explicit numeric zero count ("tracked, no sales").
+ *                  The ONLY cacheable known-card outcome.
+ *   unrecognized — anything else (see PptGradedUnrecognizedReason). Carries the
+ *                  sorted keys of the ebay section and of the grade host (when
+ *                  one exists), capped, plus a truncated sample, for the
+ *                  [ppt_graded_unrecognized_shape] log. NEVER cacheable.
  */
 export type PptGradedResult =
   | { kind: "data"; grades: PptGradedGrade[] }
   | { kind: "empty" }
-  | { kind: "unrecognized"; sample: string };
+  | {
+    kind: "unrecognized";
+    reason: PptGradedUnrecognizedReason;
+    ebayKeys: string[] | null;
+    hostKeys: string[] | null;
+    sample: string;
+  };
 
 /**
  * Outcome of one PPT card fetch. Exactly one; the caller caches only
- * `not_found` (last_miss_at) and `empty` (last_empty_at).
+ * `not_found` (last_miss_at) and `empty` (last_empty_at). `unavailable.reason`
+ * is a PptGradedUnrecognizedReason for a shape problem, else ppt_http_<n>:… /
+ * ppt_fetch_error:… / ppt_non_json:….
  */
 export type PptGradedFetchResult =
   | { kind: "data"; grades: PptGradedGrade[] }
@@ -276,29 +309,50 @@ function explicitZeroCount(block: Record<string, unknown>): boolean {
   return sawZero;
 }
 
+/** Max keys reported per object in the unrecognized-shape log. */
+const LOGGED_KEYS_CAP = 30;
+
+function loggedKeys(obj: Record<string, unknown>): string[] {
+  return Object.keys(obj).sort().slice(0, LOGGED_KEYS_CAP);
+}
+
 /**
  * Extract per-grade eBay sold aggregates + daily history from a card payload.
  * Pure + exported for Jest. Malformed grade blocks are skipped individually.
- * When nothing parses, the result says WHY (see PptGradedResult): "empty" (no
- * graded sales — cacheable) vs "unrecognized" (grade-looking keys that do not
- * parse — a shape break, never cacheable). Logging is the caller's job.
+ * When nothing parses, the result says WHY (see PptGradedResult): "empty" only
+ * when a grade host is present and holds no graded sales; every other shape is
+ * "unrecognized" and never cacheable. Logging is the caller's job.
  */
 export function extractPptGradedSold(cardPayload: unknown): PptGradedResult {
-  if (cardPayload == null) return { kind: "empty" };
   const card = asRecord(cardPayload);
-  // A card that is not an object is an envelope shape break, not "no sales".
   if (!card) {
-    return { kind: "unrecognized", sample: String(JSON.stringify(cardPayload)).slice(0, 800) };
+    return {
+      kind: "unrecognized",
+      reason: "ppt_card_not_object",
+      ebayKeys: null,
+      hostKeys: null,
+      sample: String(JSON.stringify(cardPayload)).slice(0, 800),
+    };
   }
 
   const ebay = asRecord(card.ebay) ?? asRecord(card.ebayData) ?? asRecord(card.ebaySales);
-  if (!ebay) return { kind: "empty" };
+  if (!ebay) {
+    return {
+      kind: "unrecognized",
+      reason: "ppt_no_ebay_section",
+      ebayKeys: null,
+      hostKeys: null,
+      sample: JSON.stringify(loggedKeys(card)),
+    };
+  }
 
-  // Confirmed live: salesByGrade; defensive fallbacks for older/other shapes.
-  const gradeHost = asRecord(ebay.salesByGrade) ??
+  // Confirmed live: salesByGrade; prices/grades are older/other shapes. When
+  // none exists, grade keys sitting directly on ebay are still read (legacy
+  // fallback) — but that shape can never produce a cacheable "empty".
+  const host = asRecord(ebay.salesByGrade) ??
     asRecord(ebay.prices) ??
-    asRecord(ebay.grades) ??
-    ebay;
+    asRecord(ebay.grades);
+  const gradeHost = host ?? ebay;
 
   const grades: PptGradedGrade[] = [];
   // Grade-looking keys that produced no grade, split by whether the block is
@@ -344,9 +398,19 @@ export function extractPptGradedSold(cardPayload: unknown): PptGradedResult {
   }
 
   if (grades.length > 0) return { kind: "data", grades };
-  if (unparseable > 0) {
-    return { kind: "unrecognized", sample: JSON.stringify(gradeHost).slice(0, 800) };
-  }
+
+  const unrecognized = (reason: PptGradedUnrecognizedReason): PptGradedResult => ({
+    kind: "unrecognized",
+    reason,
+    ebayKeys: loggedKeys(ebay),
+    hostKeys: host ? loggedKeys(host) : null,
+    sample: JSON.stringify(gradeHost).slice(0, 800),
+  });
+  if (unparseable > 0) return unrecognized("ppt_graded_unrecognized_shape");
+  // No recognized host: whatever is (or isn't) on ebay itself, "no graded
+  // sales" cannot be told apart from "the host moved" — never cacheable.
+  if (!host) return unrecognized("ppt_no_grade_host");
+  // Host present: zero grade-looking keys, or only zero-count blocks.
   return { kind: "empty" };
 }
 
@@ -402,14 +466,18 @@ export async function fetchPptGradedByTcgplayerId(
 
   const graded = extractPptGradedSold(card);
   if (graded.kind === "unrecognized") {
-    // Log the shape so the extractor can be extended against reality. Not
-    // cached: a graded shape break must keep showing up here, not go quiet
-    // for a 7-day TTL.
+    // Log the shape so the extractor can be extended against reality. Never
+    // cached: a missing/renamed host or an unparseable grade key must keep
+    // showing up here, not go quiet for a 7-day TTL. The key lists come
+    // first because prod logs truncate long lines.
     console.log("[ppt_graded_unrecognized_shape]", JSON.stringify({
+      reason: graded.reason,
       tcgplayerProductId: String(tcgplayerProductId),
+      ebay_keys: graded.ebayKeys,
+      host_keys: graded.hostKeys,
       sample: graded.sample,
     }));
-    return { kind: "unavailable", reason: "ppt_graded_unrecognized_shape" };
+    return { kind: "unavailable", reason: graded.reason };
   }
   return graded;
 }

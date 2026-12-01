@@ -420,10 +420,13 @@ export type PptGradedRefreshOutcome =
  *
  * Caching (see pokemon_price_tracker.ts for the full classification):
  *   data        → graded data persisted; NOT cached (the lookup is the refresh)
- *   empty       → PPT knows the card, no graded sales → last_empty_at/empties
+ *   empty       → PPT knows the card and its grade host (salesByGrade) holds
+ *                 no grade keys → last_empty_at/empties
  *   not_found   → PPT has no such card → last_miss_at/misses
- *   unavailable → HTTP error / 429 / non-JSON / fetch error / graded shape
- *                 break → NOT cached; the next pass retries
+ *   unavailable → HTTP error / 429 / non-JSON / fetch error, no ebay section
+ *                 (ppt_no_ebay_section), no grade host (ppt_no_grade_host),
+ *                 or unparseable grade keys → NOT cached; the next pass
+ *                 retries, and the shape problems log their keys
  * Cache writes are best-effort: a failure only costs a repeat lookup.
  */
 export async function refreshPptGradedData(
