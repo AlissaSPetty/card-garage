@@ -100,7 +100,7 @@ the value here and mirror it, don't let the copies drift.
 
 | Budget | Cap | Source |
 |--------|-----|--------|
-| Sold-fetch (`sold_fetch_budget` / `consume_sold_fetch_call`) | daily 5000, refill 4/min, `p_n` per call — caps the whole observed → PPT → Browse chain | SQL `20260512000000`, renamed `20260908000000` (was `ebay_finding_budget` / `consume_finding_call`) |
+| Sold-fetch (`sold_fetch_budget` / `consume_sold_fetch_call`) | daily 5000, refill 4/min, `p_n` per call — caps the whole observed → PriceCharting → Browse chain (PPT left it 2026-11-30) | SQL `20260512000000`, renamed `20260908000000` (was `ebay_finding_budget` / `consume_finding_call`) |
 | PPT — hot_mover bucket | **2500** (was 1000, was 48, was 96 shared) | SQL `20260818000000` / `20260723000000` / `20260622032000` / `20260610150000` |
 | PPT — sweep bucket | **4000** (25% of 20k ceiling); ~12–13% utilized | SQL `20260723000000` |
 | PPT cost per fetch | 2 credits (includeEbay); `days=90` window | EDGE `pokemon_price_tracker.ts` |
@@ -250,7 +250,7 @@ Source: EDGE `market_sold_comps_ingest_card.ts`
 
 | Rule | Value / condition |
 |------|-------------------|
-| Fallback chain order | observed → PPT → Browse estimate (Finding API decommissioned 2025-02-05) |
+| Fallback chain order | observed → PriceCharting → Browse estimate (Finding API decommissioned 2025-02-05; PPT was the 2nd leg until 2026-11-30, now graded-only) |
 | Dormancy streak | park in 1-year dormant tier after 3 consecutive verified-clean empties; any data resets |
 | High-value dormancy exemption | `tcgplayer_price_cents >= 5000` ($50) never goes dormant |
 | Observed fallback gates | `sample_size>=3`, `most_recent_observed_at > now-30d`, `pptSoldAcceptable()` (sealed exempt) |

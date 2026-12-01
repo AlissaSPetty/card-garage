@@ -1,13 +1,15 @@
 /**
  * The PriceCharting leg of the sold-comp fallback chain
- * (observed -> PPT -> PriceCharting -> Browse).
+ * (observed -> PriceCharting -> Browse; PPT left the chain 2026-11-30 and is a
+ * graded-only side step now — see pptGradedRefresh.test.ts).
  *
  * `supabase_admin.ts` is mocked out because it imports `npm:@supabase/supabase-js`,
  * a Deno specifier Jest cannot resolve; nothing in this file touches it (the
  * leg takes an already-built client).
  *
- * `ppt_sold_guard.ts` is mocked with a SPY so the test can assert the leg never
- * routes a PriceCharting value through the TCG-ratio write guard. That is the
+ * `ppt_sold_guard.ts` (today the observed leg's guard) is mocked with a SPY so
+ * the test can assert the leg never routes a PriceCharting value through the
+ * TCG-ratio write guard. That is the
  * single most important property here: the guard is anchored on the TCGplayer
  * price, PriceCharting deliberately diverges from it on vintage (Shining
  * Charizard raw $1,368 vs TCG $6,166 = 0.22x), so applying it would silently

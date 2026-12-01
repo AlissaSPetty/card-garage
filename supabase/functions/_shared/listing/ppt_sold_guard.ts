@@ -1,10 +1,17 @@
 /**
- * Plausibility guard for PokemonPriceTracker sold values
- * (`source='pokemonpricetracker'`) — and, since the observed-outlier cleanup
- * that followed the same audit, also for observed sold medians
- * (`source='observed'`): the logic is source-agnostic (value + sample +
- * self-consistency-gated ratio band), so the observed leg of the worker's
- * fallback chain calls the same function rather than duplicating it.
+ * Plausibility guard for observed sold medians (`source='observed'`), written
+ * originally for PokemonPriceTracker ungraded sold values
+ * (`source='pokemonpricetracker'`). The logic is source-agnostic (value +
+ * sample + self-consistency-gated ratio band), so the observed leg of the
+ * worker's fallback chain has always called this same function.
+ *
+ * 2026-11-30: the PPT caller is gone. PPT stopped serving ungraded sales on
+ * 2026-10-14 and its sold-chain leg was removed (PPT is a graded-only side
+ * step now, and graded values are never ratio-guarded — see
+ * persistPptGradedData). tryObservedSoldFallback() is the only caller; the
+ * file and function keep their PPT names to avoid churn in a guard the
+ * migrations and tests cite by name. The PPT history below is kept because
+ * it is why the guard looks the way it does.
  *
  * PPT was the last sold source with no write gate and dominated
  * admin_sold_comp_outliers in the 2026-07-08 audit (6 of 8 rows). The classic
@@ -94,9 +101,10 @@ function mostGenerousBaselineCents(
 }
 
 /**
- * True when a PPT ungraded-sold average is trustworthy enough to store.
- * A rejection means the caller should fall through to the next source in the
- * chain (Browse estimate, which has its own guard) rather than store.
+ * True when a sold average (today: an observed-sales median; originally a PPT
+ * ungraded aggregate) is trustworthy enough to store. A rejection means the
+ * caller should fall through to the next source in the chain rather than
+ * store.
  *
  * `cardLevelMarketCents` is the card's own `tcgplayer_price_cents` — the
  * fallback baseline used when the finish has NO per-finish TCG detail (the

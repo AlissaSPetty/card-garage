@@ -145,3 +145,4 @@ Do not consider this feature launched until each is checked against production:
 - [ ] Set up accounting (even just a spreadsheet) before first payment clears
 - [ ] Decide on free trial offer (MVP-02 Q1 — recommended: 14-day Seller Pro trial)
 - [ ] Decide on launch mode: open sign-up vs. waitlist (MVP-01 Q4)
+- [ ] **Resolve PokemonPriceTracker commercial-use licensing before paid launch.** PPT's terms (effective for existing accounts 2026-11-12) require a Business ($99/mo) or Enterprise plan for commercial use; we are on the $9.99 "API" plan (pricing page: "commercial use: Not included") and feed it into paid-only graded prices. Operator chose to stay on it for now (2026-11-30) — upgrade, negotiate, or drop graded before charging.

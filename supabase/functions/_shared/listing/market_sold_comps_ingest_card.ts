@@ -13,10 +13,10 @@ import {
   type SoldCompsFetchResult,
 } from "./ebay_market.ts";
 import {
-  fetchPptSoldByTcgplayerId,
+  fetchPptGradedByTcgplayerId,
   pptApiKey,
-  pptEmptyIsCacheable,
   pptLookupCacheFresh,
+  type PptGradedFetchResult,
   type PptGradedResult,
 } from "./pokemon_price_tracker.ts";
 import {
@@ -84,7 +84,10 @@ export type PrepareCardSoldFinishesResult = {
 export type ProcessSoldFinishOptions = {
   recordSnapshots: boolean;
   refreshTier: string;
-  /** PPT budget bucket: 'hot_mover' for priority queue items, 'sweep' for background. */
+  /**
+   * Budget bucket for the PPT graded refresh AND the PriceCharting leg:
+   * 'hot_mover' for priority queue items, 'sweep' for background.
+   */
   pptBucket?: string;
 };
 
@@ -140,14 +143,15 @@ const DORMANT_EMPTY_STREAK = 3;
 
 /**
  * Observed-sales fallback (Phase 3): our own sold events, now exclusively
- * qty_delta — a quantity we watched decrease on a known eBay listing. Per-finish,
- * unlike PPT, so it applies to every queue item. Requires a meaningful recent
+ * qty_delta — a quantity we watched decrease on a known eBay listing.
+ * Per-finish, so it applies to every queue item. Requires a meaningful recent
  * sample: >= 3 events with the most recent inside 30 days.
  *
  * This leg used to be dominated by disappearance inference, which was removed
  * in 20260928000000 after sampling measured its precision below 1%. qty_delta
  * only fires on multi-quantity listings, so this leg is now RARE (86 lifetime
- * events at removal) — expect most cards to fall straight through to PPT.
+ * events at removal) — expect most cards to fall straight through to
+ * PriceCharting / Browse.
  */
 async function tryObservedSoldFallback(
   admin: ServiceAdmin,
@@ -171,8 +175,8 @@ async function tryObservedSoldFallback(
   // human marked a deal listing sold, corroborated by a getItem 404/410/qty-0 —
   // see market-listing-mark-sold + 20261008000000) is sufficient on its own.
   // The plausibility gate below still applies, so an implausibly-low confirmed
-  // price is rejected and falls through to PPT/Browse rather than repricing the
-  // card. The unique index caps it at one such event per listing.
+  // price is rejected and falls through to PriceCharting/Browse rather than
+  // repricing the card. The unique index caps it at one such event per listing.
   if (!data) return null;
   const hasUserConfirmed = (data.user_confirmed_count ?? 0) >= 1;
   if (data.sample_size < 3 && !hasUserConfirmed) return null;
@@ -182,18 +186,20 @@ async function tryObservedSoldFallback(
     return null;
   }
 
-  // Plausibility gate (2026-07-08 audit, observed leg): the same
-  // self-consistency-gated ratio band as the PPT path — the guard logic is
-  // source-agnostic. All 7 observed rows in that audit's outliers panel were
-  // Reverse Holo medians sitting far below their finish's TCG market price;
-  // 5 of those baselines were self-inconsistent thin vintage markets (single
-  // TCG listing, market outside its own low..high — eBay may well be the
-  // truer number, so those are accepted and stay visible in the outliers
-  // panel), but the two with trustworthy baselines (Gengar (16) at 0.18x,
+  // Plausibility gate (2026-07-08 audit, observed leg): the
+  // self-consistency-gated ratio band from ppt_sold_guard.ts, written for the
+  // retired PPT ungraded leg — the guard logic is source-agnostic, and this
+  // leg is now its only caller. All 7 observed rows in that audit's outliers
+  // panel were Reverse Holo medians sitting far below their finish's TCG
+  // market price; 5 of those baselines were self-inconsistent thin vintage
+  // markets (single TCG listing, market outside its own low..high — eBay may
+  // well be the truer number, so those are accepted and stay visible in the
+  // outliers panel), but the two with trustworthy baselines (Gengar (16) at 0.18x,
   // Rattata 071/109 at 0.05x) were genuinely implausible — wrong-card /
   // damaged-copy contamination of what was then the disappearance inference
   // (removed 20260928000000; the guard stays, it is source-agnostic).
-  // Returning null falls through to PPT/Browse, which carry their own guards.
+  // Returning null falls through to PriceCharting/Browse (Browse carries its
+  // own guard; PriceCharting deliberately has none — see its docblock).
   //
   // Sealed used to be blanket-exempt here ("observed is their ONLY sold source,
   // and their baseline is card-level only"). 2026-07-25: it has a baseline now —
@@ -260,16 +266,15 @@ async function tryObservedSoldFallback(
  * source='pokemonpricetracker_history' rows (plain insert behind the
  * graded_history_high_water() per-grade high-water mark — PostgREST
  * on_conflict cannot target the partial dedup index, and the single-writer
- * worker makes the high-water approach race-free; mirrors the ungraded
- * pokemonpricetracker_history pattern in processSoldFinish()).
+ * worker makes the high-water approach race-free).
  *
  * NO ratio guard: graded prices are legitimately 10–30x the raw TCG baseline,
  * so pptSoldAcceptable() does not apply — dollarsToCents bounds inside the
  * extractor are the only value gate.
  *
  * Best-effort by design: every failure is console-logged only. Graded data is
- * supplemental — a graded write failure must never fail or dead-letter the
- * ungraded queue item.
+ * supplemental to the queue item's sold comp — a graded write failure must
+ * never fail or dead-letter the item.
  */
 async function persistPptGradedData(
   admin: ServiceAdmin,
@@ -352,17 +357,6 @@ async function persistPptGradedData(
 }
 
 /**
- * PokemonPriceTracker fallback for when the Finding proxy fails.
- *
- * PPT data is card-level (ungraded eBay sold aggregate), not finish-level, so
- * it is applied ONLY to the card's primary active finish — one number is
- * never duplicated across finish rows. Budget-gated (2 credits per call,
- * free tier 100/day) and inert when POKEMONPRICETRACKER_API_KEY is unset.
- *
- * Returns null when the fallback does not apply (caller keeps the original
- * error path so the queue retries the Finding proxy later).
- */
-/**
  * Newest-release-set membership (newest_release_card_sets(5), top-5 since
  * migration 20260818000000) with a per-isolate cache — one RPC round trip per
  * worker run, not per item. Fails closed to `false` on RPC error (callers
@@ -396,58 +390,72 @@ async function isNewestReleaseSet(
   return newestSetsCache.sets.has(cardSet);
 }
 
-/**
- * True when an operator 'bad_data' review blocked PPT for this (card, finish)
- * — see sold_comp_source_blocks (20261082000000). A read error FAILS OPEN
- * (returns false and logs): failing closed would let one DB blip replace good
- * PPT comps with weaker Browse estimates across a whole worker run.
- */
-export async function pptSoldSourceBlocked(
-  admin: ServiceAdmin,
-  cardId: string,
-  cardType: MarketCardType,
-): Promise<boolean> {
-  const { data, error } = await admin
-    .from("sold_comp_source_blocks")
-    .select("pokemon_card_image_id")
-    .eq("pokemon_card_image_id", cardId)
-    .eq("card_type", cardType)
-    .eq("source", "pokemonpricetracker")
-    .maybeSingle();
-  if (error) {
-    console.error("sold_comp_source_blocks read error:", error.message);
-    return false;
-  }
-  return data != null;
-}
+/** What one refreshPptGradedData() call did — returned for tests and logs. */
+export type PptGradedRefreshOutcome =
+  /** No lookup: key unset, no product id, not the primary finish, a fresh
+   * ppt_lookup_misses entry, or the daily budget was refused/errored. */
+  | "skipped"
+  | PptGradedFetchResult["kind"];
 
-export async function tryPptSoldFallback(
+/**
+ * PokemonPriceTracker GRADED refresh — a side step of processSoldFinish(), NOT
+ * a sold-comp source. It never returns a value for market_sold_comps.
+ *
+ * PPT has served graded sales only since 2026-10-14 (see the module docblock of
+ * pokemon_price_tracker.ts for the evidence). Until 2026-11-30 this was
+ * tryPptSoldFallback(), the 2nd leg of the sold chain; its ungraded branch —
+ * the sold_comp_source_blocks check (20261082000000), the pptSoldAcceptable()
+ * write guard and its sold_comp_guard_rejections log, and the
+ * source='pokemonpricetracker' comp it returned — had been dead since the
+ * upstream change and was removed rather than left dormant.
+ *
+ * Everything that decides WHO spends PPT credits is unchanged, so graded
+ * coverage does not regress: the API key and product-id checks, the
+ * primary-finish-only rule (PPT data is card-level, so one lookup per card,
+ * never one per finish), the ppt_lookup_misses cache check, the 2-credit
+ * consume_ppt_call() in the caller's hot_mover/sweep bucket, the fetch,
+ * persistPptGradedData(), and miss caching for a card PPT does not know. The
+ * call site also runs where the old leg did (only after the observed leg came
+ * back empty).
+ *
+ * Caching (see pokemon_price_tracker.ts for the full classification):
+ *   data        → graded data persisted; NOT cached (the lookup is the refresh)
+ *   empty       → PPT knows the card and its grade host (salesByGrade) holds
+ *                 no grade keys → last_empty_at/empties
+ *   not_found   → PPT has no such card → last_miss_at/misses
+ *   unavailable → HTTP error / 429 / non-JSON / fetch error, no ebay section
+ *                 (ppt_no_ebay_section), no grade host (ppt_no_grade_host),
+ *                 or unparseable grade keys → NOT cached; the next pass
+ *                 retries, and the shape problems log their keys
+ * Cache writes are best-effort: a failure only costs a repeat lookup.
+ */
+export async function refreshPptGradedData(
   admin: ServiceAdmin,
   card: PokemonCardCompSource,
   cardType: MarketCardType,
   sealed: boolean,
   pptBucket = "sweep",
-): Promise<SoldCompsFetchResult | null> {
+): Promise<PptGradedRefreshOutcome> {
   const apiKey = pptApiKey();
-  if (!apiKey) return null;
+  if (!apiKey) return "skipped";
 
   const productId = card.tcgplayer_product_id;
-  if (productId == null || String(productId).trim() === "") return null;
+  if (productId == null || String(productId).trim() === "") return "skipped";
 
   const primaryFinish: MarketCardType = sealed
     ? "Normal"
     : (cardHasTcgPricingScope(card)
       ? tcgplayerActiveFinishes(card)
       : marketCompFinishesFallback())[0];
-  if (cardType !== primaryFinish) return null;
+  if (cardType !== primaryFinish) return "skipped";
 
   // Negative-result cache: cards PPT does not know burn 2 credits per lookup
   // and retry churn repeats that daily. Skip cards that missed within the TTL
   // — 7 days normally, 2 days for newest-release-set cards (PPT adds new sets
   // within days, so the long cache holds closed exactly while the answer is
   // flipping to yes; see pptMissCacheFresh). The same row also caches a
-  // PPT "empty" (known card, no ungraded AND no graded data) under
-  // last_empty_at, same TTL — see pptLookupCacheFresh (data-audit PR 6).
+  // PPT "empty" (known card, no graded sales) under last_empty_at, same TTL —
+  // see pptLookupCacheFresh (data-audit PR 6).
   const { data: missRow } = await admin
     .from("ppt_lookup_misses")
     .select("last_miss_at, last_empty_at")
@@ -460,117 +468,38 @@ export async function tryPptSoldFallback(
       Date.now(),
     )
   ) {
-    return null;
+    return "skipped";
   }
 
   const { data: budgetOk, error: budgetErr } = await admin
     .rpc("consume_ppt_call", { p_n: 2, p_bucket: pptBucket });
   if (budgetErr) {
     console.error("consume_ppt_call error:", budgetErr.message);
-    return null;
+    return "skipped";
   }
-  if (budgetOk === false) return null;
+  if (budgetOk === false) return "skipped";
 
-  const { sold: result, graded } = await fetchPptSoldByTcgplayerId(apiKey, productId);
-
-  // Graded persistence happens BEFORE any guard/empty/miss branching below —
-  // an ungraded guard rejection (returns null → Browse fallback) or a
-  // graded-only card (ungraded "empty") must still keep its graded data.
-  if (graded && graded.kind === "data") {
-    await persistPptGradedData(admin, card, primaryFinish, graded);
-  }
-
-  // Per-card source block (20261082000000): an operator judged this pair's
-  // PPT comp bad_data, and PPT has no mapping to negative-cache, so without
-  // this the same aggregate is written straight back. Checked after graded
-  // persistence on purpose — the block covers the ungraded value that was
-  // reviewed, not the per-grade prices.
-  if (result.kind === "data" && await pptSoldSourceBlocked(admin, card.id, cardType)) {
-    console.log("[ppt_sold_blocked]", JSON.stringify({
-      card: card.id,
-      cardType,
-      average_cents: result.averageCents,
-    }));
-    return null;
-  }
+  const result = await fetchPptGradedByTcgplayerId(apiKey, productId);
 
   if (result.kind === "data") {
-    // Plausibility gate (2026-07-08 audit): reject values out of the
-    // sold_comp_ratio_ok band vs the finish's TCG price — but only when that
-    // baseline is self-consistent (market inside its own low..high); when
-    // TCG's own numbers disagree, PPT is as likely to be the correct one.
-    // Returning null (not clean-empty) falls through to the Browse-estimate
-    // fallback, which carries its own guard — last-known-good values are
-    // still kept if nothing downstream produces an acceptable result.
-    const baseline = sealed
-      ? null
-      : tcgFinishBaselineForFinish(
-        card,
-        primaryFinish as "Normal" | "Holo" | "Reverse Holo",
-      );
-    if (
-      !pptSoldAcceptable(
-        result.averageCents,
-        result.sampleSize,
-        baseline,
-        sealed ? null : (card.tcgplayer_price_cents ?? null),
-      )
-    ) {
-      console.log("[ppt_sold_fallback] rejected", JSON.stringify({
-        card: card.id,
-        cardType,
-        average_cents: result.averageCents,
-        sample: result.sampleSize,
-        baseline,
-      }));
-      await logGuardRejection(admin, {
-        cardId: card.id,
-        cardType,
-        source: "pokemonpricetracker",
-        rejectedAverageCents: result.averageCents,
-        sampleSize: result.sampleSize,
-        baseline,
-      });
-      return null;
-    }
-    return {
-      averageCents: result.averageCents,
-      sampleSize: result.sampleSize,
-      source: "pokemonpricetracker",
-      minCents: result.minCents,
-      maxCents: result.maxCents,
-      mostRecentSoldCents: result.mostRecentSoldCents,
-      mostRecentSoldEndAt: result.mostRecentSoldEndAt,
-      raw: { source: "pokemonpricetracker" },
-      priceHistory: result.priceHistory,
-    };
-  }
-  if (result.kind === "empty") {
-    // Cache the empty so later lookups skip PPT within the TTL — but only when
-    // graded is not data: a graded-only card keeps paying for the lookup
-    // because that lookup is what refreshes its graded prices. Kept apart from
-    // `misses` (last_empty_at / empties) so "not in PPT" and "PPT has no
-    // sales" stay distinguishable. Best-effort: a cache-write failure only
-    // costs a repeat lookup.
-    if (pptEmptyIsCacheable(result, graded)) {
-      const { data: prevRow } = await admin
-        .from("ppt_lookup_misses")
-        .select("empties")
-        .eq("pokemon_card_image_id", card.id)
-        .maybeSingle();
-      const { error: emptyErr } = await admin.from("ppt_lookup_misses").upsert({
-        pokemon_card_image_id: card.id,
-        last_empty_at: new Date().toISOString(),
-        empties: (prevRow?.empties ?? 0) + 1,
-      });
-      if (emptyErr) console.error("ppt_lookup_misses empty write:", emptyErr.message);
-    }
-    return null;
-  }
-  // Card not in PPT's database — cache the miss so retries don't re-burn
-  // credits for 7 days. Other "unavailable" reasons (rate limit, transient
-  // HTTP, unknown shape) are NOT cached; the queue retries them normally.
-  if (result.kind === "unavailable" && result.reason === "ppt_no_card_in_response") {
+    await persistPptGradedData(admin, card, primaryFinish, result);
+  } else if (result.kind === "empty") {
+    // Kept apart from `misses` (last_empty_at / empties) so "not in PPT" and
+    // "PPT has no graded sales" stay distinguishable.
+    const { data: prevRow } = await admin
+      .from("ppt_lookup_misses")
+      .select("empties")
+      .eq("pokemon_card_image_id", card.id)
+      .maybeSingle();
+    const { error: emptyErr } = await admin.from("ppt_lookup_misses").upsert({
+      pokemon_card_image_id: card.id,
+      last_empty_at: new Date().toISOString(),
+      empties: (prevRow?.empties ?? 0) + 1,
+    });
+    if (emptyErr) console.error("ppt_lookup_misses empty write:", emptyErr.message);
+  } else if (result.kind === "not_found") {
+    // Card not in PPT's database — cache the miss so retries don't re-burn
+    // credits for 7 days.
     const { data: prevMiss } = await admin
       .from("ppt_lookup_misses")
       .select("misses")
@@ -582,7 +511,8 @@ export async function tryPptSoldFallback(
       misses: (prevMiss?.misses ?? 0) + 1,
     });
   }
-  return null;
+  // "unavailable" is deliberately not cached; the queue retries it normally.
+  return result.kind;
 }
 
 /**
@@ -612,10 +542,11 @@ const CATALOG_CARD_GAME: PriceChartingGame = "pokemon";
  * PriceCharting stores ONE ungraded price per product — it has no finish
  * concept at all. Writing that number to every active finish would duplicate a
  * single figure across Normal/Holo/Reverse Holo rows that genuinely trade
- * apart, which is the same "one number, many finish rows" mistake the PPT leg's
- * primary-finish gate exists to prevent. Holo first because a card that HAS a
- * holo printing is overwhelmingly traded as the holo (and the vintage chase
- * tail this source exists for is holo by construction); Normal otherwise.
+ * apart, which is the same "one number, many finish rows" mistake the PPT
+ * graded refresh's primary-finish gate exists to prevent. Holo first because a
+ * card that HAS a holo printing is overwhelmingly traded as the holo (and the
+ * vintage chase tail this source exists for is holo by construction); Normal
+ * otherwise.
  *
  * Pure + exported for Jest.
  */
@@ -634,13 +565,14 @@ export function priceChartingTargetFinish(
 }
 
 /**
- * PriceCharting fallback (3rd in chain: observed → PPT → PriceCharting →
- * Browse). The SECOND real-sold vendor, added 2026-09-09 — see
- * docs/PRICECHARTING_FEASIBILITY_SPIKE.md and the module docblock of
- * pokemon_price_charting.ts.
+ * PriceCharting fallback (2nd in chain: observed → PriceCharting → Browse).
+ * Added 2026-09-09 as the SECOND real-sold vendor — see
+ * docs/decisions/PRICECHARTING_FEASIBILITY_SPIKE.md and the module docblock of
+ * pokemon_price_charting.ts. Since PPT went graded-only (upstream 2026-10-14,
+ * removed from the chain 2026-11-30) it is the only third-party real-sold
+ * source for raw cards.
  *
- * Placed AFTER PPT (PPT stays the primary real-sold source, and it carries a
- * sample count and history PriceCharting does not) and BEFORE Browse (a
+ * Placed AFTER observed (our own ground truth) and BEFORE Browse (a
  * transaction-derived aggregate always beats a median of ASKING listings).
  *
  * Mapping is resolve-once: the catalog→PriceCharting-id search is rate-limited,
@@ -843,7 +775,7 @@ function ebayBrowseCertId(): string | null {
 }
 
 /**
- * Browse API fallback (4th in chain): active BIN listings lower quartile (P25)
+ * Browse API fallback (3rd and last in chain): active BIN listings lower quartile (P25)
  * as a sold price proxy — see browseAskingEstimateCents for why not the median.
  * Also writes those listings to market_rss_cards + market_rss_active_observations
  * so the card detail BIN section stays current without a separate crawl.
@@ -1069,13 +1001,32 @@ export async function processSoldFinish(
   const cardSet = (card.card_set ?? "").trim();
 
   // eBay Finding API was decommissioned 2025-02-05 — skip it entirely and go
-  // straight to the fallback chain: observed sales → PPT → PriceCharting →
-  // Browse BIN estimate. PriceCharting sits after PPT (which carries a sample
-  // count and history it does not) and before Browse (a transaction-derived
-  // aggregate always beats a median of ASKING listings).
+  // straight to the fallback chain: observed sales → PriceCharting → Browse
+  // BIN estimate. PriceCharting sits before Browse because a
+  // transaction-derived aggregate always beats a median of ASKING listings.
+  const observed = await tryObservedSoldFallback(admin, card, cardType, sealed);
+
+  // PokemonPriceTracker GRADED refresh — a side step, never a sold comp (PPT
+  // serves graded sales only since 2026-10-14). It runs exactly where the old
+  // PPT leg did — only when the observed leg came back empty — so the
+  // (card, finish, bucket) population that spends PPT credits is unchanged.
+  // Isolated: graded data is supplemental, so a PPT/DB/parse failure here is
+  // logged and the item carries on to PriceCharting/Browse — it must never
+  // fail or dead-letter the sold-comp item.
+  if (!observed) {
+    try {
+      await refreshPptGradedData(admin, card, cardType, sealed, pptBucket);
+    } catch (e) {
+      console.error("[ppt_graded_refresh_error]", JSON.stringify({
+        card: card.id,
+        cardType,
+        message: String((e as Error | null)?.message ?? e).slice(0, 200),
+      }));
+    }
+  }
+
   const fallback =
-    (await tryObservedSoldFallback(admin, card, cardType, sealed)) ??
-    (await tryPptSoldFallback(admin, card, cardType, sealed, pptBucket)) ??
+    observed ??
     (await tryPriceChartingSoldFallback(admin, card, cardType, sealed, pptBucket)) ??
     (await tryBrowseSoldFallback(admin, appId, card, cardType, sealed));
   if (!fallback) {
@@ -1099,7 +1050,7 @@ export async function processSoldFinish(
   const prevCompId = existing?.id ?? null;
 
   // A 0-sample result is a verified clean empty — the fallbacks return sampleSize=0
-  // for confirmed no-data (observed summary too sparse, PPT no sales, Browse no items).
+  // for confirmed no-data (Browse no items, or a guard-rejected Browse estimate).
   //
   // sampleSize NULL is NOT an empty result: it means the source that produced
   // the value provides no count (PriceCharting returns a bare current
@@ -1177,50 +1128,6 @@ export async function processSoldFinish(
         });
       if (snapErr) {
         errors.push(`market_sold_comp_snapshots: ${snapErr.message}`);
-      }
-    }
-
-    // Historical backfill from PPT's priceHistory (only ever populated on the
-    // PPT leg — naturally a no-op for observed/browse-estimate results).
-    // Idempotent via a MAX(ingested_at) high-water mark per card+finish, since
-    // the queue worker is single-writer (no concurrent-insert race to guard
-    // against with a DB constraint). No ratio guard against today's TCG
-    // baseline — a baseline from months ago isn't comparable (see plan doc).
-    if (recordSnapshots && sold.priceHistory && sold.priceHistory.length > 0) {
-      const { data: maxRow } = await admin
-        .from("market_sold_comp_snapshots")
-        .select("ingested_at")
-        .eq("pokemon_card_image_id", card.id)
-        .eq("card_type", String(cardType))
-        .eq("source", "pokemonpricetracker_history")
-        .order("ingested_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      const sinceIso = maxRow?.ingested_at ?? null;
-      const newDays = sold.priceHistory.filter(
-        (d) => sinceIso == null || d.dateIso > sinceIso,
-      );
-      if (newDays.length > 0) {
-        const { error: histErr } = await admin
-          .from("market_sold_comp_snapshots")
-          .insert(newDays.map((d) => ({
-            pokemon_card_image_id: card.id,
-            card_type: String(cardType),
-            market_sold_comp_id: soldRow?.id ?? prevCompId ?? null,
-            search_query: q,
-            average_price_cents: d.averageCents,
-            sample_size: d.sampleSize,
-            min_price_cents: null,
-            max_price_cents: null,
-            most_recent_sold_price_cents: null,
-            most_recent_sold_end_at: null,
-            source: "pokemonpricetracker_history",
-            source_confidence: null,
-            ingested_at: d.dateIso,
-          })));
-        if (histErr) {
-          errors.push(`market_sold_comp_snapshots (history): ${histErr.message}`);
-        }
       }
     }
   }

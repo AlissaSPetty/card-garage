@@ -20,7 +20,11 @@ export type SoldCompsFetchResult = {
    *          market_sold_comps.sample_size's comment (20261050000000).
    */
   sampleSize: number | null;
-  /** Where the value came from: observed | pokemonpricetracker | pricecharting | browse_estimate | none. */
+  /**
+   * Where the value came from: observed | pricecharting | browse_estimate | none.
+   * (pokemonpricetracker stopped being a sold source on 2026-11-30 — PPT is
+   * graded-only upstream; historical rows keep the label.)
+   */
   source: string;
   minCents?: number | null;
   maxCents?: number | null;
@@ -29,8 +33,6 @@ export type SoldCompsFetchResult = {
   raw?: Record<string, unknown>;
   /** For source=observed: weighted avg confidence of underlying events (1.0 = all qty-delta). */
   sourceConfidence?: number | null;
-  /** For source=pokemonpricetracker: daily sold-price history to backfill as dated snapshot rows. */
-  priceHistory?: { dateIso: string; averageCents: number; sampleSize: number }[];
 };
 
 /** Active BIN listing from Browse `item_summary` search. */
