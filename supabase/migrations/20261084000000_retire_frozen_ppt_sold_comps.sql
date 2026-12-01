@@ -38,11 +38,13 @@
 --     market_sold_comp_id (144 of them PPT-sourced); 11,637 snapshot rows have
 --     source='pokemonpricetracker' in total. None of them is deleted.
 --   * 7 rows back market_deal_finder (7 of 1,731 deal rows, 7 cards, TCG
---     $23.92–$194.51). Those 7 deals disappear when this applies: the deal was
---     being priced against a PPT comp last valued 2026-10-11..10-14, and every
---     one of the 7 was re-checked verified-empty 2026-11-22..11-25 (no live
---     source has a number for it). Their next scheduled pass is 2026-12-13..16;
---     a deal returns only if that pass produces a PriceCharting/Browse value.
+--     $23.92–$194.51); re-measured 2026-12-01: 8 of 1,719 (8 cards, TCG
+--     $19.99–$194.51) — the view moves with live listings. Those deals
+--     disappear when this applies: each was priced against a PPT comp last
+--     valued 2026-10-11..10-14, and each was re-checked verified-empty
+--     2026-11-22..11-30 (no live source has a number for it). They are
+--     re-enqueued below, so their next pass is minutes away; a deal returns
+--     only if that pass produces a PriceCharting/Browse value.
 --
 -- FOREIGN KEYS (checked on prod 2026-11-30 via pg_constraint, and in the
 -- migrations): exactly ONE constraint references market_sold_comps —
@@ -62,25 +64,24 @@
 -- recomputes pokemon_card_images.last_sold_comp_at from the card's remaining
 -- comps on delete — the intended effect.
 --
--- RE-ENQUEUE (deliberately narrow). A deleted pair is otherwise left to its
--- normal refresh path. 61 of the 91 have one: 59 numbered singles priced at or
--- above the low-value threshold, on their primary finish, are reached by the
--- Part B rotation (market_sold_sweep_background, when next_sold_refresh_at
--- comes due), and 2 sealed products by market_sold_enqueue_sealed(). 7 more
--- (5 low-value-excluded, 2 priced under the threshold) are held out of every
--- automatic path by the low-value policy on purpose and are not re-enqueued.
--- But a numbered single whose tcgplayer_price_cents IS NULL is reached by
--- NOTHING: Part B, Part C, the high-value backfill and the PriceCharting-mapped
--- enqueuer all require a TCG price, and none of these cards is a hot mover or
--- in a newest-release set. 23 of the 91 are such cards (12 on Normal, their
--- primary finish; 11 on Holo, which they no longer list as primary — all 23
--- servable). Deleting their comp without a re-enqueue
--- would leave them with no sold value forever; one background enqueue at
--- priority 35 (the Part B band they would have been refreshed in) gives each
--- one pass through observed -> PriceCharting -> Browse, after which they are
--- back to "no rotation reaches them" — a pre-existing gap, flagged as a
--- follow-up, not fixed here. market_sold_enqueue_background() re-checks
--- servability and the low-value exclusion itself.
+-- RE-ENQUEUE. Every deleted (card, finish) pair that is not low-value-excluded
+-- gets one market_sold_enqueue_background(card, finish, 35) — priority 35, the
+-- Part B band. "Low-value-excluded" is the predicate that function and every
+-- automatic enqueuer use: pokemon_card_market_refresh.low_value_excluded_at IS
+-- NOT NULL (the function re-checks it, and finish servability, itself). Why
+-- every pair rather than only the unreachable ones: without it a deleted pair
+-- shows no value until its normal path comes round — Part B when
+-- next_sold_refresh_at comes due (weeks; ~1 year for a dormant card), the
+-- sealed sweep for sealed, and NEVER for a numbered single with no TCG price
+-- (Part B, Part C, the high-value backfill and the PriceCharting-mapped
+-- enqueuer all require one). One prompt pass through observed -> PriceCharting
+-- -> Browse replaces each frozen value with a current one or a verified-empty
+-- placeholder. A pair priced under the low-value threshold but not yet
+-- flagged is enqueued too; that pass sets the flag (one baseline fetch, by
+-- policy). Measured on prod 2026-12-01 (read-only): 91 pairs, 5 of them
+-- low-value-excluded, so this enqueues 86 — all 86 servable, none already
+-- queued. 23 of the 86 are the no-TCG-price singles, which are back to "no
+-- rotation reaches them" after this pass: a pre-existing gap, a follow-up.
 --
 -- CONCURRENCY. The target rows are locked FOR UPDATE by the same statement
 -- that captures their ids, and stay locked to commit. While locked, no worker
@@ -142,16 +143,20 @@ begin
     from public.market_sold_comp_snapshots
    where source = 'pokemonpricetracker';
 
-  -- Pairs no automatic enqueuer will ever reach once their comp is gone
-  -- (see header). Collected BEFORE the delete; enqueued AFTER it.
+  -- Every target pair that is not low-value-excluded (see header) — the same
+  -- predicate market_sold_enqueue_background() applies. Collected BEFORE the
+  -- delete; enqueued AFTER it.
   select coalesce(array_agg(c.pokemon_card_image_id order by c.id), '{}'),
          coalesce(array_agg(c.card_type order by c.id), '{}')
     into v_re_cards, v_re_types
     from public.market_sold_comps c
-    join public.pokemon_card_images p on p.id = c.pokemon_card_image_id
    where c.id = any (v_comp_ids)
-     and nullif(btrim(p.card_number), '') is not null
-     and p.tcgplayer_price_cents is null;
+     and not exists (
+           select 1
+             from public.pokemon_card_market_refresh r
+            where r.pokemon_card_image_id = c.pokemon_card_image_id
+              and r.low_value_excluded_at is not null
+         );
 
   -- 1. Detach the history explicitly (what ON DELETE SET NULL would do), so
   --    the snapshots survive whatever the FK's delete action is.
@@ -191,12 +196,12 @@ begin
       v_ppt_snaps_before, v_ppt_snaps_after;
   end if;
 
-  -- 4. One pass for the pairs nothing else would ever refresh.
+  -- 4. One prompt pass for every pair that is not low-value-excluded.
   for i in 1 .. coalesce(array_length(v_re_cards, 1), 0) loop
     perform public.market_sold_enqueue_background(v_re_cards[i], v_re_types[i], 35);
     v_enqueued := v_enqueued + 1;
   end loop;
 
-  raise notice 'retire_frozen_ppt_sold_comps: deleted % comps; detached % snapshots (all kept); % pokemonpricetracker snapshots kept; % unreachable pairs re-enqueued',
+  raise notice 'retire_frozen_ppt_sold_comps: deleted % comps; detached % snapshots (all kept); % pokemonpricetracker snapshots kept; re-enqueued % non-low-value pairs',
     v_comps, v_nulled, v_ppt_snaps_after, v_enqueued;
 end $$;

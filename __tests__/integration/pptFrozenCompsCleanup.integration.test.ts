@@ -2,8 +2,9 @@
 // (workstream ppt-graded-only): the migration deletes every
 // source='pokemonpricetracker' market_sold_comps row, KEEPS every snapshot
 // (operator decision — PPT's history stays), detaches the snapshots from the
-// deleted comps, and re-enqueues exactly the pairs no rotation would reach
-// (numbered singles with no TCG price).
+// deleted comps, and re-enqueues every deleted pair that is not
+// low-value-excluded (review fix 5; market_sold_enqueue_background() still
+// skips an unservable finish on its own).
 //
 // How: seeds rows, runs the migration file's SQL VERBATIM (twice — the second
 // run must be a no-op), reads the outcome back as JSON, then ROLLS BACK — all
@@ -78,6 +79,15 @@ const SEEDS: Seed[] = [
   { key: "ppt_history_only", cardNumber: "PPT-9", cardCents: 700,
     byFinish: { Normal: { market_cents: 700 } },
     comps: [{ finish: "Normal", source: "browse_estimate", snaps: 1 }], orphanPptSnaps: 4 },
+  // Priced under the threshold but NOT flagged: the predicate is the flag.
+  { key: "ppt_sub_threshold_unflagged", cardNumber: "PPT-10", cardCents: 70,
+    byFinish: { Normal: { market_cents: 70 } },
+    comps: [{ finish: "Normal", source: "pokemonpricetracker", snaps: 1 }] },
+  // Comp on a finish the card no longer lists: deleted, but the enqueue
+  // function refuses an unservable finish.
+  { key: "ppt_unservable_finish", cardNumber: "PPT-11", cardCents: 900,
+    byFinish: { Holofoil: { market_cents: 900 } },
+    comps: [{ finish: "Reverse Holo", source: "pokemonpricetracker", snaps: 1 }] },
 ];
 
 const uuid = (i: number) => `00000000-0000-4000-8084-${String(i + 1).padStart(12, "0")}`;
@@ -222,13 +232,22 @@ describeIfEnabled("20261084000000 retire frozen PPT sold comps (integration)", (
     expect(get(first, "observed_null_tcg").attached_snaps).toBe(1);
   });
 
-  it("re-enqueues ONLY numbered singles with no TCG price, at priority 35, on the deleted finish", () => {
+  it("re-enqueues every deleted pair that is not low-value-excluded, at priority 35, on the deleted finish", () => {
+    expect(get(first, "ppt_priced_primary").queued).toEqual([{ card_type: "Holo", priority: 35 }]);
     expect(get(first, "ppt_null_tcg_normal").queued).toEqual([{ card_type: "Normal", priority: 35 }]);
     expect(get(first, "ppt_null_tcg_holo").queued).toEqual([{ card_type: "Holo", priority: 35 }]);
-    for (const k of ["ppt_priced_primary", "ppt_sealed", "ppt_low_value", "ppt_and_pc", "pc_only",
-      "observed_null_tcg", "ppt_history_only"]) {
+    expect(get(first, "ppt_sealed").queued).toEqual([{ card_type: "Normal", priority: 35 }]);
+    // only the PPT pair on a card that also has a PriceCharting comp
+    expect(get(first, "ppt_and_pc").queued).toEqual([{ card_type: "Normal", priority: 35 }]);
+    expect(get(first, "ppt_sub_threshold_unflagged").queued).toEqual([{ card_type: "Normal", priority: 35 }]);
+  });
+
+  it("does not enqueue a low-value-excluded pair, an unservable finish, or a card whose comps were not deleted", () => {
+    for (const k of ["ppt_low_value", "ppt_unservable_finish", "pc_only", "observed_null_tcg", "ppt_history_only"]) {
       expect(get(first, k).queued).toBeNull();
     }
+    // ... while the unservable PPT comp itself is still deleted
+    expect(get(first, "ppt_unservable_finish").ppt_comps).toBe(0);
   });
 
   it("is a no-op on re-run", () => {
