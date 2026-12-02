@@ -134,11 +134,21 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## new-release-cooling-off
 - Status: in-progress
 - Owner: lead (new-release-cooling-off session); per-PR run mode asked fresh each PR
-- Updated: 2026-12-02T07:05Z
+- Updated: 2026-12-02T07:40Z
 - Task: Umbrella for `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (spec branch `new-release-price-discovery-spec`, docs PR #121). Show new-set prices live as "price discovery" (singles 60 d, sealed 45 d, provisional until the ME06 re-measure ~2027-01-05); quarantine launch week (presale + days 0–7) from derived systems. Step 0 DONE 2026-12-01: operator accepted all 11 recommendations + PR 1 gates (recorded in the plan decisions log); spec pushed as docs PR #121; ME06 day-60 re-measure reminder routine set for 2027-01-05T14:00Z (`trig_01B7eA1fggxxmydeeTPEE69p`).
 - PRs: [ ] PR 1 display chip / latest-sale-first / public-page caveats · [ ] PR 2 movement since release + chart markers · [ ] PR 3 SQL/Edge phase helpers + delta/Hot 24 gate (`20261100000000`) · [ ] PR 4 alert pause (`20261101000000`) · [ ] PR 5 observed comp + dormancy (`20261102000000`) · [ ] PR 6 corroboration → cant_tell, outliers (`20261103000000`; #120 MERGED 2026-12-02 as c973b1f — unblocked) · [ ] PR 7 deal finder (`20261104000000`) · [ ] PR 8 digest baselines (`20261105000000`; #119 merged — restate from `20261091000000`. ALSO folds in, by agreement with the sold-source lead 2026-12-02, the `qty_delta_stalled` detail fix: `floor(v_qty_delta_stale_days * 6)` → `* 12` and comment "~18 poll ticks" → "~36 poll ticks" (qty poll 12×/day since #119); flag in PR 8 body as a deliberate non-additive line; docs PR #124 references it)
-- Next: PR 3 built + lead-verified, PR open awaiting landing decision (branch `price-discovery/pr3-delta-gate`, stacked on PR 1); PR 5 next — ask (a)/(b) + confirm gates 5.1–5.3; then PR 5 immediately after (operator-approved order 2026-12-02: 3 → 5 → 4 → 6 → 7 → 8). PR 1 (#122) + PR 2 (#123) open, awaiting landing decisions (merge order #121 → #122 → #123).
+- Next: PR 3 built + lead-verified, PR open awaiting landing decision (branch `price-discovery/pr3-delta-gate`, stacked on PR 1); PR 3 = #125. PR 5 in progress (Agent-Teams, gates = recommendations, branch `price-discovery/pr5-observed-launch-week` stacked on PR 3); then PR 5 immediately after (operator-approved order 2026-12-02: 3 → 5 → 4 → 6 → 7 → 8). PR 1 (#122) + PR 2 (#123) open, awaiting landing decisions (merge order #121 → #122 → #123).
 - Blocker: none. Pre-PR-3 prod measurements DONE 2026-12-02 (operator re-authed CLI; `/tmp/pd/a.sql`, `b1`–`b5`, recorded in the plan on #121): b1 clean; b2 zero launch-week observed sales; b4 101 pairs gated, 0 in Hot 24 (stale launch-period deltas); b5 ME06 sealed 15/23 already dormant, ME07 presale sealed 16/22 on empty streak 1–2 (PR 5 time-sensitive).
+
+## price-discovery-pr5-observed-launch-week
+- Status: in-progress
+- Owner: lead (new-release-cooling-off session), run mode (a) Agent-Teams (operator, 2026-12-02); build delegated to an ic-specialist
+- Updated: 2026-12-02T07:40Z
+- Task: PR 5 — `market_observed_sold_summary_since()` (migration `20261102000000`, reserved, free) + worker reads post-launch-week observed summary once enough later sales exist (else full summary flagged `raw.launch_week_included`) + launch-week empties don't advance `consecutive_empty_sold_count` (dormancy). Branch `price-discovery/pr5-observed-launch-week`, STACKED on `price-discovery/pr3-delta-gate` (#125; needs its Edge `price_discovery.ts`). Land order: migration BEFORE Edge deploy.
+- Decisions: 5.1 existing bar on post-launch events; 5.2 fallback = full summary flagged; 5.3 launch week only (operator "yes", 2026-12-02; recorded in plan decisions log on #121).
+- Measured 2026-12-02 (prod read-only, re-run): b2 zero presale/launch-week observed sales (effect nil today); b5 ME06 sealed 15/23 dormant, ME06 singles 1 dormant, ME07 presale sealed 16/22 on empty streak 1–2, 0 parked.
+- Next: IC building. Separate one-off un-park proposal (SQL, NOT run) to the operator.
+- Blocker: none
 
 ## price-discovery-pr3-delta-gate
 - Status: in-progress
