@@ -372,17 +372,17 @@ describe("value confidence", () => {
     ).toBe("estimated");
   });
 
-  it("never bands an uncorroborated real-sold comp as real", () => {
-    // Observed, fresh, well-sampled: "real" on its own…
-    const ok = realTrust({ source: "observed", confidence: 1, corroboration: "corroborated" });
+  it("never bands an uncorroborated non-observed real-sold comp as real", () => {
+    // finding_api (legacy real eBay sold, High by source): "real" on its own…
+    const ok = realTrust({ source: "finding_api", confidence: null, corroboration: "corroborated" });
     expect(
       confidenceBandFor(line({ soldTrust: ok, soldUnitCents: 12_000, tcgUnitCents: 10_000 }), NOW),
     ).toBe("real");
     // …but disagreeing with the finish's TCG market makes it Low: it drives
     // the value, so the line reads estimated.
     const bad = realTrust({
-      source: "observed",
-      confidence: 1,
+      source: "finding_api",
+      confidence: null,
       corroboration: "uncorroborated",
       corroborationMarketCents: 4_000,
     });
@@ -395,11 +395,24 @@ describe("value confidence", () => {
     ).toBe("market");
     // near / can't-tell leave the tier alone.
     for (const corroboration of ["near", "cant_tell"] as const) {
-      const t = realTrust({ source: "observed", confidence: 1, corroboration });
+      const t = realTrust({ source: "finding_api", confidence: null, corroboration });
       expect(
         confidenceBandFor(line({ soldTrust: t, soldUnitCents: 12_000, tcgUnitCents: 10_000 }), NOW),
       ).toBe("real");
     }
+  });
+
+  it("exempts an uncorroborated observed comp: it bands as its tier says (operator decision 2026-12-01)", () => {
+    const obs = realTrust({
+      source: "observed",
+      confidence: 1,
+      corroboration: "uncorroborated",
+      corroborationMarketCents: 4_000,
+    });
+    expect(
+      confidenceBandFor(line({ soldTrust: obs, soldUnitCents: 12_000, tcgUnitCents: 4_000 }), NOW),
+    ).toBe("real");
+    expect(trustLevelFor(line({ soldTrust: obs, soldUnitCents: 12_000, tcgUnitCents: 4_000 }), NOW).level).toBe(3);
   });
 
   it("counts a medium-trust comp sitting UNDER the TCG price as market", () => {

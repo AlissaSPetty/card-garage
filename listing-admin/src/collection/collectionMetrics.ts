@@ -533,7 +533,9 @@ export function confidenceBandFor(line: PortfolioLine, now = Date.now()): Confid
     // have been stored, so nothing to re-flag here.
     flagged: false,
     // An uncorroborated comp (disagrees with its finish's TCG market) is Low
-    // here exactly as on the trust meter, so it can never band `real`.
+    // here exactly as on the trust meter, so it can never band `real` —
+    // except an observed comp, which soldTrustAssessment exempts
+    // (uncorroboratedDemotes), so it bands exactly as its tier says.
     corroboration: trust.corroboration,
     corroborationMarketCents: trust.corroborationMarketCents,
   }, now).tier;

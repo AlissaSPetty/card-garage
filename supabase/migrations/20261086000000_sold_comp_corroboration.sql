@@ -41,10 +41,13 @@
 -- 2. due_sold_threshold_alerts() restated from its latest definition
 --    (20261074000000; prod body verified identical 2026-12-01) VERBATIM except
 --    ONE predicate: the cheap-inflated PPT gate is replaced by
---      and public.sold_comp_corroboration(msc.average_price_cents,
---            c.tcgplayer_prices_by_finish, a.card_type::text) <> 'uncorroborated'
---    An uncorroborated comp never fires a sold_above / sold_below alert;
---    near and cant_tell still fire. RETURNS TABLE shape unchanged, so
+--      and (msc.source = 'observed'
+--           or public.sold_comp_corroboration(msc.average_price_cents,
+--                c.tcgplayer_prices_by_finish, a.card_type::text) <> 'uncorroborated')
+--    An uncorroborated comp never fires a sold_above / sold_below alert,
+--    EXCEPT an observed comp (our own qty_delta sales -- operator decision
+--    2026-12-01, PR #120: exempt from the consequences); near and cant_tell
+--    still fire. The class itself is source-agnostic. RETURNS TABLE shape unchanged, so
 --    `create or replace` keeps the grants (service_role re-asserted anyway).
 --
 -- 3. admin_sold_comp_outliers restated from its latest definition
@@ -207,10 +210,17 @@ as $$
     -- Nor a comp that DISAGREES with its own finish's TCGplayer market
     -- (20261086000000, sold-source-corroboration Part 1; replaces the retired
     -- cheap-inflated PPT gate of 20261074000000). near / cant_tell still fire.
-    -- sold_comp_corroboration() never returns NULL, so `<>` is NULL-safe.
-    and public.sold_comp_corroboration(
-      msc.average_price_cents, c.tcgplayer_prices_by_finish, a.card_type::text
-    ) <> 'uncorroborated'
+    -- EXCEPT observed comps (our own qty_delta sales): operator decision
+    -- 2026-12-01 -- they still fire when uncorroborated. Mirrors
+    -- uncorroboratedDemotes() in listing-admin/src/soldCompSource.ts.
+    -- sold_comp_corroboration() never returns NULL, so `<>` is NULL-safe;
+    -- is_real_sold_source() above already excludes a NULL source.
+    and (
+      msc.source = 'observed'
+      or public.sold_comp_corroboration(
+           msc.average_price_cents, c.tcgplayer_prices_by_finish, a.card_type::text
+         ) <> 'uncorroborated'
+    )
     and (
       (a.alert_kind = 'sold_above' and msc.average_price_cents >= a.threshold_cents)
       or (a.alert_kind = 'sold_below' and msc.average_price_cents <= a.threshold_cents)

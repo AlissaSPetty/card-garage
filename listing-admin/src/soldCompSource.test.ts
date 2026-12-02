@@ -15,6 +15,7 @@ import {
   soldTrustAssessment,
   soldTrustFor,
   soldTrustTooltip,
+  uncorroboratedDemotes,
   SOLD_COMP_RATIO_MAX,
   SOLD_COMP_RATIO_MIN,
   SOLD_COMP_TRUST_MAX_RATIO,
@@ -385,7 +386,7 @@ describe("soldTrustFor", () => {
     expect(assessment.tier).toBe("high");
   });
 
-  it("un-dims a well-sampled real-sold comp modestly over the band, but it stays Low (uncorroborated)", () => {
+  it("un-dims a well-sampled observed comp modestly over the band; uncorroborated but exempt, so it keeps its tier", () => {
     // Eevee-173 class: $59.13 over a $13.14 Holo market (4.5x) on n=204.
     const eeveeCard = {
       tcgplayer_prices_by_finish: { Holofoil: { market_cents: 1314 } },
@@ -400,9 +401,10 @@ describe("soldTrustFor", () => {
     };
     const { assessment } = soldTrustFor(observedRow, "Holo", eeveeCard);
     expect(assessment.flagged).toBe(false); // carve-out: no ⚠, no "under review"
-    // …but 4.5x disagrees with the TCG market, so the tier is Low with the
-    // corroboration reason (sold-source-corroboration Part 1, 2026-12-01).
-    expect(assessment.tier).toBe("low");
+    // 4.5x disagrees with the TCG market: the reason line is shown, but an
+    // observed comp is EXEMPT from the demotion (operator decision 2026-12-01,
+    // PR #120), so it keeps its High tier.
+    expect(assessment.tier).toBe("high");
     expect(assessment.reasons).toContain(
       "Disagrees with TCGplayer market ($13.14) — possible wrong match",
     );
@@ -451,6 +453,21 @@ describe("soldTrustFor — TCG corroboration", () => {
     const asking = soldTrustFor(row(1000, "browse_estimate"), "Normal", card).assessment;
     expect(asking.tier).toBe("low");
     expect(asking.reasons).toEqual(["asking prices, not sold data"]);
+  });
+
+  it("exempts observed: reason line kept, tier not dropped", () => {
+    const obs = { ...row(2100, "observed"), source_confidence: 1, sample_size: 12 };
+    const { assessment } = soldTrustFor(obs, "Normal", card);
+    expect(assessment.tier).toBe("high");
+    expect(assessment.reasons).toContain("Disagrees with TCGplayer market ($10.00) — possible wrong match");
+    // A thin observed comp keeps exactly the tier it would have without corroboration.
+    const thin = soldTrustFor({ ...obs, sample_size: 1 }, "Normal", card).assessment;
+    expect(thin.tier).toBe("medium");
+    // PriceCharting with the same disagreement is still demoted.
+    expect(soldTrustFor(row(2100), "Normal", card).assessment.tier).toBe("low");
+    expect(uncorroboratedDemotes("observed")).toBe(false);
+    expect(uncorroboratedDemotes("pricecharting")).toBe(true);
+    expect(uncorroboratedDemotes(null)).toBe(true);
   });
 
   it("judges the high end on its own finish with the wide low side", () => {

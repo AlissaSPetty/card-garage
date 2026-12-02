@@ -8,7 +8,9 @@
 //      — the same table the TS copy (soldCompSource.ts) is pinned to by
 //      __tests__/listingPipeline/soldCompCorroboration.test.ts.
 //   2. The alert gate: an uncorroborated real-sold comp never fires a
-//      sold_above / sold_below alert; corroborated, near and cant_tell still do.
+//      sold_above / sold_below alert — EXCEPT an observed comp (operator
+//      decision 2026-12-01: observed is exempt); corroborated, near and
+//      cant_tell still fire.
 //   3. admin_sold_comp_outliers: the appended `corroboration` column, and an
 //      unchanged row set (only ratio outliers, own-finish judgement).
 //   4. ppt_cheap_inflated() is gone.
@@ -74,8 +76,18 @@ const ALERT_CASES: AlertCase[] = [
     alertKind: "sold_below", threshold: 5000, corroboration: "uncorroborated", expectFires: false,
   },
   {
-    label: "uncorroborated observed comp does NOT fire either (source-agnostic)",
+    label: "uncorroborated observed comp (2.5x) STILL fires sold_above (observed exempt, 2026-12-01)",
     byFinish: N(1000), finish: "Normal", source: "observed", compCents: 2500,
+    alertKind: "sold_above", threshold: 2000, corroboration: "uncorroborated", expectFires: true,
+  },
+  {
+    label: "uncorroborated observed comp (0.3x) STILL fires sold_below (observed exempt)",
+    byFinish: N(10000), finish: "Normal", source: "observed", compCents: 3000,
+    alertKind: "sold_below", threshold: 5000, corroboration: "uncorroborated", expectFires: true,
+  },
+  {
+    label: "uncorroborated PriceCharting comp on the SAME figures as the observed case does NOT fire",
+    byFinish: N(1000), finish: "Normal", source: "pricecharting", compCents: 2501,
     alertKind: "sold_above", threshold: 2000, corroboration: "uncorroborated", expectFires: false,
   },
   {
@@ -127,6 +139,7 @@ describeIfEnabled("sold-comp TCG corroboration (20261086000000, integration)", (
     inBand: randomUUID(), // Normal $10 market, comp $25 (2.5x) — NOT an outlier (inside 0.25..4)
     ownFinishUnpriced: randomUUID(), // Holo comp, only Normal priced — outlier vs Normal, cant_tell
     lowValue: randomUUID(), // Normal 50c market — excluded from the view by the low-value line
+    observedFar: randomUUID(), // observed Normal 10x — listed; the class still reads uncorroborated
   };
 
   const must = <T,>(res: { data: T; error: unknown }): T => {
@@ -228,6 +241,8 @@ describeIfEnabled("sold-comp TCG corroboration (20261086000000, integration)", (
     await insertComp(outlierIds.ownFinishUnpriced, "Holo", "pricecharting", 9000);
     await insertCard(outlierIds.lowValue, 103, N(50), 50);
     await insertComp(outlierIds.lowValue, "Normal", "pricecharting", 5000);
+    await insertCard(outlierIds.observedFar, 104, N(1000), 1000);
+    await insertComp(outlierIds.observedFar, "Normal", "observed", 10000);
   }, 60_000);
 
   afterAll(async () => {
@@ -283,7 +298,11 @@ describeIfEnabled("sold-comp TCG corroboration (20261086000000, integration)", (
       ) as { pokemon_card_image_id: string; card_type: string; corroboration: string; side: string }[];
       const byId = new Map(rows.map((r) => [r.pokemon_card_image_id, r]));
       // Row set: the two ratio outliers only.
-      expect([...byId.keys()].sort()).toEqual([outlierIds.farHigh, outlierIds.ownFinishUnpriced].sort());
+      expect([...byId.keys()].sort()).toEqual(
+        [outlierIds.farHigh, outlierIds.ownFinishUnpriced, outlierIds.observedFar].sort(),
+      );
+      // The observed exemption is about consequences, not the class.
+      expect(byId.get(outlierIds.observedFar)!.corroboration).toBe("uncorroborated");
       expect(byId.get(outlierIds.farHigh)!.corroboration).toBe("uncorroborated");
       expect(byId.get(outlierIds.farHigh)!.side).toBe("high");
       // The view's closest-finish baseline flags it; the own-finish rule cannot judge it.

@@ -236,8 +236,9 @@ function soldTrustBase(
  * (< THIN_SAMPLE_MIN) and one for a stale value (> 21 days); a
  * plausibility-flagged value is ALWAYS low — flagged can never look confident;
  * and an `uncorroborated` comp (disagrees with its own finish's TCGplayer
- * market, `soldCompCorroboration`) is ALWAYS low too. Corroborated / near /
- * can't-tell leave the tier unchanged.
+ * market, `soldCompCorroboration`) is low too — EXCEPT an `observed` comp
+ * (`uncorroboratedDemotes`), which keeps its tier and only gains the reason
+ * line. Corroborated / near / can't-tell leave the tier unchanged.
  */
 export function soldTrustAssessment(
   input: {
@@ -253,7 +254,8 @@ export function soldTrustAssessment(
     flagReason?: string;
     /**
      * TCG corroboration class (`soldCompCorroboration`). Only
-     * `uncorroborated` changes anything: tier Low + a reason line. The other
+     * `uncorroborated` changes anything: a reason line, plus tier Low unless
+     * the source is exempt (`uncorroboratedDemotes`: observed is). The other
      * classes leave the tier as is — corroboration never RAISES a tier.
      */
     corroboration?: SoldCompCorroboration | null;
@@ -278,7 +280,7 @@ export function soldTrustAssessment(
     reasons.push(input.flagReason ?? "outside plausible range vs TCGplayer");
   }
   if (input.corroboration === "uncorroborated") {
-    tier = "low";
+    if (uncorroboratedDemotes(input.source)) tier = "low";
     // A flagged comp already says it disagrees with TCGplayer; one line is enough.
     if (!input.flagged) reasons.push(uncorroboratedReason(input.corroborationMarketCents));
   }
@@ -491,6 +493,21 @@ export function soldCompCorroboration(
 ): SoldCompCorroboration {
   const b = corroborationBaseline(cardType, card);
   return soldCompCorroborationFromCents(compCents, b.marketCents, b.highCents);
+}
+
+/**
+ * Whether an `uncorroborated` class carries consequences for this comp's
+ * source: trust tier Low and exclusion from sold-threshold alerts. Operator
+ * decision (2026-12-01, PR #120): `observed` comps — our own qty_delta sales,
+ * a watched quantity decrease on a known listing — are EXEMPT. They keep the
+ * "Disagrees" reason line (and the outlier view still shows the class) but
+ * keep their tier and still alert; when our own sale disagrees with TCGplayer
+ * that is evidence about the market, not a wrong match. MUST stay in sync with
+ * the `msc.source = 'observed'` exemption in due_sold_threshold_alerts()
+ * (20261086000000).
+ */
+export function uncorroboratedDemotes(source: string | null | undefined): boolean {
+  return source !== "observed";
 }
 
 /** Trust-meter reason line for an uncorroborated comp. */
