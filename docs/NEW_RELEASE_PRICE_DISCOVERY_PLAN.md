@@ -121,6 +121,35 @@ constant below is **provisional** until then.
   - b4: delta-gate reach;
   - b5: window cards already parked dormant.
 
+**Measured 2026-12-02 (prod, read-only; `/tmp/pd/a.sql`, `b1.sql`–`b5.sql`):**
+- **a (phases today):**
+  - ME06: Delta Reign: 141 singles + 23 sealed in `discovery`, day 26.
+  - McDonald's Promos 2026: 15 singles in `discovery`, day 26.
+  - ME07: Flowing Fists: 22 sealed in `presale`, release 2027-02-06, day −66.
+  - Nothing is in `launch_week` today.
+- **b1 (rolling-date suspects): clean.** The only presale/launch-week set is ME07 (unpinned, first seen 2026-11-20, 66 days out), so no `rolling_suspect`. PR 3 is not blocked on this.
+- **b2 (observed sales by age at sale): zero presale or launch-week observed sales in any set** (ME04, ME05, 30th Celebration, Classic Collection, ME06). PR 5's observed-comp rule has **no measured effect today**, as anticipated. Ship it anyway, since #119 is growing observed volume. Days 8–59 singles sold at a median 1.23× (ME06) to 3.01× (ME05) of today's TCG market.
+- **b3 (in-window cards on derived surfaces now):**
+  - Hot 24 and hot sealed movers: 0 of 24/25.
+  - Outlier queue: 4 `presale` (ME07 sealed) + 1 `discovery`, of 334.
+  - Deals: 0 in launch week, 2 in `discovery`.
+  - Alerts: 0 in-window.
+  - Holdings: 0 in-window.
+- **b4 (delta-gate reach): 101 (card, finish) pairs currently produce a non-null delta and would be NULLed. 0 are in Hot 24 or hot sealed.** Most are **not** recent sets:
+  - ME05 (day 138): 61 pairs;
+  - 30th Celebration (day 77): 17;
+  - ME06: 16;
+  - ME07: 4;
+  - McDonald's: 3.
+
+  Snapshots are change-only, so a card whose price hasn't changed since launch week still has a launch-week OLD leg months later. Its delta is "launch-week price → today" and is gated until the next change. That is the self-limiting rule in B.4, but **it is not bounded by day 8**. Decide in PR 3 whether that is wanted, or whether to bound the gate (e.g. also require the NEW leg ≤ day 60).
+- **b5 (in-window cards already dormant):**
+  - **ME06 sealed: 15 of 23 already parked dormant** (empty streak ≥ 3) at day 26.
+  - ME06 singles: 1 of 141.
+  - **ME07 presale sealed: 16 of 22 have an empty streak of 1–2** and will park for 365 days before they even release, unless PR 5's dormancy rule lands first.
+
+  PR 5's rule does not un-park cards that are already dormant. Un-parking the 15 would be a one-off data change and needs operator approval.
+
 ---
 
 ## Definitions and the window constants
