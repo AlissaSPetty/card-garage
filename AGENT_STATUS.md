@@ -131,6 +131,15 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## new-release-cooling-off
+- Status: in-progress
+- Owner: lead (new-release-cooling-off session); per-PR run mode asked fresh each PR
+- Updated: 2026-12-02T04:34Z
+- Task: Umbrella for `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (spec on local branch `new-release-price-discovery-spec` @ 827d997, not pushed). Show new-set prices live as "price discovery" (singles 60 d, sealed 45 d, provisional until the ME06 re-measure ~2027-01-05); quarantine launch week (presale + days 0–7) from derived systems. Step 0: operator answering the plan's 11 open questions + whether to push the spec branch.
+- PRs: [ ] PR 1 display chip / latest-sale-first / public-page caveats · [ ] PR 2 movement since release + chart markers · [ ] PR 3 SQL/Edge phase helpers + delta/Hot 24 gate (`20261100000000`) · [ ] PR 4 alert pause (`20261101000000`) · [ ] PR 5 observed comp + dormancy (`20261102000000`) · [ ] PR 6 corroboration → cant_tell, outliers (`20261103000000`, blocked on #120) · [ ] PR 7 deal finder (`20261104000000`) · [ ] PR 8 digest baselines (`20261105000000`, coordinate with #119)
+- Next: record operator answers in the plan's decisions log; then PR 1 (ask (a)/(b) + its 4 decision gates).
+- Blocker: none for PR 1. Before PR 3: `/tmp/pd/a.sql` + `/tmp/pd/b.sql` do NOT exist on this machine (only `/tmp/cool/`), and prod CLI access was unconfirmed on 2026-12-01.
+
 ## ppt-graded-only
 - Status: done
 - Owner: lead (dev-29 data check-in session), run mode (a) Agent-Teams (operator, 2026-11-30); build delegated to an ic-specialist
