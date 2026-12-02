@@ -26,13 +26,16 @@ export type TopSetCard = {
    *  back to "Normal" when absent (e.g. sealed products). */
   finishes?: string[];
   /**
-   * The set's release date, for the launch-window "New release" badge. This
-   * carousel features the newest set by construction, so the price on most of
-   * its tiles IS a launch-window price — exactly the case the TCG "Asking"
-   * badge cannot see (a presale row has a real `market_cents`).
+   * The set's release date, for the price-discovery "Price discovery · day N"
+   * / "Presale" chip. This carousel features the newest set by construction,
+   * so the price on most of its tiles IS a launch-window price — exactly the
+   * case the TCG "Asking" badge cannot see (a presale row has a real
+   * `market_cents`).
    */
   setReleaseDate?: string | null;
-  /** Sealed products are not flagged (measured 1.01x through a launch window). */
+  /** Sealed uses the 45-day window (price-discovery plan PR 1, 2026-12-01) —
+   *  no longer suppressed (the 2026-09-22 "sealed measured 1.01×" figure was
+   *  n=1 inside the launch-window price freeze; re-measured at 1.5–1.8×). */
   isSealed?: boolean;
 };
 
@@ -94,7 +97,7 @@ export function LatestSetCarousel({
         {cards.map((c, i) => {
           const finish = c.finishes?.[0] ?? "Normal";
           // Gated on a price: a badge beside an em-dash describes nothing.
-          // Up to two: "New release" and/or "Asking" (tcgPriceBadges).
+          // Up to two: price-discovery/"Presale" and/or "Asking" (tcgPriceBadges).
           const badges =
             c.priceCents != null
               ? tcgPriceBadges(c.priceBasis ?? null, {
@@ -120,10 +123,11 @@ export function LatestSetCarousel({
                   {badges.map((b) => (
                     <span
                       key={b.label}
-                      className="tcg-basis-badge tcg-basis-badge--sm"
+                      className={`tcg-basis-badge tcg-basis-badge--sm${b.variant ? ` tcg-basis-badge--${b.variant}` : ""}`}
                       title={b.title}
+                      aria-label={b.label}
                     >
-                      {b.label}
+                      {b.shortLabel ?? b.label}
                     </span>
                   ))}
                 </span>
