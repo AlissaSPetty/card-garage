@@ -993,6 +993,23 @@ Record every decision-gate answer here, dated, so parallel agents don't re-ask. 
   - Display A.1–A.5.
   - Protection B.1–B.7.
   - No value predictions.
+- **2026-12-01 (operator, Step 0 — "good with all recommendations"):** all 11 open
+  questions answered with the recommendation:
+  1. Protections key on launch week (presale + days 0–7); labels key on the discovery
+     window. 2. Corroboration `cant_tell` in launch week only. 3. Deal finder hides
+     presale + launch week, labels days 8–59 (sealed 8–44). 4. Free/anon see the one-line
+     movement figure; the chart stays paid. 5. Graded alerts pause in launch week too.
+     6. Launch-week empties do not count toward 365-day dormancy. 7. JSON-LD omits
+     `offers` in presale + launch week. 8. The bulk wrong-match RPC refuses launch-week
+     pairs. 9. Portfolio launch markers only for a held set ≥ 5% of the total. 10. Rolling
+     release dates: rely on `suspicious_release_dates` + one-row overrides, no new code;
+     b1 must be clean before PR 3 lands. 11. Re-measure on 2027-01-05 (ME06 day 60; a
+     scheduled reminder was set up); adjust all three constant copies in one PR if the
+     ±10% day moves > 7 days.
+  - PR 1 decision gates (same answer): 1.1 `Price discovery · day N` / `Presale`, neutral
+    styling, A.2 tooltips. 1.2 Last sale is the headline only when a dated sale is ≤ 14
+    days old. 1.3 Narrow tiles show `Day N` with the full label in title/aria. 1.4 = Q7.
+  - The spec branch is pushed and opened as a docs PR.
 
 ---
 
