@@ -1,7 +1,9 @@
 /**
  * "Price discovery" phase helpers — Edge (Deno) copy (plan:
- * `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md`, PR 3). No consumer yet; the sold
- * worker reads it from PR 5 (launch-week observed-sale handling).
+ * `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md`, PR 3). Consumed by the sold
+ * worker since PR 5 (`market_sold_comps_ingest_card.ts`: the observed leg's
+ * launch-week cut via `observedSummaryCut()`, and launch-week empties not
+ * counting toward dormancy via `inLaunchWeek()`).
  *
  * A card/product is in one of five phases, keyed on whole UTC calendar days
  * since `pokemon_card_images.set_release_date` (day 0 = release day; the
@@ -47,6 +49,21 @@ export const PRICE_DISCOVERY_SEALED_DAYS = 45;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Window of the `market_observed_sold_summary` view (and of
+ * `market_observed_sold_summary_since()`, 20261102000000): `observed_at >
+ * now() - interval '90 days'`. Edge-only; not part of the three-copy sync.
+ */
+export const OBSERVED_SUMMARY_WINDOW_DAYS = 90;
+
+/** UTC day index (days since the epoch) of a release date, or null when absent/unparseable. */
+function releaseDayIndex(releaseDate: string | null | undefined): number | null {
+  if (!releaseDate) return null;
+  const releaseMs = Date.parse(releaseDate);
+  if (!Number.isFinite(releaseMs)) return null;
+  return Math.floor(releaseMs / DAY_MS);
+}
+
 export type PriceDiscoveryPhase = "presale" | "launch_week" | "discovery" | "settled" | "null";
 
 /**
@@ -58,10 +75,8 @@ export function priceDiscoveryDay(
   releaseDate: string | null | undefined,
   asOf: number = Date.now(),
 ): number | null {
-  if (!releaseDate) return null;
-  const releaseMs = Date.parse(releaseDate);
-  if (!Number.isFinite(releaseMs)) return null;
-  const releaseDay = Math.floor(releaseMs / DAY_MS);
+  const releaseDay = releaseDayIndex(releaseDate);
+  if (releaseDay == null) return null;
   const asOfDay = Math.floor(asOf / DAY_MS);
   return asOfDay - releaseDay;
 }
@@ -87,4 +102,31 @@ export function priceDiscoveryPhase(
 /** "In launch week" = presale OR launch_week — every launch-week protection keys on this. */
 export function inLaunchWeek(phase: PriceDiscoveryPhase): boolean {
   return phase === "presale" || phase === "launch_week";
+}
+
+/**
+ * The observed-sales comp's launch-week cut (plan B.2, PR 5): the first instant
+ * after launch week, `release_date + (LAUNCH_WEEK_LAST_DAY + 1)` days at 00:00
+ * UTC, as an ISO string, which is what the worker passes as `p_since` to
+ * `market_observed_sold_summary_since()`.
+ *
+ * Non-null only while the 90-day observed window still holds launch-week time
+ * AND there is post-launch time to summarise: `now >= cut` and
+ * `cut > now - OBSERVED_SUMMARY_WINDOW_DAYS`, i.e. day 8 through day 97. Null:
+ *   - no (or an unparseable) release date;
+ *   - presale or launch week (day <= 7): the full summary IS launch week, so
+ *     it is used as today;
+ *   - day 98+: the plain 90-day window already starts after the cut.
+ * Type-independent (sealed and singles alike).
+ */
+export function observedSummaryCut(
+  releaseDate: string | null | undefined,
+  now: number = Date.now(),
+): string | null {
+  const releaseDay = releaseDayIndex(releaseDate);
+  if (releaseDay == null) return null;
+  const cutMs = (releaseDay + LAUNCH_WEEK_LAST_DAY + 1) * DAY_MS;
+  if (now < cutMs) return null;
+  if (cutMs <= now - OBSERVED_SUMMARY_WINDOW_DAYS * DAY_MS) return null;
+  return new Date(cutMs).toISOString();
 }

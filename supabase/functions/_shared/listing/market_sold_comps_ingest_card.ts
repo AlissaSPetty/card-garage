@@ -55,6 +55,7 @@ import {
   type SoldSourceUnavailableReason,
 } from "./sold_source_coverage.ts";
 import { nextSoldRefreshAtIso } from "./market_refresh.ts";
+import { inLaunchWeek, observedSummaryCut, priceDiscoveryPhase } from "./price_discovery.ts";
 import { lowValueExclusionFields } from "./low_value_guard.ts";
 import type { MarketCardType } from "./rss_market.ts";
 import { serviceClient } from "./supabase_admin.ts";
@@ -142,6 +143,65 @@ async function logGuardRejection(
 const DORMANT_EMPTY_STREAK = 3;
 
 /**
+ * Empty-streak bookkeeping for ONE verified-clean empty result (pure; the
+ * caller only invokes it when the pass came back empty).
+ *
+ * Launch week (presale or day 0-7, `inLaunchWeek()` — price-discovery PR 5,
+ * plan B.2 "Dormancy"): an empty is expected ("no one has sold it YET"), so it
+ * does NOT count. The prior streak is written back unchanged and the card does
+ * not park dormant on it, which would otherwise idle a fresh card for a year in
+ * exactly the sets the newest-set enqueuer exists for. The empty itself and its
+ * next-refresh time are still recorded by the caller. Day 8+ counts as before.
+ *
+ * High-value singles (>= $50) never park dormant (see the caller's comment).
+ */
+export function soldEmptyDormancy(
+  priorStreak: number | null | undefined,
+  opts: { launchWeek: boolean; isHighValue: boolean },
+): { streak: number; dormant: boolean } {
+  const prior = priorStreak ?? 0;
+  if (opts.launchWeek) return { streak: prior, dormant: false };
+  const streak = prior + 1;
+  return { streak, dormant: streak >= DORMANT_EMPTY_STREAK && !opts.isHighValue };
+}
+
+/**
+ * One observed-sales summary row: the `market_observed_sold_summary` view and
+ * `market_observed_sold_summary_since()` (20261102000000) return the same
+ * columns. Only the ones the observed leg reads are listed.
+ */
+export type ObservedSoldSummaryRow = {
+  sample_size: number;
+  average_price_cents: number | null;
+  min_price_cents: number | null;
+  max_price_cents: number | null;
+  most_recent_price_cents: number | null;
+  most_recent_observed_at: string;
+  confidence_avg: number | null;
+  user_confirmed_count: number | null;
+};
+
+const OBSERVED_STALE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * The observed leg's acceptance bar (before the plausibility gate): >= 3
+ * events, or >= 1 user_confirmed event (a human marked a deal listing sold,
+ * corroborated by a getItem 404/410/qty-0 — see market-listing-mark-sold +
+ * 20261008000000), AND the most recent event inside 30 days. Applied unchanged
+ * to the post-launch-week summary (price-discovery PR 5, operator decision 5.1).
+ */
+export function observedSummaryMeetsBar(
+  row: Pick<ObservedSoldSummaryRow, "sample_size" | "user_confirmed_count" | "most_recent_observed_at"> | null,
+  now: number = Date.now(),
+): boolean {
+  if (!row) return false;
+  const hasUserConfirmed = (row.user_confirmed_count ?? 0) >= 1;
+  if (row.sample_size < 3 && !hasUserConfirmed) return false;
+  const recentMs = new Date(row.most_recent_observed_at).getTime();
+  return Number.isFinite(recentMs) && recentMs >= now - OBSERVED_STALE_MS;
+}
+
+/**
  * Observed-sales fallback (Phase 3): our own sold events, now exclusively
  * qty_delta — a quantity we watched decrease on a known eBay listing.
  * Per-finish, so it applies to every queue item. Requires a meaningful recent
@@ -152,14 +212,26 @@ const DORMANT_EMPTY_STREAK = 3;
  * only fires on multi-quantity listings, so this leg is now RARE (86 lifetime
  * events at removal) — expect most cards to fall straight through to
  * PriceCharting / Browse.
+ *
+ * Launch-week cut (price-discovery PR 5, plan B.2): week-1 sales run 2-5x the
+ * settled price and would otherwise sit in the 90-day median until day 97. From
+ * day 8 to day 97 (`observedSummaryCut()` non-null) the leg also reads the
+ * post-launch-week summary (`market_observed_sold_summary_since`, p_since = the
+ * cut) and uses it in place of the view row when it meets the same bar. When it
+ * does not, the view row is used as before and, if it really holds launch-week
+ * events, the result carries `raw.launch_week_included = true` (in-memory only:
+ * market_sold_comps has no raw column, so the flag is logged, not stored). A
+ * failed RPC degrades to the pre-PR-5 behaviour. The plausibility gate below
+ * judges whichever summary was chosen.
  */
-async function tryObservedSoldFallback(
+export async function tryObservedSoldFallback(
   admin: ServiceAdmin,
   card: PokemonCardCompSource,
   cardType: MarketCardType,
   sealed: boolean,
+  now: number = Date.now(),
 ): Promise<SoldCompsFetchResult | null> {
-  const { data, error } = await admin
+  const { data: fullRow, error } = await admin
     .from("market_observed_sold_summary")
     .select(
       "sample_size, average_price_cents, min_price_cents, max_price_cents, most_recent_price_cents, most_recent_observed_at, confidence_avg, user_confirmed_count",
@@ -171,19 +243,42 @@ async function tryObservedSoldFallback(
     console.error("observed summary read error:", error.message);
     return null;
   }
-  // qty_delta needs the usual >= 3 sample, but a single user_confirmed sale (a
-  // human marked a deal listing sold, corroborated by a getItem 404/410/qty-0 —
-  // see market-listing-mark-sold + 20261008000000) is sufficient on its own.
-  // The plausibility gate below still applies, so an implausibly-low confirmed
-  // price is rejected and falls through to PriceCharting/Browse rather than
-  // repricing the card. The unique index caps it at one such event per listing.
-  if (!data) return null;
-  const hasUserConfirmed = (data.user_confirmed_count ?? 0) >= 1;
-  if (data.sample_size < 3 && !hasUserConfirmed) return null;
+  // The plausibility gate below still applies to a summary that clears the bar,
+  // so an implausibly-low confirmed price is rejected and falls through to
+  // PriceCharting/Browse rather than repricing the card. The unique index caps
+  // user_confirmed at one event per listing.
+  //
+  // The post-launch summary is a subset of the full one (same 90-day window,
+  // later start), so it can only clear the bar when the full row does — no RPC
+  // is spent on a card that fails here.
+  if (!observedSummaryMeetsBar(fullRow, now)) return null;
+  let data = fullRow as ObservedSoldSummaryRow;
+  let launchWeekIncluded = false;
 
-  const recentMs = new Date(data.most_recent_observed_at).getTime();
-  if (!Number.isFinite(recentMs) || recentMs < Date.now() - 30 * 24 * 60 * 60 * 1000) {
-    return null;
+  const cut = observedSummaryCut(card.set_release_date, now);
+  if (cut) {
+    const { data: sinceRows, error: sinceErr } = await admin.rpc(
+      "market_observed_sold_summary_since",
+      { p_card_id: card.id, p_card_type: cardType, p_since: cut },
+    );
+    if (sinceErr) {
+      console.error("observed summary since read error:", sinceErr.message);
+    } else {
+      const post = ((sinceRows ?? []) as ObservedSoldSummaryRow[])[0] ?? null;
+      if (observedSummaryMeetsBar(post, now)) {
+        data = post!;
+      } else if (data.sample_size > (post?.sample_size ?? 0)) {
+        // Events at or before the cut (presale/launch week) are in the full row.
+        launchWeekIncluded = true;
+        console.log("[observed_sold_fallback] launch_week_included", JSON.stringify({
+          card: card.id,
+          cardType,
+          cut,
+          full_sample: data.sample_size,
+          post_launch_sample: post?.sample_size ?? 0,
+        }));
+      }
+    }
   }
 
   // Plausibility gate (2026-07-08 audit, observed leg): the
@@ -255,7 +350,9 @@ async function tryObservedSoldFallback(
     mostRecentSoldCents: data.most_recent_price_cents,
     mostRecentSoldEndAt: data.most_recent_observed_at,
     sourceConfidence: data.confidence_avg ?? null,
-    raw: { source: "observed" },
+    raw: launchWeekIncluded
+      ? { source: "observed", launch_week_included: true }
+      : { source: "observed" },
   };
 }
 
@@ -1136,16 +1233,10 @@ export async function processSoldFinish(
   // 1-year dormant tier after DORMANT_EMPTY_STREAK clean empties in a row — a
   // single empty is too weak a signal (query mismatch, sparse listing windows).
   // Any finish returning data resets the card's streak.
-  let emptyStreak = 0;
-  if (isEmptyResult) {
-    const { data: refreshRow } = await admin
-      .from("pokemon_card_market_refresh")
-      .select("consecutive_empty_sold_count")
-      .eq("pokemon_card_image_id", card.id)
-      .maybeSingle();
-    emptyStreak = (refreshRow?.consecutive_empty_sold_count ?? 0) + 1;
-  }
-
+  //
+  // Launch-week empties (presale or day 0-7) do not count — see
+  // soldEmptyDormancy() (price-discovery PR 5).
+  //
   // Exception: high-value cards (TCGPlayer market >= $50) never go dormant —
   // a zero return is more likely a search query mismatch than a genuine
   // non-listing for expensive cards.
@@ -1160,10 +1251,21 @@ export async function processSoldFinish(
   // mismatch. A sealed product that starts selling gets picked up again when
   // its dormant window expires or an operator force-enqueues it.
   const isHighValue = !sealed && (card.tcgplayer_price_cents ?? 0) >= 5000;
-  const effectiveTier =
-    isEmptyResult && emptyStreak >= DORMANT_EMPTY_STREAK && !isHighValue
-      ? "dormant"
-      : refreshTier;
+  let emptyStreak = 0;
+  let parkDormant = false;
+  if (isEmptyResult) {
+    const { data: refreshRow } = await admin
+      .from("pokemon_card_market_refresh")
+      .select("consecutive_empty_sold_count")
+      .eq("pokemon_card_image_id", card.id)
+      .maybeSingle();
+    const launchWeek = inLaunchWeek(priceDiscoveryPhase(card.set_release_date, sealed));
+    ({ streak: emptyStreak, dormant: parkDormant } = soldEmptyDormancy(
+      refreshRow?.consecutive_empty_sold_count,
+      { launchWeek, isHighValue },
+    ));
+  }
+  const effectiveTier = parkDormant ? "dormant" : refreshTier;
 
   // Cold-tier cards with a PRICED comp refresh every 21 d instead of 30 d so
   // they come due before the 21-day staleness threshold (data-audit PR 6; see

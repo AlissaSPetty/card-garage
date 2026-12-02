@@ -27,6 +27,12 @@ export interface PokemonCardCompSource {
    * treated as blank.
    */
   rarity?: string | null;
+  /**
+   * `pokemon_card_images.set_release_date` (YYYY-MM-DD; the override is already
+   * applied by trigger). Drives the sold worker's launch-week handling
+   * (price_discovery.ts, PR 5). Absent/null = no phase, behaviour unchanged.
+   */
+  set_release_date?: string | null;
 }
 
 /**
