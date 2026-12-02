@@ -9,6 +9,12 @@ import CardPricingPanel, {
 } from "@listing-admin/CardPricingPanel";
 import { tcgplayerActiveFinishes } from "@listing-admin/tcgFinishScope";
 import { soldMetaDescriptionPhrase } from "@listing-admin/soldCompSource";
+import {
+  priceDiscoveryDay,
+  priceDiscoveryPhase,
+  inLaunchWeek,
+  tcgMetaDescriptionPhrase,
+} from "@listing-admin/priceDiscovery";
 import { getServiceClient, siteUrl } from "../../../lib/supabaseServer";
 import { cardPath, cardSlug, isUuid } from "../../../lib/slug";
 
@@ -24,7 +30,8 @@ type PublicCardRow = {
   rarity: string | null;
   card_number: string | null;
   updated_at: string;
-  /** For CardPricingPanel's launch-window ("New release") badge. */
+  /** For CardPricingPanel's price-discovery chip, and this page's own meta
+   *  description phrase / JSON-LD `offers` gating (A.1). */
   set_release_date: string | null;
 };
 
@@ -82,12 +89,18 @@ const lowCents = finishPrices.length > 0 ? Math.min(...finishPrices) : null;
 const highCents = finishPrices.length > 0 ? Math.max(...finishPrices) : null;
 
 const sealed = isSealedProduct(card);
+// Price-discovery phase (plan PR 1): gates the meta-description phrase below
+// and whether the JSON-LD `offers` block is omitted.
+const discoveryPhase = priceDiscoveryPhase(card.set_release_date, sealed);
+const discoveryDay = priceDiscoveryDay(card.set_release_date);
 const subtitle = [card.series, card.card_set, sealed ? "Sealed Product" : card.card_number]
   .filter(Boolean)
   .join(" · ");
 const primarySold = activeFinishes.length > 0 ? soldByFinish[activeFinishes[0]] : undefined;
 const descParts = [`${card.name} (${subtitle}) Pokémon TCG prices.`];
-if (lowCents != null) descParts.push(`TCGplayer market ${fmtCents(lowCents)}.`);
+if (lowCents != null) {
+  descParts.push(tcgMetaDescriptionPhrase(discoveryPhase, discoveryDay, fmtCents(lowCents)));
+}
 // Source-aware: a browse_estimate is a median ASKING price, and this string
 // lands in the meta description AND the JSON-LD, where the on-page source
 // badge's context is unavailable. soldMetaDescriptionPhrase() returns null
@@ -113,7 +126,12 @@ const jsonLd: Record<string, unknown> = {
   brand: { "@type": "Brand", name: "Pokémon TCG" },
   url: `${siteUrl()}${cardPath(card)}`,
   dateModified: card.updated_at,
-  ...(lowCents != null && highCents != null
+  // Omit `offers` during presale/launch week (price-discovery plan A.1):
+  // search engines cache snippets for weeks, so a day-0 presale/launch-week
+  // price would be served as "the price" long after it moved. Kept for the
+  // rest of the discovery window — the meta description above carries the
+  // caveat there.
+  ...(lowCents != null && highCents != null && !inLaunchWeek(discoveryPhase)
     ? {
         offers: {
           "@type": "AggregateOffer",
