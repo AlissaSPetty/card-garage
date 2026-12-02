@@ -142,7 +142,12 @@ constant below is **provisional** until then.
   - ME07: 4;
   - McDonald's: 3.
 
-  Snapshots are change-only, so a card whose price hasn't changed since launch week still has a launch-week OLD leg months later. Its delta is "launch-week price → today" and is gated until the next change. That is the self-limiting rule in B.4, but **it is not bounded by day 8**. Decide in PR 3 whether that is wanted, or whether to bound the gate (e.g. also require the NEW leg ≤ day 60).
+  Follow-up (`/tmp/pd/b4_detail.sql`): for these pairs **both legs are launch-period snapshots**:
+  - ME05: old leg day 0–7, new leg day 5–22;
+  - 30th Celebration: new leg ≤ day 14;
+  - none changed in the last 48 h, except 3 ME07 presale pairs.
+
+  These cards haven't changed price since, so today's stored delta is a launch-period move. It has been displayed as "today's change" for months (the open change-only "24h delta" issue). Gating these is correct, not an overreach, and B.4's rule stands as written.
 - **b5 (in-window cards already dormant):**
   - **ME06 sealed: 15 of 23 already parked dormant** (empty streak ≥ 3) at day 26.
   - ME06 singles: 1 of 141.
