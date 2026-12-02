@@ -41,7 +41,7 @@ tcgcard-research-price-app/
 │   └── functions/                     ← Deno Edge Functions (Supabase)
 │       ├── _shared/listing/           ← shared TypeScript modules
 │       ├── market-sold-comps-queue-worker/   ← SOLE writer to market_sold_comps (card select carries retail_price_cents since 20260923010000 — MSRP guard baseline for sealed)
-│       ├── market-observed-qty-poll/         ← observed sales: getItem qty deltas (pg_cron 6x/day); **the ONLY writer of `market_observed_sales` since `20260928000000`** — targets reserve a 60% revisit budget (`20260916000000`), and a qty_delta needs a PRIOR reading of the same listing, so a first-look-only target list produces zero ground truth
+│       ├── market-observed-qty-poll/         ← observed sales: getItem qty deltas (pg_cron 12x/day, 800/day getItem cap); **the ONLY writer of `market_observed_sales` since `20260928000000`** — targets reserve a 60% revisit budget (`20260916000000`; biased to ≥$20/vintage cards since `20261090000000`), and a qty_delta needs a PRIOR reading of the same listing, so a first-look-only target list produces zero ground truth
 │       ├── market-comps-ingest/              ← BIN comps batch (manual/operator)
 │       ├── market-comps-card-fetch/          ← BIN comps on card detail view (any signed-in JWT caller since 20260811000000 — cooldown + per-user rate limit; anon 401s)
 │       ├── market-listing-mark-sold/         ← "Mark sold" on a deal card (2026-08-04): signed-in JWT only (anon 401), per-user rate-limited via the shared `consume_card_fetch_call`; getItem-corroborates (404/410/qty-0) then records `market_listing_qty_ended` + a `user_confirmed` `market_observed_sales` row + `market_sold_force_enqueue` — NEVER writes market_sold_comps itself (invariant #1/#2)
