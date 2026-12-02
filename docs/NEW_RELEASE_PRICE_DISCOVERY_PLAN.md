@@ -1044,6 +1044,16 @@ Record every decision-gate answer here, dated, so parallel agents don't re-ask. 
     styling, A.2 tooltips. 1.2 Last sale is the headline only when a dated sale is ≤ 14
     days old. 1.3 Narrow tiles show `Day N` with the full label in title/aria. 1.4 = Q7.
   - The spec branch is pushed and opened as a docs PR.
+- **2026-12-02 (operator, PR 3 / PR 5 gates):** 3.1 = launch week keyed on the OLD
+  snapshot leg (= Step 0 recommendation). PR 5 gates confirmed "yes" to all three
+  recommendations: 5.1 "enough" = the leg's existing bar (≥ 3 events or ≥ 1
+  `user_confirmed`, latest ≤ 30 d) on post-launch-week events; 5.2 fallback = the full
+  summary, launch week included and flagged (`raw.launch_week_included`); 5.3 dormancy
+  rule scope = launch week (= Q6). Order approved: PR 3 → PR 5 → 4 → 6 → 7 → 8.
+- **2026-12-02 (sold-source lead, agreed):** PR 8's `run_data_health_digest()` restate
+  also fixes the `qty_delta_stalled` detail tick count (`* 6` → `* 12`, "~18" → "~36"
+  poll ticks; qty poll 12×/day since #119). A deliberate non-additive line — flag it in
+  PR 8's body.
 
 ---
 
