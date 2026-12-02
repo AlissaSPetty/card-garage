@@ -134,10 +134,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## new-release-cooling-off
 - Status: in-progress
 - Owner: lead (new-release-cooling-off session); per-PR run mode asked fresh each PR
-- Updated: 2026-12-02T05:15Z
+- Updated: 2026-12-02T05:32Z
 - Task: Umbrella for `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (spec branch `new-release-price-discovery-spec`, docs PR #121). Show new-set prices live as "price discovery" (singles 60 d, sealed 45 d, provisional until the ME06 re-measure ~2027-01-05); quarantine launch week (presale + days 0–7) from derived systems. Step 0 DONE 2026-12-01: operator accepted all 11 recommendations + PR 1 gates (recorded in the plan decisions log); spec pushed as docs PR #121; ME06 day-60 re-measure reminder routine set for 2027-01-05T14:00Z (`trig_01B7eA1fggxxmydeeTPEE69p`).
 - PRs: [ ] PR 1 display chip / latest-sale-first / public-page caveats · [ ] PR 2 movement since release + chart markers · [ ] PR 3 SQL/Edge phase helpers + delta/Hot 24 gate (`20261100000000`) · [ ] PR 4 alert pause (`20261101000000`) · [ ] PR 5 observed comp + dormancy (`20261102000000`) · [ ] PR 6 corroboration → cant_tell, outliers (`20261103000000`; #120 MERGED 2026-12-02 as c973b1f — unblocked) · [ ] PR 7 deal finder (`20261104000000`) · [ ] PR 8 digest baselines (`20261105000000`, coordinate with #119)
-- Next: PR 1 open, awaiting landing decision; then PR 2 (ask (a)/(b) + gates).
+- Next: PR 1 (#122) + PR 2 open, awaiting landing decisions; then PR 3 (needs /tmp/pd SQL + prod read access first).
 - Blocker: none for PR 1. Before PR 3: `/tmp/pd/a.sql` + `/tmp/pd/b.sql` do NOT exist on this machine (only `/tmp/cool/`), and prod CLI access was unconfirmed on 2026-12-01.
 
 ## price-discovery-pr1-display
@@ -149,6 +149,16 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - BUILT (IC, d208033..50dc439, 8 commits). LEAD-VERIFIED 2026-12-02: `tsc -b` clean; vitest 96 files / 1367 tests pass; root jest 21 suites / 581 pass (all re-run by lead); diff reviewed (priceDiscovery.ts boundaries, CardPricingPanel headline, CatalogGrid sealed gate, ResearchTabs async initialTabId, astro offers gate, collection values untouched). IC: public-pages `npm run build` OK. NOT verified: browser pass; prod re-measure (CLI auth lacks access to hfkjjzgueqljzosatjhd).
 - Next: PR opened; awaiting operator landing decision. Land docs PR #121 first or together (PR 1 docs point at the plan file).
 - Blocker: none
+
+## price-discovery-pr2-release-movement
+- Status: in-progress
+- Owner: lead (new-release-cooling-off session), run mode (b) direct (operator, 2026-12-02)
+- Updated: 2026-12-02T05:32Z
+- Task: PR 2 — movement since release (card detail TCGplayer line, free/anon) + release bands on the paid price-history chart + launch markers / range footnote / Net-today caption / since-added note on `/collection`. Branch `price-discovery/pr2-release-movement`, STACKED on PR 1's branch (needs its `priceDiscovery.ts`); PR base = `price-discovery/pr1-display`, retarget to main after #122 merges. No migration.
+- Decisions: gates 2.1 show to free/anon, 2.2 ≥5% share, 2.3 median of days 0–7 (recommendations; 2.1/2.2 = Step 0 Q4/Q9).
+- Verified: `tsc -b` clean; vitest 98 files / 1408 pass; root jest 21 / 581 pass. NOT verified: browser pass; Recharts bands only via pure `releaseChartBands()`.
+- Next: awaiting operator landing decision.
+- Blocker: lands after #122.
 
 ## ppt-graded-only
 - Status: done

@@ -21,6 +21,21 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Movement since release + launch markers on charts (new-release price discovery, PR 2 — display)
+
+**Landed:** built 2026-12-02 on branch `price-discovery/pr2-release-movement`, stacked on PR 1 (`price-discovery/pr1-display`, #122) because it builds on PR 1's `priceDiscovery.ts`. **Not merged, no migration, nothing deployed.** PR 2 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md`.
+
+**What it does.** On card detail, while a card is in its price-discovery window and past release day, the TCGplayer card shows one line: `Down 38% since release week ($466.58 → $131.24)` (or `Up …` / `Unchanged …`; "since release" during days 1–7). The reference is the median of the 8 daily in-effect TCG market prices for days 0–7, carrying presale snapshots forward. It is descriptive only, with no forecast. It is shown to free and anon users too (operator decision 2026-12-01, gate 2.1). The paid price-history chart shades launch week, the rest of the discovery window and a "Release" line. On `/collection`, the value chart shades each held set's launch week and discovery window when that set is ≥ 5% of the current total (gate 2.2). Both heroes footnote a range that starts in a held set's launch week. "Net today" and Movers today caption launch-week holdings that aren't counted. The since-added tooltip says when the value at add was a launch (or presale) price. **No value changes anywhere.**
+
+**Surfaces.** `priceDiscovery.ts` (`releaseWeekReferenceCents`, `releaseMovementPhrase`, `releaseChartBands`, day-key helpers). New `useReleaseMovement.ts` (key `["release-movement", cardId]`; one `card_price_history` read). `CardPricingPanel.tsx` (`releaseReferenceByFinish` prop, passed in so the public-pages build stays Supabase-free). `CardDetailPage.tsx` (hook above the early returns; chart props). `PriceHistoryChart.tsx` (`releaseDate`/`isSealed`, `ReferenceArea` ×2, `ReferenceLine`). `collection/collectionMetrics.ts` (`launchMarkers`, `rangeStartLaunchSet`, `launchWeekUncountedCards`, `launchWeekCaption`, growth note). `collection/ValueChart.tsx` (`markers`, `markerSpan`). `PortfolioHero.tsx` / `SealedHero.tsx` / `MoversToday.tsx`. `usePortfolioValuation.ts` (`valueAtAddEarliestCapturedAt`).
+
+**Verified.** `listing-admin` `tsc -b` clean. Vitest **98 files, 1,408 tests** pass. New tests: priceDiscovery reference / phrase / bands; `useReleaseMovement.test.ts`; `CardPricingPanel.releaseMovement.test.tsx`; collectionMetrics markers / footnote / caption / growth note; PortfolioHero marker rects + caption + footnote; `markerSpan`; value-at-add earliest capture. Root Jest 21 suites, 581/581.
+
+**Not verified.**
+- No browser pass: the Recharts reference areas and the SVG markers were never seen rendered. Recharts doesn't lay out in jsdom, so the chart is tested only through the pure `releaseChartBands()`.
+- The "Net today" caption only appears once PR 3's delta gate NULLs launch-week deltas. Before that, launch-week holdings still carry deltas and are not captioned, which is by design.
+- The public SEO page does not show the movement line, because it doesn't run the hook.
+
 ## "Price discovery" chip, latest-sale-first eBay Sold, public-page caveats (new-release price discovery, PR 1 — display)
 
 **Landed:** built 2026-12-02 on branch `price-discovery/pr1-display`, cut from `main` at `c973b1f` (post sold-source-p1-corroboration). **Not merged, no migration, nothing deployed.** This is PR 1 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md`; PRs 2–8 (movement-since-release, SQL/Edge phase helpers, Hot-24 delta gate, alert pause, observed-comp launch-week drop, corroboration `cant_tell`, deal-finder hide, digest baselines) are separate, not-yet-built PRs.
