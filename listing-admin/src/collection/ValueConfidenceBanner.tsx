@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { PRICE_METHODOLOGY_URL } from "../SoldTrustMeter";
+import { PRICE_DISCOVERY_SINGLES_DAYS, PRICE_DISCOVERY_SEALED_DAYS } from "../priceDiscovery";
 import {
   CONFIDENCE_STALE_DAYS,
-  NEW_RELEASE_WINDOW_DAYS,
   fmtDollars,
   type ValueConfidence,
 } from "./collectionMetrics";
@@ -69,8 +69,8 @@ export default function ValueConfidenceBanner({
           aria-label={`${Math.round(confidence.realPct)} percent eBay sold comps, ${Math.round(
             confidence.marketPct,
           )} percent TCGplayer market price, ${Math.round(
-            confidence.newReleasePct,
-          )} percent new release, ${Math.round(
+            confidence.priceDiscoveryPct,
+          )} percent price discovery, ${Math.round(
             confidence.estimatedPct,
           )} percent estimated, ${Math.round(confidence.stalePct)} percent stale`}
         >
@@ -84,7 +84,7 @@ export default function ValueConfidenceBanner({
           />
           <i
             className="cg-cd-confidence-seg cg-cd-confidence-seg--new"
-            style={{ width: `${confidence.newReleasePct.toFixed(2)}%` }}
+            style={{ width: `${confidence.priceDiscoveryPct.toFixed(2)}%` }}
           />
           <i
             className="cg-cd-confidence-seg cg-cd-confidence-seg--est"
@@ -104,8 +104,8 @@ export default function ValueConfidenceBanner({
           <LegendItem tone="market" label="Market" cents={confidence.marketCents} />
           <LegendItem
             tone="new"
-            label="New release"
-            cents={confidence.newReleaseCents}
+            label="Price discovery"
+            cents={confidence.priceDiscoveryCents}
           />
           <LegendItem tone="est" label="Estimated" cents={confidence.estimatedCents} />
           <LegendItem
@@ -115,16 +115,19 @@ export default function ValueConfidenceBanner({
           />
         </div>
 
-        {/* The launch-window caveat. These lines stay IN the total on purpose:
-            a collector who just opened a case and sees $0 against their new
-            pulls is a worse lie than a high number that says it is high — and
-            excluding them here would silently desync this page from the daily
-            portfolio-snapshot Edge Function, which values every line. */}
-        {confidence.newReleaseCents > 0 && (
+        {/* The price-discovery caveat — calm, descriptive, no forecast
+            language (A.4: never "will settle" / "typically drops to"). These
+            lines stay IN the total on purpose: a collector who just opened a
+            case and sees $0 against their new pulls is a worse lie than a
+            high number that says it is high — and excluding them here would
+            silently desync this page from the daily portfolio-snapshot Edge
+            Function, which values every line. */}
+        {confidence.priceDiscoveryCents > 0 && (
           <p className="cg-cd-confidence-caveat">
-            {fmtDollars(confidence.newReleaseCents)} of your value is in cards released in
-            the last {NEW_RELEASE_WINDOW_DAYS} days — launch prices typically settle 2–3×
-            lower. It is counted in your total as-is.
+            {fmtDollars(confidence.priceDiscoveryCents)} is in price discovery — from sets
+            released in the last {PRICE_DISCOVERY_SINGLES_DAYS} days (sealed:{" "}
+            {PRICE_DISCOVERY_SEALED_DAYS}). New-release prices move quickly; these update
+            nightly, and are counted in your total as-is.
           </p>
         )}
 
@@ -159,14 +162,14 @@ export default function ValueConfidenceBanner({
               </dd>
             </div>
             <div>
-              <dt>New release</dt>
+              <dt>Price discovery</dt>
               <dd>
-                {fmtDollars(confidence.newReleaseCents)} — priced from a TCGplayer price for
-                a set released in the last {NEW_RELEASE_WINDOW_DAYS} days. That price is
-                real, but launch-window prices run on presale demand: on recent sets, chase
-                singles started around 2.5× their settled price and were still about 1.2× a
-                month later. Read it as a launch price, not a settled value. Sealed product
-                is not flagged — preorder boxes track their MSRP and barely move.
+                {fmtDollars(confidence.priceDiscoveryCents)} — priced from a TCGplayer price
+                for a card or sealed product released in the last{" "}
+                {PRICE_DISCOVERY_SINGLES_DAYS} days ({PRICE_DISCOVERY_SEALED_DAYS} for
+                sealed). That price is real, but new-release prices move quickly while the
+                market finds its level — we show the latest prices and recent sales as they
+                come in. Read it as a live, still-settling price, not a settled value.
               </dd>
             </div>
             <div>

@@ -84,7 +84,7 @@ describe("ValueConfidenceBanner", () => {
 
   it("prints each band's own dollar value beside its label", () => {
     render(<ValueConfidenceBanner confidence={mixedConfidence()} unbackedCount={1} />);
-    for (const label of ["Sold comps", "Market", "New release", "Estimated", "Stale >14d"]) {
+    for (const label of ["Sold comps", "Market", "Price discovery", "Estimated", "Stale >14d"]) {
       expect(screen.getByText(new RegExp(label))).toBeInTheDocument();
     }
     expect(screen.getByText("$750")).toBeInTheDocument();
@@ -116,7 +116,7 @@ describe("ValueConfidenceBanner", () => {
     expect(screen.getByText("40%")).toBeInTheDocument();
   });
 
-  it("names the launch-window share, keeps it in the total, and out of backed", () => {
+  it("names the price-discovery share, keeps it in the total, and out of backed", () => {
     const confidence = valueConfidence(
       [
         line({ cardId: "a", lineTotalCents: 800_00 }),
@@ -129,19 +129,22 @@ describe("ValueConfidenceBanner", () => {
       NOW,
     );
     render(<ValueConfidenceBanner confidence={confidence} unbackedCount={2} />);
-    // Backed drops to the settled 80% — the launch-window value is excluded.
+    // Backed drops to the settled 80% — the price-discovery value is excluded.
     expect(screen.getByText("80%")).toBeInTheDocument();
     const caveat = screen.getByText(
-      /\$200 of your value is in cards released in the last 30 days/,
+      /\$200 is in price discovery — from sets released in the last 60 days/,
     );
-    expect(caveat).toHaveTextContent(/launch prices typically settle 2–3× lower/);
+    // Calm tone, no forecast language (A.4): never "will settle" / "typically
+    // drops to" / "⚠" / "inflated".
+    expect(caveat).not.toHaveTextContent(/settle/);
+    expect(caveat).not.toHaveTextContent(/inflated/);
     // ...but it is still counted, and the copy says so.
     expect(caveat).toHaveTextContent(/counted in your total as-is/);
   });
 
-  it("stays silent about launch pricing when nothing in the portfolio is new", () => {
+  it("stays silent about price discovery when nothing in the portfolio is new", () => {
     render(<ValueConfidenceBanner confidence={mixedConfidence()} unbackedCount={1} />);
-    expect(screen.queryByText(/of your value is in cards released/)).toBeNull();
+    expect(screen.queryByText(/is in price discovery/)).toBeNull();
   });
 
   it("renders nothing for a portfolio with no value to describe", () => {
