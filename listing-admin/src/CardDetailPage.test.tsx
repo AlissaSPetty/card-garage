@@ -48,6 +48,8 @@ const MOCK_CARD = {
   card_number: "4/102",
   created_at: "2024-01-01T00:00:00Z",
   updated_at: "2024-01-01T00:00:00Z",
+  // Settled by default — price-discovery cases override this explicitly.
+  set_release_date: null as string | null,
 };
 
 const MOCK_SOLD_COMPS = [
@@ -110,6 +112,7 @@ function buildFromMock({
   soldComps = MOCK_SOLD_COMPS as unknown[],
   soldError = null as { message: string } | null,
   observations = [] as unknown[],
+  observedSales = [] as unknown[],
   gradedSummaries = [] as unknown[],
   // Alerts/history/graded prices are tier-gated. Default the mock to a paid
   // tier so the pre-gating tests keep exercising the unlocked paths; the
@@ -122,6 +125,9 @@ function buildFromMock({
     }
     if (table === "market_sold_comps") {
       return queryBuilder({ data: soldComps, error: soldError });
+    }
+    if (table === "market_observed_sales") {
+      return queryBuilder({ data: observedSales, error: null });
     }
     if (table === "market_rss_active_observations") {
       return queryBuilder({ data: observations, error: null });
@@ -308,6 +314,109 @@ describe("CardDetailPage — market overview (sold comps)", () => {
     // Holo finish has no sold comp → "—" in the eBay sold column
     const dashes = screen.getAllByText("—");
     expect(dashes.length).toBeGreaterThan(0);
+  });
+});
+
+describe("CardDetailPage — price discovery (A.1)", () => {
+  const RECENT_RELEASE = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+
+  it("shows the price-discovery chip in the Market Overview head for a recently released card", async () => {
+    mockFrom.mockImplementation(
+      buildFromMock({ card: { ...MOCK_CARD, set_release_date: RECENT_RELEASE } }),
+    );
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText("Price discovery · day 3")).toBeInTheDocument();
+    });
+  });
+
+  it("shows no chip for a settled card (set_release_date null)", async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Charizard" })).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Price discovery/)).toBeNull();
+    expect(screen.queryByText("Presale")).toBeNull();
+  });
+
+  it("leads the eBay Sold headline with the last sale when recent and in window", async () => {
+    mockFrom.mockImplementation(
+      buildFromMock({
+        card: { ...MOCK_CARD, set_release_date: RECENT_RELEASE },
+        soldComps: [
+          {
+            ...MOCK_SOLD_COMPS[0],
+            average_price_cents: 1000,
+            most_recent_sold_price_cents: 2500,
+            most_recent_sold_end_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+          },
+        ],
+      }),
+    );
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText(/\$25\.00/)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/last sale, 2 days ago/)).toBeInTheDocument();
+    expect(screen.getByText(/Median \$10\.00/)).toBeInTheDocument();
+  });
+
+  it("settled cards keep the exact pre-existing eBay Sold display (byte-identical)", async () => {
+    // MOCK_CARD has no set_release_date (settled/null phase) — this is the
+    // existing "shows formatted sold average price" behavior, unaffected.
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getAllByText("$2.50").length).toBeGreaterThanOrEqual(1);
+    });
+    expect(screen.queryByText(/last sale/)).toBeNull();
+  });
+});
+
+describe("CardDetailPage — Recent sales list + Sales-tab auto-open (A.1)", () => {
+  const RECENT_RELEASE = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+  const OBSERVED_SALE = {
+    quantity: 1,
+    observed_at: new Date(Date.now() - 1 * 86_400_000).toISOString(),
+    price_cents: 999,
+    card_type: "Normal",
+    method: "qty_delta",
+  };
+
+  it("shows a Recent sales list and opens the Sales tab first when in window with a sale", async () => {
+    mockFrom.mockImplementation(
+      buildFromMock({
+        card: { ...MOCK_CARD, set_release_date: RECENT_RELEASE },
+        observedSales: [OBSERVED_SALE],
+      }),
+    );
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Sales" })).toHaveAttribute("aria-selected", "true");
+    });
+    expect(screen.getByText("$9.99")).toBeInTheDocument();
+  });
+
+  it("defaults to Price history when settled, even with observed sales", async () => {
+    mockFrom.mockImplementation(buildFromMock({ observedSales: [OBSERVED_SALE] }));
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByRole("tab", { name: "Price history" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+  });
+
+  it("does not show the Recent sales list when settled", async () => {
+    mockFrom.mockImplementation(buildFromMock({ observedSales: [OBSERVED_SALE] }));
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Charizard" })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "Sales" }));
+    await waitFor(() => {
+      expect(screen.queryByText("$9.99")).toBeNull();
+    });
   });
 });
 

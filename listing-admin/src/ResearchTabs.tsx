@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 export type ResearchTab = {
   /** Stable slug used to wire tab ↔ panel ids. */
@@ -11,6 +11,13 @@ export type ResearchTabsProps = {
   tabs: ResearchTab[];
   /** aria-label for the tablist. */
   label?: string;
+  /**
+   * Tab id to open initially, when it's present among `tabs` (price-discovery
+   * plan A.1: the Sales tab opens first when the card is in its
+   * price-discovery window and has at least one recent sale). Falls back to
+   * the first tab when absent, or when no tab matches.
+   */
+  initialTabId?: string;
 };
 
 /**
@@ -24,16 +31,33 @@ export type ResearchTabsProps = {
  * `hidden` also removes an inactive panel from the accessibility tree, so a
  * screen reader only ever sees the selected panel's content.
  */
-export default function ResearchTabs({ tabs, label = "Card research" }: ResearchTabsProps) {
-  const [active, setActive] = useState(0);
+export default function ResearchTabs({
+  tabs,
+  label = "Card research",
+  initialTabId,
+}: ResearchTabsProps) {
+  const initialIndex = initialTabId ? tabs.findIndex((t) => t.id === initialTabId) : -1;
+  const [active, setActive] = useState(initialIndex >= 0 ? initialIndex : 0);
   const baseId = useId();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  // `initialTabId` often resolves ASYNCHRONOUSLY (e.g. CardDetailPage's Sales
+  // data loads after mount), so `useState`'s lazy initializer alone would
+  // miss it — this effect catches the once-it-arrives case without fighting
+  // a tab the reader already clicked.
+  const userSelectedRef = useRef(false);
+  useEffect(() => {
+    if (userSelectedRef.current || !initialTabId) return;
+    const idx = tabs.findIndex((t) => t.id === initialTabId);
+    if (idx >= 0) setActive(idx);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialTabId]);
 
   // Sealed products drop the Grading tab, so the array can shrink under us —
   // never index past the end.
   const activeIndex = Math.min(active, tabs.length - 1);
 
   const focusTab = (idx: number) => {
+    userSelectedRef.current = true;
     setActive(idx);
     tabRefs.current[idx]?.focus();
   };
@@ -68,7 +92,10 @@ export default function ResearchTabs({ tabs, label = "Card research" }: Research
               aria-controls={`${baseId}-panel-${t.id}`}
               tabIndex={selected ? 0 : -1}
               className={`cd-tab${selected ? " cd-tab--active" : ""}`}
-              onClick={() => setActive(i)}
+              onClick={() => {
+                userSelectedRef.current = true;
+                setActive(i);
+              }}
               onKeyDown={(e) => onKeyDown(e, i)}
             >
               {t.label}
