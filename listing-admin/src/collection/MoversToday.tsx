@@ -16,6 +16,8 @@ import {
   fmtDollars,
   fmtPct,
   holdingSubtitle,
+  launchWeekCaption,
+  launchWeekUncountedCards,
   netTodayCents,
   sparklinePoints,
   topMovers,
@@ -64,6 +66,7 @@ export default function MoversToday({
   const [expanded, setExpanded] = useState(false);
   const movers = useMemo(() => topMovers(lines, EXPANDED_ROWS), [lines]);
   const net = useMemo(() => netTodayCents(lines), [lines]);
+  const launchCaption = useMemo(() => launchWeekCaption(launchWeekUncountedCards(lines)), [lines]);
   const visible = expanded ? movers : movers.slice(0, COLLAPSED_ROWS);
 
   return (
@@ -88,6 +91,7 @@ export default function MoversToday({
         />
       }
     >
+      {launchCaption && <p className="cg-cd-hero-footnote">{launchCaption}</p>}
       {movers.length === 0 ? (
         <EmptyNote>{emptyNote}</EmptyNote>
       ) : (

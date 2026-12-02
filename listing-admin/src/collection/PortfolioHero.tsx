@@ -15,7 +15,11 @@ import {
   fmtPct,
   growthSinceAdded,
   heroSummary,
+  launchMarkers,
+  launchWeekCaption,
+  launchWeekUncountedCards,
   netTodayCents,
+  rangeStartLaunchSet,
   rawGradedInsight,
   rawGradedSplit,
   sliceToRange,
@@ -66,6 +70,19 @@ export default function PortfolioHero({
   const sinceAdded = useMemo(() => growthSinceAdded(lines), [lines]);
   const netToday = useMemo(() => netTodayCents(lines), [lines]);
   const units = useMemo(() => totalUnits(lines), [lines]);
+  // Price-discovery plan A.5 — read-time launch marking; values unchanged.
+  const firstDay = sliced[0]?.date ?? null;
+  const lastDay = sliced[sliced.length - 1]?.date ?? null;
+  const markers = useMemo(
+    () =>
+      firstDay && lastDay ? launchMarkers(lines, currentValueCents, firstDay, lastDay) : [],
+    [lines, currentValueCents, firstDay, lastDay],
+  );
+  const rangeLaunchSet = useMemo(
+    () => (firstDay ? rangeStartLaunchSet(lines, currentValueCents, firstDay) : null),
+    [lines, currentValueCents, firstDay],
+  );
+  const launchCaption = useMemo(() => launchWeekCaption(launchWeekUncountedCards(lines)), [lines]);
 
   return (
     <div className="cg-cd-hero">
@@ -89,6 +106,9 @@ export default function PortfolioHero({
             </>
           )}
         </div>
+        {summary.changeCents != null && rangeLaunchSet && (
+          <p className="cg-cd-hero-footnote">Range starts during {rangeLaunchSet}'s launch week.</p>
+        )}
 
         <dl className="cg-cd-hero-stats">
           <HeroStat
@@ -118,6 +138,7 @@ export default function PortfolioHero({
             title="Today's TCGplayer move across your cards, counted once per card. Cards valued from an eBay sold comp are excluded — their value is pinned to that comp until it refreshes, so a TCGplayer move does not change it."
           />
         </dl>
+        {launchCaption && <p className="cg-cd-hero-footnote">{launchCaption}</p>}
 
         <div className="cg-cd-hero-split">
           <h3 className="cg-cd-eyebrow cg-cd-eyebrow--sm">Raw vs graded</h3>
@@ -180,6 +201,7 @@ export default function PortfolioHero({
             onHoverIndex={setHoverIndex}
             allTimeHighCents={summary.allTimeHighCents}
             offPeakPct={summary.offPeakPct}
+            markers={markers}
           />
         )}
       </div>
