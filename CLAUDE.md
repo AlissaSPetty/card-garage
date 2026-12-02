@@ -245,6 +245,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Set images / logos | migration `20261055000000_pokemon_set_images.sql` |
 | Zero-result search log | migration `20261002000000_search_zero_result_log.sql`, `listing-admin/src/searchTelemetry.ts` |
 | Card detail page | `listing-admin/src/CardDetailPage.tsx` + its panel components |
+| New-release price discovery | `listing-admin/src/priceDiscovery.ts`, `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` |
 | Database schema | `supabase/migrations/` (newest first) |
 | Disk / storage | Supabase Pro, 8 GB (old 500 MB limit no longer applies); details in docs |
 | Finish logic (Normal/Holo/RH) | `listing-admin/src/tcgFinishScope.ts` + `_shared/listing/tcg_finish_scope.ts` + SQL `tcgplayer_active_finishes`; update all three together |
