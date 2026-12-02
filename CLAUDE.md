@@ -225,7 +225,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Low-value card exclusion (< $0.99) | `_shared/listing/low_value_guard.ts` |
 | BIN / active comps | `supabase/functions/market-comps-ingest/`, `market-comps-card-fetch/` |
 | TCGplayer catalog sync | `supabase/functions/pokemon-card-images-ingest/`; price gate in `_shared/listing/tcgcsv_product.ts` |
-| Catalog freeze recovery / delta guard | migration `20261070000000_catalog_freeze_recovery_delta_guard.sql` |
+| Catalog freeze recovery / delta guard | migrations `20261070000000_catalog_freeze_recovery_delta_guard.sql`, `20261100000000_price_discovery_phase_and_delta_gate.sql` |
 | Catalog results grid | `listing-admin/src/CatalogGrid.tsx` |
 | Catalog search page (`/search`) | `listing-admin/src/SearchPage.tsx` |
 | Search + sort bar | `listing-admin/src/CatalogSearchSortBar.tsx` |
