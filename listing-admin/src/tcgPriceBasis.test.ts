@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tcgPrimaryCents, type TcgFinishPrices } from "./catalogTile";
 import {
-  NEW_RELEASE_BADGE,
-  NEW_RELEASE_WINDOW_DAYS,
-  isNewReleaseDate,
   tcgPriceBadges,
   tcgPrimaryBasis,
   tcgPriceBasisBadge,
@@ -108,7 +105,7 @@ describe("tcgPriceBasisBadge", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Launch-window ("New release") layer
+// Price-discovery layer (priceDiscovery.ts), composed in via tcgPriceBadges()
 // ---------------------------------------------------------------------------
 
 const NOW = Date.parse("2026-09-21T12:00:00Z");
@@ -119,56 +116,30 @@ function releasedDaysAgo(days: number): string {
   return new Date(NOW - days * DAY_MS).toISOString().slice(0, 10);
 }
 
-describe("isNewReleaseDate", () => {
-  it("flags a set released inside the window", () => {
-    expect(isNewReleaseDate(releasedDaysAgo(0), NOW)).toBe(true);
-    expect(isNewReleaseDate(releasedDaysAgo(5), NOW)).toBe(true);
-    expect(isNewReleaseDate(releasedDaysAgo(NEW_RELEASE_WINDOW_DAYS - 1), NOW)).toBe(true);
-  });
-
-  it("stops flagging once the window has passed", () => {
-    expect(isNewReleaseDate(releasedDaysAgo(NEW_RELEASE_WINDOW_DAYS + 1), NOW)).toBe(false);
-    expect(isNewReleaseDate("1999-01-09", NOW)).toBe(false);
-  });
-
-  it("flags an unreleased (future-dated) set — a preorder price is the most presale of all", () => {
-    expect(isNewReleaseDate(releasedDaysAgo(-14), NOW)).toBe(true);
-  });
-
-  it("stays silent on an absent or unparseable date rather than guessing", () => {
-    // set_release_date_override deliberately pins some groups to NULL.
-    expect(isNewReleaseDate(null, NOW)).toBe(false);
-    expect(isNewReleaseDate(undefined, NOW)).toBe(false);
-    expect(isNewReleaseDate("", NOW)).toBe(false);
-    expect(isNewReleaseDate("not a date", NOW)).toBe(false);
-  });
-});
-
 describe("tcgPriceBadges", () => {
   const labels = (badges: { label: string }[]) => badges.map((b) => b.label);
 
-  it("shows the new-release badge on a presale row the asking badge cannot see", () => {
+  it("shows the price-discovery chip on a presale row the asking badge cannot see", () => {
     // A presale row HAS market_cents, so the basis reads "market" and
     // tcgPriceBasisBadge() returns null.
     expect(tcgPriceBasisBadge("market")).toBeNull();
-    expect(
-      tcgPriceBadges("market", { setReleaseDate: releasedDaysAgo(2) }, NOW),
-    ).toEqual([NEW_RELEASE_BADGE]);
+    const badges = tcgPriceBadges("market", { setReleaseDate: releasedDaysAgo(2) }, NOW);
+    expect(labels(badges)).toEqual([`Price discovery · day 2`]);
   });
 
-  it("shows BOTH badges on an asking-only launch price, new release first", () => {
+  it("shows BOTH badges on an asking-only launch price, price discovery first", () => {
     // Data-audit PR 3: the home carousel's #2 was a single asking listing that
-    // read only "New release" under the old one-badge precedence.
+    // used to read only "New release" under a one-badge precedence.
     expect(
       labels(tcgPriceBadges("low", { setReleaseDate: releasedDaysAgo(2) }, NOW)),
-    ).toEqual(["New release", "Asking"]);
+    ).toEqual(["Price discovery · day 2", "Asking"]);
     expect(
       labels(tcgPriceBadges("direct", { setReleaseDate: releasedDaysAgo(2) }, NOW)),
-    ).toEqual(["New release", "Asking"]);
-    // Including a future-dated (preorder) set.
+    ).toEqual(["Price discovery · day 2", "Asking"]);
+    // Including a future-dated (preorder/presale) set.
     expect(
       labels(tcgPriceBadges("low", { setReleaseDate: releasedDaysAgo(-7) }, NOW)),
-    ).toEqual(["New release", "Asking"]);
+    ).toEqual(["Presale", "Asking"]);
   });
 
   it("shows only the asking badge outside the window", () => {
@@ -177,20 +148,29 @@ describe("tcgPriceBadges", () => {
     ).toEqual(["Asking"]);
   });
 
-  it("shows only new release when the basis is unknown inside the window", () => {
+  it("shows only the price-discovery chip when the basis is unknown inside the window", () => {
     expect(
-      tcgPriceBadges(null, { setReleaseDate: releasedDaysAgo(2) }, NOW),
-    ).toEqual([NEW_RELEASE_BADGE]);
+      labels(tcgPriceBadges(null, { setReleaseDate: releasedDaysAgo(2) }, NOW)),
+    ).toEqual(["Price discovery · day 2"]);
   });
 
-  it("never flags sealed as a new release, but still flags an asking sealed price", () => {
-    // Sealed measured 1.01x through a launch window.
+  it("flags SEALED too, on the 45-day window (no longer exempt)", () => {
+    // Re-measured 2026-12-01 at 1.5–1.8x at day 0 — the 1.01x figure that used
+    // to exempt sealed was n=1, measured inside the launch-window price freeze.
     expect(
-      tcgPriceBadges("market", { setReleaseDate: releasedDaysAgo(2), isSealed: true }, NOW),
-    ).toEqual([]);
+      labels(tcgPriceBadges("market", { setReleaseDate: releasedDaysAgo(2), isSealed: true }, NOW)),
+    ).toEqual(["Price discovery · day 2"]);
     expect(
       labels(tcgPriceBadges("low", { setReleaseDate: releasedDaysAgo(2), isSealed: true }, NOW)),
-    ).toEqual(["Asking"]);
+    ).toEqual(["Price discovery · day 2", "Asking"]);
+    // Past the 45-day sealed window but still inside the 60-day singles one —
+    // sealed settles first.
+    expect(
+      labels(tcgPriceBadges("market", { setReleaseDate: releasedDaysAgo(50), isSealed: true }, NOW)),
+    ).toEqual([]);
+    expect(
+      labels(tcgPriceBadges("market", { setReleaseDate: releasedDaysAgo(50), isSealed: false }, NOW)),
+    ).toEqual(["Price discovery · day 50"]);
   });
 
   it("is empty for a settled market price, as before", () => {
