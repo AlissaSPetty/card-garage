@@ -224,9 +224,10 @@ describe("CatalogGrid", () => {
     expect(screen.getAllByText(/Base Set/).length).toBeGreaterThan(0);
   });
 
-  it("tags a launch-window single 'New release' even though its price basis is market", () => {
+  it("tags a launch-window single with the price-discovery chip even though its price basis is market", () => {
     // The defect this closes: a presale row HAS market_cents, so the "Asking"
     // badge is structurally blind to it and the tile read as settled value.
+    // Narrow tiles show the short "Day N" label (full label in title/aria-label).
     const recent = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
     render(
       harness(
@@ -237,12 +238,14 @@ describe("CatalogGrid", () => {
         />,
       ),
     );
-    expect(screen.getByText("New release")).toBeInTheDocument();
+    const chip = screen.getByText("Day 3");
+    expect(chip).toHaveAttribute("aria-label", "Price discovery · day 3");
     expect(screen.queryByText("Asking")).toBeNull();
   });
 
-  it("tags an asking-only launch-window single with both 'New release' and 'Asking'", () => {
-    // Data-audit PR 3: both badges, not a one-badge precedence.
+  it("tags an asking-only launch-window single with both the price-discovery chip and 'Asking'", () => {
+    // Data-audit PR 3 set this precedent (both badges, not a one-badge
+    // precedence); the price-discovery plan keeps it.
     const recent = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
     render(
       harness(
@@ -260,13 +263,12 @@ describe("CatalogGrid", () => {
         />,
       ),
     );
-    expect(screen.getByText("New release")).toBeInTheDocument();
+    expect(screen.getByText("Day 3")).toBeInTheDocument();
     expect(screen.getByText("Asking")).toBeInTheDocument();
   });
 
-  it("does not tag a settled set, and never tags sealed", () => {
-    const recent = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
-    const { unmount } = render(
+  it("does not tag a settled set", () => {
+    render(
       harness(
         <CatalogGrid
           {...baseProps({
@@ -275,10 +277,15 @@ describe("CatalogGrid", () => {
         />,
       ),
     );
-    expect(screen.queryByText("New release")).toBeNull();
-    unmount();
+    expect(screen.queryByText(/^Day \d+$/)).toBeNull();
+    expect(screen.queryByText("Presale")).toBeNull();
+  });
 
-    // Sealed measured 1.01x through a launch window — flagging it is a false alarm.
+  it("tags a SEALED tile in its discovery window too (no longer suppressed)", () => {
+    // Re-measured 2026-12-01 at 1.5–1.8x at day 0 — the "sealed measured
+    // 1.01x" premise that used to suppress this was n=1, measured inside the
+    // launch-window price freeze.
+    const recent = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
     render(
       harness(
         <CatalogGrid
@@ -289,7 +296,22 @@ describe("CatalogGrid", () => {
         />,
       ),
     );
-    expect(screen.queryByText("New release")).toBeNull();
+    expect(screen.getByText("Day 3")).toBeInTheDocument();
+  });
+
+  it("tags a SEALED presale tile 'Presale'", () => {
+    const future = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    render(
+      harness(
+        <CatalogGrid
+          {...baseProps({
+            isSealedMode: true,
+            rows: [row({ id: "s1", name: "Booster Box", card_number: "", set_release_date: future })],
+          })}
+        />,
+      ),
+    );
+    expect(screen.getByText("Presale")).toBeInTheDocument();
   });
 
   it("renders no symbol img for a set with no image (absence is normal)", () => {

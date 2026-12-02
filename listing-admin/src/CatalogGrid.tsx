@@ -361,15 +361,18 @@ export default function CatalogGrid({
                   : tcgDetailPrimary
                     ? tcgPrimaryCents(tcgDetailPrimary)
                     : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
-                // TCG honesty badges (0–2: "New release" and/or "Asking"). The ASKING half only applies when the
-                // shown number came from the per-finish detail (never sealed,
-                // never the legacy card-level fallback, whose basis is
-                // unknown); the NEW RELEASE half applies to any single in the
-                // launch window, detail or not, because a presale row HAS a
-                // market_cents and the asking badge structurally cannot see it.
+                // TCG honesty badges (0–2: price-discovery/"Presale" and/or
+                // "Asking"). The ASKING half only applies when the shown
+                // number came from the per-finish detail (never sealed, never
+                // the legacy card-level fallback, whose basis is unknown); the
+                // PRICE-DISCOVERY half applies to any single OR sealed product
+                // in its window, detail or not, because a presale row HAS a
+                // market_cents and the asking badge structurally cannot see
+                // it. Sealed is included (45-day window) as of the
+                // price-discovery plan PR 1 — it is no longer suppressed here.
                 // Gated on a price actually being shown: a badge beside an
                 // em-dash describes nothing.
-                const tcgBasisBadges = !isSealedMode && tcgSummaryPrimary != null
+                const tcgBasisBadges = tcgSummaryPrimary != null
                   ? tcgPriceBadges(tcgDetailPrimary ? tcgPrimaryBasis(tcgDetailPrimary) : null, {
                       setReleaseDate: c.set_release_date,
                       isSealed: isSealedMode,
@@ -494,8 +497,13 @@ export default function CatalogGrid({
                             <div className="db-card-prices-head">
                               <span className="db-card-prices-label">TCGplayer</span>
                               {tcgBasisBadges.map((b) => (
-                                <span key={b.label} className="tcg-basis-badge tcg-basis-badge--sm" title={b.title}>
-                                  {b.label}
+                                <span
+                                  key={b.label}
+                                  className={`tcg-basis-badge tcg-basis-badge--sm${b.variant ? ` tcg-basis-badge--${b.variant}` : ""}`}
+                                  title={b.title}
+                                  aria-label={b.label}
+                                >
+                                  {b.shortLabel ?? b.label}
                                 </span>
                               ))}
                             </div>
@@ -660,15 +668,18 @@ export default function CatalogGrid({
                   : tcgDetailPrimary
                     ? tcgPrimaryCents(tcgDetailPrimary)
                     : (primaryFinish === "Normal" ? c.tcgplayer_price_cents : null);
-                // TCG honesty badges (0–2: "New release" and/or "Asking"). The ASKING half only applies when the
-                // shown number came from the per-finish detail (never sealed,
-                // never the legacy card-level fallback, whose basis is
-                // unknown); the NEW RELEASE half applies to any single in the
-                // launch window, detail or not, because a presale row HAS a
-                // market_cents and the asking badge structurally cannot see it.
+                // TCG honesty badges (0–2: price-discovery/"Presale" and/or
+                // "Asking"). The ASKING half only applies when the shown
+                // number came from the per-finish detail (never sealed, never
+                // the legacy card-level fallback, whose basis is unknown); the
+                // PRICE-DISCOVERY half applies to any single OR sealed product
+                // in its window, detail or not, because a presale row HAS a
+                // market_cents and the asking badge structurally cannot see
+                // it. Sealed is included (45-day window) as of the
+                // price-discovery plan PR 1 — it is no longer suppressed here.
                 // Gated on a price actually being shown: a badge beside an
                 // em-dash describes nothing.
-                const tcgBasisBadges = !isSealedMode && tcgSummaryPrimary != null
+                const tcgBasisBadges = tcgSummaryPrimary != null
                   ? tcgPriceBadges(tcgDetailPrimary ? tcgPrimaryBasis(tcgDetailPrimary) : null, {
                       setReleaseDate: c.set_release_date,
                       isSealed: isSealedMode,
@@ -780,8 +791,13 @@ export default function CatalogGrid({
                       <div className="db-list-price db-list-price--tcg">
                         {fmtCents(tcgSummaryPrimary)}
                         {tcgBasisBadges.map((b) => (
-                          <span key={b.label} className="tcg-basis-badge tcg-basis-badge--sm" title={b.title}>
-                            {b.label}
+                          <span
+                            key={b.label}
+                            className={`tcg-basis-badge tcg-basis-badge--sm${b.variant ? ` tcg-basis-badge--${b.variant}` : ""}`}
+                            title={b.title}
+                            aria-label={b.label}
+                          >
+                            {b.shortLabel ?? b.label}
                           </span>
                         ))}
                       </div>
