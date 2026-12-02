@@ -134,11 +134,20 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## new-release-cooling-off
 - Status: in-progress
 - Owner: lead (new-release-cooling-off session); per-PR run mode asked fresh each PR
-- Updated: 2026-12-02T05:15Z
+- Updated: 2026-12-02T06:10Z
 - Task: Umbrella for `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (spec branch `new-release-price-discovery-spec`, docs PR #121). Show new-set prices live as "price discovery" (singles 60 d, sealed 45 d, provisional until the ME06 re-measure ~2027-01-05); quarantine launch week (presale + days 0–7) from derived systems. Step 0 DONE 2026-12-01: operator accepted all 11 recommendations + PR 1 gates (recorded in the plan decisions log); spec pushed as docs PR #121; ME06 day-60 re-measure reminder routine set for 2027-01-05T14:00Z (`trig_01B7eA1fggxxmydeeTPEE69p`).
 - PRs: [ ] PR 1 display chip / latest-sale-first / public-page caveats · [ ] PR 2 movement since release + chart markers · [ ] PR 3 SQL/Edge phase helpers + delta/Hot 24 gate (`20261100000000`) · [ ] PR 4 alert pause (`20261101000000`) · [ ] PR 5 observed comp + dormancy (`20261102000000`) · [ ] PR 6 corroboration → cant_tell, outliers (`20261103000000`; #120 MERGED 2026-12-02 as c973b1f — unblocked) · [ ] PR 7 deal finder (`20261104000000`) · [ ] PR 8 digest baselines (`20261105000000`, coordinate with #119)
-- Next: PR 1 open, awaiting landing decision; then PR 2 (ask (a)/(b) + gates).
-- Blocker: none for PR 1. Before PR 3: `/tmp/pd/a.sql` + `/tmp/pd/b.sql` do NOT exist on this machine (only `/tmp/cool/`), and prod CLI access was unconfirmed on 2026-12-01.
+- Next: PR 3 in progress (Agent-Teams, branch `price-discovery/pr3-delta-gate`, stacked on PR 1); then PR 5 immediately after (operator-approved order 2026-12-02: 3 → 5 → 4 → 6 → 7 → 8). PR 1 (#122) + PR 2 (#123) open, awaiting landing decisions (merge order #121 → #122 → #123).
+- Blocker: none. Pre-PR-3 prod measurements DONE 2026-12-02 (operator re-authed CLI; `/tmp/pd/a.sql`, `b1`–`b5`, recorded in the plan on #121): b1 clean; b2 zero launch-week observed sales; b4 101 pairs gated, 0 in Hot 24 (stale launch-period deltas); b5 ME06 sealed 15/23 already dormant, ME07 presale sealed 16/22 on empty streak 1–2 (PR 5 time-sensitive).
+
+## price-discovery-pr3-delta-gate
+- Status: in-progress
+- Owner: lead (new-release-cooling-off session, picked up 2026-12-02), run mode (a) Agent-Teams (operator, 2026-12-02); build delegated to an ic-specialist
+- Updated: 2026-12-02T06:10Z
+- Task: PR 3 — `price_discovery_*` SQL phase helpers + Edge `_shared/listing/price_discovery.ts` + parity fixture/test + launch-week delta gate (`old_in_launch_week`) in `refresh_tcgplayer_price_deltas()` restated verbatim from `20261070000000`. Migration `20261100000000` (reserved, free). Branch `price-discovery/pr3-delta-gate`, STACKED on `price-discovery/pr1-display` (#122 unmerged; parity test needs its `priceDiscovery.ts`); retarget to main after #122 merges.
+- Decisions: gate 3.1 = launch week keyed on the OLD snapshot leg (Step 0 / plan decisions log).
+- Next: IC building.
+- Blocker: none
 
 ## price-discovery-pr1-display
 - Status: in-progress
