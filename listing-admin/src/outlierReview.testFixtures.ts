@@ -20,6 +20,7 @@ export function outlierRow(i: number, source: string, over: Partial<OutlierRow> 
     pc_console_name_mismatch: source === "pricecharting" ? false : null,
     pc_low_confidence: source === "pricecharting" ? false : null,
     pc_mapping_live: source === "pricecharting" ? true : null,
+    corroboration: "uncorroborated",
     ...over,
   };
 }

@@ -360,23 +360,59 @@ describe("value confidence", () => {
     ).toBe("estimated");
   });
 
-  it("counts a cheap-inflated PPT comp as market, because it is capped at the TCG price", () => {
-    // TCG $10, PPT $25 on n=204: blendUnitValueCents caps it, so the number on
-    // screen is the TCG price — banded exactly like a capped asking comp.
+  it("no longer caps a PPT comp over 2x a cheap TCG price (rule retired 2026-12-01)", () => {
+    // TCG $10, PPT $25: the cheap-inflated cap is gone, so the medium-tier
+    // comp drives the value → estimated.
     const trust = realTrust({ source: "pokemonpricetracker", confidence: null, sampleSize: 204 });
     expect(
       confidenceBandFor(
         line({ soldTrust: trust, soldUnitCents: 2_500, tcgUnitCents: 1_000 }),
         NOW,
       ),
-    ).toBe("market");
-    // At exactly 2x it is not capped and drives the value → estimated.
-    expect(
-      confidenceBandFor(
-        line({ soldTrust: trust, soldUnitCents: 2_000, tcgUnitCents: 1_000 }),
-        NOW,
-      ),
     ).toBe("estimated");
+  });
+
+  it("never bands an uncorroborated non-observed real-sold comp as real", () => {
+    // finding_api (legacy real eBay sold, High by source): "real" on its own…
+    const ok = realTrust({ source: "finding_api", confidence: null, corroboration: "corroborated" });
+    expect(
+      confidenceBandFor(line({ soldTrust: ok, soldUnitCents: 12_000, tcgUnitCents: 10_000 }), NOW),
+    ).toBe("real");
+    // …but disagreeing with the finish's TCG market makes it Low: it drives
+    // the value, so the line reads estimated.
+    const bad = realTrust({
+      source: "finding_api",
+      confidence: null,
+      corroboration: "uncorroborated",
+      corroborationMarketCents: 4_000,
+    });
+    expect(
+      confidenceBandFor(line({ soldTrust: bad, soldUnitCents: 12_000, tcgUnitCents: 4_000 }), NOW),
+    ).toBe("estimated");
+    // Below the TCG price it is not the number on screen → market.
+    expect(
+      confidenceBandFor(line({ soldTrust: bad, soldUnitCents: 1_000, tcgUnitCents: 4_000 }), NOW),
+    ).toBe("market");
+    // near / can't-tell leave the tier alone.
+    for (const corroboration of ["near", "cant_tell"] as const) {
+      const t = realTrust({ source: "finding_api", confidence: null, corroboration });
+      expect(
+        confidenceBandFor(line({ soldTrust: t, soldUnitCents: 12_000, tcgUnitCents: 10_000 }), NOW),
+      ).toBe("real");
+    }
+  });
+
+  it("exempts an uncorroborated observed comp: it bands as its tier says (operator decision 2026-12-01)", () => {
+    const obs = realTrust({
+      source: "observed",
+      confidence: 1,
+      corroboration: "uncorroborated",
+      corroborationMarketCents: 4_000,
+    });
+    expect(
+      confidenceBandFor(line({ soldTrust: obs, soldUnitCents: 12_000, tcgUnitCents: 4_000 }), NOW),
+    ).toBe("real");
+    expect(trustLevelFor(line({ soldTrust: obs, soldUnitCents: 12_000, tcgUnitCents: 4_000 }), NOW).level).toBe(3);
   });
 
   it("counts a medium-trust comp sitting UNDER the TCG price as market", () => {
@@ -879,17 +915,6 @@ describe("movers", () => {
       unitValueCents: 2_166_00,
     });
     expect(netTodayCents([soldDriven])).toBeNull();
-  });
-
-  it("counts a cheap-inflated PPT holding in net today — the capped value follows TCG", () => {
-    const capped = line({
-      deltaCents: 200,
-      tcgUnitCents: 1_000,
-      soldUnitCents: 2_500,
-      unitValueCents: 1_000,
-      soldTrust: realTrust({ source: "pokemonpricetracker", confidence: null }),
-    });
-    expect(netTodayCents([capped])).toBe(200);
   });
 
   it("still counts a card whose other finish is TCG-driven", () => {

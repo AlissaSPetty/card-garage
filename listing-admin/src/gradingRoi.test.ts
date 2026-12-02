@@ -150,10 +150,8 @@ describe("rawValueCents", () => {
     expect(rawValueCents(10000, 40000, "pricecharting")).toBe(40000);
   });
 
-  it("caps a cheap-inflated PPT comp at TCG, like the portfolio blend", () => {
-    // TCG $10, PPT $25 (2.5x a sub-$50 card) → the portfolio caps it; so must ROI.
-    expect(rawValueCents(1000, 2500, "pokemonpricetracker")).toBe(1000);
-    expect(rawValueCents(1000, 2000, "pokemonpricetracker")).toBe(2000); // exactly 2x
+  it("no longer caps a PPT comp over 2x a cheap card (rule retired 2026-12-01)", () => {
+    expect(rawValueCents(1000, 2500, "pokemonpricetracker")).toBe(2500);
   });
 
   it("leaves an asking comp uncapped when there is no TCG baseline to cap against", () => {

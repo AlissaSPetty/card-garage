@@ -234,7 +234,11 @@ function soldTrustBase(
  *
  * Rules: base tier from the source; degrade one tier for a thin sample
  * (< THIN_SAMPLE_MIN) and one for a stale value (> 21 days); a
- * plausibility-flagged value is ALWAYS low — flagged can never look confident.
+ * plausibility-flagged value is ALWAYS low — flagged can never look confident;
+ * and an `uncorroborated` comp (disagrees with its own finish's TCGplayer
+ * market, `soldCompCorroboration`) is low too — EXCEPT an `observed` comp
+ * (`uncorroboratedDemotes`), which keeps its tier and only gains the reason
+ * line. Corroborated / near / can't-tell leave the tier unchanged.
  */
 export function soldTrustAssessment(
   input: {
@@ -248,6 +252,15 @@ export function soldTrustAssessment(
      * than the ratio band (see `soldCompFlagReason`). Ignored unless flagged.
      */
     flagReason?: string;
+    /**
+     * TCG corroboration class (`soldCompCorroboration`). Only
+     * `uncorroborated` changes anything: a reason line, plus tier Low unless
+     * the source is exempt (`uncorroboratedDemotes`: observed is). The other
+     * classes leave the tier as is — corroboration never RAISES a tier.
+     */
+    corroboration?: SoldCompCorroboration | null;
+    /** The TCG market the corroboration judged against, for the reason line. */
+    corroborationMarketCents?: number | null;
   },
   now: number = Date.now(),
 ): SoldTrustAssessment {
@@ -265,6 +278,11 @@ export function soldTrustAssessment(
   if (input.flagged) {
     tier = "low";
     reasons.push(input.flagReason ?? "outside plausible range vs TCGplayer");
+  }
+  if (input.corroboration === "uncorroborated") {
+    if (uncorroboratedDemotes(input.source)) tier = "low";
+    // A flagged comp already says it disagrees with TCGplayer; one line is enough.
+    if (!input.flagged) reasons.push(uncorroboratedReason(input.corroborationMarketCents));
   }
   return { tier, label: TIER_LABEL[tier], reasons, flagged: input.flagged };
 }
@@ -354,6 +372,151 @@ export function soldCompFinishBaselineCents(
   return card.tcgplayer_price_cents ?? null;
 }
 
+// ---------------------------------------------------------------------------
+// TCG corroboration (sold-source-corroboration Part 1, 2026-12-01). TCGplayer's
+// market price is derived from completed TCGplayer sales, so it is an
+// independent sales-based second opinion on a sold comp. This answers "does
+// the comp AGREE with it", in four classes. Bands were prod-measured by the
+// workstream lead (rule "REC"); the low side widens with price because
+// PriceCharting "loose" is any raw condition while TCGplayer is near-mint, so
+// the known high-end condition gap must not read as a wrong match.
+//
+// SYNC CONTRACT — the SQL copy is public.sold_comp_corroboration() /
+// sold_comp_corroboration_class() (20261086000000; gates
+// due_sold_threshold_alerts and feeds admin_sold_comp_outliers.corroboration).
+// Both are pinned to the same case table,
+// __tests__/fixtures/soldCompCorroborationCases.json, by
+// __tests__/listingPipeline/soldCompCorroboration.test.ts (this copy) and
+// __tests__/integration/soldCompCorroboration.integration.test.ts (SQL).
+// There is deliberately NO Edge copy: the portfolio blend does not use it.
+// ---------------------------------------------------------------------------
+
+export type SoldCompCorroboration = "corroborated" | "near" | "uncorroborated" | "cant_tell";
+
+/**
+ * Below this TCG market price the comparison is not judged. Same value as SQL
+ * `low_value_price_threshold_cents()` (20260930000000) and the Edge
+ * `LOW_VALUE_PRICE_THRESHOLD_CENTS` in _shared/listing/low_value_guard.ts.
+ */
+export const CORROBORATION_MIN_MARKET_CENTS = 99;
+
+/** The comp's OWN-finish TCG detail figures the rule judges against. */
+export type CorroborationBaseline = {
+  /** `market_cents` of the comp's finish detail; null when absent. */
+  marketCents: number | null;
+  /** `high_cents` of the same detail; null when absent. */
+  highCents: number | null;
+};
+
+function jsonCents(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null;
+}
+
+/**
+ * The comp's own finish detail from `tcgplayer_prices_by_finish`: the FIRST
+ * alias key (same aliasing and the same "has a price detail" test — any of
+ * market/low/high/direct present — as SQL `tcgplayer_primary_price_cents`)
+ * whose value is an object with a price. NO fallback to another finish or to
+ * the card-level scalar: a finish TCGplayer does not price has no baseline.
+ */
+export function corroborationBaseline(
+  cardType: string | null | undefined,
+  card: SoldCompBaselineCard | null | undefined,
+): CorroborationBaseline {
+  const none = { marketCents: null, highCents: null };
+  const raw =
+    card?.tcgplayer_prices_by_finish &&
+      typeof card.tcgplayer_prices_by_finish === "object" &&
+      !Array.isArray(card.tcgplayer_prices_by_finish)
+      ? (card.tcgplayer_prices_by_finish as Record<string, unknown>)
+      : null;
+  if (!raw) return none;
+  for (const key of FINISH_JSON_KEYS[cardType ?? ""] ?? []) {
+    const detail = raw[key];
+    if (!detail || typeof detail !== "object" || Array.isArray(detail)) continue;
+    const d = detail as Record<string, unknown>;
+    const present = (k: string) => d[k] !== undefined && d[k] !== null;
+    if (present("market_cents") || present("low_cents") || present("high_cents") || present("direct_cents")) {
+      return { marketCents: jsonCents(d["market_cents"]), highCents: jsonCents(d["high_cents"]) };
+    }
+  }
+  return none;
+}
+
+/**
+ * The rule, on resolved figures. `cant_tell` (neutral, never a disagreement)
+ * when there is no comp, no market price > 0, the market sits above TCGplayer's
+ * own high (a self-inconsistent detail), or the market is under
+ * CORROBORATION_MIN_MARKET_CENTS. A market BELOW low_cents IS judged (unlike
+ * `tcgBaselineSelfConsistent`) — measured, that detail shape is still a usable
+ * market. Otherwise r = comp / market, with bands keyed on the market:
+ *
+ *   market        corroborated            uncorroborated
+ *   < $5          0.67 <= r <= 1.75       r < 0.5  or r > 2.5
+ *   $5 - $20      0.67 <= r <= 1.5        r < 0.5  or r > 2
+ *   $20 - $100    0.6  <= r <= 1.5        r < 0.4  or r > 2
+ *   $100 - $500   0.5  <= r <= 1.5        r < 0.33 or r > 2
+ *   $500+         0.4  <= r <= 1.5        r < 0.25 or r > 2
+ *
+ * and `near` in between. Band edges are strict on the market (< 500, < 2000,
+ * < 10000, < 50000 cents). Divided rather than multiplied: an integer cents
+ * ratio sitting exactly on a decimal edge divides to that edge's double (IEEE
+ * division is correctly rounded), the same answer the SQL copy's exact numeric
+ * gives; `0.67 * market` would not be (0.67 * 300 > 201 in binary floating point).
+ */
+export function soldCompCorroborationFromCents(
+  compCents: number | null | undefined,
+  marketCents: number | null | undefined,
+  highCents: number | null | undefined,
+): SoldCompCorroboration {
+  if (compCents == null || !Number.isFinite(compCents) || compCents <= 0) return "cant_tell";
+  if (marketCents == null || !Number.isFinite(marketCents) || marketCents <= 0) return "cant_tell";
+  if (highCents != null && highCents > 0 && marketCents > highCents) return "cant_tell";
+  if (marketCents < CORROBORATION_MIN_MARKET_CENTS) return "cant_tell";
+  const r = compCents / marketCents;
+  const lowCorr =
+    marketCents < 2000 ? 0.67 : marketCents < 10000 ? 0.6 : marketCents < 50000 ? 0.5 : 0.4;
+  const lowUnc =
+    marketCents < 2000 ? 0.5 : marketCents < 10000 ? 0.4 : marketCents < 50000 ? 0.33 : 0.25;
+  const highCorr = marketCents < 500 ? 1.75 : 1.5;
+  const highUnc = marketCents < 500 ? 2.5 : 2;
+  if (r >= lowCorr && r <= highCorr) return "corroborated";
+  if (r < lowUnc || r > highUnc) return "uncorroborated";
+  return "near";
+}
+
+/** The rule for a sold comp against its own finish's TCGplayer detail. */
+export function soldCompCorroboration(
+  compCents: number | null | undefined,
+  cardType: string | null | undefined,
+  card: SoldCompBaselineCard | null | undefined,
+): SoldCompCorroboration {
+  const b = corroborationBaseline(cardType, card);
+  return soldCompCorroborationFromCents(compCents, b.marketCents, b.highCents);
+}
+
+/**
+ * Whether an `uncorroborated` class carries consequences for this comp's
+ * source: trust tier Low and exclusion from sold-threshold alerts. Operator
+ * decision (2026-12-01, PR #120): `observed` comps — our own qty_delta sales,
+ * a watched quantity decrease on a known listing — are EXEMPT. They keep the
+ * "Disagrees" reason line (and the outlier view still shows the class) but
+ * keep their tier and still alert; when our own sale disagrees with TCGplayer
+ * that is evidence about the market, not a wrong match. MUST stay in sync with
+ * the `msc.source = 'observed'` exemption in due_sold_threshold_alerts()
+ * (20261086000000).
+ */
+export function uncorroboratedDemotes(source: string | null | undefined): boolean {
+  return source !== "observed";
+}
+
+/** Trust-meter reason line for an uncorroborated comp. */
+export function uncorroboratedReason(marketCents: number | null | undefined): string {
+  return marketCents != null && marketCents > 0
+    ? `Disagrees with TCGplayer market ($${(marketCents / 100).toFixed(2)}) — possible wrong match`
+    : "Disagrees with TCGplayer market — possible wrong match";
+}
+
 /**
  * Sources whose `sample_size` counts real SOLD transactions (a PPT/observed
  * aggregate, or the legacy real-sold APIs) rather than active listings. The
@@ -393,61 +556,26 @@ export function isAskingSource(source: string | null | undefined): boolean {
 }
 
 /**
- * PokemonPriceTracker's ungraded `averagePrice` reads high on CHEAP cards:
- * graded and pricier same-name printings leak into the mean, and on a
- * sub-$50 card a handful of those moves the average a long way (DATA_AUDIT_FIX_
- * PLAN.md PR 2 diagnosis, 2026-09-28 — the bias is price-driven, not
- * sample-driven, so a large sample does NOT vouch for the value). Operator
- * decision: a PPT comp is "cheap-inflated" when its TCG baseline is > 0 and
- * under PPT_CHEAP_LINE_CENTS AND the comp is more than PPT_CHEAP_MAX_RATIO×
- * that baseline. Both inequalities are strict; no baseline → no judgment.
- *
- * SYNC CONTRACT — the same constants + predicate exist in:
- *   Edge  supabase/functions/_shared/listing/ppt_cheap_inflated.ts (portfolio-snapshot)
- *   SQL   public.ppt_cheap_inflated() (20261074000000; gates due_sold_threshold_alerts)
- * Parity: __tests__/listingPipeline/pptCheapInflatedParity.test.ts (Edge) and
- * __tests__/integration/pptCheapInflatedAlerts.integration.test.ts (SQL).
- */
-export const PPT_CHEAP_LINE_CENTS = 5000;
-export const PPT_CHEAP_MAX_RATIO = 2;
-
-/**
- * Sources carrying PPT's ungraded sold mean. Only `pokemonpricetracker` is
- * ever stored in market_sold_comps today; `_history` lives in snapshots, but it
- * is the same mean day by day, so it is judged the same way wherever it lands.
- */
-const PPT_SOURCES = new Set(["pokemonpricetracker", "pokemonpricetracker_history"]);
-
-export function pptCheapInflated(
-  source: string | null | undefined,
-  compCents: number | null | undefined,
-  baselineCents: number | null | undefined,
-): boolean {
-  if (source == null || !PPT_SOURCES.has(source)) return false;
-  if (compCents == null || baselineCents == null) return false;
-  if (!Number.isFinite(compCents) || !Number.isFinite(baselineCents)) return false;
-  if (baselineCents <= 0 || baselineCents >= PPT_CHEAP_LINE_CENTS) return false;
-  // Multiplied, not divided: integer-exact, so "exactly 2.0×" can never tip
-  // over on float rounding (the SQL copy does the same).
-  return compCents > PPT_CHEAP_MAX_RATIO * baselineCents;
-}
-
-/**
  * True when a portfolio blend must cap this comp at the TCG price rather than
- * let it exceed it: an ASKING comp (`isAskingSource`) or a cheap-inflated PPT
- * comp (`pptCheapInflated`). ONE definition shared by `blendUnitValueCents`,
- * `soldCompDrivesValue` (collectionMetrics.ts) and `rawValueCents`
- * (gradingRoi.ts), so they cannot disagree about which comps are capped.
- * Mirrored by `soldCompCappedAtTcg` in the portfolio-snapshot Edge Function.
- * An asking comp is capped whatever its value; a PPT comp only when the
- * cheap-inflated rule fires against `tcgCents`.
+ * let it exceed it: an ASKING comp (`isAskingSource`). ONE definition shared by
+ * `blendUnitValueCents`, `soldCompDrivesValue` (collectionMetrics.ts) and
+ * `rawValueCents` (gradingRoi.ts), so they cannot disagree about which comps
+ * are capped. Mirrored by `soldCompCappedAtTcg` in
+ * supabase/functions/_shared/listing/sold_comp_cap.ts (portfolio-snapshot);
+ * parity: __tests__/listingPipeline/soldCompCapParity.test.ts.
+ *
+ * The value arguments are unused since the cheap-inflated PPT rule was retired
+ * (sold-source-corroboration, 2026-12-01 — PPT is graded-only and no PPT raw
+ * comp exists). They stay so the callers keep one seam for a value-dependent
+ * cap; the TCG-corroboration rule deliberately does NOT cap (operator decision:
+ * the portfolio blend is unchanged).
  */
 export function soldCompCappedAtTcg(
   source: string | null | undefined,
-  soldCents: number | null | undefined,
-  tcgCents: number | null | undefined,
+  _soldCents?: number | null,
+  _tcgCents?: number | null,
 ): boolean {
-  return isAskingSource(source) || pptCheapInflated(source, soldCents, tcgCents);
+  return isAskingSource(source);
 }
 
 /**
@@ -493,9 +621,6 @@ export function soldSampleCountLabel(
  * while the operator surface still lists it — an intentional divergence, not a
  * broken mirror.
  *
- * Does NOT apply to a cheap-inflated PPT comp (`pptCheapInflated`, 2026-09-28):
- * on sub-$50 cards PPT's inflation grows with the sample, so a large n is not
- * evidence there. `soldCompFlagReason` checks that rule before this one.
  */
 export const SOLD_COMP_TRUST_MIN_SAMPLE = 30;
 
@@ -552,20 +677,13 @@ export function soldCompFlaggedForFinish(
   return soldCompFlagReason(avgCents, soldCompFinishBaselineCents(cardType, card), trust) != null;
 }
 
-const PPT_CHEAP_INFLATED_REASON =
-  "third-party average over 2× a sub-$50 TCGplayer price — likely includes graded or pricier-printing sales";
-
 /**
  * The display flag, against an already-resolved baseline: null when the comp
  * reads normally, else the trust-meter reason it is "under review". Shared by
  * `soldCompFlaggedForFinish` and `soldTrustFor` so the tile and the meter agree.
  *
- * Order matters. A cheap-inflated PPT comp (`pptCheapInflated`) is flagged
- * FIRST, at any sample size, so the well-sampled carve-out below can never
- * un-dim it — on cheap cards PPT's inflation grows WITH the sample. This is a
- * display-level divergence from the pure `soldCompFlagged()` / SQL
- * `sold_comp_ratio_ok()`, like the carve-out itself: the 2–4× band is inside
- * the SQL ratio, so `admin_sold_comp_outliers` does not list these rows.
+ * The well-sampled carve-out (`soldCompRealSoldTrusted`) is a display-level
+ * divergence from the pure `soldCompFlagged()` / SQL `sold_comp_ratio_ok()`.
  */
 export function soldCompFlagReason(
   avgCents: number | null | undefined,
@@ -573,9 +691,6 @@ export function soldCompFlagReason(
   trust?: { source: string | null | undefined; sampleSize: number | null | undefined },
 ): string | null {
   if (avgCents == null) return null;
-  if (trust && pptCheapInflated(trust.source, avgCents, baselineCents)) {
-    return PPT_CHEAP_INFLATED_REASON;
-  }
   if (!soldCompFlagged(avgCents, baselineCents)) return null;
   if (trust && soldCompRealSoldTrusted(trust.source, trust.sampleSize, avgCents, baselineCents)) {
     return null;
@@ -621,12 +736,13 @@ export function soldTrustFor(
   card: SoldCompBaselineCard | null | undefined,
 ): { assessment: SoldTrustAssessment; receipt: SoldTrustReceipt } {
   const baselineCents = soldCompFinishBaselineCents(cardType, card);
-  // Same rule as soldCompFlaggedForFinish (cheap-inflated PPT first, then the
-  // ratio band minus the well-sampled carve-out), so the meter and the tile agree.
+  // Same rule as soldCompFlaggedForFinish (the ratio band minus the
+  // well-sampled carve-out), so the meter and the tile agree.
   const flagReason = soldCompFlagReason(row.average_price_cents, baselineCents, {
     source: row.source,
     sampleSize: row.sample_size,
   });
+  const corr = corroborationBaseline(cardType, card);
   const assessment = soldTrustAssessment({
     source: row.source,
     confidence: row.source_confidence,
@@ -634,6 +750,12 @@ export function soldTrustFor(
     updatedAt: row.updated_at,
     flagged: flagReason != null,
     flagReason: flagReason ?? undefined,
+    corroboration: soldCompCorroborationFromCents(
+      row.average_price_cents,
+      corr.marketCents,
+      corr.highCents,
+    ),
+    corroborationMarketCents: corr.marketCents,
   });
   return {
     assessment,
