@@ -19,7 +19,13 @@ import {
   type SoldTrustTier,
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
-import { tcgPrimaryBasis, tcgPriceBadges } from "./tcgPriceBasis";
+import { tcgPrimaryBasis, tcgPriceBasisBadge } from "./tcgPriceBasis";
+import {
+  priceDiscoveryDay,
+  priceDiscoveryPhase,
+  priceDiscoveryBadge,
+  soldHeadlineFor,
+} from "./priceDiscovery";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
 import { soldRangeLabel, isThinSoldSample } from "./soldRange";
@@ -137,6 +143,13 @@ function tcgModeCents(d: TcgFinishPrices | null, fallback: number | null, mode: 
   return d?.direct_cents ?? null;
 }
 
+/** "today" / "1 day ago" / "N days ago" — the eBay Sold last-sale headline's caption (A.1). */
+function daysAgoPhrase(days: number): string {
+  if (days <= 0) return "today";
+  if (days === 1) return "1 day ago";
+  return `${days} days ago`;
+}
+
 /** Worst tier across every finish with a sold value — a single card can't
  *  read as "high confidence" overall if any of its finishes is shaky. */
 function overallConfidenceTier(tiers: SoldTrustTier[]): SoldTrustTier | null {
@@ -170,6 +183,15 @@ export default function CardPricingPanel({
   const soldSearchUrl = card ? ebaySoldSearchUrl(card) : null;
   const [tcgModeByFinish, setTcgModeByFinish] = useState<Record<string, TcgMode>>({});
 
+  // Price-discovery phase (A.2) is a CARD property, not a per-finish one — one
+  // chip in the section head, not one per finish. "Asking" (tcgPriceBasisBadge
+  // below) stays per finish, since that basis genuinely varies by finish.
+  const discoveryPhase = card
+    ? priceDiscoveryPhase(card.set_release_date, isSealedProduct(card))
+    : "null";
+  const discoveryDay = card ? priceDiscoveryDay(card.set_release_date) : null;
+  const discoveryBadge = priceDiscoveryBadge(discoveryPhase, discoveryDay);
+
   // Overall confidence meter (section header) — worst tier across every
   // finish with a sold value, so a card can't read "high confidence" overall
   // when one of its finishes is shaky.
@@ -195,6 +217,14 @@ export default function CardPricingPanel({
         <div className="cd-section-head">
           <h3>Market Overview</h3>
           <div className="cd-section-head-right">
+            {discoveryBadge && (
+              <span
+                className="sold-source-badge sold-source-badge--neutral"
+                title={discoveryBadge.title}
+              >
+                {discoveryBadge.label}
+              </span>
+            )}
             {soldSearchUrl && (
               <a
                 className="cd-sold-ebay-link"
@@ -244,20 +274,32 @@ export default function CardPricingPanel({
                 const justUpdated = soldJustUpdated.has(finish);
                 // Only relevant on the default "Market" tab — Low/High/Direct
                 // are explicit user choices already labeled by the tab itself.
-                // The NEW RELEASE half is not restricted to the market tab: a
-                // launch-window price is a launch-window price on Low/High/
-                // Direct too, and unlike the asking basis the tab does not
-                // already say so.
+                // The price-discovery chip is NOT repeated per finish here —
+                // it is a card property, shown once in the section head above
+                // (A.2). Only the per-finish "Asking" badge lives here.
                 const tcgBasisBadges =
                   tcgValueCents != null
-                    ? tcgPriceBadges(
-                        tcgMode === "market" && tcgDetail ? tcgPrimaryBasis(tcgDetail) : null,
-                        {
-                          setReleaseDate: card!.set_release_date,
-                          isSealed: isSealedProduct(card),
-                        },
+                    ? [tcgPriceBasisBadge(tcgMode === "market" && tcgDetail ? tcgPrimaryBasis(tcgDetail) : null)].filter(
+                        (b): b is NonNullable<typeof b> => b != null,
                       )
                     : [];
+                // eBay Sold headline (A.1): in a price-discovery phase, lead
+                // with the most recent dated sale when it's recent enough,
+                // rather than the 90-day average.
+                const soldHeadline = soldRow
+                  ? soldHeadlineFor(
+                      {
+                        average_price_cents: soldRow.average_price_cents,
+                        sample_size: soldRow.sample_size,
+                        source: soldRow.source,
+                        most_recent_sold_price_cents: soldRow.most_recent_sold_price_cents,
+                        most_recent_sold_end_at: soldRow.most_recent_sold_end_at,
+                      },
+                      discoveryPhase,
+                    )
+                  : { kind: "default" as const };
+                const soldHeadlineCents =
+                  soldHeadline.kind === "default" ? soldRow?.average_price_cents ?? null : soldHeadline.cents;
 
                 return (
                   <div key={finish} className="cd-price-finish-block">
@@ -293,7 +335,13 @@ export default function CardPricingPanel({
                                 className={`sold-value cd-market-price-value sold-value--${staleness ?? "fresh"}${flagged ? " sold-value--flagged" : ""}`}
                                 title={flagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
                               >
-                                {fmtCents(soldRow.average_price_cents)}
+                                {fmtCents(soldHeadlineCents)}
+                                {soldHeadline.kind === "last_sale" && (
+                                  <span className="cd-price-source-last-sale-tag">
+                                    {" · last sale, "}
+                                    {daysAgoPhrase(soldHeadline.daysAgo)}
+                                  </span>
+                                )}
                               </span>
                               {trust && <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />}
                             </div>
@@ -306,18 +354,45 @@ export default function CardPricingPanel({
                               ) : null;
                             })()}
                             <div className="cd-price-source-sub">
-                              {formatRelativeAgo(soldRow.updated_at)}
-                              {/* No count is published for every source (PriceCharting
-                                  returns a bare aggregate) — print nothing rather
-                                  than "0 verified sales" under a real price. */}
-                              {soldRow.sample_size != null && (
+                              {soldHeadline.kind === "last_sale" ? (
+                                // A.1: the average is demoted to a labelled
+                                // second line — the headline above is the
+                                // most recent dated sale, not the 90-day
+                                // median, while the card is in a
+                                // price-discovery phase.
                                 <>
-                                  {" · "}
-                                  <span className="cd-price-source-sample-count">
-                                    {soldRow.sample_size} verified sale{soldRow.sample_size === 1 ? "" : "s"}
-                                  </span>
-                                  {isThinSoldSample(soldRow.sample_size) && (
-                                    <span className="sold-thin-note"> · thin</span>
+                                  Median {fmtCents(soldHeadline.medianCents)}
+                                  {soldHeadline.sampleSize != null && (
+                                    <>
+                                      {" · "}
+                                      {soldHeadline.sampleSize} sale{soldHeadline.sampleSize === 1 ? "" : "s"} (90 days)
+                                    </>
+                                  )}
+                                </>
+                              ) : soldHeadline.kind === "undated_pricecharting" ? (
+                                // PriceCharting publishes one current
+                                // aggregate with no date — label why there's
+                                // no "last sale" line rather than implying one.
+                                <>
+                                  {formatRelativeAgo(soldRow.updated_at)}
+                                  {" · PriceCharting aggregate — can't be split by date"}
+                                </>
+                              ) : (
+                                <>
+                                  {formatRelativeAgo(soldRow.updated_at)}
+                                  {/* No count is published for every source (PriceCharting
+                                      returns a bare aggregate) — print nothing rather
+                                      than "0 verified sales" under a real price. */}
+                                  {soldRow.sample_size != null && (
+                                    <>
+                                      {" · "}
+                                      <span className="cd-price-source-sample-count">
+                                        {soldRow.sample_size} verified sale{soldRow.sample_size === 1 ? "" : "s"}
+                                      </span>
+                                      {isThinSoldSample(soldRow.sample_size) && (
+                                        <span className="sold-thin-note"> · thin</span>
+                                      )}
+                                    </>
                                   )}
                                 </>
                               )}
