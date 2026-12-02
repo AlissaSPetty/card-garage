@@ -134,11 +134,20 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## new-release-cooling-off
 - Status: in-progress
 - Owner: lead (new-release-cooling-off session); per-PR run mode asked fresh each PR
-- Updated: 2026-12-02T04:34Z
-- Task: Umbrella for `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (spec on local branch `new-release-price-discovery-spec` @ 827d997, not pushed). Show new-set prices live as "price discovery" (singles 60 d, sealed 45 d, provisional until the ME06 re-measure ~2027-01-05); quarantine launch week (presale + days 0–7) from derived systems. Step 0: operator answering the plan's 11 open questions + whether to push the spec branch.
-- PRs: [ ] PR 1 display chip / latest-sale-first / public-page caveats · [ ] PR 2 movement since release + chart markers · [ ] PR 3 SQL/Edge phase helpers + delta/Hot 24 gate (`20261100000000`) · [ ] PR 4 alert pause (`20261101000000`) · [ ] PR 5 observed comp + dormancy (`20261102000000`) · [ ] PR 6 corroboration → cant_tell, outliers (`20261103000000`, blocked on #120) · [ ] PR 7 deal finder (`20261104000000`) · [ ] PR 8 digest baselines (`20261105000000`, coordinate with #119)
-- Next: record operator answers in the plan's decisions log; then PR 1 (ask (a)/(b) + its 4 decision gates).
+- Updated: 2026-12-02T04:42Z
+- Task: Umbrella for `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (spec branch `new-release-price-discovery-spec`, docs PR #121). Show new-set prices live as "price discovery" (singles 60 d, sealed 45 d, provisional until the ME06 re-measure ~2027-01-05); quarantine launch week (presale + days 0–7) from derived systems. Step 0 DONE 2026-12-01: operator accepted all 11 recommendations + PR 1 gates (recorded in the plan decisions log); spec pushed as docs PR #121; ME06 day-60 re-measure reminder routine set for 2027-01-05T14:00Z (`trig_01B7eA1fggxxmydeeTPEE69p`).
+- PRs: [ ] PR 1 display chip / latest-sale-first / public-page caveats · [ ] PR 2 movement since release + chart markers · [ ] PR 3 SQL/Edge phase helpers + delta/Hot 24 gate (`20261100000000`) · [ ] PR 4 alert pause (`20261101000000`) · [ ] PR 5 observed comp + dormancy (`20261102000000`) · [ ] PR 6 corroboration → cant_tell, outliers (`20261103000000`; #120 MERGED 2026-12-02 as c973b1f — unblocked) · [ ] PR 7 deal finder (`20261104000000`) · [ ] PR 8 digest baselines (`20261105000000`, coordinate with #119)
+- Next: PR 1 in progress (Agent-Teams) — see `price-discovery-pr1-display`.
 - Blocker: none for PR 1. Before PR 3: `/tmp/pd/a.sql` + `/tmp/pd/b.sql` do NOT exist on this machine (only `/tmp/cool/`), and prod CLI access was unconfirmed on 2026-12-01.
+
+## price-discovery-pr1-display
+- Status: in-progress
+- Owner: lead (new-release-cooling-off session), run mode (a) Agent-Teams (operator, 2026-12-01); build delegated to an ic-generalist
+- Updated: 2026-12-02T04:42Z
+- Task: PR 1 of `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` — `priceDiscovery.ts` (pure), "Price discovery · day N" / "Presale" chip incl. sealed (retire `NEW_RELEASE_WINDOW_DAYS`), latest-sale-first eBay Sold card, Recent sales list + `ResearchTabs.initialTabId`, `/collection` band → `price-discovery`, Home/Sets chips, public-page meta phrase + omit JSON-LD `offers` in presale/launch week. Branch `price-discovery/pr1-display` off origin/main (c973b1f). No migration.
+- Decisions: gates 1.1–1.4 = recommendations (see plan decisions log).
+- Next: IC builds; lead verifies (tsc, vitest, root jest re-run, diff review), then opens the PR.
+- Blocker: none
 
 ## ppt-graded-only
 - Status: done
