@@ -1045,3 +1045,112 @@ describe("historyForScope", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Price-discovery PR 2 (A.5): launch markers, range footnote, caption, growth note
+// ---------------------------------------------------------------------------
+
+import {
+  LAUNCH_MARKER_MIN_SHARE,
+  launchMarkers,
+  rangeStartLaunchSet,
+  launchWeekUncountedCards,
+  launchWeekCaption,
+  growthSinceAddedTitle as growthTitlePr2,
+} from "./collectionMetrics";
+
+describe("launchMarkers", () => {
+  const me06 = (over: Partial<PortfolioLine> = {}) =>
+    line({ cardSet: "ME06: Delta Reign", setReleaseDate: "2026-11-06", lineTotalCents: 10_000, ...over });
+
+  it("marks a held set's launch week and discovery window, clamped to the range", () => {
+    const out = launchMarkers([me06()], 100_000, "2026-10-01", "2026-11-30");
+    expect(out).toEqual([
+      expect.objectContaining({ setName: "ME06: Delta Reign", kind: "launch", x1: "2026-11-06", x2: "2026-11-13" }),
+      expect.objectContaining({ kind: "discovery", x1: "2026-11-14", x2: "2026-11-30" }),
+    ]);
+    expect(out[0]!.title).toBe("ME06: Delta Reign launch week — prices were in price discovery.");
+  });
+
+  it(`requires the set to be at least ${LAUNCH_MARKER_MIN_SHARE * 100}% of the current total`, () => {
+    expect(launchMarkers([me06({ lineTotalCents: 4_999 })], 100_000, "2026-10-01", "2026-11-30")).toEqual([]);
+    expect(launchMarkers([me06({ lineTotalCents: 5_000 })], 100_000, "2026-10-01", "2026-11-30")).toHaveLength(2);
+    // Two lines of the same set sum toward the share.
+    expect(
+      launchMarkers(
+        [me06({ cardId: "a", lineTotalCents: 3_000 }), me06({ cardId: "b", lineTotalCents: 3_000 })],
+        100_000,
+        "2026-10-01",
+        "2026-11-30",
+      ),
+    ).toHaveLength(2);
+  });
+
+  it("uses the 45-day band when only sealed product from the set is held", () => {
+    const out = launchMarkers([me06({ isSealed: true })], 100_000, "2026-10-01", "2027-03-01");
+    expect(out.find((m) => m.kind === "discovery")).toMatchObject({ x2: "2026-12-20" });
+    const mixed = launchMarkers([me06({ isSealed: true }), me06({ cardId: "s" })], 100_000, "2026-10-01", "2027-03-01");
+    expect(mixed.find((m) => m.kind === "discovery")).toMatchObject({ x2: "2027-01-04" });
+  });
+
+  it("draws nothing outside the visible range, or for undated / settled sets", () => {
+    expect(launchMarkers([me06()], 100_000, "2027-02-01", "2027-03-01")).toEqual([]);
+    expect(launchMarkers([line({ lineTotalCents: 100_000 })], 100_000, "2026-10-01", "2026-11-30")).toEqual([]);
+    expect(launchMarkers([me06()], 0, "2026-10-01", "2026-11-30")).toEqual([]);
+  });
+});
+
+describe("rangeStartLaunchSet", () => {
+  const me06 = line({ cardSet: "ME06: Delta Reign", setReleaseDate: "2026-11-06", lineTotalCents: 50_000 });
+  it("names the set whose launch week contains the range start", () => {
+    expect(rangeStartLaunchSet([me06], 100_000, "2026-11-06")).toBe("ME06: Delta Reign");
+    expect(rangeStartLaunchSet([me06], 100_000, "2026-11-13")).toBe("ME06: Delta Reign");
+  });
+  it("is null before release, after day 7, or below the share threshold", () => {
+    expect(rangeStartLaunchSet([me06], 100_000, "2026-11-05")).toBeNull();
+    expect(rangeStartLaunchSet([me06], 100_000, "2026-11-14")).toBeNull();
+    expect(rangeStartLaunchSet([me06], 10_000_000, "2026-11-08")).toBeNull();
+  });
+});
+
+describe("launchWeekUncountedCards / launchWeekCaption", () => {
+  const NOW_PR2 = Date.parse("2026-11-10T12:00:00Z"); // ME06 day 4
+  it("counts distinct launch-week cards whose delta is NULL (so not in Net today)", () => {
+    const lines = [
+      line({ cardId: "a", setReleaseDate: "2026-11-06", deltaCents: null }),
+      line({ cardId: "a", cardType: "Normal", setReleaseDate: "2026-11-06", deltaCents: null }),
+      line({ cardId: "b", setReleaseDate: "2026-11-20", isSealed: true, deltaCents: null }), // presale
+      // Has a delta → it IS counted in today's change; the caption must not claim otherwise.
+      line({ cardId: "c", setReleaseDate: "2026-11-06", deltaCents: 120 }),
+      // Settled set, null delta → unrelated to launch week.
+      line({ cardId: "d", setReleaseDate: "2025-01-01", deltaCents: null }),
+      // Graded slab — not TCG-valued.
+      line({ cardId: "e", setReleaseDate: "2026-11-06", deltaCents: null, gradingCompany: "PSA" } as Partial<PortfolioLine>),
+    ];
+    expect(launchWeekUncountedCards(lines, NOW_PR2)).toBe(2);
+  });
+  it("words the caption, and is silent at zero", () => {
+    expect(launchWeekCaption(0)).toBeNull();
+    expect(launchWeekCaption(1)).toBe("1 holding in launch week isn't counted in today's change.");
+    expect(launchWeekCaption(3)).toBe("3 holdings in launch week aren't counted in today's change.");
+  });
+});
+
+describe("growthSinceAddedTitle — added during launch week", () => {
+  const base = { setReleaseDate: "2026-11-06", valueAtAddUnitCents: 4_000, valueAtAddQuantity: 1, unitValueCents: 2_000 };
+  it("notes a value captured in launch week", () => {
+    expect(growthTitlePr2(line({ ...base, valueAtAddEarliestCapturedAt: "2026-11-09T10:00:00Z" }))).toMatch(
+      /Added during launch week — the value at add was a launch price\.$/,
+    );
+  });
+  it("notes a value captured before release", () => {
+    expect(growthTitlePr2(line({ ...base, valueAtAddEarliestCapturedAt: "2026-11-01T10:00:00Z" }))).toMatch(
+      /Added before release — the value at add was a presale price\.$/,
+    );
+  });
+  it("adds nothing from day 8, or without a capture time", () => {
+    const day8 = growthTitlePr2(line({ ...base, valueAtAddEarliestCapturedAt: "2026-11-14T00:00:00Z" }));
+    expect(day8).not.toMatch(/launch|presale/);
+    expect(growthTitlePr2(line(base))).not.toMatch(/launch|presale/);
+  });
+});

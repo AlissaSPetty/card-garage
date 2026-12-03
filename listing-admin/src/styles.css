@@ -5404,6 +5404,8 @@ html[data-theme="dark"] .cd-stat-days-num {
 
 /* ── Recent sales list (price-discovery plan A.1, RecentSalesList.tsx) ──────── */
 
+.cd-release-movement { font-variant-numeric: tabular-nums; }
+
 .cd-recent-sales {
   list-style: none;
   margin: 0 0 0.75rem;
@@ -9500,6 +9502,20 @@ html[data-theme="dark"] .cg-cd {
   stroke: var(--cd-border);
   stroke-width: 1;
   stroke-dasharray: 3 5;
+}
+
+/* Price-discovery launch markers (plan A.5): held new sets' launch week
+   (darker) and the rest of their discovery window (fainter). Neutral muted
+   tone, not a warning colour — it marks a period, it doesn't flag a problem. */
+.cg-cd-chart-launch { fill: var(--cd-muted); pointer-events: all; }
+.cg-cd-chart-launch--launch { fill-opacity: 0.14; }
+.cg-cd-chart-launch--discovery { fill-opacity: 0.06; }
+.cg-cd-swatch--launch { background: var(--cd-muted); opacity: 0.35; }
+.cg-cd-hero-footnote {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--cd-muted);
 }
 
 .cg-cd-chart-line-total {

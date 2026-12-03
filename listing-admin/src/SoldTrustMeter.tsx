@@ -6,7 +6,7 @@
  *
  * With a `receipt` prop the meter becomes a button that opens an itemized
  * "receipt" popover on click (source, confidence, sample, freshness, and the
- * TCG plausibility check) — click, not hover, so it works on touch and inside
+ * TCG plausibility / corroboration check) — click, not hover, so it works on touch and inside
  * the grid tiles' <Link>s (navigation is suppressed). Without `receipt` it
  * renders the plain glyph (legend usage).
  *
@@ -132,10 +132,16 @@ function ReceiptBody({
             "Last update time unknown."
           )}
         </li>
-        <li className={assessment.flagged ? "sold-trust-receipt-warn" : undefined}>
+        <li
+          className={
+            assessment.flagged || assessment.disagreement ? "sold-trust-receipt-warn" : undefined
+          }
+        >
           {assessment.flagged
             ? `⚠ Outside the plausible range (${SOLD_COMP_RATIO_MIN * 100}%–${SOLD_COMP_RATIO_MAX * 100}%) of the TCGplayer price ${fmtCents(receipt.baselineCents)} — under review.`
-            : receipt.baselineCents != null
+            : assessment.disagreement
+              ? `⚠ ${assessment.disagreement}.`
+              : receipt.baselineCents != null
               ? `Sanity-checked against the TCGplayer price (${fmtCents(receipt.baselineCents)}) — within the plausible range.`
               : "No TCGplayer price available to sanity-check against."}
         </li>

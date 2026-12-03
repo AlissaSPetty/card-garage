@@ -443,6 +443,10 @@ describe("soldTrustFor — TCG corroboration", () => {
       "third-party sold aggregate (PriceCharting) — no sale count published",
       "Disagrees with TCGplayer market ($10.00) — possible wrong match",
     ]);
+    // Exposed separately so the click receipt (touch users) can show it too.
+    expect(assessment.disagreement).toBe("Disagrees with TCGplayer market ($10.00) — possible wrong match");
+    // Corroborated comps carry no disagreement.
+    expect(soldTrustFor(row(1000), "Normal", card).assessment.disagreement).toBeNull();
   });
 
   it("leaves corroborated, near and can't-tell comps at their own tier (never raised)", () => {

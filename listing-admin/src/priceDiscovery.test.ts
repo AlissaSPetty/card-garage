@@ -227,3 +227,156 @@ describe("tcgMetaDescriptionPhrase", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// PR 2 — movement since release (A.3) and chart bands
+// ---------------------------------------------------------------------------
+
+import {
+  releaseWeekReferenceCents,
+  releaseMovementPhrase,
+  releaseChartBands,
+  releaseDayKey,
+  addDaysToDayKey,
+} from "./priceDiscovery";
+
+describe("releaseWeekReferenceCents", () => {
+  const REL = "2026-11-06";
+  const at = (iso: string) => Date.parse(iso);
+  const snap = (observed_at: string, price_cents: number | null) => ({ observed_at, price_cents });
+
+  it("is the median of the 8 daily in-effect prices, carrying unchanged days forward", () => {
+    // Change-only: 1000 from day 0, 400 from day 3, 300 from day 6.
+    // Daily in-effect d0..d7 = 1000,1000,1000,400,400,400,300,300 → median (400+400)/2.
+    const snaps = [
+      snap("2026-11-06T18:00:00Z", 1000),
+      snap("2026-11-09T18:00:00Z", 400),
+      snap("2026-11-12T18:00:00Z", 300),
+    ];
+    expect(releaseWeekReferenceCents(snaps, REL, at("2026-11-30T12:00:00Z"))).toBe(400);
+  });
+
+  it("resists a one-day release spike (the $466.58 → $131.24 ETB shape)", () => {
+    const snaps = [
+      snap("2026-11-06T18:00:00Z", 46658),
+      snap("2026-11-07T18:00:00Z", 20000),
+      snap("2026-11-09T18:00:00Z", 15000),
+      snap("2026-11-11T18:00:00Z", 13124),
+    ];
+    // d0..d7 = 46658,20000,20000,15000,15000,13124,13124,13124 → median (15000+15000)/2
+    expect(releaseWeekReferenceCents(snaps, REL, at("2026-11-30T12:00:00Z"))).toBe(15000);
+  });
+
+  it("carries a presale snapshot into day 0", () => {
+    const snaps = [snap("2026-10-20T18:00:00Z", 2000), snap("2026-11-10T18:00:00Z", 1000)];
+    // d0..d3 = 2000 (presale carried), d4..d7 = 1000 → median 1500
+    expect(releaseWeekReferenceCents(snaps, REL, at("2026-11-30T12:00:00Z"))).toBe(1500);
+  });
+
+  it("skips days before the first snapshot (missing day 0)", () => {
+    const snaps = [snap("2026-11-10T18:00:00Z", 800), snap("2026-11-12T18:00:00Z", 600)];
+    // d4,d5 = 800; d6,d7 = 600 → median 700
+    expect(releaseWeekReferenceCents(snaps, REL, at("2026-11-30T12:00:00Z"))).toBe(700);
+  });
+
+  it("ignores snapshots after the end of day 7 and assigns a snapshot to its UTC day", () => {
+    const snaps = [
+      snap("2026-11-06T18:00:00Z", 500),
+      snap("2026-11-13T23:59:59Z", 9999), // still day 7
+      snap("2026-11-14T00:00:00Z", 1), // day 8 — excluded
+    ];
+    // d0..d6 = 500, d7 = 9999 → median 500
+    expect(releaseWeekReferenceCents(snaps, REL, at("2026-11-30T12:00:00Z"))).toBe(500);
+  });
+
+  it("during days 1–7 uses only days 0..N−1", () => {
+    const snaps = [snap("2026-11-06T18:00:00Z", 1000), snap("2026-11-08T18:00:00Z", 500)];
+    // day 3: reference over d0..d2 = 1000,1000,500 → 1000
+    expect(releaseWeekReferenceCents(snaps, REL, at("2026-11-09T12:00:00Z"))).toBe(1000);
+  });
+
+  it("is null on release day, presale, with no release date, or with no snapshot in the window", () => {
+    const snaps = [snap("2026-11-06T18:00:00Z", 1000)];
+    expect(releaseWeekReferenceCents(snaps, REL, at("2026-11-06T20:00:00Z"))).toBeNull();
+    expect(releaseWeekReferenceCents(snaps, REL, at("2026-11-01T12:00:00Z"))).toBeNull();
+    expect(releaseWeekReferenceCents(snaps, null, at("2026-11-30T12:00:00Z"))).toBeNull();
+    // Sub-99¢ card: never snapshotted.
+    expect(releaseWeekReferenceCents([], REL, at("2026-11-30T12:00:00Z"))).toBeNull();
+    // Only a null-price row.
+    expect(releaseWeekReferenceCents([snap("2026-11-07T00:00:00Z", null)], REL, at("2026-11-30T12:00:00Z"))).toBeNull();
+  });
+});
+
+describe("releaseMovementPhrase", () => {
+  const fmt = (c: number) => `$${(c / 100).toFixed(2)}`;
+  it.each([
+    [46658, 13124, 9, "Down 72% since release week ($466.58 → $131.24)"],
+    [1000, 1120, 12, "Up 12% since release week ($10.00 → $11.20)"],
+    [1000, 900, 3, "Down 10% since release ($10.00 → $9.00)"],
+    [1000, 1000, 8, "Unchanged since release week ($10.00 → $10.00)"],
+  ])("ref %i → today %i on day %i", (ref, today, day, expected) => {
+    expect(releaseMovementPhrase(ref, today, day, fmt)).toBe(expected);
+  });
+
+  it("is null on day 0 / presale and with an unusable price", () => {
+    expect(releaseMovementPhrase(1000, 900, 0, fmt)).toBeNull();
+    expect(releaseMovementPhrase(1000, 900, -2, fmt)).toBeNull();
+    expect(releaseMovementPhrase(null, 900, 9, fmt)).toBeNull();
+    expect(releaseMovementPhrase(0, 900, 9, fmt)).toBeNull();
+    expect(releaseMovementPhrase(1000, null, 9, fmt)).toBeNull();
+  });
+
+  it("never uses forecast language (A.4)", () => {
+    const out = releaseMovementPhrase(46658, 13124, 9, fmt)!;
+    expect(out).not.toMatch(/will|settle|typically|expected|fair value/i);
+  });
+});
+
+describe("releaseChartBands", () => {
+  it("normalises release dates and adds days in UTC", () => {
+    expect(releaseDayKey("2026-11-06")).toBe("2026-11-06");
+    expect(releaseDayKey("2026-11-06T00:00:00+00:00")).toBe("2026-11-06");
+    expect(addDaysToDayKey("2028-02-28", 1)).toBe("2028-02-29");
+    expect(addDaysToDayKey("2026-11-06", 7)).toBe("2026-11-13");
+  });
+
+  it("returns launch, discovery and release-day marks inside the visible range", () => {
+    expect(releaseChartBands("2026-11-06", false, "2026-10-01", "2027-03-01")).toEqual({
+      releaseDay: "2026-11-06",
+      launch: { x1: "2026-11-06", x2: "2026-11-13" },
+      discovery: { x1: "2026-11-14", x2: "2027-01-04" }, // day 59
+    });
+  });
+
+  it("uses the 45-day window for sealed", () => {
+    expect(releaseChartBands("2026-11-06", true, "2026-10-01", "2027-03-01")?.discovery).toEqual({
+      x1: "2026-11-14",
+      x2: "2026-12-20", // day 44
+    });
+  });
+
+  it("clamps to the range and drops parts that don't intersect it", () => {
+    // 7-day view starting day 10: no release line, no launch band, discovery clamped.
+    expect(releaseChartBands("2026-11-06", false, "2026-11-16", "2026-11-22")).toEqual({
+      releaseDay: null,
+      launch: null,
+      discovery: { x1: "2026-11-16", x2: "2026-11-22" },
+    });
+    // A settled card's 90-day view: nothing at all.
+    expect(releaseChartBands("2025-01-01", false, "2026-09-01", "2026-11-30")).toEqual({
+      releaseDay: null,
+      launch: null,
+      discovery: null,
+    });
+    // Presale: release day after the range end → nothing drawn yet.
+    expect(releaseChartBands("2026-12-20", false, "2026-09-01", "2026-12-01")).toEqual({
+      releaseDay: null,
+      launch: null,
+      discovery: null,
+    });
+  });
+
+  it("is null with no release date", () => {
+    expect(releaseChartBands(null, false, "2026-09-01", "2026-11-30")).toBeNull();
+  });
+});

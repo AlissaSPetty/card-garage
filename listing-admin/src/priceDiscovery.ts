@@ -258,3 +258,151 @@ export function tcgMetaDescriptionPhrase(
   }
   return `TCGplayer market ${priceLabel}.`;
 }
+
+// ---------------------------------------------------------------------------
+// Movement since release (A.3, price-discovery plan PR 2)
+// ---------------------------------------------------------------------------
+
+/** One TCGplayer market-price snapshot (change-only, so days can be missing). */
+export type ReleaseSnapshot = { observed_at: string; price_cents: number | null };
+
+/** UTC midnight (epoch ms) of a release date, or null when unparseable. */
+function releaseDayStartMs(releaseDate: string | null | undefined): number | null {
+  if (!releaseDate) return null;
+  const ms = Date.parse(releaseDate);
+  if (!Number.isFinite(ms)) return null;
+  return Math.floor(ms / DAY_MS) * DAY_MS;
+}
+
+/**
+ * The release-week reference price for one finish: the MEDIAN of the daily
+ * in-effect market prices for days 0–7 (days 0..N−1 while still inside launch
+ * week). "In effect" on day d = the latest snapshot ingested before the end of
+ * that UTC day, carrying presale snapshots forward — snapshots are change-only
+ * (`insert_tcgplayer_snapshots_if_changed`), so carry-forward is required.
+ *
+ * Median, not peak or day 0: it resists the one-day spike (the $466.58 ME05
+ * Pokémon Center ETB on release day) without exaggerating the drop, and isn't
+ * one noisy number. Days with no snapshot in effect yet are skipped.
+ *
+ * Null on presale / day 0 (nothing to compare yet), with no release date, or
+ * when no snapshot exists before the end of the last reference day (sub-99¢
+ * cards are never snapshotted; cards added to the catalog later).
+ */
+export function releaseWeekReferenceCents(
+  snapshots: readonly ReleaseSnapshot[],
+  releaseDate: string | null | undefined,
+  asOf: number = Date.now(),
+): number | null {
+  const day = priceDiscoveryDay(releaseDate, asOf);
+  const startMs = releaseDayStartMs(releaseDate);
+  if (day == null || startMs == null || day < 1) return null;
+  const lastRefDay = Math.min(LAUNCH_WEEK_LAST_DAY, day - 1);
+
+  const sorted = snapshots
+    .filter((s) => s.price_cents != null && s.price_cents > 0 && Number.isFinite(Date.parse(s.observed_at)))
+    .map((s) => ({ t: Date.parse(s.observed_at), p: s.price_cents as number }))
+    .sort((a, b) => a.t - b.t);
+
+  const daily: number[] = [];
+  let i = 0;
+  let inEffect: number | null = null;
+  for (let d = 0; d <= lastRefDay; d++) {
+    const endMs = startMs + (d + 1) * DAY_MS;
+    while (i < sorted.length && sorted[i]!.t < endMs) {
+      inEffect = sorted[i]!.p;
+      i++;
+    }
+    if (inEffect != null) daily.push(inEffect);
+  }
+  if (daily.length === 0) return null;
+  daily.sort((a, b) => a - b);
+  const mid = Math.floor(daily.length / 2);
+  return daily.length % 2 === 1
+    ? daily[mid]!
+    : Math.round((daily[mid - 1]! + daily[mid]!) / 2);
+}
+
+/**
+ * "Down 38% since release week ($466.58 → $131.24)". Descriptive only — what
+ * happened since release, never a forecast (A.4). Days 1–7 say "since
+ * release" (the reference is still forming); day 8+ "since release week".
+ * `fmt` formats cents; passed in so this module stays dependency-free.
+ *
+ * Null on presale / day 0, or when either price is unusable.
+ */
+export function releaseMovementPhrase(
+  referenceCents: number | null,
+  todayCents: number | null,
+  day: number | null,
+  fmt: (cents: number) => string,
+): string | null {
+  if (day == null || day < 1) return null;
+  if (referenceCents == null || referenceCents <= 0 || todayCents == null) return null;
+  const since = day <= LAUNCH_WEEK_LAST_DAY ? "since release" : "since release week";
+  const pct = Math.round(((todayCents - referenceCents) / referenceCents) * 100);
+  const span = `(${fmt(referenceCents)} → ${fmt(todayCents)})`;
+  if (pct === 0) return `Unchanged ${since} ${span}`;
+  return `${pct > 0 ? "Up" : "Down"} ${Math.abs(pct)}% ${since} ${span}`;
+}
+
+// ---------------------------------------------------------------------------
+// Chart bands (A.3 price-history chart, A.5 portfolio value chart)
+// ---------------------------------------------------------------------------
+
+/** `YYYY-MM-DD` of a release date (UTC), or null. */
+export function releaseDayKey(releaseDate: string | null | undefined): string | null {
+  const ms = releaseDayStartMs(releaseDate);
+  return ms == null ? null : new Date(ms).toISOString().slice(0, 10);
+}
+
+/** Adds whole days to a `YYYY-MM-DD` key, in UTC. */
+export function addDaysToDayKey(dayKey: string, days: number): string {
+  const ms = Date.parse(`${dayKey}T00:00:00Z`) + days * DAY_MS;
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+export type DayRange = { x1: string; x2: string };
+
+export type ReleaseChartBands = {
+  /** The release day, when it falls inside [firstDay, lastDay]. */
+  releaseDay: string | null;
+  /** Launch week (days 0–7), clamped to the visible range; null when outside it. */
+  launch: DayRange | null;
+  /** The rest of the discovery window (day 8 → last window day), clamped. */
+  discovery: DayRange | null;
+};
+
+function clampRange(a: string, b: string, first: string, last: string): DayRange | null {
+  const x1 = a < first ? first : a;
+  const x2 = b > last ? last : b;
+  return x1 <= x2 ? { x1, x2 } : null;
+}
+
+/**
+ * Where to shade a chart whose x-axis spans `firstDay..lastDay` (inclusive
+ * `YYYY-MM-DD` keys): launch week darker, the rest of the discovery window
+ * lighter, a line at release day. Each part is null when it doesn't intersect
+ * the visible range — so nothing is drawn on a settled card's 90-day view.
+ * Null overall with no release date.
+ */
+export function releaseChartBands(
+  releaseDate: string | null | undefined,
+  isSealed: boolean,
+  firstDay: string,
+  lastDay: string,
+): ReleaseChartBands | null {
+  const rel = releaseDayKey(releaseDate);
+  if (rel == null || firstDay > lastDay) return null;
+  const windowDays = isSealed ? PRICE_DISCOVERY_SEALED_DAYS : PRICE_DISCOVERY_SINGLES_DAYS;
+  return {
+    releaseDay: rel >= firstDay && rel <= lastDay ? rel : null,
+    launch: clampRange(rel, addDaysToDayKey(rel, LAUNCH_WEEK_LAST_DAY), firstDay, lastDay),
+    discovery: clampRange(
+      addDaysToDayKey(rel, LAUNCH_WEEK_LAST_DAY + 1),
+      addDaysToDayKey(rel, windowDays - 1),
+      firstDay,
+      lastDay,
+    ),
+  };
+}

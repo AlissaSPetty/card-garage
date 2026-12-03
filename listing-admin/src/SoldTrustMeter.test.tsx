@@ -119,6 +119,21 @@ describe("SoldTrustMeter receipt popover", () => {
     );
   });
 
+  it("shows a TCGplayer disagreement in the receipt instead of the plausible-range line", () => {
+    const disagreement = "Disagrees with TCGplayer market ($3.76) — possible wrong match";
+    render(
+      <SoldTrustMeter
+        assessment={assessment({ reasons: ["sales confirmed via eBay quantity tracking", disagreement], disagreement })}
+        receipt={receipt({ valueCents: 950, baselineCents: 376 })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain(`⚠ ${disagreement}.`);
+    expect(dialog.textContent).not.toContain("within the plausible range");
+    expect(dialog.querySelector(".sold-trust-receipt-warn")?.textContent).toContain(disagreement);
+  });
+
   it("says so when there is no baseline to sanity-check against", () => {
     render(<SoldTrustMeter assessment={assessment({})} receipt={receipt({ baselineCents: null })} />);
     fireEvent.click(screen.getByRole("button"));

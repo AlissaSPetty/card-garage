@@ -67,6 +67,23 @@ A mutation check confirmed those end-to-end tests fail with the cut or the launc
 
 ---
 
+## Movement since release + launch markers on charts (new-release price discovery, PR 2 — display)
+
+**Landed:** built 2026-12-02 on branch `price-discovery/pr2-release-movement`, stacked on PR 1 (`price-discovery/pr1-display`, #122) because it builds on PR 1's `priceDiscovery.ts`. **Not merged, no migration, nothing deployed.** PR 2 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md`.
+
+**What it does.** On card detail, while a card is in its price-discovery window and past release day, the TCGplayer card shows one line: `Down 38% since release week ($466.58 → $131.24)` (or `Up …` / `Unchanged …`; "since release" during days 1–7). The reference is the median of the 8 daily in-effect TCG market prices for days 0–7, carrying presale snapshots forward. It is descriptive only, with no forecast. It is shown to free and anon users too (operator decision 2026-12-01, gate 2.1). The paid price-history chart shades launch week, the rest of the discovery window and a "Release" line. On `/collection`, the value chart shades each held set's launch week and discovery window when that set is ≥ 5% of the current total (gate 2.2). Both heroes footnote a range that starts in a held set's launch week. "Net today" and Movers today caption launch-week holdings that aren't counted. The since-added tooltip says when the value at add was a launch (or presale) price. **No value changes anywhere.**
+
+**Surfaces.** `priceDiscovery.ts` (`releaseWeekReferenceCents`, `releaseMovementPhrase`, `releaseChartBands`, day-key helpers). New `useReleaseMovement.ts` (key `["release-movement", cardId]`; one `card_price_history` read). `CardPricingPanel.tsx` (`releaseReferenceByFinish` prop, passed in so the public-pages build stays Supabase-free). `CardDetailPage.tsx` (hook above the early returns; chart props). `PriceHistoryChart.tsx` (`releaseDate`/`isSealed`, `ReferenceArea` ×2, `ReferenceLine`). `collection/collectionMetrics.ts` (`launchMarkers`, `rangeStartLaunchSet`, `launchWeekUncountedCards`, `launchWeekCaption`, growth note). `collection/ValueChart.tsx` (`markers`, `markerSpan`). `PortfolioHero.tsx` / `SealedHero.tsx` / `MoversToday.tsx`. `usePortfolioValuation.ts` (`valueAtAddEarliestCapturedAt`).
+
+**Verified.** `listing-admin` `tsc -b` clean. Vitest **98 files, 1,408 tests** pass. New tests: priceDiscovery reference / phrase / bands; `useReleaseMovement.test.ts`; `CardPricingPanel.releaseMovement.test.tsx`; collectionMetrics markers / footnote / caption / growth note; PortfolioHero marker rects + caption + footnote; `markerSpan`; value-at-add earliest capture. Root Jest 21 suites, 581/581.
+
+**Not verified.**
+- No browser pass: the Recharts reference areas and the SVG markers were never seen rendered. Recharts doesn't lay out in jsdom, so the chart is tested only through the pure `releaseChartBands()`.
+- The "Net today" caption only appears once PR 3's delta gate NULLs launch-week deltas. Before that, launch-week holdings still carry deltas and are not captioned, which is by design.
+- The public SEO page does not show the movement line, because it doesn't run the hook.
+
+---
+
 ## "Price discovery" chip, latest-sale-first eBay Sold, public-page caveats (new-release price discovery, PR 1 — display)
 
 **Landed:** built 2026-12-02 on branch `price-discovery/pr1-display`, cut from `main` at `c973b1f` (post sold-source-p1-corroboration). **Not merged, no migration, nothing deployed.** This is PR 1 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md`; PRs 2–8 (movement-since-release, SQL/Edge phase helpers, Hot-24 delta gate, alert pause, observed-comp launch-week drop, corroboration `cant_tell`, deal-finder hide, digest baselines) are separate, not-yet-built PRs.
@@ -81,9 +98,45 @@ A mutation check confirmed those end-to-end tests fail with the cut or the launc
 
 ---
 
+## Observed-sales growth: qty poll at 2× volume, biased toward ≥ $20 and vintage cards
+
+**Landed:** built 2026-12-01 on `sold-source-p2-observed-growth` (workstream `sold-source-corroboration`, Part 2 Step B). **Merged 2026-12-02 (PR #119, `5318d8f`); both migrations applied to prod 2026-12-02 ~05:20Z, before the merge** (the operator approved landing without the eBay `rate_limit` reading). Migrations `20261090000000_qty_poll_double_volume_ge20_bias.sql` (budget, cadence, targets) and `20261091000000_digest_observed_sales_ge20.sql` (digest metrics). No Edge behaviour change. The only Edge diff is a header comment in `market-observed-qty-poll/index.ts`. No secrets change.
+
+**LANDING GATE.** Before applying `20261090000000`, the operator reads eBay's real buy-API usage: `GET https://api.ebay.com/developer/analytics/v1_beta/rate_limit/?api_context=buy` (client-credentials token, prod app keys). The migration adds about 360 getItem calls/day. Total `buy.browse` use is only estimated, at about 3,000–3,400/day before this change and about 3,400–3,800/day after, against a quota of 5,000 per 24 h. It has not been re-read since 2026-09-28.
+
+**What it does (operator's view).** It produces more of our own sold prices, and puts them where PriceCharting is weakest. The observed-sales poll now runs every 2 hours instead of every 4. The getItem budget cap goes from 400 to 800 calls/day, so usage is about 720/day at the existing batch of 60. Target selection changes as follows:
+- Half of the 60% revisit slots go to listings for cards worth ≥ $20.
+- First look keeps a 25% newest-set/Hot-24 share.
+- The rest of first look goes to ≥ $20 listings, with 30% of that reserved for vintage (pre-2010) cards. These picks are spread so every unwatched card gets a listing before any card gets a second.
+- Unused reservations fall through to the next tier.
+
+The daily digest gains three metric lines with no thresholds: `observed_sales_ge20_24h`, `observed_cards_ge20_24h`, and `observed_cards_ge20_30d`. The last one tracks progress toward the target of ≥ 300 distinct ≥ $20 cards with an observed sale per 30 days (44 on 2026-12-01).
+
+**Why first look changed shape (a deviation from "add a ≥ $20 tier after Tier 1/2").** On prod, the newest-set/Hot-24 tier took 100% of first-look slots: 144 of 144 seeds/day for 7 straight days, with 2,875 more queued. A tier placed after it would never have run. The old broad ≥ $3 tier had not run since `20260930010000` either.
+
+**How it was verified.**
+- `supabase db reset` applies the full migration chain.
+- The new DB integration test `__tests__/integration/qtyPollObservedGrowth.integration.test.ts` passes 8/8. It covers the revisit share, the ≥ $20 revisit reservation, the newest/hot and vintage reservations, card-breadth ordering, fall-through for each reservation, revisit→first-look spill, ended/cooldown exclusion, the 800 cap (column default, cold start, carry-forward, at-cap/over-cap), the cron schedule, and the digest metrics.
+- A mutation run with both reservations zeroed fails 3 of the 8 tests.
+- `soldSourceSilentDigest` still passes.
+- The digest body diff against `20261085000000` is additions only.
+- Prod `EXPLAIN` (no ANALYZE) of both target queries: total cost about 30k (first look) and about 2.8k (revisit). A prod-scale synthetic local run takes about 0.6–0.9 s.
+- Root `npm test` passes.
+
+**What is NOT verified.**
+- eBay's real `buy.browse` usage (see the landing gate).
+- The `MARKET_OBSERVED_QTY_BATCH` = 60 value. It is inferred from `docs/OPERATIONS.md` and the measured 360 calls/day; the secret itself was not read.
+- That a tick of 60 still fits the Edge function's 100 s time budget on prod. This change does not alter it.
+- The yield projections: about 30–45 ≥ $20 qty_delta sales/day, and about 250–500 distinct ≥ $20 cards in the first 30 days, rising toward 700–1,000 at steady state. These come from the 30-day per-band yields and assume ≥ $20 revisits land about 12–14 days after seeding, a gap that has not been measured. Vintage yield rests on 13 listings.
+- Post-launch behaviour. Prod was checked right after applying: the cron is `15 */2 * * *`, the cap is 800 (today's row and the column default), a 60-row target batch splits 36 revisits (18 ≥ $20) + 24 first looks (18 ≥ $20 incl. 6 vintage, 6 newest/Hot-24), and the digest has the new lines. A 24 h check (getItem usage, ≥ $20 yield, deal-crawl health) is scheduled for 2026-12-03.
+
+The digest's existing `qty_delta_stalled` detail still estimates "poll ticks" as days × 6. It is left verbatim (additions-only rule) and now under-reads by 2×. The fix (`× 12`) is folded into price-discovery PR 8, the next digest restate (`docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md`).
+
+---
+
 ## Sold comps checked against TCGplayer: "disagrees" reads Low and never fires an alert (sold-source corroboration, Part 1)
 
-**Landed:** built 2026-12-01 on branch `sold-source-p1-corroboration`; **not merged, migrations not applied to prod, `portfolio-snapshot` not redeployed.** Migrations `20261086000000_sold_comp_corroboration.sql` (rule + alert gate + outlier column) and `20261087000000_drop_ppt_cheap_inflated.sql`.
+**Landed:** built 2026-12-01 on branch `sold-source-p1-corroboration`; **migrations applied to prod and merged 2026-12-02 (PR #120, `c973b1f`); `portfolio-snapshot` redeployed by CI.** Migrations `20261086000000_sold_comp_corroboration.sql` (rule + alert gate + outlier column) and `20261087000000_drop_ppt_cheap_inflated.sql`.
 
 **What it does (user's/operator's view).** PriceCharting is now the only third-party source of raw sold prices, and nothing checked whether it was *wrong*. Every sold value is now compared with the TCGplayer market price for the same finish (TCGplayer's market price comes from completed TCGplayer sales, so it is an independent second opinion). A sold value that clearly disagrees with it reads **Low** confidence, with the reason "Disagrees with TCGplayer market ($X) — possible wrong match", and it can no longer trigger a sold-price alert. **Exception (operator decision 2026-12-01, PR #120): observed comps — our own quantity-tracked eBay sales — are exempt.** They still show the "Disagrees" reason, but keep their confidence tier, still band normally on `/collection`, and still fire alerts; the outlier view still labels them uncorroborated. A value that agrees, is close, or can't be checked (no TCGplayer market price for that finish, a self-contradictory TCGplayer price, or a sub-99¢ card) keeps its tier. Agreement is never used to raise a tier. Expensive cards get a wider allowance on the low side, because PriceCharting's "loose" price covers any raw condition while TCGplayer's is near-mint — that known gap is not treated as a wrong match. On `/admin`, the Sold Comp Outliers table gains a "TCG check" column. Portfolio values are unchanged.
 
@@ -106,7 +159,11 @@ PriceCharting by TCG band (corr/near/uncorr/can't): <$5 3,301/288/181/810 · $5�
 
 **Verified.** Root Jest 581/581 (new `soldCompCorroboration.test.ts`: 87 fixture cases + 3; `soldCompCapParity.test.ts`: 3). listing-admin `tsc -b` clean, Vitest 1,329/1,329 (incl. the observed exemption on the trust meter and the collection bands), `npm run build` OK. Local Supabase (isolated temp stack, `supabase db reset` applying every migration incl. both new ones): `soldCompCorroboration.integration.test.ts` 100/100 (all 87 fixture cases through the SQL function, 11 alert-gate cases incl. uncorroborated observed still firing sold_above + sold_below and the same-figures PriceCharting comp excluded, outlier row set + column incl. an observed row still reading `uncorroborated`, `ppt_cheap_inflated` gone). Adjacent suites: `alertSubscriptions`, `gradedAlerts`, `alertsPage`, `bulkOutlierReview` re-run after the exemption (combined with the corroboration suite: 151/151); `portfolioValuation`, `soldSourceSilentDigest`, `pptFrozenCompsCleanup` passed on the pre-exemption build (the exemption does not touch them).
 
-**Not verified.** Nothing has run on prod: neither migration is applied and `portfolio-snapshot` (changed only by the import rename) is not redeployed. No browser pass — the trust-meter reason line, the collection bands and the "TCG check" column were checked by unit tests only. `deno check` of `portfolio-snapshot` reports 5 type errors in its pagination helper that are unrelated to this change (the renamed import resolves); not investigated. **Known interaction:** the n≥30 well-sampled carve-out still un-dims a real-sold comp at 4–8× TCG (no ⚠); such a comp is uncorroborated, so a non-observed one reads Low, while an observed one (the Eevee-173 test) keeps its High tier with the "Disagrees" reason line. The prod flip count above is a SQL re-implementation of the trust tier, not the TS itself.
+**Verified on prod 2026-12-02 (read-only):** both migrations are recorded; `sold_comp_corroboration` is present and `ppt_cheap_inflated` is gone; the outlier view's `corroboration` column shows 334 rows (252 uncorroborated / 82 cant_tell / 0 corroborated); `due_sold_threshold_alerts()` runs. Live classes: PriceCharting 8,551 / 1,202 / 774 / 2,345 and observed 54 / 15 / 2 / 0 (corroborated / near / uncorroborated / cant_tell).
+
+**Browser pass 2026-12-02 (anon, 1280/390 px, dark + light):** trust tiers, the observed exemption and tile/detail consistency pass. It found that the "Disagrees with TCGplayer market" line was hover-tooltip only, while the click receipt still said "within the plausible range". That is fixed: `SoldTrustAssessment.disagreement` now feeds a ⚠ line in `SoldTrustMeter`'s receipt.
+
+**Not verified.** The `/collection` confidence bands and the outlier panel's "TCG check" column need sign-in and were not browser-checked. `deno check` of `portfolio-snapshot` reports 5 type errors in its pagination helper that are unrelated to this change (the renamed import resolves); not investigated. **Known interaction:** the n≥30 well-sampled carve-out still un-dims a real-sold comp at 4–8× TCG (no ⚠); such a comp is uncorroborated, so a non-observed one reads Low, while an observed one (the Eevee-173 test) keeps its High tier with the "Disagrees" reason line. The prod flip count above is a SQL re-implementation of the trust tier, not the TS itself.
 
 ---
 
