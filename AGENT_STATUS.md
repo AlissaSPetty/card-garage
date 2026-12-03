@@ -134,11 +134,11 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## new-release-cooling-off
 - Status: in-progress
 - Owner: lead (new-release-cooling-off session); per-PR run mode asked fresh each PR
-- Updated: 2026-12-02T05:15Z
+- Updated: 2026-12-02T05:42Z
 - Task: Umbrella for `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (spec branch `new-release-price-discovery-spec`, docs PR #121). Show new-set prices live as "price discovery" (singles 60 d, sealed 45 d, provisional until the ME06 re-measure ~2027-01-05); quarantine launch week (presale + days 0–7) from derived systems. Step 0 DONE 2026-12-01: operator accepted all 11 recommendations + PR 1 gates (recorded in the plan decisions log); spec pushed as docs PR #121; ME06 day-60 re-measure reminder routine set for 2027-01-05T14:00Z (`trig_01B7eA1fggxxmydeeTPEE69p`).
 - PRs: [ ] PR 1 display chip / latest-sale-first / public-page caveats · [ ] PR 2 movement since release + chart markers · [ ] PR 3 SQL/Edge phase helpers + delta/Hot 24 gate (`20261100000000`) · [ ] PR 4 alert pause (`20261101000000`) · [ ] PR 5 observed comp + dormancy (`20261102000000`) · [ ] PR 6 corroboration → cant_tell, outliers (`20261103000000`; #120 MERGED 2026-12-02 as c973b1f — unblocked) · [ ] PR 7 deal finder (`20261104000000`) · [ ] PR 8 digest baselines (`20261105000000`, coordinate with #119)
-- Next: PR 1 open, awaiting landing decision; then PR 2 (ask (a)/(b) + gates).
-- Blocker: none for PR 1. Before PR 3: `/tmp/pd/a.sql` + `/tmp/pd/b.sql` do NOT exist on this machine (only `/tmp/cool/`), and prod CLI access was unconfirmed on 2026-12-01.
+- Next: PR 1 (#122) + PR 2 open, awaiting landing decisions; then PR 3 (needs /tmp/pd SQL + prod read access first).
+- Blocker: none. Pre-PR-3 prod measurements DONE 2026-12-02 (operator re-authed CLI; `/tmp/pd/a.sql`, `b1`–`b5`, recorded in the plan on #121): b1 clean; b2 zero launch-week observed sales; b4 101 pairs gated, 0 in Hot 24 (stale launch-period deltas); b5 ME06 sealed 15/23 already dormant, ME07 presale sealed 16/22 on empty streak 1–2 (PR 5 time-sensitive).
 
 ## price-discovery-pr1-display
 - Status: in-progress
@@ -171,6 +171,16 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - #120 BROWSER CHECK (IC, anon, 1280/390, dark/light; lead confirmed in code + screenshot): trust tiers, observed exemption, tile/detail consistency all PASS. DEFECT: the "Disagrees with TCGplayer market" reason is only a hover `title` tooltip (SoldTrustMeter.tsx:194); the click receipt (ReceiptBody) ignores corroboration and says "within the plausible range" (Misty: observed $9.50 vs TCG $3.76, 2.53×) — invisible on mobile, contradicts the tooltip. Awaiting operator: fix (a)/(b).
 - CLOSED 2026-12-03: all parts landed — #118 (P3 vendor eval), #120 (P1 corroboration, `c973b1f`), #119 (P2 observed growth, `5318d8f`), #124 (docs), #126 (receipt shows TCG disagreement, `8697d44`). Remaining items are operator-owned (PokeInvest commercial-use email, eBay Marketplace Insights application, optional eBay rate_limit reading, Supabase CLI re-login) or tracked elsewhere (qty_delta_stalled ×12 fix → price-discovery PR 8; #119 24 h check = launchd job com.alissa.cardgarage.check119, 2026-12-03 03:13 local; /collection bands + outlier "TCG check" column unverified in a browser — need sign-in).
 - Blocker: none
+
+## price-discovery-pr2-release-movement
+- Status: in-progress
+- Owner: lead (new-release-cooling-off session), run mode (b) direct (operator, 2026-12-02)
+- Updated: 2026-12-02T05:32Z
+- Task: PR 2 — movement since release (card detail TCGplayer line, free/anon) + release bands on the paid price-history chart + launch markers / range footnote / Net-today caption / since-added note on `/collection`. Branch `price-discovery/pr2-release-movement`, STACKED on PR 1's branch (needs its `priceDiscovery.ts`); PR base = `price-discovery/pr1-display`, retarget to main after #122 merges. No migration.
+- Decisions: gates 2.1 show to free/anon, 2.2 ≥5% share, 2.3 median of days 0–7 (recommendations; 2.1/2.2 = Step 0 Q4/Q9).
+- Verified: `tsc -b` clean; vitest 98 files / 1408 pass; root jest 21 / 581 pass. NOT verified: browser pass; Recharts bands only via pure `releaseChartBands()`.
+- Next: awaiting operator landing decision.
+- Blocker: lands after #122.
 
 ## ppt-graded-only
 - Status: done

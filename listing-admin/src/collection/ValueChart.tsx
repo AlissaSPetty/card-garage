@@ -3,6 +3,7 @@ import {
   fmtAxisDollars,
   fmtDollars,
   gridlineValues,
+  type LaunchMarker,
   type ValuePoint,
 } from "./collectionMetrics";
 
@@ -35,7 +36,39 @@ export type ValueChartProps = {
   bands?: "raw-graded" | "single";
   /** Names the series in the accessible label and the screen-reader summary. */
   seriesLabel?: string;
+  /**
+   * Shaded launch-week / discovery bands for held new sets (price-discovery
+   * plan A.5, `launchMarkers()`), already clamped to the visible range.
+   */
+  markers?: readonly LaunchMarker[];
 };
+
+/**
+ * x span (SVG units) of a marker over a possibly-gappy daily series: from the
+ * first point on/after `x1` to the last point on/before `x2`. Null when no
+ * plotted point falls inside the band.
+ */
+export function markerSpan(
+  points: readonly ValuePoint[],
+  marker: Pick<LaunchMarker, "x1" | "x2">,
+  width: number,
+): { x: number; w: number } | null {
+  if (points.length < 2) return null;
+  const start = points.findIndex((p) => p.date >= marker.x1);
+  let end = -1;
+  for (let i = points.length - 1; i >= 0; i--) {
+    if (points[i]!.date <= marker.x2) {
+      end = i;
+      break;
+    }
+  }
+  if (start < 0 || end < 0 || start > end) return null;
+  const step = width / (points.length - 1);
+  // Pad half a step either side so a one-day band is still visible.
+  const x = Math.max(0, start * step - step / 2);
+  const right = Math.min(width, end * step + step / 2);
+  return { x, w: Math.max(0, right - x) };
+}
 
 export default function ValueChart({
   points,
@@ -46,6 +79,7 @@ export default function ValueChart({
   offPeakPct,
   bands = "raw-graded",
   seriesLabel = "Portfolio value",
+  markers = [],
 }: ValueChartProps) {
   const split = bands === "raw-graded";
   const totals = points.map((p) => p.totalCents);
@@ -102,6 +136,23 @@ export default function ValueChart({
               <stop offset="100%" className="cg-cd-fill-total-bottom" />
             </linearGradient>
           </defs>
+
+          {markers.map((m) => {
+            const span = markerSpan(points, m, CHART_WIDTH);
+            if (!span) return null;
+            return (
+              <rect
+                key={`${m.setName}-${m.kind}`}
+                className={`cg-cd-chart-launch cg-cd-chart-launch--${m.kind}`}
+                x={span.x}
+                y="0"
+                width={span.w}
+                height={CHART_HEIGHT}
+              >
+                <title>{m.title}</title>
+              </rect>
+            );
+          })}
 
           {gridlines.map((value) => {
             const y = CHART_HEIGHT - (value / max) * CHART_HEIGHT;
@@ -200,6 +251,18 @@ export default function ValueChart({
               Graded
             </span>
           </>
+        )}
+        {markers.some((m) => m.kind === "launch" && markerSpan(points, m, CHART_WIDTH)) && (
+          <span
+            className="cg-cd-legend-item cg-cd-legend-launch"
+            title={markers
+              .filter((m) => m.kind === "launch")
+              .map((m) => m.title)
+              .join(" ")}
+          >
+            <i className="cg-cd-swatch cg-cd-swatch--launch" />
+            Launch week
+          </span>
         )}
         {allTimeHighCents != null && (
           <span className="cg-cd-chart-peak">
