@@ -1,6 +1,6 @@
 import { MemoryRouter } from "react-router-dom";
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import PortfolioHero from "./PortfolioHero";
 import WhereValueSits from "./WhereValueSits";
 import type { ValuePoint } from "./collectionMetrics";
@@ -180,5 +180,69 @@ describe("WhereValueSits donut", () => {
   it("shows an empty note instead of an empty ring with nothing to plot", () => {
     renderDonut([], 0);
     expect(screen.getByText(/nothing to break down/i)).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Price-discovery PR 2 (A.5): launch markers, range footnote, launch-week caption
+// ---------------------------------------------------------------------------
+
+import { markerSpan } from "./ValueChart";
+
+/** Contiguous daily series `from`..`from + n − 1`. */
+function dailySeries(from: string, n: number): ValuePoint[] {
+  const start = Date.parse(`${from}T00:00:00Z`);
+  return Array.from({ length: n }, (_, i) =>
+    point({ date: new Date(start + i * 86_400_000).toISOString().slice(0, 10) }),
+  );
+}
+
+describe("PortfolioHero — price-discovery launch marking", () => {
+  const me06 = (over: Partial<PortfolioLine> = {}) =>
+    line({ cardSet: "ME06: Delta Reign", setReleaseDate: "2026-11-06", lineTotalCents: 150_000, ...over });
+
+  it("shades a held new set's launch week and discovery window on the value chart", () => {
+    const { container } = renderHero(dailySeries("2026-10-20", 30), { lines: [me06()] });
+    const rects = container.querySelectorAll("rect.cg-cd-chart-launch");
+    expect(rects).toHaveLength(2);
+    expect(container.querySelector("rect.cg-cd-chart-launch--launch title")?.textContent).toBe(
+      "ME06: Delta Reign launch week — prices were in price discovery.",
+    );
+    expect(screen.getByText("Launch week")).toBeInTheDocument();
+  });
+
+  it("draws no markers for a set under 5% of the total", () => {
+    const { container } = renderHero(dailySeries("2026-10-20", 30), {
+      lines: [me06({ lineTotalCents: 1_000 })],
+    });
+    expect(container.querySelectorAll("rect.cg-cd-chart-launch")).toHaveLength(0);
+  });
+
+  it("footnotes a range that starts during a held set's launch week", () => {
+    renderHero(dailySeries("2026-11-08", 10), { lines: [me06()] });
+    expect(screen.getByText("Range starts during ME06: Delta Reign's launch week.")).toBeInTheDocument();
+  });
+
+  it("captions launch-week holdings left out of Net today", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse("2026-11-10T12:00:00Z"));
+    try {
+      renderHero(dailySeries("2026-10-20", 20), { lines: [me06({ deltaCents: null })] });
+      expect(screen.getByText("1 holding in launch week isn't counted in today's change.")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("markerSpan", () => {
+  const pts = dailySeries("2026-11-01", 11); // 11 points over width 100 → step 10
+  it("spans the plotted points inside the band, padded half a step", () => {
+    expect(markerSpan(pts, { x1: "2026-11-03", x2: "2026-11-05" }, 100)).toEqual({ x: 15, w: 30 });
+  });
+  it("is null when no plotted point falls inside (gap or out of range)", () => {
+    expect(markerSpan(pts, { x1: "2026-12-01", x2: "2026-12-05" }, 100)).toBeNull();
+    const gappy = [pts[0]!, pts[10]!];
+    expect(markerSpan(gappy, { x1: "2026-11-03", x2: "2026-11-05" }, 100)).toBeNull();
   });
 });

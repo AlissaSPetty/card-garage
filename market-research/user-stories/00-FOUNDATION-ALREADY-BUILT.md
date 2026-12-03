@@ -49,7 +49,7 @@ Agents must **reuse** this foundation when implementing MVP and post-MVP stories
 |-------|----------|----------|
 | Observed sales | `public.market_observed_sales` | Permanent append-only, **`qty_delta` only** (real sales, confidence 0.98–1.0; check-constrained). The `disappearance` method was deleted 2026-07-29 — see `docs/decisions/DISAPPEARANCE_DETECTION_REMOVAL.md` |
 | Qty observations | `public.market_listing_qty_observations` | `estimatedSoldQuantity` time series per listing; pruned to 90 days |
-| Browse getItem budget | `public.browse_getitem_budget` | Daily cap (400/day) on Browse getItem polling |
+| Browse getItem budget | `public.browse_getitem_budget` | Daily cap (800/day since `20261090000000`; was 400) on Browse getItem polling |
 | Qty poller | `supabase/functions/market-observed-qty-poll/` | Browse getItem `estimatedSoldQuantity` deltas; 2×/day |
 | Browse qty parser | `supabase/functions/_shared/listing/browse_item_qty.ts` | Pure parser; Jest-tested |
 

@@ -12,8 +12,8 @@
  * between polls, that delta is a REAL sale at a real price — inserted into
  * market_observed_sales with method 'qty_delta' and confidence 1.0.
  *
- * Invoked 2x/day by the market-observed-qty-poll pg_cron schedule.
- * Auth: x-cron-secret only. Budget: consume_browse_getitem_call (400/day cap).
+ * Invoked 12x/day by the market-observed-qty-poll pg_cron schedule (20261090000000).
+ * Auth: x-cron-secret only. Budget: consume_browse_getitem_call (800/day cap).
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { ebayClientCredentialsToken } from "../_shared/listing/ebay_market.ts";

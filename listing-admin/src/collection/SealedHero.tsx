@@ -11,6 +11,8 @@ import {
   fmtPct,
   growthSinceAdded,
   heroSummary,
+  launchMarkers,
+  rangeStartLaunchSet,
   sliceToRange,
   type RangeKey,
   type ValuePoint,
@@ -73,6 +75,18 @@ export default function SealedHero({
   );
   const sinceAdded = useMemo(() => growthSinceAdded(lines), [lines]);
   const avgHold = useMemo(() => averageHoldMonths(lines, now), [lines, now]);
+  // Price-discovery plan A.5 — read-time launch marking; values unchanged.
+  const firstDay = sliced[0]?.date ?? null;
+  const lastDay = sliced[sliced.length - 1]?.date ?? null;
+  const markers = useMemo(
+    () =>
+      firstDay && lastDay ? launchMarkers(lines, currentValueCents, firstDay, lastDay) : [],
+    [lines, currentValueCents, firstDay, lastDay],
+  );
+  const rangeLaunchSet = useMemo(
+    () => (firstDay ? rangeStartLaunchSet(lines, currentValueCents, firstDay) : null),
+    [lines, currentValueCents, firstDay],
+  );
 
   const costBasisCents = useMemo(() => {
     let total = 0;
@@ -124,6 +138,9 @@ export default function SealedHero({
             </>
           )}
         </div>
+        {summary.changeCents != null && rangeLaunchSet && (
+          <p className="cg-cd-hero-footnote">Range starts during {rangeLaunchSet}'s launch week.</p>
+        )}
 
         <dl className="cg-cd-hero-stats">
           <HeroStat
@@ -202,6 +219,7 @@ export default function SealedHero({
               offPeakPct={summary.offPeakPct}
               bands="single"
               seriesLabel="Sealed value"
+              markers={markers}
             />
             {/* The callout is the plain change over the window. It is
                 deliberately NOT "booster boxes drove +$210": the snapshot has

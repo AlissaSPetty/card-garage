@@ -176,12 +176,12 @@ describe("averageValueAtAddUnitCentsByKey", () => {
       lot({ quantity: 1, market_value_at_add_cents: 1000 }),
       lot({ quantity: 3, market_value_at_add_cents: 600 }),
     ]);
-    expect(out.get("card-1::Holo")).toEqual({ unitCents: 700, quantity: 4 });
+    expect(out.get("card-1::Holo")).toEqual({ unitCents: 700, quantity: 4, earliestCapturedAt: "2026-07-25T18:04:11.000Z" });
   });
 
   it("counts priced lots too — value at add is independent of what was paid", () => {
     const out = averageValueAtAddUnitCentsByKey([lot({ price_cents: 400 })]);
-    expect(out.get("card-1::Holo")).toEqual({ unitCents: 900, quantity: 1 });
+    expect(out.get("card-1::Holo")).toEqual({ unitCents: 900, quantity: 1, earliestCapturedAt: "2026-07-25T18:04:11.000Z" });
   });
 
   it("excludes a value recorded after the copy was added (backfill, backdated add)", () => {
@@ -194,7 +194,17 @@ describe("averageValueAtAddUnitCentsByKey", () => {
       lot({ quantity: 1, market_value_at_add_cents: 1000 }),
       lot({ quantity: 5, market_value_at_add_cents: null }),
     ]);
-    expect(out.get("card-1::Holo")).toEqual({ unitCents: 1000, quantity: 1 });
+    expect(out.get("card-1::Holo")).toEqual({ unitCents: 1000, quantity: 1, earliestCapturedAt: "2026-07-25T18:04:11.000Z" });
+  });
+
+  it("carries the EARLIEST capture time among the counted lots (A.5 launch-week tooltip)", () => {
+    const out = averageValueAtAddUnitCentsByKey([
+      lot({ acquired_at: "2026-11-20", market_value_at_add_captured_at: "2026-11-20T10:00:00.000Z" }),
+      lot({ acquired_at: "2026-11-08", market_value_at_add_captured_at: "2026-11-08T09:00:00.000Z" }),
+      // Not counted (no value), so its earlier timestamp must not win.
+      lot({ acquired_at: "2026-11-01", market_value_at_add_cents: null, market_value_at_add_captured_at: "2026-11-01T00:00:00.000Z" }),
+    ]);
+    expect(out.get("card-1::Holo")?.earliestCapturedAt).toBe("2026-11-08T09:00:00.000Z");
   });
 
   it("keys graded lots to the grade, never the raw line", () => {
@@ -202,7 +212,7 @@ describe("averageValueAtAddUnitCentsByKey", () => {
       lot({ market_value_at_add_cents: 48000, grading_company: "PSA", grade: "10" }),
     ]);
     expect(out.has("card-1::Holo")).toBe(false);
-    expect(out.get(gradedKey("card-1", "PSA", "10"))).toEqual({ unitCents: 48000, quantity: 1 });
+    expect(out.get(gradedKey("card-1", "PSA", "10"))).toEqual({ unitCents: 48000, quantity: 1, earliestCapturedAt: "2026-07-25T18:04:11.000Z" });
   });
 });
 

@@ -19,7 +19,16 @@ import {
   type SoldTrustTier,
 } from "../soldCompSource";
 import type { TcgValueBasis } from "../tcgFinishScope";
-import { priceDiscoveryPhase } from "../priceDiscovery";
+import {
+  LAUNCH_WEEK_LAST_DAY,
+  PRICE_DISCOVERY_SEALED_DAYS,
+  PRICE_DISCOVERY_SINGLES_DAYS,
+  addDaysToDayKey,
+  inLaunchWeek,
+  priceDiscoveryDay,
+  priceDiscoveryPhase,
+  releaseDayKey,
+} from "../priceDiscovery";
 
 // ---------------------------------------------------------------------------
 // Formatting
@@ -829,7 +838,137 @@ export function growthSinceAddedTitle(line: PortfolioLine): string {
   const scope = holdingGrowthPartial(line)
     ? ` Covers ${line.valueAtAddQuantity} of ${line.quantity} copies — the rest were added without a recorded value.`
     : "";
-  return `Worth ${then} each when added, against today's ${fmtDollars(line.unitValueCents ?? 0)}. Market movement, not profit — it ignores what you paid.${scope}`;
+  return `Worth ${then} each when added, against today's ${fmtDollars(line.unitValueCents ?? 0)}. Market movement, not profit — it ignores what you paid.${scope}${addedDuringLaunchNote(line)}`;
+}
+
+/**
+ * Price-discovery plan A.5: when the value at add was captured in the card's
+ * launch week (or before release), say so — that number was a launch price,
+ * so the since-added figure partly measures launch decay. The figure itself
+ * is unchanged. Empty string otherwise.
+ */
+function addedDuringLaunchNote(line: PortfolioLine): string {
+  const captured = line.valueAtAddEarliestCapturedAt;
+  if (!captured) return "";
+  const capturedMs = Date.parse(captured);
+  if (!Number.isFinite(capturedMs)) return "";
+  const day = priceDiscoveryDay(line.setReleaseDate, capturedMs);
+  if (day == null || day > LAUNCH_WEEK_LAST_DAY) return "";
+  return day < 0
+    ? " Added before release — the value at add was a presale price."
+    : " Added during launch week — the value at add was a launch price.";
+}
+
+// ---------------------------------------------------------------------------
+// Launch markers (price-discovery plan A.5)
+// ---------------------------------------------------------------------------
+
+/** A held set's share of the current total at or above which its launch window is marked. */
+export const LAUNCH_MARKER_MIN_SHARE = 0.05;
+
+export type LaunchMarker = {
+  setName: string;
+  kind: "launch" | "discovery";
+  /** Inclusive `YYYY-MM-DD` bounds, already clamped to the visible range. */
+  x1: string;
+  x2: string;
+  title: string;
+};
+
+type HeldSet = { setName: string; releaseDay: string; valueCents: number; anySingle: boolean };
+
+/** Held sets with a known release date and ≥ LAUNCH_MARKER_MIN_SHARE of `totalCents`. */
+function significantHeldSets(lines: readonly PortfolioLine[], totalCents: number): HeldSet[] {
+  if (totalCents <= 0) return [];
+  const bySet = new Map<string, HeldSet>();
+  for (const line of lines) {
+    if (!line.cardSet) continue;
+    const releaseDay = releaseDayKey(line.setReleaseDate);
+    if (releaseDay == null) continue;
+    const held = bySet.get(line.cardSet) ?? {
+      setName: line.cardSet,
+      releaseDay,
+      valueCents: 0,
+      anySingle: false,
+    };
+    held.valueCents += line.lineTotalCents;
+    if (!line.isSealed) held.anySingle = true;
+    bySet.set(line.cardSet, held);
+  }
+  return [...bySet.values()].filter((h) => h.valueCents / totalCents >= LAUNCH_MARKER_MIN_SHARE);
+}
+
+/**
+ * Shaded bands for the value chart: each significant held set's launch week
+ * (days 0–7) plus a fainter band for the rest of its discovery window (60 d
+ * when any single from it is held, else the 45-day sealed window), clamped to
+ * `firstDay..lastDay` and omitted when outside it. Read-time marking from
+ * `setReleaseDate` — snapshots store totals only, so no schema change.
+ */
+export function launchMarkers(
+  lines: readonly PortfolioLine[],
+  totalCents: number,
+  firstDay: string,
+  lastDay: string,
+): LaunchMarker[] {
+  const out: LaunchMarker[] = [];
+  for (const held of significantHeldSets(lines, totalCents)) {
+    const windowDays = held.anySingle ? PRICE_DISCOVERY_SINGLES_DAYS : PRICE_DISCOVERY_SEALED_DAYS;
+    const parts: Array<[LaunchMarker["kind"], string, string, string]> = [
+      [
+        "launch",
+        held.releaseDay,
+        addDaysToDayKey(held.releaseDay, LAUNCH_WEEK_LAST_DAY),
+        `${held.setName} launch week — prices were in price discovery.`,
+      ],
+      [
+        "discovery",
+        addDaysToDayKey(held.releaseDay, LAUNCH_WEEK_LAST_DAY + 1),
+        addDaysToDayKey(held.releaseDay, windowDays - 1),
+        `${held.setName} price discovery — new-release prices were still finding their level.`,
+      ],
+    ];
+    for (const [kind, a, b, title] of parts) {
+      const x1 = a < firstDay ? firstDay : a;
+      const x2 = b > lastDay ? lastDay : b;
+      if (x1 <= x2) out.push({ setName: held.setName, kind, x1, x2, title });
+    }
+  }
+  return out;
+}
+
+/**
+ * The significant held set whose launch week (days 0–7) contains `firstDay`,
+ * the start of the selected range — the range-change figure then starts from
+ * a launch price and gets a footnote. Null when none.
+ */
+export function rangeStartLaunchSet(
+  lines: readonly PortfolioLine[],
+  totalCents: number,
+  firstDay: string,
+): string | null {
+  for (const held of significantHeldSets(lines, totalCents)) {
+    if (firstDay >= held.releaseDay && firstDay <= addDaysToDayKey(held.releaseDay, LAUNCH_WEEK_LAST_DAY)) {
+      return held.setName;
+    }
+  }
+  return null;
+}
+
+/**
+ * Distinct cards held in launch week (presale or days 0–7) whose TCG delta is
+ * NULL, so "Net today" / Movers leave them out (the delta gate, plan PR 3,
+ * NULLs launch-week deltas). Keyed on the NULL delta rather than the phase
+ * alone, so the caption never claims an exclusion that isn't happening.
+ * Graded lines are skipped (not TCG-valued).
+ */
+export function launchWeekUncountedCards(lines: readonly PortfolioLine[], now: number = Date.now()): number {
+  const ids = new Set<string>();
+  for (const line of lines) {
+    if (line.gradingCompany != null || line.deltaCents != null) continue;
+    if (inLaunchWeek(priceDiscoveryPhase(line.setReleaseDate, line.isSealed, now))) ids.add(line.cardId);
+  }
+  return ids.size;
 }
 
 // ---------------------------------------------------------------------------
@@ -1171,4 +1310,10 @@ export function topMovers(lines: readonly PortfolioLine[], limit: number): Mover
     }))
     .sort((a, b) => Math.abs(b.deltaCents) - Math.abs(a.deltaCents))
     .slice(0, limit);
+}
+
+/** "N holdings in launch week aren't counted in today's change." (plan A.5). */
+export function launchWeekCaption(count: number): string | null {
+  if (count <= 0) return null;
+  return `${count} ${count === 1 ? "holding" : "holdings"} in launch week ${count === 1 ? "isn't" : "aren't"} counted in today's change.`;
 }

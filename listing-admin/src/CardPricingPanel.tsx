@@ -25,6 +25,8 @@ import {
   priceDiscoveryPhase,
   priceDiscoveryBadge,
   soldHeadlineFor,
+  inPriceDiscoveryWindow,
+  releaseMovementPhrase,
 } from "./priceDiscovery";
 import { ebaySoldSearchUrl } from "./ebaySoldSearchUrl";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
@@ -39,9 +41,9 @@ export type PricingCardInfo = {
   tcgplayer_price_cents: number | null;
   tcgplayer_prices_by_finish: Record<string, unknown> | null;
   /**
-   * The set's release date, for the launch-window ("New release") badge.
-   * Optional so existing callers compile; absent simply means no badge — the
-   * standing silence-on-unknown convention.
+   * The set's release date, for the price-discovery chip / phase
+   * (`priceDiscovery.ts`). Optional so existing callers compile; absent simply
+   * means no chip — the standing silence-on-unknown convention.
    */
   set_release_date?: string | null;
   /** ISO timestamp of the last TCGplayer price sync for this card. */
@@ -169,6 +171,13 @@ export type CardPricingPanelProps = {
   soldJustUpdated?: ReadonlySet<string>;
   /** Rendered below the Market Overview section. */
   children?: React.ReactNode;
+  /**
+   * Release-week reference TCG price per finish (`useReleaseMovement`), for
+   * the "Down N% since release week" line (price-discovery plan A.3). Passed
+   * in rather than fetched here: this component is shared with the
+   * public-pages build, which must not pull in Supabase. Omit to show no line.
+   */
+  releaseReferenceByFinish?: Readonly<Record<string, number>>;
 };
 
 export default function CardPricingPanel({
@@ -179,6 +188,7 @@ export default function CardPricingPanel({
   activeFinishes,
   soldJustUpdated = EMPTY_SET,
   children,
+  releaseReferenceByFinish,
 }: CardPricingPanelProps) {
   const soldSearchUrl = card ? ebaySoldSearchUrl(card) : null;
   const [tcgModeByFinish, setTcgModeByFinish] = useState<Record<string, TcgMode>>({});
@@ -271,6 +281,18 @@ export default function CardPricingPanel({
                 const trust = soldRow ? soldTrustFor(soldRow, finish, card) : null;
                 const tcgMode = tcgModeByFinish[finish] ?? "market";
                 const tcgValueCents = tcgModeCents(tcgDetail, tcgSummary, tcgMode);
+                // A.3: movement since release, against the market-mode price
+                // (the card's primary number) regardless of the selected tab,
+                // so the line doesn't change meaning when the reader clicks
+                // Low/High. In window only; null on presale / day 0.
+                const releaseMovement = inPriceDiscoveryWindow(discoveryPhase)
+                  ? releaseMovementPhrase(
+                      releaseReferenceByFinish?.[finish] ?? null,
+                      tcgModeCents(tcgDetail, tcgSummary, "market"),
+                      discoveryDay,
+                      (c) => fmtCents(c),
+                    )
+                  : null;
                 const justUpdated = soldJustUpdated.has(finish);
                 // Only relevant on the default "Market" tab — Low/High/Direct
                 // are explicit user choices already labeled by the tab itself.
@@ -424,6 +446,9 @@ export default function CardPricingPanel({
                         <div className="cd-price-source-value-row">
                           <span className="cd-market-price-value">{fmtCents(tcgValueCents)}</span>
                         </div>
+                        {releaseMovement && (
+                          <div className="cd-price-source-sub cd-release-movement">{releaseMovement}</div>
+                        )}
                         <div className="cd-tcg-mode-tabs" role="group" aria-label={`TCGplayer price mode for ${finish}`}>
                           {TCG_MODES.map(({ mode, label }) => (
                             <button

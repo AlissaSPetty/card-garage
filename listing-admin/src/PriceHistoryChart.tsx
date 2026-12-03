@@ -4,6 +4,8 @@ import {
   Legend,
   Line,
   LineChart,
+  ReferenceArea,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -12,6 +14,7 @@ import {
 import { supabase } from "./supabaseClient";
 import type { TcgFinish } from "./tcgFinishScope";
 import { isFirstPartySoldSource, soldSourceMeta } from "./soldCompSource";
+import { releaseChartBands } from "./priceDiscovery";
 
 /**
  * Row from the unified price-history contract view `card_price_history`
@@ -262,9 +265,22 @@ export type PriceHistoryChartProps = {
    * them) — gates the "Show graded" toggle without an extra existence probe.
    */
   hasGradedData?: boolean;
+  /**
+   * Set release date + sealed flag (price-discovery plan A.3): shade launch
+   * week (days 0–7, darker) and the rest of the discovery window (lighter),
+   * with a "Release" line at day 0 — only where they intersect the visible
+   * range. Omit for no markers.
+   */
+  releaseDate?: string | null;
+  isSealed?: boolean;
 };
 
-export default function PriceHistoryChart({ cardId, hasGradedData = false }: PriceHistoryChartProps) {
+export default function PriceHistoryChart({
+  cardId,
+  hasGradedData = false,
+  releaseDate = null,
+  isSealed = false,
+}: PriceHistoryChartProps) {
   const [rows, setRows] = useState<PriceHistoryRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showGraded, setShowGraded] = useState(false);
@@ -339,6 +355,19 @@ export default function PriceHistoryChart({ cardId, hasGradedData = false }: Pri
   // Client-side window over the full fetched series — the "All" option keeps
   // the full-series view (Regression Guard).
   const windowedPoints = useMemo(() => windowSeriesByDays(points, range), [points, range]);
+
+  const releaseBands = useMemo(
+    () =>
+      windowedPoints.length >= 2
+        ? releaseChartBands(
+            releaseDate,
+            isSealed,
+            windowedPoints[0]!.day,
+            windowedPoints[windowedPoints.length - 1]!.day,
+          )
+        : null,
+    [releaseDate, isSealed, windowedPoints],
+  );
 
   const visibleGrades = useMemo(() => {
     if (!showGraded) return [];
@@ -469,6 +498,34 @@ export default function PriceHistoryChart({ cardId, hasGradedData = false }: Pri
                 }
               />
               <Legend />
+              {releaseBands?.discovery && (
+                <ReferenceArea
+                  x1={releaseBands.discovery.x1}
+                  x2={releaseBands.discovery.x2}
+                  fill="var(--cg-accent, #7c3aed)"
+                  fillOpacity={0.06}
+                  ifOverflow="hidden"
+                  label={{ value: "Price discovery", position: "insideTopRight", fontSize: 10 }}
+                />
+              )}
+              {releaseBands?.launch && (
+                <ReferenceArea
+                  x1={releaseBands.launch.x1}
+                  x2={releaseBands.launch.x2}
+                  fill="var(--cg-accent, #7c3aed)"
+                  fillOpacity={0.14}
+                  ifOverflow="hidden"
+                  label={{ value: "Launch week", position: "insideTopLeft", fontSize: 10 }}
+                />
+              )}
+              {releaseBands?.releaseDay && (
+                <ReferenceLine
+                  x={releaseBands.releaseDay}
+                  stroke="var(--cg-text-muted, #6b7280)"
+                  strokeDasharray="2 3"
+                  label={{ value: "Release", position: "insideBottomLeft", fontSize: 10 }}
+                />
+              )}
               {finishes.map((finish) => (
                 <Line
                   key={finish}

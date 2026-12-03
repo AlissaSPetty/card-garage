@@ -193,6 +193,13 @@ export type PortfolioLine = {
    */
   valueAtAddQuantity: number;
   /**
+   * Earliest `market_value_at_add_captured_at` among the lots backing
+   * `valueAtAddUnitCents` (price-discovery plan A.5): when it falls in the
+   * card's launch week, the since-added tooltip says the value at add was a
+   * launch price. Optional so hand-built test lines needn't set it.
+   */
+  valueAtAddEarliestCapturedAt?: string | null;
+  /**
    * Quantity-weighted mean acquisition date across the holding's lots; null
    * when the holding has no lot rows (or none carry a date). Sealed is a
    * hold-time story — the sealed hero's average hold and the "Held longest"
@@ -367,6 +374,8 @@ export type ValueAtAdd = {
   unitCents: number;
   /** Units backing it — may be fewer than the holding's quantity (see below). */
   quantity: number;
+  /** Earliest capture timestamp among the lots counted (null when none carry one). */
+  earliestCapturedAt: string | null;
 };
 
 /**
@@ -395,7 +404,7 @@ export function averageValueAtAddUnitCentsByKey(
     grade?: string | null;
   }[],
 ): Map<string, ValueAtAdd> {
-  const totals = new Map<string, { qty: number; valueCents: number }>();
+  const totals = new Map<string, { qty: number; valueCents: number; earliestMs: number | null }>();
   for (const lot of lots) {
     if (lot.quantity <= 0) continue;
     const cents = acquisitionValueCents({
@@ -405,14 +414,26 @@ export function averageValueAtAddUnitCentsByKey(
     });
     if (cents == null) continue;
     const key = lotKey(lot);
-    const t = totals.get(key) ?? { qty: 0, valueCents: 0 };
+    const t = totals.get(key) ?? { qty: 0, valueCents: 0, earliestMs: null };
     t.qty += lot.quantity;
     t.valueCents += lot.quantity * cents;
+    const capturedMs = lot.market_value_at_add_captured_at
+      ? Date.parse(lot.market_value_at_add_captured_at)
+      : NaN;
+    if (Number.isFinite(capturedMs) && (t.earliestMs == null || capturedMs < t.earliestMs)) {
+      t.earliestMs = capturedMs;
+    }
     totals.set(key, t);
   }
   const out = new Map<string, ValueAtAdd>();
   for (const [key, t] of totals) {
-    if (t.qty > 0) out.set(key, { unitCents: t.valueCents / t.qty, quantity: t.qty });
+    if (t.qty > 0) {
+      out.set(key, {
+        unitCents: t.valueCents / t.qty,
+        quantity: t.qty,
+        earliestCapturedAt: t.earliestMs == null ? null : new Date(t.earliestMs).toISOString(),
+      });
+    }
   }
   return out;
 }
@@ -707,6 +728,7 @@ export function usePortfolioValuation(
         // a card added and later stepped down still carries the original lot
         // rows and would otherwise over-weight itself in a portfolio figure.
         valueAtAddQuantity: valueAtAdd == null ? 0 : Math.min(valueAtAdd.quantity, quantity),
+        valueAtAddEarliestCapturedAt: valueAtAdd?.earliestCapturedAt ?? null,
         acquiredAt: acquiredAtByKey.get(key) ?? null,
       });
     }
@@ -772,6 +794,7 @@ export function usePortfolioValuation(
         unrealizedPnlCents: costBasisTotalCents == null ? null : lineTotalCents - costBasisTotalCents,
         valueAtAddUnitCents: valueAtAdd == null ? null : Math.round(valueAtAdd.unitCents),
         valueAtAddQuantity: valueAtAdd == null ? 0 : Math.min(valueAtAdd.quantity, quantity),
+        valueAtAddEarliestCapturedAt: valueAtAdd?.earliestCapturedAt ?? null,
         acquiredAt: acquiredAtByKey.get(key) ?? null,
         gradingCompany: parsed.company,
         grade: parsed.grade,

@@ -74,7 +74,8 @@ import RecentSalesList, { type RecentSale } from "./RecentSalesList";
 import PaidFeatureLock from "./PaidFeatureLock";
 import ResearchTabs, { type ResearchTab } from "./ResearchTabs";
 import { msrpComparison } from "./msrpComparison";
-import { priceDiscoveryPhase, inPriceDiscoveryWindow } from "./priceDiscovery";
+import { priceDiscoveryPhase, priceDiscoveryDay, inPriceDiscoveryWindow } from "./priceDiscovery";
+import { useReleaseMovement } from "./useReleaseMovement";
 
 type PokemonCardImageRow = {
   id: string;
@@ -841,6 +842,17 @@ export default function CardDetailPage({
     return { total, owned, chips };
   }, [setValueRankQuery.data, ownedCardIds, collectionQuantities.data]);
 
+  // A.3: release-week reference per finish, for CardPricingPanel's "since
+  // release week" line. Only fetched in window and from day 1 (no line on
+  // presale / release day). Above the early returns below (rules of hooks).
+  const releaseMovementEnabled = (() => {
+    if (!card) return false;
+    const phase = priceDiscoveryPhase(card.set_release_date, isSealedProduct(card));
+    const day = priceDiscoveryDay(card.set_release_date);
+    return inPriceDiscoveryWindow(phase) && day != null && day >= 1;
+  })();
+  const releaseMovement = useReleaseMovement(cardId, card?.set_release_date, releaseMovementEnabled);
+
   const binShowSkeleton = binLoading && fetchedMeta === null;
   const binShowOverlay = binLoading && fetchedMeta !== null;
 
@@ -893,7 +905,12 @@ export default function CardDetailPage({
         <>
           {cardId && historyAllowed && (
             <Suspense fallback={null}>
-              <PriceHistoryChart cardId={cardId} hasGradedData={gradedSummaries.length > 0} />
+              <PriceHistoryChart
+                cardId={cardId}
+                hasGradedData={gradedSummaries.length > 0}
+                releaseDate={card?.set_release_date ?? null}
+                isSealed={sealedProduct}
+              />
             </Suspense>
           )}
           {cardId && tierReady && !historyAllowed && (
@@ -1304,6 +1321,7 @@ export default function CardDetailPage({
               soldByFinish={soldByFinish}
               activeFinishes={activeFinishes}
               soldJustUpdated={soldJustUpdated}
+              releaseReferenceByFinish={releaseMovement.data}
             />
           </div>
 
