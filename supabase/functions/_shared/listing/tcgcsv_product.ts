@@ -298,7 +298,11 @@ export type TcgcsvPlausibilityResult =
   | { kind: "ok"; checked: number; implausible: number }
   | { kind: "implausible"; reason: string; checked: number; implausible: number };
 
-/** Days after a set's real release date during which the shift bar is relaxed. */
+/**
+ * Days after a set's real release date during which the shift bar is relaxed.
+ * Deliberately independent of the price-discovery windows in `price_discovery.ts`
+ * (launch week 7 / discovery 60·45): this one answers "may a ~90% overnight move land?".
+ */
 export const CATALOG_RELEASE_WINDOW_DAYS = 14;
 /** Steady-state relative-change bar for {@link tcgcsvGroupPricePlausibility}. */
 export const DEFAULT_REL_CHANGE_THRESHOLD = 0.5;
