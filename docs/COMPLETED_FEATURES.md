@@ -21,6 +21,38 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Observed sold comp drops launch-week sales; launch-week empties don't park cards dormant (new-release price discovery, PR 5)
+
+**Landed:** built 2026-12-02 on branch `price-discovery/pr5-observed-launch-week`, stacked on `price-discovery/pr3-delta-gate`. **Not merged, migration `20261102000000` not applied to prod, worker not deployed.** PR 5 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (B.2). **Land order: migration before the Edge deploy.** If the worker ships first, the new RPC errors, the leg logs it and falls back to the old behaviour, so nothing breaks, but it is noisy.
+
+**What it does (user's/operator's view).** Week-1 eBay sales of a new set run 2–5× the settled price. They used to sit in the observed-sales median (90-day window) until day 97. From day 8 of a release, the "eBay Sold" observed comp is computed from post-launch-week sales only, as soon as those meet the leg's usual bar (≥ 3 sales or 1 user-confirmed sale, latest within 30 days). Until they do, the old launch-inclusive median is kept, because no comp is worse than an inflated, labelled one. Separately, a new card that returns no eBay sales during presale or launch week no longer counts toward the 3-empties rule that parks it in the 365-day dormant tier, so fresh cards in the newest sets keep getting re-checked.
+
+**Surfaces.** Migration `20261102000000_observed_sold_summary_since.sql`: `market_observed_sold_summary_since(uuid, market_rss_card_type, timestamptz)`. It has the view's columns and aggregation verbatim from `20261008000000`, is SECURITY INVOKER and stable, and is service_role only. The view is unchanged. `_shared/listing/price_discovery.ts`: `observedSummaryCut()`, `OBSERVED_SUMMARY_WINDOW_DAYS`. `_shared/listing/market_sold_comps_ingest_card.ts`: `tryObservedSoldFallback()` (now exported), `observedSummaryMeetsBar()`, `soldEmptyDormancy()`. `market_comps.ts`: `PokemonCardCompSource.set_release_date`. `market-sold-comps-queue-worker/index.ts`: the card select adds `set_release_date`. Invariant #1 holds: the worker is still the only comp writer.
+
+**Verified (local only).** Restate proof: a `diff -u` of the view body vs the function body differs only in the WHERE clause (card/finish parameters + `greatest(p_since, now() - 90 days)`). Root Jest: new `observedLaunchWeek.test.ts` covers the cut boundaries (day 7 last ms / day 8 first instant / day 97 last ms / day 98), the bar, the dormancy helper, and the leg against a PostgREST stub. That includes post-launch preferred, fallback + flag, no RPC outside days 8–97, RPC error → old behaviour, and the guard judging the chosen summary. DB integration `observedLaunchWeek.integration.test.ts` on a local stack checks:
+- column names, types and order equal to the view's;
+- view == function row for row with an old or NULL `p_since`;
+- 3 launch-week sales at 4× + 3 later at 1× → the post-launch summary is the later median;
+- one later sale deleted → below the bar;
+- EXECUTE denied to anon/authenticated/PUBLIC and allowed to service_role, also checked through PostgREST.
+
+The same suite drives the **real `processSoldFinish()`** end to end, with eBay HTTP stubbed:
+- the stored comp is the post-launch median, then the full median, with `raw.launch_week_included` set on the leg's result;
+- a launch-week empty keeps a streak of 2 on the warm cadence;
+- a day-8 empty goes 2 → 3 and parks 365 d.
+
+A mutation check confirmed those end-to-end tests fail with the cut or the launch-week dormancy rule disabled. `deno check` of the worker entrypoint passes.
+
+**Not verified / limitations.**
+- **`raw.launch_week_included` is not persisted.** `market_sold_comps` has no `raw` column; the plan assumed one. The flag lives on the in-memory fetch result plus a `[observed_sold_fallback] launch_week_included` log line, so no frontend or outlier panel can show it yet. Persisting it is an open operator decision (a column on `market_sold_comps`), likely alongside PR 6's outlier work.
+- The flag is set only when the full summary really holds events at or before the cut (its sample exceeds the post-launch one), not on every fallback.
+- The plan's sizing queries (`/tmp/pd/b.sql` b2: launch-week observed events; b5: launch-week empties feeding dormancy) were **not run**. This IC had no prod access by instruction, so the measured effect on prod is unknown. Observed volume is small, so it may be ~nil today; it grows with #119.
+- No prod apply and no deployed-worker run.
+- A launch-week empty also never parks a card whose streak was already ≥ 3 from empties before this change. That is deliberate (those were launch-week empties too), but it goes one step beyond "don't increment".
+- An event at exactly `release + 8 d 00:00:00` is excluded from the post-launch window (`>`, as specified, mirroring the view).
+
+---
+
 ## New sets stay out of Hot 24 and the delta chips for their first week; phase helpers in SQL + Edge (new-release price discovery, PR 3)
 
 **Landed:** built 2026-12-02 on branch `price-discovery/pr3-delta-gate`, stacked on `price-discovery/pr1-display`. **Not merged, migration `20261100000000` not applied to prod, nothing deployed.** PR 3 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md`.

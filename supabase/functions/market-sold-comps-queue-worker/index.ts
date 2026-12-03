@@ -212,7 +212,9 @@ async function processQueue(
       // retail_price_cents: MSRP baseline for the sealed sold guard (2026-07-25).
       // rarity: the PriceCharting matcher's sealed-vs-single discriminator
       // (blank number AND blank rarity = sealed; data-audit PR 8).
-      "id, name, card_set, card_number, rarity, tcgplayer_prices_by_finish, tcgplayer_price_cents, tcgplayer_product_id, retail_price_cents",
+      // set_release_date: launch-week handling of the observed leg + dormancy
+      // (price-discovery PR 5, price_discovery.ts).
+      "id, name, card_set, card_number, rarity, tcgplayer_prices_by_finish, tcgplayer_price_cents, tcgplayer_product_id, retail_price_cents, set_release_date",
     )
     .in("id", uniqueCardIds);
   if (cardError) {
@@ -229,6 +231,7 @@ async function processQueue(
       tcgplayer_price_cents: number | null;
       tcgplayer_product_id: number | string | null;
       retail_price_cents: number | null;
+      set_release_date: string | null;
     }>).map((c) => [c.id, c]),
   );
 
