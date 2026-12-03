@@ -182,6 +182,12 @@ export type SoldTrustAssessment = {
   reasons: string[];
   /** Mirrors the input — flagged values render as ⚠ instead of bars. */
   flagged: boolean;
+  /**
+   * The "Disagrees with TCGplayer market" line when the comp is uncorroborated
+   * and not already flagged (null otherwise), so the click receipt can show it —
+   * the tooltip alone never reaches touch users.
+   */
+  disagreement?: string | null;
 };
 
 /** Below this many sales a comp is "thin" — same cutoff as the grid's thin-sample chip. */
@@ -267,6 +273,7 @@ export function soldTrustAssessment(
   const base = soldTrustBase(input.source);
   let tier = base.tier;
   const reasons = [base.reason];
+  let disagreement: string | null = null;
   if (input.sampleSize != null && input.sampleSize > 0 && input.sampleSize < THIN_SAMPLE_MIN) {
     tier = degrade(tier);
     reasons.push(`only ${input.sampleSize} sale${input.sampleSize === 1 ? "" : "s"}`);
@@ -282,9 +289,12 @@ export function soldTrustAssessment(
   if (input.corroboration === "uncorroborated") {
     if (uncorroboratedDemotes(input.source)) tier = "low";
     // A flagged comp already says it disagrees with TCGplayer; one line is enough.
-    if (!input.flagged) reasons.push(uncorroboratedReason(input.corroborationMarketCents));
+    if (!input.flagged) {
+      disagreement = uncorroboratedReason(input.corroborationMarketCents);
+      reasons.push(disagreement);
+    }
   }
-  return { tier, label: TIER_LABEL[tier], reasons, flagged: input.flagged };
+  return { tier, label: TIER_LABEL[tier], reasons, flagged: input.flagged, disagreement };
 }
 
 /** Tooltip text for the trust meter: "High confidence — real eBay sold history". */
