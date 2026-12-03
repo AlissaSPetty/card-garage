@@ -103,7 +103,7 @@ describe("LatestSetCarousel — card-number badge (sealed products have no card_
   });
 });
 
-describe("LatestSetCarousel — launch-window badge", () => {
+describe("LatestSetCarousel — price-discovery badge", () => {
   const recent = () => new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
 
   function renderWith(cards: TopSetCard[]) {
@@ -117,31 +117,35 @@ describe("LatestSetCarousel — launch-window badge", () => {
   it("flags a single from a set released inside the window", () => {
     // This carousel features the NEWEST set by construction, so its prices are
     // launch-window prices — the case the "Asking" basis badge cannot see.
+    // Narrow tiles show the short "Day N" label.
     renderWith([{ ...CARDS[0]!, setReleaseDate: recent() }]);
-    expect(screen.getByText("New release")).toBeInTheDocument();
+    expect(screen.getByText("Day 3")).toBeInTheDocument();
   });
 
   it("does not flag a settled set", () => {
     renderWith([{ ...CARDS[0]!, setReleaseDate: "1999-01-09" }]);
-    expect(screen.queryByText("New release")).toBeNull();
+    expect(screen.queryByText(/^Day \d+$/)).toBeNull();
+    expect(screen.queryByText("Presale")).toBeNull();
   });
 
-  it("never flags sealed — measured 1.01x through a launch window", () => {
+  it("flags SEALED too, on the 45-day window (no longer exempt)", () => {
+    // Re-measured 2026-12-01 at 1.5–1.8x at day 0 — the 1.01x figure that
+    // used to exempt sealed was n=1, measured inside the price freeze.
     renderWith([{ ...SEALED_CARDS[0]!, setReleaseDate: recent(), isSealed: true }]);
-    expect(screen.queryByText("New release")).toBeNull();
+    expect(screen.getByText("Day 3")).toBeInTheDocument();
   });
 
-  it("shows both 'New release' and 'Asking' when a launch price is an asking listing", () => {
+  it("shows both the price-discovery chip and 'Asking' when a launch price is an asking listing", () => {
     // Data-audit PR 3: the #2 tile was a single asking listing reading only
-    // "New release".
+    // "New release" (now the price-discovery chip).
     renderWith([{ ...CARDS[0]!, setReleaseDate: recent(), priceBasis: "low" }]);
-    expect(screen.getByText("New release")).toBeInTheDocument();
+    expect(screen.getByText("Day 3")).toBeInTheDocument();
     expect(screen.getByText("Asking")).toBeInTheDocument();
   });
 
-  it("keeps 'New release' on a market-backed launch price", () => {
+  it("keeps the price-discovery chip on a market-backed launch price", () => {
     renderWith([{ ...CARDS[0]!, setReleaseDate: recent(), priceBasis: "market" }]);
-    expect(screen.getByText("New release")).toBeInTheDocument();
+    expect(screen.getByText("Day 3")).toBeInTheDocument();
     expect(screen.queryByText("Asking")).toBeNull();
   });
 });

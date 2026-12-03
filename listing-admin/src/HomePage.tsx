@@ -20,6 +20,7 @@ import {
   TOP_SET_CARDS_SELECT,
   type TopSetCardRow,
 } from "./topSetCards";
+import { priceDiscoveryDay, priceDiscoveryPhase, priceDiscoveryBadge } from "./priceDiscovery";
 
 /**
  * Home dashboard (UI overhaul Phase 3, D1/D4). The browsable grid moved to
@@ -193,8 +194,12 @@ function useLatestSealedFeature(enabled: boolean) {
           imageUrl: p.image_url,
           cardNumber: p.category,
           priceCents: p.tcgplayer_price_cents,
-          // Not launch-window-flagged: sealed measured 1.01x (see NEW_RELEASE_WINDOW_DAYS).
+          // Sealed is included in the price-discovery chip (45-day window) as
+          // of the price-discovery plan PR 1 — no longer suppressed (the
+          // 2026-09-22 "sealed measured 1.01×" figure was n=1, measured
+          // inside the launch-window price freeze; re-measured 1.5–1.8×).
           isSealed: true,
+          setReleaseDate: rep.set_release_date ?? null,
           // Sealed products have no finish concept — quick-add uses "Normal".
           finishes: ["Normal"],
         }));
@@ -278,6 +283,12 @@ function LatestReleaseFeature({
   const status = releaseStatus(feature.releaseDate);
   const displaySet = stripSetCodePrefix(feature.setName);
   const browseSetHref = `/sets?set=${encodeURIComponent(feature.setName)}${isCards ? "&mode=singles" : "&mode=sealed"}${feature.seriesKey ? `&series=${encodeURIComponent(feature.seriesKey)}` : ""}`;
+  // Set-level price-discovery chip, beside the release date — a set is a
+  // single release-date fact, so this uses the singles window for Cards and
+  // the sealed window for Sealed, matching the domain switch above it.
+  const discoveryPhase = priceDiscoveryPhase(feature.releaseDate, !isCards);
+  const discoveryDay = priceDiscoveryDay(feature.releaseDate);
+  const discoveryBadge = priceDiscoveryBadge(discoveryPhase, discoveryDay);
 
   return (
     <section className="cg-home-section cg-home-latest" aria-labelledby={headingId}>
@@ -302,7 +313,17 @@ function LatestReleaseFeature({
             />
           </Link>
           <div className="cg-home-latest-body">
-            <p className="cg-home-latest-date">{status.label}</p>
+            <p className="cg-home-latest-date">
+              {status.label}
+              {discoveryBadge && (
+                <span
+                  className="sold-source-badge sold-source-badge--neutral"
+                  title={discoveryBadge.title}
+                >
+                  {discoveryBadge.label}
+                </span>
+              )}
+            </p>
             <div className="cg-home-latest-ctas">
               <Link
                 className="cg-home-btn cg-home-btn--primary"

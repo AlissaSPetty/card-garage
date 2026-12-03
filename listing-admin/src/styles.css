@@ -2704,6 +2704,17 @@ html[data-theme="dark"] .skeleton-block {
   border-color: #e2e8f0;
 }
 
+/* Price-discovery chip ("Price discovery · day N" / "Presale",
+   priceDiscovery.ts) — deliberately NOT `--estimate`: operator decision
+   2026-12-01 is a calm, neutral tone, not the "treat this number with
+   caution" read `--estimate` already carries for the Asking badge. */
+.sold-source-badge--neutral,
+.tcg-basis-badge--neutral {
+  background: #e4e4e7;
+  color: #52525b;
+  border-color: #d4d4d8;
+}
+
 /* Compact badge + sample/recency sub-line for the catalog tiles (CatalogGrid).
    Brings the tile to CardPricingPanel parity: the asking-vs-sold source and the
    sample size + recency are visible at a glance, not only in the trust receipt. */
@@ -2756,6 +2767,14 @@ html[data-theme="dark"] .tcg-basis-badge {
   background: rgba(184, 184, 184, 0.18);
   color: #c9c9ce;
   border-color: rgba(184, 184, 184, 0.4);
+}
+
+html[data-theme="dark"] .sold-source-badge--neutral,
+html[data-theme="dark"] .tcg-basis-badge--neutral {
+  font-family: var(--font-mono);
+  background: rgba(94, 94, 102, 0.35);
+  color: var(--cg-text-muted);
+  border-color: var(--cg-border);
 }
 
 /* "Garage Certified" stamp (brand guidelines §03) — a rotated, bordered
@@ -5381,6 +5400,44 @@ html[data-theme="dark"] .cd-stat-days-num {
   font-size: 0.62rem;
   color: var(--neutral-500);
   margin: 4px 2px 0;
+}
+
+/* ── Recent sales list (price-discovery plan A.1, RecentSalesList.tsx) ──────── */
+
+.cd-recent-sales {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cd-recent-sale {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.cd-recent-sale-date {
+  color: var(--cg-text-muted, var(--neutral-500));
+  min-width: 4.5rem;
+}
+
+.cd-recent-sale-finish {
+  color: var(--cg-text-muted, var(--neutral-500));
+}
+
+.cd-recent-sale-price {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-recent-sale-tag {
+  font-size: 0.68rem;
+  color: var(--cg-text-muted, var(--neutral-500));
+  text-transform: lowercase;
 }
 
 /* ── Set completion (left sidebar) ──────────────────────────────────────────── */

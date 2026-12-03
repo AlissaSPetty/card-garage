@@ -124,6 +124,17 @@ the total — excluding them would show a collector who just opened a case $0 ag
 pulls (a worse lie) and would silently desync `/collection` from the Edge Function, which values
 every line.
 
+**2026-12-02 update — the sealed 1.01× figure above is superseded, not deleted.** The
+new-release-cooling-off workstream re-measured on 2026-12-01 and found sealed at **1.5–1.8×** at
+day 0, not 1.01× — this file's number was n=1 set (`ME: 30th Celebration`), measured *inside* the
+launch-window price freeze this document describes, which held its presale price artificially
+flat for days. It was never a representative decay curve. The full re-measurement, the new
+`priceDiscoveryPhase()`/`priceDiscoveryBadge()` layer that replaced `NEW_RELEASE_WINDOW_DAYS` /
+`isNewReleaseDate()` / `NEW_RELEASE_BADGE`, and the decision to include sealed (45-day window)
+rather than exempt it, live in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md`. This section's history
+is left as written above — it explains why the freeze fix mattered at the time — but do not cite
+its 1.01× figure as current.
+
 ---
 
 ## Measured and REJECTED

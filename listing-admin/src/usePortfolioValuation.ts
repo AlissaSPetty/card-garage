@@ -143,7 +143,7 @@ export type PortfolioLine = {
    * The set's release date (`pokemon_card_images.set_release_date`), null when
    * the catalog has none — including the groups deliberately pinned to NULL by
    * `set_release_date_override`. Carried so the confidence banding can tell a
-   * launch-window price from a settled one; see `isNewReleaseDate`.
+   * price-discovery price from a settled one; see `priceDiscoveryPhase`.
    */
   setReleaseDate: string | null;
   isSealed: boolean;

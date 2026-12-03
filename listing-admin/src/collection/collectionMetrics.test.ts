@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PortfolioLine } from "../usePortfolioValuation";
+import { PRICE_DISCOVERY_SINGLES_DAYS, PRICE_DISCOVERY_SEALED_DAYS } from "../priceDiscovery";
 import {
   BULK_UNIT_CENTS,
   CONFIDENCE_STALE_DAYS,
@@ -31,7 +32,6 @@ import {
   sortHoldings,
   sparklinePoints,
   tcgMarketBackedBasis,
-  NEW_RELEASE_WINDOW_DAYS,
   topMovers,
   trustLevelFor,
   valueByGroup,
@@ -259,7 +259,7 @@ describe("value confidence", () => {
     ).toBe("estimated");
   });
 
-  it("bands a launch-window single as new-release, NOT market", () => {
+  it("bands a launch-window single as price-discovery, NOT market", () => {
     // The inversion this band exists to fix: a presale row has a real
     // market_cents, so it used to land on "market" — the most trustworthy
     // label on the most-wrong number in the portfolio.
@@ -267,13 +267,13 @@ describe("value confidence", () => {
       soldTrust: null,
       setReleaseDate: iso(3).slice(0, 10),
     });
-    expect(confidenceBandFor(launch, NOW)).toBe("new-release");
+    expect(confidenceBandFor(launch, NOW)).toBe("price-discovery");
   });
 
   it("returns the same card to its previous band once the window has passed", () => {
     expect(
       confidenceBandFor(
-        line({ soldTrust: null, setReleaseDate: iso(NEW_RELEASE_WINDOW_DAYS + 1).slice(0, 10) }),
+        line({ soldTrust: null, setReleaseDate: iso(PRICE_DISCOVERY_SINGLES_DAYS + 1).slice(0, 10) }),
         NOW,
       ),
     ).toBe("market");
@@ -282,7 +282,7 @@ describe("value confidence", () => {
   it("flags an unreleased (preorder) set too", () => {
     expect(
       confidenceBandFor(line({ soldTrust: null, setReleaseDate: iso(-10).slice(0, 10) }), NOW),
-    ).toBe("new-release");
+    ).toBe("price-discovery");
   });
 
   it("supersedes the estimated band for a launch-window asking price", () => {
@@ -291,13 +291,22 @@ describe("value confidence", () => {
         line({ soldTrust: null, tcgBasis: "low", setReleaseDate: iso(3).slice(0, 10) }),
         NOW,
       ),
-    ).toBe("new-release");
+    ).toBe("price-discovery");
   });
 
-  it("leaves SEALED product alone — it measured 1.01x through a launch window", () => {
+  it("bands SEALED product too, on the 45-day window (no longer exempt)", () => {
+    // Re-measured 2026-12-01 at 1.5–1.8x at day 0 — the 1.01x figure that used
+    // to exempt sealed was n=1, measured inside the launch-window price freeze.
     expect(
       confidenceBandFor(
         line({ soldTrust: null, isSealed: true, setReleaseDate: iso(3).slice(0, 10) }),
+        NOW,
+      ),
+    ).toBe("price-discovery");
+    // Past the 45-day sealed window — settles sooner than a single would.
+    expect(
+      confidenceBandFor(
+        line({ soldTrust: null, isSealed: true, setReleaseDate: iso(PRICE_DISCOVERY_SEALED_DAYS + 1).slice(0, 10) }),
         NOW,
       ),
     ).toBe("market");
@@ -575,7 +584,7 @@ describe("value confidence", () => {
     expect([
       c.realPct,
       c.marketPct,
-      c.newReleasePct,
+      c.priceDiscoveryPct,
       c.estimatedPct,
       c.stalePct,
       c.backedPct,
@@ -594,12 +603,12 @@ describe("value confidence", () => {
       }),
     ];
     const c = valueConfidence(lines, NOW);
-    expect(c.newReleaseCents).toBe(200_00);
-    expect(c.realCents + c.marketCents + c.newReleaseCents + c.estimatedCents + c.staleCents).toBe(
+    expect(c.priceDiscoveryCents).toBe(200_00);
+    expect(c.realCents + c.marketCents + c.priceDiscoveryCents + c.estimatedCents + c.staleCents).toBe(
       c.totalCents,
     );
     expect(
-      c.realPct + c.marketPct + c.newReleasePct + c.estimatedPct + c.stalePct,
+      c.realPct + c.marketPct + c.priceDiscoveryPct + c.estimatedPct + c.stalePct,
     ).toBeCloseTo(100);
     // Launch-window value is real but systematically high — not "backed".
     expect(c.backedCents).toBe(800_00);
@@ -612,7 +621,7 @@ describe("value confidence", () => {
       NOW,
     );
     expect(t.level).toBe(1);
-    expect(t.label).toBe("new release");
+    expect(t.label).toBe("price discovery");
   });
 
   it("maps bands onto a 1-3 bar trust glyph", () => {

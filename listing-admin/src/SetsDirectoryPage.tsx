@@ -25,6 +25,7 @@ import {
   TOP_SET_CARDS_SELECT,
   type TopSetCardRow,
 } from "./topSetCards";
+import { priceDiscoveryDay, priceDiscoveryPhase, priceDiscoveryBadge } from "./priceDiscovery";
 
 /**
  * Sets directory (UI overhaul Phase 4, D5). Domain-aware (Cards vs Sealed via
@@ -384,8 +385,12 @@ function useLatestFeature(domain: Domain) {
       }>).map((p) => ({
         id: p.id, name: p.name, imageUrl: p.image_url,
         cardNumber: p.category, priceCents: p.tcgplayer_price_cents,
-        // Not launch-window-flagged: sealed measured 1.01x (see NEW_RELEASE_WINDOW_DAYS).
+        // Sealed is included in the price-discovery chip (45-day window) as
+        // of the price-discovery plan PR 1 — no longer suppressed (the
+        // 2026-09-22 "sealed measured 1.01×" figure was n=1, measured inside
+        // the launch-window price freeze; re-measured 1.5–1.8×).
         isSealed: true,
+        setReleaseDate: rep.set_release_date ?? null,
         // Sealed products have no finish concept — quick-add uses "Normal".
         finishes: ["Normal"],
       }));
@@ -452,6 +457,11 @@ function LatestFeatureCard({
   }
   const status = fmtSetDate(f.releaseDate);
   const displaySet = stripSetCodePrefix(f.card_set);
+  // Set-level price-discovery chip, beside the release date (A.1): singles
+  // window for Cards, sealed window for Sealed — matching the domain switch.
+  const discoveryPhase = priceDiscoveryPhase(f.releaseDate, !isCards);
+  const discoveryDay = priceDiscoveryDay(f.releaseDate);
+  const discoveryBadge = priceDiscoveryBadge(discoveryPhase, discoveryDay);
   return (
     <section className="cg-home-section" aria-labelledby={headingId}>
       <div className="cg-home-section-head">
@@ -471,7 +481,17 @@ function LatestFeatureCard({
             />
           </div>
           <div className="cg-home-latest-body">
-            <p className="cg-home-latest-date">{status ? `Released ${status}` : "Release date to be announced"}</p>
+            <p className="cg-home-latest-date">
+              {status ? `Released ${status}` : "Release date to be announced"}
+              {discoveryBadge && (
+                <span
+                  className="sold-source-badge sold-source-badge--neutral"
+                  title={discoveryBadge.title}
+                >
+                  {discoveryBadge.label}
+                </span>
+              )}
+            </p>
             <div className="cg-home-latest-ctas">
               <Link
                 className="cg-home-btn cg-home-btn--primary"
@@ -525,6 +545,12 @@ function SetTile({
   // Neither exists for ~a third of sets, which is what CardImage still covers.
   const art = images?.logoUrl ?? images?.symbolUrl;
   const clickable = set.clickable !== false;
+  // Price-discovery chip: "Presale" for an Upcoming (future-dated) tile,
+  // "Price discovery · day N" for a Past tile still inside its window —
+  // one predicate covers both buckets, since SetTile renders either.
+  const discoveryPhase = priceDiscoveryPhase(set.releaseDate, domain === "sealed");
+  const discoveryDay = priceDiscoveryDay(set.releaseDate);
+  const discoveryBadge = priceDiscoveryBadge(discoveryPhase, discoveryDay);
 
   const artNode = (
     <div className="cg-sets-tile-art">
@@ -547,7 +573,18 @@ function SetTile({
     <div className="cg-sets-tile-body">
       <span className="cg-sets-tile-name">{displaySet}</span>
       {set.seriesLabel && <span className="cg-sets-tile-series">{set.seriesLabel}</span>}
-      <span className="cg-sets-tile-date">{date ?? "Release date to be announced"}</span>
+      <span className="cg-sets-tile-date">
+        {date ?? "Release date to be announced"}
+        {discoveryBadge && (
+          <span
+            className="tcg-basis-badge tcg-basis-badge--sm tcg-basis-badge--neutral"
+            title={discoveryBadge.title}
+            aria-label={discoveryBadge.label}
+          >
+            {discoveryBadge.shortLabel ?? discoveryBadge.label}
+          </span>
+        )}
+      </span>
       {!clickable && <span className="cg-sets-tile-soon">Cards not catalogued yet</span>}
     </div>
   );

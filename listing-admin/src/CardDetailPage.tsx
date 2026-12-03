@@ -70,9 +70,11 @@ import { averageCostBasisUnitCentsByKey } from "./usePortfolioValuation";
 import ActiveListingsPanel from "./ActiveListingsPanel";
 import SetCompletionBox from "./SetCompletionBox";
 import SalesVelocityStats from "./SalesVelocityStats";
+import RecentSalesList, { type RecentSale } from "./RecentSalesList";
 import PaidFeatureLock from "./PaidFeatureLock";
 import ResearchTabs, { type ResearchTab } from "./ResearchTabs";
 import { msrpComparison } from "./msrpComparison";
+import { priceDiscoveryPhase, inPriceDiscoveryWindow } from "./priceDiscovery";
 
 type PokemonCardImageRow = {
   id: string;
@@ -92,6 +94,11 @@ type PokemonCardImageRow = {
   retail_price_cents: number | null;
   created_at: string;
   updated_at: string;
+  /** For the price-discovery phase/chip (CardPricingPanel.tsx) and the Sales
+   *  tab's Recent sales list. Already in the fetch SELECT below; only the
+   *  type declaration was missing (a pre-existing gap that structural typing
+   *  papered over via `CardPricingPanel`'s optional field). */
+  set_release_date: string | null;
 };
 
 type MarketSoldCompRow = {
@@ -246,6 +253,7 @@ export default function CardDetailPage({
   const [enlargedImageUrl, setEnlargedImageUrl] = useState<string | null>(null);
   const [lastIngestAt, setLastIngestAt] = useState<string | null>(null);
   const [velocity, setVelocity] = useState<{ d7: number; d30: number; d90: number } | null>(null);
+  const [recentSales, setRecentSales] = useState<RecentSale[]>([]);
   const binFreshRef = useRef(false);
 
   /** Current TCG price for a plain finish scope (null for graded scopes / no price). */
@@ -356,12 +364,20 @@ export default function CardDetailPage({
     // market_observed_sales is permanent-by-policy (never pruned) — scope the
     // read to the 90-day window this component actually uses instead of
     // fetching a hot mover's entire accumulated sale history on every page load.
+    // Select widened (price-discovery plan A.1) for the Recent sales list:
+    // quantity/observed_at feed the existing velocity counts; price_cents/
+    // card_type/method feed RecentSalesList.
     const { data } = await supabase
       .from("market_observed_sales")
-      .select("quantity, observed_at")
+      .select("quantity, observed_at, price_cents, card_type, method")
       .eq("pokemon_card_image_id", cardId)
-      .gte("observed_at", new Date(now - MS.d90).toISOString());
-    if (!data || data.length === 0) { setVelocity({ d7: 0, d30: 0, d90: 0 }); return; }
+      .gte("observed_at", new Date(now - MS.d90).toISOString())
+      .order("observed_at", { ascending: false });
+    if (!data || data.length === 0) {
+      setVelocity({ d7: 0, d30: 0, d90: 0 });
+      setRecentSales([]);
+      return;
+    }
     let d7 = 0, d30 = 0, d90 = 0;
     for (const r of data as { quantity: number; observed_at: string }[]) {
       const age = now - new Date(r.observed_at).getTime();
@@ -369,6 +385,9 @@ export default function CardDetailPage({
       if (age <= MS.d90) { d90 += qty; if (age <= MS.d30) { d30 += qty; if (age <= MS.d7) d7 += qty; } }
     }
     setVelocity({ d7, d30, d90 });
+    setRecentSales(
+      (data as RecentSale[]).slice(0, 10),
+    );
   }, [cardId]);
 
   const fetchBinObservations = useCallback(async () => {
@@ -842,6 +861,13 @@ export default function CardDetailPage({
   const sealedProduct = isSealedProduct(card);
   const hasVelocity = velocity != null && velocity.d90 > 0;
 
+  // Price-discovery window (A.1): drives the Recent sales list and which
+  // research tab opens first. Same card-level phase CardPricingPanel computes.
+  const discoveryPhase = card
+    ? priceDiscoveryPhase(card.set_release_date, sealedProduct)
+    : "null";
+  const inDiscoveryWindow = inPriceDiscoveryWindow(discoveryPhase);
+
   // Sealed market price (Normal finish) for the MSRP multiple — reuses the same
   // primary-price resolution the pricing panel uses. No pack-count field exists
   // in the catalog, so price-per-pack is deliberately omitted (D10: never
@@ -886,7 +912,15 @@ export default function CardDetailPage({
       // While velocity is still loading (null) show nothing — an empty note is
       // a claim, and we haven't read the data yet.
       panel: hasVelocity ? (
-        <SalesVelocityStats velocity={velocity} />
+        <>
+          {/* Recent sales list (A.1): only while the card is in its
+              price-discovery window — settled cards get the existing
+              counts-only view unchanged. */}
+          {inDiscoveryWindow && (
+            <RecentSalesList sales={recentSales} releaseDate={card?.set_release_date} />
+          )}
+          <SalesVelocityStats velocity={velocity} />
+        </>
       ) : velocity !== null ? (
         <p className="text-muted text-sm cd-section-body-pad">
           No observed sales recorded for this {sealedProduct ? "product" : "card"} in the last 90 days.
@@ -925,6 +959,12 @@ export default function CardDetailPage({
       ),
     });
   }
+
+  // In window, with at least one recent sale, the Sales tab opens first
+  // (A.1) — otherwise a free/anon visitor lands on the price-history paywall
+  // instead of the one thing that's actually new about this card right now.
+  const researchInitialTabId =
+    inDiscoveryWindow && recentSales.length > 0 ? "sales" : undefined;
 
   return (
     <div className="cd-shell">
@@ -1268,7 +1308,7 @@ export default function CardDetailPage({
           </div>
 
           {/* ── Research: Price history · Sales · Grading (tabs, D16) ────── */}
-          <ResearchTabs tabs={researchTabs} />
+          <ResearchTabs tabs={researchTabs} initialTabId={researchInitialTabId} />
 
           {/* ── Active eBay Listings — moved below the research tabs (and so
               below the Grading tab's ROI card) by explicit operator decision,
