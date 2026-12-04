@@ -995,16 +995,19 @@ filename), `COMPLETED_FEATURES.md`.
 
 > Ask the operator: **(a) Agent-Teams or (b) direct?** before starting.
 
-- [ ] Confirm #119's status. Restate `run_data_health_digest()` from the newest body on
-  main.
-- [ ] Migration `20261105000000`:
-  - [ ] `outlier_count` excludes launch-week rows;
-  - [ ] new metrics `outliers_launch_week` and `guard_rejections_24h_launch_week`;
-  - [ ] `admin_guard_rejection_stats` gets an appended `launch_week` column (check the
-    view's latest definition first).
-- [ ] Admin guard-stats panel: a "launch week" split (`guardRejectionNotes.ts` if
+- [x] Confirm #119's status. Restate `run_data_health_digest()` from the newest body on
+  main. (#119 landed; restated from `20261091000000`.)
+- [x] Migration `20261105000000` (**built as `20261107000000`**, see the decisions log):
+  - [x] `outlier_count` excludes launch-week rows (NULL-safe: undated cards stay in);
+  - [x] new metrics `outliers_launch_week` and `guard_rejections_24h_launch_week`;
+  - [x] `admin_guard_rejection_stats` gets an appended `launch_week` column (check the
+    view's latest definition first). (No such view: appended `launch_week_24h/_7d/_30d`
+    to `admin_sold_guard_rejection_summary` and `launch_week_count` to
+    `admin_sold_guard_rejection_daily`; breakdown unchanged.)
+  - [x] `qty_delta_stalled` detail `* 6` → `* 12` (decisions log 2026-12-02).
+- [x] Admin guard-stats panel: a "launch week" split (`guardRejectionNotes.ts` if
   relevant).
-- [ ] Digest integration test (B.7).
+- [x] Digest integration test (B.7). (`__tests__/integration/digestLaunchWeek.integration.test.ts`.)
 
 **Docs:** `docs/OPERATIONS.md` (digest metric list), `docs/DATABASE.md`,
 `COMPLETED_FEATURES.md`.
@@ -1065,6 +1068,17 @@ Record every decision-gate answer here, dated, so parallel agents don't re-ask. 
   release < today − 120 cohort changed — all ME05: Pitch Black, exactly b4's prediction
   (stale launch-week deltas on cards whose price had not moved since launch week).
   Expected behaviour; the check's premise was too strong.
+- **2026-12-04 (operator, PR 8 gate 8.1 approved):** exclude launch week (presale +
+  days 0–7) from `outlier_count`, so it cannot trip `outlier_growth`, and report it
+  separately (`outliers_launch_week`; guard rejections get
+  `guard_rejections_24h_launch_week`). Never dropped silently. Built choices:
+  `outliers_acknowledged` stays all-phase; guard-rejection phase is taken on the
+  rejection's UTC date, outlier phase on today's (the view's column).
+  Migration renumbered `20261105000000` → `20261107000000`: `20261105000000` is used by
+  PR 7, `20261106000000` is reserved by `deal-listing-identity`. View-name correction:
+  `admin_guard_rejection_stats` does not exist; `20260921000000` created three views
+  (`admin_sold_guard_rejection_summary` / `_breakdown` / `_daily`). PR 8 appends columns
+  to summary and daily; breakdown is untouched.
 
 ---
 
