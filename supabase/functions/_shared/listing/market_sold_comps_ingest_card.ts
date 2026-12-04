@@ -219,9 +219,10 @@ export function observedSummaryMeetsBar(
  * post-launch-week summary (`market_observed_sold_summary_since`, p_since = the
  * cut) and uses it in place of the view row when it meets the same bar. When it
  * does not, the view row is used as before and, if it really holds launch-week
- * events, the result carries `raw.launch_week_included = true` (in-memory only:
- * market_sold_comps has no raw column, so the flag is logged, not stored). A
- * failed RPC degrades to the pre-PR-5 behaviour. The plausibility gate below
+ * events, the result carries `raw.launch_week_included = true`, which
+ * processSoldFinish() persists as market_sold_comps.launch_week_included
+ * (column added by 20261104000000, price-discovery PR 6). A failed RPC
+ * degrades to the pre-PR-5 behaviour. The plausibility gate below
  * judges whichever summary was chosen.
  */
 export async function tryObservedSoldFallback(
@@ -1186,6 +1187,14 @@ export async function processSoldFinish(
           most_recent_sold_end_at: sold.mostRecentSoldEndAt ?? null,
           source: isEmptyResult ? null : sold.source,
           source_confidence: isEmptyResult ? null : (sold.sourceConfidence ?? null),
+          // Price-discovery PR 6 (20261104000000 — that migration must be
+          // applied BEFORE this deploys: an upsert naming an unknown column
+          // fails). Always a boolean, never omitted, so a later write that is
+          // not the observed leg's launch-week fallback overwrites a stale
+          // `true` with `false`. NULL is left only on rows not rewritten since
+          // the column was added. The verified-empty branch above keeps the
+          // last-known-good value and, with it, that value's flag.
+          launch_week_included: sold.raw?.launch_week_included === true,
           updated_at: nowIso,
           last_checked_at: nowIso,
           last_verified_empty_at: null,

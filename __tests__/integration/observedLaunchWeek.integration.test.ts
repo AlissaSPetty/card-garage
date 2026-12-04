@@ -14,8 +14,10 @@
 //   - the API surface: anon cannot call the RPC, service_role can;
 //   - the real processSoldFinish() end to end: the stored market_sold_comps row
 //     is the post-launch median, then (one later sale deleted) the full median
-//     with raw.launch_week_included on the leg's result (the flag is not stored —
-//     market_sold_comps has no raw column);
+//     with raw.launch_week_included on the leg's result — persisted as
+//     market_sold_comps.launch_week_included (20261104000000, price-discovery
+//     PR 6): false, then true, then (a later sale restored) false again, so a
+//     stale true is overwritten; empty placeholders write false;
 //   - dormancy: a launch-week empty leaves consecutive_empty_sold_count at its
 //     prior value and does not park the card; a day-8 empty increments it and
 //     parks it dormant (~365 d). The empty comes from the Browse leg with eBay's
@@ -322,6 +324,17 @@ describeIfEnabled("observed leg + dormancy through processSoldFinish (integratio
     return data;
   };
 
+  const flag = async (cardId: string) => {
+    const { data, error } = await admin
+      .from("market_sold_comps")
+      .select("launch_week_included")
+      .eq("pokemon_card_image_id", cardId)
+      .eq("card_type", "Normal")
+      .single();
+    if (error) throw error;
+    return (data as { launch_week_included: boolean | null }).launch_week_included;
+  };
+
   const refresh = async (cardId: string) => {
     const { data, error } = await admin
       .from("pokemon_card_market_refresh")
@@ -409,6 +422,7 @@ describeIfEnabled("observed leg + dormancy through processSoldFinish (integratio
     expect(await comp(card.id)).toEqual({ average_price_cents: 1000, sample_size: 3, source: "observed" });
     const leg1 = await tryObservedSoldFallback(admin as never, card, "Normal", false);
     expect(leg1?.raw).toEqual({ source: "observed" });
+    expect(await flag(card.id)).toBe(false);
 
     const { error: delErr } = await admin
       .from("market_observed_sales")
@@ -422,7 +436,17 @@ describeIfEnabled("observed leg + dormancy through processSoldFinish (integratio
     const leg2 = await tryObservedSoldFallback(admin as never, card, "Normal", false);
     expect(leg2).toMatchObject({ averageCents: 4000, sampleSize: 5 });
     expect(leg2?.raw).toEqual({ source: "observed", launch_week_included: true });
-    // The observed leg served both passes: eBay was never called.
+    // PR 6: the worker persists the flag.
+    expect(await flag(card.id)).toBe(true);
+
+    // A later post-launch sale lands: the post-launch summary clears the bar
+    // again and the next write overwrites the stale `true` with `false`.
+    await seedSales(card.id, [{ item: "p4", cents: 1050, at: releaseMs + 27 * DAY }]);
+    const r3 = await processSoldFinish(admin as never, "test-app", card, "Normal", OPTS);
+    expect(r3.errors).toEqual([]);
+    expect(await comp(card.id)).toEqual({ average_price_cents: 1000, sample_size: 3, source: "observed" });
+    expect(await flag(card.id)).toBe(false);
+    // The observed leg served every pass: eBay was never called.
     expect(ebayCalls).toEqual([]);
   });
 
@@ -452,5 +476,8 @@ describeIfEnabled("observed leg + dormancy through processSoldFinish (integratio
     // Both recorded the verified empty on the comp row.
     expect(await comp(launch.id)).toMatchObject({ sample_size: 0, average_price_cents: null });
     expect(await comp(day8.id)).toMatchObject({ sample_size: 0, average_price_cents: null });
+    // PR 6: a new empty placeholder is a worker write that is not the fallback.
+    expect(await flag(launch.id)).toBe(false);
+    expect(await flag(day8.id)).toBe(false);
   });
 });
