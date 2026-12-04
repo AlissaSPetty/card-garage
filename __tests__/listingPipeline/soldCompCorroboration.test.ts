@@ -19,6 +19,9 @@ type Case = {
   comp_cents: number | null;
   card_type: string;
   prices_by_finish: Record<string, unknown> | null;
+  /** Price-discovery PR 6: dated cases run the launch-week-aware path. */
+  set_release_date?: string | null;
+  as_of?: string;
   expected: SoldCompCorroboration;
 };
 
@@ -33,13 +36,39 @@ describe("soldCompCorroboration — shared case table", () => {
   });
 
   it.each(CASES.map((c) => [c.name, c] as const))("%s", (_name, c) => {
-    expect(
-      soldCompCorroboration(c.comp_cents, c.card_type, {
-        tcgplayer_prices_by_finish: c.prices_by_finish,
-        // A card-level scalar is always present here: the rule must ignore it.
-        tcgplayer_price_cents: 1000,
-      }),
-    ).toBe(c.expected);
+    const card = {
+      tcgplayer_prices_by_finish: c.prices_by_finish,
+      // A card-level scalar is always present here: the rule must ignore it.
+      tcgplayer_price_cents: 1000,
+    };
+    if (c.as_of !== undefined) {
+      // Dated case (PR 6): `as_of` (UTC midnight) plays `now`, exactly as the
+      // SQL copy's p_as_of.
+      expect(
+        soldCompCorroboration(
+          c.comp_cents,
+          c.card_type,
+          { ...card, set_release_date: c.set_release_date ?? null },
+          Date.parse(`${c.as_of}T00:00:00Z`),
+        ),
+      ).toBe(c.expected);
+    } else {
+      expect(soldCompCorroboration(c.comp_cents, c.card_type, card)).toBe(c.expected);
+    }
+  });
+
+  it("has at least 6 dated (launch-week) cases, and they reach both sides of day 7/8", () => {
+    const dated = CASES.filter((c) => c.as_of !== undefined);
+    expect(dated.length).toBeGreaterThanOrEqual(6);
+    expect(new Set(dated.map((c) => c.expected))).toEqual(
+      new Set(["cant_tell", "uncorroborated", "corroborated"]),
+    );
+  });
+
+  it("an undated card is unchanged by `now` (no release date = no phase)", () => {
+    const card = { tcgplayer_prices_by_finish: { Normal: { market_cents: 1000 } } };
+    expect(soldCompCorroboration(2500, "Normal", card, Date.parse("2026-12-10T00:00:00Z"))).toBe("uncorroborated");
+    expect(soldCompCorroboration(2500, "Normal", { ...card, set_release_date: null })).toBe("uncorroborated");
   });
 });
 

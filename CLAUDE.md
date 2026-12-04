@@ -221,7 +221,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Sold comps / queue / budget | `supabase/functions/market-sold-comps-queue-worker/`, `.cursor/rules/ebay-sold-comps.mdc` |
 | PriceCharting sold source | `_shared/listing/pokemon_price_charting.ts` |
 | Write-guard rejection analytics (Admin) | migration `20260921000000_admin_guard_rejection_stats.sql` |
-| Bulk outlier review (Admin) | migration `20261080000000_bulk_outlier_review.sql`, `listing-admin/src/SoldCompOutlierPanel.tsx` |
+| Bulk outlier review (Admin) | migration `20261080000000_bulk_outlier_review.sql`, `20261104000000_corroboration_launch_week.sql`, `listing-admin/src/SoldCompOutlierPanel.tsx` |
 | Sold-comp TCG corroboration | `listing-admin/src/soldCompSource.ts` (`soldCompCorroboration`), migration `20261086000000_sold_comp_corroboration.sql` |
 | Low-value card exclusion (< $0.99) | `_shared/listing/low_value_guard.ts` |
 | BIN / active comps | `supabase/functions/market-comps-ingest/`, `market-comps-card-fetch/` |
@@ -256,7 +256,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Bulk CSV import | `listing-admin/src/CollectionCsvImportModal.tsx`, `csvImport/` |
 | Collaborative binders | migrations `20261033000000`–`20261040000000`; details in docs |
 | Price alerts | `listing-admin/src/useAlerts.ts`, `AlertsPage.tsx`, `supabase/functions/alert-dispatcher/` |
-| Deal finder (`/deals`) | `listing-admin/src/DealsPage.tsx`, `useDealFinder.ts` |
+| Deal finder (`/deals`) | `listing-admin/src/DealsPage.tsx`, `useDealFinder.ts`, migration `20261105000000_deal_finder_launch_week.sql` |
 | Grading ROI | `listing-admin/src/gradingRoi.ts`, `GradingRoiPanel.tsx` |
 | "Owned by Collectors" stat | `listing-admin/src/useCardOwnerCount.ts` |
 | Collection page (`/collection`) | `listing-admin/src/CollectionPage.tsx`, `collection/` |

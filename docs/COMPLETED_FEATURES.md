@@ -21,6 +21,74 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Deal finder hides launch week and labels the discovery window (new-release price discovery, PR 7)
+
+**Landed:** built 2026-12-04 on `price-discovery/pr7-deal-finder` off `main` (post PR 6). **Not merged; migration `20261105000000` not applied.** Run directly by the lead (operator chose (b)).
+
+**What it does.** `/deals` (and the alerts page's deals tab) no longer shows deals on cards in presale or their first week after release: both anchors — the TCGplayer market and the sold comp — are hype prices then, so "at least 20% under both" can still be above the settled price, on the affiliate surface. From day 8 the deal shows with a neutral "Price discovery · day N" chip (tooltip: "Prices for this set are still settling — compare against recent sales.") until day 59 (44 for sealed). Both pages gain one sentence: "Sets in their first week aren't shown — launch prices aren't a fair baseline yet." Cards with no release date are unaffected.
+
+**Surfaces.** Migration `20261105000000_deal_finder_launch_week.sql`: `market_deal_finder` restated verbatim from `20261079000000` + one NULL-safe WHERE conjunct + `set_release_date` appended last; grant re-asserted. `useDealFinder.ts` (`DealRow.set_release_date`, select), `DealCard.tsx` (chip, `DEAL_DISCOVERY_TOOLTIP`), `DealsPage.tsx`, `alerts/DealsTab.tsx`. Unchanged on purpose: `market_comps_next_deal_cards()`, `admin_deal_coverage`.
+
+**Verified.** Restate diff (generated from the source text, `/tmp/pd/pr7_view.diff`): the appended column + the predicate, nothing else. Root jest 23 suites / 687; `tsc -b` clean; vitest 100 files / 1,435 (3 new `DealCard` chip cases; chip forced off → 2 fail). DB integration (isolated local stack): new `markSold.integration.test.ts` block — hidden at day 0 / 3 / 7, presale, sealed launch week; shown at day 8 / 10 with `set_release_date`; undated + settled kept; anon reads the column and sees the same hide — 8 of 14 fail against the pre-PR-7 view. `pricechartingPrintingCleanup.integration.test.ts`'s replay harness now drops the view before re-running `20261079000000` (an older body can't drop the appended column); 28/29 pass — the one failure ("listed every low-side PriceCharting deal before the migration") expects the pre-`20261079000000` view and fails on any DB at migration head, independent of this PR. Prod (read-only, 2026-12-04): 0 deals in presale/launch week (nothing hidden today), 2 in discovery (labelled).
+
+**Not verified.** Prod apply; browser pass of the chip on `/deals` and the alerts deals tab; anon REST read against prod.
+
+---
+
+## Sold-comp corroboration reads "can't tell" in launch week; outlier queue phase column + wrong-match skip (new-release price discovery, PR 6)
+
+**Landed:** built 2026-12-04 on branch `price-discovery/pr6-corroboration-launch-week`, stacked on `price-discovery/pr4-alert-pause` (open PR #129). Commits `1247eff` (migration), `ff43ddd` (worker), `47abedc` (trust/TS), `39c0e4c` (outlier panel), `87dfb9e` (integration tests), `6436161` (card-detail note), plus this docs commit. **Not merged, migration `20261104000000` not applied to prod, worker not deployed.** PR 6 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (B.3). Uses `20261104000000` (next free above PR 4's `20261103000000`), not the plan's stale `20261103000000`.
+
+**Land order (binding):** PR 4 (#129) first — this branch restates PR 4's `due_sold_threshold_alerts()` body. Then **apply `20261104000000` before the Edge deploy**: the worker's comp upsert names `launch_week_included`, and an upsert naming an unknown column fails every sold item. The frontend's outlier/card-detail selects also name the new columns, so the frontend deploy must follow the migration too.
+
+**What it does (user's / operator's view).** In a card's presale and launch week (release day 0–7), TCG corroboration of its sold comp reads **can't tell** instead of "disagrees": week-1 disagreement runs ~38% vs 1–8% later, so it is hype, not wrong-match evidence (operator decision 6.1 — day 8+ unchanged). The trust meter therefore stops showing "Disagrees with TCGplayer market — possible wrong match" on day-3 cards. In `/admin`'s Sold Comp Outliers panel, launch-week rows are hidden by default ("Hide launch week"), each row shows a phase chip (Presale / Launch week · day N / Discovery · day N), an observed comp that still includes launch-week sales is marked, and **Wrong match** is disabled for any selection containing a launch-week row; the RPC itself also refuses those pairs (decision 6.2), because a wrong match permanently negative-caches the PriceCharting mapping. "Looks right" / "Bad data" are not restricted. The card-detail eBay Sold card shows "Includes launch-week sales" when PR 5's observed fallback fired.
+
+**Surfaces.** Migration `20261104000000_corroboration_launch_week.sql`: `market_sold_comps.launch_week_included` (nullable, no default); `sold_comp_corroboration_dated()` (IMMUTABLE invoker wrapper, the 3-arg functions untouched); restated `admin_sold_comp_outliers` (from `20261086000000`), `due_sold_threshold_alerts()` (from `20261103000000`) and `mark_pricecharting_wrong_match_bulk()` (from `20261080000000`). Worker: `processSoldFinish()` writes the flag. TS: `soldCompSource.ts` (`soldCompCorroboration(..., now)`, `soldTrustFor(..., now?)`), `usePortfolioValuation.ts`, `Top24Carousel.tsx` (select + `set_release_date`), `outlierReview.ts`, `SoldCompOutlierPanel.tsx`, `CardPricingPanel.tsx`, `CardDetailPage.tsx`, `catalogTile.ts`.
+
+**Verified (local only — isolated stack `pdpr3-tcgcard`).**
+- Restate proof: `diff -u` of each source body vs its restated body (`/tmp/pd/pr6_*.diff`) shows only the named changes (view: wrapper in place + 3 appended columns + CTE carry-through + comment; alerts: the wrapper call + a 2-line comment; bulk RPC: the skip block, two declares, the `skipped.launch_week` key, the comment). After apply, ACLs / volatility / SECURITY DEFINER flags equal the sources'; the wrapper's ACL equals `sold_comp_corroboration`'s.
+- Shared fixture: 13 new dated cases (day −30, −1, 0, 3, 7, 8, 20, NULL release, leap-day day 7/8, corroborated/near at day 3); TS copy (Jest) and SQL copy (wrapper with `p_as_of`) both pass; the wrapper with a NULL release equals the 3-arg rule on all 87 undated cases.
+- New DB suite `corroborationLaunchWeek.integration.test.ts` (9): wrapper posture; outlier view columns/values and unchanged row set; the panel's `or` filter keeps undated rows; bulk wrong-match skips presale + launch-week pairs (`skipped.launch_week: 2`, nothing touched) and processes the day-8 pair in the same call; `review_sold_comps_bulk` does not skip; the alert evaluator keeps PR 4's pause, still excludes an uncorroborated day-8 comp, and its definition calls the wrapper.
+- `observedLaunchWeek.integration.test.ts` drives the real `processSoldFinish()`: flag `false` → `true` (fallback) → `false` (a later sale restores the post-launch summary); empty placeholders write `false`.
+- Mutation checks: wrapper bypassed → 8 SQL tests fail (7 dated fixture cases + the view test) and 7 TS fixture cases fail; RPC skip removed → 2 skip tests fail; worker writing a constant `false` → the end-to-end test fails; UI guard removed → panel + model tests fail.
+- `deno check` of the worker entrypoint (isolated copy) passes.
+
+**Not verified / limitations.**
+- No prod apply, no deployed worker run, no browser pass of the panel (chip/marker/toggle) or the card-detail note; no prod before/after counts of launch-week outlier rows.
+- **Appended `price_discovery_day` too** (not in the plan): the chip's "day N" needs it, and computing it from the server clock keeps it consistent with the phase column.
+- `launch_week_included = false` does not mean "no launch-week sales": a PriceCharting/Browse comp, or an observed comp during days 0–7 (where PR 5 makes no cut), is written `false`. It marks only PR 5's day 8–97 fallback.
+- Existing comps read NULL until the worker next rewrites them; no backfill.
+- The outlier facet counts (source / side / set dropdowns, the header total) still include launch-week rows; only the list and its "N match the filter" count respect the toggle. No phase facet was added.
+- The public-pages card page does not select `launch_week_included`, so it shows no note there. Its trust meter IS launch-week aware (it already passed `set_release_date`).
+- A run straddling UTC midnight can shift a day in the integration tests (JS clock vs `current_date`).
+
+---
+
+## Price alerts pause during a card's launch week (new-release price discovery, PR 4)
+
+**Landed:** built 2026-12-03 on branch `price-discovery/pr4-alert-pause` (commits `8e91af8`, `faeeeea`, plus this docs commit). **Not merged, migration `20261103000000` not applied to prod.** PR 4 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md`. Uses `20261103000000`, not the plan's reserved `20261101000000`, which would sort before the already-applied `20261102000000`.
+
+**What it does (user's view).** A sold-threshold or graded price alert on a card in presale or launch week (release day 0–7) does not fire, because week-1 sales run 2–5× the settled price. Alerts are paused, not dropped (operator decision 4.2): users can still create them, and the card-detail form says "Alerts for this card start after its launch week (day 8)." From day 8 an alert whose condition still holds fires under the normal rules. Graded alerts pause too (decision 4.1). `hot_mover_enter` needed no change: PR 3's delta gate already keeps launch-week cards out of Hot 24 entries.
+
+**Surfaces.** Migration `20261103000000_alerts_launch_week_pause.sql` restates `due_sold_threshold_alerts()` (from `20261086000000`) and `due_graded_sold_alerts()` (from `20260725000000`) verbatim, plus one predicate each: `coalesce(price_discovery_phase(c.set_release_date, <sealed>, current_date), '') not in ('presale', 'launch_week')`. The `coalesce` keeps cards with no release date firing. Same return shapes, SECURITY INVOKER, and grants/revokes as the sources. `PriceAlertsPanel.tsx` takes new `releaseDate`/`isSealed` props from `CardDetailPage` (data already loaded, no new fetch) and shows a `.cd-alert-launch-hint` line.
+
+**Verified (local only).**
+- Restate proof: `diff -u` of each source body vs its restated body shows only the added predicate and comment.
+- On the local stack, before applying, the live `prosrc` of both functions matched the source files. After applying, `prosecdef`/`provolatile`/`proconfig`/`proacl` and the result types were unchanged.
+- New opt-in DB suite `alertsLaunchWeek.integration.test.ts` (14 tests). Sold: day 3, day 0, day 7, presale and sealed launch week return no row; day 8, day 400 and a NULL release date return a row. Graded: launch week and presale return no row; day 8 and NULL return a row. Deferred, both evaluators: an alert created during launch week with its condition true does not fire, then fires once `set_release_date` moves so the card is on day 8.
+- Mutation checks: without the migration (the live definitions as they were before), 9 of 14 fail, and every positive case passes, so the fixtures would otherwise fire. With a NULL-unsafe `not (phase in (...))` form, both NULL-date tests fail.
+- Regression suites alertSubscriptions, alertsPage, gradedAlerts, soldCompCorroboration, priceDeltaLaunchGate and observedLaunchWeek all pass (170/170 with the new suite). Vitest `PriceAlertsPanel.test.tsx` (7) checks the hint is shown on day 3, day 7, presale and sealed, and hidden on day 8, with no date and before the form opens.
+
+**Not verified / limitations.**
+- No prod apply, no deployed `alert-dispatcher` tick, no browser pass of the hint line (desktop or the ≤480px stacked form).
+- **Deferred firing needs a value change after creation.** Both re-fire gates need a change-only write newer than `coalesce(last_triggered_at, created_at)`: a `market_sold_comp_snapshots` row (sold) or a `price_changed_at` (graded). A launch-week card's comp usually changes (the worker re-checks the 5 newest sets every 12/24 h, and launch-week prices move), so a day-2 alert normally fires on the first dispatcher tick of day 8 (UTC). If the comp has not changed since the alert was created, the alert waits for the next change. That is the same rule as before this PR. The plan's B.5 wording ("which the worker keeps writing through launch week") holds only in that usual case.
+- On day 8 the alert compares against the comp as it stands. A PriceCharting/Browse comp can still reflect launch-week sales then (PR 5 only trims the observed leg), so a day-8 firing is not guaranteed to be launch-free.
+- A rolling or bogus `set_release_date` that is not pinned reads as day 0 forever and would pause that set's alerts indefinitely (the same exposure as PR 3's delta gate; caught by `suspicious_release_dates`).
+- The `/alerts` page's create form (`alerts/AlertAddForm.tsx`, `NewAlertPopover.tsx`) does not show the hint. Its row model has no release date, and it is out of scope for this PR.
+- `due_sold_threshold_alerts()` keeps its existing EXECUTE grants: PUBLIC/anon/authenticated, as `20260710000000` left them. That is harmless (SECURITY INVOKER, owner-only RLS on `alert_subscriptions`), but it differs from the graded evaluator's service_role-only posture. Not changed here.
+
+---
+
 ## Observed sold comp drops launch-week sales; launch-week empties don't park cards dormant (new-release price discovery, PR 5)
 
 **Landed:** built 2026-12-02 on branch `price-discovery/pr5-observed-launch-week`, stacked on `price-discovery/pr3-delta-gate`. **Not merged, migration `20261102000000` not applied to prod, worker not deployed.** PR 5 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (B.2). **Land order: migration before the Edge deploy.** If the worker ships first, the new RPC errors, the leg logs it and falls back to the old behaviour, so nothing breaks, but it is noisy.
@@ -44,7 +112,7 @@ The same suite drives the **real `processSoldFinish()`** end to end, with eBay H
 A mutation check confirmed those end-to-end tests fail with the cut or the launch-week dormancy rule disabled. `deno check` of the worker entrypoint passes.
 
 **Not verified / limitations.**
-- **`raw.launch_week_included` is not persisted.** `market_sold_comps` has no `raw` column; the plan assumed one. The flag lives on the in-memory fetch result plus a `[observed_sold_fallback] launch_week_included` log line, so no frontend or outlier panel can show it yet. Persisting it is an open operator decision (a column on `market_sold_comps`), likely alongside PR 6's outlier work.
+- **`raw.launch_week_included` is not persisted.** `market_sold_comps` has no `raw` column; the plan assumed one. The flag lives on the in-memory fetch result plus a `[observed_sold_fallback] launch_week_included` log line, so no frontend or outlier panel can show it yet. Persisting it is an open operator decision (a column on `market_sold_comps`), likely alongside PR 6's outlier work. *(Resolved by PR 6: `market_sold_comps.launch_week_included`, `20261104000000` — see the entry above.)*
 - The flag is set only when the full summary really holds events at or before the cut (its sample exceeds the post-launch one), not on every fallback.
 - The plan's sizing queries (`/tmp/pd/b.sql` b2: launch-week observed events; b5: launch-week empties feeding dormancy) were **not run**. This IC had no prod access by instruction, so the measured effect on prod is unknown. Observed volume is small, so it may be ~nil today; it grows with #119.
 - No prod apply and no deployed-worker run.

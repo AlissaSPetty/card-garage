@@ -3,6 +3,7 @@ import {
   isAskingSource,
   isRealSoldSource,
   soldCompCappedAtTcg,
+  soldCompCorroboration,
   soldCompFinishBaselineCents,
   soldCompFlagged,
   soldCompFlaggedForFinish,
@@ -479,6 +480,35 @@ describe("soldTrustFor — TCG corroboration", () => {
     expect(soldTrustFor(row(27000), "Holo", card).assessment.tier).toBe("medium");
     // 0.2x is uncorroborated.
     expect(soldTrustFor(row(12000), "Holo", card).assessment.tier).toBe("low");
+  });
+
+  describe("launch week (price-discovery PR 6)", () => {
+    const NOW = Date.parse("2026-12-10T12:00:00Z");
+    const dated = (release: string | null) => ({ ...card, set_release_date: release });
+
+    it("a day-3 disagreement reads can't tell: no reason line, tier not dropped", () => {
+      const { assessment } = soldTrustFor(row(2100), "Normal", dated("2026-12-07"), NOW);
+      expect(assessment.tier).toBe("medium");
+      expect(assessment.disagreement).toBeNull();
+      expect(assessment.reasons).not.toContain("Disagrees with TCGplayer market ($10.00) — possible wrong match");
+    });
+
+    it("presale (day -1) and day 7 are launch week; day 8 judges again", () => {
+      expect(soldTrustFor(row(2100), "Normal", dated("2026-12-11"), NOW).assessment.tier).toBe("medium");
+      expect(soldTrustFor(row(2100), "Normal", dated("2026-12-03"), NOW).assessment.tier).toBe("medium");
+      const day8 = soldTrustFor(row(2100), "Normal", dated("2026-12-02"), NOW).assessment;
+      expect(day8.tier).toBe("low");
+      expect(day8.disagreement).toBe("Disagrees with TCGplayer market ($10.00) — possible wrong match");
+    });
+
+    it("no release date is unchanged", () => {
+      expect(soldTrustFor(row(2100), "Normal", dated(null), NOW).assessment.tier).toBe("low");
+    });
+
+    it("soldCompCorroboration agrees with the meter", () => {
+      expect(soldCompCorroboration(2100, "Normal", dated("2026-12-07"), NOW)).toBe("cant_tell");
+      expect(soldCompCorroboration(2100, "Normal", dated("2026-12-02"), NOW)).toBe("uncorroborated");
+    });
   });
 });
 

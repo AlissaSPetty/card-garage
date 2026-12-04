@@ -10,6 +10,13 @@ import {
 } from "./soldCompSource";
 import { resolveDealAnchors, type DealAnchor as DealAnchorValue } from "./dealAnchors";
 import type { DealRow } from "./useDealFinder";
+import { priceDiscoveryBadge, priceDiscoveryDay, priceDiscoveryPhase } from "./priceDiscovery";
+
+/** Tooltip for the deal-card discovery chip (plan B.6): the TCG anchor is
+ *  still above settled for weeks after launch, so "20% under" is a softer
+ *  claim here than for a settled card. */
+export const DEAL_DISCOVERY_TOOLTIP =
+  "Prices for this set are still settling — compare against recent sales.";
 
 /**
  * Headline discount (percent) at or above which the card asks the shopper to
@@ -68,6 +75,16 @@ export default function DealCard({
   const { headline, footnote } = resolveDealAnchors(deal);
   const needsVerification = dealNeedsVerification(deal);
 
+  // Price-discovery label (PR 7). market_deal_finder already hides presale /
+  // launch week (20261105000000), so in practice this is days 8-59 (8-44
+  // sealed). Sealed = blank card_number, the definition every layer uses.
+  const isSealed = !deal.card_number || deal.card_number.trim() === "";
+  const discoveryPhase = priceDiscoveryPhase(deal.set_release_date ?? null, isSealed);
+  const discoveryBadge = priceDiscoveryBadge(
+    discoveryPhase,
+    priceDiscoveryDay(deal.set_release_date ?? null),
+  );
+
   return (
     <li className="deal-card">
       {/* The card name's stretched-link overlay already covers the art, so this
@@ -96,6 +113,17 @@ export default function DealCard({
         </Link>
         <div className="deal-card-meta text-muted text-sm">
           {[deal.card_set, deal.card_number, deal.card_type].filter(Boolean).join(" · ")}
+          {discoveryBadge && (
+            <>
+              {" "}
+              <span
+                className="sold-source-badge sold-source-badge--sm sold-source-badge--neutral"
+                title={DEAL_DISCOVERY_TOOLTIP}
+              >
+                {discoveryBadge.label}
+              </span>
+            </>
+          )}
         </div>
 
         <div className="deal-card-condition text-sm">

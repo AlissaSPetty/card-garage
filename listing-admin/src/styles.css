@@ -8324,6 +8324,13 @@ html[data-theme="dark"] .cd-alert-sentence-text {
   transform: translateX(2px);
 }
 
+/* Price-discovery PR 4: one muted line under the alert form while the card
+   is in presale / launch week (alerts pause until day 8). Full-width row,
+   like .cd-lot-error. */
+.cd-alert-launch-hint {
+  flex-basis: 100%;
+}
+
 .cd-lot-error {
   flex-basis: 100%;
   font-size: 0.68rem;

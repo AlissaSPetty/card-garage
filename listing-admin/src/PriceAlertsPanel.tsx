@@ -11,6 +11,7 @@ import {
 } from "./useAlerts";
 import PaidFeatureLock from "./PaidFeatureLock";
 import { purchasesAllowed } from "./nativePlatform";
+import { inLaunchWeek, priceDiscoveryPhase } from "./priceDiscovery";
 
 export type PriceAlertsPanelProps = {
   activeFinishes: TcgFinish[];
@@ -45,7 +46,19 @@ export type PriceAlertsPanelProps = {
   canWriteAlerts?: boolean;
   /** Sentence shown in place of "+ Add alert" when `canWriteAlerts` is false. */
   alertsBlockedNote?: string | null;
+  /**
+   * The card's `set_release_date` and sealed flag (blank card_number). While
+   * the card is in presale / launch week the create form shows a one-line
+   * hint: the sold + graded evaluators pause alerts until day 8 (migration
+   * 20261103000000, price-discovery PR 4). Creation is NOT blocked — the
+   * alert is paused, not dropped. Absent/null date = no hint.
+   */
+  releaseDate?: string | null;
+  isSealed?: boolean;
 };
+
+/** Hint shown in the create form while the card is in presale / launch week. */
+export const ALERT_LAUNCH_WEEK_HINT = "Alerts for this card start after its launch week (day 8).";
 
 /**
  * "Price Alerts" section-row card — existing-alerts list, paid/sign-in lock,
@@ -69,6 +82,8 @@ export default function PriceAlertsPanel({
   currentTcgCentsForAlertFinish,
   canWriteAlerts = true,
   alertsBlockedNote = null,
+  releaseDate = null,
+  isSealed = false,
 }: PriceAlertsPanelProps) {
   const [alertFinish, setAlertFinish] = useState<string | null>(null);
   const [alertKind, setAlertKind] = useState<AlertKind>("sold_above");
@@ -94,6 +109,8 @@ export default function PriceAlertsPanel({
 
   // Cap usage (proactive UX only — server trigger stays authoritative).
   const atCap = alertCap != null && totalAlertCount >= alertCap;
+  // Same card-level phase CardPricingPanel / CardDetailPage compute.
+  const alertsPausedForLaunch = inLaunchWeek(priceDiscoveryPhase(releaseDate, isSealed));
 
   return (
     <div className="cd-section cd-section-row-item">
@@ -362,6 +379,11 @@ export default function PriceAlertsPanel({
             >
               Cancel
             </button>
+            {alertsPausedForLaunch && (
+              <span className="cd-alert-launch-hint text-muted text-sm" role="note">
+                {ALERT_LAUNCH_WEEK_HINT}
+              </span>
+            )}
             {alertError && <span className="cd-lot-error">{alertError}</span>}
           </form>
         )}

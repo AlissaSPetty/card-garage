@@ -64,6 +64,12 @@ export type SoldCompDisplayRow = {
   max_price_cents: number | null;
   most_recent_sold_price_cents: number | null;
   most_recent_sold_end_at: string | null;
+  /**
+   * market_sold_comps.launch_week_included (20261104000000): the observed comp
+   * still holds presale / launch-week sales (not enough later sales yet).
+   * Optional — the public-pages read does not select it, and absent = no note.
+   */
+  launch_week_included?: boolean | null;
 };
 
 // Moved to priceFormat.ts; re-exported here so existing importers keep working.
@@ -419,6 +425,14 @@ export default function CardPricingPanel({
                                 </>
                               )}
                             </div>
+                            {soldRow.launch_week_included === true && (
+                              <div
+                                className="cd-price-source-sub text-muted"
+                                title="Not enough sales since launch week yet to leave the launch-week ones out — early sales often run well above where prices settle."
+                              >
+                                Includes launch-week sales
+                              </div>
+                            )}
                           </>
                         ) : soldRow?.last_checked_at ? (
                           <span className="text-muted text-sm">Not individually sold</span>

@@ -13,6 +13,7 @@
  * BULK_OUTLIER_REVIEW_CAP and therefore always fully in hand.
  */
 
+import { inLaunchWeek, type PriceDiscoveryPhase } from "./priceDiscovery";
 import type { SoldCompCorroboration } from "./soldCompSource";
 
 /** Mirrors public.bulk_outlier_review_cap() — keep the two in sync. */
@@ -43,14 +44,23 @@ export type OutlierFilters = {
   pcFlags: PcFlag[];
   cardSet: string | null;
   review: OutlierReviewState;
+  /**
+   * Hide rows whose card is in presale / launch week (release day 0-7) —
+   * price-discovery PR 6. ON by default: a launch-week price disagreement is
+   * most likely hype, not a wrong match, and the wrong-match RPC refuses those
+   * pairs anyway. Not a "narrowing" filter (`outlierFiltersNarrow`).
+   */
+  hideLaunchWeek: boolean;
 };
 
+/** The default (and "Reset filters") state: nothing narrowed, launch week hidden. */
 export const EMPTY_OUTLIER_FILTERS: OutlierFilters = {
   source: null,
   side: null,
   pcFlags: [],
   cardSet: null,
   review: "all",
+  hideLaunchWeek: true,
 };
 
 export type OutlierRow = {
@@ -79,10 +89,74 @@ export type OutlierRow = {
    * view's closest-finish baseline, so a listed row can read `cant_tell`.
    */
   corroboration: SoldCompCorroboration;
+  /**
+   * Appended by 20261104000000 (price-discovery PR 6): the card's phase as of
+   * the server's current_date — `price_discovery_phase()`; NULL without a
+   * release date. `corroboration` is cant_tell in presale / launch week.
+   */
+  price_discovery_phase: Exclude<PriceDiscoveryPhase, "null"> | null;
+  /** market_sold_comps.launch_week_included: the observed comp still holds launch-week sales (PR 5 fallback). */
+  launch_week_included: boolean | null;
+  /** Day N since release (`price_discovery_day()`); NULL without a release date. */
+  price_discovery_day: number | null;
 };
 
 export const OUTLIER_ROW_SELECT =
-  "pokemon_card_image_id, card_name, card_type, source, sample_size, average_price_cents, tcgplayer_price_cents, price_ratio, updated_at, baseline_finish, review_verdict, card_set, side, pc_card_number_mismatch, pc_console_name_mismatch, pc_low_confidence, pc_mapping_live, corroboration";
+  "pokemon_card_image_id, card_name, card_type, source, sample_size, average_price_cents, tcgplayer_price_cents, price_ratio, updated_at, baseline_finish, review_verdict, card_set, side, pc_card_number_mismatch, pc_console_name_mismatch, pc_low_confidence, pc_mapping_live, corroboration, price_discovery_phase, launch_week_included, price_discovery_day";
+
+/** True when the row's card is in presale or launch week (SQL NULL phase = no). */
+export function outlierRowInLaunchWeek(r: Pick<OutlierRow, "price_discovery_phase">): boolean {
+  return inLaunchWeek(r.price_discovery_phase ?? "null");
+}
+
+/**
+ * The phase chip for a row: Presale / Launch week · day N / Discovery · day N.
+ * Null for settled or undated rows (no chip, the standing silence convention).
+ * Admin-specific wording — the public `priceDiscoveryBadge()` deliberately
+ * says "Price discovery" for both launch week and discovery, but the operator
+ * needs to see which side of the launch-week line a row is on.
+ */
+export function outlierPhaseChip(
+  r: Pick<OutlierRow, "price_discovery_phase" | "price_discovery_day">,
+): { label: string; title: string; launchWeek: boolean } | null {
+  const day = r.price_discovery_day;
+  const dayText = day != null ? ` · day ${day}` : "";
+  switch (r.price_discovery_phase) {
+    case "presale":
+      return {
+        label: "Presale",
+        title: "Not released yet. TCG corroboration reads can't tell, and Wrong match is refused, until day 8.",
+        launchWeek: true,
+      };
+    case "launch_week":
+      return {
+        label: `Launch week${dayText}`,
+        title: "Release day 0-7. TCG corroboration reads can't tell, and Wrong match is refused, until day 8.",
+        launchWeek: true,
+      };
+    case "discovery":
+      return {
+        label: `Discovery${dayText}`,
+        title: "Price-discovery window (day 8+): prices still settling, but corroboration and Wrong match apply normally.",
+        launchWeek: false,
+      };
+    default:
+      return null;
+  }
+}
+
+/**
+ * Client-side guard matching the server filter, so "select all matching" can
+ * never pick up a launch-week row while the filter is on — even from a stale
+ * placeholder page fetched before the toggle changed.
+ */
+export function visibleOutlierRows(rows: ReadonlyArray<OutlierRow>, f: OutlierFilters): OutlierRow[] {
+  return f.hideLaunchWeek ? rows.filter((r) => !outlierRowInLaunchWeek(r)) : rows.slice();
+}
+
+/** PostgREST `or` filter for "Hide launch week": keeps undated (NULL-phase) rows. */
+export const HIDE_LAUNCH_WEEK_OR =
+  "price_discovery_phase.is.null,price_discovery_phase.not.in.(presale,launch_week)";
 
 export const outlierKey = (r: Pick<OutlierRow, "pokemon_card_image_id" | "card_type">): string =>
   `${r.pokemon_card_image_id}::${r.card_type}`;
@@ -102,6 +176,7 @@ export interface FilterableQuery<Q> {
   eq(column: string, value: unknown): Q;
   is(column: string, value: null | boolean): Q;
   not(column: string, operator: string, value: unknown): Q;
+  or(filters: string): Q;
 }
 
 /** Applies the filters server-side so `count: "exact"` describes the whole match. */
@@ -116,6 +191,8 @@ export function applyOutlierFilters<Q extends FilterableQuery<Q>>(q: Q, f: Outli
   if (f.cardSet != null) out = out.eq("card_set", f.cardSet);
   if (f.review === "unreviewed") out = out.is("review_verdict", null);
   if (f.review === "reviewed") out = out.not("review_verdict", "is", null);
+  // `not.in` alone would drop undated rows (NOT (NULL IN ...) is NULL).
+  if (f.hideLaunchWeek) out = out.or(HIDE_LAUNCH_WEEK_OR);
   return out;
 }
 
@@ -167,6 +244,16 @@ export function bulkActionStates(
     : allPc
       ? base
       : { enabled: false, reason: "Wrong match applies only when every selected row is PriceCharting" };
+  // Price-discovery PR 6 (operator decision 6.2): the RPC skips launch-week
+  // pairs (a wrong match negative-caches the mapping permanently), so the
+  // button says so up front instead of returning a skip count.
+  const wrongMatchFinal: ActionState =
+    wrongMatch.enabled && selected.some(outlierRowInLaunchWeek)
+      ? {
+          enabled: false,
+          reason: "Wrong match is refused for presale / launch-week cards (release day 0-7) — deselect them, or wait until day 8",
+        }
+      : wrongMatch;
 
   const confirm: ActionState = !base.enabled
     ? base
@@ -174,7 +261,7 @@ export function bulkActionStates(
       ? base
       : { enabled: false, reason: "Set a source, side, flag or set filter before bulk \"Looks right\"" };
 
-  return { wrong_match: wrongMatch, confirmed_correct: confirm, bad_data: base };
+  return { wrong_match: wrongMatchFinal, confirmed_correct: confirm, bad_data: base };
 }
 
 export function sourceShortLabel(source: string): string {

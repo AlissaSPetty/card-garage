@@ -12,7 +12,9 @@ import { outlierRow } from "./outlierReview.testFixtures";
  * decisions the UI enforces: select-all is capped at the RPC cap and says so,
  * the preview states counts by source before anything is sent, "Wrong match"
  * is disabled for a mixed-source selection, and bulk "Looks right" is never
- * offered without a narrowing filter.
+ * offered without a narrowing filter. Price-discovery PR 6 adds: launch-week
+ * rows hidden by default, the toggle showing them, the phase chip, and
+ * "Wrong match" disabled on a launch-week selection.
  */
 
 const state = vi.hoisted(() => ({
@@ -37,7 +39,7 @@ vi.mock("./supabaseClient", () => ({
             return (target as never as Record<string, () => void>)[prop as string]!.bind(target);
           }
           return (...args: unknown[]) => {
-            if (table === "admin_sold_comp_outliers" && ["eq", "is", "not", "limit"].includes(String(prop))) {
+            if (table === "admin_sold_comp_outliers" && ["eq", "is", "not", "or", "limit"].includes(String(prop))) {
               state.calls.push(`${String(prop)} ${args.map(String).join(" ")}`);
             }
             return proxy;
@@ -177,6 +179,72 @@ describe("SoldCompOutlierPanel", () => {
     expect(state.rpcCalls[0]).toMatchObject({
       fn: "review_sold_comps_bulk",
       args: { p_verdict: "confirmed_correct", p_items: [{ card_id: "card-pokemonpricetracker-1", card_type: "Holo" }] },
+    });
+  });
+
+  describe("launch week (price-discovery PR 6)", () => {
+    const lwRow = () =>
+      outlierRow(1, "pricecharting", { price_discovery_phase: "launch_week", price_discovery_day: 3 });
+    const settledRow = () =>
+      outlierRow(2, "pricecharting", { price_discovery_phase: "settled", price_discovery_day: 400 });
+    const OR = "or price_discovery_phase.is.null,price_discovery_phase.not.in.(presale,launch_week)";
+
+    it("hides launch-week rows by default (server filter + client guard), and select-all skips them", async () => {
+      state.rows = [lwRow(), settledRow()];
+      state.count = 1;
+      render(<SoldCompOutlierPanel />, { wrapper });
+      await screen.findByText("1 match the filter.");
+      expect(state.calls).toContain(OR);
+      expect((screen.getByLabelText("Hide launch week") as HTMLInputElement).checked).toBe(true);
+      expect(screen.queryByLabelText("Select Card 1 Holo")).toBeNull();
+      expect(screen.getByLabelText("Select Card 2 Holo")).toBeTruthy();
+      expect(screen.queryByText("Launch week · day 3")).toBeNull();
+      fireEvent.click(button(/Select all matching \(1\)/));
+      expect(screen.getByTestId("outlier-selected-count").textContent).toBe("1 selected");
+      expect(button(/^Wrong match…$/).disabled).toBe(false);
+    });
+
+    it("the toggle shows them, with a phase chip, and drops the server filter", async () => {
+      state.rows = [lwRow(), settledRow()];
+      state.count = 2;
+      render(<SoldCompOutlierPanel />, { wrapper });
+      await screen.findByText("2 match the filter.");
+      state.calls = [];
+      fireEvent.click(screen.getByLabelText("Hide launch week"));
+      await screen.findByLabelText("Select Card 1 Holo");
+      expect(screen.getByText("Launch week · day 3")).toBeTruthy();
+      await waitFor(() => expect(state.calls).toContain("limit 200"));
+      expect(state.calls).not.toContain(OR);
+      // Showing launch week counts as a changed filter; Reset restores the default.
+      fireEvent.click(button(/Reset filters/));
+      await waitFor(() => expect(screen.queryByLabelText("Select Card 1 Holo")).toBeNull());
+      expect((screen.getByLabelText("Hide launch week") as HTMLInputElement).checked).toBe(true);
+    });
+
+    it("disables Wrong match when a launch-week row is selected; Bad data stays enabled", async () => {
+      state.rows = [lwRow(), settledRow()];
+      state.count = 2;
+      render(<SoldCompOutlierPanel />, { wrapper });
+      await screen.findByText("2 match the filter.");
+      fireEvent.click(screen.getByLabelText("Hide launch week"));
+      fireEvent.click(await screen.findByLabelText("Select Card 2 Holo"));
+      expect(button(/^Wrong match…$/).disabled).toBe(false);
+      fireEvent.click(screen.getByLabelText("Select Card 1 Holo"));
+      expect(button(/^Wrong match…$/).disabled).toBe(true);
+      expect(button(/^Wrong match…$/).title).toMatch(/launch-week/);
+      expect(button(/^Bad data…$/).disabled).toBe(false);
+    });
+
+    it("marks an observed comp that still includes launch-week sales", async () => {
+      state.rows = [
+        outlierRow(3, "observed", { launch_week_included: true, price_discovery_phase: "discovery", price_discovery_day: 12 }),
+        outlierRow(4, "observed", { launch_week_included: false }),
+      ];
+      state.count = 2;
+      render(<SoldCompOutlierPanel />, { wrapper });
+      await screen.findByText("2 match the filter.");
+      expect(screen.getAllByTestId("outlier-lw-included")).toHaveLength(1);
+      expect(screen.getByText("Discovery · day 12")).toBeTruthy();
     });
   });
 });
