@@ -21,7 +21,7 @@ import { acquisitionValueCents } from "./lotValueAtAdd";
 import {
   corroborationBaseline,
   soldCompCappedAtTcg,
-  soldCompCorroborationFromCents,
+  soldCompCorroboration,
   type SoldCompCorroboration,
 } from "./soldCompSource";
 
@@ -308,11 +308,9 @@ function soldTrustInputsFrom(
     sampleSize: row.sample_size ?? null,
     updatedAt: row.updated_at,
     checkedAt: row.last_checked_at ?? row.updated_at,
-    corroboration: soldCompCorroborationFromCents(
-      row.average_price_cents,
-      corr.marketCents,
-      corr.highCents,
-    ),
+    // Launch-week aware (price-discovery PR 6): `card` carries set_release_date
+    // (OWNED_CARDS_SELECT), so a presale / launch-week comp reads cant_tell.
+    corroboration: soldCompCorroboration(row.average_price_cents, row.card_type, card),
     corroborationMarketCents: corr.marketCents,
   };
 }

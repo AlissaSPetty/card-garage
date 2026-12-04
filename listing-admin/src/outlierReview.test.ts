@@ -7,8 +7,12 @@ import {
   bulkPreview,
   bulkResultSummary,
   countBySource,
+  HIDE_LAUNCH_WEEK_OR,
   outlierFiltersNarrow,
+  outlierPhaseChip,
+  outlierRowInLaunchWeek,
   selectAllMatching,
+  visibleOutlierRows,
   type FilterableQuery,
 } from "./outlierReview";
 import { outlierRow } from "./outlierReview.testFixtures";
@@ -18,12 +22,15 @@ class RecordingQuery implements FilterableQuery<RecordingQuery> {
   eq(c: string, v: unknown) { this.calls.push(`eq ${c} ${String(v)}`); return this; }
   is(c: string, v: null | boolean) { this.calls.push(`is ${c} ${String(v)}`); return this; }
   not(c: string, o: string, v: unknown) { this.calls.push(`not ${c} ${o} ${String(v)}`); return this; }
+  or(f: string) { this.calls.push(`or ${f}`); return this; }
 }
 
 describe("outlierFiltersNarrow", () => {
   it("is false for the empty filter and for a review-state toggle alone", () => {
     expect(outlierFiltersNarrow(EMPTY_OUTLIER_FILTERS)).toBe(false);
     expect(outlierFiltersNarrow({ ...EMPTY_OUTLIER_FILTERS, review: "unreviewed" })).toBe(false);
+    // Neither is the launch-week toggle, in either position.
+    expect(outlierFiltersNarrow({ ...EMPTY_OUTLIER_FILTERS, hideLaunchWeek: false })).toBe(false);
   });
   it("is true for source, side, a flag or a set", () => {
     expect(outlierFiltersNarrow({ ...EMPTY_OUTLIER_FILTERS, source: "pokemonpricetracker" })).toBe(true);
@@ -34,8 +41,17 @@ describe("outlierFiltersNarrow", () => {
 });
 
 describe("applyOutlierFilters", () => {
-  it("adds nothing for the empty filter", () => {
-    expect(applyOutlierFilters(new RecordingQuery(), EMPTY_OUTLIER_FILTERS).calls).toEqual([]);
+  it("the default filter only hides launch week (price-discovery PR 6), keeping undated rows", () => {
+    expect(EMPTY_OUTLIER_FILTERS.hideLaunchWeek).toBe(true);
+    expect(applyOutlierFilters(new RecordingQuery(), EMPTY_OUTLIER_FILTERS).calls).toEqual([
+      "or price_discovery_phase.is.null,price_discovery_phase.not.in.(presale,launch_week)",
+    ]);
+    expect(HIDE_LAUNCH_WEEK_OR).toContain("price_discovery_phase.is.null");
+  });
+  it("adds nothing with launch week shown and nothing else set", () => {
+    expect(
+      applyOutlierFilters(new RecordingQuery(), { ...EMPTY_OUTLIER_FILTERS, hideLaunchWeek: false }).calls,
+    ).toEqual([]);
   });
   it("maps every filter onto a server-side predicate", () => {
     const q = applyOutlierFilters(new RecordingQuery(), {
@@ -44,6 +60,7 @@ describe("applyOutlierFilters", () => {
       pcFlags: ["card_number_mismatch", "low_confidence"],
       cardSet: "Base Set",
       review: "unreviewed",
+      hideLaunchWeek: true,
     });
     expect(q.calls).toEqual([
       "eq source pricecharting",
@@ -52,12 +69,13 @@ describe("applyOutlierFilters", () => {
       "is pc_low_confidence true",
       "eq card_set Base Set",
       "is review_verdict null",
+      `or ${HIDE_LAUNCH_WEEK_OR}`,
     ]);
   });
   it("reviewed = verdict not null", () => {
-    expect(applyOutlierFilters(new RecordingQuery(), { ...EMPTY_OUTLIER_FILTERS, review: "reviewed" }).calls).toEqual([
-      "not review_verdict is null",
-    ]);
+    expect(
+      applyOutlierFilters(new RecordingQuery(), { ...EMPTY_OUTLIER_FILTERS, review: "reviewed", hideLaunchWeek: false }).calls,
+    ).toEqual(["not review_verdict is null"]);
   });
 });
 
@@ -148,5 +166,57 @@ describe("bulkResultSummary", () => {
     expect(bulkResultSummary("confirmed_correct", { requested: 3, processed: 3, skipped: { no_comp: 0 } })).toBe(
       "Looks right: 3 of 3 processed.",
     );
+  });
+});
+
+describe("launch week (price-discovery PR 6)", () => {
+  const lw = outlierRow(1, "pricecharting", { price_discovery_phase: "launch_week", price_discovery_day: 3 });
+  const pre = outlierRow(2, "pricecharting", { price_discovery_phase: "presale", price_discovery_day: -2 });
+  const disc = outlierRow(3, "pricecharting", { price_discovery_phase: "discovery", price_discovery_day: 20 });
+  const settled = outlierRow(4, "pricecharting", { price_discovery_phase: "settled", price_discovery_day: 400 });
+  const undated = outlierRow(5, "pricecharting");
+
+  it("presale and launch_week are launch week; discovery, settled and NULL are not", () => {
+    expect([lw, pre, disc, settled, undated].map(outlierRowInLaunchWeek)).toEqual([true, true, false, false, false]);
+  });
+
+  it("phase chip: Presale / Launch week · day N / Discovery · day N, none for settled or undated", () => {
+    expect(outlierPhaseChip(pre)).toMatchObject({ label: "Presale", launchWeek: true });
+    expect(outlierPhaseChip(lw)).toMatchObject({ label: "Launch week · day 3", launchWeek: true });
+    expect(outlierPhaseChip(disc)).toMatchObject({ label: "Discovery · day 20", launchWeek: false });
+    expect(outlierPhaseChip(settled)).toBeNull();
+    expect(outlierPhaseChip(undated)).toBeNull();
+  });
+
+  it("visibleOutlierRows hides launch week only while the filter is on", () => {
+    const rows = [lw, pre, disc, settled, undated];
+    expect(visibleOutlierRows(rows, EMPTY_OUTLIER_FILTERS)).toEqual([disc, settled, undated]);
+    expect(visibleOutlierRows(rows, { ...EMPTY_OUTLIER_FILTERS, hideLaunchWeek: false })).toEqual(rows);
+    // Select-all over the visible rows therefore never picks a launch-week row.
+    const keys = selectAllMatching(visibleOutlierRows(rows, EMPTY_OUTLIER_FILTERS), 3).keys;
+    expect(keys.size).toBe(3);
+    expect([...keys].some((k) => k.startsWith("card-pricecharting-1::") || k.startsWith("card-pricecharting-2::"))).toBe(false);
+  });
+
+  it("disables wrong match when any selected row is in launch week; verdicts stay enabled", () => {
+    expect(bulkActionStates([disc, undated], EMPTY_OUTLIER_FILTERS).wrong_match.enabled).toBe(true);
+    const s = bulkActionStates([disc, lw], EMPTY_OUTLIER_FILTERS);
+    expect(s.wrong_match.enabled).toBe(false);
+    expect(s.wrong_match.reason).toMatch(/launch-week/);
+    expect(bulkActionStates([pre], EMPTY_OUTLIER_FILTERS).wrong_match.enabled).toBe(false);
+    // review_sold_comps_bulk does not skip launch week (operator decision 6.2).
+    expect(s.bad_data.enabled).toBe(true);
+  });
+
+  it("summarises a launch_week skip from the RPC", () => {
+    expect(
+      bulkResultSummary("wrong_match", {
+        processed: 1,
+        mappings_negative_cached: 1,
+        comps_deleted: 1,
+        snapshots_deleted: 2,
+        skipped: { no_comp: 0, not_pricecharting: 0, launch_week: 2 },
+      }),
+    ).toBe("Wrong match: 1 processed — 1 mappings negative-cached, 1 comps and 2 snapshots deleted; skipped 2 launch week.");
   });
 });

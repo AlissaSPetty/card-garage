@@ -56,6 +56,8 @@ type HotCardRow = {
   card_number: string | null;
   tcgplayer_price_cents: number | null;
   tcgplayer_prices_by_finish: Record<string, unknown> | null;
+  /** For soldTrustFor's launch-week-aware corroboration (price-discovery PR 6). */
+  set_release_date: string | null;
 };
 
 type HotDelta = { deltaCents: number | null; deltaSign: number | null };
@@ -109,7 +111,7 @@ export default function Top24Carousel({
       const { data, error } = await supabase
         .from("pokemon_card_images")
         .select(
-          "id, name, image_url, card_set, series, rarity, card_number, tcgplayer_price_cents, tcgplayer_prices_by_finish",
+          "id, name, image_url, card_set, series, rarity, card_number, tcgplayer_price_cents, tcgplayer_prices_by_finish, set_release_date",
         )
         .in("id", hotIds);
       if (error) throw error;

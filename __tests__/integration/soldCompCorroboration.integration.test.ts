@@ -6,7 +6,11 @@
 //   1. SQL/TS parity: public.sold_comp_corroboration() returns the expected
 //      class for EVERY case in __tests__/fixtures/soldCompCorroborationCases.json
 //      — the same table the TS copy (soldCompSource.ts) is pinned to by
-//      __tests__/listingPipeline/soldCompCorroboration.test.ts.
+//      __tests__/listingPipeline/soldCompCorroboration.test.ts. Dated cases
+//      (`set_release_date` + `as_of`, price-discovery PR 6) run through
+//      public.sold_comp_corroboration_dated(..., p_release, p_as_of)
+//      (20261104000000); undated cases keep calling the 3-arg rule, and the
+//      wrapper with a NULL release must agree with it.
 //   2. The alert gate: an uncorroborated real-sold comp never fires a
 //      sold_above / sold_below alert — EXCEPT an observed comp (operator
 //      decision 2026-12-01: observed is exempt); corroborated, near and
@@ -41,6 +45,8 @@ type FixtureCase = {
   comp_cents: number | null;
   card_type: string;
   prices_by_finish: Record<string, unknown> | null;
+  set_release_date?: string | null;
+  as_of?: string;
   expected: string;
 };
 
@@ -258,13 +264,38 @@ describeIfEnabled("sold-comp TCG corroboration (20261086000000, integration)", (
 
   describe("SQL rule matches the shared case table", () => {
     it.each(FIXTURE.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
-      const { data, error } = await admin.rpc("sold_comp_corroboration", {
-        p_comp_cents: c.comp_cents,
-        p_prices_by_finish: c.prices_by_finish,
-        p_card_type: c.card_type,
-      });
+      const { data, error } =
+        c.as_of !== undefined
+          ? await admin.rpc("sold_comp_corroboration_dated", {
+              p_comp_cents: c.comp_cents,
+              p_prices_by_finish: c.prices_by_finish,
+              p_card_type: c.card_type,
+              p_release: c.set_release_date ?? null,
+              p_as_of: c.as_of,
+            })
+          : await admin.rpc("sold_comp_corroboration", {
+              p_comp_cents: c.comp_cents,
+              p_prices_by_finish: c.prices_by_finish,
+              p_card_type: c.card_type,
+            });
       expect(error).toBeNull();
       expect(data).toBe(c.expected);
+    });
+
+    it("the dated wrapper with a NULL release agrees with the 3-arg rule on every undated case", async () => {
+      const undated = FIXTURE.filter((c) => c.as_of === undefined);
+      expect(undated.length).toBeGreaterThan(80);
+      for (const c of undated) {
+        const { data, error } = await admin.rpc("sold_comp_corroboration_dated", {
+          p_comp_cents: c.comp_cents,
+          p_prices_by_finish: c.prices_by_finish,
+          p_card_type: c.card_type,
+          p_release: null,
+          p_as_of: "2026-12-10",
+        });
+        expect(error).toBeNull();
+        expect([c.name, data]).toEqual([c.name, c.expected]);
+      }
     });
   });
 

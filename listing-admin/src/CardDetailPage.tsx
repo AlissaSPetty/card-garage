@@ -118,10 +118,12 @@ type MarketSoldCompRow = {
   max_price_cents: number | null;
   most_recent_sold_price_cents: number | null;
   most_recent_sold_end_at: string | null;
+  /** 20261104000000 — shown as "Includes launch-week sales" on the eBay Sold card. */
+  launch_week_included: boolean | null;
 };
 
 const SOLD_COMP_SELECT =
-  "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, source_confidence, last_checked_at, last_verified_empty_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at";
+  "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, source_confidence, last_checked_at, last_verified_empty_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at, launch_week_included";
 
 
 /** Mirrors PokemonDashboard.tsx's set-value-rank badge gate — sub-$1 bulk

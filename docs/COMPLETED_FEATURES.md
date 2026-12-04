@@ -21,6 +21,35 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Sold-comp corroboration reads "can't tell" in launch week; outlier queue phase column + wrong-match skip (new-release price discovery, PR 6)
+
+**Landed:** built 2026-12-04 on branch `price-discovery/pr6-corroboration-launch-week`, stacked on `price-discovery/pr4-alert-pause` (open PR #129). Commits `1247eff` (migration), `ff43ddd` (worker), `47abedc` (trust/TS), `39c0e4c` (outlier panel), `87dfb9e` (integration tests), `6436161` (card-detail note), plus this docs commit. **Not merged, migration `20261104000000` not applied to prod, worker not deployed.** PR 6 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (B.3). Uses `20261104000000` (next free above PR 4's `20261103000000`), not the plan's stale `20261103000000`.
+
+**Land order (binding):** PR 4 (#129) first — this branch restates PR 4's `due_sold_threshold_alerts()` body. Then **apply `20261104000000` before the Edge deploy**: the worker's comp upsert names `launch_week_included`, and an upsert naming an unknown column fails every sold item. The frontend's outlier/card-detail selects also name the new columns, so the frontend deploy must follow the migration too.
+
+**What it does (user's / operator's view).** In a card's presale and launch week (release day 0–7), TCG corroboration of its sold comp reads **can't tell** instead of "disagrees": week-1 disagreement runs ~38% vs 1–8% later, so it is hype, not wrong-match evidence (operator decision 6.1 — day 8+ unchanged). The trust meter therefore stops showing "Disagrees with TCGplayer market — possible wrong match" on day-3 cards. In `/admin`'s Sold Comp Outliers panel, launch-week rows are hidden by default ("Hide launch week"), each row shows a phase chip (Presale / Launch week · day N / Discovery · day N), an observed comp that still includes launch-week sales is marked, and **Wrong match** is disabled for any selection containing a launch-week row; the RPC itself also refuses those pairs (decision 6.2), because a wrong match permanently negative-caches the PriceCharting mapping. "Looks right" / "Bad data" are not restricted. The card-detail eBay Sold card shows "Includes launch-week sales" when PR 5's observed fallback fired.
+
+**Surfaces.** Migration `20261104000000_corroboration_launch_week.sql`: `market_sold_comps.launch_week_included` (nullable, no default); `sold_comp_corroboration_dated()` (IMMUTABLE invoker wrapper, the 3-arg functions untouched); restated `admin_sold_comp_outliers` (from `20261086000000`), `due_sold_threshold_alerts()` (from `20261103000000`) and `mark_pricecharting_wrong_match_bulk()` (from `20261080000000`). Worker: `processSoldFinish()` writes the flag. TS: `soldCompSource.ts` (`soldCompCorroboration(..., now)`, `soldTrustFor(..., now?)`), `usePortfolioValuation.ts`, `Top24Carousel.tsx` (select + `set_release_date`), `outlierReview.ts`, `SoldCompOutlierPanel.tsx`, `CardPricingPanel.tsx`, `CardDetailPage.tsx`, `catalogTile.ts`.
+
+**Verified (local only — isolated stack `pdpr3-tcgcard`).**
+- Restate proof: `diff -u` of each source body vs its restated body (`/tmp/pd/pr6_*.diff`) shows only the named changes (view: wrapper in place + 3 appended columns + CTE carry-through + comment; alerts: the wrapper call + a 2-line comment; bulk RPC: the skip block, two declares, the `skipped.launch_week` key, the comment). After apply, ACLs / volatility / SECURITY DEFINER flags equal the sources'; the wrapper's ACL equals `sold_comp_corroboration`'s.
+- Shared fixture: 13 new dated cases (day −30, −1, 0, 3, 7, 8, 20, NULL release, leap-day day 7/8, corroborated/near at day 3); TS copy (Jest) and SQL copy (wrapper with `p_as_of`) both pass; the wrapper with a NULL release equals the 3-arg rule on all 87 undated cases.
+- New DB suite `corroborationLaunchWeek.integration.test.ts` (9): wrapper posture; outlier view columns/values and unchanged row set; the panel's `or` filter keeps undated rows; bulk wrong-match skips presale + launch-week pairs (`skipped.launch_week: 2`, nothing touched) and processes the day-8 pair in the same call; `review_sold_comps_bulk` does not skip; the alert evaluator keeps PR 4's pause, still excludes an uncorroborated day-8 comp, and its definition calls the wrapper.
+- `observedLaunchWeek.integration.test.ts` drives the real `processSoldFinish()`: flag `false` → `true` (fallback) → `false` (a later sale restores the post-launch summary); empty placeholders write `false`.
+- Mutation checks: wrapper bypassed → 8 SQL tests fail (7 dated fixture cases + the view test) and 7 TS fixture cases fail; RPC skip removed → 2 skip tests fail; worker writing a constant `false` → the end-to-end test fails; UI guard removed → panel + model tests fail.
+- `deno check` of the worker entrypoint (isolated copy) passes.
+
+**Not verified / limitations.**
+- No prod apply, no deployed worker run, no browser pass of the panel (chip/marker/toggle) or the card-detail note; no prod before/after counts of launch-week outlier rows.
+- **Appended `price_discovery_day` too** (not in the plan): the chip's "day N" needs it, and computing it from the server clock keeps it consistent with the phase column.
+- `launch_week_included = false` does not mean "no launch-week sales": a PriceCharting/Browse comp, or an observed comp during days 0–7 (where PR 5 makes no cut), is written `false`. It marks only PR 5's day 8–97 fallback.
+- Existing comps read NULL until the worker next rewrites them; no backfill.
+- The outlier facet counts (source / side / set dropdowns, the header total) still include launch-week rows; only the list and its "N match the filter" count respect the toggle. No phase facet was added.
+- The public-pages card page does not select `launch_week_included`, so it shows no note there. Its trust meter IS launch-week aware (it already passed `set_release_date`).
+- A run straddling UTC midnight can shift a day in the integration tests (JS clock vs `current_date`).
+
+---
+
 ## Price alerts pause during a card's launch week (new-release price discovery, PR 4)
 
 **Landed:** built 2026-12-03 on branch `price-discovery/pr4-alert-pause` (commits `8e91af8`, `faeeeea`, plus this docs commit). **Not merged, migration `20261103000000` not applied to prod.** PR 4 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md`. Uses `20261103000000`, not the plan's reserved `20261101000000`, which would sort before the already-applied `20261102000000`.
@@ -69,7 +98,7 @@ The same suite drives the **real `processSoldFinish()`** end to end, with eBay H
 A mutation check confirmed those end-to-end tests fail with the cut or the launch-week dormancy rule disabled. `deno check` of the worker entrypoint passes.
 
 **Not verified / limitations.**
-- **`raw.launch_week_included` is not persisted.** `market_sold_comps` has no `raw` column; the plan assumed one. The flag lives on the in-memory fetch result plus a `[observed_sold_fallback] launch_week_included` log line, so no frontend or outlier panel can show it yet. Persisting it is an open operator decision (a column on `market_sold_comps`), likely alongside PR 6's outlier work.
+- **`raw.launch_week_included` is not persisted.** `market_sold_comps` has no `raw` column; the plan assumed one. The flag lives on the in-memory fetch result plus a `[observed_sold_fallback] launch_week_included` log line, so no frontend or outlier panel can show it yet. Persisting it is an open operator decision (a column on `market_sold_comps`), likely alongside PR 6's outlier work. *(Resolved by PR 6: `market_sold_comps.launch_week_included`, `20261104000000` — see the entry above.)*
 - The flag is set only when the full summary really holds events at or before the cut (its sample exceeds the post-launch one), not on every fallback.
 - The plan's sizing queries (`/tmp/pd/b.sql` b2: launch-week observed events; b5: launch-week empties feeding dormancy) were **not run**. This IC had no prod access by instruction, so the measured effect on prod is unknown. Observed volume is small, so it may be ~nil today; it grows with #119.
 - No prod apply and no deployed-worker run.

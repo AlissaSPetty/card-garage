@@ -7,6 +7,8 @@
  * null source (no badge).
  */
 
+import { inLaunchWeek, priceDiscoveryPhase } from "./priceDiscovery";
+
 export type SoldSourceMeta = {
   /** Short badge text. */
   label: string;
@@ -351,6 +353,12 @@ const FINISH_JSON_KEYS: Record<string, string[]> = {
 export type SoldCompBaselineCard = {
   tcgplayer_prices_by_finish?: unknown;
   tcgplayer_price_cents?: number | null;
+  /**
+   * `pokemon_card_images.set_release_date` — only the corroboration class reads
+   * it (`soldCompCorroboration`: cant_tell in presale / launch week). Absent or
+   * null = no phase, so the class is the pure band math (price-discovery PR 6).
+   */
+  set_release_date?: string | null;
 };
 
 /**
@@ -392,8 +400,9 @@ export function soldCompFinishBaselineCents(
 // the known high-end condition gap must not read as a wrong match.
 //
 // SYNC CONTRACT — the SQL copy is public.sold_comp_corroboration() /
-// sold_comp_corroboration_class() (20261086000000; gates
-// due_sold_threshold_alerts and feeds admin_sold_comp_outliers.corroboration).
+// sold_comp_corroboration_class() (20261086000000), wrapped by the
+// launch-week-aware sold_comp_corroboration_dated() (20261104000000), which
+// gates due_sold_threshold_alerts and feeds admin_sold_comp_outliers.corroboration.
 // Both are pinned to the same case table,
 // __tests__/fixtures/soldCompCorroborationCases.json, by
 // __tests__/listingPipeline/soldCompCorroboration.test.ts (this copy) and
@@ -495,12 +504,25 @@ export function soldCompCorroborationFromCents(
   return "near";
 }
 
-/** The rule for a sold comp against its own finish's TCGplayer detail. */
+/**
+ * The rule for a sold comp against its own finish's TCGplayer detail.
+ *
+ * Launch week (price-discovery PR 6, operator decision 6.1): while the card is
+ * in presale or launch week (release day 0-7, `card.set_release_date`) the
+ * class is `cant_tell` — week-1 disagreement runs ~38% vs 1-8% later, so it is
+ * not wrong-match evidence. Day 8+ is unchanged. `cant_tell` is neutral, so
+ * this only ever removes a consequence (corroboration never raises a tier).
+ * The sealed flag is irrelevant: launch week is type-independent. Mirrors SQL
+ * sold_comp_corroboration_dated() (20261104000000); `now` plays its p_as_of.
+ * `soldCompCorroborationFromCents` stays the pure band math.
+ */
 export function soldCompCorroboration(
   compCents: number | null | undefined,
   cardType: string | null | undefined,
   card: SoldCompBaselineCard | null | undefined,
+  now: number = Date.now(),
 ): SoldCompCorroboration {
+  if (inLaunchWeek(priceDiscoveryPhase(card?.set_release_date, false, now))) return "cant_tell";
   const b = corroborationBaseline(cardType, card);
   return soldCompCorroborationFromCents(compCents, b.marketCents, b.highCents);
 }
@@ -744,6 +766,7 @@ export function soldTrustFor(
   row: SoldTrustRow,
   cardType: string | null | undefined,
   card: SoldCompBaselineCard | null | undefined,
+  now: number = Date.now(),
 ): { assessment: SoldTrustAssessment; receipt: SoldTrustReceipt } {
   const baselineCents = soldCompFinishBaselineCents(cardType, card);
   // Same rule as soldCompFlaggedForFinish (the ratio band minus the
@@ -760,11 +783,9 @@ export function soldTrustFor(
     updatedAt: row.updated_at,
     flagged: flagReason != null,
     flagReason: flagReason ?? undefined,
-    corroboration: soldCompCorroborationFromCents(
-      row.average_price_cents,
-      corr.marketCents,
-      corr.highCents,
-    ),
+    // Launch-week aware (PR 6): no "Disagrees with TCGplayer market" line on
+    // a day-3 card. Pass `card` with set_release_date.
+    corroboration: soldCompCorroboration(row.average_price_cents, cardType, card, now),
     corroborationMarketCents: corr.marketCents,
   });
   return {

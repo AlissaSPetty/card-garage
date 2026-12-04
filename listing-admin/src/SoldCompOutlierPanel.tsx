@@ -14,8 +14,10 @@ import {
   bulkPreview,
   bulkResultSummary,
   outlierKey,
+  outlierPhaseChip,
   selectAllMatching,
   sourceShortLabel,
+  visibleOutlierRows,
   type BulkAction,
   type BulkResult,
   type OutlierFilters,
@@ -38,6 +40,11 @@ import {
  *  - Looks right (any source): confirmed_correct, pinned to the current value.
  *    Never offered unfiltered: needs a source/side/flag/set filter.
  *  - Bad data (any source): review_sold_comp('bad_data') per row.
+ *
+ * Launch week (price-discovery PR 6, 20261104000000): "Hide launch week" is ON
+ * by default (server-side, and guarded client-side so "select all matching"
+ * respects it); each row carries a phase chip; Wrong match is disabled while
+ * any selected row is in presale / launch week (the RPC skips those pairs).
  */
 
 type Facet = { dimension: string; label: string; n: number };
@@ -98,7 +105,11 @@ export default function SoldCompOutlierPanel() {
     refetchInterval: 120_000,
   });
 
-  const rows = listing?.rows ?? null;
+  // Client-side mirror of the server's launch-week filter (see visibleOutlierRows).
+  const rows = useMemo(
+    () => (listing?.rows ? visibleOutlierRows(listing.rows, filters) : null),
+    [listing?.rows, filters],
+  );
   const total = listing?.total ?? null;
 
   const facet = (dimension: string, label: string): number | null =>
@@ -187,7 +198,12 @@ export default function SoldCompOutlierPanel() {
 
   const preview = pending ? bulkPreview(pending, selectedRows) : null;
   const filtersDirty =
-    filters.source != null || filters.side != null || filters.pcFlags.length > 0 || filters.cardSet != null || filters.review !== "all";
+    filters.source != null ||
+    filters.side != null ||
+    filters.pcFlags.length > 0 ||
+    filters.cardSet != null ||
+    filters.review !== "all" ||
+    filters.hideLaunchWeek !== EMPTY_OUTLIER_FILTERS.hideLaunchWeek;
 
   return (
     <section>
@@ -278,6 +294,17 @@ export default function SoldCompOutlierPanel() {
             </label>
           ))}
         </span>
+        <label
+          className="text-xs"
+          title="Hide cards in presale or launch week (release day 0-7): their price disagreement is most likely launch hype, and Wrong match is refused for them until day 8."
+        >
+          <input
+            type="checkbox"
+            checked={filters.hideLaunchWeek}
+            onChange={() => setFilters({ ...filters, hideLaunchWeek: !filters.hideLaunchWeek })}
+          />{" "}
+          Hide launch week
+        </label>
         {filtersDirty && (
           <button type="button" onClick={() => setFilters(EMPTY_OUTLIER_FILTERS)}>
             Reset filters
@@ -361,6 +388,7 @@ export default function SoldCompOutlierPanel() {
               <tr>
                 <th><span className="sr-only">Select</span></th>
                 <th>Card</th>
+                <th title="Price-discovery phase of the card (price_discovery_phase)">Phase</th>
                 <th>Finish</th>
                 <th>Source</th>
                 <th title="Sample size">n</th>
@@ -377,6 +405,7 @@ export default function SoldCompOutlierPanel() {
               {rows.map((row) => {
                 const k = outlierKey(row);
                 const flags = PC_FLAGS.filter((f) => row[f.column as keyof OutlierRow] === true).map((f) => f.label);
+                const chip = outlierPhaseChip(row);
                 if (row.source === "pricecharting" && row.pc_mapping_live === false) flags.push("negative-cached");
                 return (
                   <tr key={k} className={row.review_verdict === "confirmed_correct" ? undefined : "admin-row--warn"}>
@@ -393,8 +422,32 @@ export default function SoldCompOutlierPanel() {
                         {row.card_name.length > 30 ? row.card_name.slice(0, 30) + "…" : row.card_name}
                       </Link>
                     </td>
+                    <td className="text-xs" style={{ whiteSpace: "nowrap" }}>
+                      {chip ? (
+                        <span
+                          className="tcg-basis-badge tcg-basis-badge--sm tcg-basis-badge--neutral"
+                          title={chip.title}
+                          data-testid="outlier-phase-chip"
+                        >
+                          {chip.label}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                     <td>{row.card_type}</td>
-                    <td className="text-xs">{sourceShortLabel(row.source)}</td>
+                    <td className="text-xs">
+                      {sourceShortLabel(row.source)}
+                      {row.launch_week_included === true && (
+                        <span
+                          className="text-muted"
+                          title="This observed comp still includes presale / launch-week sales: not enough later sales yet to leave them out."
+                          data-testid="outlier-lw-included"
+                        >
+                          {" "}· incl. launch wk
+                        </span>
+                      )}
+                    </td>
                     <td>{row.sample_size ?? "—"}</td>
                     <td>${(row.average_price_cents / 100).toFixed(2)}</td>
                     <td title={row.baseline_finish ? `Baseline: ${row.baseline_finish}` : undefined}>

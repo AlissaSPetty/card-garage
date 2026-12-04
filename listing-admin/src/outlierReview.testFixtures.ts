@@ -21,6 +21,9 @@ export function outlierRow(i: number, source: string, over: Partial<OutlierRow> 
     pc_low_confidence: source === "pricecharting" ? false : null,
     pc_mapping_live: source === "pricecharting" ? true : null,
     corroboration: "uncorroborated",
+    price_discovery_phase: null,
+    launch_week_included: null,
+    price_discovery_day: null,
     ...over,
   };
 }
