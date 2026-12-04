@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Session } from "@supabase/supabase-js";
-import DealCard from "./DealCard";
+import DealCard, { DEAL_DISCOVERY_TOOLTIP } from "./DealCard";
 import type { DealRow } from "./useDealFinder";
 
 /**
@@ -276,5 +276,40 @@ describe("DealCard sold-source badge", () => {
     // The surrounding copy still renders around the absent badge.
     expect(screen.getByText(/comp from 5 sales/)).toBeInTheDocument();
     expect(screen.getByText(/listing seen/)).toBeInTheDocument();
+  });
+});
+
+/** UTC YYYY-MM-DD for `days` days before today — the day math priceDiscovery uses. */
+function releasedDaysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+}
+
+describe("DealCard price-discovery chip (price-discovery PR 7)", () => {
+  it("labels a card in its discovery window with the day and the settling tooltip", () => {
+    renderCard({ ...DEAL, set_release_date: releasedDaysAgo(10) }, null);
+    const chip = screen.getByText("Price discovery · day 10");
+    expect(chip).toHaveAttribute("title", DEAL_DISCOVERY_TOOLTIP);
+  });
+
+  it("shows no chip for a settled card, a card with no release date, or no field at all", () => {
+    const { unmount } = renderCard({ ...DEAL, set_release_date: releasedDaysAgo(100) }, null);
+    expect(screen.queryByText(/Price discovery/)).toBeNull();
+    unmount();
+    const r2 = renderCard({ ...DEAL, set_release_date: null }, null);
+    expect(screen.queryByText(/Price discovery/)).toBeNull();
+    r2.unmount();
+    renderCard(DEAL, null);
+    expect(screen.queryByText(/Price discovery/)).toBeNull();
+  });
+
+  it("uses the 45-day sealed window (blank card_number) vs the 60-day singles window", () => {
+    const { unmount } = renderCard(
+      { ...DEAL, card_number: null, set_release_date: releasedDaysAgo(50) },
+      null,
+    );
+    expect(screen.queryByText(/Price discovery/)).toBeNull();
+    unmount();
+    renderCard({ ...DEAL, set_release_date: releasedDaysAgo(50) }, null);
+    expect(screen.getByText("Price discovery · day 50")).toBeInTheDocument();
   });
 });

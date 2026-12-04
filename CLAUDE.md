@@ -256,7 +256,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Bulk CSV import | `listing-admin/src/CollectionCsvImportModal.tsx`, `csvImport/` |
 | Collaborative binders | migrations `20261033000000`–`20261040000000`; details in docs |
 | Price alerts | `listing-admin/src/useAlerts.ts`, `AlertsPage.tsx`, `supabase/functions/alert-dispatcher/` |
-| Deal finder (`/deals`) | `listing-admin/src/DealsPage.tsx`, `useDealFinder.ts` |
+| Deal finder (`/deals`) | `listing-admin/src/DealsPage.tsx`, `useDealFinder.ts`, migration `20261105000000_deal_finder_launch_week.sql` |
 | Grading ROI | `listing-admin/src/gradingRoi.ts`, `GradingRoiPanel.tsx` |
 | "Owned by Collectors" stat | `listing-admin/src/useCardOwnerCount.ts` |
 | Collection page (`/collection`) | `listing-admin/src/CollectionPage.tsx`, `collection/` |

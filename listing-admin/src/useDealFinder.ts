@@ -66,10 +66,17 @@ export type DealRow = {
    */
   headline_discount_pct: number;
   headline_savings_cents: number;
+  /**
+   * The card's release date (override already applied), appended to the view
+   * by 20261105000000 (price-discovery PR 7). The view already hides presale /
+   * launch-week cards; DealCard uses this to label the rest of the
+   * price-discovery window. Optional so older fixtures still type-check.
+   */
+  set_release_date?: string | null;
 };
 
 const DEAL_SELECT =
-  "pokemon_card_image_id, card_type, name, card_set, card_number, series, rarity, image_url, tcgplayer_price_cents, bin_price_cents, bin_listing_url, bin_ebay_item_id, bin_updated_at, sold_avg_cents, sold_sample_size, sold_source, sold_checked_at, savings_cents, discount_pct, bin_condition, tcg_market_cents, headline_discount_pct, headline_savings_cents";
+  "pokemon_card_image_id, card_type, name, card_set, card_number, series, rarity, image_url, tcgplayer_price_cents, bin_price_cents, bin_listing_url, bin_ebay_item_id, bin_updated_at, sold_avg_cents, sold_sample_size, sold_source, sold_checked_at, savings_cents, discount_pct, bin_condition, tcg_market_cents, headline_discount_pct, headline_savings_cents, set_release_date";
 
 export type DealSort = "discount" | "savings" | "price" | "newest" | "oldest";
 
