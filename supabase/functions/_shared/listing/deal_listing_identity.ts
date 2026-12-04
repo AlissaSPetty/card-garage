@@ -95,7 +95,9 @@ export const VARIANT_QUALIFIERS: readonly VariantQualifier[] = [
   { catalog: "\\[staff\\]", title: "staff" },
   { catalog: "stamp", title: "stamp" },
   { catalog: "prerelease", title: "pre-?release" },
-  { catalog: "master ball", title: "master\\s*ball" },
+  // "pattern", not bare "master ball": the trainer card named "Master Ball" is
+  // not a variant (measured on prod: it was the one false hit of the bare form).
+  { catalog: "master ball pattern", title: "master\\s*ball" },
   { catalog: "pok[eé] ball pattern", title: "pok[eé]\\s*ball" },
   { catalog: "shadowless", title: "shadowless" },
   { catalog: "league promo", title: "league" },
@@ -142,7 +144,38 @@ export function variantSetNames(): string[] {
   return VARIANT_SETS.map((s) => s.set);
 }
 
-/** True when the catalog card itself is a variant (name qualifier or variant set). */
+/**
+ * Sets the INTERIM SQL rule (untitled rows, 20261106000000) hides on set
+ * membership alone. Deliberately only Jumbo Cards: with no listing title, being
+ * in World Championship Decks / Prize Pack / League & Championship / Misc /
+ * Alt Art / Deck Exclusives is not evidence of a wrong listing (Step 1
+ * measured C_variant_set at 0.78 precision, hiding genuine deals such as a
+ * Prize Pack Rillaboom and a WCD Musharna). Those sets stay in VARIANT_SETS for
+ * the TITLE rule, where "set word missing from the title" is a real signal.
+ */
+export const INTERIM_VARIANT_SETS: readonly string[] = ["Jumbo Cards"];
+
+/**
+ * The interim catalog-only rule the deal view applies while listing_title is
+ * null (Step 1's C_variant_qual OR C_jumbo_set): the qualifier regex on the
+ * catalog NAME only — not name + set, or "World Championship Decks" would
+ * match "championship" for every WCD card — OR card_set in
+ * INTERIM_VARIANT_SETS. The SQL twin in 20261106000000 embeds
+ * variantQualifierPgRegex() and INTERIM_VARIANT_SETS verbatim (Jest-asserted).
+ */
+export function interimCatalogIsVariant(
+  cardName: string | null | undefined,
+  cardSet: string | null | undefined,
+): boolean {
+  if (INTERIM_VARIANT_SETS.includes((cardSet ?? "").trim())) return true;
+  return new RegExp(variantQualifierPgRegex(), "i").test(cardName ?? "");
+}
+
+/**
+ * True when the catalog card itself is a variant (name/set qualifier or any
+ * VARIANT_SETS member) — the TITLE rule's notion (gates variant_extra). Broader
+ * than interimCatalogIsVariant() on purpose.
+ */
 export function catalogIsVariant(
   cardName: string | null | undefined,
   cardSet: string | null | undefined,
