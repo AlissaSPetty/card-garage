@@ -140,6 +140,15 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Next: PR 4 built + lead-verified, PR open (branch `price-discovery/pr4-alert-pause`). MIGRATION NUMBERING (2026-12-03): reservations below 20261102 are unusable (out-of-order vs prod); each remaining PR takes the next free number above the newest applied migration at build time — PR 4 = 20261103000000. Then PR 6 (+ persist `launch_week_included` column, operator 2026-12-03), PR 7, PR 8 (+ digest ×12 fix). PR 6 is being built on top of this branch (`price-discovery/pr6-corroboration-launch-week`, migration `20261104000000`, restates `due_sold_threshold_alerts()` from PR 4's `20261103000000`) — merge PR 4 first. Pending: operator-run un-park SQL `/tmp/pd/pr5_unpark_proposal.sql` (not run by lead).
 - Blocker: none. Pre-PR-3 prod measurements DONE 2026-12-02 (operator re-authed CLI; `/tmp/pd/a.sql`, `b1`–`b5`, recorded in the plan on #121): b1 clean; b2 zero launch-week observed sales; b4 101 pairs gated, 0 in Hot 24 (stale launch-period deltas); b5 ME06 sealed 15/23 already dormant, ME07 presale sealed 16/22 on empty streak 1–2 (PR 5 time-sensitive).
 
+## price-discovery-pr6-corroboration-launch-week
+- Status: in-progress
+- Owner: lead (new-release-cooling-off session), run mode (a) Agent-Teams (operator, 2026-12-03); build delegated to an ic-specialist
+- Updated: 2026-12-03T08:45Z
+- Task: PR 6 — `sold_comp_corroboration_dated()` wrapper (launch week → cant_tell); `admin_sold_comp_outliers` restated from 20261086000000 (corroboration via wrapper + appended `price_discovery_phase` + `launch_week_included`); `due_sold_threshold_alerts()` restated from PR 4's 20261103000000 → wrapper; `mark_pricecharting_wrong_match_bulk()` skips launch-week pairs; TS `soldCompCorroboration`/`soldTrustFor` launch-week aware; outlier panel "Hide launch week" (default on) + phase chip + Wrong-match disabled; PLUS persist `market_sold_comps.launch_week_included` (nullable boolean) written by the worker (operator 2026-12-03, resolves the PR 5 deviation). Migration `20261104000000` (next free above PR 4's 20261103). Branch `price-discovery/pr6-corroboration-launch-week`, STACKED on `price-discovery/pr4-alert-pause` (#129, unmerged) because it restates PR 4's alert evaluator. Land order: migration BEFORE Edge deploy (worker writes the new column).
+- Decisions: 6.1 launch week only (= Q2); 6.2 bulk wrong-match RPC skips launch-week pairs (= Q8) — operator confirmed 2026-12-03.
+- Next: IC building.
+- Blocker: lands after #129.
+
 ## price-discovery-pr4-alert-pause
 - Status: in-progress
 - Owner: lead (new-release-cooling-off session), run mode (a) Agent-Teams (operator, 2026-12-03); build delegated to an ic-specialist
