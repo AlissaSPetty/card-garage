@@ -96,6 +96,30 @@ describe("DealCard condition", () => {
   });
 });
 
+describe("DealCard verify-listing caution", () => {
+  const CAUTION = "Verify listing — unusually low";
+
+  it.each([60, 61, 85])("shows at a %i%% headline discount", (pct) => {
+    renderCard({ ...DEAL, headline_discount_pct: pct }, SESSION);
+    expect(screen.getByText(CAUTION)).toBeInTheDocument();
+  });
+
+  it.each([0, 33, 59])("is hidden at a %i%% headline discount", (pct) => {
+    renderCard({ ...DEAL, headline_discount_pct: pct }, SESSION);
+    expect(screen.queryByText(CAUTION)).not.toBeInTheDocument();
+  });
+
+  it("keys on the headline discount, not the comp-based discount_pct", () => {
+    renderCard({ ...DEAL, discount_pct: 70, headline_discount_pct: 40 }, SESSION);
+    expect(screen.queryByText(CAUTION)).not.toBeInTheDocument();
+  });
+
+  it("is shown for signed-out visitors too", () => {
+    renderCard({ ...DEAL, headline_discount_pct: 65 }, null);
+    expect(screen.getByText(CAUTION)).toBeInTheDocument();
+  });
+});
+
 describe("DealCard price anchors", () => {
   // DEAL: sold_avg_cents 18000, tcg_market_cents 15000 — TCGplayer is the
   // lower anchor, so it's the headline and the comp becomes the footnote.

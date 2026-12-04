@@ -12,6 +12,21 @@ import { resolveDealAnchors, type DealAnchor as DealAnchorValue } from "./dealAn
 import type { DealRow } from "./useDealFinder";
 
 /**
+ * Headline discount (percent) at or above which the card asks the shopper to
+ * verify the listing. A listing this far under BOTH price anchors is more often
+ * the wrong card/printing or an unstated-condition copy than a real bargain
+ * (deal-listing-identity diagnosis), so it reads as a caution, not a better
+ * deal. Client-only — no view column; the deal row is unchanged.
+ */
+export const VERIFY_LISTING_DISCOUNT_PCT = 60;
+
+/** True when the deal's headline discount warrants the "Verify listing" caution. */
+export function dealNeedsVerification(deal: Pick<DealRow, "headline_discount_pct">): boolean {
+  return Number.isFinite(deal.headline_discount_pct) &&
+    deal.headline_discount_pct >= VERIFY_LISTING_DISCOUNT_PCT;
+}
+
+/**
  * One deal card — an active eBay BIN listing priced under the same card+finish
  * sold comp. Shared between the standalone `/deals` page (`DealsPage`) and the
  * Price Alerts page's "25% off" tab (`alerts/DealsTab`). The "View on eBay"
@@ -51,6 +66,7 @@ export default function DealCard({
   // measured against that same lower anchor server-side, and the exact numbers
   // the min-discount filter and discount/savings sorts read (useDealFinder).
   const { headline, footnote } = resolveDealAnchors(deal);
+  const needsVerification = dealNeedsVerification(deal);
 
   return (
     <li className="deal-card">
@@ -87,6 +103,13 @@ export default function DealCard({
             <span className="deal-card-condition-chip">{deal.bin_condition}</span>
           ) : (
             <span className="text-muted">Condition not stated</span>
+          )}
+          {/* Caution, not a promotion: at >= VERIFY_LISTING_DISCOUNT_PCT the
+              listing is often a different printing or condition than the
+              title search matched. Plain visible text, so it reads the same
+              for screen readers; no colour-only meaning. */}
+          {needsVerification && (
+            <span className="deal-card-verify">Verify listing — unusually low</span>
           )}
         </div>
 

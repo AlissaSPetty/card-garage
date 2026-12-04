@@ -4451,6 +4451,24 @@ html[data-theme="dark"] .cd-meta-grid-cell {
   border: 1px solid var(--cg-border, rgba(128, 128, 128, 0.25));
 }
 
+/* "Verify listing — unusually low" caution (deal-listing-identity): shown at a
+   >= 60% headline discount. The palette has no caution/amber token (see the
+   .cg-downgrade-banner note), so it borrows --cg-danger the same way
+   .deal-card-badge borrows --cg-success: tinted fill + border, full-strength
+   text. The copy carries the meaning; the colour only marks it. */
+.deal-card-verify {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--cg-danger);
+  background: color-mix(in srgb, var(--cg-danger) 12%, var(--cg-surface));
+  border: 1px solid color-mix(in srgb, var(--cg-danger) 30%, var(--cg-surface));
+}
+
 .deal-card-actions {
   /* Above the stretched-link overlay, or the buttons stop being clickable. */
   position: relative;
