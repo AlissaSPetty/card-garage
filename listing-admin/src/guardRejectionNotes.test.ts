@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   buildGuardRejectionNotes,
   buildGuardVerdict,
+  guardDailyTitle,
+  launchWeekSplitLabel,
   oneInN,
   withOtherBucket,
   pctOf,
@@ -351,5 +353,45 @@ describe("buildGuardVerdict", () => {
       expect(v.detail.length).toBeLessThanOrEqual(160);
       expect(v.action.length).toBeLessThanOrEqual(110);
     }
+  });
+});
+
+describe("launchWeekSplitLabel (price-discovery PR 8)", () => {
+  it("names the launch-week subset of a total", () => {
+    expect(launchWeekSplitLabel(12, 85)).toBe("of which 12 launch week");
+    expect(launchWeekSplitLabel(1234, 15700)).toBe(`of which ${(1234).toLocaleString()} launch week`);
+  });
+
+  it("renders nothing when the column is absent (migration not applied / old cached shape)", () => {
+    expect(launchWeekSplitLabel(undefined, 85)).toBeNull();
+    expect(launchWeekSplitLabel(null, 85)).toBeNull();
+  });
+
+  it("renders nothing for zero, a bad number, or no total", () => {
+    expect(launchWeekSplitLabel(0, 85)).toBeNull();
+    expect(launchWeekSplitLabel(Number.NaN, 85)).toBeNull();
+    expect(launchWeekSplitLabel(3, 0)).toBeNull();
+  });
+
+  it("never claims more launch-week rejections than the total", () => {
+    expect(launchWeekSplitLabel(9, 5)).toBe("of which 5 launch week");
+  });
+
+  it("is optional on the summary type: a pre-migration summary still builds notes", () => {
+    const s = summary();
+    expect(s.launch_week_24h).toBeUndefined();
+    expect(() => buildGuardRejectionNotes(s, [])).not.toThrow();
+  });
+});
+
+describe("guardDailyTitle (price-discovery PR 8)", () => {
+  it("appends the launch-week share when there is one", () => {
+    expect(guardDailyTitle("2026-12-04", 40, 7)).toBe("2026-12-04: 40 rejections (7 launch week)");
+  });
+
+  it("keeps the original tooltip when the share is absent or zero", () => {
+    expect(guardDailyTitle("2026-12-04", 40, undefined)).toBe("2026-12-04: 40 rejections");
+    expect(guardDailyTitle("2026-12-04", 40, 0)).toBe("2026-12-04: 40 rejections");
+    expect(guardDailyTitle("2026-12-04", 0, 0)).toBe("2026-12-04: 0 rejections");
   });
 });

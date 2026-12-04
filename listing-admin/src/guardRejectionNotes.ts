@@ -30,6 +30,15 @@ export type GuardRejectionSummary = {
   newest_rejected_at: string | null;
   processed_24h: number;
   rejection_rate_pct: number | null;
+  /**
+   * Appended by 20261107000000 (price-discovery PR 8): the subsets of
+   * total_24h / total_7d / total_30d whose card was in presale / launch week
+   * on the rejection's UTC date. Optional: absent until that migration is
+   * applied, and in an older IDB-cached shape.
+   */
+  launch_week_24h?: number | null;
+  launch_week_7d?: number | null;
+  launch_week_30d?: number | null;
 };
 
 export type GuardRejectionBreakdownRow = {
@@ -63,6 +72,35 @@ export function pctOf(n: number, total: number): number {
 
 const fmtPct = (n: number) => `${n.toFixed(1)}%`;
 const fmtInt = (n: number) => n.toLocaleString();
+
+/**
+ * "of which N launch week" under a rejection total (price-discovery PR 8).
+ * Launch-week refusals are the guard comparing against a presale / launch TCG
+ * anchor, not calibration drift, so the panel names them instead of letting
+ * them read as noise. null — render nothing — when the count is absent
+ * (migration not applied / old cached shape), zero, or there is no total.
+ */
+export function launchWeekSplitLabel(
+  launchWeek: number | null | undefined,
+  total: number,
+): string | null {
+  if (launchWeek == null || !Number.isFinite(launchWeek) || launchWeek <= 0 || total <= 0) {
+    return null;
+  }
+  return `of which ${fmtInt(Math.min(launchWeek, total))} launch week`;
+}
+
+/** Tooltip for one daily-volume column, with its launch-week share when known. */
+export function guardDailyTitle(
+  day: string,
+  count: number,
+  launchWeek: number | null | undefined,
+): string {
+  const base = `${day}: ${fmtInt(count)} rejections`;
+  return launchWeek != null && launchWeek > 0 && count > 0
+    ? `${base} (${fmtInt(Math.min(launchWeek, count))} launch week)`
+    : base;
+}
 
 /**
  * Percent change between two equal-length windows. Returns null when the prior

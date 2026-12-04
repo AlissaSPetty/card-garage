@@ -8,6 +8,8 @@ import { relativeTime } from "./adminTime";
 import SoldCompOutlierPanel from "./SoldCompOutlierPanel";
 import {
   buildGuardRejectionNotes,
+  guardDailyTitle,
+  launchWeekSplitLabel,
   buildGuardVerdict,
   oneInN,
   withOtherBucket,
@@ -156,7 +158,8 @@ type GuardRejectionRow = {
   rejected_at: string;
 };
 
-type GuardDailyRow = { day: string; count: number };
+// launch_week_count: appended by 20261107000000; optional until it is applied.
+type GuardDailyRow = { day: string; count: number; launch_week_count?: number | null };
 
 /**
  * Breakdown panels, in the order an operator should read them: what the guard
@@ -186,6 +189,23 @@ function compactNum(n: number): string {
   if (n < 10_000) return n.toLocaleString();
   if (n < 1_000_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}K`;
   return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+}
+
+/**
+ * "of which N launch week" under a guard-rejection KPI (price-discovery PR 8).
+ * Renders nothing when the count is absent or zero.
+ */
+function LaunchWeekSplit({ n, total }: { n: number | null | undefined; total: number }) {
+  const label = launchWeekSplitLabel(n, total);
+  if (!label) return null;
+  return (
+    <span
+      className="gw-kpi-sub"
+      title="Refused while the card's set was in presale or release week (days 0-7), when the TCG anchor is not yet a settled price."
+    >
+      {label}
+    </span>
+  );
 }
 
 const GUARD_DIMENSIONS: { key: string; title: string; note: string }[] = [
@@ -476,7 +496,9 @@ export default function AdminPage(_props: Props) {
       const [summary, breakdown, daily, recent] = await Promise.all([
         supabase.from("admin_sold_guard_rejection_summary").select("*").maybeSingle(),
         supabase.from("admin_sold_guard_rejection_breakdown").select("dimension, label, count"),
-        supabase.from("admin_sold_guard_rejection_daily").select("day, count"),
+        // "*" (not an explicit list) so the appended launch_week_count column
+        // (20261107000000) is picked up without breaking before it exists.
+        supabase.from("admin_sold_guard_rejection_daily").select("*"),
         supabase
           .from("sold_comp_guard_rejections")
           .select("id, pokemon_card_image_id, card_type, source, rejected_average_cents, sample_size, baseline_market_cents, baseline_low_cents, baseline_high_cents, rejected_at")
@@ -640,6 +662,10 @@ export default function AdminPage(_props: Props) {
                 <div className="gw-kpi">
                   <span className="gw-kpi-value">{compactNum(guardSummary.total_24h)}</span>
                   <span className="gw-kpi-label">24 hours</span>
+                  <LaunchWeekSplit
+                    n={guardSummary.launch_week_24h}
+                    total={guardSummary.total_24h}
+                  />
                 </div>
                 <div className="gw-kpi">
                   <span className="gw-kpi-value">
@@ -659,10 +685,18 @@ export default function AdminPage(_props: Props) {
                   <span className="gw-kpi-label">
                     7 days{guardTrend !== null ? " vs prior" : ""}
                   </span>
+                  <LaunchWeekSplit
+                    n={guardSummary.launch_week_7d}
+                    total={guardSummary.total_7d}
+                  />
                 </div>
                 <div className="gw-kpi">
                   <span className="gw-kpi-value">{compactNum(guardSummary.total_30d)}</span>
                   <span className="gw-kpi-label">30 days</span>
+                  <LaunchWeekSplit
+                    n={guardSummary.launch_week_30d}
+                    total={guardSummary.total_30d}
+                  />
                 </div>
                 <div className="gw-kpi">
                   <span className="gw-kpi-value">
@@ -761,7 +795,7 @@ export default function AdminPage(_props: Props) {
                     <div
                       key={d.day}
                       className="gw-col"
-                      title={`${d.day}: ${d.count.toLocaleString()} rejections`}
+                      title={guardDailyTitle(d.day, d.count, d.launch_week_count)}
                     >
                       <span className="gw-col-cap">
                         {d.count === guardDailyMax && d.count > 0 ? compactNum(d.count) : " "}
