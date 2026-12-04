@@ -31,6 +31,7 @@ import {
   type MarketCardType,
 } from "./rss_market.ts";
 import { serviceClient } from "./supabase_admin.ts";
+import { listingMismatchReason } from "./deal_listing_identity.ts";
 
 type ServiceAdmin = ReturnType<typeof serviceClient>;
 
@@ -136,11 +137,42 @@ export async function ingestBrowseListingsForFinish(
     price_cents: number;
   }[] = [];
 
-  for (const listing of listings) {
+  // Listing identity (deal-listing-identity): judge every Browse result's
+  // title against the catalog card, then write ONLY the passing ones, in
+  // REVERSE Best Match order — so the FIRST passing (best-ranked) listing is
+  // processed last and ends up both the linked listing (listing_url /
+  // ebay_item_id) and the ring-last price_cents_history entry, which is what
+  // market_deal_finder reads as bin_price_cents. When nothing passes, link
+  // Best Match #1 alone and store its non-null reason (normal timestamps, so
+  // the row stays fresh and the deal view can exclude it on the reason).
+  const sealed = isSealedProduct(card);
+  const judged = listings.map((listing) => ({
+    listing,
+    reason: listingMismatchReason({
+      title: listing.title,
+      cardName,
+      cardSet,
+      cardNumber,
+      rarity: card.rarity ?? null,
+      isSealed: sealed,
+    }),
+  }));
+  const passing = judged.filter((j) => j.reason === null);
+  const toProcess = passing.length > 0
+    ? [...passing].reverse()
+    : judged.slice(0, 1);
+
+  for (const { listing, reason } of toProcess) {
     listingsProcessed++;
     const nowIso = new Date().toISOString();
     const price = listing.priceCents;
     const ship = listing.shipping;
+    const identityFields = {
+      listing_title: listing.title ?? null,
+      leaf_category_id: listing.leafCategoryId ?? null,
+      condition_id: listing.conditionId ?? null,
+      listing_mismatch_reason: reason,
+    };
 
     if (!row) {
       const prices = appendUniquePriceRing([], price);
@@ -167,6 +199,7 @@ export async function ingestBrowseListingsForFinish(
           ebay_item_id: listing.itemId,
           listing_url: listing.itemWebUrl,
           listing_condition: listing.condition,
+          ...identityFields,
           last_ingest_at: nowIso,
         })
         .select(
@@ -206,6 +239,7 @@ export async function ingestBrowseListingsForFinish(
         listing_url: listing.itemWebUrl,
         ebay_item_id: listing.itemId,
         listing_condition: listing.condition,
+        ...identityFields,
         quantity: 1,
         listed_date: listing.listedDate ?? row.listed_date,
       }).eq("id", row.id);
@@ -251,6 +285,7 @@ export async function ingestBrowseListingsForFinish(
       listing_url: listing.itemWebUrl,
       ebay_item_id: listing.itemId,
       listing_condition: listing.condition,
+      ...identityFields,
       card_name: cardName || row.card_name,
       quantity: 1,
       listed_date: listing.listedDate ?? row.listed_date,
@@ -289,6 +324,26 @@ export async function ingestBrowseListingsForFinish(
           price_cents: price,
         });
       }
+    }
+  }
+
+  // Active observations keep covering EVERY Browse result, as before this
+  // filter existed: market_observed_qty_poll_targets() seeds qty-poll targets
+  // from them, so a listing the identity rule did not link must not silently
+  // drop out of that pool (a deliberate non-change; see the PR notes).
+  if (recordActiveObservations && row) {
+    const written = new Set(toProcess.map((j) => j.listing));
+    const obsAt = new Date().toISOString();
+    for (const listing of listings) {
+      if (written.has(listing)) continue;
+      activeObsBatch.push({
+        pokemon_card_image_id: card.id,
+        market_rss_card_id: row.id,
+        card_type: String(cardType),
+        ebay_item_id: listing.itemId,
+        observed_at: obsAt,
+        price_cents: listing.priceCents,
+      });
     }
   }
 
