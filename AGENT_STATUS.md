@@ -131,6 +131,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## deal-listing-identity
+- Status: in-progress
+- Owner: lead (deal-listing-identity session, Agent-Teams mode); IC: ic-specialist
+- Updated: 2026-12-04T05:00Z
+- Task: Stop wrong-listing "deals" on `/deals` (`market_deal_finder`). Step 1 (read-only diagnosis): re-measure the deep-discount population (≥50/≥60% off, comp and TCG agree within ±33%), hand-label ~60, measure per-signal precision/recall, recommend a rule. Branch `deal-listing-identity` off main `cce692e`.
+- Next: IC runs Step 1 → lead verifies → report to operator with the 4 decision gates (hard exclusions, deep-discount hide vs caution, alerts/emails scope, view restate now vs fold into price-discovery PR 7).
+- Blocker: none. Migration: will take `20261106000000` (`20261103`–`20261105` reserved by `new-release-cooling-off`). PR 7 (`20261104000000`, also restates `market_deal_finder`) not started as of 2026-12-04, so only one restate at a time; lean is a SQL helper the view calls.
+
 ## new-release-cooling-off
 - Status: in-progress
 - Owner: lead (new-release-cooling-off session); per-PR run mode asked fresh each PR
