@@ -133,11 +133,13 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## deal-listing-identity
 - Status: blocked
-- Owner: lead (deal-listing-identity session, Agent-Teams mode); IC: ic-specialist
-- Updated: 2026-12-04T05:20Z
-- Task: Stop wrong-listing "deals" on `/deals` (`market_deal_finder`). Step 1 diagnosis DONE + lead-verified (artifacts in `/tmp/dli/`). Finding: `market_rss_cards.rss_title` is our canonical string (38,070/38,070 rows), not the eBay title; `quantity` is constant; ingest links the LAST search result. ~half of deals are not the matched card/condition (46/86 random sample). Title-token rule: 82/82 precision on 150 labelled rows, 0 genuine hidden, needs the real title stored first.
-- Next: operator decisions: (1) add `market_rss_cards.listing_title` + store the Browse title; (2) ingest links first result that passes the check instead of the last; (3) hide played/damaged or identity-only; (4) caution badge ≥60%; (5) interim catalog-only exclusion (142 hidden) now?; (6) alerts tab / emails same view; (7) helper fn + one-line view restate at `20261106000000` vs fold into PR 7.
-- Blocker: operator decisions above. PR 7 (`20261104000000`) not started.
+- Owner: lead (deal-listing-identity session, Agent-Teams mode); IC: ic-specialist; cross-model reviewer: decision-reviewer (fable)
+- Updated: 2026-12-04T06:10Z
+- Task: Stop wrong-listing "deals" on `/deals` (`market_deal_finder`). Step 1 diagnosis DONE + lead-verified (`/tmp/dli/`): `rss_title` is our canonical string, not the eBay title; ingest links the LAST search result; ~half of deals are not the matched card/condition.
+- Agreed plan (lead + reviewer, awaiting OPERATOR approval): (1) nullable `market_rss_cards.listing_title`/`leaf_category_id`/`condition_id`, written in all 3 ingest branches incl. the sold-side Browse fallback; (2) filter to passing listings, processed in reverse so the first passing one is last (keeps ring-last = linked `bin_cents`); zero-passing → link Best Match #1 with a non-null reason; (3) TS rule computes stored `listing_mismatch_reason` at ingest (no SQL twin); hide played (incl. LP-MP) + identity mismatches; FP fixes: name/set-aware FAKE/LOT tokens, singles-only opened/display/bundle/Nx, no bare-number fallback, not/never-played guard; gate = 0 genuine hidden on 150 labelled + synthetic genuine set (incl. 151 / Base Set 2 with structured numbers); (4) client-only "Verify listing — unusually low" badge at ≥60% on DealCard; (5) interim conjunct `(listing_title is null and <catalog rule>)`, same qualifier list as the TS rule (one fixture); (6) alerts DealsTab follows via the view; there are NO deal emails; (7) own PR AFTER price-discovery PR 7 (#131, `20261105000000`): next free number ≥20261106000000, predicate-only restate copied from #131's MERGED body, header cites the source, diff in review.
+- Follow-ups (not this PR): pre-filter `BrowseBinListing[]` before the sold-side `browse_estimate` P25 (worker-written, needs its own before/after); same-listing ingest branch never re-appends price (stale `bin_cents`); add variant words to the eBay query for Jumbo/Staff/Stamp sets; delivered-price (shipping) question, 266 deals.
+- Next: operator approves the plan → wait for #131 merged + applied (price-discovery-lead-94 will ping) → confirm prod view body matches the file → IC builds.
+- Blocker: operator approval; #131 merge + apply.
 
 ## new-release-cooling-off
 - Status: in-progress
