@@ -25,12 +25,15 @@ export type MarketSoldCompRow = {
   max_price_cents: number | null;
   most_recent_sold_price_cents: number | null;
   most_recent_sold_end_at: string | null;
+  /** 20261104000000 — read by CardDetailPage's eBay Sold card (via the prefetch cache). */
+  launch_week_included?: boolean | null;
 };
 
-// Includes last_verified_empty_at so hover-prefetched rows (cache key
-// ["card-detail-sold-comps", id]) carry every field CardDetailPage renders.
+// Includes last_verified_empty_at (and launch_week_included) so hover-prefetched
+// rows (cache key ["card-detail-sold-comps", id]) carry every field
+// CardDetailPage renders.
 export const SOLD_COMP_SELECT =
-  "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, source_confidence, last_checked_at, last_verified_empty_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at";
+  "id, pokemon_card_image_id, card_type, average_price_cents, sample_size, updated_at, source, source_confidence, last_checked_at, last_verified_empty_at, min_price_cents, max_price_cents, most_recent_sold_price_cents, most_recent_sold_end_at, launch_week_included";
 
 export const SET_VALUE_RANK_MIN_CENTS = 100;
 
