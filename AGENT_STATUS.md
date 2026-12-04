@@ -143,10 +143,13 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## price-discovery-pr6-corroboration-launch-week
 - Status: in-progress
 - Owner: lead (new-release-cooling-off session), run mode (a) Agent-Teams (operator, 2026-12-03); build delegated to an ic-specialist
-- Updated: 2026-12-03T08:45Z
+- Updated: 2026-12-04T02:00Z
 - Task: PR 6 — `sold_comp_corroboration_dated()` wrapper (launch week → cant_tell); `admin_sold_comp_outliers` restated from 20261086000000 (corroboration via wrapper + appended `price_discovery_phase` + `launch_week_included`); `due_sold_threshold_alerts()` restated from PR 4's 20261103000000 → wrapper; `mark_pricecharting_wrong_match_bulk()` skips launch-week pairs; TS `soldCompCorroboration`/`soldTrustFor` launch-week aware; outlier panel "Hide launch week" (default on) + phase chip + Wrong-match disabled; PLUS persist `market_sold_comps.launch_week_included` (nullable boolean) written by the worker (operator 2026-12-03, resolves the PR 5 deviation). Migration `20261104000000` (next free above PR 4's 20261103). Branch `price-discovery/pr6-corroboration-launch-week`, STACKED on `price-discovery/pr4-alert-pause` (#129, unmerged) because it restates PR 4's alert evaluator. Land order: migration BEFORE Edge deploy (worker writes the new column).
 - Decisions: 6.1 launch week only (= Q2); 6.2 bulk wrong-match RPC skips launch-week pairs (= Q8) — operator confirmed 2026-12-03.
-- Next: IC building.
+- BUILT (IC ic-specialist, 1247eff..82c0a55, 8 commits). LEAD-VERIFIED 2026-12-04: restates diffed independently — `due_sold_threshold_alerts` (from PR 4's 20261103000000: wrapper swap only), `mark_pricecharting_wrong_match_bulk` (from 20261080000000: launch-week skip + `skipped.launch_week`), `admin_sold_comp_outliers` (from 20261086000000: corroboration → wrapper in place, appended price_discovery_phase / launch_week_included / price_discovery_day); root jest 23 / 687; `tsc -b` clean; vitest 100 / 1432; DB integration 11 suites / 221. Worker writes `launch_week_included` as an always-boolean on every comp upsert.
+- LAND ORDER (critical): #129 merged + its migration applied → apply `20261104000000` → THEN merge this PR. The frontend (catalogTile select, card detail, outlier panel) and the worker both name the new column; Vercel deploys main on merge, so merging before the migration breaks the catalog grid / card-detail sold-comp queries and every worker comp write.
+- NOT verified: prod apply, browser pass. Known limits: `false` ≠ "no launch-week sales" (flag marks only PR 5's day 8–97 fallback); outlier facet counts still include launch-week rows; public pages don't show the note.
+- Next: PR opened; awaiting operator landing decision.
 - Blocker: lands after #129.
 
 ## price-discovery-pr4-alert-pause
