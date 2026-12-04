@@ -132,12 +132,12 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## deal-listing-identity
-- Status: in-progress
+- Status: blocked
 - Owner: lead (deal-listing-identity session, Agent-Teams mode); IC: ic-specialist
-- Updated: 2026-12-04T05:00Z
-- Task: Stop wrong-listing "deals" on `/deals` (`market_deal_finder`). Step 1 (read-only diagnosis): re-measure the deep-discount population (≥50/≥60% off, comp and TCG agree within ±33%), hand-label ~60, measure per-signal precision/recall, recommend a rule. Branch `deal-listing-identity` off main `cce692e`.
-- Next: IC runs Step 1 → lead verifies → report to operator with the 4 decision gates (hard exclusions, deep-discount hide vs caution, alerts/emails scope, view restate now vs fold into price-discovery PR 7).
-- Blocker: none. Migration: will take `20261106000000` (`20261103`–`20261105` reserved by `new-release-cooling-off`). PR 7 (`20261104000000`, also restates `market_deal_finder`) not started as of 2026-12-04, so only one restate at a time; lean is a SQL helper the view calls.
+- Updated: 2026-12-04T05:20Z
+- Task: Stop wrong-listing "deals" on `/deals` (`market_deal_finder`). Step 1 diagnosis DONE + lead-verified (artifacts in `/tmp/dli/`). Finding: `market_rss_cards.rss_title` is our canonical string (38,070/38,070 rows), not the eBay title; `quantity` is constant; ingest links the LAST search result. ~half of deals are not the matched card/condition (46/86 random sample). Title-token rule: 82/82 precision on 150 labelled rows, 0 genuine hidden, needs the real title stored first.
+- Next: operator decisions: (1) add `market_rss_cards.listing_title` + store the Browse title; (2) ingest links first result that passes the check instead of the last; (3) hide played/damaged or identity-only; (4) caution badge ≥60%; (5) interim catalog-only exclusion (142 hidden) now?; (6) alerts tab / emails same view; (7) helper fn + one-line view restate at `20261106000000` vs fold into PR 7.
+- Blocker: operator decisions above. PR 7 (`20261104000000`) not started.
 
 ## new-release-cooling-off
 - Status: in-progress
