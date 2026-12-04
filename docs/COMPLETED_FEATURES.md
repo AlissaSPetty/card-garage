@@ -21,6 +21,31 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Price alerts pause during a card's launch week (new-release price discovery, PR 4)
+
+**Landed:** built 2026-12-03 on branch `price-discovery/pr4-alert-pause` (commits `8e91af8`, `faeeeea`, plus this docs commit). **Not merged, migration `20261103000000` not applied to prod.** PR 4 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md`. Uses `20261103000000`, not the plan's reserved `20261101000000`, which would sort before the already-applied `20261102000000`.
+
+**What it does (user's view).** A sold-threshold or graded price alert on a card in presale or launch week (release day 0–7) does not fire, because week-1 sales run 2–5× the settled price. Alerts are paused, not dropped (operator decision 4.2): users can still create them, and the card-detail form says "Alerts for this card start after its launch week (day 8)." From day 8 an alert whose condition still holds fires under the normal rules. Graded alerts pause too (decision 4.1). `hot_mover_enter` needed no change: PR 3's delta gate already keeps launch-week cards out of Hot 24 entries.
+
+**Surfaces.** Migration `20261103000000_alerts_launch_week_pause.sql` restates `due_sold_threshold_alerts()` (from `20261086000000`) and `due_graded_sold_alerts()` (from `20260725000000`) verbatim, plus one predicate each: `coalesce(price_discovery_phase(c.set_release_date, <sealed>, current_date), '') not in ('presale', 'launch_week')`. The `coalesce` keeps cards with no release date firing. Same return shapes, SECURITY INVOKER, and grants/revokes as the sources. `PriceAlertsPanel.tsx` takes new `releaseDate`/`isSealed` props from `CardDetailPage` (data already loaded, no new fetch) and shows a `.cd-alert-launch-hint` line.
+
+**Verified (local only).**
+- Restate proof: `diff -u` of each source body vs its restated body shows only the added predicate and comment.
+- On the local stack, before applying, the live `prosrc` of both functions matched the source files. After applying, `prosecdef`/`provolatile`/`proconfig`/`proacl` and the result types were unchanged.
+- New opt-in DB suite `alertsLaunchWeek.integration.test.ts` (14 tests). Sold: day 3, day 0, day 7, presale and sealed launch week return no row; day 8, day 400 and a NULL release date return a row. Graded: launch week and presale return no row; day 8 and NULL return a row. Deferred, both evaluators: an alert created during launch week with its condition true does not fire, then fires once `set_release_date` moves so the card is on day 8.
+- Mutation checks: without the migration (the live definitions as they were before), 9 of 14 fail, and every positive case passes, so the fixtures would otherwise fire. With a NULL-unsafe `not (phase in (...))` form, both NULL-date tests fail.
+- Regression suites alertSubscriptions, alertsPage, gradedAlerts, soldCompCorroboration, priceDeltaLaunchGate and observedLaunchWeek all pass (170/170 with the new suite). Vitest `PriceAlertsPanel.test.tsx` (7) checks the hint is shown on day 3, day 7, presale and sealed, and hidden on day 8, with no date and before the form opens.
+
+**Not verified / limitations.**
+- No prod apply, no deployed `alert-dispatcher` tick, no browser pass of the hint line (desktop or the ≤480px stacked form).
+- **Deferred firing needs a value change after creation.** Both re-fire gates need a change-only write newer than `coalesce(last_triggered_at, created_at)`: a `market_sold_comp_snapshots` row (sold) or a `price_changed_at` (graded). A launch-week card's comp usually changes (the worker re-checks the 5 newest sets every 12/24 h, and launch-week prices move), so a day-2 alert normally fires on the first dispatcher tick of day 8 (UTC). If the comp has not changed since the alert was created, the alert waits for the next change. That is the same rule as before this PR. The plan's B.5 wording ("which the worker keeps writing through launch week") holds only in that usual case.
+- On day 8 the alert compares against the comp as it stands. A PriceCharting/Browse comp can still reflect launch-week sales then (PR 5 only trims the observed leg), so a day-8 firing is not guaranteed to be launch-free.
+- A rolling or bogus `set_release_date` that is not pinned reads as day 0 forever and would pause that set's alerts indefinitely (the same exposure as PR 3's delta gate; caught by `suspicious_release_dates`).
+- The `/alerts` page's create form (`alerts/AlertAddForm.tsx`, `NewAlertPopover.tsx`) does not show the hint. Its row model has no release date, and it is out of scope for this PR.
+- `due_sold_threshold_alerts()` keeps its existing EXECUTE grants: PUBLIC/anon/authenticated, as `20260710000000` left them. That is harmless (SECURITY INVOKER, owner-only RLS on `alert_subscriptions`), but it differs from the graded evaluator's service_role-only posture. Not changed here.
+
+---
+
 ## Observed sold comp drops launch-week sales; launch-week empties don't park cards dormant (new-release price discovery, PR 5)
 
 **Landed:** built 2026-12-02 on branch `price-discovery/pr5-observed-launch-week`, stacked on `price-discovery/pr3-delta-gate`. **Not merged, migration `20261102000000` not applied to prod, worker not deployed.** PR 5 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (B.2). **Land order: migration before the Edge deploy.** If the worker ships first, the new RPC errors, the leg logs it and falls back to the old behaviour, so nothing breaks, but it is noisy.

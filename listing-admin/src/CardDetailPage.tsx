@@ -1371,6 +1371,8 @@ export default function CardDetailPage({
               currentTcgCentsForAlertFinish={currentTcgCentsForAlertFinish}
               canWriteAlerts={!alertWriteGate.blocked}
               alertsBlockedNote={alertWriteGate.note}
+              releaseDate={card?.set_release_date ?? null}
+              isSealed={sealedProduct}
             />
 
             {/* Owned by Collectors — aggregate count across all users' raw +

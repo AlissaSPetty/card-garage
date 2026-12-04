@@ -134,41 +134,52 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## new-release-cooling-off
 - Status: in-progress
 - Owner: lead (new-release-cooling-off session); per-PR run mode asked fresh each PR
-- Updated: 2026-12-03T00:20Z
+- Updated: 2026-12-04T05:01Z
 - Task: Umbrella for `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (spec branch `new-release-price-discovery-spec`, docs PR #121). Show new-set prices live as "price discovery" (singles 60 d, sealed 45 d, provisional until the ME06 re-measure ~2027-01-05); quarantine launch week (presale + days 0–7) from derived systems. Step 0 DONE 2026-12-01: operator accepted all 11 recommendations + PR 1 gates (recorded in the plan decisions log); spec pushed as docs PR #121; ME06 day-60 re-measure reminder routine set for 2027-01-05T14:00Z (`trig_01B7eA1fggxxmydeeTPEE69p`).
-- PRs: [x] PR 1 display chip (#122 merged) / latest-sale-first / public-page caveats · [x] PR 2 movement since release (#123 merged) + chart markers · [ ] PR 3 SQL/Edge phase helpers + delta/Hot 24 gate (`20261100000000`) · [ ] PR 4 alert pause (`20261101000000`) · [ ] PR 5 observed comp + dormancy (`20261102000000`) · [ ] PR 6 corroboration → cant_tell, outliers (`20261103000000`; #120 MERGED 2026-12-02 as c973b1f — unblocked) · [ ] PR 7 deal finder (`20261104000000`) · [ ] PR 8 digest baselines (`20261105000000`; #119 merged — restate from `20261091000000`. ALSO folds in, by agreement with the sold-source lead 2026-12-02, the `qty_delta_stalled` detail fix: `floor(v_qty_delta_stale_days * 6)` → `* 12` and comment "~18 poll ticks" → "~36 poll ticks" (qty poll 12×/day since #119); flag in PR 8 body as a deliberate non-additive line; docs PR #124 references it)
-- Next: PR 3 (#125) built + lead-verified, now based on main, awaiting landing decision; PR 5 (#127) built + lead-verified, stacked on PR 3 (PR 3 branch merged in 2026-12-03); then PR 4 — ask (a)/(b) + gate 4.2; then PR 5 immediately after (operator-approved order 2026-12-02: 3 → 5 → 4 → 6 → 7 → 8). PR 1 (#122) + PR 2 (#123) open, awaiting landing decisions (merge order #121 → #122 → #123).
+- PRs: [x] PR 1 display chip (#122 merged) / latest-sale-first / public-page caveats · [x] PR 2 movement since release (#123 merged) + chart markers · [x] PR 3 (#125 merged, `20261100000000` applied 2026-12-03) SQL/Edge phase helpers + delta/Hot 24 gate (`20261100000000`) · [ ] PR 4 alert pause (`20261103000000` — renumbered: 20261101 would sort before the applied 20261102) · [x] PR 5 observed comp + dormancy (#127 merged, `20261102000000` applied 2026-12-03) · [ ] PR 6 corroboration → cant_tell, outliers + `launch_week_included` column (next free number at build; #120 MERGED 2026-12-02 as c973b1f — unblocked) · [ ] PR 7 deal finder (next free number at build) · [ ] PR 8 digest baselines (next free number at build; #119 merged — restate from `20261091000000`. ALSO folds in, by agreement with the sold-source lead 2026-12-02, the `qty_delta_stalled` detail fix: `floor(v_qty_delta_stale_days * 6)` → `* 12` and comment "~18 poll ticks" → "~36 poll ticks" (qty poll 12×/day since #119); flag in PR 8 body as a deliberate non-additive line; docs PR #124 references it)
+- Next: PR 4 built + lead-verified, PR open (branch `price-discovery/pr4-alert-pause`). MIGRATION NUMBERING (2026-12-03): reservations below 20261102 are unusable (out-of-order vs prod); each remaining PR takes the next free number above the newest applied migration at build time — PR 4 = 20261103000000. Then PR 6 (+ persist `launch_week_included` column, operator 2026-12-03), PR 7, PR 8 (+ digest ×12 fix). PR 6 is being built on top of this branch (`price-discovery/pr6-corroboration-launch-week`, migration `20261104000000`, restates `due_sold_threshold_alerts()` from PR 4's `20261103000000`) — merge PR 4 first. Pending: operator-run un-park SQL `/tmp/pd/pr5_unpark_proposal.sql` (not run by lead).
 - Blocker: none. Pre-PR-3 prod measurements DONE 2026-12-02 (operator re-authed CLI; `/tmp/pd/a.sql`, `b1`–`b5`, recorded in the plan on #121): b1 clean; b2 zero launch-week observed sales; b4 101 pairs gated, 0 in Hot 24 (stale launch-period deltas); b5 ME06 sealed 15/23 already dormant, ME07 presale sealed 16/22 on empty streak 1–2 (PR 5 time-sensitive).
 
-## price-discovery-pr5-observed-launch-week
+## price-discovery-pr4-alert-pause
 - Status: in-progress
+- Owner: lead (new-release-cooling-off session), run mode (a) Agent-Teams (operator, 2026-12-03); build delegated to an ic-specialist
+- Updated: 2026-12-04T05:01Z
+- Task: PR 4 — pause `due_sold_threshold_alerts()` (restate from `20261086000000`) and `due_graded_sold_alerts()` (restate from `20260725000000`) in presale/launch week; `PriceAlertsPanel` hint line. `due_hot_mover_alerts()` unchanged (PR 3 keeps launch-week cards out of entries). Migration `20261103000000`. Branch `price-discovery/pr4-alert-pause` off main `cce692e`.
+- Decisions: 4.1 graded pause too (= Q5); 4.2 paused not dropped — deferred firing on day 8 (operator "go with recommendations", 2026-12-03).
+- BUILT (IC ic-specialist, 8e91af8..0aaadcf). LEAD-VERIFIED 2026-12-03: both restates diffed independently — additions only (sold from 20261086000000 +13 lines, graded from 20260725000000 +8 lines; NULL-safe `coalesce(phase,'') not in ('presale','launch_week')` — the plan's `not (… in …)` would have silenced undated cards); root jest 23 / 672; `tsc -b` clean; vitest 99 / 1416; DB integration 7 suites / 170 (alertsLaunchWeek 14, mutation-checked). Deferred firing: holds when a value-changing comp snapshot / graded price change lands after the alert's creation (normal for newest sets); otherwise waits for the next change (pre-existing rule). Adjacent, NOT fixed: `/alerts` page create form has no hint; `due_sold_threshold_alerts()` still EXECUTE-able by anon/authenticated (invoker + owner-only RLS, harmless). NOT verified: prod apply, dispatcher tick, browser pass of the hint.
+- PR #129 OPEN. schema-drift red is EXPECTED pre-apply (its diff = exactly `due_sold_threshold_alerts()` + `due_graded_sold_alerts()`, prod still on the old bodies); re-run after `supabase db push`. Branch level with main (`cce692e`).
+- Next: awaiting operator landing decision. Migration only + frontend; no Edge change, so order is free.
+- Blocker: none
+
+## price-discovery-pr5-observed-launch-week
+- Status: done
 - Owner: lead (new-release-cooling-off session), run mode (a) Agent-Teams (operator, 2026-12-02); build delegated to an ic-specialist
-- Updated: 2026-12-02T08:30Z
+- Updated: 2026-12-03T07:30Z
 - Task: PR 5 — `market_observed_sold_summary_since()` (migration `20261102000000`, reserved, free) + worker reads post-launch-week observed summary once enough later sales exist (else full summary flagged `raw.launch_week_included`) + launch-week empties don't advance `consecutive_empty_sold_count` (dormancy). Branch `price-discovery/pr5-observed-launch-week`, STACKED on `price-discovery/pr3-delta-gate` (#125; needs its Edge `price_discovery.ts`). Land order: migration BEFORE Edge deploy.
 - Decisions: 5.1 existing bar on post-launch events; 5.2 fallback = full summary flagged; 5.3 launch week only (operator "yes", 2026-12-02; recorded in plan decisions log on #121).
 - Measured 2026-12-02 (prod read-only, re-run): b2 zero presale/launch-week observed sales (effect nil today); b5 ME06 sealed 15/23 dormant, ME06 singles 1 dormant, ME07 presale sealed 16/22 on empty streak 1–2, 0 parked.
 - BUILT (IC ic-specialist, 00f7b7f..128fabb, 4 commits). LEAD-VERIFIED 2026-12-02: new fn body diffed independently against the `market_observed_sold_summary` view (20261008000000, newest on all refs) — identical except the WHERE (card/finish params + `greatest(p_since, now()-90d)`); worker diff reviewed (cut only day 8–97, RPC skipped when full row fails the bar, RPC error → pre-PR-5 behaviour, launch-week empty keeps streak + never parks); root jest 23 / 672 pass; `tsc -b` clean; vitest 96 / 1367 pass; DB integration 10 suites / 191 pass (`/tmp/pd/sbwork` stack; observedLaunchWeek drives real processSoldFinish with eBay stubbed). Deviations: `raw.launch_week_included` in-memory + log only (market_sold_comps has no raw column; lead-approved; persisting = operator follow-up, suggested with PR 6); flag only when launch-week events actually present; launch-week empty never parks even at streak ≥ 3; sale exactly at cut instant excluded (`>`). Un-park proposal `/tmp/pd/pr5_unpark_proposal.sql` (16 rows: 15 ME06 sealed parked 2026-09-05 = day −62, 1 ME06 single parked day 1) presented to operator, NOT run. NOT verified: prod apply/deploy.
-- Next: awaiting operator landing decision. Lands after #125 (stacked; PR 3 branch merged in 2026-12-03, doc conflicts only). Migration BEFORE Edge deploy.
+- LANDED 2026-12-03: #127 merged (`cce692e`), operator applied `20261102000000` (shortly after CI deployed the worker — degraded-safe window). LEAD PROD-VERIFIED (read-only): fn present, anon EXECUTE false, service_role true; worker wrote 66 comps in the 30 min after deploy. NOT checked: Edge logs. Un-park SQL left to operator (not run). `launch_week_included` column → PR 6 (operator 2026-12-03).
 - Blocker: none
 
 ## price-discovery-pr3-delta-gate
-- Status: in-progress
+- Status: done
 - Owner: lead (new-release-cooling-off session, picked up 2026-12-02), run mode (a) Agent-Teams (operator, 2026-12-02); build delegated to an ic-specialist
-- Updated: 2026-12-02T07:05Z
+- Updated: 2026-12-04T05:01Z
 - Task: PR 3 — `price_discovery_*` SQL phase helpers + Edge `_shared/listing/price_discovery.ts` + parity fixture/test + launch-week delta gate (`old_in_launch_week`) in `refresh_tcgplayer_price_deltas()` restated verbatim from `20261070000000`. Migration `20261100000000` (reserved, free). Branch `price-discovery/pr3-delta-gate`, STACKED on `price-discovery/pr1-display` (#122 unmerged; parity test needs its `priceDiscovery.ts`); retarget to main after #122 merges.
 - Decisions: gate 3.1 = launch week keyed on the OLD snapshot leg (Step 0 / plan decisions log).
 - BUILT (IC ic-specialist, 93bf60e..6d75970, 4 commits). LEAD-VERIFIED 2026-12-02: restate of `refresh_tcgplayer_price_deltas()` diffed independently against 20261070000000 — additions only (pokemon_card_images join, `old_in_launch_week`, 3 CASE arms gated) + grants re-asserted from 20260607213016; root jest 22 suites / 649 pass; `tsc -b` clean; vitest 96 files / 1367 pass; DB integration (priceDiscovery, priceDeltaLaunchGate, finishTriSync, priceOverrideSuppression, soldCompCorroboration) 5 suites / 172 pass on the IC's isolated local stack (`/tmp/pd/sbwork`, project_id pdpr3-tcgcard, ports 553xx — the shared local volume was stale). Local explain: full refresh ~+8%, steady re-run +39% (354 → 491 ms). Prod baseline catalog-finalize (30 d, 60 runs): p50 18.9 s / p90 26.5 s / max 32.8 s, delta_refresh_ms p50 18.8 s / p90 26.4 s. Landing queries (read-only): `/tmp/pd/pr3_settled_snapshot.sql` + `pr3_settled_diff.py` (check c), `pr3_settled_agg.sql`, `pr3_post_checks.sql` (a/b; dry run today: 0 launch-week in Hot 24/sealed/entries, 4 ME07 presale sealed carry a delta → expect 0 after). NOT verified: prod apply + post-landing checks; Edge module has no consumer until PR 5; `deno check` only in an isolated dir (root tsconfig interferes in place).
-- Next: PR opened; awaiting operator landing decision. #122 + #123 merged 2026-12-03; origin/main merged into this branch (doc conflicts only); #125 now based on main.
+- LANDED 2026-12-03: #125 merged (`6ac0929`), operator applied `20261100000000` + ran `refresh_tcgplayer_price_deltas()`. LEAD PROD-VERIFIED (read-only): (a)/(b) 0 launch-week cards in Hot 24 / sealed movers / entries, 0 launch-week cards carry a delta (5 before); (c) 44 "settled" (release < today−120) cards changed — ALL ME05: Pitch Black (2026-07-17), exactly b4's predicted 44 cards / 61 pairs: their newest pair's OLD leg was a launch-week price (stale July delta), each verified to have a gated pair; no other card changed. Plan check (c)'s premise (settled = unaffected) was wrong for cards unchanged since launch week. schema-drift failed on the merge (ran before db push), re-run green. catalog-finalize after apply (read-only, `/tmp/pd/pr3_finalize_post.sql`): ONE post-apply run so far — 2026-12-04 01:05Z, 25.0 s total / 24.8 s delta refresh, vs 30-d baseline p50 18.9 s / p90 26.5 s / max 32.8 s and the two prior nights' ~17.1–17.7 s. Inside the historical band, above the recent nights; one sample — re-check after a few more nightlies (the 12-04 00:50Z run is absent from the log).
 - Blocker: none
 
 ## price-discovery-pr1-display
-- Status: in-progress
+- Status: done
 - Owner: lead (new-release-cooling-off session), run mode (a) Agent-Teams (operator, 2026-12-01); build delegated to an ic-generalist
-- Updated: 2026-12-02T05:15Z
+- Updated: 2026-12-04T05:01Z
 - Task: PR 1 of `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` — `priceDiscovery.ts` (pure), "Price discovery · day N" / "Presale" chip incl. sealed (retire `NEW_RELEASE_WINDOW_DAYS`), latest-sale-first eBay Sold card, Recent sales list + `ResearchTabs.initialTabId`, `/collection` band → `price-discovery`, Home/Sets chips, public-page meta phrase + omit JSON-LD `offers` in presale/launch week. Branch `price-discovery/pr1-display` off origin/main (c973b1f). No migration.
 - Decisions: gates 1.1–1.4 = recommendations (see plan decisions log).
 - BUILT (IC, d208033..50dc439, 8 commits). LEAD-VERIFIED 2026-12-02: `tsc -b` clean; vitest 96 files / 1367 tests pass; root jest 21 suites / 581 pass (all re-run by lead); diff reviewed (priceDiscovery.ts boundaries, CardPricingPanel headline, CatalogGrid sealed gate, ResearchTabs async initialTabId, astro offers gate, collection values untouched). IC: public-pages `npm run build` OK. NOT verified: browser pass; prod re-measure (CLI auth lacks access to hfkjjzgueqljzosatjhd).
-- Next: awaiting operator landing decision. #121 MERGED 2026-12-03; origin/main merged into this branch 2026-12-03 (conflicts in AGENT_STATUS.md + COMPLETED_FEATURES.md, both sides kept).
+- LANDED 2026-12-03: #122 merged to main (no migration; Vercel deploys on push). NOT verified: browser pass.
 - Blocker: none
 
 ## sold-source-corroboration
@@ -194,14 +205,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none
 
 ## price-discovery-pr2-release-movement
-- Status: in-progress
+- Status: done
 - Owner: lead (new-release-cooling-off session), run mode (b) direct (operator, 2026-12-02)
-- Updated: 2026-12-02T05:32Z
+- Updated: 2026-12-04T05:01Z
 - Task: PR 2 — movement since release (card detail TCGplayer line, free/anon) + release bands on the paid price-history chart + launch markers / range footnote / Net-today caption / since-added note on `/collection`. Branch `price-discovery/pr2-release-movement`, STACKED on PR 1's branch (needs its `priceDiscovery.ts`); PR base = `price-discovery/pr1-display`, retarget to main after #122 merges. No migration.
 - Decisions: gates 2.1 show to free/anon, 2.2 ≥5% share, 2.3 median of days 0–7 (recommendations; 2.1/2.2 = Step 0 Q4/Q9).
 - Verified: `tsc -b` clean; vitest 98 files / 1408 pass; root jest 21 / 581 pass. NOT verified: browser pass; Recharts bands only via pure `releaseChartBands()`.
-- Next: awaiting operator landing decision.
-- Blocker: lands after #122.
+- LANDED 2026-12-03: #123 merged to main (no migration; Vercel deploys on push). NOT verified: browser pass.
+- Blocker: none
 
 ## ppt-graded-only
 - Status: done

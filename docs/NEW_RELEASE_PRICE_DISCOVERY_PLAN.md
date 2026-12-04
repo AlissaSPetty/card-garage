@@ -1054,6 +1054,17 @@ Record every decision-gate answer here, dated, so parallel agents don't re-ask. 
   also fixes the `qty_delta_stalled` detail tick count (`* 6` → `* 12`, "~18" → "~36"
   poll ticks; qty poll 12×/day since #119). A deliberate non-additive line — flag it in
   PR 8's body.
+- **2026-12-03 (operator, "go with recommendations"):** PR 4 gates 4.1 graded alerts pause
+  too (= Q5) and 4.2 paused not dropped (deferred firing on day 8). The PR 5 deviation
+  — `launch_week_included` not persisted (market_sold_comps has no jsonb) — is resolved
+  by adding a nullable column in PR 6. Migration numbering: reservations at or below
+  `20261102000000` are unusable once 20261102 is applied (out-of-order push); each
+  remaining PR takes the next free number above the newest applied migration (PR 4 =
+  `20261103000000`).
+- **2026-12-03 (PR 3 landed):** post-landing check (c) found 44 cards in the
+  release < today − 120 cohort changed — all ME05: Pitch Black, exactly b4's prediction
+  (stale launch-week deltas on cards whose price had not moved since launch week).
+  Expected behaviour; the check's premise was too strong.
 
 ---
 
