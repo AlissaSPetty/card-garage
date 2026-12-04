@@ -38,7 +38,8 @@ export default function DealsTab({ session }: { session: Session }) {
       <p className="cg-cd-methodology">
         Active eBay Buy-It-Now listings for the same card and finish, priced at least{" "}
         {MIN_DISCOUNT_PCT}% under both recent sold prices (eBay sold data from our own tracking or
-        third-party sold aggregates) and the TCGplayer market price — never asking prices.
+        third-party sold aggregates) and the TCGplayer market price — never asking prices.{" "}
+        Sets in their first week aren&apos;t shown — launch prices aren&apos;t a fair baseline yet.
       </p>
 
       {error ? (

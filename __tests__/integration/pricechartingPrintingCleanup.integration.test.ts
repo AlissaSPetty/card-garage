@@ -215,6 +215,11 @@ function runMigrationInRolledBackTxn(): Run {
 begin;
 ${seedSql()}
 ${dealKeysSql("DEALS_BEFORE")}
+-- Later migrations APPEND columns to market_deal_finder (20261105000000:
+-- set_release_date), and create or replace view cannot drop columns, so
+-- replaying this migration's older view body would fail. Drop it first (cascade
+-- takes the dependent admin view too); the whole run is rolled back below.
+drop view if exists public.market_deal_finder cascade;
 ${migration}
 ${migration}
 select 'RESULT:' || json_agg(row_to_json(r))::text from (

@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Deal finder hides launch week and labels the discovery window (new-release price discovery, PR 7)
+
+**Landed:** built 2026-12-04 on `price-discovery/pr7-deal-finder` off `main` (post PR 6). **Not merged; migration `20261105000000` not applied.** Run directly by the lead (operator chose (b)).
+
+**What it does.** `/deals` (and the alerts page's deals tab) no longer shows deals on cards in presale or their first week after release: both anchors — the TCGplayer market and the sold comp — are hype prices then, so "at least 20% under both" can still be above the settled price, on the affiliate surface. From day 8 the deal shows with a neutral "Price discovery · day N" chip (tooltip: "Prices for this set are still settling — compare against recent sales.") until day 59 (44 for sealed). Both pages gain one sentence: "Sets in their first week aren't shown — launch prices aren't a fair baseline yet." Cards with no release date are unaffected.
+
+**Surfaces.** Migration `20261105000000_deal_finder_launch_week.sql`: `market_deal_finder` restated verbatim from `20261079000000` + one NULL-safe WHERE conjunct + `set_release_date` appended last; grant re-asserted. `useDealFinder.ts` (`DealRow.set_release_date`, select), `DealCard.tsx` (chip, `DEAL_DISCOVERY_TOOLTIP`), `DealsPage.tsx`, `alerts/DealsTab.tsx`. Unchanged on purpose: `market_comps_next_deal_cards()`, `admin_deal_coverage`.
+
+**Verified.** Restate diff (generated from the source text, `/tmp/pd/pr7_view.diff`): the appended column + the predicate, nothing else. Root jest 23 suites / 687; `tsc -b` clean; vitest 100 files / 1,435 (3 new `DealCard` chip cases; chip forced off → 2 fail). DB integration (isolated local stack): new `markSold.integration.test.ts` block — hidden at day 0 / 3 / 7, presale, sealed launch week; shown at day 8 / 10 with `set_release_date`; undated + settled kept; anon reads the column and sees the same hide — 8 of 14 fail against the pre-PR-7 view. `pricechartingPrintingCleanup.integration.test.ts`'s replay harness now drops the view before re-running `20261079000000` (an older body can't drop the appended column); 28/29 pass — the one failure ("listed every low-side PriceCharting deal before the migration") expects the pre-`20261079000000` view and fails on any DB at migration head, independent of this PR. Prod (read-only, 2026-12-04): 0 deals in presale/launch week (nothing hidden today), 2 in discovery (labelled).
+
+**Not verified.** Prod apply; browser pass of the chip on `/deals` and the alerts deals tab; anon REST read against prod.
+
+---
+
 ## Sold-comp corroboration reads "can't tell" in launch week; outlier queue phase column + wrong-match skip (new-release price discovery, PR 6)
 
 **Landed:** built 2026-12-04 on branch `price-discovery/pr6-corroboration-launch-week`, stacked on `price-discovery/pr4-alert-pause` (open PR #129). Commits `1247eff` (migration), `ff43ddd` (worker), `47abedc` (trust/TS), `39c0e4c` (outlier panel), `87dfb9e` (integration tests), `6436161` (card-detail note), plus this docs commit. **Not merged, migration `20261104000000` not applied to prod, worker not deployed.** PR 6 of 8 in `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` (B.3). Uses `20261104000000` (next free above PR 4's `20261103000000`), not the plan's stale `20261103000000`.
