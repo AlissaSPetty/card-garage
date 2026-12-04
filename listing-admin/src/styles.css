@@ -3352,6 +3352,13 @@ html[data-theme="dark"] .gw-verdict--warn .gw-verdict-chip { color: #f7a76c; }
   color: var(--cg-text-muted, var(--neutral-600));
   margin-top: 0.1em;
 }
+/* "of which N launch week" (price-discovery PR 8): a subset, so it reads
+   quieter than the label it qualifies. Same muted token — never dimmer. */
+.gw-kpi-sub {
+  font-size: 0.66rem;
+  color: var(--cg-text-muted, var(--neutral-600));
+  font-style: italic;
+}
 .gw-delta { font-size: 0.72rem; font-weight: 600; margin-left: 0.25em; }
 /* More rejections is not good news, so "up" wears the warning color. */
 .gw-delta--up { color: var(--pk-orange-500); }
