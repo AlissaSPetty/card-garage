@@ -8,6 +8,9 @@
 //      outlier_growth WARN) and reports them as outliers_launch_week; an
 //      undated card (NULL phase) stays IN outlier_count; outliers_acknowledged
 //      is unchanged (all phases); outlier_growth still fires on settled growth.
+//      Day-8 rebase: outliers that were launch week at the previous digest's
+//      run date and are not today rebase yesterday's count
+//      (outliers_left_launch_week), so they do not read as growth.
 //   2. guard_rejections_24h stays the total; guard_rejections_24h_launch_week
 //      is the subset whose card was in presale / launch week on the
 //      rejection's UTC date.
@@ -312,6 +315,72 @@ describeIfEnabled("digest + guard stats launch-week baselines (20261107000000, i
       expect(delta(dates.day2, "launch_week_count")).toBe(1);
       expect(delta(dates.day3, "launch_week_count")).toBe(1);
       expect(delta(dates.day13, "launch_week_count")).toBe(1);
+    });
+  });
+
+  describe("day-8 rebase: outliers returning from launch week are not growth", () => {
+    // Previous digest ran yesterday (UTC); the set released 8 days ago, so it
+    // was on day 7 (launch week) at that run and is on day 8 (discovery) now.
+    const prevRow = (outlierCountFrom: string) =>
+      `insert into public.data_health_digest (day_utc, ran_at, healthy, issue_count, issues, metrics)
+       select current_date - 1, (current_date - 1)::timestamptz + interval '13 hours', true, 0, '[]'::jsonb,
+              jsonb_build_object('outlier_count', (${outlierCountFrom}))
+       on conflict (day_utc) do update set ran_at = excluded.ran_at, metrics = excluded.metrics;`;
+    const day8 = [61, 62, 63, 64, 65, 66];
+    const fresh = [71, 72, 73, 74, 75, 76];
+    let base: Digest;
+    let day8Run: Digest;
+    let control: Digest;
+    let noPrev: Digest;
+    beforeAll(() => {
+      const out = psql(
+        txn([
+          "create temp table pr8_d1 as select public.run_data_health_digest(false) as d;",
+          // Yesterday's outlier_count = today's baseline, so any WARN is growth seeded here.
+          prevRow("select d -> 'metrics' -> 'outlier_count' from pr8_d1"),
+          digestLine("BASE"),
+          ...day8.map((n) => insertCard(n, -8)),
+          ...day8.map(insertOutlierComp),
+          digestLine("DAY8"),
+          // Control: six genuinely new settled outliers on top still WARN.
+          ...fresh.map((n) => insertCard(n, -365)),
+          ...fresh.map(insertOutlierComp),
+          digestLine("CONTROL"),
+        ]),
+      );
+      base = JSON.parse(out.BASE) as Digest;
+      day8Run = JSON.parse(out.DAY8) as Digest;
+      control = JSON.parse(out.CONTROL) as Digest;
+      const out2 = psql(
+        txn([
+          "delete from public.data_health_digest where day_utc = current_date - 1;",
+          ...day8.map((n) => insertCard(n, -8)),
+          ...day8.map(insertOutlierComp),
+          digestLine("NOPREV"),
+        ]),
+      );
+      noPrev = JSON.parse(out2.NOPREV) as Digest;
+    });
+
+    it("six day-8 outliers re-enter outlier_count without tripping outlier_growth", () => {
+      expect(day8Run.issues.filter((i) => i.code === "outlier_growth")).toHaveLength(0);
+      expect(num(day8Run, "outlier_count") - num(base, "outlier_count")).toBe(6);
+      expect(num(day8Run, "outliers_launch_week") - num(base, "outliers_launch_week")).toBe(0);
+    });
+
+    it("outliers_left_launch_week reports the rebase (6)", () => {
+      expect(num(day8Run, "outliers_left_launch_week") - num(base, "outliers_left_launch_week")).toBe(6);
+    });
+
+    it("control: six new settled outliers on top still WARN outlier_growth", () => {
+      const w = control.issues.filter((i) => i.code === "outlier_growth");
+      expect(w).toHaveLength(1);
+      expect(num(control, "outlier_count") - num(day8Run, "outlier_count")).toBe(6);
+    });
+
+    it("no previous digest row: no error, outliers_left_launch_week = 0", () => {
+      expect(num(noPrev, "outliers_left_launch_week")).toBe(0);
+      expect(noPrev.issues.filter((i) => i.code === "outlier_growth")).toHaveLength(0);
     });
   });
 

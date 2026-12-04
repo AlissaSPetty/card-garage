@@ -1078,7 +1078,10 @@ Record every decision-gate answer here, dated, so parallel agents don't re-ask. 
   PR 7, `20261106000000` is reserved by `deal-listing-identity`. View-name correction:
   `admin_guard_rejection_stats` does not exist; `20260921000000` created three views
   (`admin_sold_guard_rejection_summary` / `_breakdown` / `_daily`). PR 8 appends columns
-  to summary and daily; breakdown is untouched.
+  to summary and daily; breakdown is untouched. Day-8 rebase (code-review finding,
+  operator-approved): outliers that were launch week at the previous digest's run date
+  and are not today are added to yesterday's `outlier_count` before the `outlier_growth`
+  check (metric `outliers_left_launch_week`), so their return on day 8 is not read as growth.
 
 ---
 

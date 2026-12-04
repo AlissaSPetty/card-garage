@@ -29,6 +29,19 @@
 --       no WARN, an operator's verdict is a verdict whatever the phase, and it
 --       keeps a clean partition -- outlier_count + outliers_launch_week +
 --       outliers_acknowledged = every row of admin_sold_comp_outliers.
+--    b2. day-8 rebase (code-review finding, operator-approved 2026-12-04):
+--       because (a) keys on TODAY's phase, every unrefreshed, unreviewed
+--       launch-week outlier re-enters outlier_count on day 8 and would trip
+--       outlier_growth once per release. The same single scan also counts the
+--       unacknowledged outliers that are not launch week today but were as of
+--       the previous digest's run date (UTC date of its ran_at, a new one-row
+--       select from the row v_prev comes from); yesterday's outlier_count is
+--       rebased by that amount before the growth check (only when it exists).
+--       New metric outliers_left_launch_week = the rebase (0 without one). The
+--       outlier_growth WARN condition and detail format are unchanged; the
+--       detail prints the rebased previous value. Known imprecision: a comp
+--       first written today on a card that just crossed day 8 is folded in as
+--       "returned", not growth — acceptable for one day per release.
 --    c. new metric guard_rejections_24h_launch_week = the subset of
 --       guard_rejections_24h whose card was in presale / launch week on the
 --       rejection's UTC date. guard_rejections_24h stays the TOTAL (unchanged
@@ -107,6 +120,8 @@ declare
   -- Launch-week split (20261107000000, price-discovery PR 8, gate 8.1).
   v_outliers_launch_week int;  -- unacknowledged outliers in presale / launch week
   v_guard_rejections_24h_launch_week int; -- 24 h refusals of a presale / launch-week card
+  v_prev_ran_on date;          -- UTC date of the previous digest run (outlier rebase)
+  v_outliers_left_launch_week int; -- unacked outliers out of launch week since that run
   v_stale_ratio_pct numeric;  -- % of PRICED sold comps not checked in 21 d (20260915000000)
   v_empty_placeholders int;   -- sample_size=0 rows: no sold data ever found (not a failure)
   v_hot_stale       int;      -- hot movers with no sold check in 48 h
@@ -282,6 +297,13 @@ begin
   -- Unacknowledged vs acknowledged outliers (20260721000000). A verdict only
   -- counts while its pinned value still matches the current comp — the view
   -- nulls review_verdict otherwise. Definer owner passes is_operator().
+  -- 20261107000000: the previous digest's run date (UTC), read from the same
+  -- row v_prev is read from below — needed here so the outlier scan can count
+  -- the outliers that left launch week since that run (one scan of the view).
+  select (ran_at at time zone 'utc')::date into v_prev_ran_on
+    from public.data_health_digest
+   where day_utc = current_date - 1;
+
   select count(*) filter (where review_verdict is distinct from 'confirmed_correct'),
          count(*) filter (where review_verdict = 'confirmed_correct')
          -- 20261107000000 (price-discovery PR 8, gate 8.1): the unacknowledged
@@ -290,8 +312,24 @@ begin
          -- coalesce: an undated card (NULL phase) is NOT launch week.
          , count(*) filter (where review_verdict is distinct from 'confirmed_correct'
                               and coalesce(price_discovery_phase, '') in ('presale', 'launch_week'))
+         -- 20261107000000 (day-8 rebase, code review): unacknowledged outliers
+         -- that are NOT launch week today but WERE as of the previous digest's
+         -- run date — returned from launch week since the previous digest, not
+         -- growth. 0 when there is no previous digest (NULL date -> NULL phase).
+         -- Same sealed rule as the view (blank card_number); launch week is
+         -- type-independent anyway.
+         , count(*) filter (where review_verdict is distinct from 'confirmed_correct'
+                              and coalesce(price_discovery_phase, '') not in ('presale', 'launch_week')
+                              and coalesce((select public.price_discovery_phase(
+                                                     c.set_release_date,
+                                                     (c.card_number is null or btrim(c.card_number) = ''),
+                                                     v_prev_ran_on)
+                                              from public.pokemon_card_images c
+                                             where c.id = pokemon_card_image_id), '')
+                                  in ('presale', 'launch_week'))
     into v_outliers, v_outliers_acked
          , v_outliers_launch_week
+         , v_outliers_left_launch_week
     from public.admin_sold_comp_outliers;
   -- outlier_count (and so the outlier_growth WARN) excludes them: launch-week
   -- comps sit outside [0.25, 4] x a presale/launch TCG anchor by nature, so a
@@ -589,6 +627,20 @@ begin
     from public.data_health_digest
    where day_utc = current_date - 1;
   v_prev_outliers  := (v_prev ->> 'outlier_count')::numeric;
+  -- 20261107000000 (day-8 rebase): outlier_count excludes launch week by
+  -- TODAY's phase, so on day 8 every unrefreshed, unreviewed launch-week
+  -- outlier re-enters it at once and would trip outlier_growth — the
+  -- once-per-release alarm gate 8.1 exists to stop. Those rows were in
+  -- yesterday's outliers_launch_week, not its outlier_count: returned from
+  -- launch week since the previous digest — not growth. Rebase yesterday's
+  -- count by them before the growth check. The outlier_growth detail
+  -- therefore prints the REBASED previous value; outliers_left_launch_week
+  -- reports the amount (0 when nothing was rebased).
+  if v_prev_outliers is not null then
+    v_prev_outliers := v_prev_outliers + v_outliers_left_launch_week;
+  else
+    v_outliers_left_launch_week := 0;
+  end if;
   v_prev_stale_pct := (v_prev ->> 'stale_ratio_pct')::numeric;
 
   -- Series group taxonomy (20261045000000): series values in the catalog that
@@ -1031,7 +1083,8 @@ begin
     'observed_cards_ge20_30d', v_obs_ge20_cards_30d);
   v_metrics := v_metrics || jsonb_build_object(
     'outliers_launch_week', v_outliers_launch_week,
-    'guard_rejections_24h_launch_week', v_guard_rejections_24h_launch_week);
+    'guard_rejections_24h_launch_week', v_guard_rejections_24h_launch_week,
+    'outliers_left_launch_week', v_outliers_left_launch_week);
 
   insert into public.data_health_digest
     (day_utc, ran_at, healthy, issue_count, issues, metrics)
