@@ -15,6 +15,7 @@
  */
 import { AnchoredPopover, useAnchoredPopover } from "./ui/AnchoredPopover";
 import {
+  ANY_CONDITION_TITLE,
   soldSampleCountLabel,
   soldSourceMeta,
   soldStaleness,
@@ -132,6 +133,9 @@ function ReceiptBody({
             "Last update time unknown."
           )}
         </li>
+        {receipt.anyCondition && (
+          <li data-testid="sold-trust-receipt-any-condition">Any condition: {ANY_CONDITION_TITLE}</li>
+        )}
         <li
           className={
             assessment.flagged || assessment.disagreement ? "sold-trust-receipt-warn" : undefined

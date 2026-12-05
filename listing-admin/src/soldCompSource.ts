@@ -549,6 +549,77 @@ export function uncorroboratedReason(marketCents: number | null | undefined): st
     : "Disagrees with TCGplayer market — possible wrong match";
 }
 
+// ---------------------------------------------------------------------------
+// Condition gap (outlier-condition-gap, operator decision 2026-12-05, option
+// c). PriceCharting's ungraded ("loose") price is over sales in ANY raw
+// condition; TCGplayer's market price is near-mint. For older cards most raw
+// sales are played, so a correct PriceCharting match can sit well under the
+// TCG market. Display-only: neither helper changes a trust tier, an alert or
+// the portfolio blend, so there is no SQL / Edge copy to keep in sync. The
+// operator-side twin is SQL sold_comp_likely_condition_gap() (20261109000000,
+// admin_sold_comp_outliers.likely_cause), which can also read the mapping;
+// these helpers deliberately key only on what the client sees.
+// ---------------------------------------------------------------------------
+
+/** Sets released in this year or earlier get the "any condition" note (rule F's vintage cut). */
+export const ANY_CONDITION_MAX_RELEASE_YEAR = 2013;
+
+/** Tooltip / receipt copy for the "any condition" note. */
+export const ANY_CONDITION_TITLE =
+  "PriceCharting's ungraded price covers sales in any raw condition, and most raw sales of older cards are played. TCGplayer's market price is for near-mint copies, so the two can differ a lot for the same card.";
+
+function releaseYear(release: string | null | undefined): number | null {
+  const y = release ? Number(String(release).slice(0, 4)) : NaN;
+  return Number.isFinite(y) ? y : null;
+}
+
+/**
+ * (a) True when a sold value should carry the "any condition" note: it comes
+ * from PriceCharting and the card's set released in
+ * ANY_CONDITION_MAX_RELEASE_YEAR or earlier. Undated cards get no note (the
+ * silence-on-unknown convention).
+ */
+export function soldCompAnyCondition(
+  source: string | null | undefined,
+  card: Pick<SoldCompBaselineCard, "set_release_date"> | null | undefined,
+): boolean {
+  if (source !== "pricecharting") return false;
+  const y = releaseYear(card?.set_release_date);
+  return y != null && y <= ANY_CONDITION_MAX_RELEASE_YEAR;
+}
+
+/**
+ * (b) True when the card-detail price row should HEADLINE TCGplayer and show
+ * the PriceCharting sold value second: the "any condition" note applies AND
+ * the comp sits BELOW its own finish's TCG market by the corroboration rule's
+ * low-side `near` or `uncorroborated` class.
+ *
+ * Why those two classes: low-side `near` is already a 33-75% discount to the
+ * near-mint market (band-dependent, see soldCompCorroborationFromCents) and
+ * `uncorroborated` more — headlining that number misprices a near-mint copy,
+ * whether the cause is condition or a wrong match (the client cannot tell
+ * the two apart and does not need to: TCG first is right for both).
+ * `corroborated` stays as is (the comp agrees within the band) and
+ * `cant_tell` stays as is (no own-finish market, a self-inconsistent detail,
+ * a sub-$0.99 market, or launch week — nothing trustworthy to promote; this
+ * also covers vintage "Unlimited"/"1st Edition" finish keys the rule does not
+ * read). High-side disagreement is not a condition gap and is untouched.
+ */
+export function soldCompConditionGapHeadlinesTcg(
+  compCents: number | null | undefined,
+  source: string | null | undefined,
+  cardType: string | null | undefined,
+  card: SoldCompBaselineCard | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!soldCompAnyCondition(source, card)) return false;
+  if (compCents == null || !Number.isFinite(compCents)) return false;
+  const { marketCents } = corroborationBaseline(cardType, card);
+  if (marketCents == null || compCents >= marketCents) return false;
+  const c = soldCompCorroboration(compCents, cardType, card, now);
+  return c === "near" || c === "uncorroborated";
+}
+
 /**
  * Sources whose `sample_size` counts real SOLD transactions (a PPT/observed
  * aggregate, or the legacy real-sold APIs) rather than active listings. The
@@ -754,6 +825,12 @@ export type SoldTrustReceipt = {
   confidence: number | null;
   sampleSize: number | null;
   updatedAt: string | null;
+  /**
+   * The value is a PriceCharting any-condition price on a pre-2014 card
+   * (`soldCompAnyCondition`) — the receipt explains the near-mint gap.
+   * Optional so hand-built receipts (legend, tests) need not set it.
+   */
+  anyCondition?: boolean;
 };
 
 /**
@@ -797,6 +874,7 @@ export function soldTrustFor(
       confidence: row.source_confidence,
       sampleSize: row.sample_size,
       updatedAt: row.updated_at,
+      anyCondition: soldCompAnyCondition(row.source, card),
     },
   };
 }

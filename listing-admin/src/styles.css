@@ -5204,6 +5204,22 @@ html[data-theme="dark"] .cd-price-source-card {
   margin-top: 4px;
 }
 
+/* Condition gap (20261109000000): the "any condition" note on a pre-2014
+   PriceCharting sold value, and the eBay Sold card shown second when its
+   value sits well under TCGplayer's near-mint market. Size only — the
+   muted-copy legibility rule (CLAUDE.md #10) rules out dimming. */
+.cd-price-source-any-condition {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--neutral-500);
+  border-bottom: 1px dotted currentColor;
+  cursor: help;
+}
+
+.cd-price-source-card--secondary .cd-market-price-value {
+  font-size: 1.15rem;
+}
+
 .cd-price-source-sample-count {
   font-weight: 700;
   color: var(--neutral-700);
