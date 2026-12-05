@@ -132,12 +132,12 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## outlier-condition-gap
-- Status: in-progress
-- Owner: lead (outlier-condition-gap session, Agent-Teams mode); IC: ic-specialist (ocg-build)
-- Updated: 2026-12-05T07:10Z
-- Task: Step 2 build delegated. Operator decisions (2026-12-05): gate 1 = rule F (same printing + release <= 2013 + TCG self-consistent finish-level; sample P 0.85 / R 0.73); gate 2 = label (`likely_cause`) + default panel filter, not hide; gate 3 = display (c) both — "any condition" note on PriceCharting values for sets released <= 2013 + TCGplayer headline when the gap rule applies (portfolio blend untouched); gate 4 = matcher guard IN this PR (foreign-language refuse + required variant markers, HGSS10/11 exempt). Step 1 lists: /tmp/outlier_review_{a_wrong_match,b_confirmed_correct,c_needs_eyes}.csv (123/58/160) — operator executes in /admin, never via RPC from agents.
-- Next: IC builds on branch `outlier-condition-gap` (migration 20261109000000); lead verifies + prod SELECT before/after; pause for landing decision.
-- Blocker: none.
+- Status: paused
+- Owner: lead (outlier-condition-gap session, Agent-Teams mode); IC: ic-specialist (ocg-build); reviewer: ocg-reviewer (fable)
+- Updated: 2026-12-05T07:48Z
+- Task: Step 2 BUILT + REVIEWED on branch `outlier-condition-gap` (not pushed). Migration 20261109000000: `sold_comp_likely_condition_gap()` (rule F) -> `admin_sold_comp_outliers.likely_cause` + facet; digest outlier_count excludes condition gaps (new outliers_condition_gap / outliers_left_condition_gap / outliers_condition_gap_keys, day-boundary rebase). Matcher guard: English-first/refuse foreign lines + measured required markers. Panel hides condition gaps by default. Card detail + public pages: "any condition" note (release <= 2013) + TCGplayer headline on low-side near/uncorroborated PriceCharting gaps; portfolio blend untouched. Prod SELECT: 56/347 rows labelled; digest outlier_count 343 -> 287 as of 2026-12-05. Review loop: round 1 = 3 minors (fixed fe47441, 9d69d91), round 2 = CLEAN. Tests: Jest 873/873, Vitest 1469/1469, tsc clean, astro check/build OK, DB integration 70/70 (local).
+- Next: operator landing decision — push branch + open PR; after merge, `supabase db push` of 20261109000000 (operator-run); browser pass of panel toggle + card-detail swap (signed-in operator); operator works review lists /tmp/outlier_review_{a,b,c}_*.csv in /admin.
+- Blocker: operator landing decision.
 
 ## deal-listing-identity
 - Status: done
