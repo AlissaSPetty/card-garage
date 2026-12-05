@@ -125,12 +125,21 @@ export function soldSourceTooltip(
  *
  * Returns null when there is nothing honest to say. Callers must treat null
  * as "omit the sentence" and never fall back to a generic one.
+ *
+ * Condition gap (20261109000000, review R1-3): `opts` lets the public page
+ * carry the same caveat its on-page panel shows. `anyCondition`
+ * (`soldCompAnyCondition`) adds "(any raw condition)" to a PriceCharting
+ * sentence; `belowNearMint` (`soldCompConditionGapHeadlinesTcg`, the case
+ * where the panel shows TCGplayer first) says the value sits below the
+ * near-mint TCGplayer price. Both are ignored for every other source, and
+ * omitting `opts` keeps the old wording.
  */
 export function soldMetaDescriptionPhrase(
   source: string | null | undefined,
   averagePriceCents: number | null | undefined,
   sampleSize: number | null | undefined,
   fmtCents: (cents: number) => string,
+  opts: { anyCondition?: boolean; belowNearMint?: boolean } = {},
 ): string | null {
   if (averagePriceCents == null) return null;
   // sample_size 0 = verified empty (there is no value to describe). NULL is
@@ -156,6 +165,12 @@ export function soldMetaDescriptionPhrase(
     case "pricecharting":
       // Sold-DERIVED, and named. No "(N sales)" clause is possible or implied —
       // PriceCharting publishes no count.
+      if (opts.belowNearMint) {
+        return `Ungraded sold average ${price} via PriceCharting (any raw condition, below the near-mint TCGplayer price).`;
+      }
+      if (opts.anyCondition) {
+        return `Ungraded sold average ${price} via PriceCharting (any raw condition).`;
+      }
       return `Ungraded sold average ${price} via PriceCharting.`;
     default:
       // Unknown/legacy source: we cannot vouch for what it measures, so we

@@ -565,6 +565,37 @@ describe("soldMetaDescriptionPhrase", () => {
     expect(phrase).not.toMatch(/\d+ sales?/);
   });
 
+  it("carries the condition-gap caveat the on-page panel shows (20261109000000, R1-3)", () => {
+    expect(soldMetaDescriptionPhrase("pricecharting", 3000, null, fmt, { anyCondition: true })).toBe(
+      "Ungraded sold average $30.00 via PriceCharting (any raw condition).",
+    );
+    expect(
+      soldMetaDescriptionPhrase("pricecharting", 3000, null, fmt, { anyCondition: true, belowNearMint: true }),
+    ).toBe("Ungraded sold average $30.00 via PriceCharting (any raw condition, below the near-mint TCGplayer price).");
+    // Other sources ignore the options; no options = old wording.
+    expect(soldMetaDescriptionPhrase("observed", 9000, 8, fmt, { anyCondition: true, belowNearMint: true })).toBe(
+      "eBay sold average $90.00.",
+    );
+    expect(soldMetaDescriptionPhrase("pricecharting", 3000, null, fmt, {})).toBe(
+      "Ungraded sold average $30.00 via PriceCharting.",
+    );
+  });
+
+  it("composes with the display helpers the page uses", () => {
+    const vintage = {
+      tcgplayer_prices_by_finish: { Holofoil: { market_cents: 20000, low_cents: 9000, high_cents: 50000 } },
+      set_release_date: "2007-05-23",
+    };
+    const opts = (comp: number) => ({
+      anyCondition: soldCompAnyCondition("pricecharting", vintage),
+      belowNearMint: soldCompConditionGapHeadlinesTcg(comp, "pricecharting", "Holo", vintage),
+    });
+    expect(soldMetaDescriptionPhrase("pricecharting", 3000, null, fmt, opts(3000))).toMatch(/below the near-mint/);
+    expect(soldMetaDescriptionPhrase("pricecharting", 16000, null, fmt, opts(16000))).toBe(
+      "Ungraded sold average $160.00 via PriceCharting (any raw condition).",
+    );
+  });
+
   it("covers every source the badge map knows, so a new one cannot slip out untranslated", () => {
     // Any source that renders a badge must have a deliberate phrase decision —
     // either a sentence or an explicit null. The default arm makes new sources
