@@ -1,4 +1,4 @@
--- 20261106000000_deal_listing_identity.sql
+-- 20261108000000_deal_listing_identity.sql
 --
 -- Store the identity of the eBay listing a market_rss_cards row links to, so
 -- the deal finder can stop showing listings that are not the matched card or
@@ -51,7 +51,7 @@ alter table public.market_rss_cards
   add column if not exists listing_mismatch_reason text;
 
 comment on column public.market_rss_cards.listing_title is
-  'eBay Browse title of the currently-linked BIN listing (item_summary.title). Nullable: rows not re-ingested since 20261106000000 are null. NOT rss_title — rss_title stays our canonical identity string (title_norm/dedupe index).';
+  'eBay Browse title of the currently-linked BIN listing (item_summary.title). Nullable: rows not re-ingested since 20261108000000 are null. NOT rss_title — rss_title stays our canonical identity string (title_norm/dedupe index).';
 
 comment on column public.market_rss_cards.leaf_category_id is
   'eBay leaf category id (item_summary.leafCategoryIds[0]) of the currently-linked BIN listing; null when absent or not yet re-ingested.';
@@ -67,9 +67,9 @@ comment on column public.market_rss_cards.listing_mismatch_reason is
 -- ---------------------------------------------------------------------------
 -- market_deal_finder restated VERBATIM from 20261105000000 (its latest
 -- definition, price-discovery PR 7) with exactly two changes:
---   1. one added WHERE conjunct (two `and` lines): exclude rows with a
---      listing_mismatch_reason, and the interim catalog-variant hide for
---      untitled rows;
+--   1. two added `and` predicates (reason non-null; interim untitled-variant):
+--      exclude rows with a listing_mismatch_reason, and the interim
+--      catalog-variant hide for untitled rows;
 --   2. the view comment gains one sentence describing that exclusion.
 -- No column added, removed or reordered (set_release_date stays last); grant
 -- re-asserted exactly as 20261105000000 left it (anon + authenticated select).
@@ -297,7 +297,7 @@ where r.pokemon_card_image_id is not null
         ),
         ''
       ) not in ('presale', 'launch_week')
-  -- Listing identity (20261106000000, deal-listing-identity). The BIN ingest
+  -- Listing identity (20261108000000, deal-listing-identity). The BIN ingest
   -- judges each Browse title against the catalog card
   -- (_shared/listing/deal_listing_identity.ts) and links the first passing
   -- listing; listing_mismatch_reason is non-null only when NO result passed and
@@ -323,6 +323,6 @@ where r.pokemon_card_image_id is not null
   );
 
 comment on view public.market_deal_finder is
-  'Active BIN listings priced at least 20% under BOTH a REAL sold comp (never a browse_estimate asking value) AND the per-finish TCGplayer market price when one exists (20261073000000; comp-only when TCGplayer has no price for the finish). Quality gating lives here, not in the client: BIN freshness, comp freshness, sample_size is distinct from 0, the low-value floor, the [0.25, 0.80] BIN/comp band, the BIN <= 0.80 x TCG leg, listing-condition exclusions (graded/for-parts on anything; any non-new stated condition on sealed), and the per-finish TCGplayer ratio guard. PriceCharting is exempt from the ratio guard''s 0.25x LOW side only when its comp rests on a live, unflagged mapping (pricecharting_mapping_trusted(), 20261079000000); its 4x HIGH side IS enforced (20261061000000). discount_pct/savings_cents are measured against the comp; tcg_market_cents is the per-finish TCGplayer baseline, NULL when there is none; headline_discount_pct/headline_savings_cents (last two columns) are measured against the LOWER of comp and tcg_market_cents (comp on a tie or when there is no TCGplayer price) — the numbers the deal card displays and every client filter/sort reads. bin_condition (20261063000000) is the eBay-reported condition of the linked listing (nullable). set_release_date (appended last, 20261105000000) feeds the client-side price-discovery chip; cards in presale or launch week (price_discovery_phase days < 8) are excluded (20261105000000). Listings whose linked eBay title failed the ingest identity rule (listing_mismatch_reason non-null) are excluded, and — until re-ingest fills listing_title — untitled rows on variant catalog cards (Jumbo Cards, or a name qualifier such as [Staff], stamp, prerelease, Master Ball Pattern) are excluded too (20261106000000). Anon-readable by design — every row is an eBay affiliate surface.';
+  'Active BIN listings priced at least 20% under BOTH a REAL sold comp (never a browse_estimate asking value) AND the per-finish TCGplayer market price when one exists (20261073000000; comp-only when TCGplayer has no price for the finish). Quality gating lives here, not in the client: BIN freshness, comp freshness, sample_size is distinct from 0, the low-value floor, the [0.25, 0.80] BIN/comp band, the BIN <= 0.80 x TCG leg, listing-condition exclusions (graded/for-parts on anything; any non-new stated condition on sealed), and the per-finish TCGplayer ratio guard. PriceCharting is exempt from the ratio guard''s 0.25x LOW side only when its comp rests on a live, unflagged mapping (pricecharting_mapping_trusted(), 20261079000000); its 4x HIGH side IS enforced (20261061000000). discount_pct/savings_cents are measured against the comp; tcg_market_cents is the per-finish TCGplayer baseline, NULL when there is none; headline_discount_pct/headline_savings_cents (last two columns) are measured against the LOWER of comp and tcg_market_cents (comp on a tie or when there is no TCGplayer price) — the numbers the deal card displays and every client filter/sort reads. bin_condition (20261063000000) is the eBay-reported condition of the linked listing (nullable). set_release_date (appended last, 20261105000000) feeds the client-side price-discovery chip; cards in presale or launch week (price_discovery_phase days < 8) are excluded (20261105000000). Listings whose linked eBay title failed the ingest identity rule (listing_mismatch_reason non-null) are excluded, and — until re-ingest fills listing_title — untitled rows on variant catalog cards (Jumbo Cards, or a name qualifier such as [Staff], stamp, prerelease, Master Ball Pattern) are excluded too (20261108000000). Anon-readable by design — every row is an eBay affiliate surface.';
 
 grant select on public.market_deal_finder to anon, authenticated;

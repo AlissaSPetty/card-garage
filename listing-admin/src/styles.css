@@ -4437,6 +4437,10 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 .deal-card-condition {
   display: flex;
   align-items: center;
+  /* Wraps so the "Verify listing" pill drops to its own line on narrow cards
+     instead of overflowing the card edge. */
+  flex-wrap: wrap;
+  gap: 0.25rem 0.35rem;
 }
 
 .deal-card-condition-chip {
@@ -4459,7 +4463,6 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 .deal-card-verify {
   display: inline-flex;
   align-items: center;
-  margin-left: 0.35rem;
   padding: 0.05rem 0.4rem;
   border-radius: 999px;
   font-size: 0.78rem;

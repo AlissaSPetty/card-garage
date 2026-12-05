@@ -240,6 +240,86 @@ describe("synthetic GENUINE cases (must pass)", () => {
       single("Pikachu SM157 Pre-Release Stamp Promo", "Pikachu - SM157 (Prerelease)", "SM Promos", "SM157"),
     ],
     [
+      "League Promo title in League & Championship Cards (set name's 'championship' is not demanded)",
+      single("Delibird 39/123 League Promo Stamped Holo", "Delibird - 39/123 (League Promo)", "League & Championship Cards", "039/123"),
+    ],
+    [
+      "League Promo title, no stamp word",
+      single("Blend Energy WLFM 118/124 League Promo NM", "Blend Energy WLFM - 118/124 (League Promo)", "League & Championship Cards", "118/124"),
+    ],
+    [
+      "WCD title that only says 'WCD'",
+      single("Musharna 59/99 WCD 2013 NM", "Musharna - 2013 (Ian Whiton)", "World Championship Decks", "59/99"),
+    ],
+    [
+      "Pokédex number '#25' is not a collector number",
+      single("Pikachu #25 Base Set Holo NM", "Pikachu", "Base Set", "58/102"),
+    ],
+    [
+      "marketing '#1 Best Seller'",
+      single("Umbreon V Evolving Skies NM #1 Best Seller", "Umbreon V", "SWSH07: Evolving Skies", "094/203"),
+    ],
+    [
+      "hit points above the old 340 cap ('380 HP')",
+      single("Mega Gyarados ex 380 HP Mega Evolution NM", "Mega Gyarados ex", "ME: Mega Evolution", "045/132"),
+    ],
+    [
+      "'Lightly  Played' with two spaces",
+      single("Umbreon V 094/203 Lightly  Played", "Umbreon V", "SWSH07: Evolving Skies", "094/203"),
+    ],
+    [
+      "'HP' as the EX Holon Phantoms abbreviation (runs into the set tag)",
+      single("Gyarados delta 102/110 HP Holon Phantoms Holo NM", "Gyarados (Delta Species)", "EX Holon Phantoms", "102/110"),
+    ],
+    [
+      "'EX HP' set tag",
+      single("Gyarados delta 102/110 EX HP Holo NM", "Gyarados (Delta Species)", "EX Holon Phantoms", "102/110"),
+    ],
+    [
+      "'HP 102/110' set tag before the number",
+      single("Pokemon EX HP 102/110 Gyarados delta Holo NM", "Gyarados (Delta Species)", "EX Holon Phantoms", "102/110"),
+    ],
+    [
+      "set-code hash '#SV01' is a set tag",
+      single("Charizard ex 234/198 #SV01 Scarlet Violet", "Charizard ex - 234/198", "SV01: Scarlet & Violet Base Set", "234/198"),
+    ],
+    [
+      "set-code hash '#SV01' is a set tag (no fraction)",
+      single("Charizard ex #SV01 Scarlet Violet", "Charizard ex - 234/198", "SV01: Scarlet & Violet Base Set", "234/198"),
+    ],
+    [
+      "set-code hash '#SWSH06' is a set tag",
+      single("Umbreon V #SWSH06 Chilling Reign", "Umbreon V", "SWSH06: Chilling Reign", "094/203"),
+    ],
+    [
+      "Japanese set-code hash '#SV1a' (letter suffix) is a set tag",
+      single("Charizard ex Holo NM #SV1a", "Charizard ex - 234/198", "SV01: Scarlet & Violet Base Set", "234/198"),
+    ],
+    [
+      "Jumbo Cards listing titled 'XL'",
+      single("Charizard ex 125/197 XL card", "Charizard ex - 125/197", "Jumbo Cards", "125/197"),
+    ],
+    [
+      "prerelease promo titled 'Build & Battle'",
+      single("Lillie's Ribombee 183 Build & Battle Promo Holo NM", "Lillie's Ribombee - 183 (Prerelease)", "SV: Scarlet & Violet Promo Cards", "183"),
+    ],
+    [
+      "'#Gen1' is not a code",
+      single("Pikachu Base Set Holo #Gen1 NM", "Pikachu", "Base Set", "58/102"),
+    ],
+    [
+      "'Lightly - Played' (spaced hyphen)",
+      single("Umbreon V 094/203 Lightly - Played", "Umbreon V", "SWSH07: Evolving Skies", "094/203"),
+    ],
+    [
+      "'Lightly-Played'",
+      single("Umbreon V 094/203 Lightly-Played", "Umbreon V", "SWSH07: Evolving Skies", "094/203"),
+    ],
+    [
+      "Celebrations Classic Collection sold as a reprint",
+      single("Charizard 4/102 Base Set Celebrations Reprint NM", "Charizard", "Celebrations: Classic Collection", "4/102"),
+    ],
+    [
       "Japanese product, JPN title",
       sealed("Pokemon 151 Booster Box JPN Sealed", "Pokemon Card 151 Booster Box (Japanese)", "SV2a: Pokemon Card 151"),
     ],
@@ -254,6 +334,21 @@ describe("synthetic BAD cases (must flag)", () => {
     ["'LP-MP' is played", single("Piplup 121/147 Supreme Victors LP-MP", "Piplup", "Supreme Victors", "121"), "played"],
     ["'DMG'", single("Cleffa 17/123 HeartGold SoulSilver DMG", "Cleffa", "HeartGold SoulSilver", "17/123"), "played"],
     ["'Heavily Played'", single("Clefable 22/130 Heavily Played", "Clefable", "Diamond and Pearl", "22/130"), "played"],
+    [
+      "EX Holon Phantoms: 'HP' after a finish word is still the condition",
+      single("Meowth (Delta Species) 71/110 Normal HP", "Meowth (Delta Species)", "EX Holon Phantoms", "71/110"),
+      "played",
+    ],
+    [
+      "EX Holon Phantoms: 'HP' after a rarity word ('Holo Rare HP') is still the condition",
+      single("Gyarados delta 102/110 Holo Rare HP", "Gyarados (Delta Species)", "EX Holon Phantoms", "102/110"),
+      "played",
+    ],
+    [
+      "EX Holon Phantoms: 'HP' right after the collector number is still the condition",
+      single("Gyarados delta 102/110 HP", "Gyarados (Delta Species)", "EX Holon Phantoms", "102/110"),
+      "played",
+    ],
     ["'(HP)' condition", single("Zekrom GX SM138 Promo (HP)", "Zekrom GX - SM138", "SM Promos", "SM138"), "played"],
     [
       "'008/012 HP' (denominator, not hit points)",
@@ -272,7 +367,13 @@ describe("synthetic BAD cases (must flag)", () => {
       "number_mismatch",
     ],
     ["promo code mismatch", single("Pikachu SM157 Sm Holo", "Pikachu - SM98", "SM Promos", "SM98"), "number_mismatch"],
-    ["#N mismatch", single("Pikachu #58 Base Set Holo", "Pikachu", "Base Set", "60/102"), "number_mismatch"],
+    ["set-code #hash mismatch", single("Pikachu #SM157 Holo Promo", "Pikachu - SM98", "SM Promos", "SM98"), "number_mismatch"],
+    [
+      "Shadowless catalog, plain Base Set title (set-level requirement)",
+      single("Alakazam 1/102 Base Set Holo NM", "Alakazam", "Base Set (Shadowless)", "001/102"),
+      "variant_missing",
+    ],
+    ["'reprint' on a regular card", single("Charizard 4/102 Base Set Holo Reprint", "Charizard", "Base Set", "4/102"), "fake"],
     [
       "gallery prefix is identity (TG04 vs 4/102)",
       single("Charizard TG04/TG30 Holo", "Charizard", "Base Set", "4/102"),
@@ -350,11 +451,21 @@ describe("structured number tokens", () => {
     expect(numberMismatch("Darkrai EX BREAKpoint 118", "107/108")).toBe(false);
   });
 
-  it("extracts fractions, codes and #N; skips set codes", () => {
-    expect(titleCardNumberTokens("Garbodor [WHT - 060/086] #12 SM137 Swsh06: X SV04 BW70")).toEqual({
+  it("extracts fractions, codes and set-code #hashes; skips set codes and bare #N", () => {
+    expect(
+      titleCardNumberTokens("Garbodor [WHT - 060/086] #12 #SM12 #Gen1 #No1 #SV01 #swsh06 SM137 Swsh06: X SV04 BW70"),
+    ).toEqual({
       fractions: ["060"],
       codes: ["sm137", "bw70"],
-      hashes: ["12"],
+      hashes: ["sm12"],
+    });
+  });
+
+  it("tolerates a letter suffix on code tokens: sv2a / #SV1a are set codes, SWSH050a is a promo number", () => {
+    expect(titleCardNumberTokens("Pikachu sv2a #SV1a SWSH050a #SWSH050a")).toEqual({
+      fractions: [],
+      codes: ["swsh050a"],
+      hashes: ["swsh050a"],
     });
   });
 

@@ -1,5 +1,5 @@
 // DB-backed integration test for the deal-listing identity exclusions in
-// market_deal_finder (migration 20261106000000):
+// market_deal_finder (migration 20261108000000):
 //
 //   1. a row whose linked listing failed the ingest identity rule
 //      (listing_mismatch_reason non-null) is excluded;
@@ -30,7 +30,7 @@ if (!RUN) {
   );
 }
 
-describeIfEnabled("deal finder listing identity (integration, 20261106000000)", () => {
+describeIfEnabled("deal finder listing identity (integration, 20261108000000)", () => {
   const SUPABASE_URL = (process.env.SUPABASE_URL ?? "http://127.0.0.1:54321").replace(/\/$/, "");
   const ANON_KEY =
     process.env.SUPABASE_ANON_KEY ??

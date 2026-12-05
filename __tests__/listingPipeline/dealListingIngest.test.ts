@@ -307,6 +307,65 @@ describe("ingestBrowseListingsForFinish — identity filter + reverse order", ()
     expect(rows[0].price_cents_history).toEqual([500, 800]);
   });
 
+  const existingRow = (itemNo: number, priceCents: number): Row => ({
+    id: "existing",
+    pokemon_card_image_id: CARD.id,
+    card_type: "Normal",
+    listing_url: `https://www.ebay.com/itm/${itemNo}`,
+    ebay_item_id: `v1|${itemNo}|0`,
+    price_cents_history: [priceCents],
+    shipping_history: ["free"],
+    average_price_cents: priceCents,
+    previous_average_price_cents: null,
+    shipping_average_free: true,
+    shipping_average_cents: null,
+    listed_date: null,
+    card_name: "Umbreon V",
+    listing_title: GOOD,
+    listing_mismatch_reason: null,
+  });
+
+  it("existing row linked to a LOWER-ranked passing result relinks to the best passing one (ring-last = it)", async () => {
+    const { admin, rows, writes } = makeAdmin([existingRow(4, 950)]);
+    await ingestBrowseListingsForFinish(
+      admin,
+      CARD,
+      "Normal",
+      [listing(1, PLAYED, 300), listing(2, GOOD, 900), listing(3, WRONG, 400), listing(4, GOOD, 950)],
+      { recordActiveObservations: false },
+    );
+    // #4 first (same-listing branch: already linked, no price append), then #2
+    // through the update branch: relinks and appends its price last.
+    expect(writes.map((w) => [w.op, w.values.ebay_item_id, "price_cents_history" in w.values])).toEqual([
+      ["update", "v1|4|0", false],
+      ["update", "v1|2|0", true],
+    ]);
+    expect(rows[0].ebay_item_id).toBe("v1|2|0");
+    expect(rows[0].listing_url).toBe("https://www.ebay.com/itm/2");
+    const ring = rows[0].price_cents_history as number[];
+    expect(ring[ring.length - 1]).toBe(900);
+    expect(rows[0].listing_mismatch_reason).toBeNull();
+  });
+
+  it("existing row linked to a good listing absent from results, none passing → Best Match #1 with its reason", async () => {
+    const { admin, rows, writes } = makeAdmin([{ ...existingRow(99, 800), updated_at: "2026-01-01T00:00:00.000Z" }]);
+    await ingestBrowseListingsForFinish(
+      admin,
+      CARD,
+      "Normal",
+      [listing(1, PLAYED, 300), listing(2, WRONG, 400)],
+      { recordActiveObservations: false },
+    );
+    expect(writes).toHaveLength(1);
+    expect(writes[0].op).toBe("update");
+    expect(rows[0].ebay_item_id).toBe("v1|1|0");
+    expect(rows[0].listing_title).toBe(PLAYED);
+    expect(rows[0].listing_mismatch_reason).toBe("played");
+    const ring = rows[0].price_cents_history as number[];
+    expect(ring[ring.length - 1]).toBe(300);
+    expect(rows[0].updated_at).not.toBe("2026-01-01T00:00:00.000Z");
+  });
+
   it("active observations still cover every Browse result (qty-poll seed pool unchanged)", async () => {
     const { admin, inserts } = makeAdmin();
     await ingestBrowseListingsForFinish(

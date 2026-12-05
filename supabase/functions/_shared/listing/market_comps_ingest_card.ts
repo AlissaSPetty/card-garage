@@ -75,6 +75,11 @@ export type IngestOneCardResult = {
 };
 
 export type IngestBrowseListingsForFinishResult = {
+  /**
+   * Listings actually WRITTEN to market_rss_cards: the identity-passing ones,
+   * or 1 (Best Match #1) when none pass — not every Browse result (changed in
+   * 20261108000000; reported by market-comps-card-fetch / market-comps-ingest).
+   */
   listingsProcessed: number;
   inserts: number;
   updates: number;

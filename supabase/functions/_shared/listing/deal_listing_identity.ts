@@ -12,7 +12,7 @@
  *   lot             — lot, "choose your card", multiples ("2x", "x3"), playset
  *   jumbo           — oversized card for a regular-size catalog card
  *   number_mismatch — a STRUCTURED collector number in the title that names a
- *                     different card (fraction 034/086, promo code SM137, #N)
+ *                     different card (fraction 034/086, promo code SM137, #BW70)
  *   variant_missing — the catalog card is a variant (Staff, stamp, prerelease,
  *                     Master Ball, Jumbo set, Prize Pack ...) and the title
  *                     does not say so — i.e. it is the plain printing
@@ -85,7 +85,11 @@ export type ListingMismatchReason =
 // ---------------------------------------------------------------------------
 
 export type VariantQualifier = {
-  /** Matched (case-insensitive) against the catalog `name + " " + card_set`. */
+  /**
+   * Matched (case-insensitive) against the catalog NAME — by variantMissing(),
+   * interimCatalogIsVariant() and the SQL interim. Only catalogIsVariant()
+   * (the variant_extra gate) reads name + card_set.
+   */
   catalog: string;
   /** When the catalog matches, the listing title must match this. */
   title: string;
@@ -94,7 +98,8 @@ export type VariantQualifier = {
 export const VARIANT_QUALIFIERS: readonly VariantQualifier[] = [
   { catalog: "\\[staff\\]", title: "staff" },
   { catalog: "stamp", title: "stamp" },
-  { catalog: "prerelease", title: "pre-?release" },
+  // "Build & Battle" is the other common seller name for prerelease promos.
+  { catalog: "prerelease", title: "pre-?release|build\\s*(?:&|and|n)?\\s*battle" },
   // "pattern", not bare "master ball": the trainer card named "Master Ball" is
   // not a variant (measured on prod: it was the one false hit of the bare form).
   { catalog: "master ball pattern", title: "master\\s*ball" },
@@ -118,9 +123,14 @@ export type VariantSet = {
 };
 
 export const VARIANT_SETS: readonly VariantSet[] = [
-  { set: "Jumbo Cards", title: "jumbo|oversize|over-size|large|big|giant" },
+  // Title patterns are JS-only (only `catalog` patterns must be Postgres-safe),
+  // so \b is fine here: "XL" as a whole word, never inside another token.
+  { set: "Jumbo Cards", title: "jumbo|oversize|over-size|large|big|giant|\\bxl\\b" },
   { set: "Prize Pack Series Cards", title: "prize\\s*pack|play!?\\s*pok|stamp" },
   { set: "World Championship Decks", title: "world|wcd|champion" },
+  // The qualifier lives in the SET name here, not the card name, so it needs
+  // its own entry now that name qualifiers are matched against the name only.
+  { set: "Base Set (Shadowless)", title: "shadowless" },
   {
     set: "League & Championship Cards",
     title: "league|champ|regional|national|stamp|promo|staff",
@@ -132,7 +142,7 @@ export const VARIANT_SETS: readonly VariantSet[] = [
 
 /**
  * The catalog-side qualifier list as ONE Postgres regex for `~*`
- * (case-insensitive), e.g. `name || ' ' || card_set ~* '<this>'`.
+ * (case-insensitive) on the catalog NAME, e.g. `pci.name ~* '<this>'`.
  * A test asserts the lead's SQL interim predicate embeds this exact string.
  */
 export function variantQualifierPgRegex(): string {
@@ -145,7 +155,7 @@ export function variantSetNames(): string[] {
 }
 
 /**
- * Sets the INTERIM SQL rule (untitled rows, 20261106000000) hides on set
+ * Sets the INTERIM SQL rule (untitled rows, 20261108000000) hides on set
  * membership alone. Deliberately only Jumbo Cards: with no listing title, being
  * in World Championship Decks / Prize Pack / League & Championship / Misc /
  * Alt Art / Deck Exclusives is not evidence of a wrong listing (Step 1
@@ -160,7 +170,7 @@ export const INTERIM_VARIANT_SETS: readonly string[] = ["Jumbo Cards"];
  * null (Step 1's C_variant_qual OR C_jumbo_set): the qualifier regex on the
  * catalog NAME only — not name + set, or "World Championship Decks" would
  * match "championship" for every WCD card — OR card_set in
- * INTERIM_VARIANT_SETS. The SQL twin in 20261106000000 embeds
+ * INTERIM_VARIANT_SETS. The SQL twin in 20261108000000 embeds
  * variantQualifierPgRegex() and INTERIM_VARIANT_SETS verbatim (Jest-asserted).
  */
 export function interimCatalogIsVariant(
@@ -197,7 +207,14 @@ const LANG_RX =
 
 /** Counterfeit / non-card merchandise — counts for singles AND sealed. */
 const FAKE_ALWAYS_RX =
-  /\b(proxy|custom|orica|fan\s*art|replica|reprint|fake|unofficial|gold\s*foil|magnet|plush|keychain|acrylic|(?<!(?:full|alt|alternate|special|illustration|secret|rare)\s)art\s*card)\b/gi;
+  /\b(proxy|custom|orica|fan\s*art|replica|fake|unofficial|gold\s*foil|magnet|plush|keychain|acrylic|(?<!(?:full|alt|alternate|special|illustration|secret|rare)\s)art\s*card)\b/gi;
+/**
+ * "Reprint" means fake EXCEPT on products that ARE official reprints
+ * (Celebrations Classic Collection, the Classic box) — those listings say it.
+ */
+const REPRINT_RX = /\breprint(?:ed|s)?\b/gi;
+const REPRINT_PRODUCT_RX = /celebrations|classic collection|reprint/i;
+
 /** Merchandise a sealed product legitimately contains — singles only. */
 const FAKE_SINGLES_RX = /\b(metal|sticker|coin|figure|display)\b/gi;
 
@@ -216,7 +233,7 @@ const VARIANT_EXTRA_RX = /\b(stamp(?:ed)?|pre-?release|staff|promo)\b/gi;
  * negations are filtered in code (negated()).
  */
 const PLAYED_RX =
-  /\b(dmg|damaged?|h\.p\.|heavily\s+played|mp[-+]?|moderately\s+played|(?<!light[\s-])(?<!lightly[\s-])played|poor|creased?|bent|torn|tear|water\s*damage|dented|crushed)(?![a-z])/gi;
+  /\b(dmg|damaged?|h\.p\.|heavily\s+played|mp[-+]?|moderately\s+played|(?<!light(?:ly)?[\s-]*)played|poor|creased?|bent|torn|tear|water\s*damage|dented|crushed)(?![a-z])/gi;
 
 const NEGATION_RX = /\b(not|never|no|without|zero)\s*$/i;
 
@@ -270,10 +287,10 @@ function identHasToken(ident: string, token: string): boolean {
 
 /**
  * "HP" as a CONDITION (Heavily Played), not hit points. Hit points read
- * "<N> HP" / "<N>HP" / "HP <N>" with N a multiple of 10 in 30..340 — unless N is
+ * "<N> HP" / "<N>HP" / "HP <N>" with N any 2-3 digit multiple of 10 (no upper cap) — unless N is
  * a card-fraction denominator ("008/012 HP" is a condition).
  */
-function hpCondition(title: string): boolean {
+function hpCondition(title: string, holonPhantoms = false): boolean {
   const rx = /(?:\b|(?<=\d))hp\b/gi;
   for (const m of title.matchAll(rx)) {
     const at = m.index ?? 0;
@@ -284,13 +301,33 @@ function hpCondition(title: string): boolean {
     const pm = post.match(/^\s*(\d{2,3})\b(?!\s*\/)/);
     if (pm && isHitPoints(Number(pm[1]))) continue;
     if (negated(title, at)) continue;
+    if (holonPhantoms && !hpInConditionSlot(pre, post)) continue;
     return true;
   }
   return false;
 }
 
+/** A collector number ("71/110", "SM03", "121"), a finish word, or a rarity word ("Holo Rare"). */
+const HP_CONDITION_PREV_RX =
+  /(?:^|\s)(?:[a-z]{0,4}\d{1,3}[a-z]?\/[a-z]{0,4}\d{1,3}|[a-z]{0,4}\d{1,3}[a-z]?|normal|holo|holofoil|reverse|reverse holo|non-holo|regular|rev|rare|holo rare|common|uncommon|ultra rare|secret rare)$/i;
+
+/**
+ * EX Holon Phantoms only: there "HP" is also the set's abbreviation ("EX HP",
+ * "Holon Phantoms HP", "HP 103/110"). It still reads as Heavily Played in the
+ * sellers' condition template — right after a collector number or a finish
+ * word ("71/110 Normal HP", "102/110 HP") — unless it runs straight into a set
+ * tag ("... HP Holon Phantoms") or a number ("HP 103/110").
+ */
+function hpInConditionSlot(pre: string, post: string): boolean {
+  if (/^\s*(?:holon|phantoms|\d)/i.test(post)) return false;
+  return HP_CONDITION_PREV_RX.test(pre.replace(/[\s|,\-–]+$/, ""));
+}
+
 function isHitPoints(n: number): boolean {
-  return n % 10 === 0 && n >= 30 && n <= 340;
+  // Any 2-3 digit multiple of ten (no upper cap — Mega ex cards print 350+).
+  // Multiple-of-ten is kept because printed HP always is one, and it keeps
+  // "Pokemon 151 HP" (set 151, Heavily Played) a condition.
+  return n % 10 === 0 && n >= 10;
 }
 
 // ---------------------------------------------------------------------------
@@ -304,10 +341,39 @@ const NUMBER_PARTS = /^([a-z]*)(\d+)([a-z]*)$/;
 const CODE_PREFIXES = "swsh|svp|hgss|sm|xy|bw|dp|tg|gg|rc|np|sv";
 
 /**
+ * Recognised code token, optionally behind a lead-in ("#\\s*" for hashes).
+ * Bare codes must not be preceded by a letter/digit or '#'; neither form may
+ * run into a letter/digit, ':' (set tag "SV04: Paradox Rift") or '/' (that is
+ * a fraction).
+ */
+function codeTokenRx(leadIn: string): RegExp {
+  const before = leadIn ? "(?<![a-z0-9])" + leadIn : "(?<![a-z0-9#])";
+  return new RegExp(
+    `${before}(${CODE_PREFIXES})-?(\\d{1,3}[a-z]?)(?![a-z0-9:/])`,
+    "g",
+  );
+}
+
+/**
+ * Shared set-code guards for bare and hash code tokens: two-digit SWSH and
+ * one/two-digit SV are set codes ("Swsh06", "SV01"), not card numbers — SWSH
+ * promos are always written with three digits. Returns the token or null.
+ */
+function acceptCodeToken(prefix: string, digits: string): string | null {
+  // A trailing letter is tolerated (cardNumbersEquivalent-style), so the
+  // digit-count guards judge "sv1a" / "#SV2a" (Japanese set codes) as the set
+  // codes they are, while "SWSH050a" still counts as a promo number.
+  const d = digits.replace(/[a-z]$/, "");
+  if (prefix === "swsh" && /^\d{2}$/.test(d)) return null;
+  if (prefix === "sv" && /^\d{1,2}$/.test(d)) return null;
+  return `${prefix}${digits}`;
+}
+
+/**
  * Structured number tokens in a title (primary part, lowercased):
  *   fraction  "034/086", "TG12/TG30", "SM101/248"    → numerator
  *   code      "SM137", "SWSH050", "XY72", "BW70"     → whole token
- *   hash      "#069", "#BW70"                        → after the '#'
+ *   hash      "#BW70", "#SM137" (letter prefix required) → after the '#'
  * Codes immediately followed by ':' ("SV04: Paradox Rift") and two-digit
  * SWSH / SV codes ("Swsh06", "SV01" — set codes, not card numbers) are skipped.
  */
@@ -327,18 +393,17 @@ export function titleCardNumberTokens(title: string): {
   ) {
     fractions.push(m[1]);
   }
-  const codeRx = new RegExp(
-    `(?<![a-z0-9#])(${CODE_PREFIXES})-?(\\d{1,3}[a-z]?)(?![a-z0-9:/])`,
-    "g",
-  );
-  for (const m of t.matchAll(codeRx)) {
-    const [, prefix, digits] = m;
-    if (prefix === "swsh" && /^\d{2}$/.test(digits)) continue;
-    if (prefix === "sv" && /^\d{1,2}$/.test(digits)) continue;
-    codes.push(`${prefix}${digits}`);
+  for (const m of t.matchAll(codeTokenRx(""))) {
+    const tok = acceptCodeToken(m[1], m[2]);
+    if (tok) codes.push(tok);
   }
-  for (const m of t.matchAll(/#\s*([a-z]{0,4}\d{1,3}[a-z]?)(?![a-z0-9])/g)) {
-    hashes.push(m[1]);
+  // Bare "#25" is usually a Pokédex number or marketing ("#1 seller"), and
+  // "#Gen1" / "#No1" are not codes: a hash counts only as a recognised promo /
+  // sub-set code ("#BW70", "#SM137"), through the same set-code guards as a
+  // bare code ("#SV01", "#SWSH06" are set tags). "#069/132" is a fraction above.
+  for (const m of t.matchAll(codeTokenRx("#\\s*"))) {
+    const tok = acceptCodeToken(m[1], m[2]);
+    if (tok) hashes.push(tok);
   }
   return { fractions, codes, hashes };
 }
@@ -363,7 +428,7 @@ function numberTokenMatches(token: string, catalogPrimary: string): boolean {
  * True when the title carries at least one comparable structured number and
  * none of them names the catalog card. Catalog numbers without digits
  * ("P/28") never mismatch. For a plain catalog number ("034/086", "089") only
- * fractions and #N are compared — standalone codes in such a title are set
+ * fractions and set-code hashes are compared — standalone codes in such a title are set
  * codes or cross-references, not this card's number. For a coded catalog
  * number ("SM137", "TG12/TG30") codes are compared too.
  */
@@ -382,9 +447,17 @@ export function numberMismatch(title: string, cardNumber: string | null | undefi
 // Variant requirements
 // ---------------------------------------------------------------------------
 
-function variantMissing(title: string, identLower: string, cardSet: string): boolean {
+/**
+ * Name qualifiers are tested against the catalog NAME only — the same choice
+ * as interimCatalogIsVariant(): against name + set, "League & Championship
+ * Cards" / "World Championship Decks" would read "championship" into every card
+ * of those sets and demand a word their genuine titles ("League Promo", "WCD")
+ * never carry. Set-level requirements live in VARIANT_SETS, which accepts each
+ * set's real title spellings.
+ */
+function variantMissing(title: string, cardName: string, cardSet: string): boolean {
   for (const q of VARIANT_QUALIFIERS) {
-    if (new RegExp(q.catalog, "i").test(identLower) && !new RegExp(q.title, "i").test(title)) {
+    if (new RegExp(q.catalog, "i").test(cardName) && !new RegExp(q.title, "i").test(title)) {
       return true;
     }
   }
@@ -414,8 +487,9 @@ export function listingMismatchReason(
   const sealed = input.isSealed;
   const ident = normToken(`${cardName} ${cardSet}`);
 
-  // "LV.X" / "LV X" is a card mechanic, never a quantity.
-  const title = rawTitle.replace(/\blv\.?\s*x\b/gi, "LVX");
+  // Whitespace collapsed first ("Lightly  Played" == "Lightly Played"), then
+  // "LV.X" / "LV X" — a card mechanic, never a quantity — neutralised.
+  const title = rawTitle.replace(/\s+/g, " ").replace(/\blv\.?\s*x\b/gi, "LVX");
 
   if (foreignMatch(GRADED_RX, title, ident)) return "graded";
   // Any language word in the card's own identity ("(Japanese)") exempts the
@@ -424,6 +498,7 @@ export function listingMismatchReason(
   const identHasLanguage = new RegExp(LANG_RX.source, "i").test(ident);
   if (!identHasLanguage && foreignMatch(LANG_RX, title, ident)) return "language";
   if (foreignMatch(FAKE_ALWAYS_RX, title, ident)) return "fake";
+  if (!REPRINT_PRODUCT_RX.test(ident) && foreignMatch(REPRINT_RX, title, ident)) return "fake";
   if (!sealed && foreignMatch(FAKE_SINGLES_RX, title, ident)) return "fake";
   if (foreignMatch(LOT_ALWAYS_RX, title, ident)) return "lot";
   if (!sealed && foreignMatch(LOT_SINGLES_RX, title, ident)) return "lot";
@@ -434,7 +509,7 @@ export function listingMismatchReason(
     return "jumbo";
   }
   if (!sealed && numberMismatch(title, input.cardNumber)) return "number_mismatch";
-  if (variantMissing(title, ident, cardSet)) return "variant_missing";
+  if (variantMissing(title, cardName, cardSet)) return "variant_missing";
   // Only for a PLAIN single: a variant catalog card (prerelease, staff, league,
   // Prize Pack ...) is itself stamped, so its listings legitimately say
   // "stamp"/"promo"; mismatches between variants are variant_missing's job.
@@ -447,7 +522,9 @@ export function listingMismatchReason(
   }
   if (
     foreignMatch(PLAYED_RX, title, ident, { negatable: true }) ||
-    hpCondition(title)
+    // In EX Holon Phantoms "HP" is also the set's abbreviation — only the
+    // condition-template position counts there (hpInConditionSlot).
+    hpCondition(title, cardSet === "EX Holon Phantoms")
   ) {
     return "played";
   }

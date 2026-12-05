@@ -1,6 +1,6 @@
 /**
  * One-fixture guarantee for the deal view's INTERIM catalog rule
- * (20261106000000): the regex and set-list literals in the migration must be
+ * (20261108000000): the regex and set-list literals in the migration must be
  * byte-identical to what deal_listing_identity.ts generates, and the SQL must
  * apply them the way interimCatalogIsVariant() does (regex on the catalog name
  * only; set membership on the trimmed card_set).
@@ -14,21 +14,31 @@ import {
 } from "../../supabase/functions/_shared/listing/deal_listing_identity";
 
 const SQL = readFileSync(
-  join(__dirname, "../../supabase/migrations/20261106000000_deal_listing_identity.sql"),
+  join(__dirname, "../../supabase/migrations/20261108000000_deal_listing_identity.sql"),
   "utf8",
 );
 
-/** The interim conjunct: from `r.listing_title is null` to the closing `);`. */
+/**
+ * The interim conjunct, anchored on its full code shape (`and not (` followed
+ * by `r.listing_title is null` on the next line) inside the view body — never
+ * on prose that merely quotes the predicate. Exactly one such occurrence.
+ */
 function interimBlock(): string {
-  const start = SQL.indexOf("r.listing_title is null");
-  expect(start).toBeGreaterThan(-1);
-  const end = SQL.indexOf(");", start);
+  const viewStart = SQL.indexOf("create or replace view public.market_deal_finder");
+  expect(viewStart).toBeGreaterThan(-1);
+  const anchor = /\n {2}and not \(\n {4}r\.listing_title is null\n/g;
+  const hits = [...SQL.matchAll(anchor)];
+  expect(hits).toHaveLength(1);
+  const start = hits[0].index!;
+  expect(start).toBeGreaterThan(viewStart);
+  const end = SQL.indexOf("\n  );", start);
+  expect(end).toBeGreaterThan(start);
   return SQL.slice(start, end);
 }
 
 const sqlStringLiteral = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
-describe("20261106000000 interim rule ↔ deal_listing_identity.ts", () => {
+describe("20261108000000 interim rule ↔ deal_listing_identity.ts", () => {
   it("embeds variantQualifierPgRegex() verbatim, applied to the catalog name only", () => {
     const block = interimBlock();
     expect(block).toContain(`coalesce(pci.name, '') ~* ${sqlStringLiteral(variantQualifierPgRegex())}`);
