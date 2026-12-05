@@ -132,12 +132,12 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## outlier-condition-gap
-- Status: blocked
-- Owner: outlier-condition-gap session (branch `outlier-condition-gap`); run mode (a)/(b) not yet chosen
-- Updated: 2026-12-05T07:02Z
-- Task: Step 1 diagnosis DONE (read-only). Prod 347 outliers / 341 unreviewed (matches handoff). Hand-labeled 80-row stratified sample (70 PriceCharting product pages checked). Weighted estimate: wrong_match ~171, other (mostly browse_estimate) ~77, condition_gap ~48, tcg_baseline_bad ~40, genuine_divergence ~11. The premise that the queue is mostly condition gap does NOT hold: low-side outliers are by definition < 0.25x TCG (median 0.16), far below the ~0.6x condition gap. Best rule F (same printing + release <= 2013 + TCG self-consistent): precision 0.85 / recall 0.73 on the sample. Price band alone: precision 0.32. Review lists are /tmp/outlier_review_{a_wrong_match,b_confirmed_correct,c_needs_eyes}.csv (123 / 58 / 160).
-- Next: operator picks run mode + the 4 decision gates (rule, hide vs label, display option, matcher guard), and decides whether to execute lists (a)/(b) in /admin first.
-- Blocker: operator decisions (gates 1-4).
+- Status: in-progress
+- Owner: lead (outlier-condition-gap session, Agent-Teams mode); IC: ic-specialist (ocg-build)
+- Updated: 2026-12-05T07:10Z
+- Task: Step 2 build delegated. Operator decisions (2026-12-05): gate 1 = rule F (same printing + release <= 2013 + TCG self-consistent finish-level; sample P 0.85 / R 0.73); gate 2 = label (`likely_cause`) + default panel filter, not hide; gate 3 = display (c) both — "any condition" note on PriceCharting values for sets released <= 2013 + TCGplayer headline when the gap rule applies (portfolio blend untouched); gate 4 = matcher guard IN this PR (foreign-language refuse + required variant markers, HGSS10/11 exempt). Step 1 lists: /tmp/outlier_review_{a_wrong_match,b_confirmed_correct,c_needs_eyes}.csv (123/58/160) — operator executes in /admin, never via RPC from agents.
+- Next: IC builds on branch `outlier-condition-gap` (migration 20261109000000); lead verifies + prod SELECT before/after; pause for landing decision.
+- Blocker: none.
 
 ## deal-listing-identity
 - Status: done
