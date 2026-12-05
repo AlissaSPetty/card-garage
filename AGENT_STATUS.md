@@ -131,6 +131,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## outlier-condition-gap
+- Status: blocked
+- Owner: outlier-condition-gap session (branch `outlier-condition-gap`); run mode (a)/(b) not yet chosen
+- Updated: 2026-12-05T07:02Z
+- Task: Step 1 diagnosis DONE (read-only). Prod 347 outliers / 341 unreviewed (matches handoff). Hand-labeled 80-row stratified sample (70 PriceCharting product pages checked). Weighted estimate: wrong_match ~171, other (mostly browse_estimate) ~77, condition_gap ~48, tcg_baseline_bad ~40, genuine_divergence ~11. The premise that the queue is mostly condition gap does NOT hold: low-side outliers are by definition < 0.25x TCG (median 0.16), far below the ~0.6x condition gap. Best rule F (same printing + release <= 2013 + TCG self-consistent): precision 0.85 / recall 0.73 on the sample. Price band alone: precision 0.32. Review lists are /tmp/outlier_review_{a_wrong_match,b_confirmed_correct,c_needs_eyes}.csv (123 / 58 / 160).
+- Next: operator picks run mode + the 4 decision gates (rule, hide vs label, display option, matcher guard), and decides whether to execute lists (a)/(b) in /admin first.
+- Blocker: operator decisions (gates 1-4).
+
 ## deal-listing-identity
 - Status: done
 - Owner: lead (deal-listing-identity session, Agent-Teams mode); IC: ic-specialist (deal-build); cross-model reviewer: decision-reviewer (fable)
