@@ -51,9 +51,18 @@ export type OutlierFilters = {
    * pairs anyway. Not a "narrowing" filter (`outlierFiltersNarrow`).
    */
   hideLaunchWeek: boolean;
+  /**
+   * Hide rows whose likely_cause is `condition_gap` (20261109000000,
+   * outlier-condition-gap): a vintage PriceCharting any-condition price under
+   * TCGplayer's near-mint market on what looks like the same printing —
+   * expected, not a data problem. ON by default (operator decision
+   * 2026-12-05); the digest's outlier_count excludes them too. Not a
+   * "narrowing" filter (`outlierFiltersNarrow`).
+   */
+  hideConditionGap: boolean;
 };
 
-/** The default (and "Reset filters") state: nothing narrowed, launch week hidden. */
+/** The default (and "Reset filters") state: nothing narrowed, launch week and condition gaps hidden. */
 export const EMPTY_OUTLIER_FILTERS: OutlierFilters = {
   source: null,
   side: null,
@@ -61,6 +70,19 @@ export const EMPTY_OUTLIER_FILTERS: OutlierFilters = {
   cardSet: null,
   review: "all",
   hideLaunchWeek: true,
+  hideConditionGap: true,
+};
+
+/** admin_sold_comp_outliers.likely_cause values (NULL = unknown). */
+export type OutlierLikelyCause = "condition_gap";
+
+/** Short label + explanation for the panel's "Likely cause" column. */
+export const LIKELY_CAUSE_LABEL: Record<OutlierLikelyCause, { label: string; title: string }> = {
+  condition_gap: {
+    label: "condition gap",
+    title:
+      "Likely the condition gap: PriceCharting's ungraded price covers any raw condition, TCGplayer's market is near-mint, and most raw sales of a pre-2014 holo are played. The mapping looks like the same printing of the same card, and the TCG baseline is self-consistent. Still a human call — a few are genuine divergences.",
+  },
 };
 
 export type OutlierRow = {
@@ -99,10 +121,15 @@ export type OutlierRow = {
   launch_week_included: boolean | null;
   /** Day N since release (`price_discovery_day()`); NULL without a release date. */
   price_discovery_day: number | null;
+  /**
+   * Appended by 20261109000000: 'condition_gap' when
+   * sold_comp_likely_condition_gap() (rule F) holds; NULL = unknown.
+   */
+  likely_cause: OutlierLikelyCause | null;
 };
 
 export const OUTLIER_ROW_SELECT =
-  "pokemon_card_image_id, card_name, card_type, source, sample_size, average_price_cents, tcgplayer_price_cents, price_ratio, updated_at, baseline_finish, review_verdict, card_set, side, pc_card_number_mismatch, pc_console_name_mismatch, pc_low_confidence, pc_mapping_live, corroboration, price_discovery_phase, launch_week_included, price_discovery_day";
+  "pokemon_card_image_id, card_name, card_type, source, sample_size, average_price_cents, tcgplayer_price_cents, price_ratio, updated_at, baseline_finish, review_verdict, card_set, side, pc_card_number_mismatch, pc_console_name_mismatch, pc_low_confidence, pc_mapping_live, corroboration, price_discovery_phase, launch_week_included, price_discovery_day, likely_cause";
 
 /** True when the row's card is in presale or launch week (SQL NULL phase = no). */
 export function outlierRowInLaunchWeek(r: Pick<OutlierRow, "price_discovery_phase">): boolean {
@@ -145,18 +172,34 @@ export function outlierPhaseChip(
   }
 }
 
+/** True when the view labels the row a likely condition gap. */
+export function outlierRowIsConditionGap(r: Pick<OutlierRow, "likely_cause">): boolean {
+  return r.likely_cause === "condition_gap";
+}
+
 /**
- * Client-side guard matching the server filter, so "select all matching" can
- * never pick up a launch-week row while the filter is on — even from a stale
- * placeholder page fetched before the toggle changed.
+ * Client-side guard matching the server filters, so "select all matching" can
+ * never pick up a launch-week or condition-gap row while its filter is on —
+ * even from a stale placeholder page fetched before the toggle changed.
  */
 export function visibleOutlierRows(rows: ReadonlyArray<OutlierRow>, f: OutlierFilters): OutlierRow[] {
-  return f.hideLaunchWeek ? rows.filter((r) => !outlierRowInLaunchWeek(r)) : rows.slice();
+  return rows.filter(
+    (r) =>
+      !(f.hideLaunchWeek && outlierRowInLaunchWeek(r)) &&
+      !(f.hideConditionGap && outlierRowIsConditionGap(r)),
+  );
 }
 
 /** PostgREST `or` filter for "Hide launch week": keeps undated (NULL-phase) rows. */
 export const HIDE_LAUNCH_WEEK_OR =
   "price_discovery_phase.is.null,price_discovery_phase.not.in.(presale,launch_week)";
+
+/**
+ * PostgREST `or` filter for "Hide condition gaps": keeps NULL (unknown) rows,
+ * which a bare `neq` would drop. A second `or` param is ANDed with the
+ * launch-week one (supabase-js appends; PostgREST ANDs repeated logic params).
+ */
+export const HIDE_CONDITION_GAP_OR = "likely_cause.is.null,likely_cause.neq.condition_gap";
 
 export const outlierKey = (r: Pick<OutlierRow, "pokemon_card_image_id" | "card_type">): string =>
   `${r.pokemon_card_image_id}::${r.card_type}`;
@@ -193,6 +236,7 @@ export function applyOutlierFilters<Q extends FilterableQuery<Q>>(q: Q, f: Outli
   if (f.review === "reviewed") out = out.not("review_verdict", "is", null);
   // `not.in` alone would drop undated rows (NOT (NULL IN ...) is NULL).
   if (f.hideLaunchWeek) out = out.or(HIDE_LAUNCH_WEEK_OR);
+  if (f.hideConditionGap) out = out.or(HIDE_CONDITION_GAP_OR);
   return out;
 }
 

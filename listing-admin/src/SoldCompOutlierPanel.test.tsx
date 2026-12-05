@@ -247,4 +247,48 @@ describe("SoldCompOutlierPanel", () => {
       expect(screen.getByText("Discovery · day 12")).toBeTruthy();
     });
   });
+
+  describe("condition gap (20261109000000)", () => {
+    const gapRow = () => outlierRow(1, "pricecharting", { likely_cause: "condition_gap", card_name: "Empoleon" });
+    const plainRow = () => outlierRow(2, "pricecharting");
+    const OR = "or likely_cause.is.null,likely_cause.neq.condition_gap";
+
+    it("hides condition-gap rows by default (server filter + client guard) and shows the facet count", async () => {
+      state.facets = [...state.facets, { dimension: "likely_cause", label: "condition_gap", n: 56 }];
+      state.rows = [gapRow(), plainRow()];
+      state.count = 1;
+      render(<SoldCompOutlierPanel />, { wrapper });
+      await screen.findByText("1 match the filter.");
+      expect(state.calls).toContain(OR);
+      const toggle = (await screen.findByLabelText(/Hide condition gaps \(56\)/)) as HTMLInputElement;
+      expect(toggle.checked).toBe(true);
+      expect(screen.queryByLabelText("Select Empoleon Holo")).toBeNull();
+      expect(screen.queryByTestId("outlier-likely-cause")).toBeNull();
+      fireEvent.click(button(/Select all matching \(1\)/));
+      expect(screen.getByTestId("outlier-selected-count").textContent).toBe("1 selected");
+    });
+
+    it("the toggle shows them with a Likely cause chip, drops the server filter, and bulk actions work on them", async () => {
+      state.rows = [gapRow(), plainRow()];
+      state.count = 2;
+      render(<SoldCompOutlierPanel />, { wrapper });
+      await screen.findByText("2 match the filter.");
+      state.calls = [];
+      fireEvent.click(screen.getByLabelText(/Hide condition gaps/));
+      await screen.findByLabelText("Select Empoleon Holo");
+      expect(screen.getByTestId("outlier-likely-cause").textContent).toBe("condition gap");
+      await waitFor(() => expect(state.calls).toContain("limit 200"));
+      expect(state.calls).not.toContain(OR);
+      fireEvent.click(button(/Select all matching \(2\)/));
+      expect(button(/^Wrong match…$/).disabled).toBe(false);
+      fireEvent.click(button(/^Bad data…$/));
+      fireEvent.click(button(/Confirm bad data \(2\)/));
+      await waitFor(() => expect(state.rpcCalls).toHaveLength(1));
+      expect(state.rpcCalls[0]).toMatchObject({ fn: "review_sold_comps_bulk", args: { p_verdict: "bad_data" } });
+      // Showing condition gaps counts as a changed filter; Reset restores the default.
+      fireEvent.click(button(/Reset filters/));
+      await waitFor(() => expect(screen.queryByLabelText("Select Empoleon Holo")).toBeNull());
+      expect((screen.getByLabelText(/Hide condition gaps/) as HTMLInputElement).checked).toBe(true);
+    });
+  });
 });

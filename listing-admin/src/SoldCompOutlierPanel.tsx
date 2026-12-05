@@ -7,6 +7,7 @@ import {
   BULK_OUTLIER_REVIEW_CAP,
   CORROBORATION_LABEL,
   EMPTY_OUTLIER_FILTERS,
+  LIKELY_CAUSE_LABEL,
   OUTLIER_ROW_SELECT,
   PC_FLAGS,
   applyOutlierFilters,
@@ -45,6 +46,12 @@ import {
  * by default (server-side, and guarded client-side so "select all matching"
  * respects it); each row carries a phase chip; Wrong match is disabled while
  * any selected row is in presale / launch week (the RPC skips those pairs).
+ *
+ * Condition gap (outlier-condition-gap, 20261109000000): rows the view labels
+ * likely_cause = 'condition_gap' are hidden by default the same way ("Hide
+ * condition gaps", server-side + client guard); shown, they carry a "Likely
+ * cause" chip. Bulk actions act on whatever is visible — nothing is reviewed
+ * or deleted by the label itself.
  */
 
 type Facet = { dimension: string; label: string; n: number };
@@ -105,7 +112,7 @@ export default function SoldCompOutlierPanel() {
     refetchInterval: 120_000,
   });
 
-  // Client-side mirror of the server's launch-week filter (see visibleOutlierRows).
+  // Client-side mirror of the server's launch-week / condition-gap filters (see visibleOutlierRows).
   const rows = useMemo(
     () => (listing?.rows ? visibleOutlierRows(listing.rows, filters) : null),
     [listing?.rows, filters],
@@ -203,7 +210,9 @@ export default function SoldCompOutlierPanel() {
     filters.pcFlags.length > 0 ||
     filters.cardSet != null ||
     filters.review !== "all" ||
-    filters.hideLaunchWeek !== EMPTY_OUTLIER_FILTERS.hideLaunchWeek;
+    filters.hideLaunchWeek !== EMPTY_OUTLIER_FILTERS.hideLaunchWeek ||
+    filters.hideConditionGap !== EMPTY_OUTLIER_FILTERS.hideConditionGap;
+  const conditionGapCount = facet("likely_cause", "condition_gap");
 
   return (
     <section>
@@ -305,6 +314,18 @@ export default function SoldCompOutlierPanel() {
           />{" "}
           Hide launch week
         </label>
+        <label
+          className="text-xs"
+          title={LIKELY_CAUSE_LABEL.condition_gap.title}
+        >
+          <input
+            type="checkbox"
+            checked={filters.hideConditionGap}
+            onChange={() => setFilters({ ...filters, hideConditionGap: !filters.hideConditionGap })}
+          />{" "}
+          Hide condition gaps
+          {conditionGapCount != null ? ` (${conditionGapCount})` : ""}
+        </label>
         {filtersDirty && (
           <button type="button" onClick={() => setFilters(EMPTY_OUTLIER_FILTERS)}>
             Reset filters
@@ -396,6 +417,7 @@ export default function SoldCompOutlierPanel() {
                 <th>TCGplayer</th>
                 <th title="sold comp / TCGplayer">Ratio</th>
                 <th title="Does the comp agree with its own finish's TCGplayer market? (sold_comp_corroboration)">TCG check</th>
+                <th title="Likely cause, when the view can tell (sold_comp_likely_condition_gap); blank = unknown">Likely cause</th>
                 <th title="PriceCharting mapping flags">Flags</th>
                 <th>Last updated</th>
                 <th>Review</th>
@@ -457,6 +479,19 @@ export default function SoldCompOutlierPanel() {
                       {row.price_ratio}×
                     </td>
                     <td className="text-xs">{CORROBORATION_LABEL[row.corroboration] ?? "—"}</td>
+                    <td className="text-xs" style={{ whiteSpace: "nowrap" }}>
+                      {row.likely_cause && LIKELY_CAUSE_LABEL[row.likely_cause] ? (
+                        <span
+                          className="tcg-basis-badge tcg-basis-badge--sm tcg-basis-badge--neutral"
+                          title={LIKELY_CAUSE_LABEL[row.likely_cause].title}
+                          data-testid="outlier-likely-cause"
+                        >
+                          {LIKELY_CAUSE_LABEL[row.likely_cause].label}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                     <td className="text-xs">{flags.length > 0 ? flags.join(", ") : "—"}</td>
                     <td className="admin-time-cell text-xs" title={row.updated_at}>
                       {relativeTime(row.updated_at)}
