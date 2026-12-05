@@ -142,6 +142,11 @@ const CASES: Array<[string, Partial<FCase>, boolean]> = [
   ["same placement", { name: "Empoleon [2nd Place]", matched: "Empoleon [2nd Place] #4" }, true],
   ["product names a different card", { matched: "Piplup #4" }, false],
   ["Legends / Legend tolerated", { name: "Palkia & Dialga Legends", matched: "Palkia & Dialga Legend #101" }, true],
+  // Review R1-2: accents folded on both sides (PriceCharting spells unaccented).
+  ["accented ours vs unaccented product (Poké Ball)", { name: "Poké Ball", matched: "Poke Ball #64", cardType: "Normal", baselineFinish: "Normal", byFinish: { Normal: HOLO_OK.Holofoil } }, true],
+  ["accented noise word folds to noise (Pokémon Breeder)", { name: "Pokémon Breeder", matched: "Pokemon Breeder #76", cardType: "Normal", baselineFinish: "Normal", byFinish: { Normal: HOLO_OK.Holofoil } }, true],
+  ["uppercase accent folds too (FLABÉBÉ)", { name: "FLABÉBÉ", matched: "Flabebe #4" }, true],
+  ["folding does not mask a different card", { name: "Poké Ball", matched: "Great Ball #64" }, false],
   ["no mapping row (NULL product)", { matched: null, console: null }, false],
 ];
 

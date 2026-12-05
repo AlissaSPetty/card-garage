@@ -46,8 +46,8 @@
 --    FALSE (unknown, never assumed). Never NULL. IMMUTABLE parallel safe,
 --    SECURITY INVOKER, reads no table (invariant #9 n/a); grants as
 --    sold_comp_corroboration_dated(). There is NO TypeScript copy: the
---    client-side display rule (soldCompConditionGap() in
---    listing-admin/src/soldCompSource.ts) deliberately keys on what the
+--    client-side display rules (soldCompAnyCondition() /
+--    soldCompConditionGapHeadlinesTcg() in listing-admin/src/soldCompSource.ts) deliberately keys on what the
 --    client can see (source, release year, corroboration) and never on
 --    mapping fields; the matcher guard in
 --    _shared/listing/pokemon_price_charting.ts REFUSES some of the same
@@ -197,11 +197,17 @@ as $fn$
                    substring(lower(p_pc_matched_name) from '\[(\d+)(?:st|nd|rd|th) place'), '')
     -- Same card: every lettered identity token of our name (before " - ",
     -- "(" or "[", 3+ chars, generic words excluded) appears in the product
-    -- name before "#". "Legends" / "Legend" are one token.
+    -- name before "#". "Legends" / "Legend" are one token. Common Latin
+    -- accents are folded on BOTH sides first (translate(), immutable) and
+    -- before lower() (which may not fold non-ASCII under a C ctype):
+    -- PriceCharting spells names unaccented, so "Poké Ball" / "Pokémon ..."
+    -- must tokenize as "poke" / "pokemon" (the latter then drops as noise).
     and not exists (
       select 1
         from regexp_split_to_table(
-               lower(regexp_replace(coalesce(p_card_name, ''), '( - |\(|\[).*$', '')),
+               lower(translate(regexp_replace(coalesce(p_card_name, ''), '( - |\(|\[).*$', ''),
+                               'ÀÁÂÃÄÅàáâãäåÇçÈÉÊËèéêëÌÍÎÏìíîïÑñÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿ',
+                               'AAAAAAaaaaaaCcEEEEeeeeIIIIiiiiNnOOOOOOooooooUUUUuuuuYyy')),
                '[^0-9a-zà-ÿ]+') t(tok)
        where length(t.tok) >= 3
          and t.tok ~ '[a-z]'
@@ -212,7 +218,9 @@ as $fn$
          and not (case when t.tok = 'legends' then 'legend' else t.tok end) = any (
                select case when x = 'legends' then 'legend' else x end
                  from regexp_split_to_table(
-                        lower(split_part(coalesce(p_pc_matched_name, ''), '#', 1)),
+                        lower(translate(split_part(coalesce(p_pc_matched_name, ''), '#', 1),
+                                        'ÀÁÂÃÄÅàáâãäåÇçÈÉÊËèéêëÌÍÎÏìíîïÑñÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿ',
+                                        'AAAAAAaaaaaaCcEEEEeeeeIIIIiiiiNnOOOOOOooooooUUUUuuuuYyy')),
                         '[^0-9a-zà-ÿ]+') x)
     ),
     false);
