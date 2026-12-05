@@ -23,7 +23,7 @@ records kept for the paper trail their migrations cite).
 
 ## Deal finder links the right eBay listing and hides mismatched ones (deal-listing identity)
 
-**Landed:** built 2026-12-04 on branch `deal-listing-identity` (after price-discovery PR 7, #131). Commits `118cc49` (columns), `77765d8` (identity rule + Browse title parsing), `172b408` (ingest linking), `a0083d1` (DealCard pill), `640911c` (view restate), `99bcfce` (integration test), plus this docs commit. **Not merged; migration `20261108000000` not applied; Edge functions not deployed.** Land order: apply the migration BEFORE deploying the Edge functions — every function that calls `ingestBrowseListingsForFinish` writes the new columns: the BIN crawl (`market-comps-ingest`), `market-comps-card-fetch`, and the sold worker's Browse-fallback BIN side-write (`market-sold-comps-queue-worker`; that write's failure is logged and the comp proceeds, but its BIN rows would not update).
+**Landed:** built 2026-12-04 on branch `deal-listing-identity` (after price-discovery PR 7, #131). Commits `118cc49` (columns), `77765d8` (identity rule + Browse title parsing), `172b408` (ingest linking), `a0083d1` (DealCard pill), `640911c` (view restate), `99bcfce` (integration test), plus this docs commit. **Merged 2026-12-05 as PR #132 (`09c61ee`); migration `20261108000000` applied to prod first, then the Edge functions deployed by CI.** Land order (followed): apply the migration BEFORE deploying the Edge functions — every function that calls `ingestBrowseListingsForFinish` writes the new columns: the BIN crawl (`market-comps-ingest`), `market-comps-card-fetch`, and the sold worker's Browse-fallback BIN side-write (`market-sold-comps-queue-worker`; that write's failure is logged and the comp proceeds, but its BIN rows would not update).
 
 **What it does.** `/deals` (and the alerts deals tab) stops showing listings that are not the matched card or are in worse condition. Before, about half of the deals were a different card, a different printing (Jumbo, Prize Pack, Staff, stamped, Cosmos…), or a played/damaged copy: the ingest linked the LAST eBay search result and stored no listing title. Now every Browse result's title is checked against the catalog card. The best-ranked passing listing is the one linked and priced. If nothing passes, the row is kept fresh but excluded from deals. Until rows are re-ingested with a title, untitled deals on variant cards (Jumbo Cards, or a name qualifier like [Staff] / stamp / prerelease / Master Ball Pattern) are hidden. Deals at least 60% under the headline anchor show a "Verify listing — unusually low" caution.
 
@@ -38,9 +38,9 @@ records kept for the paper trail their migrations cite).
 - Root jest, listing-admin vitest, `tsc -b`, build, `deno check` of touched Edge files.
 
 **Not verified.**
-- No browser pass of the caution pill on `/deals` or the alerts deals tab.
-- No live eBay confirmation that search results carry `leafCategoryIds` / `conditionId` (parsing tolerates absence).
-- No prod apply. The backfill of `listing_title` depends on the crawl revisiting each deal card (≤ ~14 d); the interim rule covers the gap.
+- Browser: the caution pill was screenshotted on `/deals` at 1280px and 375px (local dev against prod anon reads, pre-merge); the alerts deals tab was not opened.
+- Prod after apply (2026-12-05, read-only): deals 1,766 → 1,616 (<$5 508, $5–20 586, $20–100 379, ≥$100 143; the drop includes normal listing churn). The first titled rows landed 06:32Z with real eBay titles, `leaf_category_id` 183454 and `condition_id` 4000, so live Browse search results DO carry both fields.
+- No mismatch reason observed in prod yet (the first rows all passed). The backfill of `listing_title` depends on the crawl revisiting each deal card (≤ ~14 d); the interim rule covers the gap.
 - Recall measured only on 150 labelled rows.
 - Known gaps, deliberately deferred: the sold-side `browse_estimate` P25 still uses every Browse result; the same-listing branch never re-appends price; filtered-out listings still seed the qty poll; date-shaped title tokens (e.g. "12/04") can read as a collector-number fraction (review R2-C2).
 
