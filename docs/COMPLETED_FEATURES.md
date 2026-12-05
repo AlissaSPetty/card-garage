@@ -21,6 +21,31 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Deal finder links the right eBay listing and hides mismatched ones (deal-listing identity)
+
+**Landed:** built 2026-12-04 on branch `deal-listing-identity` (after price-discovery PR 7, #131). Commits `118cc49` (columns), `77765d8` (identity rule + Browse title parsing), `172b408` (ingest linking), `a0083d1` (DealCard pill), `640911c` (view restate), `99bcfce` (integration test), plus this docs commit. **Not merged; migration `20261108000000` not applied; Edge functions not deployed.** Land order: apply the migration BEFORE deploying the Edge functions — every function that calls `ingestBrowseListingsForFinish` writes the new columns: the BIN crawl (`market-comps-ingest`), `market-comps-card-fetch`, and the sold worker's Browse-fallback BIN side-write (`market-sold-comps-queue-worker`; that write's failure is logged and the comp proceeds, but its BIN rows would not update).
+
+**What it does.** `/deals` (and the alerts deals tab) stops showing listings that are not the matched card or are in worse condition. Before, about half of the deals were a different card, a different printing (Jumbo, Prize Pack, Staff, stamped, Cosmos…), or a played/damaged copy: the ingest linked the LAST eBay search result and stored no listing title. Now every Browse result's title is checked against the catalog card. The best-ranked passing listing is the one linked and priced. If nothing passes, the row is kept fresh but excluded from deals. Until rows are re-ingested with a title, untitled deals on variant cards (Jumbo Cards, or a name qualifier like [Staff] / stamp / prerelease / Master Ball Pattern) are hidden. Deals at least 60% under the headline anchor show a "Verify listing — unusually low" caution.
+
+**Surfaces.** Migration `20261108000000_deal_listing_identity.sql`: `market_rss_cards.listing_title` / `leaf_category_id` / `condition_id` / `listing_mismatch_reason`, and `market_deal_finder` restated verbatim from `20261105000000` plus two added `and` predicates (reason non-null; interim untitled-variant) and one comment sentence. Edge: `_shared/listing/deal_listing_identity.ts` (new), `ebay_market.ts` (parse title / `leafCategoryIds[0]` / `conditionId`), `market_comps_ingest_card.ts` (filter + reverse order + 4 fields in all 3 write branches). This covers the BIN crawl, `market-comps-card-fetch` and the sold worker's Browse fallback. Client: `DealCard.tsx` + `styles.css` (`.deal-card-verify`).
+
+**Verified.**
+- Rule on 150 labelled prod deal titles (`__tests__/fixtures/dealListingIdentityLabels.json`): 0 of 65 genuine hidden; 80 of 85 bad caught (the prototype caught 82; the 2 lost are the agreed false-positive fixes: no bare-number match, `display` singles-only). In EX Holon Phantoms a bare "HP" counts as Heavily Played only in the condition-template position (after a collector number or finish word), since "HP" is also that set's abbreviation. There are also synthetic genuine/bad cases.
+- Ingest (Jest, in-memory client): the first passing listing is linked and ring-last; zero passing links Best Match #1 with its reason; all three write branches write the 4 fields; the sold-side fallback writes them too; active observations still cover every result.
+- View restate: diff vs `20261105000000` is the two added `and` predicates + one comment sentence only. A Jest test asserts the SQL regex/set literals equal the TS output.
+- DB integration (isolated local stack): new `dealListingIdentity.integration.test.ts` 9/9; `markSold` 14/14 (incl. the launch-week block); `dealFinderBothAnchors` + `dealRefreshSelector` + `pricechartingCleanup` 34/34; `pricechartingPrintingCleanup` 28/29 (the known pre-existing "before the migration" failure). `admin_pricecharting_suspicious_tail` still selects.
+- Prod read-only before apply: 141 of 1,766 live deals would be hidden by the interim rule (<$5 47, $5–20 52, $20–100 32, ≥$100 10), 2 of them sealed.
+- Root jest, listing-admin vitest, `tsc -b`, build, `deno check` of touched Edge files.
+
+**Not verified.**
+- No browser pass of the caution pill on `/deals` or the alerts deals tab.
+- No live eBay confirmation that search results carry `leafCategoryIds` / `conditionId` (parsing tolerates absence).
+- No prod apply. The backfill of `listing_title` depends on the crawl revisiting each deal card (≤ ~14 d); the interim rule covers the gap.
+- Recall measured only on 150 labelled rows.
+- Known gaps, deliberately deferred: the sold-side `browse_estimate` P25 still uses every Browse result; the same-listing branch never re-appends price; filtered-out listings still seed the qty poll; date-shaped title tokens (e.g. "12/04") can read as a collector-number fraction (review R2-C2).
+
+---
+
 ## Data-health digest and Admin guard stats split out launch week (new-release price discovery, PR 8)
 
 **Landed:** built 2026-12-04 on `price-discovery/pr8-digest-baselines` off `main` (post PR 7). Commits `5f40743` (migration), `0909dde` (integration test), `56fcd35` (Admin panel), plus the docs commit. **Not merged; migration `20261107000000` not applied.** Run as Agent-Teams (lead + IC).

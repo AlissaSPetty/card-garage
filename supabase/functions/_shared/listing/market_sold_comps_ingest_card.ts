@@ -886,7 +886,7 @@ function ebayBrowseCertId(): string | null {
  * guard judges the estimate against sealedSoldBaselineCents() (TCG price, else
  * hand-entered MSRP).
  */
-async function tryBrowseSoldFallback(
+export async function tryBrowseSoldFallback(
   admin: ServiceAdmin,
   appId: string,
   card: PokemonCardCompSource,

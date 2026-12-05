@@ -45,6 +45,16 @@ export interface BrowseBinListing {
   listedDate: string | null;
   /** eBay-reported item condition (e.g. "Ungraded", "Graded", "New", "Used"); null when the summary omits it. */
   condition: string | null;
+  /**
+   * Seller's listing title (item_summary.title). Optional: absent on older
+   * fixtures / summaries without one. Feeds deal_listing_identity.ts and is
+   * stored as market_rss_cards.listing_title — never as rss_title.
+   */
+  title?: string | null;
+  /** item_summary.leafCategoryIds[0] (eBay leaf category id), when present. */
+  leafCategoryId?: string | null;
+  /** item_summary.conditionId (numeric eBay condition id as a string), when present. */
+  conditionId?: string | null;
 }
 
 function browseBase(): string {
@@ -144,6 +154,20 @@ function conditionFromBrowseSummary(item: Record<string, unknown>): string | nul
   return trimmed.length > 0 ? trimmed : null;
 }
 
+/** Trimmed non-empty string (numbers stringified), else null. */
+function optionalSummaryString(raw: unknown): string | null {
+  if (typeof raw !== "string" && typeof raw !== "number") return null;
+  const trimmed = String(raw).trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/** First entry of item_summary.leafCategoryIds, when it is a non-empty array. */
+function leafCategoryIdFromBrowseSummary(item: Record<string, unknown>): string | null {
+  const ids = item.leafCategoryIds;
+  if (!Array.isArray(ids) || ids.length === 0) return null;
+  return optionalSummaryString(ids[0]);
+}
+
 /** eBay Browse `errors[]`: ACCESS / REQUEST throttling (e.g. errorId 2001 — "Too many requests."). */
 function browseErrorsIndicateRateLimit(json: Record<string, unknown>): boolean {
   const errs = json.errors;
@@ -188,7 +212,7 @@ function browseResponseIsRateLimited(
   return false;
 }
 
-function parseBrowseItemSummaries(
+export function parseBrowseItemSummaries(
   data: Record<string, unknown>,
 ): BrowseBinListing[] {
   const summaries = data.itemSummaries;
@@ -211,6 +235,9 @@ function parseBrowseItemSummaries(
       shipping: shippingEntryFromBrowseSummary(item),
       listedDate: listedDateFromBrowseSummary(item),
       condition: conditionFromBrowseSummary(item),
+      title: optionalSummaryString(item.title),
+      leafCategoryId: leafCategoryIdFromBrowseSummary(item),
+      conditionId: optionalSummaryString(item.conditionId),
     });
   }
   return items;

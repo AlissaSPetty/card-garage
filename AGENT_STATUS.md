@@ -131,6 +131,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## deal-listing-identity
+- Status: in-progress
+- Owner: lead (deal-listing-identity session, Agent-Teams mode); IC: ic-specialist (deal-build); cross-model reviewer: decision-reviewer (fable)
+- Updated: 2026-12-05T00:30Z
+- Task: Stop wrong-listing "deals" on `/deals`. BUILT + LEAD-VERIFIED + 4-round cross-model review loop (all findings fixed/deferred, 0 declined), PR #132 open, branch up to date with main (incl. PR 8): migration `20261108000000_deal_listing_identity.sql` (4 nullable `market_rss_cards` columns + predicate-only `market_deal_finder` restate from `20261105000000`; diff = launch-week line loses `;` + 2 conjuncts + 1 comment sentence; no column changes, `set_release_date` last); `_shared/listing/deal_listing_identity.ts` rule; ingest links the first identity-passing Browse result (processed last = ring-last); DealCard "Verify listing" pill at ≥60%. Rule on 150 labelled titles: 0/65 genuine hidden, 80/85 bad caught. Interim (untitled rows): qualifier regex on catalog name OR Jumbo Cards → 141/1,766 prod deals hidden on apply (bands 47/52/32/10). Tests: root jest 26/859, listing-admin vitest 100/1450, tsc -b clean; local-stack integration dealListingIdentity 9/9, markSold 14/14, pricechartingPrintingCleanup 28/29 (pre-existing failure), others 34/34.
+- Follow-ups (not this PR): pre-filter `BrowseBinListing[]` before the sold-side `browse_estimate` P25; same-listing ingest branch never re-appends price; active observations still include identity-failing listings (feed qty poll → observed sales); add variant words to the eBay query for Jumbo/Staff/Stamp sets; delivered-price (shipping) question (266 deals); sealed "opened" rule; date-shaped title tokens ("12/04") read as fractions (review R2-C2).
+- Next: operator: `supabase db push` for 20261108000000 BEFORE merging #132 (merge triggers the Edge deploy; PostgREST rejects unknown columns) → merge → prod before/after SELECTs → browser pass.
+- Blocker: operator db push + merge of #132. Migration renumbered to `20261108000000` (PR 8 applied `20261107000000` to prod first; confirmed with that session).
 ## new-release-cooling-off
 - Status: done
 - Owner: lead (new-release-cooling-off session); per-PR run mode asked fresh each PR
