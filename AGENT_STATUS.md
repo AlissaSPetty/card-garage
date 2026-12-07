@@ -132,12 +132,13 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## outlier-condition-gap
-- Status: paused
-- Owner: lead (outlier-condition-gap session, Agent-Teams mode); IC: ic-specialist (ocg-build); reviewer: ocg-reviewer (fable)
-- Updated: 2026-12-07T03:18Z
-- Task: Step 2 BUILT + REVIEWED on branch `outlier-condition-gap` (not pushed). Migration 20261109000000: `sold_comp_likely_condition_gap()` (rule F) -> `admin_sold_comp_outliers.likely_cause` + facet; digest outlier_count excludes condition gaps (new outliers_condition_gap / outliers_left_condition_gap / outliers_condition_gap_keys, day-boundary rebase). Matcher guard: English-first/refuse foreign lines + measured required markers. Panel hides condition gaps by default. Card detail + public pages: "any condition" note (release <= 2013) + TCGplayer headline on low-side near/uncorroborated PriceCharting gaps; portfolio blend untouched. Prod SELECT: 56/347 rows labelled; digest outlier_count 343 -> 287 as of 2026-12-05. Review loop: round 1 = 3 minors (fixed fe47441, 9d69d91), round 2 = CLEAN. Extra passes 2026-12-06: security (no findings >= medium; S-1 anon grant on helper + S-2 pre-existing JSON-LD </script> escaping left as info), performance (nothing material), Playwright v1 490/575 -> 3 UI bugs (mobile secondary > headline, light note contrast, mouse-only tooltip) fixed in 9a579b6 -> v2 1083/1083. Screenshots /tmp/ocg-review/screenshots{,-v2}/. Tests: Jest 873/873, Vitest 1471/1471, tsc clean, astro check/build OK, DB integration 70/70 (local).
-- Next: PR #136 open. Operator: `supabase db push` of 20261109000000 BEFORE merge (panel selects likely_cause), then merge; browser pass of panel toggle + card-detail swap (signed-in operator); operator works review lists /tmp/outlier_review_{a,b,c}_*.csv in /admin.
-- Blocker: operator — migration apply + merge of PR #136.
+- Status: done
+- Owner: lead (outlier-condition-gap session, Agent-Teams mode); IC: ic-specialist (ocg-build); reviewers: ocg-reviewer (fable), ocg-security, ocg-perf, ocg-ui (Playwright)
+- Updated: 2026-12-07T04:33Z
+- Task: SHIPPED. PR #136 merged 2026-12-07 (`e959273`); migration `20261109000000` applied to prod before the merge; Edge functions deployed by main CI (green); Vercel production deploys green. Prod after apply: 57 of 347 outliers labelled `likely_cause = condition_gap` (all unreviewed), facet agrees. Review: 2-round code review (clean), security (no findings >= medium), performance (nothing material), Playwright v2 1083/1083. Details: `docs/COMPLETED_FEATURES.md`.
+- Follow-ups (not done; each its own workstream): S-1 drop the anon grant on `sold_comp_likely_condition_gap()`; S-2 escape `</script>` in the public-page JSON-LD (predates the PR); soften the "under review" flag styling on condition-gap cards and reword "TCGplayer shown first"; P-9 don't filter the outlier view on `corroboration` without a non-pushable subquery (6.2 s).
+- Next: operator works the Step 1 review lists in `/admin` (/tmp/outlier_review_{a_wrong_match,b_confirmed_correct,c_needs_eyes}.csv: 123 / 58 / 160; queue ~341 -> ~160). Optional re-check after the 2026-12-07 13:00 UTC digest: `outlier_count` ~286, `outliers_condition_gap` ~57, no `outlier_growth` WARN; and the first `[pricecharting_foreign_language]` refusals once new resolutions run.
+- Blocker: none.
 
 ## deal-listing-identity
 - Status: done
