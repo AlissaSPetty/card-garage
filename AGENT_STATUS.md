@@ -134,10 +134,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## outlier-condition-gap
 - Status: paused
 - Owner: lead (outlier-condition-gap session, Agent-Teams mode); IC: ic-specialist (ocg-build); reviewer: ocg-reviewer (fable)
-- Updated: 2026-12-05T07:48Z
+- Updated: 2026-12-07T02:17Z
 - Task: Step 2 BUILT + REVIEWED on branch `outlier-condition-gap` (not pushed). Migration 20261109000000: `sold_comp_likely_condition_gap()` (rule F) -> `admin_sold_comp_outliers.likely_cause` + facet; digest outlier_count excludes condition gaps (new outliers_condition_gap / outliers_left_condition_gap / outliers_condition_gap_keys, day-boundary rebase). Matcher guard: English-first/refuse foreign lines + measured required markers. Panel hides condition gaps by default. Card detail + public pages: "any condition" note (release <= 2013) + TCGplayer headline on low-side near/uncorroborated PriceCharting gaps; portfolio blend untouched. Prod SELECT: 56/347 rows labelled; digest outlier_count 343 -> 287 as of 2026-12-05. Review loop: round 1 = 3 minors (fixed fe47441, 9d69d91), round 2 = CLEAN. Tests: Jest 873/873, Vitest 1469/1469, tsc clean, astro check/build OK, DB integration 70/70 (local).
-- Next: operator landing decision — push branch + open PR; after merge, `supabase db push` of 20261109000000 (operator-run); browser pass of panel toggle + card-detail swap (signed-in operator); operator works review lists /tmp/outlier_review_{a,b,c}_*.csv in /admin.
-- Blocker: operator landing decision.
+- Next: PR #136 open. Operator: `supabase db push` of 20261109000000 BEFORE merge (panel selects likely_cause), then merge; browser pass of panel toggle + card-detail swap (signed-in operator); operator works review lists /tmp/outlier_review_{a,b,c}_*.csv in /admin.
+- Blocker: operator — migration apply + merge of PR #136.
 
 ## deal-listing-identity
 - Status: done
