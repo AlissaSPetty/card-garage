@@ -19,6 +19,8 @@ import {
   productPrintingMatchesCard,
   sealedScope,
   selectPriceChartingCandidates,
+  priceChartingConsoleIsForeignLanguage,
+  PRICECHARTING_REQUIRED_MARKERS,
   type PriceChartingMatchTarget,
 } from "../../supabase/functions/_shared/listing/pokemon_price_charting";
 
@@ -729,6 +731,73 @@ describe("productPrintingMatchesCard", () => {
   it("passes a plain product for a plain card", () => {
     expect(productPrintingMatchesCard("Pikachu #25", "Pikachu", "Base Set")).toBe(true);
   });
+
+  // outlier-condition-gap (2026-12-05): markers measured on prod, see the
+  // PRICECHARTING_REQUIRED_MARKERS comment.
+  const MISC = "Miscellaneous Cards & Products";
+  it("requires cosmos when our card is a Cosmos Holo", () => {
+    expect(productPrintingMatchesCard("Snorlax #143", "Hop's Snorlax - 143/182 (Cosmos Holo)", MISC)).toBe(false);
+    expect(productPrintingMatchesCard("Absol [Holo] #97", "Absol - 097/189 (Cosmos Holo)", MISC)).toBe(false);
+    expect(productPrintingMatchesCard("Absol [Cosmos Holo] #97", "Absol - 097/189 (Cosmos Holo)", MISC)).toBe(true);
+  });
+
+  it("requires cracked ice, except on HGSS10 / HGSS11 (which only exist as cracked ice)", () => {
+    expect(productPrintingMatchesCard("Rayquaza #10", "Rayquaza - 10/20 (Cracked Ice Holo)", MISC)).toBe(false);
+    expect(productPrintingMatchesCard("Rayquaza [Cracked Ice] #10", "Rayquaza - 10/20 (Cracked Ice Holo)", MISC)).toBe(true);
+    expect(productPrintingMatchesCard("Latios #HGSS11", "Latios - HGSS11 (Cracked Ice Holo)", "HGSS Promos")).toBe(true);
+    expect(productPrintingMatchesCard("Latias #HGSS10", "Latias - HGSS10 (Cracked Ice Holo)", "HGSS Promos")).toBe(true);
+    // The exemption is the number, not the name: another Latios still needs it.
+    expect(productPrintingMatchesCard("Latios #12", "Latios - 12/20 (Cracked Ice Holo)", MISC)).toBe(false);
+  });
+
+  it("requires the store exclusive, accepting EB Games for GameStop (one brand)", () => {
+    expect(productPrintingMatchesCard("Dragonite [Holo] #131", "Dragonite - 131/195 (Gamestop Exclusive)", MISC)).toBe(false);
+    expect(productPrintingMatchesCard("Umbreon [EB Games] #130", "Umbreon - 130/197 (GameStop Exclusive)", MISC)).toBe(true);
+    expect(productPrintingMatchesCard("Umbreon [GameStop] #130", "Umbreon - 130/197 (EB Games Exclusive)", MISC)).toBe(true);
+    expect(productPrintingMatchesCard("Piplup #32", "Piplup - 32/156 (Toys R Us Exclusive)", MISC)).toBe(false);
+    expect(productPrintingMatchesCard("Piplup [ToysRUs] #32", "Piplup - 32/156 (Toys R Us Exclusive)", MISC)).toBe(true);
+    expect(productPrintingMatchesCard("Dreepy #128", "Dreepy - 128/167 (Library Exclusive)", MISC)).toBe(false);
+    expect(productPrintingMatchesCard("Dreepy [Library] #128", "Dreepy - 128/167 (Library Exclusive)", MISC)).toBe(true);
+    expect(productPrintingMatchesCard("Snorlax #80", "Snorlax - 80/106 (Build-a-Bear Workshop Exclusive)", MISC)).toBe(false);
+    expect(productPrintingMatchesCard("Snorlax [Build-A-Bear] #80", "Snorlax - 80/106 (Build-a-Bear Workshop Exclusive)", MISC)).toBe(true);
+  });
+
+  it("requires league / gym for Great Ball League and (GYM) cards", () => {
+    expect(productPrintingMatchesCard("Pikachu #1", "Pikachu (Great Ball League)", "League & Championship Cards")).toBe(false);
+    expect(productPrintingMatchesCard("Pikachu [Great Ball League] #1", "Pikachu (Great Ball League)", "League & Championship Cards")).toBe(true);
+    expect(productPrintingMatchesCard("Onix #56", "Onix (GYM)", "League & Championship Cards")).toBe(false);
+  });
+
+  it("requires prize pack when our SET is Prize Pack Series Cards (set-scoped marker)", () => {
+    expect(productPrintingMatchesCard("Dunsparce #207", "Dunsparce - 207/264", "Prize Pack Series Cards")).toBe(false);
+    expect(productPrintingMatchesCard("Dunsparce [Prize Pack] #207", "Dunsparce - 207/264", "Prize Pack Series Cards")).toBe(true);
+    // A set-scoped marker does not fire on our NAME.
+    expect(productPrintingMatchesCard("Prize Pack Binder", "Prize Pack Binder", "Miscellaneous Cards & Products")).toBe(true);
+  });
+
+  it("leaves the measured-and-rejected markers alone (stamp, prerelease, non-holo, glossy)", () => {
+    expect(productPrintingMatchesCard("Pikachu #19", "Pikachu - 19/68 (#15 Pikachu Stamped)", "Battle Academy")).toBe(true);
+    expect(productPrintingMatchesCard("Kyogre #SM129", "Kyogre - SM129 (Prerelease)", "SM Promos")).toBe(true);
+    expect(productPrintingMatchesCard("Mew #8", "Mew - 8 (Glossy Finish)", "WoTC Promo")).toBe(true);
+    const ourPatterns = PRICECHARTING_REQUIRED_MARKERS.map((m) => m.ours.source).join(" ");
+    for (const rejected of ["stamp", "prerelease", "non-holo", "glossy", "championship", "general mills"]) {
+      expect(ourPatterns).not.toContain(rejected);
+    }
+  });
+});
+
+describe("priceChartingConsoleIsForeignLanguage", () => {
+  it("flags the foreign-language Pokemon lines", () => {
+    for (const c of ["Pokemon Japanese Dragon Selection", "Pokemon Chinese CS3bC", "Pokemon Korean Promo",
+      "Pokemon Thai Promo", "Pokemon Indonesian Start Deck"]) {
+      expect(priceChartingConsoleIsForeignLanguage(c)).toBe(true);
+    }
+  });
+  it("passes English lines and a missing console", () => {
+    expect(priceChartingConsoleIsForeignLanguage("Pokemon Diamond & Pearl")).toBe(false);
+    expect(priceChartingConsoleIsForeignLanguage("Pokemon Promo")).toBe(false);
+    expect(priceChartingConsoleIsForeignLanguage(null)).toBe(false);
+  });
 });
 
 describe("sealedScope", () => {
@@ -910,5 +979,59 @@ describe("extractPriceChartingMatch with a target (prefer-then-refuse)", () => {
     expect(extractPriceChartingMatch(
       body(P("1", "Pikachu #24"), P("2", "Pikachu #25")), "Pikachu", "pokemon",
     )?.id).toBe("1");
+  });
+
+  // outlier-condition-gap (2026-12-05): foreign-language lines.
+  it("prefers an English candidate over a foreign-language top hit", () => {
+    expect(extractPriceChartingMatch(
+      body(P("1", "Latios #10", "Pokemon Japanese Dragon Selection"), P("2", "Latios #10", "Pokemon Dragon Vault")),
+      "Latios", "pokemon", target("Latios", "10/20"),
+    )?.id).toBe("2");
+  });
+
+  it("refuses (null) and logs when every acceptable candidate is foreign-language", () => {
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    expect(extractPriceChartingMatch(
+      body(P("1", "Latios #10", "Pokemon Japanese Dragon Selection"), P("2", "Latios #10", "Pokemon Chinese CSM2aC")),
+      "Latios", "pokemon", target("Latios", "10/20"),
+    )).toBeNull();
+    expect(log.mock.calls[0][0]).toBe("[pricecharting_foreign_language]");
+  });
+
+  it("without a target the foreign guard does not apply (old top-1 behaviour)", () => {
+    expect(extractPriceChartingMatch(
+      body(P("1", "Latios #10", "Pokemon Japanese Dragon Selection")), "Latios", "pokemon",
+    )?.id).toBe("1");
+  });
+
+  // New required markers through the full prefer-then-refuse path.
+  it("prefers the Cosmos product over the regular printing, refuses when only the regular is there", () => {
+    const cosmos = target("Hop's Snorlax - 143/182 (Cosmos Holo)", "143/182");
+    expect(extractPriceChartingMatch(
+      body(P("1", "Hop's Snorlax #143"), P("2", "Hop's Snorlax [Cosmos Holo] #143")),
+      "Hop's Snorlax", "pokemon", cosmos,
+    )?.id).toBe("2");
+    const log = jest.spyOn(console, "log").mockImplementation(() => {});
+    expect(extractPriceChartingMatch(
+      body(P("1", "Hop's Snorlax #143")), "Hop's Snorlax", "pokemon", cosmos,
+    )).toBeNull();
+    expect(log.mock.calls[0][0]).toBe("[pricecharting_no_printing_match]");
+  });
+
+  it("keeps the plain HGSS11 match for the cracked-ice-only Latios", () => {
+    expect(extractPriceChartingMatch(
+      body(P("1", "Latios #HGSS11", "Pokemon Promo")),
+      "Latios", "pokemon", target("Latios - HGSS11 (Cracked Ice Holo)", "HGSS11"),
+    )?.id).toBe("1");
+  });
+
+  it("set-scoped prize pack: prefers the [Prize Pack] product for a Prize Pack Series card", () => {
+    const pp: PriceChartingMatchTarget = {
+      cardName: "Dunsparce - 207/264", cardSet: "Prize Pack Series Cards", cardNumber: "207/264", sealed: false,
+    };
+    expect(extractPriceChartingMatch(
+      body(P("1", "Dunsparce #207", "Pokemon Fusion Strike"), P("2", "Dunsparce [Prize Pack] #207", "Pokemon Prize Pack Series")),
+      "Dunsparce", "pokemon", pp,
+    )?.id).toBe("2");
   });
 });

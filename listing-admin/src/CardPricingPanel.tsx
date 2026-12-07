@@ -16,9 +16,12 @@ import {
   soldSourceTooltip,
   soldStaleness,
   soldTrustFor,
+  soldCompAnyCondition,
+  soldCompConditionGapHeadlinesTcg,
   type SoldTrustTier,
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
+import AnyConditionNote from "./AnyConditionNote";
 import { tcgPrimaryBasis, tcgPriceBasisBadge } from "./tcgPriceBasis";
 import {
   priceDiscoveryDay,
@@ -328,159 +331,194 @@ export default function CardPricingPanel({
                   : { kind: "default" as const };
                 const soldHeadlineCents =
                   soldHeadline.kind === "default" ? soldRow?.average_price_cents ?? null : soldHeadline.cents;
+                const hasSoldValue = !!soldRow && soldRow.sample_size !== 0;
+                const anyCondition = hasSoldValue && soldCompAnyCondition(soldRow!.source, card);
+                const tcgFirst =
+                  hasSoldValue &&
+                  soldCompConditionGapHeadlinesTcg(soldRow!.average_price_cents, soldRow!.source, finish, card);
+
+                // eBay Sold card. Condition gap (20261109000000, option c):
+                // (a) a PriceCharting value on a pre-2014 card carries an
+                // "any condition" note; (b) when that value also sits well
+                // below its own finish's TCG market (corroboration low-side
+                // near / uncorroborated) the TCGplayer card is rendered FIRST
+                // (DOM order, so screen readers agree) and this one second.
+                const soldCard = (
+                  <div
+                    className={`cd-price-source-card${justUpdated ? " cd-price-source-card--just-updated" : ""}${tcgFirst ? " cd-price-source-card--secondary" : ""}`}
+                  >
+                    <div className="cd-price-source-head">
+                      <span className="cd-price-source-name">eBay Sold</span>
+                      {sourceMeta && soldRow && soldRow.sample_size !== 0 && (
+                        <span
+                          className={`sold-source-badge sold-source-badge--${sourceMeta.variant}`}
+                          title={
+                            flagged
+                              ? SOLD_COMP_FLAGGED_TITLE
+                              : soldSourceTooltip(soldRow.source, soldRow.source_confidence, soldRow.sample_size)
+                          }
+                        >
+                          {sourceMeta.label}
+                        </span>
+                      )}
+                    </div>
+                    {soldLoading ? (
+                      <div className="skeleton-block skeleton-block--cell" style={{ marginTop: 6 }} />
+                    ) : soldRow && soldRow.sample_size !== 0 ? (
+                      <>
+                        <div className="cd-price-source-value-row">
+                          <span
+                            className={`sold-value cd-market-price-value sold-value--${staleness ?? "fresh"}${flagged ? " sold-value--flagged" : ""}`}
+                            title={flagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
+                          >
+                            {fmtCents(soldHeadlineCents)}
+                            {soldHeadline.kind === "last_sale" && (
+                              <span className="cd-price-source-last-sale-tag">
+                                {" · last sale, "}
+                                {daysAgoPhrase(soldHeadline.daysAgo)}
+                              </span>
+                            )}
+                          </span>
+                          {anyCondition && <AnyConditionNote />}
+                          {trust && <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />}
+                        </div>
+                        {tcgFirst && (
+                          <div className="cd-price-source-sub" data-testid="cd-sold-secondary-note">
+                            Below TCGplayer's near-mint price — TCGplayer shown first
+                          </div>
+                        )}
+                        {(() => {
+                          const rangeLabel = soldRangeLabel(soldRow.min_price_cents, soldRow.max_price_cents, soldRow.sample_size);
+                          return rangeLabel ? (
+                            <div className="cd-price-source-range">
+                              Range: {rangeLabel}
+                            </div>
+                          ) : null;
+                        })()}
+                        <div className="cd-price-source-sub">
+                          {soldHeadline.kind === "last_sale" ? (
+                            // A.1: the average is demoted to a labelled
+                            // second line — the headline above is the
+                            // most recent dated sale, not the 90-day
+                            // median, while the card is in a
+                            // price-discovery phase.
+                            <>
+                              Median {fmtCents(soldHeadline.medianCents)}
+                              {soldHeadline.sampleSize != null && (
+                                <>
+                                  {" · "}
+                                  {soldHeadline.sampleSize} sale{soldHeadline.sampleSize === 1 ? "" : "s"} (90 days)
+                                </>
+                              )}
+                            </>
+                          ) : soldHeadline.kind === "undated_pricecharting" ? (
+                            // PriceCharting publishes one current
+                            // aggregate with no date — label why there's
+                            // no "last sale" line rather than implying one.
+                            <>
+                              {formatRelativeAgo(soldRow.updated_at)}
+                              {" · PriceCharting aggregate — can't be split by date"}
+                            </>
+                          ) : (
+                            <>
+                              {formatRelativeAgo(soldRow.updated_at)}
+                              {/* No count is published for every source (PriceCharting
+                                  returns a bare aggregate) — print nothing rather
+                                  than "0 verified sales" under a real price. */}
+                              {soldRow.sample_size != null && (
+                                <>
+                                  {" · "}
+                                  <span className="cd-price-source-sample-count">
+                                    {soldRow.sample_size} verified sale{soldRow.sample_size === 1 ? "" : "s"}
+                                  </span>
+                                  {isThinSoldSample(soldRow.sample_size) && (
+                                    <span className="sold-thin-note"> · thin</span>
+                                  )}
+                                </>
+                              )}
+                            </>
+                          )}
+                        </div>
+                        {soldRow.launch_week_included === true && (
+                          <div
+                            className="cd-price-source-sub text-muted"
+                            title="Not enough sales since launch week yet to leave the launch-week ones out — early sales often run well above where prices settle."
+                          >
+                            Includes launch-week sales
+                          </div>
+                        )}
+                      </>
+                    ) : soldRow?.last_checked_at ? (
+                      <span className="text-muted text-sm">Not individually sold</span>
+                    ) : isSealedProduct(card) ? (
+                      // Sealed became sold-comp-eligible 2026-07-25
+                      // (20260923010000) — it is queued catalog-wide, so a
+                      // sealed product with no row yet is simply awaiting
+                      // its first sweep, not permanently untracked.
+                      <span className="text-muted text-sm">Not checked yet</span>
+                    ) : (
+                      <span className="cd-price-source-value-row">—</span>
+                    )}
+                  </div>
+                );
+
+                // TCGplayer card.
+                const tcgCard = (
+                  <div className="cd-price-source-card">
+                    <div className="cd-price-source-head">
+                      <span className="cd-price-source-name">TCGplayer</span>
+                      {tcgBasisBadges.map((b) => (
+                        <span key={b.label} className="sold-source-badge sold-source-badge--estimate" title={b.title}>
+                          {b.label}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="cd-price-source-value-row">
+                      <span className="cd-market-price-value">{fmtCents(tcgValueCents)}</span>
+                    </div>
+                    {releaseMovement && (
+                      <div className="cd-price-source-sub cd-release-movement">{releaseMovement}</div>
+                    )}
+                    <div className="cd-tcg-mode-tabs" role="group" aria-label={`TCGplayer price mode for ${finish}`}>
+                      {TCG_MODES.map(({ mode, label }) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          className={`cd-tcg-mode-tab${tcgMode === mode ? " cd-tcg-mode-tab--active" : ""}`}
+                          onClick={() => setTcgModeByFinish((prev) => ({ ...prev, [finish]: mode }))}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {card?.updated_at && (
+                      <span className="tcg-last-synced">
+                        Prices updated nightly · synced {timeAgo(card.updated_at)}
+                      </span>
+                    )}
+                  </div>
+                );
 
                 return (
                   <div key={finish} className="cd-price-finish-block">
                     {activeFinishes.length > 1 && (
                       <div className="cd-price-finish-label">{finish}</div>
                     )}
-                    <div className="cd-price-source-cards">
-                      {/* eBay Sold */}
-                      <div
-                        className={`cd-price-source-card${justUpdated ? " cd-price-source-card--just-updated" : ""}`}
-                      >
-                        <div className="cd-price-source-head">
-                          <span className="cd-price-source-name">eBay Sold</span>
-                          {sourceMeta && soldRow && soldRow.sample_size !== 0 && (
-                            <span
-                              className={`sold-source-badge sold-source-badge--${sourceMeta.variant}`}
-                              title={
-                                flagged
-                                  ? SOLD_COMP_FLAGGED_TITLE
-                                  : soldSourceTooltip(soldRow.source, soldRow.source_confidence, soldRow.sample_size)
-                              }
-                            >
-                              {sourceMeta.label}
-                            </span>
-                          )}
-                        </div>
-                        {soldLoading ? (
-                          <div className="skeleton-block skeleton-block--cell" style={{ marginTop: 6 }} />
-                        ) : soldRow && soldRow.sample_size !== 0 ? (
-                          <>
-                            <div className="cd-price-source-value-row">
-                              <span
-                                className={`sold-value cd-market-price-value sold-value--${staleness ?? "fresh"}${flagged ? " sold-value--flagged" : ""}`}
-                                title={flagged ? SOLD_COMP_FLAGGED_TITLE : undefined}
-                              >
-                                {fmtCents(soldHeadlineCents)}
-                                {soldHeadline.kind === "last_sale" && (
-                                  <span className="cd-price-source-last-sale-tag">
-                                    {" · last sale, "}
-                                    {daysAgoPhrase(soldHeadline.daysAgo)}
-                                  </span>
-                                )}
-                              </span>
-                              {trust && <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />}
-                            </div>
-                            {(() => {
-                              const rangeLabel = soldRangeLabel(soldRow.min_price_cents, soldRow.max_price_cents, soldRow.sample_size);
-                              return rangeLabel ? (
-                                <div className="cd-price-source-range">
-                                  Range: {rangeLabel}
-                                </div>
-                              ) : null;
-                            })()}
-                            <div className="cd-price-source-sub">
-                              {soldHeadline.kind === "last_sale" ? (
-                                // A.1: the average is demoted to a labelled
-                                // second line — the headline above is the
-                                // most recent dated sale, not the 90-day
-                                // median, while the card is in a
-                                // price-discovery phase.
-                                <>
-                                  Median {fmtCents(soldHeadline.medianCents)}
-                                  {soldHeadline.sampleSize != null && (
-                                    <>
-                                      {" · "}
-                                      {soldHeadline.sampleSize} sale{soldHeadline.sampleSize === 1 ? "" : "s"} (90 days)
-                                    </>
-                                  )}
-                                </>
-                              ) : soldHeadline.kind === "undated_pricecharting" ? (
-                                // PriceCharting publishes one current
-                                // aggregate with no date — label why there's
-                                // no "last sale" line rather than implying one.
-                                <>
-                                  {formatRelativeAgo(soldRow.updated_at)}
-                                  {" · PriceCharting aggregate — can't be split by date"}
-                                </>
-                              ) : (
-                                <>
-                                  {formatRelativeAgo(soldRow.updated_at)}
-                                  {/* No count is published for every source (PriceCharting
-                                      returns a bare aggregate) — print nothing rather
-                                      than "0 verified sales" under a real price. */}
-                                  {soldRow.sample_size != null && (
-                                    <>
-                                      {" · "}
-                                      <span className="cd-price-source-sample-count">
-                                        {soldRow.sample_size} verified sale{soldRow.sample_size === 1 ? "" : "s"}
-                                      </span>
-                                      {isThinSoldSample(soldRow.sample_size) && (
-                                        <span className="sold-thin-note"> · thin</span>
-                                      )}
-                                    </>
-                                  )}
-                                </>
-                              )}
-                            </div>
-                            {soldRow.launch_week_included === true && (
-                              <div
-                                className="cd-price-source-sub text-muted"
-                                title="Not enough sales since launch week yet to leave the launch-week ones out — early sales often run well above where prices settle."
-                              >
-                                Includes launch-week sales
-                              </div>
-                            )}
-                          </>
-                        ) : soldRow?.last_checked_at ? (
-                          <span className="text-muted text-sm">Not individually sold</span>
-                        ) : isSealedProduct(card) ? (
-                          // Sealed became sold-comp-eligible 2026-07-25
-                          // (20260923010000) — it is queued catalog-wide, so a
-                          // sealed product with no row yet is simply awaiting
-                          // its first sweep, not permanently untracked.
-                          <span className="text-muted text-sm">Not checked yet</span>
-                        ) : (
-                          <span className="cd-price-source-value-row">—</span>
-                        )}
-                      </div>
-
-                      {/* TCGplayer */}
-                      <div className="cd-price-source-card">
-                        <div className="cd-price-source-head">
-                          <span className="cd-price-source-name">TCGplayer</span>
-                          {tcgBasisBadges.map((b) => (
-                            <span key={b.label} className="sold-source-badge sold-source-badge--estimate" title={b.title}>
-                              {b.label}
-                            </span>
-                          ))}
-                        </div>
-                        <div className="cd-price-source-value-row">
-                          <span className="cd-market-price-value">{fmtCents(tcgValueCents)}</span>
-                        </div>
-                        {releaseMovement && (
-                          <div className="cd-price-source-sub cd-release-movement">{releaseMovement}</div>
-                        )}
-                        <div className="cd-tcg-mode-tabs" role="group" aria-label={`TCGplayer price mode for ${finish}`}>
-                          {TCG_MODES.map(({ mode, label }) => (
-                            <button
-                              key={mode}
-                              type="button"
-                              className={`cd-tcg-mode-tab${tcgMode === mode ? " cd-tcg-mode-tab--active" : ""}`}
-                              onClick={() => setTcgModeByFinish((prev) => ({ ...prev, [finish]: mode }))}
-                            >
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                        {card?.updated_at && (
-                          <span className="tcg-last-synced">
-                            Prices updated nightly · synced {timeAgo(card.updated_at)}
-                          </span>
-                        )}
-                      </div>
+                    <div
+                      className={`cd-price-source-cards${tcgFirst ? " cd-price-source-cards--tcg-first" : ""}`}
+                      data-testid={tcgFirst ? "cd-price-tcg-first" : undefined}
+                    >
+                      {tcgFirst ? (
+                        <>
+                          {tcgCard}
+                          {soldCard}
+                        </>
+                      ) : (
+                        <>
+                          {soldCard}
+                          {tcgCard}
+                        </>
+                      )}
                     </div>
                   </div>
                 );

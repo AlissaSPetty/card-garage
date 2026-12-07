@@ -7,10 +7,12 @@ import {
   bulkPreview,
   bulkResultSummary,
   countBySource,
+  HIDE_CONDITION_GAP_OR,
   HIDE_LAUNCH_WEEK_OR,
   outlierFiltersNarrow,
   outlierPhaseChip,
   outlierRowInLaunchWeek,
+  outlierRowIsConditionGap,
   selectAllMatching,
   visibleOutlierRows,
   type FilterableQuery,
@@ -31,6 +33,8 @@ describe("outlierFiltersNarrow", () => {
     expect(outlierFiltersNarrow({ ...EMPTY_OUTLIER_FILTERS, review: "unreviewed" })).toBe(false);
     // Neither is the launch-week toggle, in either position.
     expect(outlierFiltersNarrow({ ...EMPTY_OUTLIER_FILTERS, hideLaunchWeek: false })).toBe(false);
+    // Nor the condition-gap toggle.
+    expect(outlierFiltersNarrow({ ...EMPTY_OUTLIER_FILTERS, hideConditionGap: false })).toBe(false);
   });
   it("is true for source, side, a flag or a set", () => {
     expect(outlierFiltersNarrow({ ...EMPTY_OUTLIER_FILTERS, source: "pokemonpricetracker" })).toBe(true);
@@ -41,16 +45,23 @@ describe("outlierFiltersNarrow", () => {
 });
 
 describe("applyOutlierFilters", () => {
-  it("the default filter only hides launch week (price-discovery PR 6), keeping undated rows", () => {
+  it("the default filter hides launch week (price-discovery PR 6) and condition gaps (20261109000000), keeping NULL rows", () => {
     expect(EMPTY_OUTLIER_FILTERS.hideLaunchWeek).toBe(true);
+    expect(EMPTY_OUTLIER_FILTERS.hideConditionGap).toBe(true);
     expect(applyOutlierFilters(new RecordingQuery(), EMPTY_OUTLIER_FILTERS).calls).toEqual([
       "or price_discovery_phase.is.null,price_discovery_phase.not.in.(presale,launch_week)",
+      "or likely_cause.is.null,likely_cause.neq.condition_gap",
     ]);
     expect(HIDE_LAUNCH_WEEK_OR).toContain("price_discovery_phase.is.null");
+    expect(HIDE_CONDITION_GAP_OR).toContain("likely_cause.is.null");
   });
-  it("adds nothing with launch week shown and nothing else set", () => {
+  it("adds nothing with launch week and condition gaps shown and nothing else set", () => {
     expect(
-      applyOutlierFilters(new RecordingQuery(), { ...EMPTY_OUTLIER_FILTERS, hideLaunchWeek: false }).calls,
+      applyOutlierFilters(new RecordingQuery(), {
+        ...EMPTY_OUTLIER_FILTERS,
+        hideLaunchWeek: false,
+        hideConditionGap: false,
+      }).calls,
     ).toEqual([]);
   });
   it("maps every filter onto a server-side predicate", () => {
@@ -61,6 +72,7 @@ describe("applyOutlierFilters", () => {
       cardSet: "Base Set",
       review: "unreviewed",
       hideLaunchWeek: true,
+      hideConditionGap: true,
     });
     expect(q.calls).toEqual([
       "eq source pricecharting",
@@ -70,11 +82,12 @@ describe("applyOutlierFilters", () => {
       "eq card_set Base Set",
       "is review_verdict null",
       `or ${HIDE_LAUNCH_WEEK_OR}`,
+      `or ${HIDE_CONDITION_GAP_OR}`,
     ]);
   });
   it("reviewed = verdict not null", () => {
     expect(
-      applyOutlierFilters(new RecordingQuery(), { ...EMPTY_OUTLIER_FILTERS, review: "reviewed", hideLaunchWeek: false }).calls,
+      applyOutlierFilters(new RecordingQuery(), { ...EMPTY_OUTLIER_FILTERS, review: "reviewed", hideLaunchWeek: false, hideConditionGap: false }).calls,
     ).toEqual(["not review_verdict is null"]);
   });
 });
@@ -218,5 +231,32 @@ describe("launch week (price-discovery PR 6)", () => {
         skipped: { no_comp: 0, not_pricecharting: 0, launch_week: 2 },
       }),
     ).toBe("Wrong match: 1 processed — 1 mappings negative-cached, 1 comps and 2 snapshots deleted; skipped 2 launch week.");
+  });
+});
+
+describe("condition gap (20261109000000)", () => {
+  const gap = outlierRow(1, "pricecharting", { likely_cause: "condition_gap" });
+  const unknown = outlierRow(2, "pricecharting");
+  const lw = outlierRow(3, "pricecharting", { price_discovery_phase: "launch_week", price_discovery_day: 2 });
+
+  it("only likely_cause = condition_gap is a condition gap", () => {
+    expect([gap, unknown, lw].map(outlierRowIsConditionGap)).toEqual([true, false, false]);
+  });
+
+  it("visibleOutlierRows hides condition gaps only while that filter is on, independently of launch week", () => {
+    const rows = [gap, unknown, lw];
+    expect(visibleOutlierRows(rows, EMPTY_OUTLIER_FILTERS)).toEqual([unknown]);
+    expect(visibleOutlierRows(rows, { ...EMPTY_OUTLIER_FILTERS, hideConditionGap: false })).toEqual([gap, unknown]);
+    expect(visibleOutlierRows(rows, { ...EMPTY_OUTLIER_FILTERS, hideLaunchWeek: false })).toEqual([unknown, lw]);
+    // Select-all over the default view never picks a condition-gap row.
+    expect([...selectAllMatching(visibleOutlierRows(rows, EMPTY_OUTLIER_FILTERS), 1).keys]).toEqual([
+      "card-pricecharting-2::Holo",
+    ]);
+  });
+
+  it("bulk actions treat a shown condition-gap row like any other PriceCharting row", () => {
+    const s = bulkActionStates([gap, unknown], { ...EMPTY_OUTLIER_FILTERS, hideConditionGap: false });
+    expect(s.wrong_match.enabled).toBe(true);
+    expect(s.bad_data.enabled).toBe(true);
   });
 });

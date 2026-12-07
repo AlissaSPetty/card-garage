@@ -24,6 +24,7 @@ export function outlierRow(i: number, source: string, over: Partial<OutlierRow> 
     price_discovery_phase: null,
     launch_week_included: null,
     price_discovery_day: null,
+    likely_cause: null,
     ...over,
   };
 }

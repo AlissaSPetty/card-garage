@@ -222,10 +222,12 @@ export type PriceChartingGame = "pokemon";
  * run-ons. Accented and unaccented spellings are both accepted, case-
  * insensitively.
  *
- * Known accepted residual: a Pokémon-prefixed console-name is not always the
- * English TCG ("Pokemon Japanese …", "Pokemon 2000 Topps TV"). That is a
- * wrong-PRINTING question, not a wrong-GAME one, and stays with the
- * console_name_mismatch flag.
+ * A Pokémon-prefixed console-name is not always the English TCG ("Pokemon
+ * Japanese …", "Pokemon 2000 Topps TV"). That is a wrong-PRINTING question,
+ * not a wrong-GAME one: the foreign-language lines are now refused per
+ * candidate by priceChartingConsoleIsForeignLanguage() below
+ * (outlier-condition-gap, 2026-12-05); the Topps / other non-TCG Pokémon
+ * lines remain an accepted residual on the console_name_mismatch flag.
  */
 export const PRICECHARTING_GAME_CONSOLE_PREFIXES: Readonly<
   Record<PriceChartingGame, RegExp>
@@ -269,6 +271,28 @@ export function priceChartingGameMatches(
   expectedGame: PriceChartingGame,
 ): boolean {
   return priceChartingGameForConsoleName(consoleName) === expectedGame;
+}
+
+/**
+ * A foreign-language PriceCharting console line ("Pokemon Japanese Dragon
+ * Selection", "Pokemon Chinese CS3bC", "Pokemon Korean …"). Our catalog is the
+ * English TCG, so such a product is never the same printing as our card.
+ *
+ * Measured on prod 2026-12-05 (pokemon_card_pricecharting_id × live
+ * pricecharting comps, ratio = comp / own-finish TCG market): 550 mappings
+ * land on a foreign line, 340 (62%) ALREADY negative-cached as wrong matches
+ * vs 23% of the 16,691 English-line mappings; of the 179 still-live foreign
+ * comps 17% sit outside 0.25–4× TCG vs 5% of English ones.
+ *
+ * Applied per CANDIDATE in extractPriceChartingMatch() (prefer-then-refuse):
+ * a foreign hit is skipped for an English one, and the response is refused
+ * (`[pricecharting_foreign_language]`) when every otherwise-acceptable hit is
+ * foreign. Pure + exported for Jest.
+ */
+export const PRICECHARTING_FOREIGN_CONSOLE = /\b(?:japanese|korean|chinese|thai|indonesian)\b/i;
+
+export function priceChartingConsoleIsForeignLanguage(consoleName: string | null): boolean {
+  return PRICECHARTING_FOREIGN_CONSOLE.test(consoleName ?? "");
 }
 
 /**
@@ -399,18 +423,78 @@ export const PRICECHARTING_VARIANT_TAGS: ReadonlyArray<{ tag: string; ours: RegE
  * qualifiers (stripNameQualifiers), so a "Mienshao (Master Ball Pattern)"
  * search returns the regular Mienshao first — measured 100% wrong on prod.
  */
-export const PRICECHARTING_REQUIRED_MARKERS: ReadonlyArray<{ ours: RegExp; product: RegExp }> = [
+export type PriceChartingRequiredMarker = {
+  /** Pattern that marks OUR card as the special printing. */
+  ours: RegExp;
+  /** Pattern the product-name must then carry. */
+  product: RegExp;
+  /** What `ours` is tested against: our card NAME (default) or our card SET. */
+  scope?: "name" | "set";
+  /** Our card names this pattern matches are exempt (the printing only exists in that form). */
+  exempt?: RegExp;
+};
+
+export const PRICECHARTING_REQUIRED_MARKERS: ReadonlyArray<PriceChartingRequiredMarker> = [
   { ours: /staff/i, product: /staff/i },
   { ours: /master ball pattern/i, product: /master ball/i },
   { ours: /poke ?ball pattern/i, product: /poke ?ball/i },
   // 2026-11-01, measured on prod's live mappings: a code card matched to a
   // product without "code card" (85, median 27× TCG — the product it unlocks),
   // and a Pokémon Center exclusive matched to the plain printing (median 0.23×
-  // TCG, vs 0.98× when the product says so). Prerelease / stamp / cosmos /
-  // non-holo were measured too and NOT added: the products missing them sit at
-  // ~1× TCG, i.e. PriceCharting just names those printings differently.
+  // TCG, vs 0.98× when the product says so). Prerelease / stamp / non-holo
+  // were measured too and NOT added: the products missing them sit at ~1× TCG,
+  // i.e. PriceCharting just names those printings differently.
   { ours: /\bcode card\b/i, product: /\bcode card\b/i },
   { ours: /pok[eé]mon center/i, product: /pok[eé]mon center/i },
+  // 2026-12-05 (outlier-condition-gap), re-measured on prod over ALL mappings
+  // incl. negative-cached ones (their matched_name is kept as an audit trail,
+  // so "already negative-cached" = already judged a wrong match), English
+  // console lines only, ratio = live comp / own-finish TCG market.
+  // "missing" = our marker, product lacks it; "present" = product has it.
+  //   cosmos       missing 281 maps, 50% neg-cached, 23% of 139 live comps
+  //                outside 0.25–4× (p25 0.33); present 70 maps, 1% neg-cached,
+  //                6% outside (p25 0.70). Reverses the 2026-11-01 "~1×" call,
+  //                which saw only the then-live mappings (e.g. Cosmos Hop's
+  //                Snorlax: $59.55 TCG vs the regular printing's $1.62).
+  //   cracked ice  missing 76 maps, 68% neg-cached, median 0.53×; present 20,
+  //                0% neg-cached, median 0.76×. EXEMPT HGSS10 / HGSS11 (Latias
+  //                / Latios exist ONLY as cracked ice; PriceCharting names them
+  //                plainly — "Latios #HGSS11").
+  //   eb games / gamestop  (one marker: EB Games is GameStop's AU/NZ brand
+  //                and PriceCharting labels GameStop exclusives "[EB Games]")
+  //                missing 23 maps, median 0.12×, 6 of 10 live outside;
+  //                present median 0.45×, 0 of 7 outside.
+  //   toys r us    missing 9 maps, 78% neg-cached; present 8 maps, 0%, median
+  //                1.08×. PriceCharting writes "[ToysRUs]".
+  //   library      missing 5 maps, 4 of 4 live comps ~0.00× (Library Dreepy /
+  //                Drakloak / Dragapult); no product carries it.
+  //   build-a-bear missing 9 maps, median 0.25×; present 1 at 1.20×.
+  //   great ball league / (GYM)  missing 14 maps, 71% neg-cached, median 0.06×.
+  //   prize pack (our SET "Prize Pack Series Cards")  missing 48 maps, median
+  //                0.35×, 12 of 26 live outside; present 348 maps, median
+  //                1.00×, 12 of 269 outside.
+  // Measured and NOT added (no clear evidence the missing-marker match is the
+  // wrong printing, or too few rows to tell): stamp (missing median 1.00×,
+  // 97 maps — Battle Academy "#N Pikachu Stamped" products sit at ~1×; the
+  // Destined Rivals Zapdos 0.02× is real but the minority), prerelease (0.99×),
+  // non-holo (0.90×), general mills (0.66×, 1 of 16 outside), target (0.69×),
+  // holiday calendar (1.09×), illustration contest (1.28×), metal card,
+  // peelable, 20th anniversary, "what's your favorite" (all ~1× or n <= 6),
+  // championship (missing 62% neg-cached but present 47% — not separable),
+  // league promo (0.71×; correct plain-named products exist, e.g. Pikachu
+  // #XY202), placement (n = 7), winner (missing 0.36× vs present 0.55×),
+  // line / sparkle holo / water web / snowflake (median 0.47×, but no
+  // PriceCharting product ever names them — requiring it would refuse every
+  // such card), glossy, fossil museum, gold bordered, box topper (n <= 1
+  // live comp each).
+  { ours: /cosmos/i, product: /cosmos/i },
+  { ours: /cracked ice/i, product: /cracked ice/i, exempt: /\bhgss1[01]\b/i },
+  { ours: /\beb games\b|\bgamestop\b/i, product: /\beb games\b|\bgamestop\b/i },
+  { ours: /toys ?r ?us/i, product: /toys ?r ?us/i },
+  { ours: /\blibrary\b/i, product: /\blibrary\b/i },
+  { ours: /build-a-bear/i, product: /build-a-bear/i },
+  { ours: /great ball league|\(gym\)/i, product: /great ball|league|\bgym\b/i },
+  { ours: /prize pack/i, product: /prize pack/i, scope: "set" },
 ];
 
 /**
@@ -432,8 +516,11 @@ export function productPrintingMatchesCard(
       if (tagged.includes(tag) && !ourPat.test(ours)) return false;
     }
   }
-  for (const { ours: ourPat, product: productPat } of PRICECHARTING_REQUIRED_MARKERS) {
-    if (ourPat.test(cardName ?? "") && !productPat.test(productName ?? "")) return false;
+  for (const m of PRICECHARTING_REQUIRED_MARKERS) {
+    const subject = m.scope === "set" ? (cardSet ?? "") : (cardName ?? "");
+    if (!m.ours.test(subject)) continue;
+    if (m.exempt?.test(cardName ?? "")) continue;
+    if (!m.product.test(productName ?? "")) return false;
   }
   return true;
 }
@@ -469,7 +556,8 @@ type Candidate = { row: Record<string, unknown>; id: string; name: string; conso
 export type PriceChartingRefusal =
   | "no_number_match"
   | "no_printing_match"
-  | "no_scope_match";
+  | "no_scope_match"
+  | "foreign_language";
 
 /**
  * Choose a candidate among the search hits that already passed the game guard
@@ -557,6 +645,9 @@ export function selectPriceChartingCandidates(
  * `[pricecharting_<refusal>]`) when the response does not contain it — the
  * caller negative-caches a refusal like any no-match. Without `target` the
  * extractor keeps the old top-1 behaviour (raw-envelope callers / tests).
+ * Before the selection, foreign-language console lines are dropped from the
+ * candidates (priceChartingConsoleIsForeignLanguage, 2026-12-05) — refused as
+ * `[pricecharting_foreign_language]` when nothing English is left.
  *
  * `lowConfidence` is computed over the ELIGIBLE candidates (the pick and the
  * next eligible one), so it keeps meaning "the chosen product is
@@ -642,7 +733,21 @@ export function extractPriceChartingMatch(
     (expectedGame == null || priceChartingGameMatches(c.consoleName, expectedGame)) &&
     (searchName == null || nameTokensOverlap(searchName, c.name))
   );
-  const picked = selectPriceChartingCandidates(pool.map((c) => c.name), target);
+  // Foreign-language lines (2026-12-05): prefer an English candidate; refuse
+  // when every otherwise-acceptable candidate is foreign. An empty pool is
+  // left to the selection below (its existing refusal).
+  const english = pool.filter((c) => !priceChartingConsoleIsForeignLanguage(c.consoleName));
+  if (pool.length > 0 && english.length === 0) {
+    console.log("[pricecharting_foreign_language]", JSON.stringify({
+      searched: searchName ?? null,
+      card_name: target.cardName,
+      card_number: target.cardNumber,
+      candidates: pool.slice(0, 5).map((c) => `${c.name} (${c.consoleName ?? ""})`),
+      top_id: top.id,
+    }));
+    return null;
+  }
+  const picked = selectPriceChartingCandidates(english.map((c) => c.name), target);
   if ("refusal" in picked) {
     console.log(`[pricecharting_${picked.refusal}]`, JSON.stringify({
       searched: searchName ?? null,
@@ -655,13 +760,13 @@ export function extractPriceChartingMatch(
     return null;
   }
 
-  const chosen = pool[picked.eligible[0]];
+  const chosen = english[picked.eligible[0]];
   return {
     id: chosen.id,
     name: chosen.name,
     consoleName: chosen.consoleName,
     lowConfidence: searchMatchIsLowConfidence(
-      picked.eligible.slice(0, 2).map((i) => pool[i].name),
+      picked.eligible.slice(0, 2).map((i) => english[i].name),
     ),
     loosePriceCents: extractLoosePriceCents(chosen.row),
   };

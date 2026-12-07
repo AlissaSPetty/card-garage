@@ -21,6 +21,28 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Outlier queue labels the vintage PriceCharting condition gap (outlier-condition-gap)
+
+**Landed:** built 2026-12-05 on branch `outlier-condition-gap` — commits `439a8f8` (migration + DB integration test), `ca75893` (matcher guard), `5e207f6` (admin panel), `d49f607` (card-detail display), plus this docs commit. **Not merged, migration `20261109000000` not applied to prod.** Land order: apply the migration before (or with) the listing-admin deploy — the panel selects `likely_cause` and reads the `likely_cause` facet; the Edge matcher change is independent.
+
+**What it does.** PriceCharting's ungraded price covers any raw condition, while TCGplayer's market is near-mint, so a correct PriceCharting match on an older holo can land in the sold-comp outlier queue. (1) The outlier view labels the likely ones `likely_cause = condition_gap` (rule F: PriceCharting, low side, set released <= 2013, self-consistent finish-level TCG baseline, not an exclusive-type set, the mapping looks like the same printing of the same card). The `/admin` panel hides them by default (toggle "Hide condition gaps (N)"), and the daily digest no longer counts them toward `outlier_growth`. They are reported separately and rebased when they leave the label overnight. (2) On card detail, a PriceCharting sold value for a pre-2014 card says "any condition" (tooltip + receipt line). When it also sits well under its finish's TCGplayer market, TCGplayer is shown first. The public page's meta description and JSON-LD carry the same caveat. (3) The PriceCharting matcher now refuses foreign-language products and requires cosmos / cracked ice / store-exclusive / Great Ball League / Prize Pack markers (each measured on prod). This applies to new resolutions only.
+
+**Surfaces.** Migration `20261109000000_outlier_condition_gap.sql`: `sold_comp_likely_condition_gap()` (new, IMMUTABLE), `admin_sold_comp_outliers` (+`likely_cause`), `admin_sold_comp_outlier_facets` (+`likely_cause` branch), `run_data_health_digest()` (+`outliers_condition_gap`, `outliers_left_condition_gap`, `outliers_condition_gap_keys`). Edge: `_shared/listing/pokemon_price_charting.ts`. Client: `outlierReview.ts`, `SoldCompOutlierPanel.tsx`, `soldCompSource.ts`, `SoldTrustMeter.tsx`, `CardPricingPanel.tsx`, `styles.css`. Public pages: `src/pages/card/[id]/[slug].astro` (description caveat).
+
+**Verified.**
+- Rule F reproduced on prod (read-only SELECT over `admin_sold_comp_outliers` + mapping, 2026-12-05) with the exact function body: labels 56 of 347 rows, all unreviewed. On the lead's 80-row hand-labelled sample: precision 11/13 = 0.85, recall 11/15 = 0.73. The SQL agrees row-for-row with the lead's Python prototype of the rule.
+- Digest effect on prod as of 2026-12-05: `outlier_count` 343 → 287 (347 unacknowledged, 4 launch week, 56 condition gap). Exits from the label over 45 days of TCG snapshots: at most 1 per day (8 exits / 11 entries in total) — handled by the keyed rebase.
+- View / facets / digest restated verbatim; old vs new diffs are additions only.
+- DB integration (isolated local stack): `outlierConditionGap.integration.test.ts` 47/47 — rule F case table incl. HGSS10/11 exemption, view column + facet, digest partition / no-WARN / WARN / keyed rebase. `digestLaunchWeek`, `soldSourceSilentDigest`, `bulkOutlierReview`, `corroborationLaunchWeek`, `soldCompCorroboration` pass.
+- Root Jest 873/873 (matcher: refuse + prefer cases per new branch); listing-admin Vitest 1467/1467; `tsc --noEmit` clean; `deno check` of the touched Edge module.
+
+**Not verified.**
+- No browser pass (needs a signed-in operator session): the panel toggle/chip, and the card-detail swap + note in both themes and on the public pages, are covered by Vitest only.
+- Not applied to prod; the first real digest run after the apply is unobserved (expect a ~56-row drop, no WARN).
+- Rule F's false positives (sample: Zoroark BW19, Team Magma's Groudon — clean vintage matches where even NM raw sales run under TCG) are hidden by default; they are still in the view and are a human call.
+- The matcher guard affects only new resolutions (mappings are resolve-once). Existing wrong mappings, including foreign-language and missing-marker ones, are untouched; clearing them is the operator's `/admin` job.
+- The client swap reads only `source`, release year and corroboration (it cannot see the mapping), so it also fires on a wrong match. That is intended: showing TCGplayer first is right in both cases.
+
 ## Deal finder links the right eBay listing and hides mismatched ones (deal-listing identity)
 
 **Landed:** built 2026-12-04 on branch `deal-listing-identity` (after price-discovery PR 7, #131). Commits `118cc49` (columns), `77765d8` (identity rule + Browse title parsing), `172b408` (ingest linking), `a0083d1` (DealCard pill), `640911c` (view restate), `99bcfce` (integration test), plus this docs commit. **Merged 2026-12-05 as PR #132 (`09c61ee`); migration `20261108000000` applied to prod first, then the Edge functions deployed by CI.** Land order (followed): apply the migration BEFORE deploying the Edge functions — every function that calls `ingestBrowseListingsForFinish` writes the new columns: the BIN crawl (`market-comps-ingest`), `market-comps-card-fetch`, and the sold worker's Browse-fallback BIN side-write (`market-sold-comps-queue-worker`; that write's failure is logged and the comp proceeds, but its BIN rows would not update).

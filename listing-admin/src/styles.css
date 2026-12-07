@@ -5204,6 +5204,41 @@ html[data-theme="dark"] .cd-price-source-card {
   margin-top: 4px;
 }
 
+/* Condition gap (20261109000000): the "any condition" note on a pre-2014
+   PriceCharting sold value (AnyConditionNote.tsx — a button that opens an
+   explanation popover), and the eBay Sold card shown second when its value
+   sits well under TCGplayer's near-mint market.
+   Note colour: --neutral-600, NOT --neutral-500. In light --neutral-500
+   (#64748b) on the card's #f1f5f9 is 4.34:1, under AA for this ~10.6px text;
+   --neutral-600 (#475569) is ~7:1. In dark both alias --cg-text-muted (the
+   CLAUDE.md #10 alias), so dark is unchanged. */
+.cd-price-source-any-condition {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--neutral-600);
+  background: none;
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.cd-price-source-any-condition:focus-visible {
+  outline: 2px solid var(--cg-accent, currentColor);
+  outline-offset: 2px;
+}
+
+/* The secondary value is ALWAYS smaller than the TCGplayer headline:
+   about 0.8x the headline at every breakpoint (the
+   phone override lives next to the 640px rule further down — a bare
+   font-size here would outrank that rule and render the secondary larger). */
+.cd-price-source-card--secondary .cd-market-price-value {
+  font-size: 1.15rem; /* headline 1.5rem */
+}
+
 .cd-price-source-sample-count {
   font-weight: 700;
   color: var(--neutral-700);
@@ -8820,6 +8855,11 @@ html[data-theme="dark"] .cd-pl-col-value {
      Mkt fit on screen before the wrapper starts scrolling horizontally. */
   .cd-market-price-value {
     font-size: 1.05rem;
+  }
+
+  /* Condition gap: keep the secondary sold value below the 1.05rem headline. */
+  .cd-price-source-card--secondary .cd-market-price-value {
+    font-size: 0.85rem;
   }
 
   .cd-market-table th,

@@ -8,7 +8,11 @@ import CardPricingPanel, {
   type SoldCompDisplayRow,
 } from "@listing-admin/CardPricingPanel";
 import { tcgplayerActiveFinishes } from "@listing-admin/tcgFinishScope";
-import { soldMetaDescriptionPhrase } from "@listing-admin/soldCompSource";
+import {
+  soldCompAnyCondition,
+  soldCompConditionGapHeadlinesTcg,
+  soldMetaDescriptionPhrase,
+} from "@listing-admin/soldCompSource";
 import {
   priceDiscoveryDay,
   priceDiscoveryPhase,
@@ -105,11 +109,22 @@ if (lowCents != null) {
 // lands in the meta description AND the JSON-LD, where the on-page source
 // badge's context is unavailable. soldMetaDescriptionPhrase() returns null
 // when there is nothing honest to say — do not substitute a generic phrase.
+// Condition gap (20261109000000, review R1-3): the same two helpers the
+// on-page CardPricingPanel uses, so the snippet carries the caveat the page
+// shows ("any raw condition"; "below the near-mint TCGplayer price" when the
+// panel puts TCGplayer first). The TCGplayer sentence above already leads.
+const primaryFinish = activeFinishes.length > 0 ? activeFinishes[0] : null;
 const soldPhrase = soldMetaDescriptionPhrase(
   primarySold?.source,
   primarySold?.average_price_cents,
   primarySold?.sample_size,
   fmtCents,
+  {
+    anyCondition: soldCompAnyCondition(primarySold?.source, card),
+    belowNearMint:
+      primaryFinish != null &&
+      soldCompConditionGapHeadlinesTcg(primarySold?.average_price_cents, primarySold?.source, primaryFinish, card),
+  },
 );
 if (soldPhrase) descParts.push(soldPhrase);
 descParts.push("Updated daily.");

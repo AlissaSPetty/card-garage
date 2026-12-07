@@ -22,6 +22,9 @@ import {
   SOLD_COMP_TRUST_MAX_RATIO,
   SOLD_COMP_TRUST_MIN_SAMPLE,
   THIN_SAMPLE_MIN,
+  soldCompAnyCondition,
+  soldCompConditionGapHeadlinesTcg,
+  ANY_CONDITION_MAX_RELEASE_YEAR,
 } from "./soldCompSource";
 
 // Mirrors SQL public.sold_comp_ratio_ok() (migration 20260702130000).
@@ -368,6 +371,7 @@ describe("soldTrustFor", () => {
       confidence: 0.95,
       sampleSize: 8,
       updatedAt: FRESH,
+      anyCondition: false, // observed, not PriceCharting (20261109000000)
     });
   });
 
@@ -561,6 +565,37 @@ describe("soldMetaDescriptionPhrase", () => {
     expect(phrase).not.toMatch(/\d+ sales?/);
   });
 
+  it("carries the condition-gap caveat the on-page panel shows (20261109000000, R1-3)", () => {
+    expect(soldMetaDescriptionPhrase("pricecharting", 3000, null, fmt, { anyCondition: true })).toBe(
+      "Ungraded sold average $30.00 via PriceCharting (any raw condition).",
+    );
+    expect(
+      soldMetaDescriptionPhrase("pricecharting", 3000, null, fmt, { anyCondition: true, belowNearMint: true }),
+    ).toBe("Ungraded sold average $30.00 via PriceCharting (any raw condition, below the near-mint TCGplayer price).");
+    // Other sources ignore the options; no options = old wording.
+    expect(soldMetaDescriptionPhrase("observed", 9000, 8, fmt, { anyCondition: true, belowNearMint: true })).toBe(
+      "eBay sold average $90.00.",
+    );
+    expect(soldMetaDescriptionPhrase("pricecharting", 3000, null, fmt, {})).toBe(
+      "Ungraded sold average $30.00 via PriceCharting.",
+    );
+  });
+
+  it("composes with the display helpers the page uses", () => {
+    const vintage = {
+      tcgplayer_prices_by_finish: { Holofoil: { market_cents: 20000, low_cents: 9000, high_cents: 50000 } },
+      set_release_date: "2007-05-23",
+    };
+    const opts = (comp: number) => ({
+      anyCondition: soldCompAnyCondition("pricecharting", vintage),
+      belowNearMint: soldCompConditionGapHeadlinesTcg(comp, "pricecharting", "Holo", vintage),
+    });
+    expect(soldMetaDescriptionPhrase("pricecharting", 3000, null, fmt, opts(3000))).toMatch(/below the near-mint/);
+    expect(soldMetaDescriptionPhrase("pricecharting", 16000, null, fmt, opts(16000))).toBe(
+      "Ungraded sold average $160.00 via PriceCharting (any raw condition).",
+    );
+  });
+
   it("covers every source the badge map knows, so a new one cannot slip out untranslated", () => {
     // Any source that renders a badge must have a deliberate phrase decision —
     // either a sentence or an explicit null. The default arm makes new sources
@@ -599,5 +634,41 @@ describe("PriceCharting source (2026-09-09)", () => {
     const tip = soldSourceTooltip("pricecharting", 0.75, null);
     expect(tip).toContain("PriceCharting");
     expect(tip).not.toContain("Based on");
+  });
+});
+
+describe("condition gap display helpers (20261109000000)", () => {
+  const vintage = {
+    tcgplayer_prices_by_finish: { Holofoil: { market_cents: 20000, low_cents: 9000, high_cents: 50000 } },
+    tcgplayer_price_cents: 20000,
+    set_release_date: "2007-05-23",
+  };
+
+  it("soldCompAnyCondition: PriceCharting on a set released <= 2013 only", () => {
+    expect(ANY_CONDITION_MAX_RELEASE_YEAR).toBe(2013);
+    expect(soldCompAnyCondition("pricecharting", vintage)).toBe(true);
+    expect(soldCompAnyCondition("pricecharting", { set_release_date: "2013-12-31" })).toBe(true);
+    expect(soldCompAnyCondition("pricecharting", { set_release_date: "2014-01-01" })).toBe(false);
+    expect(soldCompAnyCondition("pricecharting", { set_release_date: null })).toBe(false);
+    expect(soldCompAnyCondition("pricecharting", null)).toBe(false);
+    expect(soldCompAnyCondition("observed", vintage)).toBe(false);
+    expect(soldCompAnyCondition("browse_estimate", vintage)).toBe(false);
+  });
+
+  it("soldCompConditionGapHeadlinesTcg: low-side near / uncorroborated only", () => {
+    const h = (comp: number, card = vintage as typeof vintage | Record<string, unknown>, source = "pricecharting") =>
+      soldCompConditionGapHeadlinesTcg(comp, source, "Holo", card);
+    expect(h(3000)).toBe(true); //   0.15x uncorroborated
+    expect(h(9000)).toBe(true); //   0.45x near ($100-500 band: 0.33 <= r < 0.5)
+    expect(h(10000)).toBe(false); // 0.5x corroborated (band edge inclusive)
+    expect(h(16000)).toBe(false); // 0.8x corroborated
+    expect(h(60000)).toBe(false); // 3x high side, uncorroborated but not a condition gap
+    expect(h(3000, vintage, "browse_estimate")).toBe(false);
+    expect(h(3000, { ...vintage, set_release_date: "2016-02-05" })).toBe(false);
+    // cant_tell: market above its own high -> nothing trustworthy to promote.
+    expect(h(3000, { ...vintage, tcgplayer_prices_by_finish: { Holofoil: { market_cents: 20000, high_cents: 15000 } } })).toBe(false);
+    // No own-finish detail (vintage "Unlimited Holofoil" key) -> cant_tell -> false.
+    expect(h(3000, { ...vintage, tcgplayer_prices_by_finish: { "Unlimited Holofoil": { market_cents: 20000 } } })).toBe(false);
+    expect(soldCompConditionGapHeadlinesTcg(null, "pricecharting", "Holo", vintage)).toBe(false);
   });
 });
