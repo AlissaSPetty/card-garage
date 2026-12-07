@@ -18,10 +18,10 @@ import {
   soldTrustFor,
   soldCompAnyCondition,
   soldCompConditionGapHeadlinesTcg,
-  ANY_CONDITION_TITLE,
   type SoldTrustTier,
 } from "./soldCompSource";
 import SoldTrustMeter from "./SoldTrustMeter";
+import AnyConditionNote from "./AnyConditionNote";
 import { tcgPrimaryBasis, tcgPriceBasisBadge } from "./tcgPriceBasis";
 import {
   priceDiscoveryDay,
@@ -379,15 +379,7 @@ export default function CardPricingPanel({
                               </span>
                             )}
                           </span>
-                          {anyCondition && (
-                            <span
-                              className="cd-price-source-any-condition"
-                              title={ANY_CONDITION_TITLE}
-                              data-testid="cd-sold-any-condition"
-                            >
-                              any condition
-                            </span>
-                          )}
+                          {anyCondition && <AnyConditionNote />}
                           {trust && <SoldTrustMeter assessment={trust.assessment} receipt={trust.receipt} />}
                         </div>
                         {tcgFirst && (

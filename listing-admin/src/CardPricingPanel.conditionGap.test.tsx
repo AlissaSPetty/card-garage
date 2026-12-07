@@ -75,10 +75,10 @@ describe("CardPricingPanel — condition gap (20261109000000)", () => {
 
   it("uncorroborated low-side vintage PriceCharting: any-condition note AND TCGplayer first", () => {
     renderPanel(card(), sold());
-    const note = screen.getByTestId("cd-sold-any-condition");
-    expect(note.textContent).toBe("any condition");
-    expect(note.getAttribute("title")).toMatch(/any raw condition/);
-    expect(note.getAttribute("title")).toMatch(/near-mint/);
+    const note = screen.getByRole("button", { name: "any condition" });
+    expect(note).toBe(screen.getByTestId("cd-sold-any-condition"));
+    expect(note.getAttribute("aria-describedby")).toBeTruthy();
+    expect(document.getElementById(note.getAttribute("aria-describedby")!)?.textContent).toMatch(/any raw condition/);
     expect(screen.getByTestId("cd-price-tcg-first")).toBeTruthy();
     expect(cardOrder()).toEqual(["TCGplayer", "eBay Sold"]);
     expect(screen.getByTestId("cd-sold-secondary-note").textContent).toMatch(/TCGplayer shown first/);
@@ -139,7 +139,35 @@ describe("CardPricingPanel — condition gap (20261109000000)", () => {
   it("the trust receipt carries the any-condition line", () => {
     renderPanel(card(), sold({ average_price_cents: 16000 }));
     const soldCard = screen.getByText("eBay Sold").closest(".cd-price-source-card") as HTMLElement;
-    fireEvent.click(within(soldCard).getByRole("button"));
+    fireEvent.click(within(soldCard).getByRole("button", { name: /How was this calculated/ }));
     expect(screen.getByTestId("sold-trust-receipt-any-condition").textContent).toMatch(/^Any condition: /);
+  });
+});
+
+describe("AnyConditionNote accessibility (UI review 2026-12-06)", () => {
+  afterEach(cleanup);
+
+  it("is a focusable button with an always-present accessible description", () => {
+    renderPanel(card(), sold({ average_price_cents: 16000 }));
+    const note = screen.getByRole("button", { name: "any condition" }) as HTMLButtonElement;
+    expect(note.tagName).toBe("BUTTON");
+    expect(note.type).toBe("button");
+    note.focus();
+    expect(document.activeElement).toBe(note);
+    const desc = document.getElementById(note.getAttribute("aria-describedby")!);
+    expect(desc?.className).toBe("sr-only");
+    expect(desc?.textContent).toMatch(/near-mint/);
+    expect(note.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("opens the explanation in a dialog popover on click (keyboard Enter / tap fire click), and toggles closed", () => {
+    renderPanel(card(), sold({ average_price_cents: 16000 }));
+    const note = screen.getByRole("button", { name: "any condition" });
+    fireEvent.click(note);
+    expect(note.getAttribute("aria-expanded")).toBe("true");
+    const dialog = screen.getByRole("dialog", { name: /any condition/i });
+    expect(dialog.textContent).toMatch(/any raw condition/);
+    fireEvent.click(note);
+    expect(screen.queryByRole("dialog", { name: /any condition/i })).toBeNull();
   });
 });
