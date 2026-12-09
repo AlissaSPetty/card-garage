@@ -3,6 +3,7 @@
  * (sold-listing-identity, plan G2).
  */
 import {
+  getItemOutcome,
   getItemTitle,
   itemsNeedingGetItem,
   judgeSalesByTitle,
@@ -56,6 +57,17 @@ describe("itemsNeedingGetItem", () => {
     ];
     expect(itemsNeedingGetItem(sales, new Set(["judged"]), new Set(["ended"]), new Set(["done"])))
       .toEqual(["a", "b"]);
+  });
+});
+
+describe("getItemOutcome", () => {
+  it("a 200 with no title is final (unjudgeable), never retried", () => {
+    expect(getItemOutcome(200, null)).toBe("unjudgeable");
+    expect(getItemOutcome(200, "Gengar ex 090/128")).toBe("judge");
+    expect(getItemOutcome(404, null)).toBe("gone");
+    expect(getItemOutcome(410, null)).toBe("gone");
+    expect(getItemOutcome(429, null)).toBe("retry");
+    expect(getItemOutcome(500, null)).toBe("retry");
   });
 });
 

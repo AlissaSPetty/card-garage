@@ -514,7 +514,9 @@ function titleCarriesUnnumberedQualifiers(
   cardName: string,
   cardNumber: string | null | undefined,
 ): boolean {
-  if (/\d/.test(cardNumber ?? "")) return false;
+  // Blank number only — the same test as isSealedProduct(); a digit-free but
+  // non-blank number ("P/28", "SM-P") is still a numbered printing.
+  if ((cardNumber ?? "").trim()) return false;
   const quals = [...cardName.matchAll(/\(([^()]+)\)/g)]
     .map((m) => looseWords(m[1]).trim())
     .filter((q) => q.length > 0);

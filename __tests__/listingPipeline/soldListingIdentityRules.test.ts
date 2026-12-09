@@ -136,6 +136,16 @@ describe("Psychic Energy (Wave Foil) unnumbered-qualifier fix", () => {
         isSealed: false,
       }),
     ).toBe("variant_missing");
+    // Non-blank but digit-free number: a numbered printing, no skip.
+    expect(
+      listingMismatchReason({
+        title: "Psychic Energy 2017 Unnumbered Wave Foil Reverse Holo",
+        cardName: "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+        cardSet: "Deck Exclusives",
+        cardNumber: "P/E",
+        isSealed: false,
+      }),
+    ).toBe("variant_missing");
     // Year-only qualifier.
     expect(
       listingMismatchReason({

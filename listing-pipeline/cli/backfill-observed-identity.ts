@@ -43,6 +43,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
+  getItemOutcome,
   getItemTitle,
   itemsNeedingGetItem,
   judgeSalesByTitle,
@@ -240,7 +241,7 @@ async function main(): Promise<void> {
   const salesByItem = new Map<string, BackfillSale[]>();
   for (const s of sales) salesByItem.set(s.ebay_item_id!, [...(salesByItem.get(s.ebay_item_id!) ?? []), s]);
 
-  let calls = 0, gone = 0, judged = 0, flaggedSales = 0;
+  let calls = 0, gone = 0, unjudgeable = 0, judged = 0, flaggedSales = 0;
   const bFlags: SaleFlag[] = [];
   try {
     for (const itemId of remaining) {
@@ -258,19 +259,21 @@ async function main(): Promise<void> {
       const res = await fetch(`${EBAY_API}/buy/browse/v1/item/${encodeURIComponent(itemId)}`, {
         headers: { Authorization: `Bearer ${token}`, "X-EBAY-C-MARKETPLACE-ID": "EBAY_US" },
       });
-      if (res.status === 404 || res.status === 410) {
-        await res.body?.cancel();
-        gone++;
-        done.add(itemId); // left unflagged; never re-fetched
-        continue;
-      }
-      if (!res.ok) {
+      const title = res.ok ? getItemTitle(await res.json().catch(() => null)) : null;
+      if (!res.ok) await res.body?.cancel();
+      const outcome = getItemOutcome(res.status, title);
+      if (outcome === "retry") {
         console.warn(`(b) ${itemId}: http_${res.status} — left for a later run`);
-        await res.body?.cancel();
         continue;
       }
-      const title = getItemTitle(await res.json());
-      if (!title) continue;
+      if (outcome !== "judge" || !title) {
+        // 404/410 (ended) or a 200 with no title: nothing to judge — left
+        // unflagged and marked done so no later run re-spends a call on it.
+        if (outcome === "gone") gone++;
+        else unjudgeable++;
+        done.add(itemId);
+        continue;
+      }
       const r = judgeSalesByTitle(salesByItem.get(itemId) ?? [], new Map([[itemId, title]]), cards);
       bFlags.push(...r.flags);
       judged++;
@@ -282,7 +285,7 @@ async function main(): Promise<void> {
     saveState(statePath, done);
   }
   console.log(
-    `(b) getItem calls: ${calls}  ended (unflagged): ${gone}  judged: ${judged}  flagged sales: ${flaggedSales}`,
+    `(b) getItem calls: ${calls}  ended (unflagged): ${gone}  no title (unflagged): ${unjudgeable}  judged: ${judged}  flagged sales: ${flaggedSales}`,
     JSON.stringify(histogram(bFlags)),
   );
 }

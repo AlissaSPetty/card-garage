@@ -201,7 +201,6 @@ Deno.serve(async (req) => {
     const qty = parseBrowseItemQty(body);
     // Judged on EVERY 200 response (seed and revisit).
     const mismatch = qtyPollListingMismatch(qty.title, cardsById.get(target.pokemon_card_image_id));
-    if (mismatch) flagged++;
     if (qty.soldQuantity == null) continue;
 
     // Previous reading for delta detection.
@@ -230,6 +229,8 @@ Deno.serve(async (req) => {
       errors.push(`${target.ebay_item_id} qty insert: ${insErr.message}`);
       continue;
     }
+    // Counted only once the flagged reading is actually stored.
+    if (mismatch) flagged++;
 
     const prevSold = prevRow?.sold_quantity;
     const priceCents = qty.priceCents ?? target.price_cents;

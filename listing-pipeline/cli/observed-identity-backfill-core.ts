@@ -82,6 +82,23 @@ export function itemsNeedingGetItem(
   return [...out].sort();
 }
 
+export type GetItemOutcome = "gone" | "retry" | "unjudgeable" | "judge";
+
+/**
+ * What one getItem response means for the backfill. Every outcome except
+ * "retry" is final — the item id is marked done so later runs never spend
+ * another budget call on it:
+ *   gone        — 404/410, ended; left unflagged.
+ *   unjudgeable — 200 with no title; nothing to judge, left unflagged.
+ *   judge       — 200 with a title.
+ *   retry       — any other status (transient); left for a later run.
+ */
+export function getItemOutcome(status: number, title: string | null): GetItemOutcome {
+  if (status === 404 || status === 410) return "gone";
+  if (status < 200 || status >= 300) return "retry";
+  return title ? "judge" : "unjudgeable";
+}
+
 /** getItem body → title (null when absent). */
 export function getItemTitle(body: unknown): string | null {
   return qty.parseBrowseItemQty(body).title;
