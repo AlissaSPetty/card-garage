@@ -131,6 +131,16 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## sold-listing-identity
+- Status: in-progress
+- Owner: lead (sold-listing-identity session, Agent-Teams mode); IC: ic-specialist (sli-build); cross-model reviewer: plan-reviewer (fable)
+- Updated: 2026-12-09T05:55Z
+- Task: Apply #132's listing-identity check to the sold-side `browse_estimate` P25 and to observed sales (qty-poll targets + `qty_delta` recording), plus the same-listing re-price fix. Branch `sold-listing-identity`.
+- Step 1 (measured; stored data + operator-approved live sample of 113 Browse searches / 150 getItem): ~30% of the 4,630 `browse_estimate` comps would move >=5% and ~11% (~515) would have <5 passing listings; 8/148 live observed-sale listings fail (5 feed live observed comps), and 7/30 ME: 30th Celebration Classic Collection sale titles name the ORIGINAL printing (that set backs 23 of the 90 observed comps). Re-priced linked listings: 2% (crawl) / 15% (getItem) stale.
+- Decisions (v3, lead + Fable reviewer agree after 2 rounds): G1 identity-insufficient → keep last-known-good, bump last_checked_at only, NOT a verified empty (no streak, no dormancy, no last_verified_empty_at), logged to guard rejections. G2 flag past contaminated sales via `listing_mismatch_reason`, no delete; exclude in both observed-summary functions, the frontend recent-sales reads and the digest ground-truth count. G3 judge every getItem title, record failing `qty_delta` with the flag, drop failing listings from revisits. G4 nullable reason column on active observations at ingest + first-look target filter. Re-price fix on the same-listing branch. Rule: Psychic Energy (Wave Foil) false-reject fix; Classic Collection VARIANT_SETS row. Follow-ups: general set-aware reprint rule; numberless singles take the sealed rule branch.
+- Next: IC builds the change + unit/integration tests; lead verifies; review loop; pause for landing.
+- Blocker: none. The G2 backfill (~900 getItem calls through the counter over >=2 days) is built but NOT run — needs operator approval.
+
 ## outlier-condition-gap
 - Status: done
 - Owner: lead (outlier-condition-gap session, Agent-Teams mode); IC: ic-specialist (ocg-build); reviewers: ocg-reviewer (fable), ocg-security, ocg-perf, ocg-ui (Playwright)
