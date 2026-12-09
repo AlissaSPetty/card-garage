@@ -20,3 +20,6 @@ TEMP*
 listing-pipeline/tcgdex-set-images/
 listing-pipeline/tcgdex-set-images.zip
 SESSION_HANDOFF.md
+
+# backfill-observed-identity.ts run state (operator-local)
+.backfill-observed-identity.state.json
