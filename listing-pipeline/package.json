@@ -8,7 +8,8 @@
     "market-comps-ingest": "tsx cli/run-market-comps-ingest.ts",
     "market-sold-comps-ingest": "tsx cli/run-market-sold-comps-ingest.ts",
     "verify-portfolio-valuation": "tsx cli/verify-portfolio-valuation.ts",
-    "recompute-pricecharting-flags": "tsx cli/recompute-pricecharting-flags.ts"
+    "recompute-pricecharting-flags": "tsx cli/recompute-pricecharting-flags.ts",
+    "backfill-observed-identity": "tsx cli/backfill-observed-identity.ts"
   },
   "engines": {
     "node": ">=20"

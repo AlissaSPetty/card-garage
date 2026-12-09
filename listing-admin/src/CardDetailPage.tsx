@@ -375,6 +375,10 @@ export default function CardDetailPage({
       .select("quantity, observed_at, price_cents, card_type, method")
       .eq("pokemon_card_image_id", cardId)
       .gte("observed_at", new Date(now - MS.d90).toISOString())
+      // sold-listing-identity (20261110000000): a sale on a listing whose
+      // title fails the identity check (lot, played, wrong variant ...) is kept
+      // for analysis but is not a sale of THIS card — out of velocity + list.
+      .is("listing_mismatch_reason", null)
       .order("observed_at", { ascending: false });
     if (!data || data.length === 0) {
       setVelocity({ d7: 0, d30: 0, d90: 0 });

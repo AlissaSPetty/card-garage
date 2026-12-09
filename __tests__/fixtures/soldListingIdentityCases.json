@@ -1,0 +1,476 @@
+{
+ "_source": "sold-listing-identity live sample 2026-12-06 (/tmp/ebs observed_out.json + browse_out.json): real eBay getItem / Browse titles",
+ "classicCollection": [
+  {
+   "name": "Dark Tyranitar",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "19/109",
+   "rarity": "Classic Collection",
+   "title": "Dark Tyranitar 19/109 Me: 30th Celebration EX-01 Booster Classic Collection Holo"
+  },
+  {
+   "name": "Buzzwole GX",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "57/111",
+   "rarity": "Classic Collection",
+   "title": "Buzzwole GX 30C 57/111 Holo Classic Collection NM/M"
+  },
+  {
+   "name": "Crobat G",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "47/127",
+   "rarity": "Classic Collection",
+   "title": "Crobat G 47/127 Holo ME: 30th Celebration Classic Collection NM"
+  },
+  {
+   "name": "Metagross (Delta Species)",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "11/113",
+   "rarity": "Classic Collection",
+   "title": "Metagross (Delta Species) 11/113 Holo ME: 30th Celebration Classic Collection NM"
+  },
+  {
+   "name": "Solgaleo GX",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "89/149",
+   "rarity": "Classic Collection",
+   "title": "Solgaleo GX 89/149 Holo Ultra Rare SM Base Set Pokemon Near Mint"
+  },
+  {
+   "name": "Mew VMAX",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "114/264",
+   "rarity": "Classic Collection",
+   "title": "Mew VMAX 114/264 Swsh08: Fusion Strike Holo"
+  },
+  {
+   "name": "Buzzwole GX",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "57/111",
+   "rarity": "Classic Collection",
+   "title": "Buzzwole GX 57/111 Pokemon 30th Anniversary Classic Collection Holo Rare"
+  },
+  {
+   "name": "Greninja BREAK",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "41/122",
+   "rarity": "Classic Collection",
+   "title": "Greninja BREAK 41/122 Rare Holo Full Art 170 HP BREAKpoint Pokemon TCG"
+  },
+  {
+   "name": "Solgaleo GX",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "89/149",
+   "rarity": "Classic Collection",
+   "title": "Solgaleo GX 89/149 Holo 30th Celebration Classic Collection Pokemon NM"
+  },
+  {
+   "name": "Mew VMAX",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "114/264",
+   "rarity": "Classic Collection",
+   "title": "Mew VMAX Holo 114/264 SWSH08: Fusion Strike HP"
+  },
+  {
+   "name": "Raikou",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "050/185",
+   "rarity": "Classic Collection",
+   "title": "RAIKOU 050/185 HOLO 30TH CELEBRATION CLASSIC COLLECTION POKEMON NM/M"
+  },
+  {
+   "name": "Crobat G",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "47/127",
+   "rarity": "Classic Collection",
+   "title": "CROBAT G 47/127 HOLO 30TH CELEBRATION CLASSIC COLLECTION POKEMON NM/M"
+  },
+  {
+   "name": "Gengar (Prime)",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "94/102",
+   "rarity": "Classic Collection",
+   "title": "Gengar (Prime) 94/102 Holo 30th Celebration Classic Collection Pokemon NM"
+  },
+  {
+   "name": "Gengar (Prime)",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "94/102",
+   "rarity": "Classic Collection",
+   "title": "Pokemon Gengar Prime 94/102 30th Anniversary Classic Collection Holo"
+  },
+  {
+   "name": "Rayquaza EX",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "85/124",
+   "rarity": "Classic Collection",
+   "title": "Rayquaza EX 85/124 Dragons Exalted Holo"
+  },
+  {
+   "name": "Genesect EX (Team Plasma)",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "11/101",
+   "rarity": "Classic Collection",
+   "title": "Pokemon TCG Genesect EX 11/101 Team Plasma Holo English 30th anniversary edition"
+  },
+  {
+   "name": "Sneasel",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "25/111",
+   "rarity": "Classic Collection",
+   "title": "Sneasel 25/111 Holo 30th Celebration Classic Collection Pokemon NM"
+  },
+  {
+   "name": "Genesect EX (Team Plasma)",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "11/101",
+   "rarity": "Classic Collection",
+   "title": "Pokemon Genesect EX Team Plasma 11/101 Plasma Blast Holo Ultra Rare English ME30"
+  },
+  {
+   "name": "Arceus VSTAR",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "123/172",
+   "rarity": "Classic Collection",
+   "title": "Arceus VSTAR 123/172 Holo ME: 30th Celebration Classic Collection Pokemon NM"
+  },
+  {
+   "name": "Crobat G",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "47/127",
+   "rarity": "Classic Collection",
+   "title": "Crobat G Classic Collection ME: 30th Celebration  Holo 47/127 NM"
+  },
+  {
+   "name": "Gengar (Prime)",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "94/102",
+   "rarity": "Classic Collection",
+   "title": "Gengar (Prime) 94/102 Holo ME: 30th Celebration Classic Collection - NM"
+  },
+  {
+   "name": "Scizor ex",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "108/115",
+   "rarity": "Classic Collection",
+   "title": "Scizor ex 108/115 Me: 30th Celebration EX-01 Booster: Classic Collection Holo"
+  },
+  {
+   "name": "N (Supporter)",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "101/101",
+   "rarity": "Classic Collection",
+   "title": "Pokemon 30th Anniversary N 101/101 Full Art Trainer Gold Holo Pikachu Stamp 2026"
+  },
+  {
+   "name": "M Gardevoir EX",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "106/160",
+   "rarity": "Classic Collection",
+   "title": "Pokemon TCG M Gardevoir EX XY Primal Clash 106/160 Full Art Holo Ultra Rare EN"
+  },
+  {
+   "name": "Palkia LV.X",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "106/106",
+   "rarity": "Classic Collection",
+   "title": "Palkia LV.X 106/106 Holo ME: 30th Celebration Classic Collection Pokemon TCG"
+  },
+  {
+   "name": "Rayquaza EX",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "85/124",
+   "rarity": "Classic Collection",
+   "title": "Rayquaza EX 85/124 Dragons Exalted Holo Ultra Rare EX Pokemon Card 2015 DMG"
+  },
+  {
+   "name": "Scizor ex",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "108/115",
+   "rarity": "Classic Collection",
+   "title": "Scizor ex 108/115 Holo 30th Celebration Classic Collection Pokemon NM"
+  },
+  {
+   "name": "Lugia",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "149/147",
+   "rarity": "Classic Collection",
+   "title": "Pokemon 30th Year Lugia NM Excellent Condition"
+  },
+  {
+   "name": "Misty",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "18/132",
+   "rarity": "Classic Collection",
+   "title": "Misty 18/132 Holo ME: 30th Celebration Classic Collection Pokemon NM"
+  },
+  {
+   "name": "Lugia",
+   "card_set": "ME: 30th Celebration Classic Collection",
+   "card_number": "149/147",
+   "rarity": "Classic Collection",
+   "title": "Pokemon TCG Lugia 149/147 30th Holo Rare English Card"
+  }
+ ],
+ "psychicEnergy": [
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy (2017 Unnumbered) (Wave Foil) Deck Exclusives Reverse Holo",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Nintendo Pokemon TCG Psychic Energy Basic Energy 119/123 HS Unleashed English",
+   "reason_before": "variant_missing"
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy (2017 Unnumbered) (Wave Foil) Reverse Holofoil [PR - 2017]",
+   "reason_before": "variant_missing"
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy (2017 Unnumbered) (Wave Foil) - Reverse Holo Deck Exclusives DMG",
+   "reason_before": "played"
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy (2017 Unnumbered) (Wave Foil) Common, Reverse Holo",
+   "reason_before": "variant_missing"
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy (2017 Unnumbered) (Wave Foil) Reverse Holo Deck Exclusives LP",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Pokemon Psychic Energy - 2017 Unnumbered - Wave Foil - Reverse Holo - LP",
+   "reason_before": "variant_missing"
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy (2017 Unnumbered) (Wave Foil) PR Reverse Holo Common Pokemon NM",
+   "reason_before": "variant_missing"
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Pokemon PR Psychic Energy (2017 Unnumbered) (Wave Foil) 2017 NM Reverse Holofoil",
+   "reason_before": "variant_missing"
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy (2017 Unnumbered) (Wave Foil) 2017 PR Reverse HolofoilNM",
+   "reason_before": "variant_missing"
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy (2017 Unnumbered) (Wave Foil) Deck Exclusives Common Reverse Holo",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy 2017 Unnumbered Wave Foil Reverse Holo Sun Moon Pokemon Mint MJ",
+   "reason_before": "variant_missing"
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Deck Exclusives Psychic Energy (2017 Unnumbered) (Wave Foil) Holo 22247",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Pokémon TCG Psychic Energy 2017 Wavy Reverse Holo Wave Foil NM/M",
+   "reason_before": "variant_missing"
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy 2017 Unnumbered Wave Foil Deck Exclusives Pokemon Reverse Holo LP",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "x3 Psychic Energy (2013 Unnumbered) - Deck Exclusives - Common - LP- Pokémon",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy (2017 Unnumbered) (Wave Foil) Deck Exclusives Reverse Holo LP",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Deck Exclusives Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy 2017 Unnumbered (Wave Foil) Deck Exclusives Pokemon Reverse Holo",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy (2017 Unnumbered) (Wave Foil) Reverse Holofoil [PR - 2017]LP",
+   "reason_before": "variant_missing"
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy (2017 Unnumbered) (Wave Foil) Holo Deck Exclusives Pokemon NM",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy (2017 Unnumbered) (Wave Foil)   LP",
+   "reason_before": "variant_missing"
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Psychic Energy (2017 Unnumbered, Wave Foil) - Reverse Deck Exclusives LP Pokemon",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Pokemon TCG Psychic Energy Basic Energy (2017) Regular Finish English",
+   "reason_before": "variant_missing"
+  },
+  {
+   "name": "Psychic Energy (2017 Unnumbered) (Wave Foil)",
+   "card_set": "Deck Exclusives",
+   "card_number": null,
+   "title": "Pokemon Basic Psychic Energy CSVL2C 136/052",
+   "reason_before": "variant_missing"
+  },
+  {
+   "name": "Psychic Energy (2010 Play! Pokemon)",
+   "card_set": "League & Championship Cards",
+   "card_number": null,
+   "title": "Psychic Energy (2010 Play! Pokemon) Holo League & Championship Pokemon Cards",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2010 Play! Pokemon)",
+   "card_set": "League & Championship Cards",
+   "card_number": null,
+   "title": "Psychic Energy (2010 Play! Pokemon) Holo League & Championship Pokemon Cards",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2010 Play! Pokemon)",
+   "card_set": "League & Championship Cards",
+   "card_number": null,
+   "title": "Psychic Energy 2010 Play Pokemon Promo Near Mint Condition",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2010 Play! Pokemon)",
+   "card_set": "League & Championship Cards",
+   "card_number": null,
+   "title": "Psychic Energy 2010 Play Pokemon Promo Near Mint Condition",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2010 Play! Pokemon)",
+   "card_set": "League & Championship Cards",
+   "card_number": null,
+   "title": "Psychic Energy (2010 Play! Pokemon) Holo League & Championship Cards Pokemon NM",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2010 Play! Pokemon)",
+   "card_set": "League & Championship Cards",
+   "card_number": null,
+   "title": "Psychic Energy (2010 Play! Pokemon) Promo League & Championship Cards NM Holo",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2010 Play! Pokemon)",
+   "card_set": "League & Championship Cards",
+   "card_number": null,
+   "title": "Psychic Energy (2010 Play! Pokemon) Promo League & Championship Cards NM Holo",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2010 Play! Pokemon)",
+   "card_set": "League & Championship Cards",
+   "card_number": null,
+   "title": "Psychic Energy (2010 Play! Pokemon) Promo League & Championship Cards NM Holo",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2010 Play! Pokemon)",
+   "card_set": "League & Championship Cards",
+   "card_number": null,
+   "title": "League & Championship Cards Psychic Energy (2010 Play! Pokemon) HOLO",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2010 Play! Pokemon)",
+   "card_set": "League & Championship Cards",
+   "card_number": null,
+   "title": "Pokemon Cards: 2010 Play! Pokemon League Promo Energy Card",
+   "reason_before": null
+  },
+  {
+   "name": "Psychic Energy (2010 Play! Pokemon)",
+   "card_set": "League & Championship Cards",
+   "card_number": null,
+   "title": "Fighting Energy (2010 Play! Pokemon) Holo League & Championship Cards Pokemon HP",
+   "reason_before": "played"
+  },
+  {
+   "name": "Psychic Energy (2010 Play! Pokemon)",
+   "card_set": "League & Championship Cards",
+   "card_number": null,
+   "title": "Pokemon Fighting Energy (2010 Play! Pokemon) Holofoil 2010 League & Champi... NM",
+   "reason_before": null
+  }
+ ]
+}

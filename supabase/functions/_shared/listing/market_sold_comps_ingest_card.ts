@@ -48,7 +48,11 @@ import {
   tcgFinishBaselineForFinish,
   tcgplayerActiveFinishes,
 } from "./tcg_finish_scope.ts";
-import { browseAskingEstimateCents, browseEstimateAcceptable } from "./browse_estimate_guard.ts";
+import { browseAskingEstimateCents } from "./browse_estimate_guard.ts";
+import {
+  BROWSE_IDENTITY_INSUFFICIENT_REASON,
+  decideBrowseEstimate,
+} from "./browse_identity_estimate.ts";
 import { pptSoldAcceptable, type TcgFinishBaseline } from "./ppt_sold_guard.ts";
 import {
   soldSourceUnavailableReason,
@@ -97,6 +101,11 @@ export type ProcessSoldFinishResult = {
   /** True when the fetch was a verified clean empty (no sold items). */
   emptyResult?: boolean;
   /**
+   * True when Browse had listings but too few passed the identity check
+   * (sold-listing-identity G1) — NOT a verified empty, so emptyResult is false.
+   */
+  identityInsufficient?: boolean;
+  /**
    * Set when no sold source could serve the card at all, so no fetch happened.
    * Distinct from emptyResult ("we looked, there were no sales") — counted
    * separately by the worker so a skip is never logged as a processed item.
@@ -122,9 +131,19 @@ async function logGuardRejection(
     rejectedAverageCents: number | null;
     sampleSize: number | null;
     baseline: TcgFinishBaseline | null;
+    /**
+     * Why, when it is NOT a plausibility-band refusal (sold-listing-identity:
+     * "browse_identity_insufficient"). NULL = the classic ratio/guard refusal
+     * every pre-existing consumer counts. Columns added by the
+     * sold-listing-identity migration — omitted from the insert when unset so
+     * classic rows never depend on them.
+     */
+    reason?: string;
+    reasonCounts?: Record<string, number>;
   },
 ): Promise<void> {
   const { error } = await admin.from("sold_comp_guard_rejections").insert({
+    ...(entry.reason ? { reason: entry.reason, reason_counts: entry.reasonCounts ?? null } : {}),
     pokemon_card_image_id: entry.cardId,
     card_type: entry.cardType,
     source: entry.source,
@@ -154,15 +173,36 @@ const DORMANT_EMPTY_STREAK = 3;
  * next-refresh time are still recorded by the caller. Day 8+ counts as before.
  *
  * High-value singles (>= $50) never park dormant (see the caller's comment).
+ *
+ * `identityInsufficient` (see isIdentityInsufficientResult) is exempt the same
+ * way as launch week.
  */
 export function soldEmptyDormancy(
   priorStreak: number | null | undefined,
-  opts: { launchWeek: boolean; isHighValue: boolean },
+  opts: { launchWeek: boolean; isHighValue: boolean; identityInsufficient?: boolean },
 ): { streak: number; dormant: boolean } {
   const prior = priorStreak ?? 0;
-  if (opts.launchWeek) return { streak: prior, dormant: false };
+  // sold-listing-identity (plan G1): a Browse pass that found listings but too
+  // few passing the identity check is NOT a verified empty — same exemption as
+  // launch week: streak unchanged, never parks dormant.
+  if (opts.launchWeek || opts.identityInsufficient) return { streak: prior, dormant: false };
   const streak = prior + 1;
   return { streak, dormant: streak >= DORMANT_EMPTY_STREAK && !opts.isHighValue };
+}
+
+/**
+ * True for the Browse fallback's "listings exist but too few pass the identity
+ * check" result (sold-listing-identity, plan G1). processSoldFinish treats it
+ * as NOT a verified empty: last_checked_at only, no last_verified_empty_at, no
+ * empty-streak increment, no dormant parking, and no new sample_size=0
+ * placeholder (that row would claim "we looked and there were no sales").
+ */
+export function isIdentityInsufficientResult(
+  sold: Pick<SoldCompsFetchResult, "sampleSize" | "raw">,
+): boolean {
+  return sold.sampleSize === 0 &&
+    (sold.raw as { reason?: unknown } | null | undefined)?.reason ===
+      BROWSE_IDENTITY_INSUFFICIENT_REASON;
 }
 
 /**
@@ -937,66 +977,121 @@ export async function tryBrowseSoldFallback(
     }
   }
 
-  if (items.length === 0) {
-    return {
-      averageCents: null,
-      sampleSize: 0,
-      source: "browse_estimate",
-      raw: { reason: "browse_no_items" },
-    };
-  }
-
-  const sorted = items.map((i) => i.priceCents).sort((a, b) => a - b);
-  // Lower quartile of asking prices, not the median — asking prices carry a
-  // hope premium and the cheap end is what actually transacts (see
-  // browseAskingEstimateCents). Guaranteed non-null: items is non-empty here.
-  const estimate = browseAskingEstimateCents(sorted)!;
-
-  // An asking-price estimate is only stored when the sample is meaningful and
-  // the value is plausible vs the finish's TCGplayer price (same bounds as
-  // sold_comp_ratio_ok). Rejections return the clean-empty shape: last-known
-  // -good values stay, last_checked_at bumps, no dead-letter churn.
+  // Listing identity (sold-listing-identity, plan G1): the estimate is the P25
+  // of the listings whose title passes listingMismatchReason() — same inputs as
+  // ingestBrowseListingsForFinish() — never of played copies, lots, fakes or the
+  // wrong variant. See decideBrowseEstimate() for the outcome table.
   const tcgCents = sealed
     ? sealedSoldBaselineCents(card)
     : cardType === "Normal" || cardType === "Holo" || cardType === "Reverse Holo"
     ? primaryPriceCentsForFinish(card, cardType)
     : null;
-  if (!browseEstimateAcceptable(estimate, items.length, tcgCents)) {
-    // Sample-size refusals (< 5 listings) are expected churn, not a guard
-    // judgment call — only ratio-band refusals are worth an operator's eyes.
-    if (items.length >= 5) {
+  const decision = decideBrowseEstimate(
+    items,
+    {
+      cardName: card.name,
+      cardSet: card.card_set,
+      cardNumber: card.card_number,
+      rarity: card.rarity ?? null,
+      isSealed: sealed,
+    },
+    tcgCents,
+  );
+  const baseline = tcgCents != null
+    ? { marketCents: tcgCents, lowCents: null, highCents: null }
+    : null;
+
+  switch (decision.kind) {
+    case "no_items":
+      return {
+        averageCents: null,
+        sampleSize: 0,
+        source: "browse_estimate",
+        raw: { reason: "browse_no_items" },
+      };
+    case "sample_too_small":
+      // Fewer than 5 listings at all: refused on sample size whatever their
+      // titles say — today's verified clean empty (expected churn, not logged).
+      return {
+        averageCents: null,
+        sampleSize: 0,
+        source: "browse_estimate",
+        raw: {
+          reason: "browse_estimate_rejected",
+          p25_cents: decision.estimateAllCents,
+          sample: decision.nAll,
+          tcg_cents: tcgCents,
+        },
+      };
+    case "identity_insufficient": {
+      // eBay HAS listings; too few of them are this card in a usable condition.
+      // Not a verified empty — processSoldFinish bumps last_checked_at only and
+      // keeps the last-known-good value, streak and tier. Logged (n_all >= 5 by
+      // construction) with its own reason so identity refusals are countable
+      // apart from ratio-band refusals.
+      const j = decision.judgement;
       await logGuardRejection(admin, {
         cardId: card.id,
         cardType,
         source: "browse_estimate",
-        rejectedAverageCents: estimate,
-        sampleSize: items.length,
-        baseline: tcgCents != null
-          ? { marketCents: tcgCents, lowCents: null, highCents: null }
-          : null,
+        rejectedAverageCents: browseAskingEstimateCents(j.passingPricesSorted),
+        sampleSize: j.nPass,
+        baseline,
+        reason: BROWSE_IDENTITY_INSUFFICIENT_REASON,
+        reasonCounts: { ...j.reasonCounts, n_all: j.nAll, n_pass: j.nPass },
       });
+      return {
+        averageCents: null,
+        sampleSize: 0,
+        source: "browse_estimate",
+        raw: {
+          reason: BROWSE_IDENTITY_INSUFFICIENT_REASON,
+          n_all: j.nAll,
+          n_pass: j.nPass,
+          reason_counts: j.reasonCounts,
+          tcg_cents: tcgCents,
+        },
+      };
     }
-    return {
-      averageCents: null,
-      sampleSize: 0,
-      source: "browse_estimate",
-      raw: {
-        reason: "browse_estimate_rejected",
-        p25_cents: estimate,
-        sample: items.length,
-        tcg_cents: tcgCents,
-      },
-    };
+    case "ratio_rejected": {
+      // Plausibility-band refusal of the passing-only P25: verified clean empty
+      // (last-known-good values stay, last_checked_at bumps), logged for review.
+      const j = decision.judgement;
+      await logGuardRejection(admin, {
+        cardId: card.id,
+        cardType,
+        source: "browse_estimate",
+        rejectedAverageCents: decision.estimateCents,
+        sampleSize: j.nPass,
+        baseline,
+      });
+      return {
+        averageCents: null,
+        sampleSize: 0,
+        source: "browse_estimate",
+        raw: {
+          reason: "browse_estimate_rejected",
+          p25_cents: decision.estimateCents,
+          sample: j.nPass,
+          n_all: j.nAll,
+          tcg_cents: tcgCents,
+        },
+      };
+    }
+    case "accepted":
+      return {
+        averageCents: decision.estimateCents,
+        sampleSize: decision.judgement.nPass,
+        source: "browse_estimate",
+        minCents: decision.minCents,
+        maxCents: decision.maxCents,
+        raw: {
+          source: "browse_active_listings",
+          n_all: decision.judgement.nAll,
+          n_pass: decision.judgement.nPass,
+        },
+      };
   }
-
-  return {
-    averageCents: estimate,
-    sampleSize: items.length,
-    source: "browse_estimate",
-    minCents: sorted[0],
-    maxCents: sorted[sorted.length - 1],
-    raw: { source: "browse_active_listings" },
-  };
 }
 
 /**
@@ -1156,8 +1251,23 @@ export async function processSoldFinish(
   // on `sampleSize > 0`, which would read NULL as false and both drop the
   // source label and skip the snapshot for a perfectly good price.
   const isEmptyResult = sold.sampleSize === 0;
+  // Not a verified empty (plan G1) — see isIdentityInsufficientResult().
+  const identityInsufficient = isIdentityInsufficientResult(sold);
 
-  if (isEmptyResult && existing) {
+  if (identityInsufficient) {
+    // Bump last_checked_at only, and only on an existing row: last-known-good
+    // value, source_confidence and last_verified_empty_at all stay. No row →
+    // write nothing (a sample_size=0 placeholder would claim a verified empty).
+    if (existing) {
+      const { error: checkErr } = await admin
+        .from("market_sold_comps")
+        .update({ last_checked_at: nowIso })
+        .eq("id", existing.id);
+      if (checkErr) {
+        errors.push(`${card.id} ${cardType} last_checked: ${checkErr.message}`);
+      }
+    }
+  } else if (isEmptyResult && existing) {
     // Keep the last-known-good values; record that we checked and confirmed empty.
     // Clear source_confidence so stale confidence from a previous observed result
     // doesn't mislead when the source later changes.
@@ -1271,7 +1381,7 @@ export async function processSoldFinish(
     const launchWeek = inLaunchWeek(priceDiscoveryPhase(card.set_release_date, sealed));
     ({ streak: emptyStreak, dormant: parkDormant } = soldEmptyDormancy(
       refreshRow?.consecutive_empty_sold_count,
-      { launchWeek, isHighValue },
+      { launchWeek, isHighValue, identityInsufficient },
     ));
   }
   const effectiveTier = parkDormant ? "dormant" : refreshTier;
@@ -1313,7 +1423,12 @@ export async function processSoldFinish(
     errors.push(`pokemon_card_market_refresh (sold): ${refErr.message}`);
   }
 
-  return { upserted: true, emptyResult: isEmptyResult, errors };
+  return {
+    upserted: true,
+    emptyResult: isEmptyResult && !identityInsufficient,
+    identityInsufficient,
+    errors,
+  };
 }
 
 /**

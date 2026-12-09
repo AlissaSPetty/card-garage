@@ -136,6 +136,17 @@ export const VARIANT_SETS: readonly VariantSet[] = [
     title: "league|champ|regional|national|stamp|promo|staff",
   },
   { set: "Deck Exclusives", title: "deck|exclusive|theme|cosmos|non.?holo" },
+  // An official REPRINT set (sold-listing-identity, 2026-12): its cards carry
+  // the original printing's name + number, so only a set word separates a
+  // Classic Collection copy from the original. Measured on 30 observed-sale
+  // titles: all 23 genuine CC titles say one of these; the 7 misses all name
+  // the original set (SM Base, Fusion Strike, BREAKpoint, Dragons Exalted,
+  // Primal Clash). Side effect (accepted): catalogIsVariant() is true for CC
+  // cards, so variant_extra never fires for them.
+  {
+    set: "ME: 30th Celebration Classic Collection",
+    title: "30th|classic|celebration|anniversary|me30|30c|ex-?01",
+  },
   { set: "Miscellaneous Cards & Products", title: null },
   { set: "Alternate Art Promos", title: null },
 ];
@@ -455,15 +466,63 @@ export function numberMismatch(title: string, cardNumber: string | null | undefi
  * never carry. Set-level requirements live in VARIANT_SETS, which accepts each
  * set's real title spellings.
  */
-function variantMissing(title: string, cardName: string, cardSet: string): boolean {
+function variantMissing(
+  title: string,
+  cardName: string,
+  cardSet: string,
+  cardNumber: string | null | undefined,
+): boolean {
   for (const q of VARIANT_QUALIFIERS) {
     if (new RegExp(q.catalog, "i").test(cardName) && !new RegExp(q.title, "i").test(title)) {
       return true;
     }
   }
   const vs = VARIANT_SETS.find((s) => s.set === cardSet);
-  if (vs?.title && !new RegExp(vs.title, "i").test(title)) return true;
+  if (
+    vs?.title &&
+    !new RegExp(vs.title, "i").test(title) &&
+    !titleCarriesUnnumberedQualifiers(title, cardName, cardNumber)
+  ) {
+    return true;
+  }
   return false;
+}
+
+/** Lowercase, every non-alphanumeric run → one space ("(2017 Unnumbered, Wave Foil)" → "2017 unnumbered wave foil"). */
+function looseWords(s: string): string {
+  return ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+}
+
+/**
+ * Narrow false-reject fix (sold-listing-identity, 2026-12): an UNNUMBERED
+ * variant-set card whose catalog name carries its own parenthetical
+ * qualifiers — "Psychic Energy (2017 Unnumbered) (Wave Foil)" in Deck
+ * Exclusives — is identified by those qualifiers, and sellers rarely add the
+ * TCGplayer bucket name ("Deck Exclusives"). When the title carries EVERY
+ * qualifier (word-boundary, punctuation-insensitive), the set-word
+ * requirement is skipped.
+ *
+ * Deliberately narrower than "any parenthetical": numbered cards are excluded
+ * because their qualifiers often name the ORIGINAL printing — "Dark Tyranitar
+ * - 20/109 (EX Team Rocket Returns)" (Deck Exclusives), "Gengar (Prime)" /
+ * "Metagross (Delta Species)" (Classic Collection reprints) — exactly the
+ * listing the set word must keep out. Qualifiers that are a bare year carry no
+ * identity either, so at least one non-year qualifier is required.
+ */
+function titleCarriesUnnumberedQualifiers(
+  title: string,
+  cardName: string,
+  cardNumber: string | null | undefined,
+): boolean {
+  // Blank number only — the same test as isSealedProduct(); a digit-free but
+  // non-blank number ("P/28", "SM-P") is still a numbered printing.
+  if ((cardNumber ?? "").trim()) return false;
+  const quals = [...cardName.matchAll(/\(([^()]+)\)/g)]
+    .map((m) => looseWords(m[1]).trim())
+    .filter((q) => q.length > 0);
+  if (quals.length === 0 || quals.every((q) => /^\d{4}$/.test(q))) return false;
+  const t = looseWords(title);
+  return quals.every((q) => t.includes(` ${q} `));
 }
 
 // ---------------------------------------------------------------------------
@@ -509,7 +568,7 @@ export function listingMismatchReason(
     return "jumbo";
   }
   if (!sealed && numberMismatch(title, input.cardNumber)) return "number_mismatch";
-  if (variantMissing(title, cardName, cardSet)) return "variant_missing";
+  if (variantMissing(title, cardName, cardSet, input.cardNumber)) return "variant_missing";
   // Only for a PLAIN single: a variant catalog card (prerelease, staff, league,
   // Prize Pack ...) is itself stamped, so its listings legitimately say
   // "stamp"/"promo"; mismatches between variants are variant_missing's job.

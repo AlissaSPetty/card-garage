@@ -1,4 +1,10 @@
-import { parseBrowseItemQty, qtyDeltaSaleAttribution } from "../../supabase/functions/_shared/listing/browse_item_qty";
+import { readFileSync } from "fs";
+import { join } from "path";
+import {
+  parseBrowseItemQty,
+  qtyDeltaSaleAttribution,
+  qtyPollListingMismatch,
+} from "../../supabase/functions/_shared/listing/browse_item_qty";
 
 describe("parseBrowseItemQty", () => {
   it("extracts sold/available quantities and price from a getItem response", () => {
@@ -11,12 +17,12 @@ describe("parseBrowseItemQty", () => {
         availabilityThresholdType: "MORE_THAN",
       }],
     });
-    expect(result).toEqual({ soldQuantity: 37, availableQuantity: 12, priceCents: 499 });
+    expect(result).toEqual({ soldQuantity: 37, availableQuantity: 12, priceCents: 499, title: null });
   });
 
   it("returns nulls when estimatedAvailabilities is absent", () => {
     const result = parseBrowseItemQty({ itemId: "v1|1|0", price: { value: "10.00" } });
-    expect(result).toEqual({ soldQuantity: null, availableQuantity: null, priceCents: 1000 });
+    expect(result).toEqual({ soldQuantity: null, availableQuantity: null, priceCents: 1000, title: null });
   });
 
   it("returns all nulls for malformed bodies", () => {
@@ -24,11 +30,13 @@ describe("parseBrowseItemQty", () => {
       soldQuantity: null,
       availableQuantity: null,
       priceCents: null,
+      title: null,
     });
     expect(parseBrowseItemQty("<html>")).toEqual({
       soldQuantity: null,
       availableQuantity: null,
       priceCents: null,
+      title: null,
     });
   });
 
@@ -37,7 +45,7 @@ describe("parseBrowseItemQty", () => {
       price: { value: "-5" },
       estimatedAvailabilities: [{ estimatedSoldQuantity: -1, estimatedAvailableQuantity: "abc" }],
     });
-    expect(result).toEqual({ soldQuantity: null, availableQuantity: null, priceCents: null });
+    expect(result).toEqual({ soldQuantity: null, availableQuantity: null, priceCents: null, title: null });
   });
 
   it("accepts zero sold quantity (new listing baseline)", () => {
@@ -89,5 +97,50 @@ describe("qtyDeltaSaleAttribution", () => {
   it("rounds the midpoint to whole cents", () => {
     // 101 -> 102 midpoint 101.5 → 102
     expect(qtyDeltaSaleAttribution(101, 102).priceCents).toBe(102);
+  });
+});
+
+describe("getItem title + qtyPollListingMismatch (sold-listing-identity)", () => {
+  it("parses the title (trimmed); blank / non-string → null", () => {
+    expect(parseBrowseItemQty({ title: "  Gengar ex 090/128  " }).title).toBe("Gengar ex 090/128");
+    expect(parseBrowseItemQty({ title: "   " }).title).toBeNull();
+    expect(parseBrowseItemQty({ title: 42 }).title).toBeNull();
+  });
+
+  it("flags a wrong card, passes the right one; unknown title or card → null (never drops)", () => {
+    const card = { name: "Gengar ex", card_set: "SV07: Stellar Crown", card_number: "090/128" };
+    expect(qtyPollListingMismatch("Gengar EX 34/119 Phantom Forces", card)).toBe("number_mismatch");
+    expect(qtyPollListingMismatch("Gengar ex 090/128 Stellar Crown NM", card)).toBeNull();
+    expect(qtyPollListingMismatch(null, card)).toBeNull();
+    expect(qtyPollListingMismatch("Gengar EX 34/119", null)).toBeNull();
+  });
+
+  it("blank card_number judges as sealed (isSealedProduct)", () => {
+    const sealed = { name: "Pitch Black Half Booster Box", card_set: "ME05: Pitch Black", card_number: null };
+    // "36x packs"-style multiples are fine for sealed; a lot is not.
+    expect(qtyPollListingMismatch("Pitch Black Half Booster Box - 18 Packs- New & Sealed", sealed)).toBeNull();
+    expect(qtyPollListingMismatch("Pitch Black Half Booster Box lot of 3", sealed)).toBe("lot");
+  });
+
+  it("reproduces the judged live sample of observed qty_delta titles (bar the step-1 rule fixes)", () => {
+    type Obs = {
+      name: string; card_set: string; card_number: string | null; rarity: string | null;
+      title: string | null; reason: string | null; status: number;
+    };
+    const rows: Obs[] = JSON.parse(
+      readFileSync(join(__dirname, "../fixtures/observedQtyDeltaTitles.json"), "utf8"),
+    ).rows;
+    expect(rows.length).toBeGreaterThan(100);
+    let changed = 0;
+    for (const r of rows) {
+      const now = qtyPollListingMismatch(r.title, r);
+      if (r.card_set === "ME: 30th Celebration Classic Collection" && now !== r.reason) {
+        changed++;
+        continue; // the Classic Collection row (step 1) intentionally re-judges these
+      }
+      expect([r.title, now]).toEqual([r.title, r.reason]);
+    }
+    // 7 original-set titles → variant_missing (2 of them were "played") + the N stamp title → null.
+    expect(changed).toBe(8);
   });
 });

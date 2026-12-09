@@ -146,6 +146,8 @@ describe("useSalesVelocity", () => {
     // every page load; without the order, page 2 of a paged read is undefined.
     expect(ops.gte?.[0]).toBe("observed_at");
     expect(ops.order?.[0]).toBe("id");
+    // Identity-flagged sales (20261110000000) are not sales of this card.
+    expect(ops.is).toEqual(["listing_mismatch_reason", null]);
     const since = new Date(ops.gte![1] as string).getTime();
     const days = (Date.now() - since) / (24 * 60 * 60 * 1000);
     expect(days).toBeGreaterThan(29);

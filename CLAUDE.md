@@ -259,6 +259,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Price alerts | `listing-admin/src/useAlerts.ts`, `AlertsPage.tsx`, `supabase/functions/alert-dispatcher/` |
 | Deal finder (`/deals`) | `listing-admin/src/DealsPage.tsx`, `useDealFinder.ts`, migration `20261105000000_deal_finder_launch_week.sql` |
 | Deal listing identity | `_shared/listing/deal_listing_identity.ts`, migration `20261108000000_deal_listing_identity.sql` |
+| Sold/observed listing identity | `_shared/listing/browse_identity_estimate.ts`, `browse_item_qty.ts`, migration `20261110000000_sold_listing_identity.sql`, `listing-pipeline/cli/backfill-observed-identity.ts` |
 | Grading ROI | `listing-admin/src/gradingRoi.ts`, `GradingRoiPanel.tsx` |
 | "Owned by Collectors" stat | `listing-admin/src/useCardOwnerCount.ts` |
 | Collection page (`/collection`) | `listing-admin/src/CollectionPage.tsx`, `collection/` |

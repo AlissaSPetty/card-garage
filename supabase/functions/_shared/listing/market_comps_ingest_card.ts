@@ -140,6 +140,8 @@ export async function ingestBrowseListingsForFinish(
     ebay_item_id: string;
     observed_at: string;
     price_cents: number;
+    /** listingMismatchReason() of this listing's title (20261110000000). */
+    listing_mismatch_reason: string | null;
   }[] = [];
 
   // Listing identity (deal-listing-identity): judge every Browse result's
@@ -226,6 +228,7 @@ export async function ingestBrowseListingsForFinish(
           ebay_item_id: listing.itemId,
           observed_at: nowIso,
           price_cents: price,
+          listing_mismatch_reason: reason,
         });
       }
       continue;
@@ -238,6 +241,22 @@ export async function ingestBrowseListingsForFinish(
     );
 
     if (sameListing) {
+      // Re-priced linked listing (sold-listing-identity): append the CURRENT
+      // price exactly as the update branch below does — appendUniquePriceRing
+      // dedups keeping the newest occurrence LAST, so ring-last (what
+      // market_deal_finder reads as bin_price_cents) is today's price, not the
+      // price first seen. Averages and shipping are recomputed the same way.
+      const prevAvg = row.average_price_cents;
+      const prices = appendUniquePriceRing(
+        priceHistoryFromJson(row.price_cents_history),
+        price,
+      );
+      const shippingH = appendShippingRing(
+        shippingHistoryFromJson(row.shipping_history),
+        ship,
+      );
+      const avg = averagePriceCents(prices);
+      const shipAvg = shippingAverageFromHistory(shippingH);
       const { error: upErr } = await admin.from("market_rss_cards").update({
         updated_at: nowIso,
         last_ingest_at: nowIso,
@@ -247,6 +266,12 @@ export async function ingestBrowseListingsForFinish(
         ...identityFields,
         quantity: 1,
         listed_date: listing.listedDate ?? row.listed_date,
+        price_cents_history: prices,
+        shipping_history: shippingHistoryToJson(shippingH),
+        shipping_average_free: shipAvg.free,
+        shipping_average_cents: shipAvg.free ? null : shipAvg.cents,
+        previous_average_price_cents: prevAvg ?? null,
+        average_price_cents: avg,
       }).eq("id", row.id);
       if (upErr) {
         errors.push(`${row.id} same-listing: ${upErr.message}`);
@@ -257,6 +282,12 @@ export async function ingestBrowseListingsForFinish(
           listing_url: listing.itemWebUrl,
           ebay_item_id: listing.itemId,
           listed_date: listing.listedDate ?? row.listed_date,
+          price_cents_history: prices,
+          shipping_history: shippingHistoryToJson(shippingH),
+          average_price_cents: avg,
+          previous_average_price_cents: prevAvg ?? null,
+          shipping_average_free: shipAvg.free,
+          shipping_average_cents: shipAvg.free ? null : shipAvg.cents,
         };
         if (recordActiveObservations) {
           activeObsBatch.push({
@@ -266,6 +297,7 @@ export async function ingestBrowseListingsForFinish(
             ebay_item_id: listing.itemId,
             observed_at: nowIso,
             price_cents: price,
+            listing_mismatch_reason: reason,
           });
         }
       }
@@ -327,6 +359,7 @@ export async function ingestBrowseListingsForFinish(
           ebay_item_id: listing.itemId,
           observed_at: nowIso,
           price_cents: price,
+          listing_mismatch_reason: reason,
         });
       }
     }
@@ -335,11 +368,14 @@ export async function ingestBrowseListingsForFinish(
   // Active observations keep covering EVERY Browse result, as before this
   // filter existed: market_observed_qty_poll_targets() seeds qty-poll targets
   // from them, so a listing the identity rule did not link must not silently
-  // drop out of that pool (a deliberate non-change; see the PR notes).
+  // drop out of that pool (a deliberate non-change; see the PR notes). Each
+  // row now carries its listing_mismatch_reason (sold-listing-identity,
+  // 20261110000000) — rows are still never dropped; the target selector skips
+  // a listing whose LATEST observation is flagged.
   if (recordActiveObservations && row) {
     const written = new Set(toProcess.map((j) => j.listing));
     const obsAt = new Date().toISOString();
-    for (const listing of listings) {
+    for (const { listing, reason } of judged) {
       if (written.has(listing)) continue;
       activeObsBatch.push({
         pokemon_card_image_id: card.id,
@@ -348,6 +384,7 @@ export async function ingestBrowseListingsForFinish(
         ebay_item_id: listing.itemId,
         observed_at: obsAt,
         price_cents: listing.priceCents,
+        listing_mismatch_reason: reason,
       });
     }
   }

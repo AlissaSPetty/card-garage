@@ -4,12 +4,45 @@
  * No Deno/runtime dependencies so it is unit-testable from Jest.
  */
 import { MAX_PLAUSIBLE_PRICE_USD } from "./plausibility.ts";
+import { listingMismatchReason, type ListingMismatchReason } from "./deal_listing_identity.ts";
 
 export type BrowseItemQty = {
   soldQuantity: number | null;
   availableQuantity: number | null;
   priceCents: number | null;
+  /** getItem `title`, trimmed; null when absent/blank (sold-listing-identity). */
+  title: string | null;
 };
+
+/** The catalog identity a getItem title is judged against. */
+export type QtyPollCardIdentity = {
+  name: string | null;
+  card_set: string | null;
+  card_number: string | null;
+  rarity?: string | null;
+};
+
+/**
+ * listingMismatchReason() of a qty-poll getItem title (sold-listing-identity,
+ * 20261110000000) — same inputs as ingestBrowseListingsForFinish(), with
+ * isSealed = blank card_number (isSealedProduct()). null = passed OR nothing
+ * to judge (no title / card identity unavailable): the poll never drops a
+ * reading on an unknown, it only flags a known failure.
+ */
+export function qtyPollListingMismatch(
+  title: string | null | undefined,
+  card: QtyPollCardIdentity | null | undefined,
+): ListingMismatchReason | null {
+  if (!card) return null;
+  return listingMismatchReason({
+    title: title ?? null,
+    cardName: card.name,
+    cardSet: card.card_set,
+    cardNumber: card.card_number,
+    rarity: card.rarity ?? null,
+    isSealed: !(card.card_number ?? "").trim(),
+  });
+}
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -62,7 +95,7 @@ export function qtyDeltaSaleAttribution(
 
 export function parseBrowseItemQty(body: unknown): BrowseItemQty {
   const item = asRecord(body);
-  if (!item) return { soldQuantity: null, availableQuantity: null, priceCents: null };
+  if (!item) return { soldQuantity: null, availableQuantity: null, priceCents: null, title: null };
 
   let soldQuantity: number | null = null;
   let availableQuantity: number | null = null;
@@ -84,5 +117,7 @@ export function parseBrowseItemQty(body: unknown): BrowseItemQty {
     }
   }
 
-  return { soldQuantity, availableQuantity, priceCents };
+  const title = typeof item.title === "string" && item.title.trim() ? item.title.trim() : null;
+
+  return { soldQuantity, availableQuantity, priceCents, title };
 }
