@@ -239,6 +239,7 @@ async function processQueue(
   let processed = 0;
   let attempted = 0;
   let emptyResults = 0;
+  let identityInsufficient = 0;
   // Items dropped because no sold source can serve the card. Counted apart from
   // `processed` on purpose: rolling a skip into the success total converts a
   // fake error into a fake success, which is how the sealed stall stayed
@@ -345,6 +346,7 @@ async function processQueue(
         } else {
           processed++;
           if (result.emptyResult) emptyResults++;
+          if (result.identityInsufficient) identityInsufficient++;
         }
       }
     } catch (e) {
@@ -383,6 +385,10 @@ async function processQueue(
     // Named apart from the lock-skip responses' `skipped: true` above so the
     // two never read as the same field.
     skippedNoSource: skipped,
+    // Browse passes refused for too few identity-passing listings (not a
+    // verified empty; counted in `processed`). The durable count is
+    // sold_comp_guard_rejections.reason = 'browse_identity_insufficient'.
+    identityInsufficient,
     budgetExhausted: tokenBudgetExhausted,
     timeBudgetExhausted,
     itemsDequeued: items.length,
