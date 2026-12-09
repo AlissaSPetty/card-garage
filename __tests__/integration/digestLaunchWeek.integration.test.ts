@@ -418,9 +418,14 @@ describeIfEnabled("digest + guard stats launch-week baselines (20261107000000, i
     });
 
     it("summary and daily only APPEND columns; breakdown is untouched", () => {
-      expect(cols.COLS_SUMMARY.endsWith(",rejection_rate_pct,launch_week_24h,launch_week_7d,launch_week_30d")).toBe(true);
+      // 20261110000000 (sold-listing-identity) appends identity_insufficient_*
+      // after this migration's columns — still append-only.
+      expect(cols.COLS_SUMMARY.endsWith(
+        ",rejection_rate_pct,launch_week_24h,launch_week_7d,launch_week_30d" +
+          ",identity_insufficient_24h,identity_insufficient_7d,identity_insufficient_30d",
+      )).toBe(true);
       expect(cols.COLS_SUMMARY.startsWith("total_30d,total_7d,total_24h,total_prev_7d,")).toBe(true);
-      expect(cols.COLS_DAILY).toBe("day,count,launch_week_count");
+      expect(cols.COLS_DAILY).toBe("day,count,launch_week_count,identity_insufficient_count");
       expect(cols.COLS_BREAKDOWN).toBe("dimension,label,count,dim_order");
     });
 
