@@ -238,6 +238,22 @@ export async function ingestBrowseListingsForFinish(
     );
 
     if (sameListing) {
+      // Re-priced linked listing (sold-listing-identity): append the CURRENT
+      // price exactly as the update branch below does — appendUniquePriceRing
+      // dedups keeping the newest occurrence LAST, so ring-last (what
+      // market_deal_finder reads as bin_price_cents) is today's price, not the
+      // price first seen. Averages and shipping are recomputed the same way.
+      const prevAvg = row.average_price_cents;
+      const prices = appendUniquePriceRing(
+        priceHistoryFromJson(row.price_cents_history),
+        price,
+      );
+      const shippingH = appendShippingRing(
+        shippingHistoryFromJson(row.shipping_history),
+        ship,
+      );
+      const avg = averagePriceCents(prices);
+      const shipAvg = shippingAverageFromHistory(shippingH);
       const { error: upErr } = await admin.from("market_rss_cards").update({
         updated_at: nowIso,
         last_ingest_at: nowIso,
@@ -247,6 +263,12 @@ export async function ingestBrowseListingsForFinish(
         ...identityFields,
         quantity: 1,
         listed_date: listing.listedDate ?? row.listed_date,
+        price_cents_history: prices,
+        shipping_history: shippingHistoryToJson(shippingH),
+        shipping_average_free: shipAvg.free,
+        shipping_average_cents: shipAvg.free ? null : shipAvg.cents,
+        previous_average_price_cents: prevAvg ?? null,
+        average_price_cents: avg,
       }).eq("id", row.id);
       if (upErr) {
         errors.push(`${row.id} same-listing: ${upErr.message}`);
@@ -257,6 +279,12 @@ export async function ingestBrowseListingsForFinish(
           listing_url: listing.itemWebUrl,
           ebay_item_id: listing.itemId,
           listed_date: listing.listedDate ?? row.listed_date,
+          price_cents_history: prices,
+          shipping_history: shippingHistoryToJson(shippingH),
+          average_price_cents: avg,
+          previous_average_price_cents: prevAvg ?? null,
+          shipping_average_free: shipAvg.free,
+          shipping_average_cents: shipAvg.free ? null : shipAvg.cents,
         };
         if (recordActiveObservations) {
           activeObsBatch.push({
