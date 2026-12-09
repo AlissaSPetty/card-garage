@@ -12,12 +12,25 @@
  * between polls, that delta is a REAL sale at a real price — inserted into
  * market_observed_sales with method 'qty_delta' and confidence 1.0.
  *
+ * Listing identity (sold-listing-identity, 20261110000000): every 200 getItem
+ * title is judged with listingMismatchReason() against the target's catalog
+ * card. The reason is stored on the qty observation and on any qty_delta sale
+ * — the sale is STILL recorded (flag, don't drop); summaries / the app / the
+ * digest exclude flagged sales, and the target selector stops revisiting a
+ * listing whose latest reading is flagged. market_listing_qty_ended is NOT
+ * used for this (it means 404/410).
+ *
  * Invoked 12x/day by the market-observed-qty-poll pg_cron schedule (20261090000000).
  * Auth: x-cron-secret only. Budget: consume_browse_getitem_call (800/day cap).
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { ebayClientCredentialsToken } from "../_shared/listing/ebay_market.ts";
-import { parseBrowseItemQty, qtyDeltaSaleAttribution } from "../_shared/listing/browse_item_qty.ts";
+import {
+  parseBrowseItemQty,
+  qtyDeltaSaleAttribution,
+  qtyPollListingMismatch,
+  type QtyPollCardIdentity,
+} from "../_shared/listing/browse_item_qty.ts";
 import { ebayApiOrigin } from "../_shared/listing/ebay_env.ts";
 import { serviceClient } from "../_shared/listing/supabase_admin.ts";
 import { maintenanceGate } from "../_shared/maintenance.ts";
@@ -82,6 +95,23 @@ Deno.serve(async (req) => {
     return json({ ok: true, polled: 0, salesDetected: 0, reason: "no_targets" });
   }
 
+  // Catalog identity for the batch's cards, one select. A failure here is
+  // logged and the poll carries on unjudged (reason null) — identity is a
+  // quality flag, never a reason to skip a reading.
+  const cardsById = new Map<string, QtyPollCardIdentity>();
+  const cardIds = [...new Set(items.map((t) => t.pokemon_card_image_id))];
+  const { data: cardRows, error: cardsErr } = await admin
+    .from("pokemon_card_images")
+    .select("id, name, card_set, card_number, rarity")
+    .in("id", cardIds);
+  if (cardsErr) {
+    console.error("[qty_poll] card identity select:", cardsErr.message);
+  } else {
+    for (const c of (cardRows ?? []) as Array<QtyPollCardIdentity & { id: string }>) {
+      cardsById.set(c.id, c);
+    }
+  }
+
   let token: string;
   try {
     token = await ebayClientCredentialsToken(appId.trim(), certId.trim());
@@ -92,6 +122,8 @@ Deno.serve(async (req) => {
   let polled = 0;
   let salesDetected = 0;
   let ended = 0;
+  let flagged = 0;
+  let flaggedSales = 0;
   let budgetExhausted = false;
   const errors: string[] = [];
 
@@ -167,6 +199,9 @@ Deno.serve(async (req) => {
     }
 
     const qty = parseBrowseItemQty(body);
+    // Judged on EVERY 200 response (seed and revisit).
+    const mismatch = qtyPollListingMismatch(qty.title, cardsById.get(target.pokemon_card_image_id));
+    if (mismatch) flagged++;
     if (qty.soldQuantity == null) continue;
 
     // Previous reading for delta detection.
@@ -189,6 +224,7 @@ Deno.serve(async (req) => {
         sold_quantity: qty.soldQuantity,
         available_quantity: qty.availableQuantity,
         observed_at: nowIso,
+        listing_mismatch_reason: mismatch,
       });
     if (insErr) {
       errors.push(`${target.ebay_item_id} qty insert: ${insErr.message}`);
@@ -216,11 +252,15 @@ Deno.serve(async (req) => {
           method: "qty_delta",
           confidence: attribution.confidence,
           observed_at: nowIso,
+          // Recorded either way; a non-null reason keeps it out of every
+          // ground-truth consumer (20261110000000).
+          listing_mismatch_reason: mismatch,
         });
       if (saleErr) {
         errors.push(`${target.ebay_item_id} sale insert: ${saleErr.message}`);
       } else {
         salesDetected++;
+        if (mismatch) flaggedSales++;
       }
     }
   }
@@ -231,6 +271,8 @@ Deno.serve(async (req) => {
     polled,
     ended,
     salesDetected,
+    flagged,
+    flaggedSales,
     budgetExhausted,
     durationMs: Date.now() - startedAt,
     errors: errors.slice(0, 10),

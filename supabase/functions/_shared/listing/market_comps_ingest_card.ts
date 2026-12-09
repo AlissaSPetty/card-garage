@@ -140,6 +140,8 @@ export async function ingestBrowseListingsForFinish(
     ebay_item_id: string;
     observed_at: string;
     price_cents: number;
+    /** listingMismatchReason() of this listing's title (20261110000000). */
+    listing_mismatch_reason: string | null;
   }[] = [];
 
   // Listing identity (deal-listing-identity): judge every Browse result's
@@ -226,6 +228,7 @@ export async function ingestBrowseListingsForFinish(
           ebay_item_id: listing.itemId,
           observed_at: nowIso,
           price_cents: price,
+          listing_mismatch_reason: reason,
         });
       }
       continue;
@@ -294,6 +297,7 @@ export async function ingestBrowseListingsForFinish(
             ebay_item_id: listing.itemId,
             observed_at: nowIso,
             price_cents: price,
+            listing_mismatch_reason: reason,
           });
         }
       }
@@ -355,6 +359,7 @@ export async function ingestBrowseListingsForFinish(
           ebay_item_id: listing.itemId,
           observed_at: nowIso,
           price_cents: price,
+          listing_mismatch_reason: reason,
         });
       }
     }
@@ -363,11 +368,14 @@ export async function ingestBrowseListingsForFinish(
   // Active observations keep covering EVERY Browse result, as before this
   // filter existed: market_observed_qty_poll_targets() seeds qty-poll targets
   // from them, so a listing the identity rule did not link must not silently
-  // drop out of that pool (a deliberate non-change; see the PR notes).
+  // drop out of that pool (a deliberate non-change; see the PR notes). Each
+  // row now carries its listing_mismatch_reason (sold-listing-identity,
+  // 20261110000000) — rows are still never dropped; the target selector skips
+  // a listing whose LATEST observation is flagged.
   if (recordActiveObservations && row) {
     const written = new Set(toProcess.map((j) => j.listing));
     const obsAt = new Date().toISOString();
-    for (const listing of listings) {
+    for (const { listing, reason } of judged) {
       if (written.has(listing)) continue;
       activeObsBatch.push({
         pokemon_card_image_id: card.id,
@@ -376,6 +384,7 @@ export async function ingestBrowseListingsForFinish(
         ebay_item_id: listing.itemId,
         observed_at: obsAt,
         price_cents: listing.priceCents,
+        listing_mismatch_reason: reason,
       });
     }
   }
