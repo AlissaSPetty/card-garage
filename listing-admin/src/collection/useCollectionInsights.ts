@@ -157,6 +157,9 @@ export function useSalesVelocity(cardIds: readonly string[]) {
             .select("pokemon_card_image_id, quantity")
             .in("pokemon_card_image_id", chunk)
             .gte("observed_at", since)
+            // Flagged sales (listing title failed the identity check,
+            // 20261110000000) are not sales of this card.
+            .is("listing_mismatch_reason", null)
             // `.range()` paging is only sound over a stable total order, and
             // Postgres gives no ordering guarantee without one — an unordered
             // second page can repeat or drop rows, which here silently inflates

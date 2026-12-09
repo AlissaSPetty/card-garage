@@ -90,6 +90,8 @@ type QueryResponse = { data: unknown; error: { message: string } | null };
 function queryBuilder(response: QueryResponse | Promise<QueryResponse>) {
   const promise = Promise.resolve(response);
   const builder: Record<string, unknown> = {
+    /** Every filter/modifier call, in order — for asserting the query shape. */
+    calls: [] as [string, unknown[]][],
     maybeSingle: () =>
       promise.then(({ data, error }) => ({
         data: Array.isArray(data) ? (data[0] ?? null) : data,
@@ -100,8 +102,11 @@ function queryBuilder(response: QueryResponse | Promise<QueryResponse>) {
       onRejected?: (reason: unknown) => unknown,
     ) => promise.then(onFulfilled, onRejected),
   };
-  for (const method of ["select", "eq", "neq", "not", "in", "ilike", "gte", "order", "limit", "range"]) {
-    builder[method] = () => builder;
+  for (const method of ["select", "eq", "neq", "not", "is", "in", "ilike", "gte", "order", "limit", "range"]) {
+    builder[method] = (...args: unknown[]) => {
+      (builder.calls as [string, unknown[]][]).push([method, args]);
+      return builder;
+    };
   }
   return builder;
 }
@@ -405,6 +410,21 @@ describe("CardDetailPage — Recent sales list + Sales-tab auto-open (A.1)", () 
         "true",
       );
     });
+  });
+
+  it("excludes identity-flagged sales from the observed-sales read (20261110000000)", async () => {
+    const builders: Record<string, unknown>[] = [];
+    const base = buildFromMock({ observedSales: [OBSERVED_SALE] });
+    mockFrom.mockImplementation((table: string) => {
+      const b = base(table) as Record<string, unknown>;
+      if (table === "market_observed_sales") builders.push(b);
+      return b;
+    });
+    renderPage();
+    await waitFor(() => expect(builders.length).toBeGreaterThan(0));
+    for (const b of builders) {
+      expect(b.calls as [string, unknown[]][]).toContainEqual(["is", ["listing_mismatch_reason", null]]);
+    }
   });
 
   it("does not show the Recent sales list when settled", async () => {
