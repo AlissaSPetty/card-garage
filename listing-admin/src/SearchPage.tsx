@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { Theme } from "./theme";
@@ -50,7 +50,7 @@ import { logZeroResultSearch } from "./searchTelemetry";
 import { useSearchLadder } from "./useSearchLadder";
 import { useCardRarities } from "./cardRarities";
 import SearchSuggestionNotice from "./SearchSuggestionNotice";
-import { resultsScrollBehavior, wantsScrollToResults } from "./searchScroll";
+import { isCoarsePointer, resultsScrollBehavior, wantsScrollToResults } from "./searchScroll";
 
 type Props = {
   session: Session | null;
@@ -62,6 +62,11 @@ type Props = {
 // Search results show a compact 8 per page, per section, before paginating —
 // smaller than the dashboard's full-page grid (both fetches take a pageSize).
 const SEARCH_PAGE_SIZE = 8;
+
+// How long after a header pick the scroll-to-results latch may still
+// re-assert once the active section's data lands. Bounded so a very slow
+// response can never scroll the page long after the user stopped expecting it.
+const SCROLL_REASSERT_WINDOW_MS = 8000;
 
 // Set-dropdown label: drop any leading prefix up to and including the first
 // ":" (e.g. "ME05: Pitch Black" → "Pitch Black"). Display only — the option
@@ -347,10 +352,18 @@ export default function SearchPage({ session }: Props) {
 
   // When the header changes the query, reset both sections to page 1 (guarded
   // by a ref so it fires only on a real q change, never on our own writes).
+  //
+  // Only when there IS a page param to drop: setSearchParams always
+  // navigates, so an unconditional reset issued a REPLACE to the identical
+  // URL on every q change — a wasted re-render and a fresh location.key that
+  // also dropped router state (the header pick's scroll-to-results intent).
+  // A pick / View more URL never carries cpage/spage, so with this guard no
+  // page-made navigation follows a scroll-state navigation.
   const prevTrimmedRef = useRef(trimmed);
   useEffect(() => {
     if (prevTrimmedRef.current === trimmed) return;
     prevTrimmedRef.current = trimmed;
+    if (!searchParams.has("cpage") && !searchParams.has("spage")) return;
     setParams(
       (p) => {
         p.delete("cpage");
@@ -358,7 +371,7 @@ export default function SearchPage({ session }: Props) {
       },
       { replace: true },
     );
-  }, [trimmed, setParams]);
+  }, [trimmed, searchParams, setParams]);
 
   // ── Filter option data ──────────────────────────────────────────────────────
   const seriesGroupsQuery = useQuery({
@@ -482,7 +495,14 @@ export default function SearchPage({ session }: Props) {
     // rarity routing for free (useSearchLadder's inactive branch returns
     // `name: term` / `typedExhausted: false` / `suggestion: null` /
     // `routedRarityValues: []`), so there is nothing else to special-case.
-    enabled: enabled && !singlesExact,
+    //
+    // Disabled for an exact pick in EITHER section, not just this one: the
+    // picked name is not something the user typed, so the other section
+    // searches it as a plain phrase (tier 0) — no relaxation, no "did you
+    // mean", and no zero-result log. A Sealed pick's full product name would
+    // otherwise walk the whole Cards ladder, come up empty and be logged as a
+    // failed search on nearly every sealed pick.
+    enabled: enabled && exactSection === null,
     optedOut: suggestionOptedOut,
     // Singles only, and an explicit dropdown pick wins over an inferred one —
     // see the same gate on the dashboard.
@@ -491,8 +511,8 @@ export default function SearchPage({ session }: Props) {
   const sealedLadder = useSearchLadder({
     term: trimmed,
     scopeKey: JSON.stringify(["sealed", sealedSeries, sealedSet, sealedCategory]),
-    // Same exact-mode bypass as singles, for a Sealed-section pick.
-    enabled: enabled && !sealedExact,
+    // Same exact-mode bypass as singles (either section's pick disables it).
+    enabled: enabled && exactSection === null,
     optedOut: suggestionOptedOut,
   });
   const singlesSuggestion = singlesLadder.suggestion;
@@ -640,24 +660,28 @@ export default function SearchPage({ session }: Props) {
   //
   // logZeroResultSearch() de-dupes per session, so this fires once per term,
   // and the corrected spelling is never passed to it.
+  //
+  // Never in exact mode (either section): an autocomplete pick is not a typed
+  // query. The ladders are already disabled then, so typedExhausted is false;
+  // the explicit guard keeps that true if the ladder wiring ever changes.
   useEffect(() => {
-    if (!enabled || !singlesLadder.typedExhausted) return;
+    if (!enabled || exactSection !== null || !singlesLadder.typedExhausted) return;
     logZeroResultSearch({
       query: trimmed,
       hadSeriesFilter: singlesSeries.trim() !== "",
       hadSetFilter: singlesSet.trim() !== "",
       catalogMode: "singles",
     });
-  }, [enabled, trimmed, singlesLadder.typedExhausted, singlesSeries, singlesSet]);
+  }, [enabled, exactSection, trimmed, singlesLadder.typedExhausted, singlesSeries, singlesSet]);
   useEffect(() => {
-    if (!enabled || !sealedLadder.typedExhausted) return;
+    if (!enabled || exactSection !== null || !sealedLadder.typedExhausted) return;
     logZeroResultSearch({
       query: trimmed,
       hadSeriesFilter: sealedSeries.trim() !== "",
       hadSetFilter: sealedSet.trim() !== "",
       catalogMode: "sealed",
     });
-  }, [enabled, trimmed, sealedLadder.typedExhausted, sealedSeries, sealedSet]);
+  }, [enabled, exactSection, trimmed, sealedLadder.typedExhausted, sealedSeries, sealedSet]);
 
   // Owned/Trend chips filter the current page client-side (the queries are
   // server-paginated), matching the dashboard.
@@ -689,44 +713,105 @@ export default function SearchPage({ session }: Props) {
   // SiteHeader navigates with router state { scrollToResults: true }
   // (searchScroll.ts). Keyed on `location.key`, NOT on mount: when already on
   // /search the page does not remount, and each pick is a new history entry
-  // with a new key. The results anchor (notices + grid) renders as soon as q
-  // is non-empty — CatalogGrid shows its loading state inside it — so the
-  // first scroll happens immediately; it is re-asserted ONCE when the active
-  // section's first real data lands, since the filter options / grid filling
-  // in can shift layout under a smooth scroll. Any user scroll gesture in
-  // between cancels the re-assert rather than yanking them back.
+  // (or a replaced one, for an identical URL — still a new key). The results
+  // anchor (notices + grid) renders as soon as q is non-empty — CatalogGrid
+  // shows its loading state inside it — so:
+  //
+  //   1. On the pick's navigation: scroll immediately, and move focus to the
+  //      results region (tabIndex -1, preventScroll) — that drops the mobile
+  //      keyboard AND leaves a keyboard user's focus next to the results
+  //      instead of on <body>. Never on a POP (Back/Forward): the state lives
+  //      on the history entry, and returning to it must not yank the page.
+  //   2. ARM a one-shot latch for up to two follow-up re-asserts, each at
+  //      most once: (a) when the active section's data lands, if it had not
+  //      landed yet (the filter bar / grid filling in shifts layout under a
+  //      smooth scroll) — if it HAS already landed nothing waits for it, so a
+  //      later unrelated refetch can never fire a leftover scroll; (b) on
+  //      touch devices, the first visualViewport HEIGHT INCREASE — the
+  //      on-screen keyboard closing after the pick shifts layout after the
+  //      immediate scroll (a rotation to landscape or any other shrink does
+  //      not count). Nothing to wait for -> nothing armed.
+  //   3. The latch owns its own lifetime: disarmed when its last trigger has
+  //      fired, when the user interacts in any way (wheel, touch, pointer,
+  //      key — covering keyboard scrolling and scrollbar drags), after a
+  //      bounded window, on unmount, and on any OTHER navigation (a
+  //      filter/sort/tab change is the user moving on). No page-made
+  //      navigation follows a pick (the page-reset replace above only runs
+  //      when a cpage/spage is present, which a pick URL never carries).
   const location = useLocation();
+  const navigationType = useNavigationType();
   const resultsRef = useRef<HTMLDivElement>(null);
-  const pendingScrollRef = useRef(false);
+  type ScrollLatch = { awaitLanding: boolean; awaitViewport: boolean; dispose: () => void };
+  const latchRef = useRef<ScrollLatch | null>(null);
   const scrollToResults = useCallback(() => {
     const el = resultsRef.current;
     if (!el || typeof el.scrollIntoView !== "function") return;
     el.scrollIntoView({ block: "start", behavior: resultsScrollBehavior() });
   }, []);
-  useEffect(() => {
-    if (!wantsScrollToResults(location.state)) return;
-    pendingScrollRef.current = true;
-    scrollToResults();
-    const cancel = () => {
-      pendingScrollRef.current = false;
-    };
-    window.addEventListener("wheel", cancel, { passive: true, once: true });
-    window.addEventListener("touchmove", cancel, { passive: true, once: true });
-    return () => {
-      window.removeEventListener("wheel", cancel);
-      window.removeEventListener("touchmove", cancel);
-    };
-    // location.state is read only for the key it arrived with.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.key, scrollToResults]);
+  const disarmScrollLatch = useCallback(() => {
+    const latch = latchRef.current;
+    latchRef.current = null;
+    latch?.dispose();
+  }, []);
+  /** Fires one of the latch's triggers; disarms once none is left. */
+  const fireScrollLatch = useCallback(
+    (trigger: "awaitLanding" | "awaitViewport") => {
+      const latch = latchRef.current;
+      if (!latch || !latch[trigger]) return;
+      latch[trigger] = false;
+      scrollToResults();
+      if (!latch.awaitLanding && !latch.awaitViewport) disarmScrollLatch();
+    },
+    [disarmScrollLatch, scrollToResults],
+  );
+  const armScrollLatch = useCallback(
+    (awaitLanding: boolean, awaitViewport: boolean) => {
+      disarmScrollLatch();
+      const viewport = awaitViewport && typeof window !== "undefined" ? (window.visualViewport ?? null) : null;
+      if (!awaitLanding && !viewport) return;
+      const events = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+      const cancel = () => disarmScrollLatch();
+      // Keyboard CLOSING grows the visual viewport; only that counts.
+      const armedHeight = viewport?.height ?? 0;
+      const onViewportResize = () => {
+        if (viewport && viewport.height > armedHeight) fireScrollLatch("awaitViewport");
+      };
+      for (const ev of events) window.addEventListener(ev, cancel, { capture: true, passive: true });
+      viewport?.addEventListener("resize", onViewportResize);
+      const timer = window.setTimeout(cancel, SCROLL_REASSERT_WINDOW_MS);
+      latchRef.current = {
+        awaitLanding,
+        awaitViewport: !!viewport,
+        dispose: () => {
+          for (const ev of events) window.removeEventListener(ev, cancel, { capture: true });
+          viewport?.removeEventListener("resize", onViewportResize);
+          window.clearTimeout(timer);
+        },
+      };
+    },
+    [disarmScrollLatch, fireScrollLatch],
+  );
+  useEffect(() => disarmScrollLatch, [disarmScrollLatch]);
+
   const activeSectionQuery = activeTab === "cards" ? singlesQuery : sealedQuery;
   const activeSectionLanded =
     activeSectionQuery.isSuccess && !activeSectionQuery.isPlaceholderData && !activeSectionQuery.isFetching;
+
   useEffect(() => {
-    if (!pendingScrollRef.current || !activeSectionLanded) return;
-    pendingScrollRef.current = false;
-    scrollToResults();
-  }, [activeSectionLanded, scrollToResults]);
+    if (navigationType !== "POP" && wantsScrollToResults(location.state)) {
+      scrollToResults();
+      resultsRef.current?.focus({ preventScroll: true });
+      armScrollLatch(!activeSectionLanded, isCoarsePointer());
+      return;
+    }
+    disarmScrollLatch();
+    // Runs per navigation only; location.state / navigationType /
+    // activeSectionLanded are read for the navigation that just happened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
+  useEffect(() => {
+    if (activeSectionLanded) fireScrollLatch("awaitLanding");
+  }, [activeSectionLanded, fireScrollLatch]);
 
   function OwnedChips({ value, onChange }: { value: OwnedFilterOption; onChange: (v: OwnedFilterOption) => void }) {
     return (
@@ -921,7 +1006,7 @@ export default function SearchPage({ session }: Props) {
                 </button>
               </div>
 
-              <div ref={resultsRef} className="search-results">
+              <div ref={resultsRef} className="search-results" role="region" tabIndex={-1} aria-label="Card results">
               {singlesExact && exactNotice}
 
               {/* Auto-applied typo correction says so, and offers the way
@@ -1049,7 +1134,7 @@ export default function SearchPage({ session }: Props) {
                 </button>
               </div>
 
-              <div ref={resultsRef} className="search-results">
+              <div ref={resultsRef} className="search-results" role="region" tabIndex={-1} aria-label="Sealed product results">
               {sealedExact && exactNotice}
 
               {sealedSuggestion && (

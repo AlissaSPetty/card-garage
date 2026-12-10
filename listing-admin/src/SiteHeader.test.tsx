@@ -12,7 +12,7 @@
  * navigation actually happens.
  */
 import { render, screen, act, fireEvent, within, cleanup } from "@testing-library/react";
-import { MemoryRouter, Routes, Route, Link, useLocation } from "react-router-dom";
+import { MemoryRouter, Routes, Route, Link, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SiteHeader from "./SiteHeader";
 import { EMPTY_NAME_SUGGESTIONS, type GroupedNameSuggestions, type NameSuggestionRow } from "./nameSuggestions";
@@ -115,7 +115,16 @@ function Harness({
 }
 
 function searchBox() {
-  return screen.getAllByLabelText("Search cards")[0] as HTMLInputElement;
+  return screen.getAllByLabelText("Search cards and sealed products")[0] as HTMLInputElement;
+}
+
+function BackButton() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      history-back
+    </button>
+  );
 }
 
 function LocationReadout() {
@@ -124,6 +133,7 @@ function LocationReadout() {
     <>
       <div data-testid="loc">{loc.pathname + loc.search}</div>
       <div data-testid="loc-state">{JSON.stringify(loc.state ?? null)}</div>
+      <BackButton />
     </>
   );
 }
@@ -155,7 +165,7 @@ describe("SiteHeader live search", () => {
   it("routes to /search after the debounce as the user types", () => {
     render(<Harness />);
 
-    const input = screen.getAllByLabelText("Search cards")[0];
+    const input = screen.getAllByLabelText("Search cards and sealed products")[0];
     fireEvent.change(input, { target: { value: "charizard" } });
     expect(loc()).toBe("/"); // not yet — debounce still pending
 
@@ -414,10 +424,142 @@ describe("SiteHeader name-suggestion dropdown", () => {
     expect(loc()).toBe("/search?q=Pikachu+ex&exact=1&tab=cards");
     expect(screen.getByTestId("loc-state").textContent).toBe(SCROLL_STATE);
     expect(input.value).toBe("Pikachu ex");
-    // Picking closes the dropdown and drops focus (mobile keyboard), and
-    // landing on /search does not refocus/reopen it.
+    // Picking closes the dropdown and landing on /search does not reopen it.
+    // The desktop field is NOT blurred here — SearchPage hands focus to its
+    // results region (SearchPage.test.tsx), so a keyboard user never lands
+    // on <body>.
     expect(screen.queryAllByRole("listbox")).toHaveLength(0);
-    expect(document.activeElement).not.toBe(input);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("the mobile field picks the same way and blurs itself (drops the on-screen keyboard)", () => {
+    suggestionRows = groups([prefixRow("Pikachu ex", 19)], [prefixRow("Pikachu Box", 1)]);
+    render(<Harness />);
+    const mobile = screen.getAllByLabelText("Search cards and sealed products")[1] as HTMLInputElement;
+    act(() => mobile.focus());
+    fireEvent.change(mobile, { target: { value: "pika" } });
+    const list = screen.getAllByRole("listbox");
+    expect(list).toHaveLength(1);
+    expect(mobile.getAttribute("aria-controls")).toBe(list[0].id);
+    expect(list[0].id).toBe("cg-sh-suggest-list-mobile");
+
+    fireEvent.click(within(list[0]).getByRole("option", { name: "Pikachu Box (1)" }));
+
+    expect(loc()).toBe("/search?q=Pikachu+Box&exact=1&tab=sealed");
+    expect(screen.getByTestId("loc-state").textContent).toBe(SCROLL_STATE);
+    expect(document.activeElement).not.toBe(mobile);
+    expect(screen.queryAllByRole("listbox")).toHaveLength(0);
+  });
+
+  it("is labelled for cards AND sealed, and only points aria-controls at a rendered listbox", () => {
+    suggestionRows = groups([prefixRow("Mewtwo", 7)]);
+    render(<Harness />);
+    const input = searchBox();
+    expect(input.getAttribute("aria-controls")).toBeNull();
+    fireEvent.change(input, { target: { value: "mew" } });
+    expect(input.getAttribute("aria-controls")).toBe(desktopListbox().id);
+    act(() => fireEvent.keyDown(input, { key: "Escape" }));
+    expect(input.getAttribute("aria-controls")).toBeNull();
+  });
+
+  it("never shows 'View more' under a fuzzy ('Did you mean') section", () => {
+    suggestionRows = groups(
+      five("Charizard").map((r) => ({ ...r, match_kind: "fuzzy" as const })),
+      five("Box"),
+      { cardsTotal: 39, sealedTotal: 37 },
+    );
+    render(<Harness />);
+    fireEvent.change(searchBox(), { target: { value: "charzard" } });
+    const list = desktopListbox();
+    expect(within(list).queryByRole("option", { name: "View more cards" })).toBeNull();
+    // The prefix sealed section still gets one.
+    expect(within(list).getByRole("option", { name: "View more sealed products" })).toBeTruthy();
+  });
+
+  it("drops a highlight that no longer points at a row when the list shrinks under the same term", () => {
+    suggestionRows = groups(five("Card"));
+    const { rerender } = render(<Harness />);
+    const input = searchBox();
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: "card" } });
+    for (let i = 0; i < 5; i++) act(() => fireEvent.keyDown(input, { key: "ArrowDown" }));
+    expect(input.getAttribute("aria-activedescendant")).toBe("cg-sh-suggest-opt-desktop-4");
+
+    // Fresh data for the same held value: only two rows now.
+    suggestionRows = groups([prefixRow("Card 1", 1), prefixRow("Card 2", 2)]);
+    rerender(<Harness />);
+    expect(input.getAttribute("aria-activedescendant")).toBeNull();
+    act(() => fireEvent.keyDown(input, { key: "ArrowDown" }));
+    expect(input.getAttribute("aria-activedescendant")).toBe("cg-sh-suggest-opt-desktop-0");
+  });
+
+  describe("keeping the highlighted row visible inside the listbox", () => {
+    // jsdom has no layout: give the listbox a 0–100 px box and put every
+    // option below it (top 150), so any option that gets scrolled to moves
+    // the LISTBOX's scrollTop by 80 — and nothing else.
+    let origRect: typeof HTMLElement.prototype.getBoundingClientRect;
+    let pageScroll: ReturnType<typeof vi.fn>;
+    let origScrollIntoView: typeof Element.prototype.scrollIntoView;
+    beforeEach(() => {
+      origRect = HTMLElement.prototype.getBoundingClientRect;
+      HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+        const box = this.getAttribute("role") === "listbox" ? { top: 0, bottom: 100 } : { top: 150, bottom: 180 };
+        return { ...box, left: 0, right: 100, width: 100, height: box.bottom - box.top, x: 0, y: box.top, toJSON() {} } as DOMRect;
+      };
+      pageScroll = vi.fn();
+      origScrollIntoView = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = pageScroll as unknown as Element["scrollIntoView"];
+    });
+    afterEach(() => {
+      HTMLElement.prototype.getBoundingClientRect = origRect;
+      Element.prototype.scrollIntoView = origScrollIntoView;
+    });
+
+    it("scrolls only the listbox (never the page) for a keyboard-driven highlight", () => {
+      suggestionRows = groups(five("Card"), five("Box"), { cardsTotal: 9, sealedTotal: 9 });
+      render(<Harness />);
+      const input = searchBox();
+      act(() => input.focus());
+      fireEvent.change(input, { target: { value: "card" } });
+      const list = desktopListbox();
+      expect(list.scrollTop).toBe(0);
+      act(() => fireEvent.keyDown(input, { key: "ArrowDown" }));
+      expect(list.scrollTop).toBe(80);
+      expect(pageScroll).not.toHaveBeenCalled();
+    });
+
+    it("an arrow key that does not move the highlight (one-row list) does not leak into a later hover", () => {
+      suggestionRows = groups([prefixRow("Mewtwo", 7)]);
+      const { rerender } = render(<Harness />);
+      const input = searchBox();
+      act(() => input.focus());
+      fireEvent.change(input, { target: { value: "mewt" } });
+      const list = desktopListbox();
+      act(() => fireEvent.keyDown(input, { key: "ArrowDown" })); // -1 -> 0 (scrolls: keyboard)
+      list.scrollTop = 0;
+      act(() => fireEvent.keyDown(input, { key: "ArrowDown" })); // 0 -> 0: no change
+      // The list grows under the held value; the user then HOVERS a row.
+      suggestionRows = groups(five("Mewtwo"));
+      rerender(<Harness />);
+      const row = within(desktopListbox()).getByRole("option", { name: "Mewtwo 4 (4)" });
+      fireEvent.mouseEnter(row);
+      expect(input.getAttribute("aria-activedescendant")).toBe(row.id);
+      expect(desktopListbox().scrollTop).toBe(0);
+    });
+
+    it("does not scroll the list for a hover-driven highlight", () => {
+      suggestionRows = groups(five("Card"), five("Box"), { cardsTotal: 9, sealedTotal: 9 });
+      render(<Harness />);
+      const input = searchBox();
+      act(() => input.focus());
+      fireEvent.change(input, { target: { value: "card" } });
+      const list = desktopListbox();
+      const row = within(list).getByRole("option", { name: "Box 4 (4)" });
+      fireEvent.mouseEnter(row);
+      expect(input.getAttribute("aria-activedescendant")).toBe(row.id);
+      expect(list.scrollTop).toBe(0);
+      expect(pageScroll).not.toHaveBeenCalled();
+    });
   });
 
   it("the keyboard highlight runs across both sections, including View-more rows", () => {
@@ -482,6 +624,27 @@ describe("SiteHeader name-suggestion dropdown", () => {
     expect(loc()).toBe("/search?q=charizard&tab=sealed");
   });
 
+  it("View more / re-pick onto the IDENTICAL URL replaces the entry (still with scroll state) instead of stacking duplicates", () => {
+    suggestionRows = groups(five("Card"), [], { cardsTotal: 22 });
+    render(<Harness />);
+    const input = searchBox();
+    fireEvent.change(input, { target: { value: "char" } });
+    fireEvent.click(within(desktopListbox()).getByRole("option", { name: "View more cards" }));
+    expect(loc()).toBe("/search?q=char&tab=cards");
+
+    // Same target again.
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: "char " } });
+    fireEvent.change(input, { target: { value: "char" } });
+    fireEvent.click(within(desktopListbox()).getByRole("option", { name: "View more cards" }));
+    expect(loc()).toBe("/search?q=char&tab=cards");
+    expect(screen.getByTestId("loc-state").textContent).toBe(SCROLL_STATE);
+
+    // ONE Back leaves the results page: the second click replaced, not pushed.
+    fireEvent.click(screen.getByRole("button", { name: "history-back" }));
+    expect(loc()).toBe("/");
+  });
+
   it("re-picking while already on /search navigates again with fresh scroll state", () => {
     suggestionRows = groups([prefixRow("Mewtwo", 7), prefixRow("Mewtwo ex", 3)]);
     render(<Harness initialPath="/search?q=mew&tab=sealed" />);
@@ -489,6 +652,27 @@ describe("SiteHeader name-suggestion dropdown", () => {
     fireEvent.click(within(desktopListbox()).getByRole("option", { name: "Mewtwo ex (3)" }));
     expect(loc()).toBe("/search?q=Mewtwo+ex&exact=1&tab=cards");
     expect(screen.getByTestId("loc-state").textContent).toBe(SCROLL_STATE);
+  });
+
+  it("Back onto a pick's /search entry is an ordinary landing: the field is focused again", () => {
+    suggestionRows = groups([prefixRow("Mewtwo", 7)]);
+    render(<Harness />);
+    const input = searchBox();
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: "mew" } });
+    fireEvent.click(within(desktopListbox()).getByRole("option", { name: "Mewtwo (7)" }));
+    expect(loc()).toBe("/search?q=Mewtwo&exact=1&tab=cards");
+
+    // Open a card, move focus away, then Back onto the pick's entry (state
+    // still on it, navigation type POP).
+    fireEvent.click(screen.getByRole("link", { name: "to-card" }));
+    expect(screen.getByText("card-detail")).toBeTruthy();
+    const back = screen.getByRole("button", { name: "history-back" });
+    act(() => back.focus());
+    fireEvent.click(back);
+    expect(loc()).toBe("/search?q=Mewtwo&exact=1&tab=cards");
+    expect(screen.getByTestId("loc-state").textContent).toBe(SCROLL_STATE);
+    expect(document.activeElement).toBe(searchBox());
   });
 
   it("Enter with nothing highlighted does not pick a suggestion", () => {

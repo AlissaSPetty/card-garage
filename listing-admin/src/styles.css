@@ -602,6 +602,10 @@ html[data-theme="dark"] .auth-method-toggle button.active {
   gap: 0.5rem;
   scroll-margin-top: 0.75rem;
 }
+/* Focus lands here programmatically after a header pick (tabIndex -1, never
+   in the tab order) so the next Tab continues from the results — a ring
+   around the whole grid would only be noise. */
+.search-results:focus { outline: none; }
 
 .search-section-title {
   font-family: var(--font-display);

@@ -268,6 +268,51 @@ describeIfEnabled("split header-search suggestions (integration)", () => {
     });
   });
 
+  describe("no-op UPDATE suppressor (migration §1b, load-bearing)", () => {
+    // A stored generated column reads NULL on NEW inside a BEFORE trigger, so
+    // every generated column must be excluded from
+    // pokemon_card_images_suppress_noop_update()'s comparison — otherwise
+    // every nightly upsert reads as a material change (heap rewrite of the
+    // whole catalog, updated_at bump, AFTER triggers). A future generated
+    // column added without the exclusion fails here.
+    const pid = () => insertedProductIds[0];
+    const read = async () => {
+      const { data, error } = await admin
+        .from("pokemon_card_images")
+        .select("name, updated_at, name_base_lc, name_lc")
+        .eq("tcgplayer_product_id", pid())
+        .single();
+      expect(error).toBeNull();
+      return data as { name: string; updated_at: string; name_base_lc: string; name_lc: string };
+    };
+
+    it("an identical upsert is suppressed (updated_at unchanged, no row returned)", async () => {
+      const before = await read();
+      const { data, error } = await admin
+        .from("pokemon_card_images")
+        .update({ name: before.name })
+        .eq("tcgplayer_product_id", pid())
+        .select("updated_at");
+      expect(error).toBeNull();
+      // The BEFORE trigger returned NULL: the row was skipped entirely.
+      expect(data).toEqual([]);
+      expect((await read()).updated_at).toBe(before.updated_at);
+    });
+
+    it("a real name change is written, bumps updated_at and recomputes both generated columns", async () => {
+      const before = await read();
+      const renamed = `${M}mon EX   - 001/100`;
+      const { error } = await admin.from("pokemon_card_images").update({ name: renamed }).eq("tcgplayer_product_id", pid());
+      expect(error).toBeNull();
+      const after = await read();
+      expect(after.updated_at).not.toBe(before.updated_at);
+      expect(after.name_base_lc).toBe(`${m}mon ex`);
+      expect(after.name_lc).toBe(`${m}mon ex - 001/100`);
+      // Restore (another real change) so the vocabulary cases are unaffected.
+      await admin.from("pokemon_card_images").update({ name: before.name }).eq("tcgplayer_product_id", pid());
+    });
+  });
+
   describe("access posture", () => {
     it("refuses anon writes to the suggestion table", async () => {
       const ins = await anon
