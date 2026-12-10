@@ -132,13 +132,16 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## sealed-msrp-source
-- Status: in-progress
+- Status: paused
 - Owner: lead (msrp-check session, Agent-Teams mode); ICs: ic-specialist (msrp-build), ic-generalist (msrp-research)
-- Updated: 2026-12-10T06:32Z
+- Updated: 2026-12-10T06:39Z
 - Task: Populate `pokemon_card_images.retail_price_cents` (sealed MSRP; today hand-entered only, ~nil coverage, used as sealed sold-guard fallback baseline + card-detail MSRP cell). Branch `msrp-check`.
 - Decisions (operator, 2026-12-10): Pokémon Center daily scrape REJECTED as infeasible — Incapsula blocks every request (search, sitemap) even from a residential IP with a browser UA; robots.txt disallows /prices /items. Approach: curated product-type → MSRP defaults + per-product overrides, backfilled into retail_price_cents (never overwriting a hand-entered value). Plus: research a legitimately crawlable second MSRP source.
 - Research DONE (msrp-research): no clean ToS-safe true-MSRP feed. Ruled out: pokemon.com (Incapsula, same as PC), tcgcsv (no MSRP field), PriceCharting/PPT (market price, not MSRP), Target/Walmart/GameStop (bot walls or no public API, scrape-only), Amazon PA-API (needs affiliate sales history; ListPrice != MSRP). Catalog has no UPC/GTIN column, so any feed matches on name+set. Top candidate: Best Buy Products API (free key, regularPrice vs salePrice) — coverage UNVERIFIED without a key. Recommend it as a cross-check feed, not an overwrite.
-- Next: msrp-build IC drafts migration + tests; msrp-research IC reports candidate sources. Lead verifies, then pauses for landing decision (no `supabase db push` / main push without approval).
+- Build DONE (msrp-build, 21da412 migration 20261114000000 + integration test, 64e3cc8 docs): `retail_price_source` provenance (manual > override > feed:* > type_default; trigger tags any untagged hand edit manual), `sealed_retail_price_default` (type x effective_from era) + `sealed_retail_price_override` (operator-read RLS), narrow `sealed_msrp_product_type()`, `refresh_sealed_retail_price_defaults()` DEFINER w/ inv-#9 revoke, pg_cron 01:55 + 07:55 UTC. Real catalog: 245/2,933 sealed get a default; 32 existing values kept manual; only 6 no-TCG-price products gain a sold-guard baseline (main win is display).
+- LEAD VERIFIED: re-ran integration test myself against supabase_db_ssplit-tcgcard, 53/53, stack left unmodified (no cron row / column after); read trigger + refresh; confirmed no Edge/ingest writer sets retail_price_cents (trigger can't mis-tag catalog upserts).
+- Not verified: prod, `supabase db reset` from scratch, UI doesn't flag defaults as estimates.
+- Next: OPERATOR reviews seed MSRPs (unverified: SV PC ETB $59.99, SV 3-pack $14.99; several SWSH eras left null) and the conflict between hand-entered ME values (ETB $59.99, bundle $31.99, box $179.99) vs retailer figures; decides on Best Buy API key for a cross-check feed; then landing decision (PR + db push).
 - Blocker: none
 
 ## search-suggest-split
