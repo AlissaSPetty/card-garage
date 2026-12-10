@@ -64,10 +64,35 @@ const baseline = (r: Row) => (r.sealed ? (r.tcg_cents ?? r.retail_price_cents) :
 /** The one row the step-1 rule fix intentionally changes (more passes). */
 const isWaveFoil = (r: Row) => r.name === "Psychic Energy (2017 Unnumbered) (Wave Foil)";
 
+/**
+ * sealed-unit-identity: TIGHT-sealed rows the unit / accessory rules re-judge
+ * (name → [new n_pass, new decision]). Every other row — singles, numberless
+ * singles, code cards and untouched sealed — must still match the sample.
+ */
+const SEALED_UNIT_RESCORED: Record<string, [number, string]> = {
+  // [Set of 2]: none of the 25 titles sells two decks → 0 pass. (In production
+  // set_of_n never reaches Browse at all — plan G2.)
+  "League Battle Deck [Rapid/Single Strike Urshifu VMAX] [Set of 2]": [0, "identity_insufficient"],
+  "Rebel Clash Booster Pack Art Bundle [Set of 4]": [10, "accepted"],
+  // 12 single boxes + 6 accessories under a 6-box case: P25 was 0.05x TCG.
+  "Valentine’s Day Box Case": [6, "ratio_rejected"],
+  "Celebrations Mini Tin [Galar]": [12, "accepted"],
+  "Celebrations Mini Tin [Johto]": [13, "accepted"],
+  'Black & White Theme Deck - "Blue Assault" [Samurott]': [7, "accepted"],
+  "Journey Together Booster Box Case": [21, "accepted"],
+  "First Partner Illustration Collection Case (Series 3)": [24, "accepted"],
+  "Lost Origin Booster Box Case": [17, "accepted"],
+  "Fusion Strike 3-Pack Blister Case": [1, "sample_too_small"],
+  // The 3 acrylic protectors that failed as `fake` now fail as `accessory`
+  // (acrylicProtectorAlone), plus 3 more wrong units. P25 49594 → 49999.
+  "151 Mini Tin Display": [18, "accepted"],
+};
+const unchanged = (r: Row) => !isWaveFoil(r) && !(r.name in SEALED_UNIT_RESCORED);
+
 describe("judgeBrowseListingsForEstimate reproduces the live sample", () => {
   it("n_all / n_pass match the measured sample (bar the Wave Foil fix)", () => {
     expect(ROWS.length).toBe(113);
-    for (const r of ROWS.filter((r) => !isWaveFoil(r))) {
+    for (const r of ROWS.filter(unchanged)) {
       const j = judgeBrowseListingsForEstimate(listings(r), identity(r));
       expect([r.name, j.nAll, j.nPass]).toEqual([r.name, r.n_all, r.n_pass]);
     }
@@ -85,10 +110,21 @@ describe("judgeBrowseListingsForEstimate reproduces the live sample", () => {
   });
 });
 
+describe("sealed-unit-identity re-judged rows", () => {
+  it.each(Object.entries(SEALED_UNIT_RESCORED))("%s", (name, [nPass, kind]) => {
+    const r = ROWS.find((x) => x.name === name)!;
+    expect(r.sealed && !(r.rarity ?? "").trim()).toBe(true);
+    const j = judgeBrowseListingsForEstimate(listings(r), identity(r));
+    expect(j.nPass).toBe(nPass);
+    expect(j.nPass).toBeLessThanOrEqual(r.n_pass);
+    expect(decideBrowseEstimate(listings(r), identity(r), baseline(r)).kind).toBe(kind);
+  });
+});
+
 describe("decideBrowseEstimate outcome table", () => {
   it("matches the sample: small / identity_insufficient / ratio / accepted, P25 over passing only", () => {
     const counts: Record<string, number> = {};
-    for (const r of ROWS.filter((r) => !isWaveFoil(r))) {
+    for (const r of ROWS.filter(unchanged)) {
       const d = decideBrowseEstimate(listings(r), identity(r), baseline(r));
       counts[d.kind] = (counts[d.kind] ?? 0) + 1;
       const expected = r.n_all < 5

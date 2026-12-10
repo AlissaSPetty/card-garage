@@ -219,7 +219,7 @@ Deno.serve(async (req) => {
     ),
     admin
       .from("pokemon_card_images")
-      .select("id, name, card_set, card_number, tcgplayer_prices_by_finish, tcgplayer_price_cents")
+      .select("id, name, card_set, card_number, rarity, tcgplayer_prices_by_finish, tcgplayer_price_cents")
       .eq("id", id)
       .maybeSingle(),
     admin

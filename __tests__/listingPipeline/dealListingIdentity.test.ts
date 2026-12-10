@@ -74,8 +74,13 @@ describe("labelled prod fixture", () => {
         "VS Seeker - 2015 (Patrick Martinez) Uncommon World Championship Decks 109/119 NM",
         // Lost to "no bare-number fallback" ("118" is unstructured):
         "Darkrai EX (Full Art) BREAKpoint Ultra Rare 118 *B4",
-        // Lost to "display only counts for singles" (catalog is a sealed tin):
-        "Pokemon 30th Anniversary Celebration 10 Sealed Mini Tins & Display Box Sealed",
+        // sealed-unit-identity: acrylic is no longer `fake` on a TIGHT-sealed
+        // product (a box in an acrylic case is the box). This row is a
+        // different PRODUCT (30th Celebration vs Celebrations) — product-type
+        // mismatch within sealed is out of scope (plan D6). It swapped places
+        // with the 10-tin display under "Celebrations Tin [Set of 2]", which
+        // unit_mismatch now catches — so the count stays 80.
+        "Pokemon Center 30th Celebration Sealed Elite Trainer Box ETB & Acrylic Case",
       ].sort(),
     );
   });
@@ -115,14 +120,6 @@ describe("synthetic GENUINE cases (must pass)", () => {
         "Pokemon Scarlet & Violet Booster Bundle 6 Packs Sealed",
         "Scarlet & Violet Booster Bundle",
         "SV01: Scarlet & Violet Base Set",
-      ),
-    ],
-    [
-      "sealed booster box 'Display 36 Packs'",
-      sealed(
-        "Pokemon Surging Sparks Booster Box Display 36 Packs Factory Sealed",
-        "Surging Sparks Booster Box",
-        "SV08: Surging Sparks",
       ),
     ],
     [
@@ -415,15 +412,6 @@ describe("synthetic BAD cases (must flag)", () => {
     ["single 'bundle'", single("Umbreon V 094/203 bundle", "Umbreon V", "SWSH07: Evolving Skies", "094/203"), "lot"],
     ["single 'display'", single("Umbreon V 094/203 display piece", "Umbreon V", "SWSH07: Evolving Skies", "094/203"), "fake"],
     ["proxy", single("Charizard 4/102 Base Set proxy", "Charizard", "Base Set", "4/102"), "fake"],
-    [
-      "sealed acrylic-case add-on",
-      sealed(
-        "Pokemon Center 30th Celebration Sealed Elite Trainer Box ETB & Acrylic Case",
-        "Celebrations Pokemon Center Elite Trainer Box (Exclusive)",
-        "Celebrations",
-      ),
-      "fake",
-    ],
   ];
   it.each(cases)("%s", (_label, input, reason) => {
     expect(listingMismatchReason(input)).toBe(reason);
@@ -519,5 +507,86 @@ describe("variant qualifier fixture (shared with the SQL interim predicate)", ()
     expect(catalogIsVariant("Charizard ex - 125/197", "Jumbo Cards")).toBe(true);
     expect(catalogIsVariant("Lillie's Ribombee - 183 (Prerelease) [Staff]", "SV: Scarlet & Violet Promo Cards")).toBe(true);
     expect(catalogIsVariant("Charizard ex - 199/165", "SV: Scarlet & Violet 151")).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// sealed-unit-identity: deal-listing-identity expectations the sealed unit
+// rules touch (plan v2 accept table, D1 acrylic move, lead decisions).
+// ---------------------------------------------------------------------------
+
+describe("sealed-unit-identity: booster box naming and acrylic", () => {
+  const box = (title: string) => sealed(title, "Surging Sparks Booster Box", "SV08: Surging Sparks");
+
+  it("'Booster Display Box' / 'Booster Box Display' is the official booster-box name → passes", () => {
+    expect(listingMismatchReason(box("Pokemon Surging Sparks Booster Box Display 36 Packs Factory Sealed"))).toBeNull();
+    expect(
+      listingMismatchReason(
+        sealed(
+          "Pokémon TCG: Mega Evolution—Delta Reign Booster Display Box",
+          "Delta Reign Booster Box",
+          "ME06: Delta Reign",
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  it("…but the 36-pack magnitude rule still applies, and other displays stay wrong units", () => {
+    expect(listingMismatchReason(box("Surging Sparks Booster Display Box 10 packs sealed"))).toBe("unit_mismatch");
+    const rebel = (t: string) => sealed(t, "Rebel Clash Booster Box", "SWSH02: Rebel Clash");
+    expect(
+      listingMismatchReason(rebel("Pokemon Rebel Clash Pokémon TCG - Dollar Store Box - 96 Packs Full Display Box")),
+    ).toBe("unit_mismatch");
+    expect(
+      listingMismatchReason(rebel("Pokemon Rebel Clash Mini Pack Display 30 Sealed 3-Card Packs Sword Shield 2020")),
+    ).toBe("unit_mismatch");
+    // Half / Enhanced boxes are not the booster_box family: the phrase is not neutralised there.
+    expect(
+      listingMismatchReason(sealed("Pitch Black Booster Display Box", "Pitch Black Half Booster Box", "ME05: Pitch Black")),
+    ).toBe("unit_mismatch");
+  });
+
+  it("a sealed product IN an acrylic case is no longer `fake` (tight sealed only)", () => {
+    // Was a synthetic BAD case ("fake"). The acrylic case is packaging; the
+    // listing's real defect here is a different product (D6, out of scope).
+    expect(
+      listingMismatchReason(
+        sealed(
+          "Pokemon Center 30th Celebration Sealed Elite Trainer Box ETB & Acrylic Case",
+          "Celebrations Pokemon Center Elite Trainer Box (Exclusive)",
+          "Celebrations",
+        ),
+      ),
+    ).toBeNull();
+    expect(
+      listingMismatchReason(
+        sealed(
+          "Pokemon SV 6.5 Shrouded Fable Sealed Booster Bundle Display W/Acrylic Case",
+          "Shrouded Fable Booster Bundle Display",
+          "SV: Shrouded Fable",
+        ),
+      ),
+    ).toBeNull();
+  });
+
+  it.each([
+    "Pokemon 151 Mini Tin Display Acrylic Case | Magnetic – 10 Tin Display",
+    "Pokemon 151 Mini Tin Display Acrylic Case With Magnetic Lid 10 Mini Tin Displays",
+    "Pokemon Ascended Heroes Booster Bundle Display Acrylic Case Strong Magnets",
+    "Pokemon Arceus Vstar Ultra Premium Collection Acrylic Case Display (Case Only)",
+    "Pokémon Factory Sealed Booster Box Case Acrylic Protector | STOP Tape Case",
+    "Booster Box And Bundle Cases With Magnetic Lid",
+    "3 pack Acrylic Cases For Ascended Heros Booster Bundle 3pack display fastship AZ",
+  ])("an acrylic/magnetic protector sold alone is `accessory`: %s", (title) => {
+    expect(listingMismatchReason(sealed(title, "151 Mini Tin Display", "SV: Scarlet & Violet 151"))).toBe("accessory");
+  });
+
+  it("singles keep acrylic/magnet as `fake`", () => {
+    expect(
+      listingMismatchReason(single("Charizard 4/102 Base Set in acrylic case", "Charizard", "Base Set", "4/102")),
+    ).toBe("fake");
+    expect(
+      listingMismatchReason(single("Charizard 4/102 Base Set fridge magnet", "Charizard", "Base Set", "4/102")),
+    ).toBe("fake");
   });
 });

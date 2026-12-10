@@ -18,7 +18,9 @@
  * — the sale is STILL recorded (flag, don't drop); summaries / the app / the
  * digest exclude flagged sales, and the target selector stops revisiting a
  * listing whose latest reading is flagged. market_listing_qty_ended is NOT
- * used for this (it means 404/410).
+ * used for this (it means 404/410). The judged getItem title itself is stored
+ * too (listing_title, 20261111000000 — sealed-unit-identity) so a later rule
+ * change can re-judge stored rows without an eBay call.
  *
  * Invoked 12x/day by the market-observed-qty-poll pg_cron schedule (20261090000000).
  * Auth: x-cron-secret only. Budget: consume_browse_getitem_call (800/day cap).
@@ -224,6 +226,9 @@ Deno.serve(async (req) => {
         available_quantity: qty.availableQuantity,
         observed_at: nowIso,
         listing_mismatch_reason: mismatch,
+        // The exact title `mismatch` was judged on (20261111000000) — a later
+        // rule change re-judges from it with zero eBay calls.
+        listing_title: qty.title,
       });
     if (insErr) {
       errors.push(`${target.ebay_item_id} qty insert: ${insErr.message}`);
@@ -256,6 +261,7 @@ Deno.serve(async (req) => {
           // Recorded either way; a non-null reason keeps it out of every
           // ground-truth consumer (20261110000000).
           listing_mismatch_reason: mismatch,
+          listing_title: qty.title,
         });
       if (saleErr) {
         errors.push(`${target.ebay_item_id} sale insert: ${saleErr.message}`);
