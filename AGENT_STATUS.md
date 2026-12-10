@@ -132,9 +132,9 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## search-suggest-split
-- Status: in-progress
+- Status: paused
 - Owner: lead (bug-search-bugs session, Agent-Teams mode); IC: ic-specialist (sss-build)
-- Updated: 2026-12-10T07:00Z
+- Updated: 2026-12-10T08:30Z
 - Task: Header search dropdown → Cards then Sealed, 5 each + "View more" (→ full /search for that section, landing at results); picks scroll to results; case-insensitive merge (Charizard ex + EX = one row, returns both). Branch `bug-search-bugs`.
 - Decisions (operator, 2026-12-10): REVERSES 20261083000000's "case is significant" decision. "View more" opens /search?q=<typed>&tab=<section> (non-exact), landing at the results.
 - Build DONE (IC, 76d3e68 migration 20261111000000 + integration test, 1cc5f87 frontend, 700bd64 dropdown max-height, ab04302 docs). New table `pokemon_search_name_suggestions` (old table + `suggest_card_names` kept for the deploy window; cleanup migration later). Real catalog: card suggestions 4,313→4,214 (97 case-merged groups), 2,561 sealed; RPC 4–26 ms.
@@ -143,7 +143,8 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Review loop (cross-model, Fable): 4 rounds, converged (r4 clean). r1 3S+7C, r2 1S+6C, r3 1S+3C — all Fixed, none deferred/declined. Fixes are UNCOMMITTED in the worktree. Final lead re-run: tsc clean, vitest 1513/1513, root jest 900/900; IC integration 673/674 (1 = known stale pricechartingPrintingCleanup). Diff vs main: 20 files +2399/-192.
 - Review fixes committed + pushed (49e8e40, origin/bug-search-bugs). No PR yet.
 - Follow-up (operator, 2026-12-10): "booster bundle" dropdown showed Booster Pack Art Bundles (word-AND match). Decision: suggestions mirror the /search ladder — phrase matches first (exclusively if any), then word-AND, then alias/fuzzy; kind_total counts the winning tier; newest-first for sealed kept. Also option B: hide a section's fuzzy fallback when the other section has non-fuzzy matches. Edit 20261111000000 in place (not on prod).
-- Next: IC builds the follow-up; lead verifies; one review round.
+- Follow-up BUILT (uncommitted): phrase tier first (match_kind 'phrase', exclusive when present, kind_total = phrase count), option-B fuzzy suppression in SQL, migration edited in place. booster bundle → 5 newest Booster Bundles, Sealed only, kind_total 42 = Sealed tab tier-0 rows. Review r5: 0S, 3C (C1/C2 fixed, C3 perf note declined). Lead re-run: vitest 1515/1515, jest 900/900; IC integration 679/680 (known stale pricechartingPrintingCleanup).
+- Next: PAUSED for operator — commit+push the follow-up; optional: auto-switch /search to the Sealed tab when Cards is 0 and Sealed has results; landing = db push 20261111000000 BEFORE frontend deploy, then PR to main.
 - Blocker: none
 
 ## sold-listing-identity
