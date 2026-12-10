@@ -21,3 +21,11 @@ Re-priced: same-listing branch appends via appendUniquePriceRing (dedup keeps ne
 variant_missing: Pikachu V-UNION rejection is CORRECT (catalog card is Jumbo Cards) — no change. Psychic Energy (Wave Foil, Deck Exclusives) is a real false reject → narrow fix: skip the VARIANT_SETS title requirement when the title contains the catalog name's parenthetical qualifier(s). Tests.
 Reprint confusion — IN SCOPE, narrowly: add VARIANT_SETS row { set: "ME: 30th Celebration Classic Collection", title: "30th|classic|celebration|anniversary|me30|30c|ex-?01" }. Lead re-check on the sample: 23/30 CC observed titles match (all genuine CC), the 7 misses all name the original set (SM Base, Fusion Strike x2, BREAKpoint, Dragons Exalted x2, Primal Clash). The set has 147 observed sales / 28 cards in 90 d and 23 of the 90 observed comps, so this lands before the G2 backfill. Side effect accepted: catalogIsVariant() becomes true for CC cards, so variant_extra no longer fires for them. Tests incl. the 7 misses + 23 passes as fixtures.
 Out of scope, follow-ups: (1) a GENERAL set-aware reprint rule. (2) isSealedProduct = blank card_number routes numberless singles (energies, jumbos) through the sealed rule branch.
+
+## Amendment (sealed-unit-identity, 2026-12-09)
+G1's "keep last-known-good, never clear" is amended by exactly ONE one-off: migration
+`20261112000000_sealed_unit_identity_cleanup.sql` deletes the `source='browse_estimate'` comps,
+plus the same products' `browse_estimate` snapshots, on tight-sealed case / display / set_of_n
+products. Those values came from the estimator before it knew about sealed units. There is still
+no standing worker clear; G1 otherwise stands as written. Plan record:
+`docs/decisions/SEALED_UNIT_IDENTITY_PLAN.md`.

@@ -131,6 +131,19 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## sealed-unit-identity
+- Status: paused
+- Owner: lead (sealed-unit-identity session, Agent-Teams mode); IC: ic-specialist (sui-measure); cross-model reviewer: fable (planned)
+- Updated: 2026-12-10T08:00Z
+- Task: Follow-up to sold-listing-identity (#138). The listing-identity rule has no notion of sealed UNIT TYPE (single unit vs display vs case), so a single booster box can be recorded against a "... Booster Box Case" (~6x) and a Booster Bundle Display against the Case. Found when "FREE Acrylic" on a sealed Display flagged `fake`. The "free acrylic" exemption was deliberately DROPPED: in the sample every "w/ acrylic case" title was a single box matched to a Case product, so the fake flag was right for the wrong reason. Branch `sealed-unit-identity`.
+- Scope (prod 2026-12-10): 301 sealed "Case" products (88 browse_estimate / 2 observed comps), 95 "Display" (17 / 0), 4,474 single-unit (756 / 15).
+- Step 1 DONE (IC, 147 Browse searches, read-only): unit-class disagreement among passing listings case 10–30%, display 27–50%, [Set of N] 58–93% (260 products, 181 BE comps, searched as ONE unit), single 5–10%; 110 acrylic titles mostly single-box-under-Case; lot rule rejects genuine cases. Prototype classifier 0.92 on a blind holdout (multi recall 0.20).
+- Plan v5 FINAL: v3 agreed with fable (2 rounds), then independently verified by sonnet ("sound with changes" → v4/v5 fixes agreed): docs/decisions/SEALED_UNIT_IDENTITY_PLAN.md.
+- Build DONE (IC, 8 commits 043ec37..64a0b1a; migrations 20261111000000 schema = BEFORE deploy, 20261112000000 cleanup = AFTER deploy). LEAD VERIFIED: root jest 1023/1023; fresh local db reset applies both; integration 639/679 (new sealedUnitIdentityCleanup green; failures = the 6 known catalog/search suites + alertsPage, which passes 11/11 twice in isolation = flake); migration A additive only; migration B predicate re-run on prod = 283 comps / 283 products (matches IC); empty-placeholder growth (~187 set_of_n) is a digest metric only, no alert. Holdout 56/60 (0.933) with catalog context.
+- Review: cross-model (fable) — nothing blocking; 4 false-reject/leak findings fixed in d77c233 (protective-acrylic packaging, EU "Booster Display", pick-one lot exemption, "N pcs"). Fixture metrics unchanged (holdout 56/60). Lead re-ran root jest 1028/1028.
+- Next: PR #139 open. PAUSED for operator landing decisions: apply 20261111000000 BEFORE merge; merge (Edge deploy); apply 20261112000000 promptly AFTER deploy (deletes 283 browse_estimate comps + ~3.1k snapshots); then --sealed-only backfill (~200 getItem). Follow-ups: sealed product-TYPE mismatch; derived unit×N comp for set_of_n; multi recall.
+- Blocker: none.
+
 ## sold-listing-identity
 - Status: paused
 - Owner: lead (sold-listing-identity session, Agent-Teams mode); IC: ic-specialist (sli-build); cross-model reviewer: plan-reviewer (fable)

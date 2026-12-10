@@ -1,0 +1,1798 @@
+{
+ "_comment": "sealed-unit-identity title unit-class fixtures, frozen 2026-12-09 from /tmp/sui (label_set.json + labels.txt = development set; holdout_set.json + holdout_labels.txt = blind holdout, labelled before scoring). label = what the listing is actually selling: accessory | case | display | display_case | multi | single. Holdout #10 is multi (24 of a 144-pack case; plan v5) and #13 is case. Unlabelled (?) rows dropped.",
+ "labelled": [
+  {
+   "i": 0,
+   "catalogClass": "case",
+   "catalogName": "Perfect Order Sleeved Booster Case",
+   "tcgCents": 89586,
+   "priceCents": 106000,
+   "title": "🔥🔥Pokemon ME03 Perfect Order Factory Sealed Sleeved booster 144 Pack Case🔥🔥",
+   "label": "case"
+  },
+  {
+   "i": 1,
+   "catalogClass": "single",
+   "catalogName": "Hoenn Power Tin [Swampert]",
+   "tcgCents": 70000,
+   "priceCents": 1250,
+   "title": "Pokemon 2015 Sceptile Ex Tin -Hoenn Power Collections Empty Tin No Cards",
+   "label": "accessory"
+  },
+  {
+   "i": 2,
+   "catalogClass": "single",
+   "catalogName": "Shining Fates Mini Tin [Celebi]",
+   "tcgCents": 4199,
+   "priceCents": 15599,
+   "title": "Pokemon Shining Fates Mini Tins NEW SEALED 5 Different Characters. Lot Of 5.",
+   "label": "multi"
+  },
+  {
+   "i": 3,
+   "catalogClass": "case",
+   "catalogName": "Lost Origin Booster Box Case",
+   "tcgCents": 450743,
+   "priceCents": 117000,
+   "title": "Pokemon TCG: Lost Origin Build And Battle Case X10 New Factory Sealed",
+   "label": "case"
+  },
+  {
+   "i": 4,
+   "catalogClass": "display",
+   "catalogName": "League Battle Deck Display [Shadow Rider/Ice Rider Calyrex VMAX]",
+   "tcgCents": 10125,
+   "priceCents": 2225,
+   "title": "Protector For Pokemon League Battle Deck x2",
+   "label": "accessory"
+  },
+  {
+   "i": 5,
+   "catalogClass": "set_of_n",
+   "catalogName": "Paldean Fates Tins [Set of 3]",
+   "tcgCents": 64744,
+   "priceCents": 47999,
+   "title": "Pokémon TCG Paldean Fates 10x Sealed Mini Tins W/ Display Box English 20x Packs",
+   "label": "display"
+  },
+  {
+   "i": 6,
+   "catalogClass": "single",
+   "catalogName": "Dragon Frontiers Booster Pack",
+   "tcgCents": 400000,
+   "priceCents": 3499,
+   "title": "EMPTY EX Dragon Frontiers Booster Pack - Salamance Artwork - No Pokemon Cards",
+   "label": "accessory"
+  },
+  {
+   "i": 7,
+   "catalogClass": "case",
+   "catalogName": "Ascended Heroes Elite Trainer Box Case",
+   "tcgCents": 150367,
+   "priceCents": 66889,
+   "title": "Pokemon TCG Ascended Heroes Elite Trainer Box Case 10x Factory Sealed ETB",
+   "label": "case"
+  },
+  {
+   "i": 8,
+   "catalogClass": "case",
+   "catalogName": "Prismatic Evolutions Tech Sticker Collection Case",
+   "tcgCents": 59483,
+   "priceCents": 54999,
+   "title": "Pokemon TCG Prismatic Evolutions TECH STICKER CASE Factory Sealed 12 ct 3x packs",
+   "label": "case"
+  },
+  {
+   "i": 9,
+   "catalogClass": "case",
+   "catalogName": "Pokemon GO Pin Collection Case",
+   "tcgCents": 58990,
+   "priceCents": 24999,
+   "title": "Pokemon GO Pin Collection Set of 3 Charmander Squirtle Bulbasaur Factory SEALED",
+   "label": "multi"
+  },
+  {
+   "i": 10,
+   "catalogClass": "case",
+   "catalogName": "Terapagos ex Ultra-Premium Collection Case",
+   "tcgCents": 123600,
+   "priceCents": 4556,
+   "title": "Pokemon Terapagos EX UPC Promo Set SVP 163/164/165 MN w/Magnetic Case",
+   "label": "single"
+  },
+  {
+   "i": 11,
+   "catalogClass": "case",
+   "catalogName": "Pikachu VMAX Special Collection Case",
+   "tcgCents": 139900,
+   "priceCents": 136995,
+   "title": "pokemon crown zenith pikachu Vmax Special Collection (6 Boxes Case)",
+   "label": "case"
+  },
+  {
+   "i": 12,
+   "catalogClass": "case",
+   "catalogName": "Lost Origin Sleeved Booster Pack Case",
+   "tcgCents": 293273,
+   "priceCents": 54671,
+   "title": "Pokemon TCG Lost Origin Sleeved Booster Packs OPENED case of (24 Sealed Packs)",
+   "label": "multi"
+  },
+  {
+   "i": 13,
+   "catalogClass": "case",
+   "catalogName": "Fusion Strike 3-Pack Blister Case",
+   "tcgCents": null,
+   "priceCents": 399995,
+   "title": "144 Fusion Strike Sleeved Pokemon Booster Pack Case",
+   "label": "case"
+  },
+  {
+   "i": 14,
+   "catalogClass": "single",
+   "catalogName": "Hoenn Power Tin [Swampert]",
+   "tcgCents": 70000,
+   "priceCents": 895,
+   "title": "2015 Pokemon TCG Hoenn EX Power Blaziken Empty Collector Tin Card Storage",
+   "label": "accessory"
+  },
+  {
+   "i": 15,
+   "catalogClass": "single",
+   "catalogName": "Secret Wonders Booster Pack",
+   "tcgCents": 65391,
+   "priceCents": 1199,
+   "title": "Standing Magnetic Acrylic Case for Pokemon D&P Secret Wonders Booster Packs",
+   "label": "accessory"
+  },
+  {
+   "i": 16,
+   "catalogClass": "case",
+   "catalogName": "Prismatic Evolutions Elite Trainer Box Case",
+   "tcgCents": 129571,
+   "priceCents": 1999,
+   "title": "Prismatic Evolutions ETB Display Case",
+   "label": "accessory"
+  },
+  {
+   "i": 17,
+   "catalogClass": "case",
+   "catalogName": "Ascended Heroes Elite Trainer Box Case",
+   "tcgCents": 150367,
+   "priceCents": 4999,
+   "title": "Ascended Heroes Pokemon ETB Display Case 3D Printed Magnetic Turquoise",
+   "label": "accessory"
+  },
+  {
+   "i": 18,
+   "catalogClass": "case",
+   "catalogName": "Paldea Evolved Booster Box Case",
+   "tcgCents": 281098,
+   "priceCents": 259200,
+   "title": "Paldea Evolved Sleeved Booster Case Contains 144 Sleeved Packs Pokemon TCG",
+   "label": "case"
+  },
+  {
+   "i": 19,
+   "catalogClass": "set_of_n",
+   "catalogName": "Evolving Skies Elite Trainer Box [Set of 2]",
+   "tcgCents": 106712,
+   "priceCents": 97499,
+   "title": "Pokemon Evolving Skies Elite Trainer Box ETB  Set of 2 No Rips No tears",
+   "label": "multi"
+  },
+  {
+   "i": 20,
+   "catalogClass": "display",
+   "catalogName": "151 Mini Tin Display",
+   "tcgCents": 51205,
+   "priceCents": 67777,
+   "title": "Pokémon TCG Scarlet & Violet 151 Sealed Mini Tin Display Case ~Box Fresh~SeePics",
+   "label": "display"
+  },
+  {
+   "i": 21,
+   "catalogClass": "case",
+   "catalogName": "Pokemon GO Pin Collection Case",
+   "tcgCents": 58990,
+   "priceCents": 56899,
+   "title": "Pokemon TCG: Pokemon GO Pin Collection Display Contains 6 Boxes New SEALED RARE!",
+   "label": "display"
+  },
+  {
+   "i": 22,
+   "catalogClass": "case",
+   "catalogName": "First Partner Illustration Collection Case (Series 1)",
+   "tcgCents": 34144,
+   "priceCents": 11900,
+   "title": "100PCS Protector Case for PKMN TCG First‑Partner Illustration Collection Series1",
+   "label": "accessory"
+  },
+  {
+   "i": 23,
+   "catalogClass": "case",
+   "catalogName": "Destined Rivals Sleeved Booster Case",
+   "tcgCents": 140776,
+   "priceCents": 159999,
+   "title": "Destined Rivals Sleeved Booster Case (144 Packs) SEALED!!!",
+   "label": "case"
+  },
+  {
+   "i": 24,
+   "catalogClass": "case",
+   "catalogName": "Destined Rivals Booster Bundle Case",
+   "tcgCents": 175188,
+   "priceCents": 1499,
+   "title": "Destined Rivals Booster Bundle Display Case: 3D Printed Protector PLA",
+   "label": "accessory"
+  },
+  {
+   "i": 25,
+   "catalogClass": "display",
+   "catalogName": "Sword & Shield Build & Battle Display",
+   "tcgCents": 299999,
+   "priceCents": 99999,
+   "title": "POKEMON VIVID VOLTAGE BUILD & BATTLE DISPLAY CASE FACTORY SEALED SWORD & SHIELD",
+   "label": "display"
+  },
+  {
+   "i": 26,
+   "catalogClass": "case",
+   "catalogName": "Mega Forces Tin Case",
+   "tcgCents": 12945,
+   "priceCents": 13999,
+   "title": "Pokemon TCG Mega Forces Tin Case 6x - Factory Sealed",
+   "label": "case"
+  },
+  {
+   "i": 27,
+   "catalogClass": "case",
+   "catalogName": "Mega Charizard X ex Ultra Premium Collection Case",
+   "tcgCents": 94093,
+   "priceCents": 1495,
+   "title": "Pokémon TCG Mega Charizard X Ex Ultra Premium Collection Box Storage EMPTY",
+   "label": "accessory"
+  },
+  {
+   "i": 28,
+   "catalogClass": "display",
+   "catalogName": "Sword & Shield Build & Battle Display",
+   "tcgCents": 299999,
+   "priceCents": 125000,
+   "title": "Pokemon TCG: Sword and Shield Lost Origin Build and Battle Display Case",
+   "label": "display"
+  },
+  {
+   "i": 29,
+   "catalogClass": "case",
+   "catalogName": "Ascended Heroes Booster Bundle Case",
+   "tcgCents": 179785,
+   "priceCents": 664999,
+   "title": "2026 Pokemon EN Ascended Heroes Booster Display Boxes 60-Bundle Sealed Case",
+   "label": "case"
+  },
+  {
+   "i": 30,
+   "catalogClass": "case",
+   "catalogName": "Phantasmal Flames Booster Bundle Case",
+   "tcgCents": 209999,
+   "priceCents": 59995,
+   "title": "Pokemon TCG: Phantasmal Flames Booster Box New/Factory Sealed with Acrylic Case",
+   "label": "single"
+  },
+  {
+   "i": 31,
+   "catalogClass": "display",
+   "catalogName": "Kanto Power Mini Tin Display",
+   "tcgCents": 33060,
+   "priceCents": 3905,
+   "title": "Pokémon TCG Kanto Powers Mini Tin Display Set, Two Of Each Tin Style (empty)",
+   "label": "accessory"
+  },
+  {
+   "i": 32,
+   "catalogClass": "case",
+   "catalogName": "Ascended Heroes Tin Case",
+   "tcgCents": 22742,
+   "priceCents": 29000,
+   "title": "Ascended Heroes Tins Factory Sealed 6 tin case ME2.5 4107 Tin 10-10634-101",
+   "label": "case"
+  },
+  {
+   "i": 33,
+   "catalogClass": "case",
+   "catalogName": "Crown Zenith Collection Case",
+   "tcgCents": null,
+   "priceCents": 134999,
+   "title": "pokemon crown zenith pikachu Vmax Special Collection (6 Boxes Case) New Sealed",
+   "label": "case"
+  },
+  {
+   "i": 34,
+   "catalogClass": "case",
+   "catalogName": "Paldea Evolved Booster Box Case",
+   "tcgCents": 281098,
+   "priceCents": 22500,
+   "title": "Pokemon Scarlet Violet Paldea Evolved Elite Trainer Box ETB Sealed Acrylic Case",
+   "label": "single"
+  },
+  {
+   "i": 35,
+   "catalogClass": "set_of_n",
+   "catalogName": "Paldean Fates Booster Pack Art Bundle [Set of 4]",
+   "tcgCents": 9557,
+   "priceCents": 49994,
+   "title": "Pokemon TCG Paldean Fates Booster Bundle Box Lot (x3) - New & Factory Sealed",
+   "label": "multi"
+  },
+  {
+   "i": 36,
+   "catalogClass": "case",
+   "catalogName": "Paldea Evolved Booster Box Case",
+   "tcgCents": 281098,
+   "priceCents": 4000,
+   "title": "Scarlet and Violet Paldea Evolved Booster Box Case EMPTY READ",
+   "label": "accessory"
+  },
+  {
+   "i": 37,
+   "catalogClass": "case",
+   "catalogName": "Prismatic Evolutions Poster Collection Case",
+   "tcgCents": 23362,
+   "priceCents": 27900,
+   "title": "Lot of 6 - Pokémon Prismatic Evolutions Poster Collection Opened Case English",
+   "label": "case"
+  },
+  {
+   "i": 38,
+   "catalogClass": "case",
+   "catalogName": "Destined Rivals Booster Box Case",
+   "tcgCents": 233466,
+   "priceCents": 39999,
+   "title": "Pokémon TCG Scarlet & Violet Destined Rivals Booster Box SEALED + Protector Case",
+   "label": "single"
+  },
+  {
+   "i": 39,
+   "catalogClass": "display",
+   "catalogName": "Crown Zenith Mini Tin Display",
+   "tcgCents": 52314,
+   "priceCents": 59999,
+   "title": "Pokémon TCG Crown Zenith Mini Tin Display Box 10 Tins 20 Booster Packs Sealed",
+   "label": "display"
+  },
+  {
+   "i": 40,
+   "catalogClass": "set_of_n",
+   "catalogName": "Perfect Order Booster Pack Art Bundle [Set of 4]",
+   "tcgCents": 2321,
+   "priceCents": 2995,
+   "title": "Pokemon TCG: Perfect Order Booster Pack Art Bundle [Set of 4] - ME03 + FREE GIFT",
+   "label": "multi"
+  },
+  {
+   "i": 41,
+   "catalogClass": "case",
+   "catalogName": "Mega Evolution Elite Trainer Box Case",
+   "tcgCents": 113933,
+   "priceCents": 4499,
+   "title": "Perfect Order Pokemon ETB Display Case Mega Evolution 3D Printed Magnetic",
+   "label": "accessory"
+  },
+  {
+   "i": 42,
+   "catalogClass": "case",
+   "catalogName": "Ascended Heroes Booster Bundle Case",
+   "tcgCents": 179785,
+   "priceCents": 1799,
+   "title": "10X For Ascended Heroes Booster Bundle Case Foldable Clear Protector Display Box",
+   "label": "accessory"
+  },
+  {
+   "i": 43,
+   "catalogClass": "case",
+   "catalogName": "Prismatic Evolutions Booster Bundle Case",
+   "tcgCents": 220352,
+   "priceCents": 1404,
+   "title": "Pokemon TCG Prismatic Evolutions Booster Bundle Box & Sleeve Empty No Cards",
+   "label": "accessory"
+  },
+  {
+   "i": 44,
+   "catalogClass": "case",
+   "catalogName": "Paldea Evolved Booster Box Case",
+   "tcgCents": 281098,
+   "priceCents": 48418,
+   "title": "Pokémon TCG Paldea Evolved Booster Box – Factory Sealed – CLEAN, CASE FRESH",
+   "label": "single"
+  },
+  {
+   "i": 45,
+   "catalogClass": "display",
+   "catalogName": "151 Mini Tin Display",
+   "tcgCents": 51205,
+   "priceCents": 53999,
+   "title": "Pokémon TCG Scarlet & Violet 151 Factory Sealed Mini Tin Display Box 10 Tins",
+   "label": "display"
+  },
+  {
+   "i": 46,
+   "catalogClass": "set_of_n",
+   "catalogName": "Pitch Black Sleeved Booster Pack Art Bundle [Set of 4]",
+   "tcgCents": 2788,
+   "priceCents": 999,
+   "title": "Pokemon Sealed Pitch Black Sleeved Booster Art Bundle x2",
+   "label": "multi"
+  },
+  {
+   "i": 47,
+   "catalogClass": "display",
+   "catalogName": "Perfect Order Build & Battle Box Display",
+   "tcgCents": 29984,
+   "priceCents": 48162,
+   "title": "Perfect Order Build And Battle Box Display Case Sealed 10 Boxes Stamped Promo",
+   "label": "display"
+  },
+  {
+   "i": 48,
+   "catalogClass": "case",
+   "catalogName": "Unova Poster Collection Case",
+   "tcgCents": 22214,
+   "priceCents": 88000,
+   "title": "Pokemon Black Bolt And White Flare Unova Poster Collection 6 Box Sealed Case x4",
+   "label": "case"
+  },
+  {
+   "i": 49,
+   "catalogClass": "case",
+   "catalogName": "Destined Rivals Sleeved Booster Case",
+   "tcgCents": 140776,
+   "priceCents": 239999,
+   "title": "Pokemon TCG Destined Rivals SLEEVED BOOSTER PACK SEALED CASE S&V (144 PACKS) NEW",
+   "label": "case"
+  },
+  {
+   "i": 50,
+   "catalogClass": "single",
+   "catalogName": "Costco Pokemon Collector 3-Pack: Eevee Treasure Chest + 2 Poke Ball Tins",
+   "tcgCents": 30000,
+   "priceCents": 18900,
+   "title": "Costco Pokemon Collector  Pack Eevee Treasure Chest 2 Poke Ball Tins",
+   "label": "single"
+  },
+  {
+   "i": 51,
+   "catalogClass": "set_of_n",
+   "catalogName": "Crown Zenith Premium Figure Collection [Set of 2]",
+   "tcgCents": 69303,
+   "priceCents": 65000,
+   "title": "Crown Zenith Premium Figure Collection Shiny Zacian and Zamazenta Boxes Sealed",
+   "label": "multi"
+  },
+  {
+   "i": 52,
+   "catalogClass": "case",
+   "catalogName": "Ascended Heroes Booster Bundle Case",
+   "tcgCents": 179785,
+   "priceCents": 1898,
+   "title": "10 PCS For Ascended Heroes Protector Case, PET for Perfect Order Booster Bundle",
+   "label": "accessory"
+  },
+  {
+   "i": 53,
+   "catalogClass": "single",
+   "catalogName": "Hoenn Power Tin [Swampert]",
+   "tcgCents": 70000,
+   "priceCents": 729,
+   "title": "POKÉMON Hoenn Power Tin 2015 Swampert EMPTY Collectible Card Storage Tin",
+   "label": "accessory"
+  },
+  {
+   "i": 54,
+   "catalogClass": "case",
+   "catalogName": "Crown Zenith Collection Case",
+   "tcgCents": null,
+   "priceCents": 135000,
+   "title": "Pokemon TCG Crown Zenith Pin Collection Sealed Case of 12 x 3 Pack Blisters",
+   "label": "case"
+  },
+  {
+   "i": 55,
+   "catalogClass": "case",
+   "catalogName": "Pitch Black Booster Box Case",
+   "tcgCents": 100259,
+   "priceCents": 4049,
+   "title": "Pokemon Pitch Black Booster Box Case - ME05 Pitch Black - EMPTY NO CARDS",
+   "label": "accessory"
+  },
+  {
+   "i": 56,
+   "catalogClass": "case",
+   "catalogName": "Shrouded Fable Pokemon Center Elite Trainer Box (Exclusive) Case",
+   "tcgCents": 66625,
+   "priceCents": 66000,
+   "title": "Pokemon TCG S&V Pokemon Center Shrouded Fable Elite Trainer Box ETB NISB X4 Case",
+   "label": "case"
+  },
+  {
+   "i": 57,
+   "catalogClass": "set_of_n",
+   "catalogName": "Temporal Forces Sleeved Booster Pack Art Bundle [Set of 4]",
+   "tcgCents": 4533,
+   "priceCents": 17999,
+   "title": "LOT X20! Pokémon TCG Temporal Forces Sleeved Booster Pack",
+   "label": "multi"
+  },
+  {
+   "i": 58,
+   "catalogClass": "case",
+   "catalogName": "Destined Rivals Sleeved Booster Case",
+   "tcgCents": 140776,
+   "priceCents": 150000,
+   "title": "Pokémon TCG Destined Rivals Sleeved Booster Case 144 Packs EN",
+   "label": "case"
+  },
+  {
+   "i": 59,
+   "catalogClass": "case",
+   "catalogName": "Vivid Voltage Sleeved Booster Case",
+   "tcgCents": 152498,
+   "priceCents": 210511,
+   "title": "Pokemon TCG Vivid Voltage 144 Sleeved Booster Packs Sealed Case SWSH04",
+   "label": "case"
+  },
+  {
+   "i": 60,
+   "catalogClass": "case",
+   "catalogName": "Guardians Rising Booster Box Case",
+   "tcgCents": null,
+   "priceCents": 244995,
+   "title": "Pokemon  \"Guardians Rising\" Sealed Booster Box shipped in Acrylic Case",
+   "label": "single"
+  },
+  {
+   "i": 61,
+   "catalogClass": "case",
+   "catalogName": "Lost Origin Booster Box Case",
+   "tcgCents": 450743,
+   "priceCents": 82000,
+   "title": "Pokémon TCG Sword & Shield Lost Origin Booster Box w/ Magnetic Acrylic Case",
+   "label": "single"
+  },
+  {
+   "i": 62,
+   "catalogClass": "case",
+   "catalogName": "Pokemon GO V Battle Deck Bundle Case [Mewtwo V/Melmetal V]",
+   "tcgCents": null,
+   "priceCents": 4000,
+   "title": "Pokémon GO V Battle Deck Bundle [Mewtwo V/Melmetal V] Pokémon TCG Deck Boxes",
+   "label": "single"
+  },
+  {
+   "i": 63,
+   "catalogClass": "single",
+   "catalogName": "Incineroar GX Challenge Box",
+   "tcgCents": 19999,
+   "priceCents": 37899,
+   "title": "Pokémon TCG: 2018 GX Challenge Box 3x Incineroar, Decidueye, Primarina New",
+   "label": "multi"
+  },
+  {
+   "i": 64,
+   "catalogClass": "display",
+   "catalogName": "League Battle Deck Display [Shadow Rider/Ice Rider Calyrex VMAX]",
+   "tcgCents": 10125,
+   "priceCents": 26899,
+   "title": "Pokemon TCG: 2021 V Battle Deck Display X8 Venusaur Blastoise New Factory Seal",
+   "label": "display"
+  },
+  {
+   "i": 65,
+   "catalogClass": "case",
+   "catalogName": "Mega Greninja ex Premium Collection Case",
+   "tcgCents": 21846,
+   "priceCents": 22000,
+   "title": "Pokémon TCG Mega Greninja ex Premium Collection Case 6 Boxes Chaos Rising Packs",
+   "label": "case"
+  },
+  {
+   "i": 66,
+   "catalogClass": "case",
+   "catalogName": "Destined Rivals Sleeved Booster Case",
+   "tcgCents": 140776,
+   "priceCents": 134999,
+   "title": "Destined Rivals Sleeved Booster Pack Sealed Case (144x) New Pokemon TCG 2025",
+   "label": "case"
+  },
+  {
+   "i": 67,
+   "catalogClass": "case",
+   "catalogName": "Triple Whammy Tin Case",
+   "tcgCents": 15000,
+   "priceCents": 500,
+   "title": "Pokemon TCG Slaking V Triple Whammy Collector Tin Empty Metal Storage Case 2024",
+   "label": "accessory"
+  },
+  {
+   "i": 68,
+   "catalogClass": "case",
+   "catalogName": "Prismatic Evolutions Booster Bundle Case",
+   "tcgCents": 220352,
+   "priceCents": 137500,
+   "title": "Pokemon TCG S & V PRISMATIC EVOLUTIONS EN SEALED Booster Bundle Display Case",
+   "label": "display_case"
+  },
+  {
+   "i": 69,
+   "catalogClass": "case",
+   "catalogName": "Perfect Order Sleeved Booster Case",
+   "tcgCents": 89586,
+   "priceCents": 2799,
+   "title": "20PACK Clear Protective Case for Perfect Order Booster Bundle PET Foldable Boxes",
+   "label": "accessory"
+  },
+  {
+   "i": 70,
+   "catalogClass": "case",
+   "catalogName": "Prismatic Evolutions 2-Pack Blister Case",
+   "tcgCents": 75769,
+   "priceCents": 76000,
+   "title": "Pokemon Scarlet & Violet Prismatic Evolutions 2-Pack Blister CASE (x24) Sealed",
+   "label": "case"
+  },
+  {
+   "i": 71,
+   "catalogClass": "set_of_n",
+   "catalogName": "Paldean Fates Booster Pack Art Bundle [Set of 4]",
+   "tcgCents": 9557,
+   "priceCents": 174999,
+   "title": "Sealed Scarlet and Violet Paldean Fates Booster Bundle Display In Acrylic Case",
+   "label": "display"
+  },
+  {
+   "i": 72,
+   "catalogClass": "case",
+   "catalogName": "Scarlet & Violet Booster Box Case",
+   "tcgCents": 187590,
+   "priceCents": 30500,
+   "title": "Pokémon Scarlet & Violet Stellar Crown Sealed Booster Box In Acrylic Case",
+   "label": "single"
+  },
+  {
+   "i": 73,
+   "catalogClass": "case",
+   "catalogName": "Perfect Order Booster Box Case",
+   "tcgCents": 96143,
+   "priceCents": 3249,
+   "title": "Pokemon Perfect Order Booster Box Case - ME03 Perfect Order - EMPTY NO CARDS",
+   "label": "accessory"
+  },
+  {
+   "i": 74,
+   "catalogClass": "case",
+   "catalogName": "Pitch Black Elite Trainer Box Case",
+   "tcgCents": 71904,
+   "priceCents": 88869,
+   "title": "Pokemon TCG ME05 Pitch Black Elite Trainer Box ETB Case 10 Boxes Factory Sealed",
+   "label": "case"
+  },
+  {
+   "i": 75,
+   "catalogClass": "case",
+   "catalogName": "Pokemon TCG: Trainer's Toolkit (2021) Case",
+   "tcgCents": null,
+   "priceCents": 25000,
+   "title": "Pokemon TCG 2020 Trainer's Toolkit SEALED BOX",
+   "label": "single"
+  },
+  {
+   "i": 76,
+   "catalogClass": "case",
+   "catalogName": "Pitch Black Booster Box Case",
+   "tcgCents": 100259,
+   "priceCents": 109000,
+   "title": "Pokemon TCG ME05 6 Pitch Black Booster Box 36 Packs Case SEALED",
+   "label": "case"
+  },
+  {
+   "i": 77,
+   "catalogClass": "case",
+   "catalogName": "Chaos Rising Pokemon Center Elite Trainer Box Case",
+   "tcgCents": null,
+   "priceCents": 12495,
+   "title": "Pokemon Center Chaos Rising Elite Trainer Box ETB Minor damage",
+   "label": "single"
+  },
+  {
+   "i": 78,
+   "catalogClass": "case",
+   "catalogName": "Houndstone ex Box Case",
+   "tcgCents": null,
+   "priceCents": 6499,
+   "title": "Pokémon TCG Houndstone ex Box 290-41297",
+   "label": "single"
+  },
+  {
+   "i": 79,
+   "catalogClass": "case",
+   "catalogName": "First Partner Illustration Collection Case (Series 2)",
+   "tcgCents": 13641,
+   "priceCents": 20500,
+   "title": "Pokemon First Partner Illustration Collection Series 2 Case of 6 Sealed",
+   "label": "case"
+  },
+  {
+   "i": 80,
+   "catalogClass": "case",
+   "catalogName": "Ascended Heroes Booster Bundle Case",
+   "tcgCents": 179785,
+   "priceCents": 190000,
+   "title": "Sealed Pokemon Ascended Heroes Booster Bundle Case (25 Bundles, 150 Packs Total)",
+   "label": "case"
+  },
+  {
+   "i": 81,
+   "catalogClass": "case",
+   "catalogName": "First Partner Illustration Collection Case (Series 1)",
+   "tcgCents": 34144,
+   "priceCents": 12562,
+   "title": "Pokemon TCG Spanish First Partner Illustration Collection Series 1 Case",
+   "label": "case"
+  },
+  {
+   "i": 82,
+   "catalogClass": "case",
+   "catalogName": "Pokemon GO Pin Collection Case",
+   "tcgCents": 58990,
+   "priceCents": 29999,
+   "title": "3 Pokemon Go Pin Collection Box Lot Bulbasaur Charmander Squirtle Factory Sealed",
+   "label": "multi"
+  },
+  {
+   "i": 83,
+   "catalogClass": "case",
+   "catalogName": "Destined Rivals Booster Box Case",
+   "tcgCents": 233466,
+   "priceCents": 219999,
+   "title": "Pokemon SV10 Destined Rivals BOOSTER BUNDLE CASE 25ct FACTORY SEALED!",
+   "label": "case"
+  },
+  {
+   "i": 84,
+   "catalogClass": "case",
+   "catalogName": "Brilliant Stars Pokemon Center Elite Trainer Box (Exclusive) Case",
+   "tcgCents": 87500,
+   "priceCents": 26999,
+   "title": "Pokémon Center Exclusive Brilliant Stars Elite Trainer Box New Factory Sealed",
+   "label": "single"
+  },
+  {
+   "i": 85,
+   "catalogClass": "case",
+   "catalogName": "Pikachu VMAX Special Collection Case",
+   "tcgCents": 139900,
+   "priceCents": 133324,
+   "title": "Pokemon Pikachu VMAX Special Collection Case NEW SEALED",
+   "label": "case"
+  },
+  {
+   "i": 86,
+   "catalogClass": "case",
+   "catalogName": "Evolutions Elite Trainer Box Case",
+   "tcgCents": null,
+   "priceCents": 15000,
+   "title": "Prismatic Evolutions ETB Elite Trainer Box FACTORY SEALED with Case",
+   "label": "single"
+  },
+  {
+   "i": 87,
+   "catalogClass": "case",
+   "catalogName": "Black Bolt Pokemon Center Elite Trainer Box (Exclusive) Case",
+   "tcgCents": null,
+   "priceCents": 45000,
+   "title": "Black Bolt Pokemon Center ETB Elite Trainer Box Sealed w/ Brightroom Case",
+   "label": "single"
+  },
+  {
+   "i": 88,
+   "catalogClass": "case",
+   "catalogName": "Prismatic Evolutions Tech Sticker Collection Case",
+   "tcgCents": 59483,
+   "priceCents": 5000,
+   "title": "Pokémon TCG Prismatic Evolutions Tech Sticker Collection 2025 Promo",
+   "label": "single"
+  },
+  {
+   "i": 89,
+   "catalogClass": "case",
+   "catalogName": "Paldean Fates Premium Collection Case",
+   "tcgCents": null,
+   "priceCents": 699900,
+   "title": "Pokemon Scarlet & Violet Paldean Fates | Elite Trainer Box (Sealed Case of 10)",
+   "label": "case"
+  },
+  {
+   "i": 90,
+   "catalogClass": "case",
+   "catalogName": "White Flare Pokemon Center Elite Trainer Box (Exclusive) Case",
+   "tcgCents": null,
+   "priceCents": 24997,
+   "title": "Pokemon White Flare Pokemon Center Elite Trainer Box PC ETB",
+   "label": "single"
+  },
+  {
+   "i": 91,
+   "catalogClass": "case",
+   "catalogName": "Paradox Rift Elite Trainer Box Case",
+   "tcgCents": 189900,
+   "priceCents": 20900,
+   "title": "Pokemon Center Paradox Rift Elite Trainer Box Roaring Moon ETB PKC Sealed w/case",
+   "label": "single"
+  },
+  {
+   "i": 92,
+   "catalogClass": "case",
+   "catalogName": "Unova Poster Collection Case",
+   "tcgCents": 22214,
+   "priceCents": 25500,
+   "title": "Pokemon SV10.5 Unova Poster Collection CASE English Factory Sealed",
+   "label": "case"
+  },
+  {
+   "i": 93,
+   "catalogClass": "case",
+   "catalogName": "30th Celebration Tech Sticker Collection Case",
+   "tcgCents": 37737,
+   "priceCents": 38999,
+   "title": "Pokemon TCG: 30th Celebration Tech Sticker Collection – 12 Box Sealed Case",
+   "label": "case"
+  },
+  {
+   "i": 94,
+   "catalogClass": "case",
+   "catalogName": "Prismatic Evolutions Booster Bundle Case",
+   "tcgCents": 220352,
+   "priceCents": 279999,
+   "title": "Pokemon TCG SV8.5 Prismatic Evolutions Booster BUNDLE 25ct CASE FACTORY SEALED!",
+   "label": "case"
+  },
+  {
+   "i": 95,
+   "catalogClass": "display",
+   "catalogName": "2025 World Championship Deck Display",
+   "tcgCents": 11563,
+   "priceCents": 16499,
+   "title": "Sealed 2025 World Championship Deck Display WCD Pokemon -Kid Icarus-",
+   "label": "display"
+  },
+  {
+   "i": 96,
+   "catalogClass": "display",
+   "catalogName": "Sinnoh Star Mini Tin Display",
+   "tcgCents": 27241,
+   "priceCents": 31928,
+   "title": "Pokemon Sinnoh Stars Mini Tin Display NEW SEALED",
+   "label": "display"
+  },
+  {
+   "i": 97,
+   "catalogClass": "display",
+   "catalogName": "Paradox Rift Build & Battle Box Display",
+   "tcgCents": 37060,
+   "priceCents": 11899,
+   "title": "Pokémon TCG: Scarlet & Violet Paradox Rift Build & Battle Stadium Boosters New",
+   "label": "single"
+  },
+  {
+   "i": 98,
+   "catalogClass": "display",
+   "catalogName": "Shrouded Fable Booster Bundle Display",
+   "tcgCents": 88000,
+   "priceCents": 7999,
+   "title": "Shrouded Fable Booster Bundle SV: Shrouded Fable New/Factory Sealed",
+   "label": "single"
+  },
+  {
+   "i": 99,
+   "catalogClass": "display",
+   "catalogName": "151 Mini Tin Display",
+   "tcgCents": 51205,
+   "priceCents": 48599,
+   "title": "Pokemon TCG 151 Mini Tin Display  (10 Mini Tin Factory Sealed)",
+   "label": "display"
+  },
+  {
+   "i": 100,
+   "catalogClass": "display",
+   "catalogName": "Pitch Black Build & Battle Box Display",
+   "tcgCents": 30271,
+   "priceCents": 28499,
+   "title": "Pokemon TCG Pitch Black ME05 BUILD AND BATTLE DISPLAY BOX Factory Sealed",
+   "label": "display"
+  },
+  {
+   "i": 101,
+   "catalogClass": "display",
+   "catalogName": "Crown Zenith Mini Tin Display",
+   "tcgCents": 52314,
+   "priceCents": 59798,
+   "title": "Pokémon TCG - Crown Zenith Mini Tin Display Box (Sealed)",
+   "label": "display"
+  },
+  {
+   "i": 102,
+   "catalogClass": "display",
+   "catalogName": "2025 World Championship Deck Display",
+   "tcgCents": 11563,
+   "priceCents": 30000,
+   "title": "Pokémon TCG 2025 World Championships Deck Anaheim factory Display set etb sir",
+   "label": "display"
+  },
+  {
+   "i": 103,
+   "catalogClass": "display",
+   "catalogName": "Iono Premium Tournament Collection Display",
+   "tcgCents": 38748,
+   "priceCents": 8550,
+   "title": "Pokémon Iono Premium Tournament Collection Kit English 2024 Promo 4 Cards",
+   "label": "single"
+  },
+  {
+   "i": 104,
+   "catalogClass": "display",
+   "catalogName": "Mega Evolution Build & Battle Box Display",
+   "tcgCents": 47921,
+   "priceCents": 30000,
+   "title": "Pokemon Mega Evolution Delta Reign Build & Battle Display Factory Sealed",
+   "label": "display"
+  },
+  {
+   "i": 105,
+   "catalogClass": "display",
+   "catalogName": "Shrouded Fable Booster Bundle Display",
+   "tcgCents": 88000,
+   "priceCents": 5819,
+   "title": "Shrouded Fable Booster Bundle [SFA - 0]",
+   "label": "single"
+  },
+  {
+   "i": 106,
+   "catalogClass": "display",
+   "catalogName": "Champion's Path Pin Collection Display: Ballonlea, Spikemuth, & Hammerlocke Gyms",
+   "tcgCents": null,
+   "priceCents": 49999,
+   "title": "Pokemon Champions Path Pin Collection Series 1 Box Display Trading Cards",
+   "label": "display"
+  },
+  {
+   "i": 107,
+   "catalogClass": "display",
+   "catalogName": "Crown Zenith Mini Tin Display",
+   "tcgCents": 52314,
+   "priceCents": 57189,
+   "title": "Pokemon Crown Zenith Mini Tin Display NEW SEALED",
+   "label": "display"
+  },
+  {
+   "i": 108,
+   "catalogClass": "display",
+   "catalogName": "Iono Premium Tournament Collection Display",
+   "tcgCents": 38748,
+   "priceCents": 33500,
+   "title": "Pokemon TCG Scarlet & Violet Iono Premium Tournament Collection Display",
+   "label": "display"
+  },
+  {
+   "i": 109,
+   "catalogClass": "display",
+   "catalogName": "Iono Premium Tournament Collection Display",
+   "tcgCents": 38748,
+   "priceCents": 9499,
+   "title": "Pokemon TCG: Iono Premium Tournament Collection Box",
+   "label": "single"
+  },
+  {
+   "i": 110,
+   "catalogClass": "single",
+   "catalogName": "Destined Rivals Single Pack Blister [Zarude]",
+   "tcgCents": 970,
+   "priceCents": 13500,
+   "title": "Pokemon 3pack & Single Pack blister Lot. Destined rivals Chaos Perfect Order PBL",
+   "label": "multi"
+  },
+  {
+   "i": 111,
+   "catalogClass": "single",
+   "catalogName": "POP Series 2 Pack",
+   "tcgCents": 15896,
+   "priceCents": 17000,
+   "title": "Pokemon - POP Series 1 Sealed Promo Booster Pack - New - 2 Cards",
+   "label": "single"
+  },
+  {
+   "i": 112,
+   "catalogClass": "single",
+   "catalogName": "TAG TEAM Tin [Celebi & Venusaur GX]",
+   "tcgCents": 67999,
+   "priceCents": 44499,
+   "title": "Pokémon TCG TAG TEAM TIN Lucario & Melmetal-GX SEALED 2019! XY S/M Unified Minds",
+   "label": "single"
+  },
+  {
+   "i": 113,
+   "catalogClass": "single",
+   "catalogName": "V Forces Tin [Mew V]",
+   "tcgCents": 7722,
+   "priceCents": 8000,
+   "title": "Pokémon TCG V Forces Tin Lucario V 4 Booster Packs Promo English 2021",
+   "label": "single"
+  },
+  {
+   "i": 114,
+   "catalogClass": "single",
+   "catalogName": "Fairy Energy - 2014 (Michikazu Tsuda)",
+   "tcgCents": 66,
+   "priceCents": 300,
+   "title": "World Championship Decks Fairy Energy 2014 (Michikazu Tsuda) Japan",
+   "label": "single"
+  },
+  {
+   "i": 115,
+   "catalogClass": "single",
+   "catalogName": "Melony - 2022 (Rikuto Ohashi)",
+   "tcgCents": 33,
+   "priceCents": 149,
+   "title": "Melony - 2022 (Rikuto Ohashi) Uncommon World Championship Decks NM",
+   "label": "single"
+  },
+  {
+   "i": 116,
+   "catalogClass": "single",
+   "catalogName": "Destined Rivals Single Pack Blister [Zarude]",
+   "tcgCents": 970,
+   "priceCents": 1579,
+   "title": "Brand New Destined Rivals Single Pack Blister Sarude SV10 Destined Rivals",
+   "label": "single"
+  },
+  {
+   "i": 117,
+   "catalogClass": "single",
+   "catalogName": "Black & White Theme Deck - \"Blue Assault\" [Samurott]",
+   "tcgCents": 9495,
+   "priceCents": 3667,
+   "title": "Pokemon TCG 2011 Black & White Blue Assault Theme Deck 60 Cards Samurott 31/114",
+   "label": "single"
+  },
+  {
+   "i": 118,
+   "catalogClass": "single",
+   "catalogName": "Champion's Path Collection [Hatterene V]",
+   "tcgCents": 6448,
+   "priceCents": 25999,
+   "title": "Pokemon TCG Champion's Path Premium Collection Marnie Box New Factory Sealed",
+   "label": "single"
+  },
+  {
+   "i": 119,
+   "catalogClass": "single",
+   "catalogName": "Costco Pokemon Collector 3-Pack: Eevee Treasure Chest + 2 Poke Ball Tins",
+   "tcgCents": 30000,
+   "priceCents": 3199,
+   "title": "Pokémon TCG 2021 Eevee Collector Chest Tin & Massive Sealed Gameplay Accessories",
+   "label": "single"
+  },
+  {
+   "i": 120,
+   "catalogClass": "single",
+   "catalogName": "Black & White Theme Deck - \"Blue Assault\" [Samurott]",
+   "tcgCents": 9495,
+   "priceCents": 13000,
+   "title": "Pokémon TCG Black & White Blue Assault Samurott Theme Deck 60 Cards 2011 EN",
+   "label": "single"
+  },
+  {
+   "i": 121,
+   "catalogClass": "single",
+   "catalogName": "Champion's Path Collection [Hatterene V]",
+   "tcgCents": 6448,
+   "priceCents": 19900,
+   "title": "Pokémon TCG Champion’s Path Elite Trainer Box Pokémon Manufacturer 1 Box",
+   "label": "single"
+  },
+  {
+   "i": 122,
+   "catalogClass": "single",
+   "catalogName": "Fairy Energy (20)",
+   "tcgCents": 391,
+   "priceCents": 487,
+   "title": "Fairy Energy SM Trainer Kit: Alolan Sandslash & Alol... [SMK2 - 20] Pokemon C NM",
+   "label": "single"
+  },
+  {
+   "i": 123,
+   "catalogClass": "single",
+   "catalogName": "Hoenn Power Tin [Swampert]",
+   "tcgCents": 70000,
+   "priceCents": 1599,
+   "title": "Sceptile EX - XY53 - Hoenn Power Tin Promo - Holo - Lightly Played - XY Black",
+   "label": "single"
+  },
+  {
+   "i": 124,
+   "catalogClass": "single",
+   "catalogName": "XY Evolutions Elite Trainer Box [Mega Blastoise]",
+   "tcgCents": 81021,
+   "priceCents": 79999,
+   "title": "Pokemon TCG XY Evolutions Elite Trainer Box Blastoise 2016 (SMALL TEAR)",
+   "label": "single"
+  },
+  {
+   "i": 125,
+   "catalogClass": "set_of_n",
+   "catalogName": "Ascended Heroes Tin [Set of 3]",
+   "tcgCents": 12591,
+   "priceCents": 8999,
+   "title": "Pokémon TCG Ascended Heroes Mega Tin Lot of 2 Mega Meganium & Mega Emboar Sealed",
+   "label": "multi"
+  },
+  {
+   "i": 126,
+   "catalogClass": "set_of_n",
+   "catalogName": "Shining Fates Premium Collection [Set of 2]",
+   "tcgCents": 24300,
+   "priceCents": 1499,
+   "title": "Pokemon Shining Fates Shiny Dragapult VMAX Premium Collection Box Used No Packs",
+   "label": "accessory"
+  },
+  {
+   "i": 127,
+   "catalogClass": "set_of_n",
+   "catalogName": "Paldean Fates Booster Pack Art Bundle [Set of 4]",
+   "tcgCents": 9557,
+   "priceCents": 21195,
+   "title": "Pokemon Scarlet & Violet: Paldean Fates 6-Pack Booster Bundle",
+   "label": "single"
+  },
+  {
+   "i": 128,
+   "catalogClass": "set_of_n",
+   "catalogName": "Shining Fates Premium Collection [Set of 2]",
+   "tcgCents": 24300,
+   "priceCents": 22950,
+   "title": "SEALED Pokémon TCG Shining Fates Premium Collection Set (Shiny Crobat/Dragapult)",
+   "label": "multi"
+  },
+  {
+   "i": 129,
+   "catalogClass": "set_of_n",
+   "catalogName": "Lost Origin Single Pack Blister [Set of 2]",
+   "tcgCents": 4244,
+   "priceCents": 4699,
+   "title": "Pokémon TCG Lost Origin Blister Lot",
+   "label": "multi"
+  },
+  {
+   "i": 131,
+   "catalogClass": "set_of_n",
+   "catalogName": "Shining Fates Premium Collection [Set of 2]",
+   "tcgCents": 24300,
+   "priceCents": 11000,
+   "title": "Pokémon Shining Fates Shiny Dragapult VMAX Premium Collection Box Sealed",
+   "label": "single"
+  },
+  {
+   "i": 132,
+   "catalogClass": "set_of_n",
+   "catalogName": "Lost Origin Single Pack Blister [Set of 2]",
+   "tcgCents": 4244,
+   "priceCents": 6630,
+   "title": "Pokemon Lost Origin 3 Pack Blister Weavile Art Random Pack Art SEALED NEW",
+   "label": "single"
+  },
+  {
+   "i": 133,
+   "catalogClass": "set_of_n",
+   "catalogName": "Shining Fates Premium Collection [Set of 2]",
+   "tcgCents": 24300,
+   "priceCents": 12000,
+   "title": "Pokemon TCG - Shining Fates Shiny Crobat VMAX Premium Collection Box New Sealed",
+   "label": "single"
+  },
+  {
+   "i": 134,
+   "catalogClass": "set_of_n",
+   "catalogName": "Crown Zenith Premium Figure Collection [Set of 2]",
+   "tcgCents": 69303,
+   "priceCents": 34999,
+   "title": "Pokémon TCG Crown Zenith Premium Figure Collection Box 11 Packs Shiny Zamazenta",
+   "label": "single"
+  },
+  {
+   "i": 135,
+   "catalogClass": "set_of_n",
+   "catalogName": "Temporal Forces Elite Trainer Box [Set of 2]",
+   "tcgCents": 26258,
+   "priceCents": 21999,
+   "title": "Pokemon Center Scarlet & Violet Temporal Forces Elite Trainer Box Sealed",
+   "label": "single"
+  },
+  {
+   "i": 136,
+   "catalogClass": "set_of_n",
+   "catalogName": "Ascended Heroes Tin [Set of 3]",
+   "tcgCents": 12591,
+   "priceCents": 11499,
+   "title": "3 Pokemon TCG Ascended Heroes ex Tin Bundle Mega Evolution Sealed New",
+   "label": "multi"
+  },
+  {
+   "i": 137,
+   "catalogClass": "set_of_n",
+   "catalogName": "Crown Zenith Premium Figure Collection [Set of 2]",
+   "tcgCents": 69303,
+   "priceCents": 33495,
+   "title": "Pokemon Crown Zenith Premium Figure Collection Box (Zamazenta)(Damaged)",
+   "label": "single"
+  },
+  {
+   "i": 138,
+   "catalogClass": "set_of_n",
+   "catalogName": "Temporal Forces Elite Trainer Box [Set of 2]",
+   "tcgCents": 26258,
+   "priceCents": 19500,
+   "title": "Pokémon Scarlet & Violet Temporal Forces Elite Trainer Box ETB Factory Sealed",
+   "label": "single"
+  },
+  {
+   "i": 139,
+   "catalogClass": "set_of_n",
+   "catalogName": "Paldean Fates Booster Pack Art Bundle [Set of 4]",
+   "tcgCents": 9557,
+   "priceCents": 22999,
+   "title": "Pokemon TCG Scarlet & Violet Paldean Fates | Booster Bundle *Factory Sealed*",
+   "label": "single"
+  }
+ ],
+ "holdout": [
+  {
+   "i": 0,
+   "catalogClass": "set_of_n",
+   "catalogName": "Crown Zenith Premium Figure Collection [Set of 2]",
+   "tcgCents": 69303,
+   "priceCents": 34700,
+   "title": "Pokémon TCG Crown Zenith Shiny Zacian Premium Figure Collection",
+   "label": "single"
+  },
+  {
+   "i": 1,
+   "catalogClass": "set_of_n",
+   "catalogName": "Eevee Evolutions Tin [Set of 3]",
+   "tcgCents": 23888,
+   "priceCents": 10000,
+   "title": "Pokemon TCG: Eevee Evolutions Tin - [Vaporeon V] Factory Sealed Shipped Fast",
+   "label": "single"
+  },
+  {
+   "i": 2,
+   "catalogClass": "case",
+   "catalogName": "Paldean Fates Premium Collection Case",
+   "tcgCents": null,
+   "priceCents": 2995,
+   "title": "Acrylic Display Case Box for Pokemon Premium Collection Paldean Fates UV Protect",
+   "label": "accessory"
+  },
+  {
+   "i": 3,
+   "catalogClass": "case",
+   "catalogName": "Chaos Rising Booster Box Case",
+   "tcgCents": 100081,
+   "priceCents": 74999,
+   "title": "Pokemon TCG ME04 Chaos Rising Sleeved Booster Case Box 144 Sleeved Packs New",
+   "label": "case"
+  },
+  {
+   "i": 4,
+   "catalogClass": "case",
+   "catalogName": "Black Bolt Pokemon Center Elite Trainer Box (Exclusive) Case",
+   "tcgCents": null,
+   "priceCents": 24000,
+   "title": "Black Bolt Pokemon Center Elite Trainer Box ETB Factory Sealed",
+   "label": "single"
+  },
+  {
+   "i": 5,
+   "catalogClass": "case",
+   "catalogName": "White Flare Pokemon Center Elite Trainer Box (Exclusive) Case",
+   "tcgCents": null,
+   "priceCents": 26400,
+   "title": "Pokemon White Flare Pokemon Center Elite Trainer Box PC ETB - SEALED",
+   "label": "single"
+  },
+  {
+   "i": 6,
+   "catalogClass": "display",
+   "catalogName": "Shrouded Fable Booster Bundle Display",
+   "tcgCents": 88000,
+   "priceCents": 6500,
+   "title": "Shrouded Fable Booster Bundle (Box Shape May Vary) (A)",
+   "label": "single"
+  },
+  {
+   "i": 7,
+   "catalogClass": "case",
+   "catalogName": "Destined Rivals Booster Box Case",
+   "tcgCents": 233466,
+   "priceCents": 225000,
+   "title": "Pokemon Scarlet & Violet -  Destined Rivals - 25x Booster Bundles - Sealed Case",
+   "label": "case"
+  },
+  {
+   "i": 8,
+   "catalogClass": "case",
+   "catalogName": "Shrouded Fable Pokemon Center Elite Trainer Box (Exclusive) Case",
+   "tcgCents": 66625,
+   "priceCents": 80000,
+   "title": "Shrouded Fable Pokemon Center Elite Trainer Box PC ETB Case - Clean Sealed",
+   "label": "case"
+  },
+  {
+   "i": 9,
+   "catalogClass": "single",
+   "catalogName": "Destined Rivals Single Pack Blister [Zarude]",
+   "tcgCents": 970,
+   "priceCents": 2000,
+   "title": "Scarlet & Violet—Destined Rivals 1-Pack Blister Eevee Promo + Coin",
+   "label": "single"
+  },
+  {
+   "i": 10,
+   "catalogClass": "case",
+   "catalogName": "Temporal Forces Sleeved Booster Case",
+   "tcgCents": 133498,
+   "priceCents": 31241,
+   "title": "Pokemon Scarlet & Violet Temporal Forces Sleeved Booster Packs x24 Sealed Case",
+   "label": "multi"
+  },
+  {
+   "i": 11,
+   "catalogClass": "case",
+   "catalogName": "Chaos Rising Pokemon Center Elite Trainer Box Case",
+   "tcgCents": null,
+   "priceCents": 14000,
+   "title": "Chaos Rising Pokemon Center Elite Trainer Box ETB with Acrylic Case",
+   "label": "single"
+  },
+  {
+   "i": 12,
+   "catalogClass": "set_of_n",
+   "catalogName": "Crown Zenith Premium Figure Collection [Set of 2]",
+   "tcgCents": 69303,
+   "priceCents": 32000,
+   "title": "Pokemon Crown Zenith Shiny Zacian Premium Figure Collection NEW SEALED",
+   "label": "single"
+  },
+  {
+   "i": 13,
+   "catalogClass": "single",
+   "catalogName": "Shining Fates Mini Tin [Celebi]",
+   "tcgCents": 4199,
+   "priceCents": 3999,
+   "title": "Pokémon Shining Fates Mini Tin - 2 Pack - Celebi And Rillaboom Art",
+   "label": "single"
+  },
+  {
+   "i": 14,
+   "catalogClass": "display",
+   "catalogName": "2025 World Championship Deck Display",
+   "tcgCents": 11563,
+   "priceCents": 2662,
+   "title": "Protector For Pokemon World Championships 2025 Anaheim Deck Set of 4",
+   "label": "accessory"
+  },
+  {
+   "i": 15,
+   "catalogClass": "display",
+   "catalogName": "151 Mini Tin Display",
+   "tcgCents": 51205,
+   "priceCents": 50000,
+   "title": "151 Mini Tin Display - SV: Scarlet & Violet 151",
+   "label": "display"
+  },
+  {
+   "i": 16,
+   "catalogClass": "single",
+   "catalogName": "Rebel Clash Booster Box",
+   "tcgCents": 48661,
+   "priceCents": 40000,
+   "title": "Pokemon Rebel Clash Pokémon TCG - Dollar Store Box - 96 Packs Full Display Box",
+   "label": "display"
+  },
+  {
+   "i": 17,
+   "catalogClass": "case",
+   "catalogName": "30th Celebration Tech Sticker Collection Case",
+   "tcgCents": 37737,
+   "priceCents": 45000,
+   "title": "Pokémon 30th Celebration Tech Sticker Collection Factory Sealed Case",
+   "label": "case"
+  },
+  {
+   "i": 18,
+   "catalogClass": "single",
+   "catalogName": "Pikachu World Collection Promo Set (2010)",
+   "tcgCents": 600000,
+   "priceCents": 796969,
+   "title": "Pikachu World Collection 2010 Promo Set 7-11 Green Exclusive - New Sealed",
+   "label": "single"
+  },
+  {
+   "i": 19,
+   "catalogClass": "case",
+   "catalogName": "Paldea Evolved Sleeved Booster Case",
+   "tcgCents": 224664,
+   "priceCents": 59900,
+   "title": "S&V: Paldea Evolved Booster Box - Factory Sealed with Acrylic Case *Quality* 🔥",
+   "label": "single"
+  },
+  {
+   "i": 20,
+   "catalogClass": "case",
+   "catalogName": "Mega Charizard X ex Ultra Premium Collection Case",
+   "tcgCents": 94093,
+   "priceCents": 24500,
+   "title": "*NEW FACTORY SEALED* Pokémon TCG Mega Charizard Ultra Premium Collection W/ CASE",
+   "label": "single"
+  },
+  {
+   "i": 21,
+   "catalogClass": "display",
+   "catalogName": "Paradox Rift Build & Battle Box Display",
+   "tcgCents": 37060,
+   "priceCents": 37995,
+   "title": "Pokémon TCG Paradox Rift Build & Battle Display Box 10 Kits Factory Sealed",
+   "label": "display"
+  },
+  {
+   "i": 22,
+   "catalogClass": "single",
+   "catalogName": "Fairy Energy - 2014 (Michikazu Tsuda)",
+   "tcgCents": 66,
+   "priceCents": 145,
+   "title": "World Championship Decks # Fairy Energy 2014 (Michikazu Tsuda)",
+   "label": "single"
+  },
+  {
+   "i": 23,
+   "catalogClass": "display",
+   "catalogName": "Shrouded Fable Booster Bundle Display",
+   "tcgCents": 88000,
+   "priceCents": 6900,
+   "title": "Shrouded Fable Booster Bundle",
+   "label": "single"
+  },
+  {
+   "i": 24,
+   "catalogClass": "case",
+   "catalogName": "First Partner Illustration Collection Case (Series 3)",
+   "tcgCents": 13969,
+   "priceCents": 20499,
+   "title": "Pokemon First Partner Illustration Collection Series 3  6 Box Case",
+   "label": "case"
+  },
+  {
+   "i": 25,
+   "catalogClass": "case",
+   "catalogName": "Crown Zenith Tin Case",
+   "tcgCents": 86450,
+   "priceCents": 199999,
+   "title": "2023 Pokemon Crown Zenith Tin Collection Case Galarian Zapdos Tin",
+   "label": "case"
+  },
+  {
+   "i": 26,
+   "catalogClass": "single",
+   "catalogName": "Costco Pokemon Collector 3-Pack: Eevee Treasure Chest + 2 Poke Ball Tins",
+   "tcgCents": 30000,
+   "priceCents": 22500,
+   "title": "Costco Pokemon Collector 3-Pack: Eevee Treasure Chest + 2 Poke Ball Tins",
+   "label": "single"
+  },
+  {
+   "i": 27,
+   "catalogClass": "display",
+   "catalogName": "Cyrus/Klara Premium Tournament Collection Display",
+   "tcgCents": 32833,
+   "priceCents": 40000,
+   "title": "Pokémon TCG Cyrus and Klara Premium Tournament Collection Display Factory Sealed",
+   "label": "display"
+  },
+  {
+   "i": 28,
+   "catalogClass": "case",
+   "catalogName": "Mega Evolution Elite Trainer Box Case",
+   "tcgCents": 113933,
+   "priceCents": 122495,
+   "title": "Pokemon TCG ME01 Mega Evolution ELITE TRAINER 10 BOX CASE Sealed ETB 10047",
+   "label": "case"
+  },
+  {
+   "i": 29,
+   "catalogClass": "case",
+   "catalogName": "Prismatic Evolutions Booster Bundle Case",
+   "tcgCents": 220352,
+   "priceCents": 268900,
+   "title": "Pokemon TCG Prismatic Evolutions 25 BOX BOOSTER BUNDLE CASE Factory Sealed",
+   "label": "case"
+  },
+  {
+   "i": 30,
+   "catalogClass": "case",
+   "catalogName": "Perfect Order Sleeved Booster Case",
+   "tcgCents": 89586,
+   "priceCents": 99999,
+   "title": "Mega Evolution: Perfect Order - Sleeved Booster Case",
+   "label": "case"
+  },
+  {
+   "i": 31,
+   "catalogClass": "case",
+   "catalogName": "Pokemon TCG: Trainer's Toolkit (2021) Case",
+   "tcgCents": null,
+   "priceCents": 39050,
+   "title": "Pokemon TCG: Trainer's Toolkit 2021 - Sealed Case",
+   "label": "case"
+  },
+  {
+   "i": 32,
+   "catalogClass": "case",
+   "catalogName": "Paldea Evolved Booster Box Case",
+   "tcgCents": 281098,
+   "priceCents": 282854,
+   "title": "Paldea Evolved Booster Box UNSEALED CASE Pokemon",
+   "label": "case"
+  },
+  {
+   "i": 33,
+   "catalogClass": "set_of_n",
+   "catalogName": "Evolving Skies Elite Trainer Box [Set of 2]",
+   "tcgCents": 106712,
+   "priceCents": 68000,
+   "title": "Pokémon TCG Evolving Skies Elite Trainer Box & V 2-Pack (2 Boxes Costco Bundle)",
+   "label": "multi"
+  },
+  {
+   "i": 34,
+   "catalogClass": "case",
+   "catalogName": "Prismatic Evolutions 2-Pack Blister Case",
+   "tcgCents": 75769,
+   "priceCents": 4999,
+   "title": "Prismatic Evolutions SPC Box With Contents (NO PACKS OR PROMO)+ 3 EXTRA SLEEVES.",
+   "label": "accessory"
+  },
+  {
+   "i": 35,
+   "catalogClass": "case",
+   "catalogName": "Ascended Heroes Tin Case",
+   "tcgCents": 22742,
+   "priceCents": 26500,
+   "title": "Ascended Heroes Tin Sealed Case",
+   "label": "case"
+  },
+  {
+   "i": 36,
+   "catalogClass": "case",
+   "catalogName": "Eevee Evolutions Premium Collection Case",
+   "tcgCents": null,
+   "priceCents": 27500,
+   "title": "Pokemon TCG - Eevee Evolutions Premium Collection Box - BRAND NEW - SEALED",
+   "label": "single"
+  },
+  {
+   "i": 37,
+   "catalogClass": "display",
+   "catalogName": "League Battle Deck Display [Shadow Rider/Ice Rider Calyrex VMAX]",
+   "tcgCents": 10125,
+   "priceCents": 3000,
+   "title": "Pokemon Calyrex Vmax League Battle Deck Box TCG New Sealed US In Hand",
+   "label": "single"
+  },
+  {
+   "i": 38,
+   "catalogClass": "set_of_n",
+   "catalogName": "Paldean Fates Tins [Set of 3]",
+   "tcgCents": 64744,
+   "priceCents": 32500,
+   "title": "Pokémon TCG Scarlet & Violet Paldean Fates 5-Pack Mini Tins BRAND NEW",
+   "label": "multi"
+  },
+  {
+   "i": 39,
+   "catalogClass": "case",
+   "catalogName": "Prismatic Evolutions 2-Pack Blister Case",
+   "tcgCents": 75769,
+   "priceCents": 321098,
+   "title": "Pokemon TCG SV Prismatic Evolutions 2 Pack Blister Factory Sealed Case Lot of 4",
+   "label": "case"
+  },
+  {
+   "i": 40,
+   "catalogClass": "case",
+   "catalogName": "Ascended Heroes Elite Trainer Box Case",
+   "tcgCents": 150367,
+   "priceCents": 145999,
+   "title": "Pokemon TCG - Ascended Heroes ETB Case Of 10 Sealed Elite Trainer Box",
+   "label": "case"
+  },
+  {
+   "i": 41,
+   "catalogClass": "case",
+   "catalogName": "Mega Evolution Sleeved Booster Case",
+   "tcgCents": 142776,
+   "priceCents": 85000,
+   "title": "Pokemon Mega Evolution Chaos Rising Sleeved Booster 144 Pack Case",
+   "label": "case"
+  },
+  {
+   "i": 42,
+   "catalogClass": "case",
+   "catalogName": "Mega Evolution Sleeved Booster Case",
+   "tcgCents": 142776,
+   "priceCents": 23500,
+   "title": "Pokémon Mega Evolution Perfect Order Elite Trainer Box and Booster Box TCG CASE",
+   "label": "multi"
+  },
+  {
+   "i": 43,
+   "catalogClass": "case",
+   "catalogName": "Unova Poster Collection Case",
+   "tcgCents": 22214,
+   "priceCents": 21999,
+   "title": "POKÉMON SV BLACK BOLT/WHITE FLARE UNOVA POSTER COLLECTION BOX LOT X6 FULL CASE",
+   "label": "case"
+  },
+  {
+   "i": 44,
+   "catalogClass": "set_of_n",
+   "catalogName": "Prismatic Evolutions Tech Sticker Collection [Set of 3]",
+   "tcgCents": 12412,
+   "priceCents": 3999,
+   "title": "Pokemon TCG Prismatic Evolutions Sealed 3-Pack Tech Sticker Collection glaceon",
+   "label": "single"
+  },
+  {
+   "i": 45,
+   "catalogClass": "single",
+   "catalogName": "Costco Pokemon Collector 3-Pack: Eevee Treasure Chest + 2 Poke Ball Tins",
+   "tcgCents": 30000,
+   "priceCents": 6509,
+   "title": "POKEMON TCG POKE BALL TIN 3 PACK COSTCO EXCLUSIVE 9 BOOSTER PACKS NEW SEALED",
+   "label": "single"
+  },
+  {
+   "i": 46,
+   "catalogClass": "single",
+   "catalogName": "Hisuian Zoroark VSTAR Premium Collection",
+   "tcgCents": 15797,
+   "priceCents": 9000,
+   "title": "Pokemon TCG: HISUIAN ZOROARK VSTAR Premium Collection Multi-color",
+   "label": "single"
+  },
+  {
+   "i": 47,
+   "catalogClass": "case",
+   "catalogName": "Prismatic Evolutions Poster Collection Case",
+   "tcgCents": 23362,
+   "priceCents": 4000,
+   "title": "TCG Prismatic Evolutions Poster Collection Box - New/Sealed",
+   "label": "single"
+  },
+  {
+   "i": 48,
+   "catalogClass": "case",
+   "catalogName": "Pitch Black Booster Box Case",
+   "tcgCents": 100259,
+   "priceCents": 96000,
+   "title": "TCG Pokémon Mega Evolution Pitch Black Booster Sealed Case English.",
+   "label": "case"
+  },
+  {
+   "i": 49,
+   "catalogClass": "display",
+   "catalogName": "Sinnoh Star Mini Tin Display",
+   "tcgCents": 27241,
+   "priceCents": 24944,
+   "title": "Sealed Display Case of Pokemon Sinnoh Stars Mini Tins X10 Brand New",
+   "label": "display"
+  },
+  {
+   "i": 50,
+   "catalogClass": "case",
+   "catalogName": "Brilliant Stars Pokemon Center Elite Trainer Box (Exclusive) Case",
+   "tcgCents": 87500,
+   "priceCents": 3000,
+   "title": "Pokémon TCG Brilliant Stars Pokemon Center Elite Trainer Box *No Packs*",
+   "label": "accessory"
+  },
+  {
+   "i": 51,
+   "catalogClass": "case",
+   "catalogName": "Phantasmal Flames Sleeved Booster Case",
+   "tcgCents": 177952,
+   "priceCents": 27499,
+   "title": "Pokemon 🔥 Phantasmal Flames🔥 Mega Charizard EX UPC NEW SEALED W/Acrylic Case",
+   "label": "single"
+  },
+  {
+   "i": 52,
+   "catalogClass": "single",
+   "catalogName": "Shiny Kalos Tin [Xerneas EX]",
+   "tcgCents": 45000,
+   "priceCents": 897,
+   "title": "Pokemon 2016 TCG Trading Card Game Shiny Kalos Xerneas Tin EMPTY Purple Blue Red",
+   "label": "accessory"
+  },
+  {
+   "i": 53,
+   "catalogClass": "case",
+   "catalogName": "Pitch Black Elite Trainer Box Case",
+   "tcgCents": 71904,
+   "priceCents": 69999,
+   "title": "Sealed Pitch Black Elite Trainer Box Case ME05 Pokemon -Kid Icarus-",
+   "label": "case"
+  },
+  {
+   "i": 54,
+   "catalogClass": "case",
+   "catalogName": "Journey Together Sleeved Booster Case",
+   "tcgCents": 119562,
+   "priceCents": 14900,
+   "title": "US SELLER 7 Sealed Journey Together Sleeved Booster Packs",
+   "label": "multi"
+  },
+  {
+   "i": 55,
+   "catalogClass": "case",
+   "catalogName": "Crown Zenith Collection Case",
+   "tcgCents": null,
+   "priceCents": 102000,
+   "title": "Pokémon TCG Crown Zenith Pikachu VMAX Special Collection Case 6 Boxes Sealed",
+   "label": "case"
+  },
+  {
+   "i": 56,
+   "catalogClass": "display",
+   "catalogName": "151 Mini Tin Display",
+   "tcgCents": 51205,
+   "priceCents": 209999,
+   "title": "151 MINI TIN DISPLAY - MASTER CASE - POKEMON TCG SCARLET & VIOLET 40 TINS SEALED",
+   "label": "case"
+  },
+  {
+   "i": 57,
+   "catalogClass": "case",
+   "catalogName": "Crown Zenith Collection Case",
+   "tcgCents": null,
+   "priceCents": 1754,
+   "title": "Deoxys VSTAR GG46/GG70 Crown Zenith (Ungraded) Display Case",
+   "label": "accessory"
+  },
+  {
+   "i": 58,
+   "catalogClass": "single",
+   "catalogName": "Silvally Figure Collection",
+   "tcgCents": 26599,
+   "priceCents": 3788,
+   "title": "Silvally Miniature Toy Mini PVC Figure Pokemon Kids Sun and Moon Candy Toy",
+   "label": "single"
+  },
+  {
+   "i": 59,
+   "catalogClass": "single",
+   "catalogName": "Pikachu World Collection Promo Set (2010)",
+   "tcgCents": 600000,
+   "priceCents": 9000,
+   "title": "Pokemon 'Movie' Pikachu DUTCH Pikachu World Collection 2000 Promo 4 Near Mint",
+   "label": "single"
+  }
+ ]
+}

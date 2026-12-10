@@ -117,9 +117,18 @@ describe("getItem title + qtyPollListingMismatch (sold-listing-identity)", () =>
 
   it("blank card_number judges as sealed (isSealedProduct)", () => {
     const sealed = { name: "Pitch Black Half Booster Box", card_set: "ME05: Pitch Black", card_number: null };
-    // "36x packs"-style multiples are fine for sealed; a lot is not.
+    // "36x packs"-style multiples are fine for sealed; a lot is not. (A Half
+    // Booster Box is 18 packs — not sized as a 36-pack Booster Box.)
     expect(qtyPollListingMismatch("Pitch Black Half Booster Box - 18 Packs- New & Sealed", sealed)).toBeNull();
     expect(qtyPollListingMismatch("Pitch Black Half Booster Box lot of 3", sealed)).toBe("lot");
+  });
+
+  it("passes the card's rarity through (sealed-unit-identity: unit rules are tight-sealed only)", () => {
+    const title = "Pokemon Delta Reign Booster Box Case 6 boxes sealed";
+    const box = { name: "Delta Reign Booster Box", card_set: "ME06: Delta Reign", card_number: null };
+    expect(qtyPollListingMismatch(title, { ...box, rarity: null })).toBe("unit_mismatch");
+    // Numberless single (rarity set): no unit rules.
+    expect(qtyPollListingMismatch(title, { ...box, rarity: "Promo" })).toBeNull();
   });
 
   it("reproduces the judged live sample of observed qty_delta titles (bar the step-1 rule fixes)", () => {
@@ -131,16 +140,37 @@ describe("getItem title + qtyPollListingMismatch (sold-listing-identity)", () =>
       readFileSync(join(__dirname, "../fixtures/observedQtyDeltaTitles.json"), "utf8"),
     ).rows;
     expect(rows.length).toBeGreaterThan(100);
+    // sealed-unit-identity: tight-sealed titles the unit rule re-judges.
+    const UNIT_RESCORED: Record<string, string> = {
+      "Pokemon 30th Celebration Tech Sticker Collection SEALED CASE - ME5.5": "unit_mismatch",
+      "Pokemon Perfect Order  BUILD AND BATTLE DISPLAY BOX Factory Sealed": "unit_mismatch",
+      "Factory Sealed Pokémon 30th Anniversary Celebration Mini Tins Display 10 Pack": "unit_mismatch",
+      "Pokémon TCG, 30th Anniversary Celebration Sylveon ex Box - FACTORY SEALED": "unit_mismatch",
+      "Pokémon 30th Celebration Tech Sticker Collection + Booster Bundle": "unit_mismatch",
+      "Pokemon TCG Build and Battle Box x 3  Phantasmal Flames, Mega Base & Perfect Ord": "unit_mismatch",
+    };
+    // "Booster Display Box" is the official booster-box name → still passes.
+    const delta = rows.find((r) => r.title === "Pokémon TCG: Mega Evolution—Delta Reign Booster Display Box")!;
+    expect(delta.name).toBe("Delta Reign Booster Box");
+    expect(qtyPollListingMismatch(delta.title, delta)).toBeNull();
     let changed = 0;
+    let unitChanged = 0;
     for (const r of rows) {
       const now = qtyPollListingMismatch(r.title, r);
       if (r.card_set === "ME: 30th Celebration Classic Collection" && now !== r.reason) {
         changed++;
         continue; // the Classic Collection row (step 1) intentionally re-judges these
       }
+      if (r.title != null && r.title in UNIT_RESCORED) {
+        expect(r.reason).toBeNull();
+        expect([r.title, now]).toEqual([r.title, UNIT_RESCORED[r.title]]);
+        unitChanged++;
+        continue;
+      }
       expect([r.title, now]).toEqual([r.title, r.reason]);
     }
     // 7 original-set titles → variant_missing (2 of them were "played") + the N stamp title → null.
     expect(changed).toBe(8);
+    expect(unitChanged).toBe(Object.keys(UNIT_RESCORED).length);
   });
 });
