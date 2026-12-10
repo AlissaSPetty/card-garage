@@ -20,6 +20,19 @@
  *                     a PLAIN (non-variant) catalog single does not have
  *   played          — damaged / moderately or heavily played (incl. "LP-MP")
  *
+ * TIGHT-sealed products only (blank number AND blank rarity AND not a code
+ * card — sealed_unit_class.ts; workstream `sealed-unit-identity`):
+ *
+ *   accessory       — not the product: a protector / acrylic / magnetic case
+ *                     sold alone, an EMPTY box, "no packs", "case for/fits",
+ *                     3D-printed. Acrylic / magnet leave the `fake` list for
+ *                     these products (a box IN an acrylic case is the box);
+ *                     singles and numberless singles keep them in `fake`.
+ *   unit_mismatch   — the title sells a different UNIT than the catalog
+ *                     product (a single box under a Case, one tin under a
+ *                     [Set of 3], 24 packs under a 144-pack case) —
+ *                     listingUnitClass() not in acceptedTitleClasses().
+ *
  * The ingest (`ingestBrowseListingsForFinish`) stores the result as
  * market_rss_cards.listing_mismatch_reason. There is deliberately NO SQL twin of
  * this title rule; the one thing SQL shares with it is the catalog-side
@@ -47,6 +60,11 @@
  * Pure (no Deno / network), so Jest can import it directly.
  */
 import { cardNumbersEquivalent } from "./pokemon_price_charting.ts";
+import {
+  acceptedTitleClasses,
+  listingUnitClass,
+  sealedCatalogClass,
+} from "./sealed_unit_class.ts";
 
 export type ListingIdentityInput = {
   /** eBay listing title. null/blank → nothing to judge → null (pass). */
@@ -56,11 +74,13 @@ export type ListingIdentityInput = {
   /** Catalog collector number ("034/086", "SM137", "089"); blank for sealed. */
   cardNumber: string | null | undefined;
   /**
-   * TCGplayer rarity. Accepted for interface stability; the rule itself does
-   * not read it — sealed-vs-single is the caller's `isSealed` decision (the
-   * ingest passes isSealedProduct(card), the same test that chose the eBay
-   * query), so a row never flips between ingest paths that do / don't select
-   * rarity.
+   * TCGplayer rarity. Sealed-vs-single for the classic rules is still the
+   * caller's `isSealed` (isSealedProduct(card): blank number — the test that
+   * chose the eBay query). Since sealed-unit-identity the rule ALSO reads
+   * rarity: the unit / accessory rules apply only to TIGHT sealed (isSealed
+   * AND blank rarity AND not a code card), so every caller must pass the
+   * card's real rarity — absent is read as blank. All ingest paths select it
+   * (market-comps-ingest re-reads it for its RPC rows, card_rarity.ts).
    */
   rarity?: string | null;
   isSealed: boolean;
@@ -75,7 +95,9 @@ export type ListingMismatchReason =
   | "number_mismatch"
   | "variant_missing"
   | "variant_extra"
-  | "played";
+  | "played"
+  | "accessory"
+  | "unit_mismatch";
 
 // ---------------------------------------------------------------------------
 // Variant qualifier fixture — THE single source for both the TS rule and the
@@ -219,6 +241,13 @@ const LANG_RX =
 /** Counterfeit / non-card merchandise — counts for singles AND sealed. */
 const FAKE_ALWAYS_RX =
   /\b(proxy|custom|orica|fan\s*art|replica|fake|unofficial|gold\s*foil|magnet|plush|keychain|acrylic|(?<!(?:full|alt|alternate|special|illustration|secret|rare)\s)art\s*card)\b/gi;
+/**
+ * FAKE_ALWAYS_RX without `magnet` / `acrylic`, for TIGHT-sealed products only:
+ * there those words are accessory handling (sealed_unit_class.ts) — a box in
+ * an acrylic case is the box, an acrylic case alone is an `accessory`.
+ */
+const FAKE_TIGHT_SEALED_RX =
+  /\b(proxy|custom|orica|fan\s*art|replica|fake|unofficial|gold\s*foil|plush|keychain|(?<!(?:full|alt|alternate|special|illustration|secret|rare)\s)art\s*card)\b/gi;
 /**
  * "Reprint" means fake EXCEPT on products that ARE official reprints
  * (Celebrations Classic Collection, the Classic box) — those listings say it.
@@ -532,9 +561,11 @@ function titleCarriesUnnumberedQualifiers(
 /**
  * null = the listing title plausibly IS this catalog card/product in a
  * showable condition; otherwise the first failing reason, in the order
- * graded → language → fake → lot → jumbo → number_mismatch → variant_missing →
- * variant_extra → played. A blank/absent title returns null (nothing to judge;
- * the caller decides what an unknown title means).
+ * graded → language → accessory → fake → lot → unit_mismatch → jumbo →
+ * number_mismatch → variant_missing → variant_extra → played (accessory and
+ * unit_mismatch exist for TIGHT-sealed products only). A blank/absent title
+ * returns null (nothing to judge; the caller decides what an unknown title
+ * means).
  */
 export function listingMismatchReason(
   input: ListingIdentityInput,
@@ -545,6 +576,11 @@ export function listingMismatchReason(
   const cardSet = (input.cardSet ?? "").trim();
   const sealed = input.isSealed;
   const ident = normToken(`${cardName} ${cardSet}`);
+  // Unit class of a TIGHT-sealed product; null for singles, numberless singles
+  // and code cards — which therefore keep exactly the pre-sealed-unit rules.
+  const catalogClass = sealed
+    ? sealedCatalogClass(cardName, input.cardNumber, input.rarity)
+    : null;
 
   // Whitespace collapsed first ("Lightly  Played" == "Lightly Played"), then
   // "LV.X" / "LV X" — a card mechanic, never a quantity — neutralised.
@@ -556,11 +592,26 @@ export function listingMismatchReason(
   LANG_RX.lastIndex = 0;
   const identHasLanguage = new RegExp(LANG_RX.source, "i").test(ident);
   if (!identHasLanguage && foreignMatch(LANG_RX, title, ident)) return "language";
-  if (foreignMatch(FAKE_ALWAYS_RX, title, ident)) return "fake";
+  // Title unit class (tight sealed only), judged on the raw title — the
+  // classifier neutralises accessory/condition phrases itself.
+  const unitClass = catalogClass ? listingUnitClass(rawTitle, cardName) : null;
+  if (unitClass === "accessory") return "accessory";
+  if (foreignMatch(catalogClass ? FAKE_TIGHT_SEALED_RX : FAKE_ALWAYS_RX, title, ident)) return "fake";
   if (!REPRINT_PRODUCT_RX.test(ident) && foreignMatch(REPRINT_RX, title, ident)) return "fake";
   if (!sealed && foreignMatch(FAKE_SINGLES_RX, title, ident)) return "fake";
-  if (foreignMatch(LOT_ALWAYS_RX, title, ident)) return "lot";
+  // Lot exemption (plan v2): a genuine case says "6 Box ... LOT X6 FULL CASE",
+  // a genuine [Set of N] says "set of 3" — quantity words ARE the product
+  // there, as long as the title's unit class agrees.
+  const lotExempt = (catalogClass === "case" && unitClass === "case") ||
+    (catalogClass === "set_of_n" && unitClass === "multi");
+  if (!lotExempt && foreignMatch(LOT_ALWAYS_RX, title, ident)) return "lot";
   if (!sealed && foreignMatch(LOT_SINGLES_RX, title, ident)) return "lot";
+  if (
+    catalogClass && unitClass &&
+    !acceptedTitleClasses(catalogClass, cardName).includes(unitClass)
+  ) {
+    return "unit_mismatch";
+  }
   if (
     cardSet !== "Jumbo Cards" &&
     foreignMatch(JUMBO_RX, title, ident)

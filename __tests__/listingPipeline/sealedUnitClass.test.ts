@@ -180,6 +180,8 @@ describe("v5 known sizes + magnitude-aware count", () => {
   it.each([
     "Journey Together Enhanced Booster Box Case",
     "Journey Together Enhanced Booster Box",
+    "Pitch Black Half Booster Box",
+    "Greninja ex Battle Deck & 2 Booster Bundle",
     "151 Pokemon Center Elite Trainer Box (Exclusive) Case",
     "Trick or Trade BOOster Bundle (40 ct)",
     "Pitch Black Booster Bundle Case",

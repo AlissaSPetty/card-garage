@@ -224,6 +224,13 @@ export function titleUnitClass(title: string | null | undefined): {
   }
   for (const m of t.matchAll(MULTI_POST_RX)) {
     const n = toN(m[1] ?? m[2] ?? m[3]);
+    // Deviation from v4 (the one change to the port): "Booster Box 36x Packs"
+    // counts PACKS, not boxes — a post-unit count running into "packs" is the
+    // pack count (v4 read it as 36 boxes → multi → a genuine box rejected).
+    // No fixture title changes class.
+    if (/^\s*(?:(?:sealed|sleeved|booster)\s+)*packs?\b/i.test(t.slice((m.index ?? 0) + m[0].length))) {
+      continue;
+    }
     if (n >= 2 && n <= 50) return multi(n);
   }
   const setOf = t.match(MULTI_SET_OF_RX);
@@ -273,7 +280,7 @@ export type KnownSize = {
  *     a display accepts `multi` anyway, so this entry cannot cause a reject.)
  * An explicit catalog count "(48 ct)" (Phantasmal Flames Sleeved Booster Case
  * (48 ct)) overrides the family default. Pokemon Center ETB cases (4.4–5.8x),
- * Enhanced Booster Boxes and Trick or Trade bundles (40–120 mini packs) differ
+ * Enhanced and Half (18-pack) Booster Boxes and Trick or Trade bundles (40–120 mini packs) differ
  * or are unconfirmed → excluded → no override (the ratio band is the
  * backstop). Unknown family → no override.
  */
@@ -301,14 +308,17 @@ export const KNOWN_SIZES: readonly KnownSize[] = [
   {
     family: "booster_box",
     catalog: /\bbooster box$/i,
-    exclude: /\benhanced\b|\bcase\b|\bdisplay\b/i,
+    // "Half Booster Box" (17 products) is 18 packs.
+    exclude: /\benhanced\b|\bhalf\b|\bcase\b|\bdisplay\b/i,
     unit: "packs",
     n: 36,
   },
   {
     family: "booster_bundle",
     catalog: /\bbooster bundle$/i,
-    exclude: /trick or trade|costco|\bcase\b|\bdisplay\b|\d+-pack/i,
+    // Trick or Trade (40-120 mini packs), retail combos ("Battle Deck & 2
+    // Booster Bundle"), cases/displays of bundles.
+    exclude: /trick or trade|costco|battle deck|&|\bcase\b|\bdisplay\b|\d+-pack/i,
     unit: "packs",
     n: 6,
   },
@@ -393,10 +403,36 @@ export function listingUnitClass(
   title: string | null | undefined,
   cardName: string | null | undefined,
 ): TitleUnitClass {
-  const base = titleUnitClass(title).cls;
-  if (base === "accessory") return base;
+  const raw = title ?? "";
+  if (acrylicProtectorAlone(raw)) return "accessory";
   const size = knownUnitSize(cardName);
-  if (!size) return base;
-  const n = titleUnitCount(title ?? "", size.unit);
+  // "Booster Display Box" / "Booster Box Display" is the OFFICIAL Pokémon name
+  // of a booster box — for the plain Booster Box family only, that phrase is
+  // the product, not a display. Any other display word still counts.
+  const judged = size?.family === "booster_box" ? raw.replace(BOOSTER_DISPLAY_BOX_RX, "booster box") : raw;
+  const base = titleUnitClass(judged).cls;
+  if (base === "accessory" || !size) return base;
+  const n = titleUnitCount(judged, size.unit);
   return n != null && n < size.n ? "multi" : base;
+}
+
+/** Official booster-box naming ("Booster Display Box", "Booster Box Display"). */
+const BOOSTER_DISPLAY_BOX_RX = /\bbooster\s+display\s+box\b|\bbooster\s+box\s+display\b/gi;
+
+/**
+ * Lead decision (post-plan, measured on /tmp/sui/browse_out.json): an
+ * acrylic / magnetic title is a protector sold ALONE when it also carries a
+ * protector signal — "case only", "lid", "protector", "case/display for …",
+ * "fits", "holds", a leading Acrylic/Magnetic, "Acrylic Case | Magnetic", or
+ * "Acrylic Case … Magnets" (a magnet closure).
+ * Without such a signal ("Booster Bundle Display W/Acrylic Case") the
+ * acrylic case is packaging and the v4 classifier judges the unit.
+ * Replaces the old `fake` catch for these words on tight-sealed products.
+ */
+const ACRYLIC_RX = /\b(?:acrylic|magnet(?:ic|s)?)\b/i;
+const PROTECTOR_SIGNAL_RX =
+  /\bcases?\s*only\b|\blids?\b|\bprotect(?:or|ors|ive|ion)?\b|\b(?:cases?|display|protector|holder)\s+for\b|\bfits\b|\bholds\b|^\W*(?:\d+\s*(?:x|pcs?|pack)?\s*)?(?:acrylic|magnetic)\b|\bacrylic\s+cases?\s*[|,/–-]\s*magnet|\bacrylic\s+cases?\b[^|]*\bmagnets\b/i;
+
+export function acrylicProtectorAlone(title: string): boolean {
+  return ACRYLIC_RX.test(title) && PROTECTOR_SIGNAL_RX.test(title);
 }
