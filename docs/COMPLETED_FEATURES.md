@@ -21,6 +21,36 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Sealed listings must be the right UNIT: case / display / set-of-N identity (sealed-unit-identity)
+
+**Landed:** built 2026-12-09 on branch `sealed-unit-identity`. Commits: `043ec37` (rarity on every BIN path), `7382405` (`sealed_unit_class.ts` + frozen fixtures), `6434f34` (`accessory` / `unit_mismatch` + lead decisions), `a5b1d38` (set_of_n verified empty), `e8e4f69` (migration A + qty poll `listing_title`), `a989a9f` (backfill CLI), `3690eb9` (migration B + DB integration test), plus this docs commit. **Not merged, not applied to prod, not deployed.**
+
+**What it does.** For a sealed product, a listing has to be the same UNIT as the catalog product. A single booster box no longer passes as a Booster Box Case. One tin no longer passes as a "[Set of 3]". 24 sleeved packs no longer pass as a 144-pack case. An acrylic protector or an EMPTY box no longer passes as the product. These listings stop feeding the Browse asking-price estimate, the deal finder, the card-detail BIN panel and observed sales. "[Set of N]" products stop being Browse-estimated at all, and park dormant after 3 empty passes. A one-off migration removes the unit-contaminated asking-price estimates already stored for case, display and set-of-N products.
+
+**Surfaces.** Edge: `_shared/listing/sealed_unit_class.ts` (new), `card_rarity.ts` (new), `deal_listing_identity.ts`, `market_sold_comps_ingest_card.ts` (`tryBrowseSoldFallback`), `market-comps-ingest`, `market-comps-card-fetch`, `market-observed-qty-poll`. Migrations `20261111000000` (schema, BEFORE deploy) and `20261112000000` (cleanup, AFTER deploy). CLI: `backfill-observed-identity.ts --sealed-only`.
+
+**Deviations from the plan (v5), agreed with the lead during the build and test-pinned.**
+- *Rarity re-read.* The stale/deal crawl RPCs return no rarity, so `market-comps-ingest` re-reads it by id (chunked at 120). A failed read is a 500 before any ingest; no SQL change.
+- *"Booster Display Box".* This is the official booster-box name. One observed sale, "Delta Reign Booster Display Box", would have been a false `unit_mismatch`. For the plain Booster Box family the phrase now reads as a single box, and the 36-pack count still applies.
+- *Acrylic protectors.* Moving acrylic/magnet out of `fake` alone would have let about 11 protector-only listings pass that are rejected today. An acrylic/magnetic title with a protector signal is now `accessory`. On the 120 tight-sealed acrylic titles in `/tmp/sui/browse_out.json`, passes went 14 → 4: 10 of 11 protectors are caught and the genuine "W/Acrylic Case" listing is kept. This was tuned on that sample; the frozen holdout metric did not move.
+- *One v4 port fix* ("Booster Box 36x Packs" was read as 36 boxes) and *two size-table exclusions* (Half Booster Box = 18 packs; "Battle Deck & 2 Booster Bundle").
+- *set_of_n is 264, not 260.* `sealedScope()` also counts the four older "(Set of 2)" names.
+
+**Verified.**
+- Root Jest 1023/1023. This includes the frozen fixtures: blind holdout v4 port 55/60 (0.917, multi recall 0.20, identical to the prototype); in catalog context 56/60 = 0.933, with single P 0.92 / R 1.00, multi 1.00 / 0.40, display 1.00 / 1.00, case 0.95 / 1.00, accessory 1.00 / 0.83. The labelled set scores 136/139. Holdout #10 = multi and labelled #13 = case are pinned. 844 frozen pre-change outputs for numberless singles and code cards are reproduced exactly. The browse-estimate and qty-title samples are re-judged with each changed row pinned. The rarity read is fail-closed. set_of_n reaches dormancy, and launch week does not count (mutation-checked).
+- listing-admin Vitest 1472/1472 and `tsc -b` clean (no listing-admin change). `deno check` of the queue worker, qty poll, card-fetch, mark-sold and market-comps-ingest: only the pre-existing TS2352 in `market-comps-ingest/index.ts`.
+- Isolated local stack (all migrations applied clean): `sealedUnitIdentityCleanup.integration.test.ts` 21/21 (migration B verbatim, run twice and rolled back; predicate ↔ TS parity; mutation-checked). Neighbouring suites (soldListingIdentity, observedLaunchWeek, qtyPollObservedGrowth, pptFrozenCompsCleanup, dealListingIdentity, markSold) all pass. Full integration run: 640/679. The 39 failures are confined to the 6 pre-existing catalog/search suites.
+- Prod (read-only, 2026-12-09): the SQL predicate matches `sealedCatalogClass()` on all 4,870 blank-number rows. Migration B would delete 283 comps (case 85, display 17, set_of_n 181) and 3,106 snapshots. Every known-size entry was confirmed by median TCG price ratio.
+
+**Not verified.**
+- Nothing is on prod: no migration applied, no function deployed, no browser pass. The backfill (`--sealed-only`) has not been run.
+- The per-listing effect on live eBay results has not been re-measured after the change. The impact figures come from the `/tmp/sui` sample (147 searches), not from a post-deploy measurement.
+- Known misses and risks: multi recall is low (e.g. "2x <set> Booster Boxes", "5-Pack Mini Tins" read as single), which costs misses only for single-unit products but means a set_of_n BIN title is rarely accepted. Lot words are exempt on a set_of_n product with a multi title, so "Lot of 36 booster packs" passes under a "[Set of 4]" art bundle. That affects BIN and observed only; set_of_n is never Browse-estimated. Remaining acrylic passes: "(magnetic 3 Card display case)" under a UPC Case, and "Booster Box-36 packs_Acrylic Case Included" (the underscore defeats the v4 neutraliser). Product-TYPE mismatch within sealed (ETB case vs Booster Box case) is out of scope (D6). Sellers who call one booster box a "display" without the official phrase are still rejected.
+- Migration B also removes any browse_estimate comp the NEW worker writes between the Edge deploy and the migration (it cannot tell them apart). It leaves 266 older browse_estimate snapshots on products of these classes whose current comp is from another source (plan scope). A set_of_n verified empty with no comp row writes a `sample_size = 0` placeholder, which raises the digest's empty-placeholder count. Prod 2026-12-09: 260 of the 264 set_of_n products have no observed or PriceCharting comp, and 73 already have a placeholder, so expect up to ~187 more.
+- The 51 deleted comps with no TCG/MSRP baseline turn those portfolio lines into "no value" (plan V1, accepted).
+
+---
+
 ## Listing identity on the sold side: Browse estimate + observed sales (sold-listing-identity)
 
 **Landed:** built 2026-12-09 on branch `sold-listing-identity` — commits `103eeaa` (rule fixes), `fbe0ae3` (identity-filtered Browse estimate), `866733c` (re-priced linked listing), `f9441e4` (migration `20261110000000` + DB integration test), `58d7363` (ingest + qty poll write the reason), `aff321a` (app reads), `c428d84` (backfill CLI), plus this docs commit. **Not merged, not applied to prod, not deployed.** Land order: apply `20261110000000` BEFORE the Edge functions deploy — the BIN ingest (all callers incl. the sold worker), the sold worker's guard-rejection insert, and the qty poll all write the new columns, and an insert naming an unknown column fails (for active observations / qty readings that would lose rows, not just a flag).
