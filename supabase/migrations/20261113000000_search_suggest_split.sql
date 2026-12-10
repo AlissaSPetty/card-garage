@@ -155,7 +155,7 @@ select
 from public.pokemon_card_images p;
 
 comment on view public.pokemon_card_images_with_market_activity is
-  'pokemon_card_images + materialized market/delta columns + card_number sort keys + name_base (20261083000000) + name_base_lc / name_lc (20261111000000 — the case-folded base name the header-search Cards suggestions count and /search exact mode filters on, and the case-folded full name). No joins — the live eBay-delta lateral join (card_max_abs_price_delta_cents/card_price_delta_sign, unused by any reader) was removed 2026-07-30 after it was found to run its correlated subquery on every row of every query through this view, including the count(*) pass behind every catalog grid page fetch.';
+  'pokemon_card_images + materialized market/delta columns + card_number sort keys + name_base (20261083000000) + name_base_lc / name_lc (20261113000000 — the case-folded base name the header-search Cards suggestions count and /search exact mode filters on, and the case-folded full name). No joins — the live eBay-delta lateral join (card_max_abs_price_delta_cents/card_price_delta_sign, unused by any reader) was removed 2026-07-30 after it was found to run its correlated subquery on every row of every query through this view, including the count(*) pass behind every catalog grid page fetch.';
 
 -- Restated verbatim from 20261023000000 (the latest definition) — the full
 -- column list, never `pci.*` (see that migration's STANDING INVARIANT) — with
@@ -198,7 +198,7 @@ where (pci.card_number is null or trim(pci.card_number) = '')
   and not public.sealed_product_excluded(pci.name, pci.rarity);
 
 comment on view public.pokemon_sealed_products_browse is
-  'Paginated sealed-product browse source for the sealed dashboard grid. Unlike dashboard_hot_sealed_movers(_by_category), not capped at 25 rows. Excludes single cards, code cards and bulk case/display SKUs via sealed_product_excluded(name, rarity). is_unreleased (set_release_date >= current_date) is a leading sort key for the release sorts so preorder/announced products AND rolling-placeholder dates equal to current_date (the tcgcsv catch-all "Miscellaneous Cards & Products" group + promo sealed items) land at the END of the release sorts instead of the top. name_lc (20261111000000) is the case-folded, whitespace-collapsed full name — the /search exact filter for a header Sealed-suggestion pick.';
+  'Paginated sealed-product browse source for the sealed dashboard grid. Unlike dashboard_hot_sealed_movers(_by_category), not capped at 25 rows. Excludes single cards, code cards and bulk case/display SKUs via sealed_product_excluded(name, rarity). is_unreleased (set_release_date >= current_date) is a leading sort key for the release sorts so preorder/announced products AND rolling-placeholder dates equal to current_date (the tcgcsv catch-all "Miscellaneous Cards & Products" group + promo sealed items) land at the END of the release sorts instead of the top. name_lc (20261113000000) is the case-folded, whitespace-collapsed full name — the /search exact filter for a header Sealed-suggestion pick.';
 
 -- ----- 3. Suggestion vocabulary (cards + sealed) ----------------------------
 
@@ -221,7 +221,7 @@ create table if not exists public.pokemon_search_name_suggestions (
 );
 
 comment on table public.pokemon_search_name_suggestions is
-  'Header-search suggestion vocabulary (20261111000000): one row per distinct
+  'Header-search suggestion vocabulary (20261113000000): one row per distinct
    case-folded singles base name (kind card) and per distinct case-folded
    sealed product name (kind sealed), with the exact-pick row count. Rebuilt
    daily by refresh_card_name_suggestions() (pg_cron). Public product
@@ -327,7 +327,7 @@ $$;
 
 comment on function public.refresh_card_name_suggestions() is
   'Rebuilds pokemon_search_name_suggestions (cards + sealed, case-folded;
-   20261111000000) and the legacy pokemon_card_name_suggestions (singles,
+   20261113000000) and the legacy pokemon_card_name_suggestions (singles,
    case-sensitive; 20261083000000). Returns the new table''s row count.
    Cron-only (pg_cron job refresh-card-name-suggestions, daily 07:50 UTC).';
 

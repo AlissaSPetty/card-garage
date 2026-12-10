@@ -4,7 +4,7 @@
  * Sealed products.
  *
  * Backed by the RPC `suggest_search_names(p_term, p_per_kind)` (anon-callable,
- * migration 20261111000000). Per kind it answers from the same first tier
+ * migration 20261113000000). Per kind it answers from the same first tier
  * /search's ladder would: names containing the typed term as a phrase
  * ("phrase", /search tier 0) — else every typed word starts a word of the name
  * ("prefix") — else, sealed only, the card_search_alias-expanded term

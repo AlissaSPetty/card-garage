@@ -201,7 +201,7 @@ export const SEALED_DEFAULT_SORT: SealedSortOption = "release_new";
 /**
  * The key a header-suggestion pick filters on: trimmed, whitespace collapsed,
  * lowercased — the client half of `name_base_lc` / `name_lc`
- * (20261111000000), which fold the same way server-side. Case folding is what
+ * (20261113000000), which fold the same way server-side. Case folding is what
  * makes "Charizard ex" also return the "Charizard EX" printings.
  */
 export function exactNameKey(name: string): string {
@@ -246,7 +246,7 @@ export function fetchSealedDashboardGrid(args: {
    * Exact-name search (header autocomplete Sealed pick): when set, the name
    * match is `.eq("name_lc", exactNameKey(exactName))` — the view's
    * case-folded, whitespace-collapsed FULL name, the key
-   * `suggest_search_names()` counted (20261111000000) — instead of the
+   * `suggest_search_names()` counted (20261113000000) — instead of the
    * ladder filter; `nameTier`/`filters.name` are ignored. Category/series/set
    * filters and sort still AND on top.
    */
@@ -515,7 +515,7 @@ export function fetchPokemonDashboardGrid(args: {
    * exactNameKey(exactName))` instead of the tokenized/ladder filter —
    * `name_base_lc` is the case-folded base name (print-run qualifiers
    * stripped server-side), the same key `suggest_search_names()` counted, so
-   * "Charizard ex" returns the ex AND EX printings (20261111000000).
+   * "Charizard ex" returns the ex AND EX printings (20261113000000).
    * `nameTier`/`filters.name`'s omnibox parse are skipped entirely in this
    * mode; every OTHER filter (series/set/card #/rarity/owned) and sort still
    * ANDs on top exactly as normal. Never set on the dashboard path; sealed

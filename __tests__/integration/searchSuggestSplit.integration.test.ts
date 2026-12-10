@@ -1,5 +1,5 @@
 // DB-backed integration test for the split, case-merged header-search
-// suggestions (migration 20261111000000).
+// suggestions (migration 20261113000000).
 //
 // What only a real Postgres can answer:
 //   1. ex / EX (any casing) merge into ONE card suggestion whose count is the
@@ -15,7 +15,7 @@
 //      write it.
 //
 // Opt-in only (never runs under plain `npm test` / CI):
-//   1. `supabase start` (+ apply 20261111000000)
+//   1. `supabase start` (+ apply 20261113000000)
 //   2. RUN_DB_INTEGRATION_TESTS=1 SUPABASE_SERVICE_ROLE_KEY=<local key from `supabase status`> \
 //      npx jest -c jest.integration.config.js searchSuggestSplit
 //
