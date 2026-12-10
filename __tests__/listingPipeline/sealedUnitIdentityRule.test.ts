@@ -155,3 +155,39 @@ describe("numberless singles and code cards keep EXACTLY today's behaviour", () 
     }
   });
 });
+
+describe("review fixes", () => {
+  const SS = "Surging Sparks Booster Box";
+  it("'Protective Acrylic Case' packaging passes (protective is not a protector signal)", () => {
+    expect(listingMismatchReason(tight("Surging Sparks Booster Box Sealed in Protective Acrylic Case", SS))).toBeNull();
+  });
+  it("a w/-packaging clause after the product wins over its protector words", () => {
+    expect(
+      listingMismatchReason(tight("Surging Sparks Booster Box Factory Sealed w/ Magnetic Acrylic Protector Case", SS)),
+    ).toBeNull();
+    // A title that OPENS with the protector is still an accessory.
+    expect(listingMismatchReason(tight("Magnetic Acrylic Protector Case for Surging Sparks Booster Box", SS))).toBe(
+      "accessory",
+    );
+  });
+  it("plain 'Booster Display' is the EU booster-box name; the 36-pack rule still applies", () => {
+    expect(listingMismatchReason(tight("Surging Sparks Booster Display (36 Packs) Factory Sealed", SS))).toBeNull();
+    expect(listingMismatchReason(tight("Surging Sparks Booster Display 10 packs", SS))).toBe("unit_mismatch");
+  });
+  it("case lot exemption covers quantity words only: PICK is still a lot", () => {
+    expect(
+      listingMismatchReason(tight("Lost Origin Booster Box Case PICK ONE BOX factory sealed", "Lost Origin Booster Box Case")),
+    ).toBe("lot");
+  });
+  it("'<N> pcs' is the product's own count when a sealed unit is named", () => {
+    expect(
+      listingMismatchReason(tight("Prismatic Evolutions Booster Bundle 6 pcs sealed", "Prismatic Evolutions Booster Bundle")),
+    ).toBeNull();
+    // Protector multipacks stay accessories.
+    expect(
+      listingMismatchReason(
+        tight("10pcs Pokemon Booster Bundle and Build & Battle Protector Plastic Case Display", "Sword & Shield Build & Battle Display"),
+      ),
+    ).toBe("accessory");
+  });
+});

@@ -260,6 +260,9 @@ const FAKE_SINGLES_RX = /\b(metal|sticker|coin|figure|display)\b/gi;
 
 const LOT_ALWAYS_RX =
   /\b(lot|set\s+of|choose|pick|you\s+pick|select|complete\s+set|playset|collection\s+of)\b/gi;
+/** LOT_ALWAYS_RX minus the quantity words a genuine case / [Set of N] uses. */
+const LOT_NOT_QUANTITY_RX =
+  /\b(choose|pick|you\s+pick|select|complete\s+set|playset|collection\s+of)\b/gi;
 /** "bundle" and multiples ("2x", "x3") — singles only (sealed lists "36x packs"). */
 const LOT_SINGLES_RX = /\bbundle\b|\b[2-9]\d?\s*x\b|\bx\s*[2-9]\b(?!\d*\s*\/)/gi;
 
@@ -604,7 +607,9 @@ export function listingMismatchReason(
   // there, as long as the title's unit class agrees.
   const lotExempt = (catalogClass === "case" && unitClass === "case") ||
     (catalogClass === "set_of_n" && unitClass === "multi");
-  if (!lotExempt && foreignMatch(LOT_ALWAYS_RX, title, ident)) return "lot";
+  // Review fix: the exemption covers QUANTITY words only (lot / set of; bundle
+  // of is singles-only already) — choose / pick / select still mean a lot.
+  if (foreignMatch(lotExempt ? LOT_NOT_QUANTITY_RX : LOT_ALWAYS_RX, title, ident)) return "lot";
   if (!sealed && foreignMatch(LOT_SINGLES_RX, title, ident)) return "lot";
   if (
     catalogClass && unitClass &&

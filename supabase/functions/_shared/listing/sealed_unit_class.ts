@@ -163,7 +163,28 @@ export function neutraliseUnitTitle(title: string): string {
 
 /** Not the product itself: an empty box, a protector sold alone, "fits ...". */
 const ACCESSORY_RX =
-  /\b\d+\s*pcs?\b|\bpet\b|\b3d[-\s]*printed\b|\bwall\s*mount|\bpla\b|\bfoldable\b|\bempty\b|\bprotector\s+for\b|\b(?:case|protector|display|holder)\s+(?:for|fits)\b|\bfits\b|\bno\s+(?:packs|cards)\b|^\s*(?:\d+\s*(?:pcs?|x)\s*)?(?:magnetic|acrylic|protector|protective|uv)\b/i;
+  /\bpet\b|\b3d[-\s]*printed\b|\bwall\s*mount|\bpla\b|\bfoldable\b|\bempty\b|\bprotector\s+for\b|\b(?:case|protector|display|holder)\s+(?:for|fits)\b|\bfits\b|\bno\s+(?:packs|cards)\b|^\s*(?:\d+\s*(?:pcs?|x)\s*)?(?:magnetic|acrylic|protector|protective|uv)\b/i;
+
+/**
+ * "<N> pcs" — the v4 accessory leg for protector multipacks ("10 pcs
+ * protector"). Review fix: it does not fire when the count is the product's
+ * own ("Booster Bundle 6 pcs sealed") — see pcsIsTheProduct().
+ */
+const PCS_RX = /\b\d+\s*pcs?\b/i;
+const SEALED_UNIT_NOUN_RX =
+  /\b(?:booster|boosters|bundles?|box(?:es)?|tins?|etbs?|elite\s+trainer|packs?|blisters?|collections?|displays?|decks?)\b/i;
+
+/**
+ * "<N> pcs" is the product's own count only when the title names a sealed unit
+ * AND says sealed/factory AND carries no protector word. Measured on the 2,990
+ * tight-sealed browse_out titles: a unit noun alone let three protector /
+ * gift-box multipacks through ("12 PCS … Booster Bundle Case, New …",
+ * "10pcs … Booster Bundle … Protector Plastic Case").
+ */
+function pcsIsTheProduct(title: string): boolean {
+  return SEALED_UNIT_NOUN_RX.test(title) && /\b(?:sealed|factory)\b/i.test(title) &&
+    !/\b(?:protectors?|plastic|acrylic|magnetic|holders?|gift|jewelry)\b/i.test(title);
+}
 
 const CASE_QTY_RX =
   /\bmaster\s+case\b|\bcases\b|\bcase\s+of\s+\d+\s*(?:displays?|boxes)?|\b\d+\s*x?\s*displays?\b/i;
@@ -195,6 +216,7 @@ export function titleUnitClass(title: string | null | undefined): {
 } {
   const raw = (title ?? "").replace(/\s+/g, " ");
   if (ACCESSORY_RX.test(raw)) return { cls: "accessory" };
+  if (PCS_RX.test(raw) && !pcsIsTheProduct(raw)) return { cls: "accessory" };
   const t = neutraliseUnitTitle(raw);
   // CASE. Title "display case" is AMBIGUOUS: sellers use it for one display
   // (and for protectors, removed above); TCGplayer uses it for a case of
@@ -406,7 +428,7 @@ export function listingUnitClass(
   const raw = title ?? "";
   if (acrylicProtectorAlone(raw)) return "accessory";
   const size = knownUnitSize(cardName);
-  // "Booster Display Box" / "Booster Box Display" is the OFFICIAL Pokémon name
+  // "Booster Display (Box)" / "Booster Box Display" is the OFFICIAL Pokémon name
   // of a booster box — for the plain Booster Box family only, that phrase is
   // the product, not a display. Any other display word still counts.
   const judged = size?.family === "booster_box" ? raw.replace(BOOSTER_DISPLAY_BOX_RX, "booster box") : raw;
@@ -416,13 +438,16 @@ export function listingUnitClass(
   return n != null && n < size.n ? "multi" : base;
 }
 
-/** Official booster-box naming ("Booster Display Box", "Booster Box Display"). */
-const BOOSTER_DISPLAY_BOX_RX = /\bbooster\s+display\s+box\b|\bbooster\s+box\s+display\b/gi;
+/**
+ * Official booster-box naming: "Booster Display Box", "Booster Box Display",
+ * and plain "Booster Display" (EU naming; review fix).
+ */
+const BOOSTER_DISPLAY_BOX_RX = /\bbooster\s+display(?:\s+box)?\b|\bbooster\s+box\s+display\b/gi;
 
 /**
  * Lead decision (post-plan, measured on /tmp/sui/browse_out.json): an
  * acrylic / magnetic title is a protector sold ALONE when it also carries a
- * protector signal — "case only", "lid", "protector", "case/display for …",
+ * protector signal — "case only", "lid", "protector" (not "protective"), "case/display for …",
  * "fits", "holds", a leading Acrylic/Magnetic, "Acrylic Case | Magnetic", or
  * "Acrylic Case … Magnets" (a magnet closure).
  * Without such a signal ("Booster Bundle Display W/Acrylic Case") the
@@ -431,8 +456,18 @@ const BOOSTER_DISPLAY_BOX_RX = /\bbooster\s+display\s+box\b|\bbooster\s+box\s+di
  */
 const ACRYLIC_RX = /\b(?:acrylic|magnet(?:ic|s)?)\b/i;
 const PROTECTOR_SIGNAL_RX =
-  /\bcases?\s*only\b|\blids?\b|\bprotect(?:or|ors|ive|ion)?\b|\b(?:cases?|display|protector|holder)\s+for\b|\bfits\b|\bholds\b|^\W*(?:\d+\s*(?:x|pcs?|pack)?\s*)?(?:acrylic|magnetic)\b|\bacrylic\s+cases?\s*[|,/–-]\s*magnet|\bacrylic\s+cases?\b[^|]*\bmagnets\b/i;
+  /\bcases?\s*only\b|\blids?\b|\bprotectors?\b|\b(?:cases?|display|protector|holder)\s+for\b|\bfits\b|\bholds\b|^\W*(?:\d+\s*(?:x|pcs?|pack)?\s*)?(?:acrylic|magnetic)\b|\bacrylic\s+cases?\s*[|,/–-]\s*magnet|\bacrylic\s+cases?\b[^|]*\bmagnets\b/i;
+
+/**
+ * A packaging clause AFTER the product: "… Booster Box w/ Magnetic Acrylic
+ * Protector Case", "… in Acrylic Case". Removed before the protector test so
+ * the w/-packaging reading wins (review fix). It needs text before it, so a
+ * title that OPENS with the protector is still judged as one.
+ */
+const PACKAGING_CLAUSE_RX =
+  /(\S)\s*\b(?:w\/|with|in|incl\.?|includes?|\+)\s*(?:(?:a|an|free|new|clear|hard|uv|magnetic|acrylic|protective|protector|display|premium|thick|\d+\s*mm)\s+){0,5}(?:case|protector)s?\b/gi;
 
 export function acrylicProtectorAlone(title: string): boolean {
-  return ACRYLIC_RX.test(title) && PROTECTOR_SIGNAL_RX.test(title);
+  const t = title.replace(PACKAGING_CLAUSE_RX, "$1 ");
+  return ACRYLIC_RX.test(t) && PROTECTOR_SIGNAL_RX.test(t);
 }
