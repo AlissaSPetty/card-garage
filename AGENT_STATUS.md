@@ -131,6 +131,15 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## sealed-msrp-source
+- Status: in-progress
+- Owner: lead (msrp-check session, Agent-Teams mode); ICs: ic-specialist (msrp-build), ic-generalist (msrp-research)
+- Updated: 2026-12-10T06:28Z
+- Task: Populate `pokemon_card_images.retail_price_cents` (sealed MSRP; today hand-entered only, ~nil coverage, used as sealed sold-guard fallback baseline + card-detail MSRP cell). Branch `msrp-check`.
+- Decisions (operator, 2026-12-10): Pokémon Center daily scrape REJECTED as infeasible — Incapsula blocks every request (search, sitemap) even from a residential IP with a browser UA; robots.txt disallows /prices /items. Approach: curated product-type → MSRP defaults + per-product overrides, backfilled into retail_price_cents (never overwriting a hand-entered value). Plus: research a legitimately crawlable second MSRP source.
+- Next: msrp-build IC drafts migration + tests; msrp-research IC reports candidate sources. Lead verifies, then pauses for landing decision (no `supabase db push` / main push without approval).
+- Blocker: none
+
 ## search-suggest-split
 - Status: paused
 - Owner: lead (bug-search-bugs session, Agent-Teams mode); IC: ic-specialist (sss-build)
