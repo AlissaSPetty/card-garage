@@ -60,9 +60,13 @@ import {
 } from "./sold_source_coverage.ts";
 import { nextSoldRefreshAtIso } from "./market_refresh.ts";
 import { inLaunchWeek, observedSummaryCut, priceDiscoveryPhase } from "./price_discovery.ts";
+import { sealedCatalogClass } from "./sealed_unit_class.ts";
 import { lowValueExclusionFields } from "./low_value_guard.ts";
 import type { MarketCardType } from "./rss_market.ts";
 import { serviceClient } from "./supabase_admin.ts";
+
+/** raw.reason of tryBrowseSoldFallback's verified empty for a set_of_n product (G2). */
+export const BROWSE_SET_OF_N_UNSERVABLE_REASON = "browse_set_of_n_unservable";
 
 type ServiceAdmin = ReturnType<typeof serviceClient>;
 
@@ -933,6 +937,25 @@ export async function tryBrowseSoldFallback(
   cardType: MarketCardType,
   sealed: boolean,
 ): Promise<SoldCompsFetchResult | null> {
+  // sealed-unit-identity G2 (plan v3): a "[Set of N]" / "[Bundle of N]"
+  // product has no Browse proxy — eBay titles almost never sell exactly N of
+  // the unit, so a P25 of the passing listings is not a price for the SKU. It
+  // reaches here only after the observed and PriceCharting legs missed, and
+  // is a VERIFIED EMPTY (no eBay call): sampleSize 0 so processSoldFinish
+  // counts the empty streak and the sealed product parks dormant after 3
+  // passes (invariant #5's bounding mechanism) — a skippedReason would exit
+  // before the refresh-row upsert and the hourly sealed enqueuer would
+  // re-enqueue every set_of_n product forever. Launch-week passes do not
+  // count (soldEmptyDormancy), exactly as for any other verified empty.
+  if (sealed && sealedCatalogClass(card.name, card.card_number, card.rarity) === "set_of_n") {
+    return {
+      averageCents: null,
+      sampleSize: 0,
+      source: "browse_estimate",
+      raw: { reason: BROWSE_SET_OF_N_UNSERVABLE_REASON },
+    };
+  }
+
   const certId = ebayBrowseCertId();
   if (!certId) return null;
 
