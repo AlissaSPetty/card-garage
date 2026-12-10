@@ -81,6 +81,14 @@ export type SearchLadder = {
   tier: NameSearchTier;
   /** Tiers 0-2 all came up empty for the term as typed. Drives zero-result telemetry. */
   typedExhausted: boolean;
+  /**
+   * Nothing left to try: the current search exhausted every tier AND the
+   * rescue has answered — no correction found (or the user opted out), or the
+   * corrected term's own ladder exhausted too. False while any rung or the
+   * rescue lookup may still change the answer. Lets a caller act on a FINAL
+   * empty result (SearchPage's auto tab) instead of a mid-ladder one.
+   */
+  finished: boolean;
   /** The applied correction, or null. Render the disclosure whenever non-null. */
   suggestion: SearchSuggestion | null;
   /**
@@ -209,15 +217,24 @@ export function useSearchLadder(args: {
     setExhaustedTypedKey((prev) => (prev === typedKey ? prev : typedKey));
   }, [active, ladder.exhausted, activeKey, typedKey]);
 
+  // The rescue lookup has answered (data is null for "no correction"; an
+  // error counts as answered — no correction will arrive).
+  const suggestionSettled = suggestionQuery.data !== undefined || suggestionQuery.isError === true;
+  const finished =
+    active &&
+    ladder.exhausted &&
+    (activeKey !== typedKey || (typedExhausted && (optedOut || (suggestionSettled && suggestion === null))));
+
   if (!active) {
     return {
       name: args.term,
       tier: 0,
+      finished: false,
       typedExhausted: false,
       suggestion: null,
       routedRarityValues: [],
       reportResult,
     };
   }
-  return { name, tier: ladder.tier, typedExhausted, suggestion, routedRarityValues, reportResult };
+  return { name, tier: ladder.tier, finished, typedExhausted, suggestion, routedRarityValues, reportResult };
 }

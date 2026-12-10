@@ -28,12 +28,16 @@ vi.mock("./searchTelemetry", () => ({
 // opt-out), which is where the loop would live. The hook's own behaviour is
 // covered by searchSuggest.test.ts.
 const suggestEnabledCalls: { query: string; enabled: boolean }[] = [];
-let suggestionFor: ((query: string) => { original: string; corrected: string; rarityValues: string[] } | null) | null =
-  null;
+/** Returned by `suggestionFor` to model a rescue lookup still in flight. */
+const SUGGESTION_PENDING = "pending" as const;
+let suggestionFor:
+  | ((query: string) => { original: string; corrected: string; rarityValues: string[] } | null | typeof SUGGESTION_PENDING)
+  | null = null;
 vi.mock("./searchSuggest", () => ({
   useSearchSuggestion: (query: string, enabled: boolean) => {
     suggestEnabledCalls.push({ query, enabled });
-    return { data: enabled ? (suggestionFor?.(query) ?? null) : undefined };
+    const v = suggestionFor?.(query);
+    return { data: enabled ? (v === SUGGESTION_PENDING ? undefined : (v ?? null)) : undefined };
   },
 }));
 
@@ -589,6 +593,134 @@ describe("SearchPage", () => {
       // Back on Cards, still exact.
       fireEvent.click(screen.getByRole("tab", { name: /Cards/ }));
       expect(screen.getByText(/Exact name:/)).toBeInTheDocument();
+    });
+  });
+
+  describe("auto tab: Cards empty after the whole ladder, Sealed has rows", () => {
+    const sealedRows = { rows: [{ id: "s1" }, { id: "s2" }], total: 42 };
+    const sealedTabSelected = () => screen.getByRole("tab", { name: /Sealed/ }).getAttribute("aria-selected") === "true";
+
+    it("lands on Sealed with no navigation (no history entry, no tab param), Cards · 0 still visible", async () => {
+      fetchSingles.mockResolvedValue({ rows: [], total: 0 });
+      fetchSealed.mockResolvedValue(sealedRows);
+      render(harness("/search?q=booster+bundle"));
+      await waitFor(() => expect(screen.getByTestId("sealed-grid")).toHaveTextContent("2 rows / 42 total"));
+      expect(sealedTabSelected()).toBe(true);
+      expect(screen.getByRole("tab", { name: /Cards · 0/ })).toBeInTheDocument();
+      // The whole ladder ran first (tiers 0, 1, 2 + the rescue lookup).
+      expect(fetchSingles.mock.calls.map((c) => (c[0] as { nameTier: number }).nameTier)).toEqual([0, 1, 2]);
+      expect(screen.getByTestId("loc").textContent).toBe("/search?q=booster+bundle");
+      expect(seenKeys).toHaveLength(1);
+    });
+
+    it("does not flip mid-ladder: while a later rung is still in flight, Cards stays", async () => {
+      fetchSingles.mockImplementation((a: { nameTier: number }) =>
+        a.nameTier < 2 ? Promise.resolve({ rows: [], total: 0 }) : new Promise(() => {}),
+      );
+      fetchSealed.mockResolvedValue(sealedRows);
+      render(harness("/search?q=booster+bundle"));
+      await waitFor(() =>
+        expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ nameTier: 2 })),
+      );
+      await waitFor(() => expect(screen.getByRole("tab", { name: /Sealed · 42/ })).toBeInTheDocument());
+      expect(screen.getByTestId("singles-grid")).toBeInTheDocument();
+      expect(sealedTabSelected()).toBe(false);
+    });
+
+    it("does not flip while the typo-correction lookup is still in flight", async () => {
+      fetchSingles.mockResolvedValue({ rows: [], total: 0 });
+      fetchSealed.mockResolvedValue(sealedRows);
+      suggestionFor = () => SUGGESTION_PENDING;
+      render(harness("/search?q=booster+bundle"));
+      await waitFor(() =>
+        expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ nameTier: 2 })),
+      );
+      await waitFor(() => expect(suggestEnabledCalls.some((c) => c.enabled)).toBe(true));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(sealedTabSelected()).toBe(false);
+    });
+
+    it("does not flip when typo correction then finds cards", async () => {
+      fetchSingles.mockImplementation((a: { filters: { name: string } }) =>
+        Promise.resolve(a.filters.name === "charizard" ? { rows: [{ id: "c" }], total: 55 } : { rows: [], total: 0 }),
+      );
+      fetchSealed.mockResolvedValue(sealedRows);
+      suggestionFor = (q) => (q === "charizrd" ? { original: "charizrd", corrected: "charizard", rarityValues: [] } : null);
+      render(harness("/search?q=charizrd"));
+      await waitFor(() => expect(screen.getByTestId("singles-grid")).toHaveTextContent("1 rows / 55 total"));
+      expect(sealedTabSelected()).toBe(false);
+    });
+
+    it.each([
+      ["an explicit tab=cards param", "/search?q=booster+bundle&tab=cards", { rows: [], total: 0 }, sealedRows],
+      ["Cards has rows", "/search?q=charizard", { rows: [{ id: "c" }], total: 3 }, sealedRows],
+      ["Sealed is empty too", "/search?q=zzzznope", { rows: [], total: 0 }, { rows: [], total: 0 }],
+      ["an exact pick (exact=1, old link without tab)", "/search?q=Booster+Bundle&exact=1", { rows: [], total: 0 }, sealedRows],
+    ])("stays on Cards with %s", async (_label, path, singles, sealed) => {
+      fetchSingles.mockResolvedValue(singles);
+      fetchSealed.mockResolvedValue(sealed);
+      render(harness(path));
+      await waitFor(() => expect(fetchSealed).toHaveBeenCalled());
+      await waitFor(() => expect(screen.getByRole("tab", { name: /Sealed · \d+/ })).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByRole("tab", { name: /Cards · \d+/ })).toBeInTheDocument());
+      // Give any (wrong) flip a chance to land.
+      await new Promise((r) => setTimeout(r, 50));
+      expect(screen.getByTestId("singles-grid")).toBeInTheDocument();
+      expect(sealedTabSelected()).toBe(false);
+    });
+
+    it("never flips back; a Cards click is explicit and sticks; a new term re-evaluates", async () => {
+      fetchSingles.mockImplementation((a: { filters: { name: string } }) =>
+        Promise.resolve(a.filters.name === "charizard" ? { rows: [{ id: "c" }], total: 55 } : { rows: [], total: 0 }),
+      );
+      fetchSealed.mockResolvedValue(sealedRows);
+      render(harness("/search?q=booster+bundle", { navTo: { to: "/search?q=charizard" } }));
+      await waitFor(() => expect(sealedTabSelected()).toBe(true));
+
+      // Explicit click on Cards: written out, so "absent = auto" cannot win.
+      fireEvent.click(screen.getByRole("tab", { name: /Cards/ }));
+      expect(screen.getByTestId("loc")).toHaveTextContent("tab=cards");
+      expect(screen.getByTestId("singles-grid")).toBeInTheDocument();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(sealedTabSelected()).toBe(false);
+
+      // A new term (no tab param, as a fresh search) re-evaluates: cards found -> Cards.
+      fireEvent.click(screen.getByRole("button", { name: /^nav / }));
+      await waitFor(() => expect(screen.getByTestId("singles-grid")).toHaveTextContent("1 rows / 55 total"));
+      expect(sealedTabSelected()).toBe(false);
+    });
+
+    describe("scroll latch interplay", () => {
+      let scrollSpy: ReturnType<typeof vi.fn>;
+      beforeEach(() => {
+        scrollSpy = vi.fn();
+        Element.prototype.scrollIntoView = scrollSpy as unknown as Element["scrollIntoView"];
+      });
+
+      it("a plain typed search that auto-flips never scrolls", async () => {
+        fetchSingles.mockResolvedValue({ rows: [], total: 0 });
+        fetchSealed.mockResolvedValue(sealedRows);
+        render(harness("/search?q=booster+bundle"));
+        await waitFor(() => expect(sealedTabSelected()).toBe(true));
+        expect(scrollSpy).not.toHaveBeenCalled();
+      });
+
+      it("with a latch armed, the flip neither scrolls by itself nor counts as a navigation", async () => {
+        let resolveSealed!: (v: unknown) => void;
+        fetchSingles.mockResolvedValue({ rows: [], total: 0 });
+        fetchSealed.mockReturnValue(new Promise((r) => (resolveSealed = r)));
+        render(harness("/search?q=booster+bundle", { state: { scrollToResults: true } }));
+        expect(scrollSpy).toHaveBeenCalledTimes(1);
+        // Cards lands (empty, ladder finished) -> the latch's one re-assert.
+        await waitFor(() => expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ nameTier: 2 })));
+        await waitFor(() => expect(scrollSpy).toHaveBeenCalledTimes(2));
+        const keys = seenKeys.length;
+        resolveSealed(sealedRows);
+        await waitFor(() => expect(sealedTabSelected()).toBe(true));
+        await new Promise((r) => setTimeout(r, 50));
+        expect(scrollSpy).toHaveBeenCalledTimes(2);
+        expect(seenKeys).toHaveLength(keys);
+      });
     });
   });
 

@@ -223,7 +223,22 @@ export default function SearchPage({ session }: Props) {
 
   // Cards and sealed are shown one at a time behind a segmented toggle (both
   // queries still run so the tab counts are live). Defaults to Cards.
-  const activeTab: "cards" | "sealed" = searchParams.get("tab") === "sealed" ? "sealed" : "cards";
+  //
+  // Auto tab (2026-12-10): with NO tab param and no exact pick, a term whose
+  // Cards section ends up empty after the whole singles ladder (relaxation +
+  // typo correction) while Sealed has rows ("booster bundle") lands on the
+  // Sealed tab — see the decision effect below. Held as page STATE keyed by
+  // the term, never written to the URL: the header carries every /search
+  // param into the next typed term, so a `tab=sealed` written here would pin
+  // Sealed for every later term ("charizard" included). In state, a new term
+  // simply re-evaluates, nothing is navigated (no history entry, nothing for
+  // the scroll latch to react to), and a tab param or a tab click always wins.
+  const tabParam = searchParams.get("tab");
+  const [autoTab, setAutoTab] = useState<{ term: string; sealed: boolean } | null>(null);
+  const autoSealed =
+    tabParam === null && exactParam === null && autoTab !== null && autoTab.term === trimmed && autoTab.sealed;
+  const activeTab: "cards" | "sealed" =
+    tabParam === "sealed" ? "sealed" : tabParam === "cards" ? "cards" : autoSealed ? "sealed" : "cards";
   const exactSection: "cards" | "sealed" | null =
     exactParam === "cards" || exactParam === "sealed"
       ? exactParam
@@ -235,7 +250,10 @@ export default function SearchPage({ session }: Props) {
   const setActiveTab = (tab: "cards" | "sealed") =>
     setParams((p) => {
       if (p.get("exact") === "1") p.set("exact", activeTab);
-      assign(p, "tab", tab, "cards");
+      // A click is explicit: while the auto tab shows Sealed, "Cards" must be
+      // written out (absent would mean "auto" again, i.e. Sealed).
+      if (autoSealed && tab === "cards") p.set("tab", "cards");
+      else assign(p, "tab", tab, "cards");
     });
 
   // Singles section — search-driven, so the default sort is relevance.
@@ -645,6 +663,36 @@ export default function SearchPage({ session }: Props) {
   useEffect(() => {
     reportSealed(sealedSettled, sealedEmpty);
   }, [reportSealed, sealedSettled, sealedEmpty, sealedLadder.name, sealedLadder.tier]);
+
+  // ── Auto tab decision (see `autoTab` above) ─────────────────────────────
+  // Decided ONCE per term, as soon as the answer is final: Cards with rows ->
+  // stay; Cards empty with its ladder FINISHED (every rung and the rescue
+  // tried — never mid-ladder, while a relaxation or correction may still find
+  // cards) and Sealed settled -> Sealed if it has rows. Once decided the term
+  // never flips again (a later card filter emptying the grid does not bounce
+  // the user to Sealed); a new term starts over.
+  useEffect(() => {
+    if (!enabled || tabParam !== null || exactParam !== null) return;
+    if (autoTab?.term === trimmed) return;
+    if (singlesSettled && !singlesEmpty) {
+      setAutoTab({ term: trimmed, sealed: false });
+      return;
+    }
+    if (!(singlesSettled && singlesEmpty && singlesLadder.finished)) return;
+    if (!sealedSettled) return;
+    setAutoTab({ term: trimmed, sealed: !sealedEmpty });
+  }, [
+    enabled,
+    tabParam,
+    exactParam,
+    autoTab,
+    trimmed,
+    singlesSettled,
+    singlesEmpty,
+    singlesLadder.finished,
+    sealedSettled,
+    sealedEmpty,
+  ]);
 
   // Per-section zero-result logging — the only signal an operator gets that
   // search failed.
