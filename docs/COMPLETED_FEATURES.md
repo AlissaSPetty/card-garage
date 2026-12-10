@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Header search suggestions: Cards / Sealed sections, case-merged, scroll to results (search-suggest-split)
+
+**Landed:** built 2026-12-09 on branch `bug-search-bugs` — commits `76d3e68` (migration + integration test), `1cc5f87` (frontend), `700bd64` (dropdown height), plus the docs commit; **not merged, not applied to prod.** Land order: `supabase db push` (`20261111000000`, additive — the live frontend keeps working on `suggest_card_names()`) first, then merge. A follow-up cleanup migration owes the drop of `suggest_card_names()` / `pokemon_card_name_suggestions`.
+
+**What it does (user's view).** The top search bar's dropdown now has two parts: **Cards** and **Sealed products**, up to 5 names each, with "View more" under a part that has more. "Charizard ex" and "Charizard EX" are one suggestion and picking it shows both. Picking a sealed product (e.g. "Surging Sparks Elite Trainer Box", or typing "surging sparks etb") opens that exact product. After any pick, or "View more", the search page opens already scrolled to the results — also when you were already on the search page — and on a phone the keyboard closes.
+
+**Surfaces.** Migration `20261111000000_search_suggest_split.sql`; `listing-admin/src/` `nameSuggestions.ts`, `SiteHeader.tsx`, `searchScroll.ts` (new), `SearchPage.tsx`, `pokemonDashboardGridFetch.ts`, `styles.css`.
+
+**Verified.** `tsc --noEmit` clean; Vitest 1,489/1,489 (101 files); root Jest 900/900; fresh `supabase db reset` applies cleanly (isolated local stack, real 32,828-row catalog loaded after reset); DB integration suite 671/672 — new `searchSuggestSplit.integration.test.ts` 14/14, `cardNameSuggestions` / `cardSearchAlias` / `searchTierLadder` still green; the one failure is the pre-existing stale `pricechartingPrintingCleanup` assertion noted in an earlier entry. All 6,775 suggestion counts equal the exact `/search` filter; the no-op upsert suppressor still returns `UPDATE 0` for an unchanged row. Anon via local REST: `suggest_search_names` callable, `refresh_card_name_suggestions` refused 42501, sealed `name_lc` filter readable. Headless-Chrome pass (logged out, light theme, 1440 px + 390 px): both sections render, click and keyboard (↓×6 → "View more cards" → Enter) work, results anchor lands just below the sticky header, input blurred, dropdown closed.
+
+**Not verified.** Not on prod; prod RPC timing unmeasured (locally 4–26 ms vs 2–14 ms for the old RPC — the double-fuzzy `charzard` case is the slowest). No real-device mobile pass (keyboard dismissal on iOS/Android was only inferred from `blur()` + the headless check of `document.activeElement`), no dark-theme or screen-reader pass, not exercised signed-in. Smooth-scroll + the single re-assert were checked headless only; a slow network on a real phone could still shift layout after the re-assert. A sealed-only phrase ("booster bundle") also shows a fuzzy "Did you mean" Cards section — by design of the per-kind-independent rule, but unreviewed by the operator in a browser.
+
+---
+
 ## Listing identity on the sold side: Browse estimate + observed sales (sold-listing-identity)
 
 **Landed:** built 2026-12-09 on branch `sold-listing-identity` — commits `103eeaa` (rule fixes), `fbe0ae3` (identity-filtered Browse estimate), `866733c` (re-priced linked listing), `f9441e4` (migration `20261110000000` + DB integration test), `58d7363` (ingest + qty poll write the reason), `aff321a` (app reads), `c428d84` (backfill CLI), plus this docs commit. **Not merged, not applied to prod, not deployed.** Land order: apply `20261110000000` BEFORE the Edge functions deploy — the BIN ingest (all callers incl. the sold worker), the sold worker's guard-rejection insert, and the qty poll all write the new columns, and an insert naming an unknown column fails (for active observations / qty readings that would lose rows, not just a flag).

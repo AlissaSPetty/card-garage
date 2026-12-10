@@ -240,7 +240,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | ↳ Sealed aliases | migration `20261067000000_card_search_alias.sql`, `listing-admin/src/searchAliases.ts` |
 | ↳ Relaxation ladder | `listing-admin/src/cardNameSearch.ts` |
 | ↳ Typo correction | `listing-admin/src/searchSuggest.ts`, `SearchSuggestionNotice.tsx` |
-| Header name suggestions | migration `20261083000000_card_name_suggestions.sql`, `listing-admin/src/nameSuggestions.ts` |
+| Header name suggestions (Cards / Sealed) | migration `20261111000000_search_suggest_split.sql`, `listing-admin/src/nameSuggestions.ts`, `SiteHeader.tsx`, `searchScroll.ts` |
 | Series grouping | migration `20260929000000_series_groups.sql` |
 | Release-date overrides | migration `20261024000000_set_release_date_override.sql` |
 | Price overrides | migration `20261028000000_price_override_suppress_implausible.sql` |
