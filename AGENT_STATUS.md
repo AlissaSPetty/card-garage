@@ -132,29 +132,23 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## sealed-unit-identity
-- Status: paused
-- Owner: lead (sealed-unit-identity session, Agent-Teams mode); IC: ic-specialist (sui-measure); cross-model reviewer: fable (planned)
-- Updated: 2026-12-10T08:00Z
-- Task: Follow-up to sold-listing-identity (#138). The listing-identity rule has no notion of sealed UNIT TYPE (single unit vs display vs case), so a single booster box can be recorded against a "... Booster Box Case" (~6x) and a Booster Bundle Display against the Case. Found when "FREE Acrylic" on a sealed Display flagged `fake`. The "free acrylic" exemption was deliberately DROPPED: in the sample every "w/ acrylic case" title was a single box matched to a Case product, so the fake flag was right for the wrong reason. Branch `sealed-unit-identity`.
-- Scope (prod 2026-12-10): 301 sealed "Case" products (88 browse_estimate / 2 observed comps), 95 "Display" (17 / 0), 4,474 single-unit (756 / 15).
-- Step 1 DONE (IC, 147 Browse searches, read-only): unit-class disagreement among passing listings case 10–30%, display 27–50%, [Set of N] 58–93% (260 products, 181 BE comps, searched as ONE unit), single 5–10%; 110 acrylic titles mostly single-box-under-Case; lot rule rejects genuine cases. Prototype classifier 0.92 on a blind holdout (multi recall 0.20).
-- Plan v5 FINAL: v3 agreed with fable (2 rounds), then independently verified by sonnet ("sound with changes" → v4/v5 fixes agreed): docs/decisions/SEALED_UNIT_IDENTITY_PLAN.md.
-- Build DONE (IC, 8 commits 043ec37..64a0b1a; migrations 20261111000000 schema = BEFORE deploy, 20261112000000 cleanup = AFTER deploy). LEAD VERIFIED: root jest 1023/1023; fresh local db reset applies both; integration 639/679 (new sealedUnitIdentityCleanup green; failures = the 6 known catalog/search suites + alertsPage, which passes 11/11 twice in isolation = flake); migration A additive only; migration B predicate re-run on prod = 283 comps / 283 products (matches IC); empty-placeholder growth (~187 set_of_n) is a digest metric only, no alert. Holdout 56/60 (0.933) with catalog context.
-- Review: cross-model (fable) — nothing blocking; 4 false-reject/leak findings fixed in d77c233 (protective-acrylic packaging, EU "Booster Display", pick-one lot exemption, "N pcs"). Fixture metrics unchanged (holdout 56/60). Lead re-ran root jest 1028/1028.
-- Next: PR #139 open. PAUSED for operator landing decisions: apply 20261111000000 BEFORE merge; merge (Edge deploy); apply 20261112000000 promptly AFTER deploy (deletes 283 browse_estimate comps + ~3.1k snapshots); then --sealed-only backfill (~200 getItem). Follow-ups: sealed product-TYPE mismatch; derived unit×N comp for set_of_n; multi recall.
+- Status: done
+- Owner: lead (Agent-Teams mode); ICs: ic-specialist (sui-measure, sui-build); reviewers: fable (plan, 2 rounds + code review), sonnet (independent plan verification)
+- Updated: 2026-12-11T05:40Z
+- Task: SHIPPED. PR #139 merged 2026-12-10 (`e6c6d82`); migration `20261111000000` applied before the merge, Edge deployed by main CI (green), cleanup migration `20261112000000` applied after the deploy (deleted the 283 targeted `browse_estimate` comps; prod 4,627 → 4,344). Plan: `docs/decisions/SEALED_UNIT_IDENTITY_PLAN.md` (v5 FINAL). Details: `docs/COMPLETED_FEATURES.md`.
+- Backfill: `--sealed-only` day 1 done (80 getItem; 28 sales flagged); ~58 items left — run `npx tsx listing-pipeline/cli/backfill-observed-identity.ts --sealed-only --apply --max-calls 80` (state file in that worktree's listing-pipeline/) on the next UTC budget day.
+- Follow-ups (each its own workstream): sealed product-TYPE mismatch (ETB case vs Booster Box case, Build & Battle vs booster); set-of-N multi recall (e.g. "Box Bundle, X and Y"); derived unit×N comp for set_of_n.
+- Next: after-landing check (titles on qty readings, accessory/unit_mismatch flags, Case/Display estimates rebuilding at ~0.96/1.0x TCG, no new set_of_n estimates).
 - Blocker: none.
 
 ## sold-listing-identity
-- Status: paused
-- Owner: lead (sold-listing-identity session, Agent-Teams mode); IC: ic-specialist (sli-build); cross-model reviewer: plan-reviewer (fable)
-- Updated: 2026-12-09T07:00Z
-- Task: Apply #132's listing-identity check to the sold-side `browse_estimate` P25 and to observed sales (qty-poll targets + `qty_delta` recording), plus the same-listing re-price fix. Branch `sold-listing-identity`.
-- Step 1 (measured; stored data + operator-approved live sample of 113 Browse searches / 150 getItem): ~30% of the 4,630 `browse_estimate` comps would move >=5% and ~11% (~515) would have <5 passing listings; 8/148 live observed-sale listings fail (5 feed live observed comps), and 7/30 ME: 30th Celebration Classic Collection sale titles name the ORIGINAL printing (that set backs 23 of the 90 observed comps). Re-priced linked listings: 2% (crawl) / 15% (getItem) stale.
-- Decisions (v3, lead + Fable reviewer agree after 2 rounds): G1 identity-insufficient → keep last-known-good, bump last_checked_at only, NOT a verified empty (no streak, no dormancy, no last_verified_empty_at), logged to guard rejections. G2 flag past contaminated sales via `listing_mismatch_reason`, no delete; exclude in both observed-summary functions, the frontend recent-sales reads and the digest ground-truth count. G3 judge every getItem title, record failing `qty_delta` with the flag, drop failing listings from revisits. G4 nullable reason column on active observations at ingest + first-look target filter. Re-price fix on the same-listing branch. Rule: Psychic Energy (Wave Foil) false-reject fix; Classic Collection VARIANT_SETS row. Follow-ups: general set-aware reprint rule; numberless singles take the sealed rule branch.
-- Build DONE (IC, 8 commits 103eeaa..ee0c668; migration 20261110000000). LEAD VERIFIED: migration restatements diffed against newest prior defs (additions only, operator gating + revokes kept); fresh `supabase db reset` applies; root jest 899/899, listing-admin vitest 1472/1472 + tsc clean, deno check on qty-poll + queue-worker entrypoints clean, integration 619/658 (34/40 suites; the 6 failing need the real catalog/prod data and touch nothing changed here — soldListingIdentity 6/6, digestLaunchWeek green). Prod BEFORE (2026-12-09T06:19Z): browse_estimate 4,626, observed 91, qty_delta 30d 753, guard rejections browse 24h 15.
-- Review: cross-model (fable) code review — nothing blocking; 4 LOW fixed in 74777a3 (blank-number skip, qty-poll flagged count, backfill no-title marked done, doc notes). Lead re-ran root jest 900/900.
-- Next: PR #138 open. PAUSED for operator landing decisions — apply 20261110000000 to prod BEFORE the Edge deploy; whether to run the backfill (~900 getItem via the counter, ~10+ days at spare budget). Follow-ups: general set-aware reprint rule; numberless singles take the sealed branch; admin_observed_coverage / ppt_sold_calibration still count flagged sales.
-- Blocker: none. The G2 backfill (~900 getItem calls through the counter over >=2 days) is built but NOT run — needs operator approval.
+- Status: done
+- Owner: lead (Agent-Teams mode); IC: ic-specialist (sli-build); reviewers: fable (plan, 2 rounds + code review)
+- Updated: 2026-12-11T05:40Z
+- Task: SHIPPED. PR #138 merged 2026-12-09 (`eb89ddf`); migration `20261110000000` applied before the merge; Edge deployed by main CI (green). Observed-sales backfill COMPLETE (126 past sales flagged; getItem cap raised to 1,200 for two days, back to 800 from 2026-12-11). Plan: `docs/decisions/SOLD_LISTING_IDENTITY_PLAN.md`. Details: `docs/COMPLETED_FEATURES.md`.
+- Follow-ups (each its own workstream): general set-aware reprint rule; numberless singles take the sealed rule branch; `admin_observed_coverage` / `ppt_sold_calibration` still count flagged sales.
+- Next: none in this workstream.
+- Blocker: none.
 
 ## outlier-condition-gap
 - Status: done
