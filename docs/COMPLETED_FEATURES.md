@@ -21,7 +21,19 @@ records kept for the paper trail their migrations cite).
 
 ---
 
-## Header search suggestions: Cards / Sealed sections, case-merged, scroll to results (search-suggest-split)
+## Sealed MSRP defaults: product-type MSRPs + per-product overrides with provenance (sealed-msrp-source)
+
+**Landed:** built 2026-12-10 on branch `msrp-check` — commit `21da412` (migration + integration test + comment fixes) plus the docs commit; **not merged, not applied to prod.** Land order: `supabase db push` (`20261114000000`, additive) then merge; no frontend or Edge behaviour change.
+
+**What it does (user's view).** Sealed products of a clean, standard type — booster pack/box/bundle, ETB, Pokemon Center ETB, sleeved pack, 3-pack and premium checklane blister — from Sword & Shield onward now show an MSRP on card detail, the catalog tile multiple, and /collection's premium-over-MSRP row, where before only 32 hand-entered products did. Hand-entered values are untouched and always win.
+
+**Surfaces.** Migration `20261114000000_sealed_retail_price_defaults.sql` (`pokemon_card_images.retail_price_source`, `trg_apply_retail_price_provenance`, `sealed_retail_price_default`, `sealed_retail_price_override`, `sealed_msrp_product_type()`, `refresh_sealed_retail_price_defaults()`, pg_cron `refresh-sealed-retail-price-defaults`); comment-only updates in `listing-admin/src/` and `_shared/listing/`.
+
+**Verified.** Migration applied inside a rolled-back transaction on a local stack holding the real 32.8k catalog: 245 of 2,933 tight-sealed products get a type default, 32 manual rows untouched, second refresh changes 0 rows, ~0.2 s. `__tests__/integration/sealedRetailPriceDefaults.integration.test.ts` (53 cases: classifier positives + conservative negatives on real names, era resolution, manual > override > feed > type_default, idempotence, hand edit tagged manual even in the refresh's transaction, override removal, invariant #8/#9 grants). Root Jest, listing-admin `tsc -b` + Vitest green.
+
+**Not verified.** Not on prod; not run via `supabase db reset` from scratch (applied on a stack missing `20261112000000`/`20261113000000`, which it does not depend on). Seed MSRPs are from retailer cross-checks, not an official feed — rows marked `!!` need operator review, and the operator's manual ME-era values disagree with them. Sold-guard benefit is small: only 6 products without a TCG price gain an MSRP (the 163 classified no-TCG-price products are mostly pre-SWSH or NULL-priced types). The UI does not label a default as an estimate.
+
+: Cards / Sealed sections, case-merged, scroll to results (search-suggest-split)
 
 **Landed:** built 2026-12-09 on branch `bug-search-bugs` — commits `76d3e68` (migration + integration test), `1cc5f87` (frontend), `700bd64` (dropdown height), plus the docs commit; **not merged, not applied to prod.** Land order: `supabase db push` (`20261113000000`, additive — the live frontend keeps working on `suggest_card_names()`) first, then merge. A follow-up cleanup migration owes the drop of `suggest_card_names()` / `pokemon_card_name_suggestions`.
 

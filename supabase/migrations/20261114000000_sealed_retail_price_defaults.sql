@@ -57,8 +57,12 @@
 --      morning. Also run once on apply.
 --
 -- Measured on a local stack holding the real 32.8k catalog (2026-12-10): of
--- 2,933 tight-sealed products, see the COMPLETED_FEATURES / where-to-start
--- note for per-type coverage.
+-- 2,933 tight-sealed products 768 classify, 245 get a type default (the rest
+-- of the classified are pre-SWSH, NULL-priced types/eras, or manual), 2,165
+-- stay unclassified on purpose. Only 6 products that lack a TCGplayer price
+-- gain an MSRP (the 163 classified no-TCG-price products are mostly pre-SWSH
+-- or NULL-priced types), so the sold-guard baseline gain is small; the gain is
+-- mostly the MSRP display.
 --
 -- Reads: retail_price_cents / retail_price_source stay anon-readable through
 -- pokemon_card_images' existing column grants + RLS. The two new tables are
