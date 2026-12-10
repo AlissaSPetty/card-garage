@@ -134,9 +134,10 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## sealed-msrp-source
 - Status: in-progress
 - Owner: lead (msrp-check session, Agent-Teams mode); ICs: ic-specialist (msrp-build), ic-generalist (msrp-research)
-- Updated: 2026-12-10T06:28Z
+- Updated: 2026-12-10T06:32Z
 - Task: Populate `pokemon_card_images.retail_price_cents` (sealed MSRP; today hand-entered only, ~nil coverage, used as sealed sold-guard fallback baseline + card-detail MSRP cell). Branch `msrp-check`.
 - Decisions (operator, 2026-12-10): Pokémon Center daily scrape REJECTED as infeasible — Incapsula blocks every request (search, sitemap) even from a residential IP with a browser UA; robots.txt disallows /prices /items. Approach: curated product-type → MSRP defaults + per-product overrides, backfilled into retail_price_cents (never overwriting a hand-entered value). Plus: research a legitimately crawlable second MSRP source.
+- Research DONE (msrp-research): no clean ToS-safe true-MSRP feed. Ruled out: pokemon.com (Incapsula, same as PC), tcgcsv (no MSRP field), PriceCharting/PPT (market price, not MSRP), Target/Walmart/GameStop (bot walls or no public API, scrape-only), Amazon PA-API (needs affiliate sales history; ListPrice != MSRP). Catalog has no UPC/GTIN column, so any feed matches on name+set. Top candidate: Best Buy Products API (free key, regularPrice vs salePrice) — coverage UNVERIFIED without a key. Recommend it as a cross-check feed, not an overwrite.
 - Next: msrp-build IC drafts migration + tests; msrp-research IC reports candidate sources. Lead verifies, then pauses for landing decision (no `supabase db push` / main push without approval).
 - Blocker: none
 
