@@ -132,12 +132,15 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## search-suggest-split
-- Status: in-progress
+- Status: paused
 - Owner: lead (bug-search-bugs session, Agent-Teams mode); IC: ic-specialist (sss-build)
-- Updated: 2026-12-10T03:49Z
-- Task: Header search dropdown → two sections (Cards first, then Sealed), 5 names each + "View more" (→ full /search for that section, landing scrolled to the results); a pick scrolls straight to the results; case-insensitive merge of suggestions (Charizard ex + Charizard EX = one row, returns both). Branch `bug-search-bugs`.
-- Decisions (operator, 2026-12-10): REVERSES 20261083000000's "case is significant" decision — suggestions and exact-name search fold case. "View more" opens /search?q=<typed>&tab=<section> (non-exact) and must land at the results, not the page top.
-- Next: IC builds PR1 (additive migration: lowercase columns, kind-aware suggestion vocab, `suggest_search_names` RPC) + PR2 (frontend) on this branch; lead verifies.
+- Updated: 2026-12-10T04:30Z
+- Task: Header search dropdown → Cards then Sealed, 5 each + "View more" (→ full /search for that section, landing at results); picks scroll to results; case-insensitive merge (Charizard ex + EX = one row, returns both). Branch `bug-search-bugs`.
+- Decisions (operator, 2026-12-10): REVERSES 20261083000000's "case is significant" decision. "View more" opens /search?q=<typed>&tab=<section> (non-exact), landing at the results.
+- Build DONE (IC, 76d3e68 migration 20261111000000 + integration test, 1cc5f87 frontend, 700bd64 dropdown max-height, ab04302 docs). New table `pokemon_search_name_suggestions` (old table + `suggest_card_names` kept for the deploy window; cleanup migration later). Real catalog: card suggestions 4,313→4,214 (97 case-merged groups), 2,561 sealed; RPC 4–26 ms.
+- LEAD VERIFIED: tsc clean, vitest 1489/1489, root jest 900/900; view restatements diffed against newest prior defs (append-only, WHERE unchanged); noop suppressor excludes the new generated cols; new RPCs SECURITY INVOKER, refresh keeps invariant-#9 revoke. IC: fresh db reset clean, integration 14/14 new (671/672 total; the 1 is the known stale pricechartingPrintingCleanup assertion), headless-Chrome pass at 1440/390px light theme logged-out.
+- Not verified: real phones, dark theme, screen reader, signed-in, prod timing.
+- Next: PAUSED for operator — (1) whether to suppress a section's fuzzy fallback when the other section has prefix hits ("booster bundle" shows Cards "Did you mean Iron Bundle"); (2) landing: push migration 20261111000000 to prod BEFORE the frontend deploys, then PR.
 - Blocker: none
 
 ## sold-listing-identity
