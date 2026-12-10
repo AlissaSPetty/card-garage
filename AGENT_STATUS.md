@@ -134,13 +134,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## search-suggest-split
 - Status: paused
 - Owner: lead (bug-search-bugs session, Agent-Teams mode); IC: ic-specialist (sss-build)
-- Updated: 2026-12-10T04:30Z
+- Updated: 2026-12-10T06:30Z
 - Task: Header search dropdown → Cards then Sealed, 5 each + "View more" (→ full /search for that section, landing at results); picks scroll to results; case-insensitive merge (Charizard ex + EX = one row, returns both). Branch `bug-search-bugs`.
 - Decisions (operator, 2026-12-10): REVERSES 20261083000000's "case is significant" decision. "View more" opens /search?q=<typed>&tab=<section> (non-exact), landing at the results.
 - Build DONE (IC, 76d3e68 migration 20261111000000 + integration test, 1cc5f87 frontend, 700bd64 dropdown max-height, ab04302 docs). New table `pokemon_search_name_suggestions` (old table + `suggest_card_names` kept for the deploy window; cleanup migration later). Real catalog: card suggestions 4,313→4,214 (97 case-merged groups), 2,561 sealed; RPC 4–26 ms.
-- LEAD VERIFIED: tsc clean, vitest 1489/1489, root jest 900/900; view restatements diffed against newest prior defs (append-only, WHERE unchanged); noop suppressor excludes the new generated cols; new RPCs SECURITY INVOKER, refresh keeps invariant-#9 revoke. IC: fresh db reset clean, integration 14/14 new (671/672 total; the 1 is the known stale pricechartingPrintingCleanup assertion), headless-Chrome pass at 1440/390px light theme logged-out.
+- LEAD VERIFIED (pre-review): view restatements diffed against newest prior defs (append-only, WHERE unchanged); noop suppressor excludes the new generated cols; new RPCs SECURITY INVOKER, refresh keeps invariant-#9 revoke.
 - Not verified: real phones, dark theme, screen reader, signed-in, prod timing.
-- Next: PAUSED for operator — (1) whether to suppress a section's fuzzy fallback when the other section has prefix hits ("booster bundle" shows Cards "Did you mean Iron Bundle"); (2) landing: push migration 20261111000000 to prod BEFORE the frontend deploys, then PR.
+- Review loop (cross-model, Fable): 4 rounds, converged (r4 clean). r1 3S+7C, r2 1S+6C, r3 1S+3C — all Fixed, none deferred/declined. Fixes are UNCOMMITTED in the worktree. Final lead re-run: tsc clean, vitest 1513/1513, root jest 900/900; IC integration 673/674 (1 = known stale pricechartingPrintingCleanup). Diff vs main: 20 files +2399/-192.
+- Next: PAUSED for operator — commit the review fixes; decide fuzzy-fallback suppression ("booster bundle" shows a Cards "Did you mean"); real-phone check of scroll/keyboard; landing = push migration 20261111000000 to prod BEFORE the frontend deploys, then PR to main.
 - Blocker: none
 
 ## sold-listing-identity
