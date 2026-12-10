@@ -7344,7 +7344,8 @@ html[data-theme="dark"] .db-card-name {
    height (empty when unowned) so art lines up across neighboring tiles. */
 /* PSA 10 price hint (paid/operator tiles only) */
 /* ── MSRP on sealed products (2026-07-25) ──────────────────────────────
-   Hand-entered retail_price_cents. Prominent by request: for sealed, "what
+   retail_price_cents (hand-entered, override, or product-type default —
+   retail_price_source, 20261114000000). Prominent by request: for sealed, "what
    did this ship at" is the reference the market price is read against, so the
    value gets a bordered band under the market price rather than a meta line,
    and the multiple ("2.4x MSRP") is printed next to it — the number people
