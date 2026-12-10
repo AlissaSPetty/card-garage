@@ -8,16 +8,25 @@
  * listingMismatchReason(), isSealed = blank card_number).
  */
 import * as qtyNamespace from "../../supabase/functions/_shared/listing/browse_item_qty.ts";
+import * as unitNamespace from "../../supabase/functions/_shared/listing/sealed_unit_class.ts";
 
 // The Edge module lives outside this ESM package, so tsx may load it as
 // CommonJS (named exports under `default`). Same helper either way.
 const qty = ((qtyNamespace as unknown as { default?: typeof qtyNamespace }).default ??
   qtyNamespace) as typeof qtyNamespace;
+const unit = ((unitNamespace as unknown as { default?: typeof unitNamespace }).default ??
+  unitNamespace) as typeof unitNamespace;
 
 export type BackfillSale = {
   id: string;
   pokemon_card_image_id: string;
   ebay_item_id: string | null;
+  /**
+   * market_observed_sales.listing_title (20261111000000): the title the qty
+   * poll judged at detection time. When present the sale is re-judged from it
+   * with zero eBay calls. Absent on rows recorded before that migration.
+   */
+  listing_title?: string | null;
 };
 
 export type BackfillCard = {
@@ -102,4 +111,56 @@ export function getItemOutcome(status: number, title: string | null): GetItemOut
 /** getItem body → title (null when absent). */
 export function getItemTitle(body: unknown): string | null {
   return qty.parseBrowseItemQty(body).title;
+}
+
+/**
+ * sealed-unit-identity: the item → title map from the sales' OWN stored
+ * listing_title (zero eBay calls). Preferred over the market_rss_cards join —
+ * it is the exact text the qty poll saw for THAT listing.
+ */
+export function storedSaleTitles(sales: readonly BackfillSale[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const s of sales) {
+    const t = (s.listing_title ?? "").trim();
+    if (s.ebay_item_id && t && !out.has(s.ebay_item_id)) out.set(s.ebay_item_id, t);
+  }
+  return out;
+}
+
+/** Title sources in priority order: the sale's own stored title, then market_rss_cards. */
+export function mergeTitleSources(
+  own: ReadonlyMap<string, string>,
+  rss: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const out = new Map(rss);
+  for (const [k, v] of own) out.set(k, v);
+  return out;
+}
+
+/**
+ * `--sealed-only`: keep only sales whose card is TIGHT sealed (blank number,
+ * blank rarity, not a code card) — the only products the sealed unit /
+ * accessory rules can re-judge. Sales on an unknown card are dropped.
+ */
+export function sealedOnlySales(
+  sales: readonly BackfillSale[],
+  cardById: ReadonlyMap<string, BackfillCard>,
+): BackfillSale[] {
+  return sales.filter((s) => {
+    const c = cardById.get(s.pokemon_card_image_id);
+    return c != null && unit.isTightSealed(c.name, c.card_number, c.rarity);
+  });
+}
+
+/**
+ * Sales of `itemId` that should get the getItem title stored in
+ * listing_title (only those still without one — never overwrite).
+ */
+export function salesNeedingTitle(
+  sales: readonly BackfillSale[],
+  itemId: string,
+): string[] {
+  return sales
+    .filter((s) => s.ebay_item_id === itemId && !(s.listing_title ?? "").trim())
+    .map((s) => s.id);
 }

@@ -7,10 +7,11 @@
  * operator tool judges the last N days (default 90 — the summary window) of
  * unflagged sales in two passes:
  *
- *   (a) FREE — join each sale's ebay_item_id to market_rss_cards.ebay_item_id
- *       and judge the stored listing_title with today's rule (re-judged, not
+ *   (a) FREE — judge with today's rule, zero eBay calls, using the sale's OWN
+ *       stored market_observed_sales.listing_title when present (the qty poll
+ *       stores it since 20261111000000 — sealed-unit-identity), else the
+ *       market_rss_cards.listing_title joined on ebay_item_id (re-judged, not
  *       the stored reason: the rule has changed since some titles were stored).
- *       Zero eBay calls.
  *   (b) getItem — the remaining distinct item ids (not judged by (a), not in
  *       market_listing_qty_ended, not handled by an earlier run) are fetched
  *       one by one THROUGH consume_browse_getitem_call(1), the qty poll's own
@@ -18,6 +19,8 @@
  *       the budget allows. It stops as soon as the budget refuses, or at
  *       --max-calls (default 200) so the pass is spread over >= 2 days.
  *       404/410 → left UNFLAGGED (ended; no title to judge) and remembered.
+ *       A fetched title is also stored in market_observed_sales.listing_title
+ *       (only where still NULL), so the next re-judge needs no call.
  *
  * Flag = set listing_mismatch_reason on the sale. Nothing is deleted. A sale
  * that passes stays NULL. market_sold_comps is never touched (invariant #1) —
@@ -29,7 +32,11 @@
  *   npm run backfill-observed-identity                         # dry run, (a) + plan for (b)
  *   npx tsx cli/backfill-observed-identity.ts --apply --free-only
  *   npx tsx cli/backfill-observed-identity.ts --apply --max-calls 200
+ *   npx tsx cli/backfill-observed-identity.ts --sealed-only        # sealed-unit-identity G5
  * Options: --days N (default 90), --max-calls N (default 200),
+ *          --sealed-only (only sales on TIGHT-sealed products: blank number,
+ *          blank rarity, not a code card — the products the sealed unit /
+ *          accessory rules re-judge; ~200 items, operator-gated),
  *          --state <path> (default ./.backfill-observed-identity.state.json —
  *          item ids already judged or 404'd, so later runs skip them).
  *
@@ -47,6 +54,10 @@ import {
   getItemTitle,
   itemsNeedingGetItem,
   judgeSalesByTitle,
+  mergeTitleSources,
+  salesNeedingTitle,
+  sealedOnlySales,
+  storedSaleTitles,
   type BackfillCard,
   type BackfillSale,
   type SaleFlag,
@@ -76,7 +87,7 @@ async function readSales(admin: SupabaseClient, days: number): Promise<BackfillS
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await admin
       .from("market_observed_sales")
-      .select("id, pokemon_card_image_id, ebay_item_id")
+      .select("id, pokemon_card_image_id, ebay_item_id, listing_title")
       .gte("observed_at", since)
       .is("listing_mismatch_reason", null)
       .not("ebay_item_id", "is", null)
@@ -152,6 +163,19 @@ async function writeFlags(admin: SupabaseClient, flags: SaleFlag[]): Promise<num
   return n;
 }
 
+async function writeTitle(admin: SupabaseClient, saleIds: string[], title: string): Promise<void> {
+  // Store the fetched title on sales that have none (never overwrite the
+  // qty poll's own reading).
+  for (const chunk of chunks(saleIds, IN_CHUNK)) {
+    const { error } = await admin
+      .from("market_observed_sales")
+      .update({ listing_title: title })
+      .in("id", chunk)
+      .is("listing_title", null);
+    if (error) throw new Error(`listing_title update: ${error.message}`);
+  }
+}
+
 function histogram(flags: SaleFlag[]): Record<string, number> {
   const h: Record<string, number> = {};
   for (const f of flags) h[f.reason] = (h[f.reason] ?? 0) + 1;
@@ -189,6 +213,7 @@ async function ebayToken(appId: string, certId: string): Promise<string> {
 async function main(): Promise<void> {
   const apply = process.argv.includes("--apply");
   const freeOnly = process.argv.includes("--free-only");
+  const sealedOnly = process.argv.includes("--sealed-only");
   const days = Number(argValue("--days") ?? "90");
   const maxCalls = Number(argValue("--max-calls") ?? "200");
   const statePath = argValue("--state") ?? "./.backfill-observed-identity.state.json";
@@ -202,19 +227,23 @@ async function main(): Promise<void> {
     console.error("--days must be > 0 and --max-calls >= 0.");
     process.exit(1);
   }
-  console.log(`target: ${new URL(url).host}  mode: ${apply ? "APPLY" : "dry run"}  window: ${days} d`);
+  console.log(
+    `target: ${new URL(url).host}  mode: ${apply ? "APPLY" : "dry run"}  window: ${days} d${sealedOnly ? "  scope: tight-sealed only" : ""}`,
+  );
   const admin = createClient(url, key, { auth: { persistSession: false } });
 
-  const sales = await readSales(admin, days);
+  const allSales = await readSales(admin, days);
+  const cards = await readCards(admin, [...new Set(allSales.map((s) => s.pokemon_card_image_id))]);
+  const sales = sealedOnly ? sealedOnlySales(allSales, cards) : allSales;
   const itemIds = [...new Set(sales.map((s) => s.ebay_item_id!).filter(Boolean))];
-  const cards = await readCards(admin, [...new Set(sales.map((s) => s.pokemon_card_image_id))]);
-  console.log(`unflagged sales: ${sales.length}  distinct items: ${itemIds.length}`);
+  console.log(`unflagged sales: ${sales.length}${sealedOnly ? ` (of ${allSales.length})` : ""}  distinct items: ${itemIds.length}`);
 
-  // ---- (a) free join to market_rss_cards.listing_title -----------------------
-  const stored = await readStoredTitles(admin, itemIds);
+  // ---- (a) free: the sale's own listing_title, else market_rss_cards ---------
+  const own = storedSaleTitles(sales);
+  const stored = mergeTitleSources(own, await readStoredTitles(admin, itemIds));
   const a = judgeSalesByTitle(sales, stored, cards);
   console.log(
-    `(a) free join: ${a.judgedItems.size} items have a stored title → ${a.flags.length} sales fail`,
+    `(a) free: ${a.judgedItems.size} items have a stored title (${own.size} from the sale itself) → ${a.flags.length} sales fail`,
     JSON.stringify(histogram(a.flags)),
   );
   if (apply) console.log(`(a) flagged ${await writeFlags(admin, a.flags)} sales`);
@@ -276,6 +305,7 @@ async function main(): Promise<void> {
       }
       const r = judgeSalesByTitle(salesByItem.get(itemId) ?? [], new Map([[itemId, title]]), cards);
       bFlags.push(...r.flags);
+      await writeTitle(admin, salesNeedingTitle(sales, itemId), title);
       judged++;
       done.add(itemId);
       await new Promise((r) => setTimeout(r, 500));
