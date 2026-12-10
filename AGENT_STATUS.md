@@ -131,6 +131,15 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## search-suggest-split
+- Status: in-progress
+- Owner: lead (bug-search-bugs session, Agent-Teams mode); IC: ic-specialist (sss-build)
+- Updated: 2026-12-10T03:49Z
+- Task: Header search dropdown → two sections (Cards first, then Sealed), 5 names each + "View more" (→ full /search for that section, landing scrolled to the results); a pick scrolls straight to the results; case-insensitive merge of suggestions (Charizard ex + Charizard EX = one row, returns both). Branch `bug-search-bugs`.
+- Decisions (operator, 2026-12-10): REVERSES 20261083000000's "case is significant" decision — suggestions and exact-name search fold case. "View more" opens /search?q=<typed>&tab=<section> (non-exact) and must land at the results, not the page top.
+- Next: IC builds PR1 (additive migration: lowercase columns, kind-aware suggestion vocab, `suggest_search_names` RPC) + PR2 (frontend) on this branch; lead verifies.
+- Blocker: none
+
 ## sold-listing-identity
 - Status: paused
 - Owner: lead (sold-listing-identity session, Agent-Teams mode); IC: ic-specialist (sli-build); cross-model reviewer: plan-reviewer (fable)
