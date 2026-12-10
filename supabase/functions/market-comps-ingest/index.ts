@@ -11,6 +11,7 @@ import {
   tcgplayerActiveFinishes,
 } from "../_shared/listing/tcg_finish_scope.ts";
 import { ingestOneCardMarketComps } from "../_shared/listing/market_comps_ingest_card.ts";
+import { attachCardRarity } from "../_shared/listing/card_rarity.ts";
 import { serviceClient } from "../_shared/listing/supabase_admin.ts";
 import type { MarketCardType } from "../_shared/listing/rss_market.ts";
 import { maintenanceGate } from "../_shared/maintenance.ts";
@@ -221,6 +222,19 @@ Deno.serve(async (req) => {
       card_set: r.card_set,
       card_number: r.card_number,
     }));
+    // sealed-unit-identity: neither RPC returns rarity, which the identity
+    // rule's tight sealed test reads. Re-read it by id; a failed read fails
+    // the batch (cron retries next tick) rather than judging with it unknown.
+    if (!error && pokemonRows.length > 0) {
+      const withRarity = await attachCardRarity(
+        admin,
+        pokemonRows as { id: string }[],
+      );
+      if (withRarity.error !== null) {
+        return json({ error: withRarity.error }, 500);
+      }
+      pokemonRows = withRarity.cards;
+    }
     const last = rows[rows.length - 1];
     if (last) {
       lastSortTs = last.sort_ts != null ? String(last.sort_ts) : null;
@@ -229,7 +243,7 @@ Deno.serve(async (req) => {
   } else {
     const r = await admin
       .from("pokemon_card_images")
-      .select("id, name, card_set, card_number")
+      .select("id, name, card_set, card_number, rarity")
       .order("id", { ascending: true })
       .range(offset, offset + batchSize - 1);
     pErr = r.error;
