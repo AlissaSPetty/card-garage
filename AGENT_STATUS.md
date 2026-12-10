@@ -132,12 +132,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## sealed-unit-identity
-- Status: in-progress
+- Status: paused
 - Owner: lead (sealed-unit-identity session, Agent-Teams mode); IC: ic-specialist (sui-measure); cross-model reviewer: fable (planned)
-- Updated: 2026-12-10T03:45Z
+- Updated: 2026-12-10T04:40Z
 - Task: Follow-up to sold-listing-identity (#138). The listing-identity rule has no notion of sealed UNIT TYPE (single unit vs display vs case), so a single booster box can be recorded against a "... Booster Box Case" (~6x) and a Booster Bundle Display against the Case. Found when "FREE Acrylic" on a sealed Display flagged `fake`. The "free acrylic" exemption was deliberately DROPPED: in the sample every "w/ acrylic case" title was a single box matched to a Case product, so the fake flag was right for the wrong reason. Branch `sealed-unit-identity`.
 - Scope (prod 2026-12-10): 301 sealed "Case" products (88 browse_estimate / 2 observed comps), 95 "Display" (17 / 0), 4,474 single-unit (756 / 15).
-- Next: Step 1 measurement (read-only + ~150 operator-approved Browse calls) by IC; lead writes plan; cross-model plan review; operator approves numbers + gates before any code.
+- Step 1 DONE (IC, 147 Browse searches, read-only): unit-class disagreement among passing listings case 10–30%, display 27–50%, [Set of N] 58–93% (260 products, 181 BE comps, searched as ONE unit), single 5–10%; 110 acrylic titles mostly single-box-under-Case; lot rule rejects genuine cases. Prototype classifier 0.92 on a blind holdout (multi recall 0.20).
+- Plan v3 agreed (lead + fable, 2 rounds): docs/decisions/SEALED_UNIT_IDENTITY_PLAN.md.
+- Next: PAUSED — operator approves numbers + gates G1–G5, then IC builds.
 - Blocker: none.
 
 ## sold-listing-identity
