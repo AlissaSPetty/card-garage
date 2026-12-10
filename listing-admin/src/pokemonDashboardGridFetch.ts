@@ -198,6 +198,16 @@ export type SealedGridFilters = {
  */
 export const SEALED_DEFAULT_SORT: SealedSortOption = "release_new";
 
+/**
+ * The key a header-suggestion pick filters on: trimmed, whitespace collapsed,
+ * lowercased — the client half of `name_base_lc` / `name_lc`
+ * (20261113000000), which fold the same way server-side. Case folding is what
+ * makes "Charizard ex" also return the "Charizard EX" printings.
+ */
+export function exactNameKey(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
 const SEALED_SORT_ORDER: Record<
   SealedSortOption,
   { column: string; ascending: boolean; unreleasedLast?: boolean }
@@ -232,12 +242,21 @@ export function fetchSealedDashboardGrid(args: {
   /** Rows per page. Defaults to SEALED_PRODUCTS_PAGE_SIZE (the dashboard's);
    *  the /search page passes a smaller value. */
   pageSize?: number;
+  /**
+   * Exact-name search (header autocomplete Sealed pick): when set, the name
+   * match is `.eq("name_lc", exactNameKey(exactName))` — the view's
+   * case-folded, whitespace-collapsed FULL name, the key
+   * `suggest_search_names()` counted (20261113000000) — instead of the
+   * ladder filter; `nameTier`/`filters.name` are ignored. Category/series/set
+   * filters and sort still AND on top.
+   */
+  exactName?: string;
   /** TanStack Query's signal — aborting cancels the PostgREST request (and its
    *  DB statement) when the key changes mid-flight, instead of letting every
    *  abandoned fetch run to completion server-side. */
   signal?: AbortSignal;
 }): Promise<DashboardGridQueryResult> {
-  const { page, filters, nameTier = 2, pageSize = SEALED_PRODUCTS_PAGE_SIZE, signal } = args;
+  const { page, filters, nameTier = 2, pageSize = SEALED_PRODUCTS_PAGE_SIZE, exactName, signal } = args;
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
   let q = supabase
@@ -250,8 +269,10 @@ export function fetchSealedDashboardGrid(args: {
   // leads with its set, so "elite trainer box surging" is a normal thing to
   // type and returns nothing as a phrase — but "surging sparks booster box"
   // IS a phrase, and tier 0 keeps its exact old result set.
-  const sealedNameFilter = nameSearchFilterForTier(filters.name, nameTier);
-  if (sealedNameFilter?.kind === "phrase") {
+  const sealedNameFilter = exactName ? null : nameSearchFilterForTier(filters.name, nameTier);
+  if (exactName) {
+    q = q.eq("name_lc", exactNameKey(exactName));
+  } else if (sealedNameFilter?.kind === "phrase") {
     q = q.ilike("name", sealedNameFilter.pattern);
   } else if (sealedNameFilter?.kind === "patterns") {
     for (const pat of sealedNameFilter.patterns) q = q.filter("name", "imatch", pat);
@@ -490,13 +511,15 @@ export function fetchPokemonDashboardGrid(args: {
   pageSize?: number;
   /**
    * Exact-name search (header autocomplete pick, SiteHeader.tsx /
-   * nameSuggestions.ts): when set, the name match is `.eq("name_base",
-   * exactName)` instead of the tokenized/ladder filter — `name_base` already
-   * has print-run qualifiers stripped server-side, so this is the same column
-   * `suggest_card_names()` counted. `nameTier`/`filters.name`'s omnibox parse
-   * are skipped entirely in this mode; every OTHER filter (series/set/card #/
-   * rarity/owned) and sort still ANDs on top exactly as normal. Never set for
-   * sealed (fetchSealedDashboardGrid has no equivalent) or the dashboard path.
+   * nameSuggestions.ts): when set, the name match is `.eq("name_base_lc",
+   * exactNameKey(exactName))` instead of the tokenized/ladder filter —
+   * `name_base_lc` is the case-folded base name (print-run qualifiers
+   * stripped server-side), the same key `suggest_search_names()` counted, so
+   * "Charizard ex" returns the ex AND EX printings (20261113000000).
+   * `nameTier`/`filters.name`'s omnibox parse are skipped entirely in this
+   * mode; every OTHER filter (series/set/card #/rarity/owned) and sort still
+   * ANDs on top exactly as normal. Never set on the dashboard path; sealed
+   * has its own `exactName` on fetchSealedDashboardGrid.
    */
   exactName?: string;
   /** See fetchSealedDashboardGrid — cancels the server-side query on abort. */
@@ -570,12 +593,13 @@ export function fetchPokemonDashboardGrid(args: {
       }
     };
     if (exactName) {
-      // Header autocomplete pick: match the exact (qualifier-stripped) name
-      // the suggestion counted, not a word/prefix search over the typed term.
+      // Header autocomplete pick: match the exact (qualifier-stripped,
+      // case-folded) name the suggestion counted, not a word/prefix search
+      // over the typed term.
       // The omnibox parse below is skipped entirely — an exact pick carries no
       // collector number to extract, and the dedicated Card # field still ANDs
       // on top via addIlike() further down.
-      q = q.eq("name_base", exactName);
+      q = q.eq("name_base_lc", exactNameKey(exactName));
     } else {
       // The search box is an omnibox: "Charizard 199/165" carries a name AND a
       // collector number, because that is what is printed on the card in the

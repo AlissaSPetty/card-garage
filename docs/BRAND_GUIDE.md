@@ -71,6 +71,7 @@ Defined in `listing-admin/src/styles.css` under `html[data-theme="dark"]` (`styl
 | `--cg-border` | `#5e5e66` | Borders, dividers |
 | `--cg-text` | `#f8f8f6` | Primary text |
 | `--cg-text-muted` | `#bdbdc2` | Muted body copy (~4.9–6.2:1 — use the *lightest* muted token, never dimmer; invariant #10) |
+| `--cg-select-chevron` | data-URI chevron, stroke `#bcb2ce` (light `:root`: `#696276`) | The `ui/Select` dropdown arrow — a data URI can't read `currentColor`, so it is one token per theme, stroked in that theme's `--cg-text-muted` |
 | `--cg-label` | `oklch(70% 0.1 240)` ≈ sky blue | Section labels & stat headings |
 | `--cg-meta` | `oklch(62% 0.08 240)` ≈ muted sky | Supporting metadata (timestamps, set info, secondary counts) |
 | `--cg-accent` | `oklch(72% 0.18 300)` ≈ `#b786ff` violet | **Primary action**; booster boxes in charts |

@@ -19,6 +19,7 @@ import {
   type GuardRejectionSummary,
 } from "./guardRejectionNotes";
 import { failedGroupEffectivelyAcked as failedGroupIsAcked } from "./failedGroupAck";
+import { Select } from "./ui";
 
 type Props = {
   session: Session;
@@ -1025,7 +1026,7 @@ export default function AdminPage(_props: Props) {
             </button>
             <label className="pagination-page-inline">
               <span className="tabular-nums">Page</span>
-              <select
+              <Select
                 className="pagination-page-select"
                 value={ingestPageSafe}
                 disabled={ingestFetching}
@@ -1035,7 +1036,7 @@ export default function AdminPage(_props: Props) {
                 {Array.from({ length: ingestTotalPages }, (_, i) => i + 1).map((p) => (
                   <option key={p} value={p}>{p}</option>
                 ))}
-              </select>
+              </Select>
               <span className="tabular-nums">of {ingestTotalPages}</span>
             </label>
             <button

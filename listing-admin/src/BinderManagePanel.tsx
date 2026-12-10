@@ -33,7 +33,7 @@ import {
   useUnarchiveBinder,
   type BinderMember,
 } from "./useBinder";
-import { IconClose, IconPencil, IconTrash } from "./ui";
+import { IconClose, IconPencil, IconTrash, Select } from "./ui";
 
 /**
  * BinderManagePanel — the owner/collaborator controls for a shared binder,
@@ -891,7 +891,7 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
                 <label className="cg-binder-importlabel" htmlFor="cg-binder-import-source">
                   Import from:
                 </label>
-                <select
+                <Select
                   id="cg-binder-import-source"
                   className="cg-binder-input cg-binder-importselect"
                   value={importSourceId}
@@ -907,7 +907,7 @@ function Panel({ session, collectionId }: { session: Session; collectionId: stri
                       {c.is_default ? `${c.name} (personal)` : c.name}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <button
                   type="submit"
                   className="cg-cd-btn cg-cd-btn--primary"

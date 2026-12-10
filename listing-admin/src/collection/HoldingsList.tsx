@@ -40,6 +40,7 @@ import {
   type HoldingsGrouping,
   type HoldingsSort,
 } from "./collectionMetrics";
+import { Select } from "../ui";
 
 /**
  * HoldingsList.tsx — module 10 of the Ledger design: the actual inventory,
@@ -229,7 +230,7 @@ export default function HoldingsList({
       >
         <label className="cg-cd-select">
           <span className="sr-only">Group by</span>
-          <select
+          <Select
             value={grouping}
             onChange={(event) => setGrouping(event.target.value as HoldingsGrouping)}
           >
@@ -238,18 +239,18 @@ export default function HoldingsList({
                 Group: {option.label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
 
         <label className="cg-cd-select">
           <span className="sr-only">Sort by</span>
-          <select value={sort} onChange={(event) => setSort(event.target.value as HoldingsSort)}>
+          <Select value={sort} onChange={(event) => setSort(event.target.value as HoldingsSort)}>
             {SORT_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 Sort: {option.label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
 
         {hasGraded && (

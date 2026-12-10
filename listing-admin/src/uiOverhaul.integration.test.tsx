@@ -180,7 +180,7 @@ function loc() {
 }
 
 function searchBox() {
-  return screen.getAllByLabelText("Search cards")[0] as HTMLInputElement;
+  return screen.getAllByLabelText("Search cards and sealed products")[0] as HTMLInputElement;
 }
 
 beforeEach(() => {
@@ -316,7 +316,7 @@ describe("Search routing + Cmd/K (D12)", () => {
   it("navigates to /search?q=... after the debounce as the user types", async () => {
     renderApp("/");
     await flush();
-    expect(screen.getAllByLabelText("Search cards").length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText("Search cards and sealed products").length).toBeGreaterThan(0);
 
     fireEvent.change(searchBox(), { target: { value: "charizard" } });
     expect(loc()).toBe("/"); // debounce still pending

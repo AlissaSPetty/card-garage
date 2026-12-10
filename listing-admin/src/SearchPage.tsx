@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { Theme } from "./theme";
@@ -50,6 +50,8 @@ import { logZeroResultSearch } from "./searchTelemetry";
 import { useSearchLadder } from "./useSearchLadder";
 import { useCardRarities } from "./cardRarities";
 import SearchSuggestionNotice from "./SearchSuggestionNotice";
+import { isCoarsePointer, resultsScrollBehavior, wantsScrollToResults } from "./searchScroll";
+import { Select } from "./ui";
 
 type Props = {
   session: Session | null;
@@ -61,6 +63,11 @@ type Props = {
 // Search results show a compact 8 per page, per section, before paginating —
 // smaller than the dashboard's full-page grid (both fetches take a pageSize).
 const SEARCH_PAGE_SIZE = 8;
+
+// How long after a header pick the scroll-to-results latch may still
+// re-assert once the active section's data lands. Bounded so a very slow
+// response can never scroll the page long after the user stopped expecting it.
+const SCROLL_REASSERT_WINDOW_MS = 8000;
 
 // Set-dropdown label: drop any leading prefix up to and including the first
 // ":" (e.g. "ME05: Pitch Black" → "Pitch Black"). Display only — the option
@@ -134,12 +141,18 @@ export default function SearchPage({ session }: Props) {
   const trimmed = q.trim();
   const enabled = trimmed.length > 0;
   // Header autocomplete pick (SiteHeader.tsx / nameSuggestions.ts):
-  // /search?q=<name>&exact=1 means "search name_base = q exactly", not a typed
-  // query — so the singles section bypasses the whole relaxation
-  // ladder/typo-correction/zero-result-logging machinery below rather than
-  // treating this as a fuzzy search that happens to have one obvious answer.
-  // Sealed is unaffected — it keeps its normal contains search on q.
-  const exact = searchParams.get("exact") === "1";
+  // /search?q=<name>&exact=1&tab=cards|sealed means "search the picked
+  // section for exactly this (case-folded) name", not a typed query — so THAT
+  // section bypasses the whole relaxation ladder/typo-correction/zero-result-
+  // logging machinery below rather than treating this as a fuzzy search that
+  // happens to have one obvious answer. The OTHER section keeps its normal
+  // search on q (its tab count stays a real "other matches" count).
+  //
+  // `exact=1` applies to the active tab; switching tabs pins it to the
+  // section it was picked in (`exact=cards|sealed`, see setActiveTab) so the
+  // other tab never inherits an exact filter it was not picked for. Old
+  // `exact=1` links with no tab land on Cards, exactly as before.
+  const exactParam = searchParams.get("exact");
 
   const { view, setView } = useCatalogView();
 
@@ -211,8 +224,38 @@ export default function SearchPage({ session }: Props) {
 
   // Cards and sealed are shown one at a time behind a segmented toggle (both
   // queries still run so the tab counts are live). Defaults to Cards.
-  const activeTab: "cards" | "sealed" = searchParams.get("tab") === "sealed" ? "sealed" : "cards";
-  const setActiveTab = (tab: "cards" | "sealed") => setParams((p) => assign(p, "tab", tab, "cards"));
+  //
+  // Auto tab (2026-12-10): with NO tab param and no exact pick, a term whose
+  // Cards section ends up empty after the whole singles ladder (relaxation +
+  // typo correction) while Sealed has rows ("booster bundle") lands on the
+  // Sealed tab — see the decision effect below. Held as page STATE keyed by
+  // the term, never written to the URL: the header carries every /search
+  // param into the next typed term, so a `tab=sealed` written here would pin
+  // Sealed for every later term ("charizard" included). In state, a new term
+  // simply re-evaluates, nothing is navigated (no history entry, nothing for
+  // the scroll latch to react to), and a tab param or a tab click always wins.
+  const tabParam = searchParams.get("tab");
+  const [autoTab, setAutoTab] = useState<{ term: string; sealed: boolean } | null>(null);
+  const autoSealed =
+    tabParam === null && exactParam === null && autoTab !== null && autoTab.term === trimmed && autoTab.sealed;
+  const activeTab: "cards" | "sealed" =
+    tabParam === "sealed" ? "sealed" : tabParam === "cards" ? "cards" : autoSealed ? "sealed" : "cards";
+  const exactSection: "cards" | "sealed" | null =
+    exactParam === "cards" || exactParam === "sealed"
+      ? exactParam
+      : exactParam === "1"
+        ? activeTab
+        : null;
+  const singlesExact = exactSection === "cards";
+  const sealedExact = exactSection === "sealed";
+  const setActiveTab = (tab: "cards" | "sealed") =>
+    setParams((p) => {
+      if (p.get("exact") === "1") p.set("exact", activeTab);
+      // A click is explicit: while the auto tab shows Sealed, "Cards" must be
+      // written out (absent would mean "auto" again, i.e. Sealed).
+      if (autoSealed && tab === "cards") p.set("tab", "cards");
+      else assign(p, "tab", tab, "cards");
+    });
 
   // Singles section — search-driven, so the default sort is relevance.
   const singlesSeries = searchParams.get("cseries") ?? ""; // series GROUP key
@@ -289,7 +332,11 @@ export default function SearchPage({ session }: Props) {
     });
   // "Show all matches" — drops exact-name mode and reruns the SAME typed term
   // through the normal ladder/typo-correction path.
-  const clearExact = () => setParams((p) => { p.delete("exact"); p.delete("cpage"); });
+  const clearExact = () =>
+    setParams((p) => {
+      p.delete("exact");
+      p.delete(exactSection === "sealed" ? "spage" : "cpage");
+    });
 
   // Sealed setters
   const setSealedSeries = (value: string) =>
@@ -324,10 +371,18 @@ export default function SearchPage({ session }: Props) {
 
   // When the header changes the query, reset both sections to page 1 (guarded
   // by a ref so it fires only on a real q change, never on our own writes).
+  //
+  // Only when there IS a page param to drop: setSearchParams always
+  // navigates, so an unconditional reset issued a REPLACE to the identical
+  // URL on every q change — a wasted re-render and a fresh location.key that
+  // also dropped router state (the header pick's scroll-to-results intent).
+  // A pick / View more URL never carries cpage/spage, so with this guard no
+  // page-made navigation follows a scroll-state navigation.
   const prevTrimmedRef = useRef(trimmed);
   useEffect(() => {
     if (prevTrimmedRef.current === trimmed) return;
     prevTrimmedRef.current = trimmed;
+    if (!searchParams.has("cpage") && !searchParams.has("spage")) return;
     setParams(
       (p) => {
         p.delete("cpage");
@@ -335,7 +390,7 @@ export default function SearchPage({ session }: Props) {
       },
       { replace: true },
     );
-  }, [trimmed, setParams]);
+  }, [trimmed, searchParams, setParams]);
 
   // ── Filter option data ──────────────────────────────────────────────────────
   const seriesGroupsQuery = useQuery({
@@ -459,7 +514,14 @@ export default function SearchPage({ session }: Props) {
     // rarity routing for free (useSearchLadder's inactive branch returns
     // `name: term` / `typedExhausted: false` / `suggestion: null` /
     // `routedRarityValues: []`), so there is nothing else to special-case.
-    enabled: enabled && !exact,
+    //
+    // Disabled for an exact pick in EITHER section, not just this one: the
+    // picked name is not something the user typed, so the other section
+    // searches it as a plain phrase (tier 0) — no relaxation, no "did you
+    // mean", and no zero-result log. A Sealed pick's full product name would
+    // otherwise walk the whole Cards ladder, come up empty and be logged as a
+    // failed search on nearly every sealed pick.
+    enabled: enabled && exactSection === null,
     optedOut: suggestionOptedOut,
     // Singles only, and an explicit dropdown pick wins over an inferred one —
     // see the same gate on the dashboard.
@@ -468,7 +530,8 @@ export default function SearchPage({ session }: Props) {
   const sealedLadder = useSearchLadder({
     term: trimmed,
     scopeKey: JSON.stringify(["sealed", sealedSeries, sealedSet, sealedCategory]),
-    enabled,
+    // Same exact-mode bypass as singles (either section's pick disables it).
+    enabled: enabled && exactSection === null,
     optedOut: suggestionOptedOut,
   });
   const singlesSuggestion = singlesLadder.suggestion;
@@ -506,7 +569,7 @@ export default function SearchPage({ session }: Props) {
       // Exact mode is its own key segment — the fetch shape (name_base `.eq`)
       // is unrelated to any tier, so it must never collide with a tiered
       // cache entry for the same name.
-      exact ? "exact" : singlesLadder.tier,
+      singlesExact ? "exact" : singlesLadder.tier,
       singlesPage,
       singlesSeries,
       singlesSet,
@@ -524,7 +587,7 @@ export default function SearchPage({ session }: Props) {
         page: singlesPage,
         pageSize: SEARCH_PAGE_SIZE,
         nameTier: singlesLadder.tier,
-        exactName: exact ? trimmed : undefined,
+        exactName: singlesExact ? trimmed : undefined,
         filters: {
           ...EMPTY_POKEMON_CARD_FILTERS,
           name: singlesName,
@@ -543,7 +606,17 @@ export default function SearchPage({ session }: Props) {
   });
 
   const sealedQuery = useQuery({
-    queryKey: ["search-sealed", sealedName, sealedLadder.tier, sealedPage, sealedSeries, sealedSet, sealedCategory, sealedSort],
+    queryKey: [
+      "search-sealed",
+      sealedName,
+      // Exact mode is its own key segment, never colliding with a tier.
+      sealedExact ? "exact" : sealedLadder.tier,
+      sealedPage,
+      sealedSeries,
+      sealedSet,
+      sealedCategory,
+      sealedSort,
+    ],
     enabled,
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
@@ -552,6 +625,7 @@ export default function SearchPage({ session }: Props) {
         page: sealedPage,
         pageSize: SEARCH_PAGE_SIZE,
         nameTier: sealedLadder.tier,
+        exactName: sealedExact ? trimmed : undefined,
         filters: {
           name: sealedName,
           category: sealedCategory,
@@ -591,6 +665,36 @@ export default function SearchPage({ session }: Props) {
     reportSealed(sealedSettled, sealedEmpty);
   }, [reportSealed, sealedSettled, sealedEmpty, sealedLadder.name, sealedLadder.tier]);
 
+  // ── Auto tab decision (see `autoTab` above) ─────────────────────────────
+  // Decided ONCE per term, as soon as the answer is final: Cards with rows ->
+  // stay; Cards empty with its ladder FINISHED (every rung and the rescue
+  // tried — never mid-ladder, while a relaxation or correction may still find
+  // cards) and Sealed settled -> Sealed if it has rows. Once decided the term
+  // never flips again (a later card filter emptying the grid does not bounce
+  // the user to Sealed); a new term starts over.
+  useEffect(() => {
+    if (!enabled || tabParam !== null || exactParam !== null) return;
+    if (autoTab?.term === trimmed) return;
+    if (singlesSettled && !singlesEmpty) {
+      setAutoTab({ term: trimmed, sealed: false });
+      return;
+    }
+    if (!(singlesSettled && singlesEmpty && singlesLadder.finished)) return;
+    if (!sealedSettled) return;
+    setAutoTab({ term: trimmed, sealed: !sealedEmpty });
+  }, [
+    enabled,
+    tabParam,
+    exactParam,
+    autoTab,
+    trimmed,
+    singlesSettled,
+    singlesEmpty,
+    singlesLadder.finished,
+    sealedSettled,
+    sealedEmpty,
+  ]);
+
   // Per-section zero-result logging — the only signal an operator gets that
   // search failed.
   //
@@ -605,24 +709,28 @@ export default function SearchPage({ session }: Props) {
   //
   // logZeroResultSearch() de-dupes per session, so this fires once per term,
   // and the corrected spelling is never passed to it.
+  //
+  // Never in exact mode (either section): an autocomplete pick is not a typed
+  // query. The ladders are already disabled then, so typedExhausted is false;
+  // the explicit guard keeps that true if the ladder wiring ever changes.
   useEffect(() => {
-    if (!enabled || !singlesLadder.typedExhausted) return;
+    if (!enabled || exactSection !== null || !singlesLadder.typedExhausted) return;
     logZeroResultSearch({
       query: trimmed,
       hadSeriesFilter: singlesSeries.trim() !== "",
       hadSetFilter: singlesSet.trim() !== "",
       catalogMode: "singles",
     });
-  }, [enabled, trimmed, singlesLadder.typedExhausted, singlesSeries, singlesSet]);
+  }, [enabled, exactSection, trimmed, singlesLadder.typedExhausted, singlesSeries, singlesSet]);
   useEffect(() => {
-    if (!enabled || !sealedLadder.typedExhausted) return;
+    if (!enabled || exactSection !== null || !sealedLadder.typedExhausted) return;
     logZeroResultSearch({
       query: trimmed,
       hadSeriesFilter: sealedSeries.trim() !== "",
       hadSetFilter: sealedSet.trim() !== "",
       catalogMode: "sealed",
     });
-  }, [enabled, trimmed, sealedLadder.typedExhausted, sealedSeries, sealedSet]);
+  }, [enabled, exactSection, trimmed, sealedLadder.typedExhausted, sealedSeries, sealedSet]);
 
   // Owned/Trend chips filter the current page client-side (the queries are
   // server-paginated), matching the dashboard.
@@ -650,6 +758,110 @@ export default function SearchPage({ session }: Props) {
       ? "best match"
       : SORT_LABELS[singlesSort];
 
+  // ── Scroll to results on a header-dropdown pick / "View more" ────────────
+  // SiteHeader navigates with router state { scrollToResults: true }
+  // (searchScroll.ts). Keyed on `location.key`, NOT on mount: when already on
+  // /search the page does not remount, and each pick is a new history entry
+  // (or a replaced one, for an identical URL — still a new key). The results
+  // anchor (notices + grid) renders as soon as q is non-empty — CatalogGrid
+  // shows its loading state inside it — so:
+  //
+  //   1. On the pick's navigation: scroll immediately, and move focus to the
+  //      results region (tabIndex -1, preventScroll) — that drops the mobile
+  //      keyboard AND leaves a keyboard user's focus next to the results
+  //      instead of on <body>. Never on a POP (Back/Forward): the state lives
+  //      on the history entry, and returning to it must not yank the page.
+  //   2. ARM a one-shot latch for up to two follow-up re-asserts, each at
+  //      most once: (a) when the active section's data lands, if it had not
+  //      landed yet (the filter bar / grid filling in shifts layout under a
+  //      smooth scroll) — if it HAS already landed nothing waits for it, so a
+  //      later unrelated refetch can never fire a leftover scroll; (b) on
+  //      touch devices, the first visualViewport HEIGHT INCREASE — the
+  //      on-screen keyboard closing after the pick shifts layout after the
+  //      immediate scroll (a rotation to landscape or any other shrink does
+  //      not count). Nothing to wait for -> nothing armed.
+  //   3. The latch owns its own lifetime: disarmed when its last trigger has
+  //      fired, when the user interacts in any way (wheel, touch, pointer,
+  //      key — covering keyboard scrolling and scrollbar drags), after a
+  //      bounded window, on unmount, and on any OTHER navigation (a
+  //      filter/sort/tab change is the user moving on). No page-made
+  //      navigation follows a pick (the page-reset replace above only runs
+  //      when a cpage/spage is present, which a pick URL never carries).
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const resultsRef = useRef<HTMLDivElement>(null);
+  type ScrollLatch = { awaitLanding: boolean; awaitViewport: boolean; dispose: () => void };
+  const latchRef = useRef<ScrollLatch | null>(null);
+  const scrollToResults = useCallback(() => {
+    const el = resultsRef.current;
+    if (!el || typeof el.scrollIntoView !== "function") return;
+    el.scrollIntoView({ block: "start", behavior: resultsScrollBehavior() });
+  }, []);
+  const disarmScrollLatch = useCallback(() => {
+    const latch = latchRef.current;
+    latchRef.current = null;
+    latch?.dispose();
+  }, []);
+  /** Fires one of the latch's triggers; disarms once none is left. */
+  const fireScrollLatch = useCallback(
+    (trigger: "awaitLanding" | "awaitViewport") => {
+      const latch = latchRef.current;
+      if (!latch || !latch[trigger]) return;
+      latch[trigger] = false;
+      scrollToResults();
+      if (!latch.awaitLanding && !latch.awaitViewport) disarmScrollLatch();
+    },
+    [disarmScrollLatch, scrollToResults],
+  );
+  const armScrollLatch = useCallback(
+    (awaitLanding: boolean, awaitViewport: boolean) => {
+      disarmScrollLatch();
+      const viewport = awaitViewport && typeof window !== "undefined" ? (window.visualViewport ?? null) : null;
+      if (!awaitLanding && !viewport) return;
+      const events = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+      const cancel = () => disarmScrollLatch();
+      // Keyboard CLOSING grows the visual viewport; only that counts.
+      const armedHeight = viewport?.height ?? 0;
+      const onViewportResize = () => {
+        if (viewport && viewport.height > armedHeight) fireScrollLatch("awaitViewport");
+      };
+      for (const ev of events) window.addEventListener(ev, cancel, { capture: true, passive: true });
+      viewport?.addEventListener("resize", onViewportResize);
+      const timer = window.setTimeout(cancel, SCROLL_REASSERT_WINDOW_MS);
+      latchRef.current = {
+        awaitLanding,
+        awaitViewport: !!viewport,
+        dispose: () => {
+          for (const ev of events) window.removeEventListener(ev, cancel, { capture: true });
+          viewport?.removeEventListener("resize", onViewportResize);
+          window.clearTimeout(timer);
+        },
+      };
+    },
+    [disarmScrollLatch, fireScrollLatch],
+  );
+  useEffect(() => disarmScrollLatch, [disarmScrollLatch]);
+
+  const activeSectionQuery = activeTab === "cards" ? singlesQuery : sealedQuery;
+  const activeSectionLanded =
+    activeSectionQuery.isSuccess && !activeSectionQuery.isPlaceholderData && !activeSectionQuery.isFetching;
+
+  useEffect(() => {
+    if (navigationType !== "POP" && wantsScrollToResults(location.state)) {
+      scrollToResults();
+      resultsRef.current?.focus({ preventScroll: true });
+      armScrollLatch(!activeSectionLanded, isCoarsePointer());
+      return;
+    }
+    disarmScrollLatch();
+    // Runs per navigation only; location.state / navigationType /
+    // activeSectionLanded are read for the navigation that just happened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
+  useEffect(() => {
+    if (activeSectionLanded) fireScrollLatch("awaitLanding");
+  }, [activeSectionLanded, fireScrollLatch]);
+
   function OwnedChips({ value, onChange }: { value: OwnedFilterOption; onChange: (v: OwnedFilterOption) => void }) {
     return (
       <div className="db-chip-row" role="group" aria-label="Owned filter">
@@ -666,6 +878,24 @@ export default function SearchPage({ session }: Props) {
       </div>
     );
   }
+
+  // Header autocomplete pick: an exact-name search, not a typed query — so
+  // this is a statement of fact, not a correction, and reuses
+  // SearchSuggestionNotice's classes rather than its component (the shape is
+  // different: no "did you mean", no rarity clause, and the undo clears
+  // `exact` rather than pinning a typed term). Rendered in whichever section
+  // the pick was for.
+  const exactNotice = (
+    <div className="search-suggest" role="status">
+      <span className="search-suggest-applied">
+        Exact name: <strong>“{trimmed}”</strong>
+      </span>
+      <span className="search-suggest-sep" aria-hidden>·</span>
+      <button type="button" className="search-suggest-undo" onClick={clearExact}>
+        Show all matches
+      </button>
+    </div>
+  );
 
   return (
     <div className="app-shell">
@@ -719,7 +949,7 @@ export default function SearchPage({ session }: Props) {
                 <div className="db-filter-row">
                   <div className="db-filter-field">
                     <div className="db-filter-label">Series</div>
-                    <select
+                    <Select
                       value={mainGroupSelectValue}
                       disabled={!seriesBootstrapped}
                       onChange={(e) => pickSinglesSeries(e.target.value)}
@@ -731,11 +961,11 @@ export default function SearchPage({ session }: Props) {
                       {mainSeriesGroups.map((g) => (
                         <option key={g.groupKey} value={g.groupKey}>{g.displayName}</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                   <div className="db-filter-field">
                     <div className="db-filter-label">Set</div>
-                    <select
+                    <Select
                       value={singlesSet}
                       disabled={!seriesBootstrapped || singlesSetOptionsQuery.isPending}
                       onChange={(e) => pickSinglesSet(e.target.value)}
@@ -752,7 +982,7 @@ export default function SearchPage({ session }: Props) {
                       {singlesSetOptions.map((s) => (
                         <option key={s} value={s}>{stripSetColonPrefix(setLabelForGroup(singlesSeries.trim(), s))}</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                   <div className="db-filter-field">
                     <div className="db-filter-label">Card #</div>
@@ -774,7 +1004,7 @@ export default function SearchPage({ session }: Props) {
                       onChange={handleSinglesRarityChange}
                       loading={rarityVocabulary.isLoading}
                     />
-                    <select
+                    <Select
                       value={secondaryGroupSelectValue}
                       disabled={!seriesBootstrapped}
                       onChange={(e) => pickSinglesSeries(e.target.value)}
@@ -786,7 +1016,7 @@ export default function SearchPage({ session }: Props) {
                       {secondarySeriesGroups.map((g) => (
                         <option key={g.groupKey} value={g.groupKey}>{g.displayName}</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                 </div>
               </div>
@@ -825,23 +1055,8 @@ export default function SearchPage({ session }: Props) {
                 </button>
               </div>
 
-              {/* Header autocomplete pick: an exact-name search, not a typed
-                  query — so this is a statement of fact, not a correction, and
-                  reuses SearchSuggestionNotice's classes rather than its
-                  component (the shape is different: no "did you mean", no
-                  rarity clause, and the undo clears `exact` rather than
-                  pinning a typed term). */}
-              {exact && (
-                <div className="search-suggest" role="status">
-                  <span className="search-suggest-applied">
-                    Exact name: <strong>“{trimmed}”</strong>
-                  </span>
-                  <span className="search-suggest-sep" aria-hidden>·</span>
-                  <button type="button" className="search-suggest-undo" onClick={clearExact}>
-                    Show all matches
-                  </button>
-                </div>
-              )}
+              <div ref={resultsRef} className="search-results" role="region" tabIndex={-1} aria-label="Card results">
+              {singlesExact && exactNotice}
 
               {/* Auto-applied typo correction says so, and offers the way
                   back — searchSuggest.ts. Only ever shown after the term as
@@ -883,6 +1098,7 @@ export default function SearchPage({ session }: Props) {
                 stepperBlockedReason={cardWriteGate.reason}
                 onError={setError}
               />
+              </div>
             </section>
             )}
 
@@ -895,7 +1111,7 @@ export default function SearchPage({ session }: Props) {
                 <div className="db-filter-row">
                   <div className="db-filter-field">
                     <div className="db-filter-label">Series</div>
-                    <select
+                    <Select
                       value={sealedSeries}
                       disabled={sealedSeriesOptionsQuery.isPending}
                       onChange={(e) => setSealedSeries(e.target.value)}
@@ -908,11 +1124,11 @@ export default function SearchPage({ session }: Props) {
                       {sealedSeriesOptions.map((r) => (
                         <option key={r.series} value={r.series}>{r.label}</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                   <div className="db-filter-field">
                     <div className="db-filter-label">Set</div>
-                    <select
+                    <Select
                       value={sealedSet}
                       disabled={sealedSetOptionsQuery.isPending}
                       onChange={(e) => setSealedSet(e.target.value)}
@@ -925,7 +1141,7 @@ export default function SearchPage({ session }: Props) {
                       {sealedSetOptions.map((s) => (
                         <option key={s} value={s}>{stripSetColonPrefix(s)}</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                   <div className="db-filter-field db-filter-field--chips db-filter-field--category">
                     <div className="db-filter-label">Product category</div>
@@ -967,6 +1183,9 @@ export default function SearchPage({ session }: Props) {
                 </button>
               </div>
 
+              <div ref={resultsRef} className="search-results" role="region" tabIndex={-1} aria-label="Sealed product results">
+              {sealedExact && exactNotice}
+
               {sealedSuggestion && (
                 <SearchSuggestionNotice
                   suggestion={sealedSuggestion}
@@ -999,6 +1218,7 @@ export default function SearchPage({ session }: Props) {
                 stepperBlockedReason={cardWriteGate.reason}
                 onError={setError}
               />
+              </div>
             </section>
             )}
           </>

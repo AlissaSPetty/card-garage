@@ -23,6 +23,7 @@ export {
   type ButtonFamily,
   type ButtonVariant,
 } from "./Button";
+export { Select, type SelectProps } from "./Select";
 export { default as PaidLock, type PaidLockProps, type PaidLockVariant } from "./PaidLock";
 export {
   IconUpload,

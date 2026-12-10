@@ -28,6 +28,7 @@ import {
 } from "./csvImport/matchCsvRowToCard";
 import { importCollectionRows, type ResolvedImportRow } from "./csvImport/importCollectionRows";
 import { IconClose } from "./ui/icons";
+import { Select } from "./ui";
 
 const SEALED_CARD_TYPE = "Normal";
 
@@ -335,7 +336,7 @@ export default function CollectionCsvImportModal({
                           ) : row.match?.status === "not_found" ? (
                             <span className="db-csv-status db-csv-status--error">Not found</span>
                           ) : row.match?.status === "ambiguous" ? (
-                            <select
+                            <Select
                               value={row.manualCardId ?? ""}
                               onChange={(e) =>
                                 setRows((prev) =>
@@ -351,7 +352,7 @@ export default function CollectionCsvImportModal({
                               {row.match.candidates.map((c) => (
                                 <option key={c.id} value={c.id}>{candidateLabel(c)}</option>
                               ))}
-                            </select>
+                            </Select>
                           ) : (
                             "—"
                           )}

@@ -26,6 +26,7 @@ import {
   type OutlierSide,
   type PcFlag,
 } from "./outlierReview";
+import { Select } from "./ui";
 
 /**
  * Sold Comp Outliers panel on /admin, with bulk review (data-audit PR 9,
@@ -231,7 +232,7 @@ export default function SoldCompOutlierPanel() {
       <div className="outlier-filters" role="group" aria-label="Outlier filters" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center", marginBottom: "0.5rem" }}>
         <label className="text-xs">
           Source{" "}
-          <select
+          <Select
             aria-label="Source"
             value={filters.source ?? ""}
             onChange={(e) => setFilters({ ...filters, source: e.target.value || null })}
@@ -242,11 +243,11 @@ export default function SoldCompOutlierPanel() {
                 {sourceShortLabel(f.label)} ({f.n})
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="text-xs">
           Side{" "}
-          <select
+          <Select
             aria-label="Side"
             value={filters.side ?? ""}
             onChange={(e) => setFilters({ ...filters, side: (e.target.value || null) as OutlierSide | null })}
@@ -260,11 +261,11 @@ export default function SoldCompOutlierPanel() {
                 </option>
               );
             })}
-          </select>
+          </Select>
         </label>
         <label className="text-xs">
           Set{" "}
-          <select
+          <Select
             aria-label="Card set"
             value={filters.cardSet ?? ""}
             onChange={(e) => setFilters({ ...filters, cardSet: e.target.value || null })}
@@ -275,11 +276,11 @@ export default function SoldCompOutlierPanel() {
                 {f.label || "(none)"} ({f.n})
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="text-xs">
           Review{" "}
-          <select
+          <Select
             aria-label="Review state"
             value={filters.review}
             onChange={(e) => setFilters({ ...filters, review: e.target.value as OutlierFilters["review"] })}
@@ -287,7 +288,7 @@ export default function SoldCompOutlierPanel() {
             <option value="all">All</option>
             <option value="unreviewed">Unreviewed{facet("review", "unreviewed") != null ? ` (${facet("review", "unreviewed")})` : ""}</option>
             <option value="reviewed">Reviewed{facet("review", "reviewed") != null ? ` (${facet("review", "reviewed")})` : ""}</option>
-          </select>
+          </Select>
         </label>
         <span className="text-xs" role="group" aria-label="PriceCharting flags">
           PriceCharting flags:{" "}
