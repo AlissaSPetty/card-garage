@@ -46,6 +46,7 @@ import { useActiveCollection } from "./activeCollection";
 import { useCollectionCapabilities } from "./useCollectionCapabilities";
 import { collectionWriteGate } from "./collectionWriteGate";
 import SoldTrustMeter from "./SoldTrustMeter";
+import { Select } from "./ui";
 // Lazy: keeps papaparse (and the modal) out of the entry chunk — fetched on first
 // "Import CSV" open, which is signed-in-only.
 const CollectionCsvImportModal = lazy(() => import("./CollectionCsvImportModal"));
@@ -1459,7 +1460,7 @@ export default function PokemonDashboard({
                   chosen Set never narrows the Series list. */}
               <div className="db-filter-field">
                 <div className="db-filter-label">Series</div>
-                <select
+                <Select
                   value={sealedSeries}
                   disabled={sealedSeriesOptionsQuery.isPending}
                   onChange={(e) => { setSealedSeries(e.target.value); setSealedSet(""); setSealedPage(1); }}
@@ -1472,11 +1473,11 @@ export default function PokemonDashboard({
                   {sealedSeriesOptions.map((r) => (
                     <option key={r.series} value={r.series}>{r.label}</option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div className="db-filter-field">
                 <div className="db-filter-label">Set</div>
-                <select
+                <Select
                   value={sealedSet}
                   disabled={sealedSetOptionsQuery.isPending}
                   onChange={(e) => { setSealedSet(e.target.value); setSealedPage(1); }}
@@ -1489,7 +1490,7 @@ export default function PokemonDashboard({
                   {sealedSetOptions.map((s) => (
                     <option key={s} value={s}>{s}</option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div className="db-filter-field db-filter-field--chips db-filter-field--category">
                 <div className="db-filter-label">Product category</div>
@@ -1574,7 +1575,7 @@ export default function PokemonDashboard({
                 shows its placeholder when the pick lives in the other. */}
             <div className="db-filter-field">
               <div className="db-filter-label">Series</div>
-              <select
+              <Select
                 value={mainGroupSelectValue}
                 disabled={!pokemonFilterBootstrapped}
                 onChange={(e) => updatePokemonSeriesFilter(e.target.value)}
@@ -1586,7 +1587,7 @@ export default function PokemonDashboard({
                 {mainSeriesGroups.map((g) => (
                   <option key={g.groupKey} value={g.groupKey}>{g.displayName}</option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div className="db-filter-field">
               <div className="db-filter-label">Set</div>
@@ -1595,7 +1596,7 @@ export default function PokemonDashboard({
                   {setLabelForGroup(selectedSeriesGroupKey, cardSetOptions[0])}
                 </div>
               ) : (
-                <select
+                <Select
                   value={pokemonCardFilters.card_set}
                   disabled={!pokemonFilterBootstrapped || cardSetOptionsLoading}
                   onChange={(e) => updatePokemonCardFilter("card_set", e.target.value)}
@@ -1609,7 +1610,7 @@ export default function PokemonDashboard({
                       {setLabelForGroup(selectedSeriesGroupKey, s)}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
             </div>
             <div className="db-filter-field">
@@ -1632,7 +1633,7 @@ export default function PokemonDashboard({
             />
             <div className="db-filter-field">
               <div className="db-filter-label">Promos &amp; specials</div>
-              <select
+              <Select
                 value={secondaryGroupSelectValue}
                 disabled={!pokemonFilterBootstrapped}
                 onChange={(e) => updatePokemonSeriesFilter(e.target.value)}
@@ -1644,7 +1645,7 @@ export default function PokemonDashboard({
                 {secondarySeriesGroups.map((g) => (
                   <option key={g.groupKey} value={g.groupKey}>{g.displayName}</option>
                 ))}
-              </select>
+              </Select>
             </div>
             {/* No reset control here: singles used to carry a "Clear" button
                 at the end of this row, which read as clearing only the

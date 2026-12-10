@@ -48,6 +48,7 @@ import {
   soldRangeLabel,
   isThinSoldSample,
 } from "./catalogTile";
+import { Select } from "./ui";
 
 /** Outbound eBay sold-search control for grid tiles. A <button> (window.open),
  *  not an <a> — every call site sits inside the tile's <Link>, and a nested
@@ -889,7 +890,7 @@ export default function CatalogGrid({
           {totalPages > 1 ? (
             <label className="pagination-page-inline">
               <span className="tabular-nums">Page</span>
-              <select
+              <Select
                 className="pagination-page-select"
                 value={page}
                 disabled={isLoading || isFetching}
@@ -899,7 +900,7 @@ export default function CatalogGrid({
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
                   <option key={p} value={p}>{p}</option>
                 ))}
-              </select>
+              </Select>
               <span className="tabular-nums">of {totalPages}</span>
             </label>
           ) : (

@@ -51,6 +51,7 @@ import { useSearchLadder } from "./useSearchLadder";
 import { useCardRarities } from "./cardRarities";
 import SearchSuggestionNotice from "./SearchSuggestionNotice";
 import { isCoarsePointer, resultsScrollBehavior, wantsScrollToResults } from "./searchScroll";
+import { Select } from "./ui";
 
 type Props = {
   session: Session | null;
@@ -948,7 +949,7 @@ export default function SearchPage({ session }: Props) {
                 <div className="db-filter-row">
                   <div className="db-filter-field">
                     <div className="db-filter-label">Series</div>
-                    <select
+                    <Select
                       value={mainGroupSelectValue}
                       disabled={!seriesBootstrapped}
                       onChange={(e) => pickSinglesSeries(e.target.value)}
@@ -960,11 +961,11 @@ export default function SearchPage({ session }: Props) {
                       {mainSeriesGroups.map((g) => (
                         <option key={g.groupKey} value={g.groupKey}>{g.displayName}</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                   <div className="db-filter-field">
                     <div className="db-filter-label">Set</div>
-                    <select
+                    <Select
                       value={singlesSet}
                       disabled={!seriesBootstrapped || singlesSetOptionsQuery.isPending}
                       onChange={(e) => pickSinglesSet(e.target.value)}
@@ -981,7 +982,7 @@ export default function SearchPage({ session }: Props) {
                       {singlesSetOptions.map((s) => (
                         <option key={s} value={s}>{stripSetColonPrefix(setLabelForGroup(singlesSeries.trim(), s))}</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                   <div className="db-filter-field">
                     <div className="db-filter-label">Card #</div>
@@ -1003,7 +1004,7 @@ export default function SearchPage({ session }: Props) {
                       onChange={handleSinglesRarityChange}
                       loading={rarityVocabulary.isLoading}
                     />
-                    <select
+                    <Select
                       value={secondaryGroupSelectValue}
                       disabled={!seriesBootstrapped}
                       onChange={(e) => pickSinglesSeries(e.target.value)}
@@ -1015,7 +1016,7 @@ export default function SearchPage({ session }: Props) {
                       {secondarySeriesGroups.map((g) => (
                         <option key={g.groupKey} value={g.groupKey}>{g.displayName}</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                 </div>
               </div>
@@ -1110,7 +1111,7 @@ export default function SearchPage({ session }: Props) {
                 <div className="db-filter-row">
                   <div className="db-filter-field">
                     <div className="db-filter-label">Series</div>
-                    <select
+                    <Select
                       value={sealedSeries}
                       disabled={sealedSeriesOptionsQuery.isPending}
                       onChange={(e) => setSealedSeries(e.target.value)}
@@ -1123,11 +1124,11 @@ export default function SearchPage({ session }: Props) {
                       {sealedSeriesOptions.map((r) => (
                         <option key={r.series} value={r.series}>{r.label}</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                   <div className="db-filter-field">
                     <div className="db-filter-label">Set</div>
-                    <select
+                    <Select
                       value={sealedSet}
                       disabled={sealedSetOptionsQuery.isPending}
                       onChange={(e) => setSealedSet(e.target.value)}
@@ -1140,7 +1141,7 @@ export default function SearchPage({ session }: Props) {
                       {sealedSetOptions.map((s) => (
                         <option key={s} value={s}>{stripSetColonPrefix(s)}</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                   <div className="db-filter-field db-filter-field--chips db-filter-field--category">
                     <div className="db-filter-label">Product category</div>

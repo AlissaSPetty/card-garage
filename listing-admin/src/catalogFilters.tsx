@@ -5,6 +5,7 @@
 // instead of carrying divergent copies.
 
 import type { CardSortOption, SealedSortOption } from "./pokemonDashboardGridFetch";
+import { Select } from "./ui";
 
 // ── Sort descriptors: single source of truth for the Sort chip row and the
 // "· sorted by" caption. Chips derive asc/desc values + labels from here;
@@ -215,7 +216,7 @@ export function filterOptionsByReleaseDate(
 // "Code Card" / "Promo" rarity (`list_pokemon_card_rarities()` excludes them
 // by construction), so a sealed rarity filter would be empty or misleading.
 //
-// A native <select> over a CLOSED set of 28 catalog values. Multi-select was
+// A native <Select> over a CLOSED set of 28 catalog values. Multi-select was
 // considered and dropped: the filter state is `string[]` because SEARCH
 // ROUTING legitimately produces several values at once ("illustration rare" ->
 // Illustration Rare + Special Illustration Rare), not because a person needs
@@ -245,7 +246,7 @@ export function RarityFilterField({
   return (
     <div className="db-filter-field">
       <div className="db-filter-label">Rarity</div>
-      <select
+      <Select
         value={selectValue}
         onChange={(e) => onChange(e.target.value ? [e.target.value] : [])}
         aria-label="Rarity"
@@ -261,7 +262,7 @@ export function RarityFilterField({
             {o.rarity} ({o.cardCount.toLocaleString()})
           </option>
         ))}
-      </select>
+      </Select>
     </div>
   );
 }

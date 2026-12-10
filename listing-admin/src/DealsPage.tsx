@@ -7,6 +7,7 @@ import {
   useDealFinder,
   type DealFilters,
 } from "./useDealFinder";
+import { Select } from "./ui";
 
 type Props = {
   session: Session | null;
@@ -15,7 +16,7 @@ type Props = {
   onSignOut: () => void;
 };
 
-// Key order drives the option order in the sort <select>; the default
+// Key order drives the option order in the sort <Select>; the default
 // (`DEFAULT_DEAL_FILTERS.sort`) leads.
 const SORT_LABELS: Record<DealFilters["sort"], string> = {
   newest: "Most recently seen",
@@ -49,7 +50,7 @@ export default function DealsPage({ session }: Props) {
         <div className="deal-filters">
           <label className="roi-input">
             <span className="text-muted text-sm">Min discount</span>
-            <select
+            <Select
               value={filters.minDiscountPct}
               onChange={(e) => set({ minDiscountPct: Number(e.target.value) })}
             >
@@ -58,11 +59,11 @@ export default function DealsPage({ session }: Props) {
                   {v}% or more
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="roi-input">
             <span className="text-muted text-sm">Min price</span>
-            <select
+            <Select
               value={filters.minPriceCents}
               onChange={(e) => set({ minPriceCents: Number(e.target.value) })}
             >
@@ -76,11 +77,11 @@ export default function DealsPage({ session }: Props) {
                   {label}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="roi-input">
             <span className="text-muted text-sm">Comp confidence</span>
-            <select
+            <Select
               value={filters.minSampleSize}
               onChange={(e) => set({ minSampleSize: Number(e.target.value) })}
             >
@@ -93,11 +94,11 @@ export default function DealsPage({ session }: Props) {
                   {label}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="roi-input">
             <span className="text-muted text-sm">Sort</span>
-            <select
+            <Select
               value={filters.sort}
               onChange={(e) => set({ sort: e.target.value as DealFilters["sort"] })}
             >
@@ -106,7 +107,7 @@ export default function DealsPage({ session }: Props) {
                   {SORT_LABELS[s]}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         </div>
 

@@ -87,6 +87,8 @@
   --cg-surface: #ffffff;
   --cg-text: #272338;
   --cg-text-muted: #696276;
+  /* ui/Select chevron — a data URI can't read currentColor, so one per theme. */
+  --cg-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23696276' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --cg-border: #e0dce9;
   --cg-accent: #6243a8;
   --cg-accent-soft: #eee5ff;
@@ -1482,6 +1484,7 @@ html[data-theme="dark"] {
   --cg-border: #42364f;
   --cg-text: #f4efff;
   --cg-text-muted: #bcb2ce;
+  --cg-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23bcb2ce' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --cg-accent: #ceb2ff;
   --cg-accent-soft: #3b2c51;
   --cg-action: #ceb2ff;
@@ -15082,4 +15085,28 @@ html.cg-native .cg-toaster {
 html.cg-native .cg-cd-bottomnav {
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* ── ui/Select (Select.tsx) ───────────────────────────────────────────────────
+   Every dropdown's arrow: the native one sat flush against the right border
+   (and its inset varied per browser), so it is replaced by a drawn chevron
+   inset 0.75em from the edge, with right padding so option text never runs
+   under it. LAST in the file on purpose: several surface rules restyle their
+   selects with the `background` shorthand / a `padding` shorthand at equal
+   specificity (.cg-cd-select select, .pagination-page-select, .cd-lot-input,
+   .cg-binder-input), and source order is what keeps the chevron + its padding
+   on top of them. Only background-image/-position/-size/-repeat and
+   padding-right are set here, so each surface keeps its own colour, border,
+   height and left padding. */
+select.cg-select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: var(--cg-select-chevron);
+  background-repeat: no-repeat;
+  /* em, not rem: the chevron and its gutter scale with each surface's own
+     font-size (the 10px mono Ledger selects through the 16px form default). */
+  background-position: right 0.75em center;
+  background-size: 1em;
+  padding-right: 2.25em;
+  text-overflow: ellipsis;
 }

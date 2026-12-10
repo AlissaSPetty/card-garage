@@ -17,6 +17,7 @@ import { MAX_LOT_PRICE_DOLLARS, parseLotPriceInput } from "./lotPriceInput";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import LotLineList, { fmtShortDate } from "./LotLineList";
 import PaidFeatureLock from "./PaidFeatureLock";
+import { Select } from "./ui";
 
 /** Users own what they own — not limited to grades with price data. */
 const GRADING_COMPANIES = ["PSA", "CGC", "BGS", "SGC"] as const;
@@ -405,22 +406,22 @@ export default function MyCollectionPanel({
         {addSectionOpen && (
           <>
             <div className="cd-graded-add-selects">
-              <select
+              <Select
                 className="cd-lot-input"
                 value={gradedAddCompany}
                 onChange={(e) => setGradedAddCompany(e.target.value)}
                 aria-label="Grading company"
               >
                 {GRADING_COMPANIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <select
+              </Select>
+              <Select
                 className="cd-lot-input"
                 value={gradedAddGrade}
                 onChange={(e) => setGradedAddGrade(e.target.value)}
                 aria-label="Grade"
               >
                 {GRADE_OPTIONS.map((g) => <option key={g} value={g}>{g}</option>)}
-              </select>
+              </Select>
             </div>
             <button
               type="button"

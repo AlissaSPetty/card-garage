@@ -12,6 +12,7 @@ import {
 import PaidFeatureLock from "./PaidFeatureLock";
 import { purchasesAllowed } from "./nativePlatform";
 import { inLaunchWeek, priceDiscoveryPhase } from "./priceDiscovery";
+import { Select } from "./ui";
 
 export type PriceAlertsPanelProps = {
   activeFinishes: TcgFinish[];
@@ -290,7 +291,7 @@ export default function PriceAlertsPanel({
             }}
           >
             <span className="cd-alert-sentence-text">Alert me when</span>
-            <select
+            <Select
               className="cd-lot-input"
               value={alertFinish}
               onChange={(e) => {
@@ -318,9 +319,9 @@ export default function PriceAlertsPanel({
                   {g.grading_company} {g.grade}
                 </option>
               ))}
-            </select>
+            </Select>
             <span className="cd-alert-sentence-text">sold price</span>
-            <select
+            <Select
               className="cd-lot-input"
               value={alertKind}
               onChange={(e) => setAlertKind(e.target.value as AlertKind)}
@@ -328,7 +329,7 @@ export default function PriceAlertsPanel({
             >
               <option value="sold_above">rises to</option>
               <option value="sold_below">drops to</option>
-            </select>
+            </Select>
             {!alertFinish.startsWith("graded::") && (
               <div className="cd-alert-mode-toggle" role="group" aria-label="Threshold unit">
                 <button
