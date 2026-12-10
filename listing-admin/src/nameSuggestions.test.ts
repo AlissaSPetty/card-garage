@@ -35,7 +35,7 @@ describe("nameSuggestionsEligible", () => {
 });
 
 describe("groupNameSuggestions", () => {
-  const row = (kind: "card" | "sealed", name: string, total: number, match_kind: "prefix" | "fuzzy" | "alias" = "prefix") => ({
+  const row = (kind: "card" | "sealed", name: string, total: number, match_kind: "phrase" | "prefix" | "fuzzy" | "alias" = "prefix") => ({
     kind,
     display_name: name,
     card_count: 1,
@@ -53,6 +53,13 @@ describe("groupNameSuggestions", () => {
     expect(g.sealed).toEqual([{ display_name: "Charizard ex Premium Collection", card_count: 1, match_kind: "fuzzy" }]);
     expect(g.cardsTotal).toBe(22);
     expect(g.sealedTotal).toBe(37);
+  });
+
+  it("passes the phrase stage through unchanged", () => {
+    const g = groupNameSuggestions([row("sealed", "Delta Reign Booster Bundle", 42, "phrase")]);
+    expect(g.sealed).toEqual([{ display_name: "Delta Reign Booster Bundle", card_count: 1, match_kind: "phrase" }]);
+    expect(g.sealedTotal).toBe(42);
+    expect(g.cards).toEqual([]);
   });
 
   it("returns empty sections for no rows", () => {

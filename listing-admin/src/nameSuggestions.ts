@@ -4,10 +4,14 @@
  * Sealed products.
  *
  * Backed by the RPC `suggest_search_names(p_term, p_per_kind)` (anon-callable,
- * migration 20261111000000). Per kind, independently, it returns start-of-word
- * ("prefix") matches; for sealed only, when those are empty, matches of the
- * card_search_alias-expanded term ("alias": "surging sparks etb"); else fuzzy
- * matches (labelled "Did you mean" in the UI). Names are CASE-FOLDED: "Charizard
+ * migration 20261111000000). Per kind it answers from the same first tier
+ * /search's ladder would: names containing the typed term as a phrase
+ * ("phrase", /search tier 0) — else every typed word starts a word of the name
+ * ("prefix") — else, sealed only, the card_search_alias-expanded term
+ * ("alias": "surging sparks etb"). Only when NEITHER kind matched any of
+ * those does it return fuzzy matches (labelled "Did you mean" in the UI), so
+ * a sealed-only phrase like "booster bundle" never drags in a fuzzy Cards
+ * section. Names are CASE-FOLDED: "Charizard
  * ex" and "Charizard EX" are one suggestion whose count is the sum (an explicit
  * operator reversal of 20261083000000's case-significant rule).
  *
@@ -34,7 +38,7 @@ const NAME_SUGGESTION_DEBOUNCE_MS = 150;
 
 export const NAME_SUGGESTION_QUERY_PREFIX = "name-suggestions";
 
-export type NameSuggestionMatchKind = "prefix" | "fuzzy" | "alias";
+export type NameSuggestionMatchKind = "phrase" | "prefix" | "alias" | "fuzzy";
 
 /** The /search tab a suggestion section maps to. */
 export type NameSuggestionSection = "cards" | "sealed";

@@ -19,9 +19,10 @@
 //   2. RUN_DB_INTEGRATION_TESTS=1 SUPABASE_SERVICE_ROLE_KEY=<local key from `supabase status`> \
 //      npx jest -c jest.integration.config.js searchSuggestSplit
 //
-// Fixture rows only (per-run letter-only markers), so it does not depend on
-// the real catalog — except the alias case, which reads the seeded
-// card_search_alias "etb" row (20261067000000).
+// Fixture rows (per-run letter-only markers) for everything except the
+// "real catalog" block ('booster bundle', 'charzard') and the alias case,
+// which reads the seeded card_search_alias "etb" row (20261067000000) — those
+// need a local database holding the real catalog.
 
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 
@@ -39,7 +40,7 @@ type Row = {
   kind: "card" | "sealed";
   display_name: string;
   card_count: number;
-  match_kind: "prefix" | "fuzzy" | "alias";
+  match_kind: "phrase" | "prefix" | "fuzzy" | "alias";
   kind_total: number;
 };
 
@@ -69,13 +70,16 @@ describeIfEnabled("split header-search suggestions (integration)", () => {
   // trigrams with M and no card can fuzzy-match it.
   const W = `Wv${L.split("").reverse().join("")}`;
   const w = W.toLowerCase();
+  // Phrase-tier marker: its own letters, used only as a trailing word.
+  const V = `Vx${L}`;
+  const v = V.toLowerCase();
 
   let admin: SupabaseClient;
   let anon: SupabaseClient;
   const insertedProductIds: number[] = [];
 
-  // [name, card_number] — card_number '' / null are SEALED.
-  const FIXTURE: Array<[string, string | null]> = [
+  // [name, card_number, set_release_date?] — card_number '' / null are SEALED.
+  const FIXTURE: Array<[string, string | null, string?]> = [
     // ex / EX merge: 2 lowercase + 1 uppercase -> one "…mon ex" (3).
     [`${M}mon ex - 001/100`, "001/100"],
     [`${M}mon ex (Cosmos Holo)`, "002/100"],
@@ -101,6 +105,18 @@ describeIfEnabled("split header-search suggestions (integration)", () => {
     [`${W} ELITE TRAINER   BOX`, ""],
     // Excluded from sealed membership (a case) — must never be suggested.
     [`${W} Booster Box Case`, ""],
+    // Phrase tier: "booster bundle <V>" is a contiguous phrase in three names;
+    // the Art Bundle is NEWER but only word-AND matches, so it must not
+    // crowd them out — and must lead once the words are reordered.
+    [`Alpha Booster Bundle ${V}`, "", "2025-06-01"],
+    [`Beta Booster Bundle ${V}`, "", "2024-06-01"],
+    [`Gamma Booster Bundle ${V}`, ""],
+    [`Booster Pack Art Bundle ${V}`, "", "2026-01-01"],
+    // Phrase normalisation: "<v>foo _" must be the phrase "<v>foo " (the
+    // trailing space survives the % _ \ deletion, as in the client's
+    // pattern), which only the first of these contains.
+    [`${V}foo Bar`, "010/100"],
+    [`${V}foobaz`, "011/100"],
   ];
 
   const suggest = async (client: SupabaseClient, term: string, perKind?: number) => {
@@ -125,10 +141,11 @@ describeIfEnabled("split header-search suggestions (integration)", () => {
     });
 
     const base = 960_000_000 + (STAMP % 1_000_000);
-    const rows = FIXTURE.map(([name, card_number], i) => ({
+    const rows = FIXTURE.map(([name, card_number, set_release_date], i) => ({
       tcgplayer_product_id: base + i,
       name,
       card_number,
+      set_release_date: set_release_date ?? null,
       card_set: `ZZSPLIT${STAMP}`,
       series: `ZZSPLIT${STAMP}`,
     }));
@@ -210,8 +227,10 @@ describeIfEnabled("split header-search suggestions (integration)", () => {
       const sealed = ofKind(rows, "sealed");
       expect(cards).toHaveLength(5);
       expect(sealed).toHaveLength(5);
-      expect(cards.every((r) => r.kind_total === 7 && r.match_kind === "prefix")).toBe(true);
-      expect(sealed.every((r) => r.kind_total === 6 && r.match_kind === "prefix")).toBe(true);
+      // The bare marker is a contiguous substring of every fixture name: the
+      // phrase tier answers both kinds.
+      expect(cards.every((r) => r.kind_total === 7 && r.match_kind === "phrase")).toBe(true);
+      expect(sealed.every((r) => r.kind_total === 6 && r.match_kind === "phrase")).toBe(true);
       // Cards strictly before sealed.
       const firstSealed = rows.findIndex((r) => r.kind === "sealed");
       expect(rows.slice(firstSealed).every((r) => r.kind === "sealed")).toBe(true);
@@ -222,31 +241,124 @@ describeIfEnabled("split header-search suggestions (integration)", () => {
     it("hides nothing when a kind has <= p_per_kind matches, and clamps p_per_kind to 1..20", async () => {
       const ex = await suggest(anon, `${m}mon ex`);
       expect(ofKind(ex, "card")).toEqual([
-        { kind: "card", display_name: `${M}mon ex`, card_count: 3, match_kind: "prefix", kind_total: 1 },
+        { kind: "card", display_name: `${M}mon ex`, card_count: 3, match_kind: "phrase", kind_total: 1 },
       ]);
       expect(ofKind(await suggest(anon, m, 0), "card")).toHaveLength(1);
       expect(ofKind(await suggest(anon, m, 500), "card")).toHaveLength(7);
       expect(ofKind(await suggest(anon, m, 2), "sealed")).toHaveLength(2);
     });
 
-    it("decides fuzzy independently per kind", async () => {
-      // Sealed has the literal word; no card prefix-matches it, so cards
-      // fall back to fuzzy (the shared marker makes the fixture cards
-      // similar) on their own while sealed stays prefix.
+    it("phrase tier first: only names containing the typed phrase, sealed newest-first, kind_total = phrase count", async () => {
+      const rows = await suggest(anon, `booster bundle ${v}`);
+      expect(rows).toEqual([
+        { kind: "sealed", display_name: `Alpha Booster Bundle ${V}`, card_count: 1, match_kind: "phrase", kind_total: 3 },
+        { kind: "sealed", display_name: `Beta Booster Bundle ${V}`, card_count: 1, match_kind: "phrase", kind_total: 3 },
+        { kind: "sealed", display_name: `Gamma Booster Bundle ${V}`, card_count: 1, match_kind: "phrase", kind_total: 3 },
+      ]);
+    });
+
+    it("falls back to word-AND prefix when the words are not a contiguous phrase", async () => {
+      const rows = await suggest(anon, `bundle booster ${v}`);
+      expect(rows.every((r) => r.kind === "sealed" && r.match_kind === "prefix" && r.kind_total === 4)).toBe(true);
+      // Now the newer Art Bundle leads, as /search's tier 1 would include it.
+      expect(rows.map((r) => r.display_name)).toEqual([
+        `Booster Pack Art Bundle ${V}`,
+        `Alpha Booster Bundle ${V}`,
+        `Beta Booster Bundle ${V}`,
+        `Gamma Booster Bundle ${V}`,
+      ]);
+    });
+
+    it("no fuzzy Cards section when Sealed matched literally", async () => {
+      // Sealed has the literal name; no card matches it literally, and the
+      // shared marker would make the fixture cards fuzzy-similar — they are
+      // suppressed because Sealed answered.
       const rows = await suggest(anon, `${m}crate`);
       const sealed = ofKind(rows, "sealed");
       expect(sealed.map((r) => r.display_name)).toEqual([`${M}crate`]);
-      expect(sealed[0].match_kind).toBe("prefix");
-      const cards = ofKind(rows, "card");
-      expect(cards.length).toBeGreaterThan(0);
-      expect(cards.every((r) => r.match_kind === "fuzzy")).toBe(true);
+      expect(sealed[0].match_kind).toBe("phrase");
+      expect(ofKind(rows, "card")).toEqual([]);
+      // The cards WOULD fuzzy-match on their own (control): asked for a
+      // near-miss of a card name, both kinds go fuzzy.
+      const typo = await suggest(anon, `${m}alphq`);
+      expect(ofKind(typo, "card").some((r) => r.match_kind === "fuzzy")).toBe(true);
+    });
+
+    it("no fuzzy Sealed section when Cards matched literally", async () => {
+      const rows = await suggest(anon, `${m}alpha`);
+      expect(ofKind(rows, "card")).toEqual([
+        { kind: "card", display_name: `${M}alpha`, card_count: 1, match_kind: "phrase", kind_total: 1 },
+      ]);
+      expect(ofKind(rows, "sealed")).toEqual([]);
+      // Control: a near-miss with no literal match anywhere -> sealed fuzzy too.
+      const typo = await suggest(anon, `${m}alphq`);
+      expect(ofKind(typo, "sealed").some((r) => r.match_kind === "fuzzy")).toBe(true);
+    });
+
+    it("deletes % _ \\ WITHOUT re-trimming, exactly like /search tier 0 ('<v>foo _' is the phrase '<v>foo ')", async () => {
+      const rows = await suggest(anon, `${v}foo _`);
+      // A re-trimmed "<v>foo" would also match "<v>foobaz" (kind_total 2).
+      expect(rows).toEqual([
+        { kind: "card", display_name: `${V}foo Bar`, card_count: 1, match_kind: "phrase", kind_total: 1 },
+      ]);
+      // The pattern the client builds for the same input: '%<v>foo %'.
+      const { count } = await anon
+        .from("pokemon_card_images_with_market_activity")
+        .select("id", { count: "exact", head: true })
+        .not("card_number", "is", null)
+        .neq("card_number", "")
+        .ilike("name", `%${v}foo %`);
+      expect(count).toBe(1);
+      // Without the stray character the phrase is "<v>foo": both names.
+      expect(ofKind(await suggest(anon, `${v}foo`), "card").map((r) => r.display_name).sort()).toEqual(
+        [`${V}foo Bar`, `${V}foobaz`].sort(),
+      );
+    });
+
+    describe("real catalog", () => {
+      it("'booster bundle': only real Booster Bundles, newest first, kind_total = phrase count = /search tier-0 rows", async () => {
+        const rows = await suggest(anon, "booster bundle");
+        expect(ofKind(rows, "card")).toEqual([]);
+        const sealed = ofKind(rows, "sealed");
+        expect(sealed).toHaveLength(5);
+        expect(sealed.every((r) => r.match_kind === "phrase")).toBe(true);
+        expect(sealed.some((r) => /art bundle/i.test(r.display_name))).toBe(false);
+
+        // The exact expected top 5, computed independently: every sealed
+        // vocabulary name containing the phrase, newest release first.
+        const { data: vocab, error } = await anon
+          .from("pokemon_search_name_suggestions")
+          .select("display_name, card_count, latest_release")
+          .eq("kind", "sealed")
+          .ilike("name_lc", "%booster bundle%")
+          .order("latest_release", { ascending: false, nullsFirst: false })
+          .order("card_count", { ascending: false })
+          .order("display_name", { ascending: true });
+        expect(error).toBeNull();
+        expect(sealed.map((r) => r.display_name)).toEqual(vocab!.slice(0, 5).map((r) => r.display_name));
+        expect(sealed[0].kind_total).toBe(vocab!.length);
+
+        // Rows behind those names = what the Sealed tab's tier 0 returns.
+        const { count } = await anon
+          .from("pokemon_sealed_products_browse")
+          .select("id", { count: "exact", head: true })
+          .ilike("name", "%booster bundle%");
+        expect(vocab!.reduce((n, r) => n + (r.card_count as number), 0)).toBe(count);
+      });
+
+      it("'charzard' (nothing literal anywhere) still offers 'Did you mean' in both sections", async () => {
+        const rows = await suggest(anon, "charzard");
+        expect(ofKind(rows, "card")[0]).toMatchObject({ display_name: "Charizard", match_kind: "fuzzy" });
+        expect(ofKind(rows, "sealed").length).toBeGreaterThan(0);
+        expect(rows.every((r) => r.match_kind === "fuzzy")).toBe(true);
+      });
     });
 
     it("returns only sealed rows for a sealed-only term", async () => {
       const rows = await suggest(anon, w);
       expect(ofKind(rows, "card")).toEqual([]);
       expect(rows).toEqual([
-        { kind: "sealed", display_name: expect.stringMatching(new RegExp(`^${W} elite trainer box$`, "i")), card_count: 2, match_kind: "prefix", kind_total: 1 },
+        { kind: "sealed", display_name: expect.stringMatching(new RegExp(`^${W} elite trainer box$`, "i")), card_count: 2, match_kind: "phrase", kind_total: 1 },
       ]);
     });
 

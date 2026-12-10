@@ -462,6 +462,22 @@ describe("SiteHeader name-suggestion dropdown", () => {
     expect(input.getAttribute("aria-controls")).toBeNull();
   });
 
+  it("a phrase-matched section ('booster bundle') is unlabeled and gets 'View more' when it has more than 5", () => {
+    const phrase = (name: string): NameSuggestionRow => ({ display_name: name, card_count: 1, match_kind: "phrase" });
+    suggestionRows = groups(
+      [],
+      ["Delta Reign", "30th Celebration", "Pitch Black", "Chaos Rising", "Perfect Order"].map((set) => phrase(`${set} Booster Bundle`)),
+      { sealedTotal: 42 },
+    );
+    render(<Harness />);
+    fireEvent.change(searchBox(), { target: { value: "booster bundle" } });
+    const list = desktopListbox();
+    expect(within(list).getAllByRole("group")).toHaveLength(1);
+    expect(within(list).queryByText("Did you mean")).toBeNull();
+    expect(within(list).getByRole("option", { name: "Delta Reign Booster Bundle (1)" })).toBeTruthy();
+    expect(within(list).getByRole("option", { name: "View more sealed products" })).toBeTruthy();
+  });
+
   it("never shows 'View more' under a fuzzy ('Did you mean') section", () => {
     suggestionRows = groups(
       five("Charizard").map((r) => ({ ...r, match_kind: "fuzzy" as const })),

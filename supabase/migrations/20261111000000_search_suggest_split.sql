@@ -397,6 +397,51 @@ revoke execute on function public.expand_search_alias_tokens(text[]) from public
 grant execute on function public.expand_search_alias_tokens(text[]) to anon, authenticated, service_role;
 
 -- ----- 6. Suggestion lookup ---------------------------------------------------
+-- MIRRORS THE /search LADDER, per kind (cardNameSearch.ts): the suggestions
+-- answer from the same first tier /search would, so the list and the "View
+-- more" count describe what the results page actually shows.
+--
+--   phrase  the typed term as one contiguous substring of the name — /search
+--           tier 0 (`ilike '%term%'`). Taken ALONE whenever it has rows.
+--           Without it, word-AND prefix matching let "Booster Pack Art
+--           Bundle" products crowd the real "Booster Bundle"s out of
+--           'booster bundle' (top 5 had 2 Art Bundles; kind_total 156 vs the
+--           Sealed tab's phrase answer).
+--   prefix  every typed token starts some word, ANDed (as before) — covers
+--           /search tiers 1-2 (reordered words, half-typed last word).
+--   alias   sealed only, card_search_alias-expanded prefix (rescue stage).
+--   fuzzy   strict_word_similarity >= 0.3 ("Did you mean").
+--
+-- PHRASE vs the grid's tier 0. The typed term is normalised in the client's
+-- order: trimmed, whitespace collapsed (the singles fetch's omnibox parse
+-- does this before building its pattern), THEN % _ \ deleted with NO
+-- re-trim — exactly ilikeContainsPattern(), so "char _" is the phrase
+-- "char " (trailing space kept) on both sides. strpos() needs no escaping.
+-- The unavoidable differences:
+--   * the vocabulary holds case-folded, whitespace-collapsed names, where the
+--     grid's ilike runs on the raw name (and the sealed fetch does not
+--     collapse the typed term) — only a double space in a name or term can
+--     tell them apart;
+--   * the typed term is capped at 60 characters (anon input bound); the
+--     client never truncates, so a longer pasted term is matched here on its
+--     first 60 characters;
+--   * a CARD row is a BASE name: a phrase that occurs only inside a stripped
+--     print-run qualifier ("cosmos holo", "pikachu stamped", "staff") matches
+--     tier 0 on /search but no literal card suggestion — and when the sealed
+--     side has no literal match either, the dropdown falls through to a fuzzy
+--     "Did you mean" built from base-name similarity (Cosmog / Cosmoem for
+--     "cosmos holo") while /search answers at tier 0 with the qualified
+--     printings. A known limit of base-name suggestions, not a bug; a fix
+--     would be a qualifier-aware probe over pokemon_card_images.name_lc.
+--
+-- FUZZY ONLY WHEN THE OTHER KIND HAS NOTHING BETTER (operator decision
+-- 2026-12-10): a kind falls back to fuzzy only if the OTHER kind also found
+-- no phrase/prefix/alias match. 'booster bundle' (a sealed phrase) no longer
+-- drags in a "Did you mean" Cards section of Iron Bundle / Booster Energy
+-- Capsule; 'charzard' (nothing literal anywhere) still shows both "Did you
+-- mean" sections. Done here rather than in the client because the stage of
+-- both kinds is needed before either is emitted, and it skips the fuzzy
+-- seq scan (the slowest stage) whenever it would be thrown away.
 
 create or replace function public.suggest_search_names(p_term text, p_per_kind integer default 5)
 returns table(kind text, display_name text, card_count integer, match_kind text, kind_total integer)
@@ -408,10 +453,14 @@ as $$
 #variable_conflict use_column
 declare
   v_term     text;
+  v_phrase   text;
   v_tokens   text[];
   v_expanded text[];
   v_per      integer;
   v_kind     text;
+  v_card     text;
+  v_sealed   text;
+  v_stage    text;
 begin
   v_per := least(greatest(coalesce(p_per_kind, 5), 1), 20);
 
@@ -435,80 +484,95 @@ begin
     return;
   end if;
 
-  v_term := array_to_string(v_tokens, ' ');
+  -- The phrase: the typed text itself (punctuation kept — "mr. mime",
+  -- "ho-oh"). v_term is already trimmed; collapse whitespace, THEN delete
+  -- % _ \ with no re-trim — the client's order (header note).
+  v_phrase := regexp_replace(regexp_replace(v_term, '\s+', ' ', 'g'), '[%_\\]', '', 'g');
 
-  -- Each kind decides prefix-vs-fuzzy INDEPENDENTLY: "charzard" can be a
-  -- typo for a card AND have a literal sealed match, or vice versa. Cards are
-  -- emitted first, then sealed — RETURN QUERY appends in order.
+  v_expanded := public.expand_search_alias_tokens(v_tokens);
+
+  -- Decide each kind's answering stage first (cheap EXISTS probes over a few
+  -- thousand rows), because whether a kind may go fuzzy depends on the
+  -- OTHER kind's stage.
   foreach v_kind in array array['card', 'sealed'] loop
-
-    -- PREFIX: every typed token starts some word ('\m'), ANDed — the same
-    -- semantics as suggest_card_names() / nameSearchTokens(). kind_total is
-    -- the window count over ALL matches, computed before LIMIT. Cards order
-    -- by printing count; sealed by newest release (a product name usually
-    -- has one row, so count would degrade to alphabetical — "booster bundle"
-    -- should lead with this year's, not "Ancient Origins").
-    return query
-      select s.kind, s.display_name, s.card_count, 'prefix'::text,
-             (count(*) over ())::integer
-      from public.pokemon_search_name_suggestions s
-      where s.kind = v_kind
-        and not exists (
-          select 1 from unnest(v_tokens) as t(tok)
-          where s.name_lc !~ ('\m' || t.tok)
-        )
-      order by
-        case when v_kind = 'sealed' then s.latest_release end desc nulls last,
-        s.card_count desc,
-        s.display_name asc
-      limit v_per;
-
-    if found then
-      continue;
-    end if;
-
-    -- ALIAS (sealed only, rescue stage — see §5).
-    if v_kind = 'sealed' then
-      v_expanded := public.expand_search_alias_tokens(v_tokens);
-      if v_expanded is distinct from v_tokens then
-        return query
-          select s.kind, s.display_name, s.card_count, 'alias'::text,
-                 (count(*) over ())::integer
-          from public.pokemon_search_name_suggestions s
+    v_stage := case
+      when v_phrase <> '' and exists (
+        select 1 from public.pokemon_search_name_suggestions s
+        where s.kind = v_kind and strpos(s.name_lc, v_phrase) > 0
+      ) then 'phrase'
+      when exists (
+        select 1 from public.pokemon_search_name_suggestions s
+        where s.kind = v_kind
+          and not exists (
+            select 1 from unnest(v_tokens) as t(tok) where s.name_lc !~ ('\m' || t.tok)
+          )
+      ) then 'prefix'
+      when v_kind = 'sealed'
+        and v_expanded is distinct from v_tokens
+        and exists (
+          select 1 from public.pokemon_search_name_suggestions s
           where s.kind = v_kind
             and not exists (
-              select 1 from unnest(v_expanded) as t(tok)
-              where s.name_lc !~ ('\m' || t.tok)
+              select 1 from unnest(v_expanded) as t(tok) where s.name_lc !~ ('\m' || t.tok)
             )
-          order by s.latest_release desc nulls last, s.card_count desc, s.display_name asc
-          limit v_per;
+        ) then 'alias'
+      else null
+    end;
+    if v_kind = 'card' then v_card := v_stage; else v_sealed := v_stage; end if;
+  end loop;
 
-        if found then
-          continue;
-        end if;
-      end if;
-    end if;
+  -- Emit, cards first then sealed — RETURN QUERY appends in order.
+  foreach v_kind in array array['card', 'sealed'] loop
+    v_stage := case when v_kind = 'card' then v_card else v_sealed end;
 
-    -- FUZZY fallback, only when prefix (and alias) found nothing for THIS
-    -- kind. Reasoning unchanged from suggest_card_names() (20261083000000):
+    if v_stage is not null then
+      -- kind_total is the window count over ALL matches at this stage,
+      -- computed before LIMIT. Cards order by printing count; sealed by
+      -- newest release (a product name usually has one row, so count would
+      -- degrade to alphabetical — "booster bundle" should lead with this
+      -- year's, not "Ancient Origins").
+      return query
+        select s.kind, s.display_name, s.card_count, v_stage,
+               (count(*) over ())::integer
+        from public.pokemon_search_name_suggestions s
+        where s.kind = v_kind
+          and case v_stage
+            when 'phrase' then strpos(s.name_lc, v_phrase) > 0
+            when 'prefix' then not exists (
+              select 1 from unnest(v_tokens) as t(tok) where s.name_lc !~ ('\m' || t.tok)
+            )
+            else not exists (
+              select 1 from unnest(v_expanded) as t(tok) where s.name_lc !~ ('\m' || t.tok)
+            )
+          end
+        order by
+          case when v_kind = 'sealed' then s.latest_release end desc nulls last,
+          s.card_count desc,
+          s.display_name asc
+        limit v_per;
+
+    -- FUZZY only when NEITHER kind found anything literal (header note).
+    -- Reasoning unchanged from suggest_card_names() (20261083000000):
     -- explicit strict_word_similarity() rather than the `<<%` operator (whose
     -- threshold GUC is the 42501 trap of 20261064000000); STRICT because
     -- plain word_similarity ranked "Hard Charm" above "Charizard" for
     -- "charzard"; 0.3 admits a transposition ("pikahcu" 0.33) and rejects
-    -- garbage ("qqqqzzzz" 0.09). A seq scan over a few thousand rows per
-    -- kind. Ordered by similarity — the "did you mean" order.
-    return query
-      select s.kind, s.display_name, s.card_count, 'fuzzy'::text,
-             (count(*) over ())::integer
-      from (
-        select x.kind, x.display_name, x.card_count,
-               extensions.strict_word_similarity(v_term, x.name_lc) as sim
-        from public.pokemon_search_name_suggestions x
-        where x.kind = v_kind
-      ) s
-      where s.sim >= 0.3
-      order by s.sim desc, s.card_count desc, s.display_name asc
-      limit v_per;
+    -- garbage ("qqqqzzzz" 0.09). Ordered by similarity — the "did you mean"
+    -- order.
+    elsif v_card is null and v_sealed is null then
+      return query
+        select s.kind, s.display_name, s.card_count, 'fuzzy'::text,
+               (count(*) over ())::integer
+        from (
+          select x.kind, x.display_name, x.card_count,
+                 extensions.strict_word_similarity(array_to_string(v_tokens, ' '), x.name_lc) as sim
+          from public.pokemon_search_name_suggestions x
+          where x.kind = v_kind
+        ) s
+        where s.sim >= 0.3
+        order by s.sim desc, s.card_count desc, s.display_name asc
+        limit v_per;
+    end if;
   end loop;
 end;
 $$;
@@ -516,13 +580,16 @@ $$;
 comment on function public.suggest_search_names(text, integer) is
   'Header-search suggestions, two sections: up to p_per_kind (1..20, default 5)
    names per kind from pokemon_search_name_suggestions, kind ''card'' rows
-   first, then ''sealed''. Per kind, independently: prefix matches (every
-   typed token starts a word; match_kind ''prefix'') — else, for sealed only,
-   prefix matches of the card_search_alias-expanded term (''alias'') — else
-   strict_word_similarity >= 0.3 (''fuzzy''). kind_total = number of matches
-   for that kind at the stage that answered (drives "View more"). Fewer than 3
-   alphanumeric characters returns nothing. SECURITY INVOKER: anon can read
-   the table, so no invariant-#9 exception.';
+   first, then ''sealed''. Mirrors the /search ladder per kind: names
+   containing the typed term as a contiguous phrase (match_kind ''phrase'',
+   /search tier 0) — else every typed token starts a word (''prefix'') —
+   else, sealed only, the card_search_alias-expanded term (''alias''). Only
+   when NEITHER kind matched any of those: strict_word_similarity >= 0.3
+   (''fuzzy'') for both. Sealed rows newest-release first, cards by printing
+   count. kind_total = number of matches for that kind at the stage that
+   answered (drives "View more"). Fewer than 3 alphanumeric characters
+   returns nothing. SECURITY INVOKER: anon can read the table, so no
+   invariant-#9 exception.';
 
 revoke execute on function public.suggest_search_names(text, integer) from public;
 grant execute on function public.suggest_search_names(text, integer) to anon, authenticated, service_role;

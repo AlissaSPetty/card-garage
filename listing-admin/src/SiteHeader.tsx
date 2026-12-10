@@ -275,10 +275,11 @@ function BinderControl({
  *
  * The dropdown (nameSuggestions.ts) opens once the trimmed value has >=3
  * chars and shows up to two sections, in order: "Cards" then "Sealed
- * products", max 5 names each; an empty section is hidden. Each section
- * decides prefix-vs-fuzzy on its own (the RPC does), so a section of fuzzy
- * matches carries its own non-selectable "Did you mean" label — a loose match
- * is never shown unlabeled. A prefix/alias section with more than 5 matches
+ * products", max 5 names each; an empty section is hidden. The RPC decides
+ * each section's match stage (phrase / prefix / alias, or fuzzy only when
+ * neither section matched literally); a fuzzy section carries its own
+ * non-selectable "Did you mean" label — a loose match is never shown
+ * unlabeled. A phrase/prefix/alias section with more than 5 matches
  * ends in a "View more" row (never a fuzzy one — see `sections` below).
  * Picking a name (click, or Enter on the highlighted row)
  * fills the field and hands off to `onPick(name, section)`; "View more" hands
@@ -364,8 +365,10 @@ function SearchCombobox({
     // The RPC never mixes match kinds within a section, so the first row
     // speaks for the whole section.
     const fuzzy = rows[0]?.match_kind === "fuzzy";
-    // "View more" goes to /search for the TYPED term. For a prefix section
-    // that page's ladder finds (at least) those names; for an alias section
+    // "View more" goes to /search for the TYPED term. For a phrase section
+    // that page's ladder answers at tier 0 with exactly those names' rows;
+    // for a prefix section its later tiers find (at least) those names; for
+    // an alias section
     // its rescue stage applies the same card_search_alias row. For a FUZZY
     // section it cannot: the ladder runs the misspelling and at best corrects
     // it to one word, so it would never show "more of these N names". Hidden
