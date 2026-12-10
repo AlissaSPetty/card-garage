@@ -11,11 +11,11 @@
  * collectionScope and authRedirect stay real (pure). React Router is real so
  * navigation actually happens.
  */
-import { render, screen, act, fireEvent, within } from "@testing-library/react";
+import { render, screen, act, fireEvent, within, cleanup } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, Link, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SiteHeader from "./SiteHeader";
-import type { NameSuggestionRow } from "./nameSuggestions";
+import { EMPTY_NAME_SUGGESTIONS, type GroupedNameSuggestions, type NameSuggestionRow } from "./nameSuggestions";
 
 vi.mock("./useSubscriptionTier", () => ({
   useSubscriptionTier: () => ({ tier: "free", isTierReady: true }),
@@ -58,10 +58,10 @@ vi.mock("./activeCollection", () => ({
 
 // Name-suggestion dropdown: stubbed so the pre-existing live-search/structure
 // tests above need no QueryClientProvider (the real hook is a useQuery) and
-// so the dedicated "name suggestions" describe block below can set an exact
-// row list without a network/debounce round trip. Defaults to no rows, i.e.
+// so the dedicated "name suggestions" describe block below can set exact
+// sections without a network/debounce round trip. Defaults to no rows, i.e.
 // no dropdown — matching every test that isn't about the dropdown itself.
-let suggestionRows: NameSuggestionRow[] = [];
+let suggestionRows: GroupedNameSuggestions = EMPTY_NAME_SUGGESTIONS;
 vi.mock("./nameSuggestions", async (orig) => {
   const actual = await orig<typeof import("./nameSuggestions")>();
   return {
@@ -120,7 +120,12 @@ function searchBox() {
 
 function LocationReadout() {
   const loc = useLocation();
-  return <div data-testid="loc">{loc.pathname + loc.search}</div>;
+  return (
+    <>
+      <div data-testid="loc">{loc.pathname + loc.search}</div>
+      <div data-testid="loc-state">{JSON.stringify(loc.state ?? null)}</div>
+    </>
+  );
 }
 
 // The header reads performance navigation timing once at mount to tell a reload
@@ -134,7 +139,7 @@ function mockNavigationType(type: "reload" | "navigate" | "back_forward") {
 beforeEach(() => {
   vi.useFakeTimers();
   mockNavigationType("navigate"); // default: treat as a fresh (non-reload) load
-  suggestionRows = [];
+  suggestionRows = EMPTY_NAME_SUGGESTIONS;
 });
 afterEach(() => {
   vi.runOnlyPendingTimers();
@@ -303,50 +308,99 @@ describe("SiteHeader name-suggestion dropdown", () => {
     card_count: count,
     match_kind: "fuzzy",
   });
+  const groups = (
+    cards: NameSuggestionRow[],
+    sealed: NameSuggestionRow[] = [],
+    totals: { cardsTotal?: number; sealedTotal?: number } = {},
+  ): GroupedNameSuggestions => ({
+    cards,
+    sealed,
+    cardsTotal: totals.cardsTotal ?? cards.length,
+    sealedTotal: totals.sealedTotal ?? sealed.length,
+  });
+  const five = (prefix: string) => [1, 2, 3, 4, 5].map((i) => prefixRow(`${prefix} ${i}`, i));
 
   function desktopListbox() {
     return screen.getAllByRole("listbox")[0];
   }
+  const SCROLL_STATE = JSON.stringify({ scrollToResults: true });
 
   it("shows nothing below 3 trimmed characters even when rows are available", () => {
-    suggestionRows = [prefixRow("Pikachu", 5)];
+    suggestionRows = groups([prefixRow("Pikachu", 5)]);
     render(<Harness />);
     fireEvent.change(searchBox(), { target: { value: "pi" } });
     expect(screen.queryAllByRole("listbox")).toHaveLength(0);
   });
 
   it("renders each row as 'Name (N)' once the term reaches 3 characters", () => {
-    suggestionRows = [prefixRow("Pikachu ex", 19)];
+    suggestionRows = groups([prefixRow("Pikachu ex", 19)]);
     render(<Harness />);
     fireEvent.change(searchBox(), { target: { value: "pika" } });
     expect(within(desktopListbox()).getByRole("option", { name: "Pikachu ex (19)" })).toBeTruthy();
   });
 
-  it("labels fuzzy rows under a 'Did you mean' header, never unlabeled", () => {
-    suggestionRows = [fuzzyRow("Charizard", 61)];
+  it("renders Cards then Sealed products as labelled groups, hiding an empty section", () => {
+    suggestionRows = groups([prefixRow("Charizard", 55)], [prefixRow("Charizard ex Premium Collection", 1)]);
     render(<Harness />);
-    fireEvent.change(searchBox(), { target: { value: "charizrd" } });
-    expect(within(desktopListbox()).getByText("Did you mean")).toBeTruthy();
-    expect(within(desktopListbox()).getByRole("option", { name: "Charizard (61)" })).toBeTruthy();
+    fireEvent.change(searchBox(), { target: { value: "char" } });
+    const sections = within(desktopListbox()).getAllByRole("group");
+    expect(sections).toHaveLength(2);
+    // Order: Cards first, then Sealed products — each a group named by its heading.
+    expect(sections[0]).toBe(within(desktopListbox()).getByRole("group", { name: "Cards" }));
+    expect(sections[1]).toBe(within(desktopListbox()).getByRole("group", { name: "Sealed products" }));
+    expect(within(sections[0]).getByRole("option", { name: "Charizard (55)" })).toBeTruthy();
+    expect(within(sections[1]).getByRole("option", { name: "Charizard ex Premium Collection (1)" })).toBeTruthy();
+
+    // Cards-only result: no Sealed group at all.
+    cleanupAndRender(groups([prefixRow("Pikachu", 5)]), "pika");
+    expect(within(desktopListbox()).getAllByRole("group")).toHaveLength(1);
+    expect(within(desktopListbox()).queryByText("Sealed products")).toBeNull();
+
+    // Sealed-only result: no Cards group.
+    cleanupAndRender(groups([], [prefixRow("Surging Sparks Elite Trainer Box", 1)]), "surging");
+    expect(within(desktopListbox()).getAllByRole("group")).toHaveLength(1);
+    expect(within(desktopListbox()).queryByText("Cards")).toBeNull();
+  });
+
+  function cleanupAndRender(next: GroupedNameSuggestions, term: string) {
+    cleanup();
+    suggestionRows = next;
+    render(<Harness />);
+    fireEvent.change(searchBox(), { target: { value: term } });
+  }
+
+  it("shows 'View more' only for a section with more than 5 matches", () => {
+    suggestionRows = groups(five("Card"), five("Box"), { cardsTotal: 22, sealedTotal: 5 });
+    render(<Harness />);
+    fireEvent.change(searchBox(), { target: { value: "char" } });
+    const list = desktopListbox();
+    expect(within(list).getByRole("option", { name: "View more cards" })).toBeTruthy();
+    expect(within(list).queryByRole("option", { name: "View more sealed products" })).toBeNull();
+    // 5 + 1 view-more + 5
+    expect(within(list).getAllByRole("option")).toHaveLength(11);
+  });
+
+  it("labels a fuzzy section under 'Did you mean', per section", () => {
+    suggestionRows = groups([fuzzyRow("Charizard", 61)], [prefixRow("Charzard Box", 1)]);
+    render(<Harness />);
+    fireEvent.change(searchBox(), { target: { value: "charzard" } });
+    const [cards, sealed] = within(desktopListbox()).getAllByRole("group");
+    expect(within(cards).getByText("Did you mean")).toBeTruthy();
+    expect(within(cards).getByRole("option", { name: "Charizard (61)" })).toBeTruthy();
+    expect(within(sealed).queryByText("Did you mean")).toBeNull();
   });
 
   it("does not show the 'Did you mean' header for an ordinary prefix match", () => {
-    suggestionRows = [prefixRow("Pikachu ex", 19)];
+    suggestionRows = groups([prefixRow("Pikachu ex", 19)]);
     render(<Harness />);
     fireEvent.change(searchBox(), { target: { value: "pika" } });
     expect(within(desktopListbox()).queryByText("Did you mean")).toBeNull();
   });
 
-  it("arrow-down then Enter picks the highlighted row and navigates to an exact-name search", () => {
-    suggestionRows = [prefixRow("Pikachu ex", 19), prefixRow("Pikachu", 42)];
+  it("arrow-down then Enter picks the highlighted card and navigates to an exact Cards search, scrolled", () => {
+    suggestionRows = groups([prefixRow("Pikachu ex", 19), prefixRow("Pikachu", 42)]);
     render(<Harness />);
     const input = searchBox();
-    // A real pick always starts from a focused field (that's how the user got
-    // to type into it) — focus it first, same as a real browser would have
-    // it already, so landing on /search's own "focus the field" effect below
-    // sees the field already focused (focus() on an already-focused element
-    // is a documented no-op) rather than firing a fresh focus event that
-    // would reopen the just-closed dropdown.
     act(() => input.focus());
     fireEvent.change(input, { target: { value: "pika" } });
 
@@ -357,24 +411,88 @@ describe("SiteHeader name-suggestion dropdown", () => {
       fireEvent.keyDown(input, { key: "Enter" });
     });
 
-    expect(loc()).toBe("/search?q=Pikachu+ex&exact=1");
+    expect(loc()).toBe("/search?q=Pikachu+ex&exact=1&tab=cards");
+    expect(screen.getByTestId("loc-state").textContent).toBe(SCROLL_STATE);
     expect(input.value).toBe("Pikachu ex");
-    // Picking closes the dropdown.
+    // Picking closes the dropdown and drops focus (mobile keyboard), and
+    // landing on /search does not refocus/reopen it.
     expect(screen.queryAllByRole("listbox")).toHaveLength(0);
+    expect(document.activeElement).not.toBe(input);
   });
 
-  it("clicking a row picks it the same way arrow+Enter does", () => {
-    suggestionRows = [prefixRow("Mewtwo", 7)];
+  it("the keyboard highlight runs across both sections, including View-more rows", () => {
+    suggestionRows = groups(five("Card"), [prefixRow("Some Box", 1)], { cardsTotal: 9 });
+    render(<Harness />);
+    const input = searchBox();
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: "card" } });
+
+    // 5 card options, then "View more cards" (6th), then the sealed row (7th).
+    for (let i = 0; i < 6; i++) act(() => fireEvent.keyDown(input, { key: "ArrowDown" }));
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      within(desktopListbox()).getByRole("option", { name: "View more cards" }).id,
+    );
+    act(() => fireEvent.keyDown(input, { key: "ArrowDown" }));
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      within(desktopListbox()).getByRole("option", { name: "Some Box (1)" }).id,
+    );
+    // Wraps back to the first card.
+    act(() => fireEvent.keyDown(input, { key: "ArrowDown" }));
+    expect(input.getAttribute("aria-activedescendant")).toBe(
+      within(desktopListbox()).getByRole("option", { name: "Card 1 (1)" }).id,
+    );
+    // ArrowUp from the first wraps to the last (the sealed row); Enter picks it.
+    act(() => fireEvent.keyDown(input, { key: "ArrowUp" }));
+    act(() => fireEvent.keyDown(input, { key: "Enter" }));
+    expect(loc()).toBe("/search?q=Some+Box&exact=1&tab=sealed");
+  });
+
+  it("clicking a sealed row navigates to an exact Sealed search", () => {
+    suggestionRows = groups([], [prefixRow("Surging Sparks Elite Trainer Box", 1)]);
+    render(<Harness />);
+    fireEvent.change(searchBox(), { target: { value: "surging" } });
+
+    fireEvent.click(within(desktopListbox()).getByRole("option", { name: "Surging Sparks Elite Trainer Box (1)" }));
+
+    expect(loc()).toBe("/search?q=Surging+Sparks+Elite+Trainer+Box&exact=1&tab=sealed");
+    expect(screen.getByTestId("loc-state").textContent).toBe(SCROLL_STATE);
+  });
+
+  it("clicking a card row picks it the same way arrow+Enter does", () => {
+    suggestionRows = groups([prefixRow("Mewtwo", 7)]);
     render(<Harness />);
     fireEvent.change(searchBox(), { target: { value: "mew" } });
 
     fireEvent.click(within(desktopListbox()).getByRole("option", { name: "Mewtwo (7)" }));
 
-    expect(loc()).toBe("/search?q=Mewtwo&exact=1");
+    expect(loc()).toBe("/search?q=Mewtwo&exact=1&tab=cards");
+  });
+
+  it("'View more' navigates to the full (non-exact) results for the typed term on that tab, scrolled", () => {
+    suggestionRows = groups(five("Card"), five("Box"), { cardsTotal: 22, sealedTotal: 37 });
+    render(<Harness />);
+    fireEvent.change(searchBox(), { target: { value: " charizard " } });
+
+    fireEvent.click(within(desktopListbox()).getByRole("option", { name: "View more sealed products" }));
+
+    expect(loc()).toBe("/search?q=charizard&tab=sealed");
+    expect(screen.getByTestId("loc-state").textContent).toBe(SCROLL_STATE);
+    // The box keeps what the user typed; no debounce bounce afterwards.
+    act(() => vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS * 2));
+    expect(loc()).toBe("/search?q=charizard&tab=sealed");
+  });
+
+  it("re-picking while already on /search navigates again with fresh scroll state", () => {
+    suggestionRows = groups([prefixRow("Mewtwo", 7), prefixRow("Mewtwo ex", 3)]);
+    render(<Harness initialPath="/search?q=mew&tab=sealed" />);
+    fireEvent.change(searchBox(), { target: { value: "mewt" } });
+    fireEvent.click(within(desktopListbox()).getByRole("option", { name: "Mewtwo ex (3)" }));
+    expect(loc()).toBe("/search?q=Mewtwo+ex&exact=1&tab=cards");
+    expect(screen.getByTestId("loc-state").textContent).toBe(SCROLL_STATE);
   });
 
   it("Enter with nothing highlighted does not pick a suggestion", () => {
-    suggestionRows = [prefixRow("Mewtwo", 7)];
+    suggestionRows = groups([prefixRow("Mewtwo", 7)]);
     render(<Harness />);
     const input = searchBox();
     fireEvent.change(input, { target: { value: "mew" } });
@@ -383,12 +501,17 @@ describe("SiteHeader name-suggestion dropdown", () => {
       fireEvent.keyDown(input, { key: "Enter" });
     });
 
-    // No pick happened — still on the catalog, not an exact-name /search.
+    // No pick happened — still on the catalog, not an exact-name /search
+    // (jsdom does not turn keyDown Enter into a form submit; the handler
+    // simply did not preventDefault, which is what lets a browser submit).
     expect(loc()).toBe("/");
+    // ...and the form's own submit still runs the plain typed-term search.
+    fireEvent.submit(input.form!);
+    expect(loc()).toBe("/search?q=mew");
   });
 
   it("Escape closes the dropdown", () => {
-    suggestionRows = [prefixRow("Mewtwo", 7)];
+    suggestionRows = groups([prefixRow("Mewtwo", 7)]);
     render(<Harness />);
     const input = searchBox();
     fireEvent.change(input, { target: { value: "mew" } });
@@ -403,21 +526,21 @@ describe("SiteHeader name-suggestion dropdown", () => {
   });
 
   it("drops ?exact=1 the moment the user types a real keystroke afterward", () => {
-    suggestionRows = [prefixRow("Pikachu", 5)];
+    suggestionRows = groups([prefixRow("Pikachu", 5)]);
     render(<Harness />);
     const input = searchBox();
     act(() => input.focus());
     fireEvent.change(input, { target: { value: "pika" } });
     act(() => fireEvent.keyDown(input, { key: "ArrowDown" }));
     act(() => fireEvent.keyDown(input, { key: "Enter" }));
-    expect(loc()).toBe("/search?q=Pikachu&exact=1");
+    expect(loc()).toBe("/search?q=Pikachu&exact=1&tab=cards");
 
     // A genuine keystroke after the pick — the live-search debounce effect
     // must route WITHOUT re-navigating to the exact URL first (no bounce) and
     // must strip `exact` out of the carried-over params.
     fireEvent.change(searchBox(), { target: { value: "Pikachu x" } });
     act(() => vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS));
-    expect(loc()).toBe("/search?q=Pikachu+x");
+    expect(loc()).toBe("/search?q=Pikachu+x&tab=cards");
   });
 });
 

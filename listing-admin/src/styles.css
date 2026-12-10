@@ -593,6 +593,16 @@ html[data-theme="dark"] .auth-method-toggle button.active {
   border-top: 1px solid var(--cg-border, rgba(128, 128, 128, 0.2));
 }
 
+/* Scroll target for a header-dropdown pick / "View more" (SearchPage.tsx,
+   searchScroll.ts). html's scroll-padding-top already clears the sticky
+   header for scrollIntoView; this adds a little breathing room on top. */
+.search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  scroll-margin-top: 0.75rem;
+}
+
 .search-section-title {
   font-family: var(--font-display);
   font-size: 1.05rem;
@@ -12008,6 +12018,24 @@ html[data-theme="dark"] .cg-sh-pop {
   font-variant-numeric: tabular-nums;
   color: var(--sh-text-3);
 }
+/* Two sections (Cards, Sealed products) inside the one listbox. The section
+   heading is a presentational label (role=group is labelled by it); "Did you
+   mean" (.cg-sh-suggest-group-label) sits under it for a fuzzy section. */
+.cg-sh-suggest-section + .cg-sh-suggest-section {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--sh-divider);
+}
+.cg-sh-suggest-section-label {
+  padding: 6px 10px 2px;
+  font: 600 11px var(--sh-font);
+  color: var(--sh-text-2);
+}
+.cg-sh-suggest-more {
+  color: var(--sh-text-3);
+  font-weight: 600;
+}
+.cg-sh-suggest-more-arrow { flex: none; }
 
 /* ── Account area ──────────────────────────────────────────────────────── */
 .cg-sh-account { position: relative; display: flex; align-items: center; gap: 12px; flex: none; }

@@ -47,7 +47,9 @@ vi.mock("./supabaseClient", () => ({
 
 const {
   EMPTY_POKEMON_CARD_FILTERS,
+  exactNameKey,
   fetchPokemonDashboardGrid,
+  fetchSealedDashboardGrid,
   gridRowComparator,
   usesSearchRelevanceOrder,
 } = await import("./pokemonDashboardGridFetch");
@@ -219,7 +221,7 @@ describe("search relevance ordering", () => {
 });
 
 describe("exactName (header autocomplete pick)", () => {
-  it("matches name_base exactly instead of the tokenized/ladder filter", async () => {
+  it("matches the case-folded name_base_lc exactly instead of the tokenized/ladder filter", async () => {
     await fetchPokemonDashboardGrid({
       page: 1,
       filters: filtersWith({ name: "pika" }), // omnibox text is ignored in this mode
@@ -227,7 +229,8 @@ describe("exactName (header autocomplete pick)", () => {
       exactName: "Pikachu ex",
     });
 
-    expect(callsFor("eq")).toEqual([{ method: "eq", args: ["name_base", "Pikachu ex"] }]);
+    // Lowercased, so "Pikachu ex" also returns the "Pikachu EX" printings.
+    expect(callsFor("eq")).toEqual([{ method: "eq", args: ["name_base_lc", "pikachu ex"] }]);
     // Neither the word-boundary patterns nor the phrase ilike fire — the
     // omnibox parse is skipped entirely when exactName is set.
     expect(namePatterns()).toEqual([]);
@@ -244,11 +247,43 @@ describe("exactName (header autocomplete pick)", () => {
 
     expect(callsFor("eq")).toEqual(
       expect.arrayContaining([
-        { method: "eq", args: ["name_base", "Pikachu"] },
+        { method: "eq", args: ["name_base_lc", "pikachu"] },
         { method: "eq", args: ["card_set", "Jungle"] },
       ]),
     );
     expect(callsFor("ilike")).toEqual([{ method: "ilike", args: ["card_number", "%58%"] }]);
+  });
+});
+
+describe("exactNameKey", () => {
+  it("trims, collapses whitespace and lowercases — the client half of name_base_lc / name_lc", () => {
+    expect(exactNameKey("  Charizard   EX ")).toBe("charizard ex");
+    expect(exactNameKey("Surging Sparks Elite Trainer Box")).toBe("surging sparks elite trainer box");
+  });
+});
+
+describe("sealed exactName (header Sealed pick)", () => {
+  it("filters name_lc exactly and skips the ladder filter", async () => {
+    await fetchSealedDashboardGrid({
+      page: 1,
+      nameTier: 0,
+      exactName: "Surging Sparks  Elite Trainer Box",
+      filters: { name: "surging", category: "all", series: "", card_set: "", sort: "release_new" },
+    });
+    expect(callsFor("from")).toEqual([{ method: "from", args: ["pokemon_sealed_products_browse"] }]);
+    expect(callsFor("eq")).toEqual([{ method: "eq", args: ["name_lc", "surging sparks elite trainer box"] }]);
+    expect(callsFor("ilike")).toEqual([]);
+    expect(namePatterns()).toEqual([]);
+  });
+
+  it("without exactName keeps the ladder filter", async () => {
+    await fetchSealedDashboardGrid({
+      page: 1,
+      nameTier: 0,
+      filters: { name: "surging", category: "all", series: "", card_set: "", sort: "release_new" },
+    });
+    expect(callsFor("eq")).toEqual([]);
+    expect(callsFor("ilike")).toHaveLength(1);
   });
 });
 

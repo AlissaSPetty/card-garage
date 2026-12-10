@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SearchPage from "./SearchPage";
 
@@ -77,13 +77,28 @@ function LocProbe() {
   return <div data-testid="loc">{loc.pathname + loc.search}</div>;
 }
 
-function harness(path: string): ReactElement {
+/** Stands in for the header: navigates within the SAME mounted page. */
+function NavTo({ to, state }: { to: string; state?: unknown }) {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(to, { state })}>
+      nav {to}
+    </button>
+  );
+}
+
+function harness(
+  path: string,
+  opts: { state?: unknown; navTo?: { to: string; state?: unknown } } = {},
+): ReactElement {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const [pathname, search = ""] = path.split("?");
   return (
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={[{ pathname, search: search ? `?${search}` : "", state: opts.state }]}>
         <SearchPage session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />
         <LocProbe />
+        {opts.navTo && <NavTo to={opts.navTo.to} state={opts.navTo.state} />}
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -471,17 +486,125 @@ describe("SearchPage", () => {
       );
     });
 
-    it("leaves the sealed section on its normal contains search over q", async () => {
+    it("leaves the sealed section on its normal search over q for a Cards pick", async () => {
       fetchSingles.mockResolvedValue({ rows: [], total: 0 });
       fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 2 });
 
-      render(harness("/search?q=Pikachu+ex&exact=1&tab=sealed"));
+      render(harness("/search?q=Pikachu+ex&exact=1&tab=cards"));
 
       await waitFor(() =>
         expect(fetchSealed).toHaveBeenCalledWith(
-          expect.objectContaining({ filters: expect.objectContaining({ name: "Pikachu ex" }) }),
+          expect.objectContaining({
+            exactName: undefined,
+            filters: expect.objectContaining({ name: "Pikachu ex" }),
+          }),
         ),
       );
+      expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ exactName: "Pikachu ex" }));
+    });
+
+    it("a Sealed pick (exact=1&tab=sealed) filters sealed exactly, bypasses its ladder, and leaves cards normal", async () => {
+      fetchSingles.mockResolvedValue({ rows: [], total: 0 });
+      fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 1 });
+
+      render(harness("/search?q=Surging+Sparks+Elite+Trainer+Box&exact=1&tab=sealed"));
+
+      await waitFor(() =>
+        expect(fetchSealed).toHaveBeenCalledWith(
+          expect.objectContaining({ exactName: "Surging Sparks Elite Trainer Box" }),
+        ),
+      );
+      expect(screen.getByTestId("sealed-grid")).toBeInTheDocument();
+      expect(screen.getByText(/Exact name:/)).toHaveTextContent("Surging Sparks Elite Trainer Box");
+      expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ exactName: undefined }));
+      // The empty CARDS section is a normal search, so it may log; the
+      // exact sealed section never does.
+      await waitFor(() => expect(fetchSealed).toHaveBeenCalled());
+      expect(logZeroResult).not.toHaveBeenCalledWith(expect.objectContaining({ catalogMode: "sealed" }));
+
+      // "Show all matches" drops exact for sealed too.
+      fetchSealed.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Show all matches" }));
+      await waitFor(() =>
+        expect(fetchSealed).toHaveBeenCalledWith(expect.objectContaining({ exactName: undefined })),
+      );
+      expect(screen.getByTestId("loc")).toHaveTextContent("/search?q=Surging+Sparks+Elite+Trainer+Box&tab=sealed");
+    });
+
+    it("switching tabs pins exact to the section it was picked in", async () => {
+      fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 29 });
+      fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 10 });
+
+      render(harness("/search?q=Charizard+ex&exact=1&tab=cards"));
+      await waitFor(() =>
+        expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ exactName: "Charizard ex" })),
+      );
+
+      fireEvent.click(screen.getByRole("tab", { name: /Sealed/ }));
+      expect(screen.getByTestId("loc")).toHaveTextContent("exact=cards");
+      expect(screen.getByTestId("loc")).toHaveTextContent("tab=sealed");
+      // Sealed is NOT exact; no exact notice on the sealed tab.
+      expect(fetchSealed).not.toHaveBeenCalledWith(expect.objectContaining({ exactName: "Charizard ex" }));
+      expect(screen.queryByText(/Exact name:/)).not.toBeInTheDocument();
+
+      // Back on Cards, still exact.
+      fireEvent.click(screen.getByRole("tab", { name: /Cards/ }));
+      expect(screen.getByText(/Exact name:/)).toBeInTheDocument();
+    });
+  });
+
+  describe("scroll to results (header pick / View more)", () => {
+    let scrollSpy: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+      scrollSpy = vi.fn();
+      Element.prototype.scrollIntoView = scrollSpy as unknown as Element["scrollIntoView"];
+    });
+
+    it("scrolls the results section into view immediately on a pick, and re-asserts once data lands", async () => {
+      let resolve!: (v: unknown) => void;
+      fetchSingles.mockReturnValue(new Promise((r) => (resolve = r)));
+      fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+
+      render(harness("/search?q=Pikachu+ex&exact=1&tab=cards", { state: { scrollToResults: true } }));
+
+      // Before any data: the anchor already exists (grid in its loading
+      // state) and the scroll has fired at it.
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+      const target = scrollSpy.mock.contexts[0] as HTMLElement;
+      expect(target.className).toBe("search-results");
+      expect(target.contains(screen.getByTestId("singles-grid"))).toBe(true);
+      expect(scrollSpy.mock.calls[0][0]).toMatchObject({ block: "start" });
+
+      resolve({ rows: [{ id: "a" }], total: 19 });
+      await waitFor(() => expect(scrollSpy).toHaveBeenCalledTimes(2));
+    });
+
+    it("does not scroll on a plain visit (no router state)", async () => {
+      fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
+      fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+      render(harness("/search?q=charizard"));
+      await waitFor(() => expect(screen.getByTestId("singles-grid")).toHaveTextContent("1 rows"));
+      expect(scrollSpy).not.toHaveBeenCalled();
+    });
+
+    it("scrolls on 'View more' to the sealed tab, and again on a re-pick while already on /search (no remount)", async () => {
+      fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
+      fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 37 });
+
+      render(
+        harness("/search?q=charizard&tab=sealed", {
+          state: { scrollToResults: true },
+          navTo: { to: "/search?q=Charizard+ex&exact=1&tab=cards", state: { scrollToResults: true } },
+        }),
+      );
+      expect(scrollSpy).toHaveBeenCalled();
+      expect((scrollSpy.mock.contexts[0] as HTMLElement).contains(screen.getByTestId("sealed-grid"))).toBe(true);
+      await waitFor(() => expect(screen.getByTestId("sealed-grid")).toHaveTextContent("1 rows / 37 total"));
+
+      scrollSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: /^nav / }));
+      await waitFor(() => expect(scrollSpy).toHaveBeenCalled());
+      expect((scrollSpy.mock.contexts[0] as HTMLElement).contains(screen.getByTestId("singles-grid"))).toBe(true);
     });
   });
 });

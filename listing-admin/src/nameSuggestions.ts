@@ -1,20 +1,21 @@
 /**
- * Header search autocomplete — card-name suggestions for the global search
- * bar (SiteHeader.tsx, desktop AND mobile fields).
+ * Header search autocomplete — name suggestions for the global search bar
+ * (SiteHeader.tsx, desktop AND mobile fields), in two sections: Cards, then
+ * Sealed products.
  *
- * Backed by the RPC `suggest_card_names(p_term, p_limit)` (anon-callable),
- * which matches on `name_base` — card names with print-run qualifiers
- * ("(National Championships) [Staff]") already stripped server-side, singles
- * only — and returns rows already ordered: start-of-word matches first, and
- * when NOTHING matches that way, fuzzy matches instead (never both at once —
- * see the "Did you mean" note on SearchSuggestionNotice's sibling in
- * SiteHeader.tsx, which is what disclosure exists for).
+ * Backed by the RPC `suggest_search_names(p_term, p_per_kind)` (anon-callable,
+ * migration 20261111000000). Per kind, independently, it returns start-of-word
+ * ("prefix") matches; for sealed only, when those are empty, matches of the
+ * card_search_alias-expanded term ("alias": "surging sparks etb"); else fuzzy
+ * matches (labelled "Did you mean" in the UI). Names are CASE-FOLDED: "Charizard
+ * ex" and "Charizard EX" are one suggestion whose count is the sum (an explicit
+ * operator reversal of 20261083000000's case-significant rule).
  *
- * Picking a suggestion searches `name_base` for an EXACT match
- * (`/search?q=<name>&exact=1` — see pokemonDashboardGridFetch.ts's
- * `exactName`), which is why `card_count` is the number of singles that exact
- * pick will return — showing it on the row is what tells the user "19 cards"
- * rather than "19 of however many partially match".
+ * Picking a suggestion searches `/search?q=<name>&exact=1&tab=cards|sealed`,
+ * which filters the picked section on the same case-folded key the RPC
+ * counted (`name_base_lc` for cards, `name_lc` for sealed — see
+ * pokemonDashboardGridFetch.ts `exactNameKey`), so `card_count` is what that
+ * pick returns. `kind_total` (matches in that kind) drives "View more".
  */
 
 import { useEffect, useState } from "react";
@@ -24,7 +25,8 @@ import { supabase } from "./supabaseClient";
 /** Below this length a suggestion is a guess, not a lookup — mirrors the omnibox's own MIN_RELEVANCE_NAME_LENGTH gate. */
 export const NAME_SUGGESTION_MIN_LENGTH = 3;
 
-export const NAME_SUGGESTION_LIMIT = 8;
+/** Names shown per section; a section with more matches gets a "View more" row. */
+export const NAME_SUGGESTION_PER_KIND = 5;
 
 /** Waits for a typing pause before asking the RPC — far shorter than the header's
  *  300ms /search routing debounce, since this is a cheap, purely-local dropdown. */
@@ -32,13 +34,62 @@ const NAME_SUGGESTION_DEBOUNCE_MS = 150;
 
 export const NAME_SUGGESTION_QUERY_PREFIX = "name-suggestions";
 
-export type NameSuggestionMatchKind = "prefix" | "fuzzy";
+export type NameSuggestionMatchKind = "prefix" | "fuzzy" | "alias";
+
+/** The /search tab a suggestion section maps to. */
+export type NameSuggestionSection = "cards" | "sealed";
 
 export type NameSuggestionRow = {
   display_name: string;
   card_count: number;
   match_kind: NameSuggestionMatchKind;
 };
+
+/** Raw RPC row. */
+type SuggestSearchNamesRow = NameSuggestionRow & {
+  kind: "card" | "sealed";
+  kind_total: number;
+};
+
+export type GroupedNameSuggestions = {
+  cards: NameSuggestionRow[];
+  sealed: NameSuggestionRow[];
+  /** Total matches per kind (>= the rows shown) — "View more" when > shown. */
+  cardsTotal: number;
+  sealedTotal: number;
+};
+
+export const EMPTY_NAME_SUGGESTIONS: GroupedNameSuggestions = {
+  cards: [],
+  sealed: [],
+  cardsTotal: 0,
+  sealedTotal: 0,
+};
+
+/** Splits the RPC's flat, already-ordered rows into the two sections. */
+export function groupNameSuggestions(rows: readonly SuggestSearchNamesRow[]): GroupedNameSuggestions {
+  const out: GroupedNameSuggestions = { cards: [], sealed: [], cardsTotal: 0, sealedTotal: 0 };
+  for (const r of rows) {
+    const row: NameSuggestionRow = {
+      display_name: r.display_name,
+      card_count: r.card_count,
+      match_kind: r.match_kind,
+    };
+    if (r.kind === "card") {
+      out.cards.push(row);
+      out.cardsTotal = Math.max(out.cardsTotal, r.kind_total ?? 0, out.cards.length);
+    } else if (r.kind === "sealed") {
+      out.sealed.push(row);
+      out.sealedTotal = Math.max(out.sealedTotal, r.kind_total ?? 0, out.sealed.length);
+    }
+  }
+  return out;
+}
+
+/** True when a section has more matches than the dropdown shows. */
+export function sectionHasMore(rows: readonly NameSuggestionRow[], total: number): boolean {
+  return total > NAME_SUGGESTION_PER_KIND && total > rows.length;
+}
 
 /** True once a term is worth asking the RPC about. */
 export function nameSuggestionsEligible(term: string): boolean {
@@ -50,18 +101,18 @@ export function formatNameSuggestion(name: string, count: number): string {
   return `${name} (${count})`;
 }
 
-async function fetchNameSuggestions(term: string): Promise<NameSuggestionRow[]> {
-  const { data, error } = await supabase.rpc("suggest_card_names", {
+async function fetchNameSuggestions(term: string): Promise<GroupedNameSuggestions> {
+  const { data, error } = await supabase.rpc("suggest_search_names", {
     p_term: term,
-    p_limit: NAME_SUGGESTION_LIMIT,
+    p_per_kind: NAME_SUGGESTION_PER_KIND,
   } as never);
   if (error) throw error;
-  return (data ?? []) as NameSuggestionRow[];
+  return groupNameSuggestions((data ?? []) as SuggestSearchNamesRow[]);
 }
 
 /**
  * Debounced suggestions for `term`. Disabled below NAME_SUGGESTION_MIN_LENGTH.
- * `placeholderData: keepPreviousData` keeps the last non-empty list on screen
+ * `placeholderData: keepPreviousData` keeps the last list on screen
  * across the debounce window and between keystrokes, rather than flashing an
  * empty dropdown on every character.
  */
