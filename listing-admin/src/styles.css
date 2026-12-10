@@ -11988,7 +11988,9 @@ html[data-theme="dark"] .cg-sh-pop {
   border-radius: 10px;
   box-shadow: var(--sh-shadow-pop);
   padding: 4px;
-  max-height: 360px;
+  /* Two sections of up to 5 rows + "View more" each (~13 rows with labels);
+     360px cut the Sealed section off. Viewport-capped for short screens. */
+  max-height: min(540px, 70vh);
   overflow-y: auto;
 }
 .cg-sh-suggest-group-label {
