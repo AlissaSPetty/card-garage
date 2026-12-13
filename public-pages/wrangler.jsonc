@@ -1,0 +1,18 @@
+// Cloudflare Worker for the public SEO pages (www.cardgarage.io).
+// Built by `npm run build` (@astrojs/cloudflare), deployed by Workers Builds
+// with `npx wrangler deploy` on push to main — see docs/DEPLOYMENT.md.
+// Variables/secrets are set on the Worker (dashboard → Settings → Variables),
+// never here: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (secret),
+// PUBLIC_SITE_URL, PUBLIC_APP_URL.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "card-garage-public",
+  "main": "./dist/_worker.js/index.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./dist"
+  },
+  "observability": { "enabled": true }
+}

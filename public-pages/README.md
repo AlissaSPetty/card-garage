@@ -37,11 +37,14 @@ pages must read server-side; the key never reaches the browser),
 
 ## Architecture notes
 
-- `output: "server"` with the `@astrojs/vercel` adapter (swapped from
-  `@astrojs/node` 2026-07-15 when Vercel was chosen as the hosting target —
-  see `docs/DEPLOYMENT.md`; adapter pinned `^8` for Astro 5). Caching is done
-  at the CDN via each route's `Cache-Control` header rather than build-time
-  prerendering (250k cards can't be prerendered).
+- `output: "server"` with the `@astrojs/cloudflare` adapter (swapped from
+  `@astrojs/vercel` 2026-12-13 for the move to Cloudflare Workers — see
+  `docs/DEPLOYMENT.md`; adapter pinned `^12` for Astro 5). Settings are read at
+  request time via `astro:env` (`getSecret()`), never `process.env`. Caching is
+  done at the edge via each route's `Cache-Control` `s-maxage`, stored in the
+  Workers Cache API by `src/middleware.ts`, rather than build-time
+  prerendering (250k cards can't be prerendered). Local Workers run:
+  `npm run build && npx wrangler dev` with a `.dev.vars` file (gitignored).
 - React components render server-side only (no `client:` directives) — pages
   ship zero framework JS.
 - `CardPricingPanel` must stay pure (no Supabase/session/Realtime imports) or

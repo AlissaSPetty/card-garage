@@ -23,3 +23,7 @@ SESSION_HANDOFF.md
 
 # backfill-observed-identity.ts run state (operator-local)
 .backfill-observed-identity.state.json
+
+# Cloudflare wrangler local state and dev secrets
+.wrangler
+.dev.vars

@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { getSecret } from "astro:env/server";
 
 let client: SupabaseClient | null = null;
 
@@ -14,9 +15,8 @@ let client: SupabaseClient | null = null;
  */
 export function getServiceClient(): SupabaseClient {
   if (client) return client;
-  const url = import.meta.env.SUPABASE_URL ?? process.env.SUPABASE_URL;
-  const key =
-    import.meta.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = clean(getSecret("SUPABASE_URL"));
+  const key = clean(getSecret("SUPABASE_SERVICE_ROLE_KEY"));
   if (!url || !key) {
     throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY for public-pages.");
   }
@@ -26,13 +26,21 @@ export function getServiceClient(): SupabaseClient {
   return client;
 }
 
+// Settings are read at request time through astro:env (declared in
+// astro.config.mjs) — Workers has no process.env. Values are trimmed: a
+// pasted trailing tab in PUBLIC_SITE_URL broke every canonical link on
+// 2026-12-13.
+function clean(raw: string | undefined): string | undefined {
+  const v = raw?.trim();
+  return v ? v : undefined;
+}
+
 export function siteUrl(): string {
-  const raw =
-    import.meta.env.PUBLIC_SITE_URL ?? process.env.PUBLIC_SITE_URL ?? "http://localhost:4321";
+  const raw = clean(getSecret("PUBLIC_SITE_URL")) ?? "http://localhost:4321";
   return raw.replace(/\/+$/, "");
 }
 
 export function appUrl(): string | null {
-  const raw = import.meta.env.PUBLIC_APP_URL ?? process.env.PUBLIC_APP_URL ?? null;
+  const raw = clean(getSecret("PUBLIC_APP_URL"));
   return raw ? raw.replace(/\/+$/, "") : null;
 }
