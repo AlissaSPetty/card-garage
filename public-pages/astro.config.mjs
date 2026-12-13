@@ -4,8 +4,8 @@ import cloudflare from "@astrojs/cloudflare";
 import { fileURLToPath } from "node:url";
 
 // Server-rendered (not prerendered): pages read live catalog/sold-comp data
-// per request. Hosting moved 2026-12-13 from Vercel to Cloudflare Workers
-// (Workers Builds deploys on push to main — see docs/DEPLOYMENT.md and
+// per request. Hosted on Cloudflare Workers since 2026-12-13 (moved from
+// Vercel; Workers Builds deploys on push to main — see docs/DEPLOYMENT.md and
 // wrangler.jsonc). Worker responses bypass Cloudflare's CDN cache, so
 // src/middleware.ts caches each route's s-maxage response via the Cache API.
 // @astrojs/cloudflare is pinned to ^12, the Astro 5 line; bump it together

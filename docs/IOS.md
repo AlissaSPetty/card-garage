@@ -172,7 +172,8 @@ swipe-back, and focusing a search field (no zoom).
 - **Sign-in for review** — provide a demo email/password account in App Review Information.
 - **Universal Links (follow-up, not built)** — to make confirmation/reset/invite emails open
   the app: add the Associated Domains capability (`applinks:app.cardgarage.io`), serve
-  `/.well-known/apple-app-site-association` from the listing-admin Vercel project, and the
+  `/.well-known/apple-app-site-association` from the `card-garage-app` Worker (a static file in `listing-admin/public/`, served
+  as `application/json` via a `_headers` rule), and the
   existing `appUrlOpen` listener in `nativeShell.ts` routes the path into the SPA. Session
   exchange from an emailed link inside the app also needs handling (implicit-grant hash).
 - **Privacy policy URL** — required in App Store Connect: `https://cardgarage.io/privacy`.

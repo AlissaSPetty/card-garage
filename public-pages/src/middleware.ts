@@ -9,8 +9,7 @@ const MAX_TRACKED_IPS = 10_000;
 
 const hits = new Map<string, { count: number; resetAt: number }>();
 
-// Edge cache. On Vercel the CDN cached each route's s-maxage response; on
-// Cloudflare Workers, Worker responses bypass the zone cache, so without this
+// Edge cache. On Cloudflare Workers, Worker responses bypass the zone cache, so without this
 // every card page view would be a live Supabase query. Uses the Workers Cache
 // API (caches.default), which honours s-maxage. Absent in `astro dev`.
 type EdgeCache = { match(req: Request): Promise<Response | undefined>; put(req: Request, res: Response): Promise<void> };

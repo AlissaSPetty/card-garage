@@ -4,8 +4,8 @@
 // devDependency: it needs Node 22 and the CI listing-admin job runs Node 20).
 // See docs/DEPLOYMENT.md.
 // VITE_* values are BUILD variables (baked in by Vite), set in the Worker's
-// Build settings, not here. not_found_handling replaces vercel.json's
-// all-paths → index.html rewrite; real files (e.g. /legal/*.md) still win.
+// Build settings, not here. not_found_handling serves index.html for
+// unknown paths (SPA routing); real files (e.g. /legal/*.md) still win.
 {
   "name": "card-garage-app",
   "compatibility_date": "2026-12-01",

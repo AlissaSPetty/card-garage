@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Hosting moved from Vercel to Cloudflare Workers
+
+**Landed:** 2026-12-13 — commits `cfbb2a7` (both sites build for Workers), the Vercel-removal docs commit; DNS cut over and Vercel projects deleted the same day.
+
+**What it does (user's view).** Nothing visible: `app.cardgarage.io`, `www.cardgarage.io` and the `cardgarage.io` → `www` redirect behave as before. Underneath, one provider (Cloudflare) now does DNS, proxy and hosting, so there's no second CDN cache, the origin sees real visitor IPs, and commercial use no longer needs Vercel Pro.
+
+**Surfaces.** `public-pages/` (`@astrojs/cloudflare` adapter, settings via `astro:env` with whitespace trimming, Workers Cache API edge cache in `src/middleware.ts`, `wrangler.jsonc`); `listing-admin/wrangler.jsonc` (static SPA; `vercel.json` removed); Cloudflare dashboard config (Workers Builds, runtime secrets, custom domains, apex Redirect Rule) — see `docs/DEPLOYMENT.md`.
+
+**Verified.** Locally on the Workers runtime (`wrangler dev`) and then live on `*.workers.dev` and the production domains: every public route (home, methodology, terms, privacy, robots.txt, sitemap with ~1,000 URLs, card page 301 → 200 with correct canonical, made-up id 404), byte-identical card page vs. the old Vercel output, edge-cache hits on repeat views, rate limit still returns 429; app deep links, `/legal/*.md`, and the live bundle's Supabase project and site URL; apex 301 with path and query preserved.
+
+**Not verified.** Sign-in (magic link and password) on `app.cardgarage.io` was left to the operator; preview versions on `*.workers.dev` with a real branch push; behaviour under real traffic (Workers CPU time, cache hit rate). The `/card/*` Cloudflare rate-limiting rule isn't set up yet.
+
+---
+
 ## Header search suggestions: Cards / Sealed sections, case-merged, scroll to results (search-suggest-split)
 
 **Landed:** built 2026-12-09 on branch `bug-search-bugs` — commits `76d3e68` (migration + integration test), `1cc5f87` (frontend), `700bd64` (dropdown height), plus the docs commit; **not merged, not applied to prod.** Land order: `supabase db push` (`20261113000000`, additive — the live frontend keeps working on `suggest_card_names()`) first, then merge. A follow-up cleanup migration owes the drop of `suggest_card_names()` / `pokemon_card_name_suggestions`.

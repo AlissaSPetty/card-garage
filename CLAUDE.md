@@ -87,7 +87,7 @@ tcgcard-research-price-app/
 │       ├── supabaseClient.ts          ← Supabase JS client init
 │       ├── queryClient.ts             ← TanStack Query client + IDB persister
 │       └── theme.ts                   ← light/dark theme helpers
-├── public-pages/                      ← POST-03 public SEO price pages — thin Astro satellite (see its README.md); hosting moving Vercel → Cloudflare Workers (`@astrojs/cloudflare`, 2026-12-13; Vercel live until DNS cutover) — see docs/DEPLOYMENT.md
+├── public-pages/                      ← POST-03 public SEO price pages — thin Astro satellite (see its README.md); hosted on Cloudflare Workers (`@astrojs/cloudflare`, since 2026-12-13) — see docs/DEPLOYMENT.md
 │   └── src/
 │       ├── pages/card/[id]/[slug].astro ← server-rendered card price page (canonical slug 301, JSON-LD, CDN cache headers)
 │       ├── pages/sitemap.xml.ts       ← hot movers + top-5k priced cards
@@ -139,7 +139,7 @@ tcgcard-research-price-app/
 | Testing | Jest 29 + ts-jest (root, pure-function unit tests), Vitest 4 (listing-admin), Jest DB-integration project (`jest.integration.config.js`, `__tests__/integration/`, opt-in via `RUN_DB_INTEGRATION_TESTS=1` against local Supabase — not run by plain `npm test` or CI) |
 | Scheduling | pg_cron only — no GitHub Actions cron |
 | CI | GitHub Actions (`.github/workflows/`) — build/test + Edge Function deploy on main (`ci.yml` `deploy-functions` job, added 2026-07-15 after prod ran pre-remediation function code for four days; needs the `SUPABASE_ACCESS_TOKEN` repo secret; migrations stay a manual `supabase db push`; the deploy step retries 3× with backoff since bundling resolves every remote import over the network; it bundles server-side with `--use-api` since 2026-10-26, because Docker bundling pulls the edge-runtime image from ECR Public, whose anonymous per-IP quota failed two deploys on GitHub's shared runner IPs), not scheduling |
-| Hosting / deploys | **Moving from Vercel to Cloudflare Workers** (code 2026-12-13, branch `cloudflare-workers-hosting`): Workers `card-garage-app` (`listing-admin/wrangler.jsonc`, static SPA) and `card-garage-public` (`public-pages/wrangler.jsonc`, `@astrojs/cloudflare`; settings via `astro:env`, edge cache in `middleware.ts`), deployed by Workers Builds on push to main. **Vercel (two projects, Git integration) serves production until the DNS cutover** and stays a week as rollback — full setup, env-var matrix and cutover/rollback steps in `docs/DEPLOYMENT.md` |
+| Hosting / deploys | **Cloudflare Workers** (since 2026-12-13; Vercel deleted), deployed by Workers Builds on push to main: `card-garage-app` → `app.cardgarage.io` (`listing-admin/wrangler.jsonc`, static SPA) and `card-garage-public` → `www.cardgarage.io` (`public-pages/wrangler.jsonc`, `@astrojs/cloudflare`; settings are runtime secrets read via `astro:env`, edge cache in `middleware.ts`); apex → www via a Cloudflare Redirect Rule. Setup, secrets matrix and gotchas in `docs/DEPLOYMENT.md` |
 
 ---
 
