@@ -1,5 +1,5 @@
 -- ---------------------------------------------------------------------------
--- 20261118000000_catalog_price_sort_indexes.sql
+-- 20261119000000_catalog_price_sort_indexes.sql
 --
 -- Index the singles grid's unfiltered price sorts.
 --
