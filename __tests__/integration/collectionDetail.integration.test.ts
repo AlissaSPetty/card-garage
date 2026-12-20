@@ -744,6 +744,11 @@ describeIfEnabled("collection detail page reads (integration)", () => {
         ["Test Collection Tin", "collection_tin"],
         ["Test Booster Pack", "single_pack"],
         ["Test Costco Booster Box", "retail_stores"],
+        // A display (retail box of N) classifies by the rest of its name
+        // (20261115000000); a case stays null.
+        ["Test Mini Tin Display", "collection_tin"],
+        ["Test Booster Bundle Display", "booster_bundle"],
+        ["Test Mini Tin Display Case", null],
         // The large, real null bucket the frontend calls "Other".
         ["Test Build and Battle Stadium", null],
       ];
@@ -757,7 +762,7 @@ describeIfEnabled("collection detail page reads (integration)", () => {
     it("excludes a bulk case SKU that the ownership predicate still counts", async () => {
       // The two sealed definitions deliberately differ: `isSealed` (blank
       // card_number) must never drop something the collector owns, while the
-      // catalog view excludes case/display SKUs. An owned case therefore has
+      // catalog view excludes case SKUs. An owned case therefore has
       // sealed VALUE and NO enrichment row — which the frontend treats as the
       // "Other" bucket rather than as an error.
       const { data: inserted, error: insErr } = await admin
