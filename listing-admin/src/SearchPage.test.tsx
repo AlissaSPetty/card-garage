@@ -268,6 +268,10 @@ describe("SearchPage", () => {
       render(harness("/search?q=charizrd"));
 
       await screen.findByText(/Showing results for/);
+      // The notice can render before the corrected term's fetch is issued
+      // (it lands in a later effect), so wait for that 4th call — asserting
+      // on the spot raced under CI load.
+      await waitFor(() => expect(fetchSingles.mock.calls.length).toBeGreaterThanOrEqual(4));
       const tiers = fetchSingles.mock.calls.map(
         (c) => (c[0] as { nameTier: number; filters: { name: string } }).nameTier,
       );
