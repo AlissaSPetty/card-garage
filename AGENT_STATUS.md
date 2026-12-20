@@ -46,6 +46,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ---
 
+## catalog-orphans
+- Status: in-progress
+- Owner: card-garage lead (this session), IC: ic-specialist
+- Updated: 2026-12-20T05:55Z
+- Task: Fix 1: 595 unnumbered cards (no card_number, real rarity, not code cards: Victory Medals, Jumbo promos, WC deck cards, unnumbered energies) show up in no grid or search; include them in singles. Fix 3: add a `catalog_orphans` digest metric/WARN (rows in neither grid and not deliberately excluded). Branch `catalog-orphans`. Follows the display fix 3dc7a12 (`20261115000000`, not yet applied to the database).
+- Next: IC implements migration + frontend; lead verifies against prod in rolled-back transactions and reruns tests; operator decides landing (git push + `supabase db push`, which also applies pending 20261114000000 + 20261115000000).
+- Blocker: none
+
 ## fuzzy-search-matching
 - Status: blocked
 - Owner: card-garage (lead, this session) — delegating phases to IC agents
