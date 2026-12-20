@@ -47,7 +47,15 @@ const filtersWith = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-const callsFor = (method: string) => calls.filter((c) => c.method === method);
+/**
+ * Every grid query carries the singles-membership filter `.eq("is_single", true)`
+ * (catalogKind.ts / SQL catalog_is_single, 20261116000000) — pinned by its own
+ * test below; excluded here so each case asserts only the filters it is about.
+ */
+const isSinglesMembership = (c: { method: string; args: unknown[] }) =>
+  c.method === "eq" && c.args[0] === "is_single" && c.args[1] === true;
+const callsFor = (method: string) =>
+  calls.filter((c) => c.method === method && !isSinglesMembership(c));
 
 beforeEach(() => {
   calls.length = 0;

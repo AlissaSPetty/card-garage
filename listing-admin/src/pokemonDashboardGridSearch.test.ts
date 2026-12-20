@@ -59,7 +59,15 @@ const filtersWith = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-const callsFor = (method: string) => calls.filter((c) => c.method === method);
+/**
+ * Every grid query carries the singles-membership filter `.eq("is_single", true)`
+ * (catalogKind.ts / SQL catalog_is_single, 20261116000000) — pinned by its own
+ * test below; excluded here so each case asserts only the filters it is about.
+ */
+const isSinglesMembership = (c: { method: string; args: unknown[] }) =>
+  c.method === "eq" && c.args[0] === "is_single" && c.args[1] === true;
+const callsFor = (method: string) =>
+  calls.filter((c) => c.method === method && !isSinglesMembership(c));
 /** The word-boundary name patterns the query ANDed, in order. */
 const namePatterns = () =>
   callsFor("filter")
@@ -72,6 +80,25 @@ const run = (over: Record<string, unknown>) =>
 
 beforeEach(() => {
   calls.length = 0;
+});
+
+describe("singles membership (20261116000000)", () => {
+  it("filters on the view's is_single column, not the card_number not-null/non-empty pair", async () => {
+    await run({});
+    const membership = calls.filter(isSinglesMembership);
+    expect(membership).toHaveLength(1);
+    // The old pair hid 595 unnumbered real cards (Victory Medals, Jumbo promos).
+    expect(calls.filter((c) => c.method === "not" && c.args[0] === "card_number")).toEqual([]);
+    expect(calls.filter((c) => c.method === "neq" && c.args[0] === "card_number")).toEqual([]);
+  });
+
+  it("keeps the membership filter on search and set-scoped queries too", async () => {
+    await run({ name: "victory medal" });
+    expect(calls.filter(isSinglesMembership)).toHaveLength(1);
+    calls.length = 0;
+    await run({ card_set: "Jumbo Cards" });
+    expect(calls.filter(isSinglesMembership)).toHaveLength(1);
+  });
 });
 
 describe("omnibox → query terms", () => {

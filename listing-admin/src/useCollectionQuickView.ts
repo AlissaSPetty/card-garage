@@ -1,3 +1,4 @@
+import { isSingleCard, type CatalogKindRow } from "./catalogKind";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
@@ -115,6 +116,8 @@ type LotCardRow = {
   image_url: string | null;
   card_number: string | null;
   card_set: string | null;
+  /** isSealedRow() needs it — an unnumbered card is single, not sealed. */
+  rarity: string | null;
 };
 
 type SealedCategoryRow = {
@@ -125,8 +128,8 @@ type SealedCategoryRow = {
 const OWNED_CARDS_SELECT =
   "id, name, image_url, card_number, card_set, series, rarity, tcgplayer_price_cents, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign";
 
-function isSealedRow(row: { card_number: string | null }): boolean {
-  return !row.card_number || row.card_number.trim() === "";
+function isSealedRow(row: CatalogKindRow): boolean {
+  return !isSingleCard(row);
 }
 
 /** Coarse 4-bucket rarity grouping for the widget's "By rarity" tile — mirrors SetCompletionPage.tsx's RARITY_TIERS but collapsed to the design's 4 labels. */
@@ -312,7 +315,7 @@ export function useCollectionQuickView(
     queryFn: async () => {
       const { data, error } = await supabase
         .from("pokemon_card_images")
-        .select("id, name, image_url, card_number, card_set")
+        .select("id, name, image_url, card_number, card_set, rarity")
         .in("id", recentCardIds);
       if (error) throw new Error(error.message);
       return (data ?? []) as LotCardRow[];

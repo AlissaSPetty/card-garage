@@ -118,6 +118,20 @@ describe("useQuickAddSearch", () => {
     expect(result.current.candidates[0]!.finishes).toEqual(["Normal"]);
   });
 
+  it("treats an unnumbered card WITH a rarity as a single, not sealed (20261116000000)", async () => {
+    state.rows = [
+      card("vm", "Victory Medal - 2010-2011 (Battle Road Spring)", {
+        card_number: null,
+        rarity: "Promo",
+      }),
+    ];
+    const { result } = renderHook(() => useQuickAddSearch("victory medal", new Set()), { wrapper });
+    await waitFor(() => expect(result.current.candidates).toHaveLength(1));
+    expect(result.current.candidates[0]!.isSealed).toBe(false);
+    // Its real TCGplayer finishes (not the sealed ["Normal"] placeholder path).
+    expect(result.current.candidates[0]!.finishes).toEqual(["Normal"]);
+  });
+
   it("always yields at least one finish, so a card can never be unaddable", async () => {
     state.rows = [
       card("x", "Odd Card", { tcgplayer_prices_by_finish: null, tcgplayer_price_cents: null }),

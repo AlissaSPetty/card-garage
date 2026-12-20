@@ -1,3 +1,4 @@
+import { isSingleCard } from "./catalogKind";
 import { useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
@@ -684,7 +685,10 @@ export function usePortfolioValuation(
       const [cardId, cardType] = key.split("::") as [string, string];
       const card = cardById.get(cardId);
       if (!card) continue;
-      const isSealed = !card.card_number || card.card_number.trim() === "";
+      // Not "blank card_number": an unnumbered single (Victory Medal, Jumbo
+      // promo) added from the singles grid is a card, valued per finish
+      // (catalogKind.ts, 20261116000000).
+      const isSealed = !isSingleCard(card);
       const tcgUnitCents = isSealed
         ? card.tcgplayer_price_cents
         : primaryPriceCentsForFinish(card, cardType as TcgFinish);

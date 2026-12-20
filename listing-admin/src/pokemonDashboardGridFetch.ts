@@ -1,5 +1,6 @@
 import { supabase } from "./supabaseClient";
 import { ID_CHUNK, chunkedIn } from "./idChunks";
+import { IS_SINGLE_COLUMN } from "./catalogKind";
 import { hasNumberTerm, parseCardSearchQuery } from "./cardSearchQuery";
 import {
   ilikeContainsPattern,
@@ -562,7 +563,13 @@ export function fetchPokemonDashboardGrid(args: {
         // display precision is affected on broad queries).
         { count: "estimated" },
       );
-    q = q.not("card_number", "is", null).neq("card_number", "");
+    // Singles membership (SQL catalog_is_single(), 20261116000000): a printed
+    // number OR an unnumbered card that carries a rarity (Victory Medals, Jumbo
+    // promos, World Championship deck cards). Was the card_number pair, which
+    // left 595 real cards in no grid and no search. Unnumbered cards have NULL
+    // card_number_sort_* keys, so every `nullsFirst: false` order below puts
+    // them after the numbered cards.
+    q = q.eq(IS_SINGLE_COLUMN, true);
     // card_number only: a printed collector number IS a contiguous string, so
     // a contains match is the right tool there. The NAME column goes through
     // the tokenized word-boundary matcher below instead.

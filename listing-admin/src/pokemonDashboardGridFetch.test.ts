@@ -60,6 +60,27 @@ describe("gridRowComparator", () => {
     expect(sortNames(rows, "card_number", "Base Set")).toEqual(["a", "b", "c"]);
   });
 
+  it("with a set picked, unnumbered cards (null sort keys) sort after every numbered card, by name", () => {
+    // 20261116000000: Jumbo Cards / League & Championship Cards grids now list
+    // unnumbered cards; nullsFirst: false puts them last.
+    const rows = [
+      row({ name: "Zorua and Celebi" }),
+      row({ name: "b", card_number_sort_primary: 99 }),
+      row({ name: "Articuno, Moltres, and Zapdos" }),
+      row({ name: "a", card_number_sort_primary: 1 }),
+    ];
+    expect(sortNames(rows, "card_number", "Jumbo Cards")).toEqual([
+      "a",
+      "b",
+      "Articuno, Moltres, and Zapdos",
+      "Zorua and Celebi",
+    ]);
+    expect(sortNames(rows, "card_number_desc").slice(2)).toEqual([
+      "Articuno, Moltres, and Zapdos",
+      "Zorua and Celebi",
+    ]);
+  });
+
   it("falls back to biggest 24h delta first, then name", () => {
     const rows = [
       row({ name: "small", tcgplayer_card_max_abs_price_delta_cents: 5 }),
