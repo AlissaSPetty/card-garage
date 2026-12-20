@@ -1,5 +1,5 @@
 // DB-backed integration test for graded writes in shared binders (migration
-// 20261115000000, docs/GRADED_BINDER_WRITES_PLAN.md PR 1): the
+// 20261117000000, docs/GRADED_BINDER_WRITES_PLAN.md PR 1): the
 // binder_graded_adjust_quantity RPC — a collaborator's add lands in the binder
 // with user_id = binder OWNER and added_by_user_id = the acting member,
 // increment / decrement-to-zero-deletes, and the ZB040 (non-member) / ZB041

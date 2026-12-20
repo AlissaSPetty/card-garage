@@ -35,7 +35,7 @@ So graded rows can already *exist* in a binder (via import). They just can't be 
 
 ## PR 1: tasks
 
-### Migration `20261115000000_binder_graded_adjust_quantity.sql`
+### Migration `20261117000000_binder_graded_adjust_quantity.sql`
 - [x] `public.binder_graded_adjust_quantity(p_collection_id uuid, p_card_id uuid, p_company text, p_grade text, p_delta integer) returns integer`
   - `security definer`, `set search_path = public`. The item row's `user_id` must be the binder **owner** (composite FK), which a collaborator's `auth.uid()` is not.
   - Body mirrors `binder_adjust_quantity` line for line, with the key swapped to `(company, grade)`:

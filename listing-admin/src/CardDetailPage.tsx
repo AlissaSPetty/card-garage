@@ -606,7 +606,7 @@ export default function CardDetailPage({
 
   const primaryFinish = activeFinishes[0];
   // Scoped to the active collection for both read and write: in a shared
-  // binder the hook routes to binder_graded_adjust_quantity (20261115000000);
+  // binder the hook routes to binder_graded_adjust_quantity (20261117000000);
   // write errors are surfaced by MyCollectionPanel.
   const gradedQuantities = useGradedCollectionQuantities(
     sessionUserId,

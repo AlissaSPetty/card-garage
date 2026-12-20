@@ -10,7 +10,7 @@ import {
  * Graded collection hooks (graded-cards plan Phase 4) — owned graded copies
  * per (card, grading company, grade), backed by `user_graded_cards` and the
  * `graded_collection_adjust_quantity` RPC (personal) /
- * `binder_graded_adjust_quantity` RPC (shared binder, 20261115000000).
+ * `binder_graded_adjust_quantity` RPC (shared binder, 20261117000000).
  * Mirrors useCollection.ts exactly;
  * the two tables/keyspaces are deliberately separate so raw-collection code
  * paths carry zero graded regression surface.

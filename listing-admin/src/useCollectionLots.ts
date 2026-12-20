@@ -273,7 +273,7 @@ type QuickAdjustContext = {
  * binder gains the quantity, just with no lot row behind it (the owner can
  * materialise those later via the existing backfill, which is already
  * per-collection). Graded routes the same way to
- * `binder_graded_adjust_quantity()` (20261115000000): quantity-only, no lot
+ * `binder_graded_adjust_quantity()` (20261117000000): quantity-only, no lot
  * row, no optimistic lot row.
  */
 export function useQuickAdjustLot(
