@@ -22,12 +22,14 @@
 --     Display" -> collection_tin, "Booster Bundle Display" -> booster_bundle;
 --     names with no category keyword (Build & Battle, Theme Deck) stay null
 --     and appear only in the All Sealed tab, like any other uncategorised SKU.
---   * REINDEX the two expression indexes over sealed_product_category(name)
---     (the 20260709020000 lesson). Strictly a no-op today — their partial
---     predicate (from 20260708000000) excludes every display name, and 0 rows
---     match both 'display' and the case-file lookaside, so no indexed value
---     changes — but redefining an IMMUTABLE indexed function without a
---     reindex is the exact trap that migration exists for.
+--   * NO REINDEX of the two expression indexes over sealed_product_category()
+--     — a deliberate exception to the 20260709020000 lesson, because no stored
+--     entry changes value: their partial predicate (20260708000000) excludes
+--     every display name, and 0 prod rows match both 'display' and the
+--     case-file lookaside (measured 2026-12-20). New/updated rows are indexed
+--     with the new body anyway. A first revision did REINDEX; it hit the
+--     statement timeout on `db push` (pokemon_card_images had ~327k dead
+--     tuples from an 11-day idle-in-transaction session) and rolled back.
 --
 -- NOT CHANGED.
 --   * The partial-index predicates (still exclude case|display). Measured: the
@@ -93,9 +95,6 @@ as $function$
     else null
   end;
 $function$;
-
-reindex index public.idx_pokemon_card_images_sealed_category_hot;
-reindex index public.idx_pokemon_card_images_sealed_category_release;
 
 comment on view public.pokemon_sealed_products_browse is
   'Paginated sealed-product browse source for the sealed dashboard grid. Unlike dashboard_hot_sealed_movers(_by_category), not capped at 25 rows. Excludes single cards, code cards and bulk case SKUs via sealed_product_excluded(name, rarity) (displays included since 20261115000000). is_unreleased (set_release_date >= current_date) is a leading sort key for the release sorts so preorder/announced products AND rolling-placeholder dates equal to current_date (the tcgcsv catch-all "Miscellaneous Cards & Products" group + promo sealed items) land at the END of the release sorts instead of the top. name_lc (20261113000000) is the case-folded, whitespace-collapsed full name — the /search exact filter for a header Sealed-suggestion pick.';
