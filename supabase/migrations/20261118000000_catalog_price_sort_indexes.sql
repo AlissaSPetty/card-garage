@@ -21,9 +21,18 @@
 -- 2026-12-20 (11 s, no write lock) before this file was pushed, so here
 -- `if not exists` is a no-op on prod; it builds them on a fresh replay.
 -- (CONCURRENTLY cannot run inside a migration's transaction.)
+--
+-- ALSO: pg_repack. The same day pokemon_card_images was rewritten online with
+-- pg_repack (heap 338 MB -> 31 MB, total 412 -> 43 MB, 33,178 rows, 36 s; the
+-- sealed view seq-scans the table, so its default sort dropped from 2-3 s to
+-- ~0.3 s). The extension was created on prod for that; recorded here so a
+-- replay matches. It lives in its own `repack` schema and exposes nothing
+-- through PostgREST. How to run it: docs/OPERATIONS.md Ops Runbook.
 -- ---------------------------------------------------------------------------
 
 set local lock_timeout = '5s';
+
+create extension if not exists pg_repack;
 
 create index if not exists idx_pokemon_card_images_price_desc
   on public.pokemon_card_images (tcgplayer_price_cents desc nulls last);
