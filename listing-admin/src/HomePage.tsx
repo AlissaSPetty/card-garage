@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
+import { fetchNewestDefaultGridGroupFilters } from "./newestDefaultFilters";
 import { useDomain, type Domain } from "./domainScope";
 import { useActiveCollection } from "./activeCollection";
 import CollectionQuickViewWidget from "./CollectionQuickViewWidget";
@@ -83,46 +84,53 @@ function useLatestCardsFeature(enabled: boolean) {
     enabled,
     staleTime: 1000 * 60 * 15,
     queryFn: async (): Promise<LatestFeature | null> => {
-      const rpc = await supabase.rpc("newest_default_grid_group_filters");
-      if (rpc.error) throw rpc.error;
-      const row = Array.isArray(rpc.data)
-        ? (rpc.data[0] as { series_group?: unknown; card_set?: unknown } | undefined)
+      // Shared with index.html's early-boot prefetch + Sets/grid (one RPC per
+      // page load instead of two — newestDefaultFilters.ts).
+      const rpcData = await fetchNewestDefaultGridGroupFilters();
+      const row = Array.isArray(rpcData)
+        ? (rpcData[0] as { series_group?: unknown; card_set?: unknown } | undefined)
         : undefined;
       const setName = typeof row?.card_set === "string" ? row.card_set.trim() : "";
       const groupKey = typeof row?.series_group === "string" ? row.series_group.trim() : "";
       if (!setName) return null;
-      // Resolve the human-readable series display name (still needed for the
-      // "Set Checklist" CTA's ?series= query param).
-      let seriesGroup: string | null = groupKey || null;
-      if (groupKey) {
-        // The RPC returns coalesce(group_key, raw_series), so groupKey may be
-        // the slug ("mega-evolution") OR the raw series value ("ME") when
-        // unmapped. Match on either column so both cases resolve to the
-        // human-readable display name.
-        const { data: gd } = await supabase
-          .from("pokemon_series_group")
-          .select("group_display_name")
-          .or(`group_key.eq.${groupKey},series.eq.${groupKey}`)
-          .limit(1)
-          .maybeSingle();
-        if (gd && typeof gd.group_display_name === "string") {
-          seriesGroup = gd.group_display_name;
-        }
-      }
-      // Top SINGLES in the set by value — the first is the representative
-      // artwork; all feed the latest-release carousel. Exclude sealed SKUs
-      // (blank card_number is the app's sealed discriminator, cf. isSealedProduct)
-      // so booster-box "cases" don't dominate a cards feature. Fetched wider
-      // than the carousel and re-ranked market-backed first (rankTopSetCards):
-      // the card-level price falls back to an asking listing.
-      const { data, error } = await supabase
-        .from("pokemon_card_images")
-        .select(TOP_SET_CARDS_SELECT)
-        .eq("card_set", setName)
-        .not("card_number", "is", null)
-        .neq("card_number", "")
-        .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
-        .limit(TOP_SET_CARDS_FETCH_LIMIT);
+      // The display-name lookup and the top-cards read both depend only on the
+      // RPC row, so they run in parallel (they were sequential — an extra round
+      // trip on the home page's critical path).
+      const [seriesGroup, topResult] = await Promise.all([
+        // Resolve the human-readable series display name (still needed for the
+        // "Set Checklist" CTA's ?series= query param). The RPC returns
+        // coalesce(group_key, raw_series), so groupKey may be the slug
+        // ("mega-evolution") OR the raw series value ("ME") when unmapped.
+        // Match on either column so both cases resolve to the display name.
+        (async (): Promise<string | null> => {
+          if (!groupKey) return null;
+          const { data: gd } = await supabase
+            .from("pokemon_series_group")
+            .select("group_display_name")
+            .or(`group_key.eq.${groupKey},series.eq.${groupKey}`)
+            .limit(1)
+            .maybeSingle();
+          return gd && typeof gd.group_display_name === "string"
+            ? gd.group_display_name
+            : groupKey;
+        })(),
+        // Top SINGLES in the set by value — the first is the representative
+        // artwork; all feed the latest-release carousel. Exclude sealed SKUs
+        // (blank card_number is the app's sealed discriminator, cf.
+        // isSealedProduct) so booster-box "cases" don't dominate a cards
+        // feature. Fetched wider than the carousel and re-ranked market-backed
+        // first (rankTopSetCards): the card-level price falls back to an
+        // asking listing.
+        supabase
+          .from("pokemon_card_images")
+          .select(TOP_SET_CARDS_SELECT)
+          .eq("card_set", setName)
+          .not("card_number", "is", null)
+          .neq("card_number", "")
+          .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
+          .limit(TOP_SET_CARDS_FETCH_LIMIT),
+      ]);
+      const { data, error } = topResult;
       if (error) throw error;
       const cards = rankTopSetCards((data ?? []) as TopSetCardRow[]);
       const rep = cards[0];

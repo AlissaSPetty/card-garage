@@ -4,6 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import { useQuery } from "@tanstack/react-query";
 import type { Theme } from "./theme";
 import { supabase } from "./supabaseClient";
+import { fetchNewestDefaultGridGroupFilters } from "./newestDefaultFilters";
 import { useDomain, type Domain } from "./domainScope";
 import { fetchSeriesGroups, type SeriesGroup } from "./seriesGroups";
 import { fetchSealedDashboardGrid } from "./pokemonDashboardGridFetch";
@@ -324,10 +325,10 @@ function useLatestFeature(domain: Domain) {
 
       if (isCards) {
         // Main-tier newest (never a rolling-dated promo), matching Home.
-        const rpc = await supabase.rpc("newest_default_grid_group_filters");
-        if (rpc.error) throw rpc.error;
-        const row = Array.isArray(rpc.data)
-          ? (rpc.data[0] as { series_group?: unknown; card_set?: unknown } | undefined)
+        // Shared with Home + index.html's prefetch (newestDefaultFilters.ts).
+        const rpcData = await fetchNewestDefaultGridGroupFilters();
+        const row = Array.isArray(rpcData)
+          ? (rpcData[0] as { series_group?: unknown; card_set?: unknown } | undefined)
           : undefined;
         const setName = typeof row?.card_set === "string" ? row.card_set.trim() : "";
         const groupKey = typeof row?.series_group === "string" ? row.series_group.trim() : "";

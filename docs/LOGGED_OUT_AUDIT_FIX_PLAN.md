@@ -167,6 +167,14 @@ Run `axe-core` before/after; current baseline is recorded per item.
   every single navigation.
 - **Verify:** production trace shows one successful badge request, no abort.
 - **Effort:** ~1 h.
+- **Resolved 2026-12-20 (differently):** by Dec the exact count hit the anon
+  8 s `statement_timeout` (57014) on every page load, so the badge always read
+  0 while holding a connection through the home page's critical path.
+  `count: "estimated"` was NOT used — PostgREST runs an exact count whenever
+  the planned estimate is under `max-rows`, and `count: "planned"` timed out
+  live too. The badge now reads `select=pokemon_card_image_id&limit=100`
+  (unordered, ~0.4 s live) and counts rows; the header's existing 99+ cap
+  makes that lossless (`useHeaderBadges.ts`, `DEALS_BADGE_CAP`).
 
 ---
 
