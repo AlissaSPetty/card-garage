@@ -142,11 +142,12 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## graded-binder-writes
 - Status: paused
 - Owner: lead (graded-cards-group-binder session, Agent-Teams mode); IC: ic-specialist (gbw-build, done)
-- Updated: 2026-12-20T06:10Z
+- Updated: 2026-12-20T15:53Z
 - Task: Let shared-binder members add/adjust graded slabs (quantity-only, parity with raw). Branch `graded-cards-group-binder`. Plan: `docs/GRADED_BINDER_WRITES_PLAN.md` (reviewed by an independent Sonnet reviewer; 4 minor findings folded in). Operator decisions 2026-12-20: binder purchase-price lots stay OUT (later PR); public-binder graded display DEFERRED (later PR).
 - BUILT by IC (commits 01fb470 migration+integration test, 6d90aae frontend+vitest, 95ddfbd docs): migration `20261115000000_binder_graded_adjust_quantity.sql`; `useGradedCollectionAdjust` + `useQuickAdjustLot` graded branch route binder writes to it with ZB042 fallback; `GRADED_BINDER_UNSUPPORTED` deleted. IC results: root jest 1028/1028, listing-admin tsc clean, vitest 1547/1547 (one unrelated flake in uiOverhaul.integration.test.tsx, passed on rerun), integration 8 new + gradedCollection/atomicLotWrites/collectionDetail/portfolioValuation green on a throwaway local stack (/tmp/gbw-supa).
 - LEAD VERIFIED INDEPENDENTLY: read the migration (mirrors binder_adjust_quantity; DEFINER + search_path; ZB021/040/041/042; owner user_id; revoke public/anon, grant authenticated/service_role) and the hook diff; no live references to GRADED_BINDER_UNSUPPORTED remain; re-ran tsc (clean) + the 3 affected vitest files (19/19).
-- Next: operator landing decision — browser pass as a collaborator, then merge to main + `supabase db push` (needs explicit approval). Not pushed.
+- BROWSER PASS DONE (lead, headless Chromium vs local stack /tmp/gbw-supa, as a free-tier collaborator): unpriced graded add lands in binder (user_id=owner, added_by=collab, no lot); priced add shows LOT_BINDER_UNSUPPORTED; /collection ± 1→2→1 persisted; archived binder hides add toggle, disables ✕, RPC returns ZB041; no console errors. Screenshots: <main>/TEMP-graded-binder-screenshots/browser-check/. Not checked: narrow width, keyboard.
+- Next: operator landing decision — optional review loop, then merge to main + `supabase db push` (needs explicit approval). Not pushed.
 - Blocker: awaiting operator
 
 ## search-suggest-split
