@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Graded cards in shared binders (quantity parity with raw)
+
+**Landed:** 2026-12-20 on branch `graded-cards-group-binder` (workstream `graded-binder-writes`, plan `docs/GRADED_BINDER_WRITES_PLAN.md` PR 1) — commits `01fb470` (migration + DB integration test), `6d90aae` (frontend + Vitest). **Not yet merged to `main`; migration `20261115000000` not yet pushed to prod.**
+
+**What it does (user's view).** A binder member (owner or collaborator) can now add, increment, reduce and remove graded slabs in a shared binder, the same way they already could raw cards. Before, every graded write in a binder failed with "Graded copies can only be tracked in your personal collection for now." Binder graded adds are quantity-only (no purchase-price lot), exactly like raw binder adds; a graded add *with* a price in a binder still shows the existing "Purchase prices can only be logged in your personal collection" message.
+
+**Surfaces.** New RPC `binder_graded_adjust_quantity` (`supabase/migrations/20261115000000_binder_graded_adjust_quantity.sql`, SECURITY DEFINER, EXECUTE revoked from public/anon); `listing-admin/src/useGradedCollection.ts` (`useGradedCollectionAdjust` binder routing + ZB042 fallback; `GRADED_BINDER_UNSUPPORTED` deleted); `listing-admin/src/useCollectionLots.ts` (`useQuickAdjustLot` graded-binder branch); stale comments in `CardDetailPage.tsx`, `MyCollectionPanel.tsx`, `collection/HoldingsList.tsx`.
+
+**How it was verified.** Migration applied cleanly on a fresh local Supabase stack (full migration chain); `has_function_privilege` confirms anon/public cannot execute, authenticated/service_role can. `__tests__/integration/binderGradedAdjust.integration.test.ts` (8 tests: collaborator add → row in binder with `user_id` = owner and `added_by_user_id` = collaborator, increment keeps attribution, decrement-to-zero deletes, blank/zero input rejected, ZB040 non-member, ZB041 archived, ZB042 personal, anon 42501) passes, alongside `gradedCollection`, `atomicLotWrites`, `collectionDetail`, `portfolioValuation` integration suites. Vitest: `useGradedCollection.test.tsx` (4) + `useCollectionLots.test.tsx` (6) — binder routing, ZB042 fallback, no optimistic lot row on binder graded quick-add, raw binder branch unchanged; full listing-admin suite + `tsc` pass; root `npm test` passes.
+
+**NOT verified / open:** no browser pass as a binder collaborator (plan Verification step: slab with no price lands in the binder not My Collection; priced add shows the lot message; ± on the `/collection` holdings line; archived binder disables graded controls). Not deployed to prod (`supabase db push` needs operator approval). Out of scope by operator decision: binder purchase-price lots (raw and graded) and showing graded rows on the public binder page (`PublicBinderPage.tsx` still reads only `user_collection_cards`).
+
+---
+
 ## Hosting moved from Vercel to Cloudflare Workers
 
 **Landed:** 2026-12-13 — commits `cfbb2a7` (both sites build for Workers), the Vercel-removal docs commit; DNS cut over and Vercel projects deleted the same day.

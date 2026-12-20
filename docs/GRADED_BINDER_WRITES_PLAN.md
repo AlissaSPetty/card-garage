@@ -36,7 +36,7 @@ So graded rows can already *exist* in a binder (via import). They just can't be 
 ## PR 1: tasks
 
 ### Migration `20261115000000_binder_graded_adjust_quantity.sql`
-- [ ] `public.binder_graded_adjust_quantity(p_collection_id uuid, p_card_id uuid, p_company text, p_grade text, p_delta integer) returns integer`
+- [x] `public.binder_graded_adjust_quantity(p_collection_id uuid, p_card_id uuid, p_company text, p_grade text, p_delta integer) returns integer`
   - `security definer`, `set search_path = public`. The item row's `user_id` must be the binder **owner** (composite FK), which a collaborator's `auth.uid()` is not.
   - Body mirrors `binder_adjust_quantity` line for line, with the key swapped to `(company, grade)`:
     - Error checks:
@@ -50,35 +50,35 @@ So graded rows can already *exist* in a binder (via import). They just can't be 
       - Positive delta: upsert on `(collection_id, pokemon_card_image_id, grading_company, grade)`.
       - Negative delta: update while the quantity stays above 0, otherwise delete and return 0.
   - Leave `added_by_user_id` to the existing BEFORE INSERT trigger. Don't write it in the function.
-- [ ] `comment on function …`
-- [ ] Invariant #9: `revoke execute … from public, anon;` and `grant execute … to authenticated, service_role;`. This is a deliberate client surface with in-body auth checks.
+- [x] `comment on function …`
+- [x] Invariant #9: `revoke execute … from public, anon;` and `grant execute … to authenticated, service_role;`. This is a deliberate client surface with in-body auth checks.
 
 ### Frontend (`listing-admin/src/`)
-- [ ] `useGradedCollection.ts`: when `binderId` is set, call `binder_graded_adjust_quantity`. On ZB042, fall back to the personal RPC, using the same recovery as `useCollectionAdjust` (binderId can briefly name the personal collection while the membership list loads). Delete `GRADED_BINDER_UNSUPPORTED` and its header comment.
-- [ ] `useCollectionLots.ts` `useQuickAdjustLot`: when `binderId` is set and `gradingCompany` is present, route to `binder_graded_adjust_quantity` (quantity-only, no lot, no optimistic lot row), mirroring the raw branch. Update the header doc ("Graded is refused outright" → no longer true). **Same change as the hook edit above:** this file imports and throws `GRADED_BINDER_UNSUPPORTED` (`:15`, `:300`), so deleting the constant without rewiring this branch breaks the build.
-- [ ] Remove the stale "no binder graded RPC" comments: `CardDetailPage.tsx:609`, `MyCollectionPanel.tsx:392-395`, `collection/HoldingsList.tsx:330`.
-- [ ] Check that the write-gate (`canWriteCards`, archived) already disables graded controls the same way it does raw. No new capability is needed, and graded *holdings* are not tier-gated (only graded *price data* is).
+- [x] `useGradedCollection.ts`: when `binderId` is set, call `binder_graded_adjust_quantity`. On ZB042, fall back to the personal RPC, using the same recovery as `useCollectionAdjust` (binderId can briefly name the personal collection while the membership list loads). Delete `GRADED_BINDER_UNSUPPORTED` and its header comment.
+- [x] `useCollectionLots.ts` `useQuickAdjustLot`: when `binderId` is set and `gradingCompany` is present, route to `binder_graded_adjust_quantity` (quantity-only, no lot, no optimistic lot row), mirroring the raw branch. Update the header doc ("Graded is refused outright" → no longer true). **Same change as the hook edit above:** this file imports and throws `GRADED_BINDER_UNSUPPORTED` (`:15`, `:300`), so deleting the constant without rewiring this branch breaks the build.
+- [x] Remove the stale "no binder graded RPC" comments: `CardDetailPage.tsx:609`, `MyCollectionPanel.tsx:392-395`, `collection/HoldingsList.tsx:330`.
+- [x] Check that the write-gate (`canWriteCards`, archived) already disables graded controls the same way it does raw. No new capability is needed, and graded *holdings* are not tier-gated (only graded *price data* is).
 
 ### Tests
-- [ ] DB integration test (`__tests__/integration/binderGradedAdjust.integration.test.ts`; none exists for binders yet). Cover:
+- [x] DB integration test (`__tests__/integration/binderGradedAdjust.integration.test.ts`; none exists for binders yet). Cover:
   - A member adds a graded card: the row lands in the binder with `user_id` set to the owner and `added_by` set to the member.
   - Increment and decrement to zero deletes the row.
   - A non-member gets ZB040.
   - An archived binder gives ZB041.
   - The personal collection gives ZB042.
   - anon cannot EXECUTE.
-- [ ] Vitest: graded adjust and quick-adjust in binder mode call the new RPC with `p_collection_id`, and fall back to the personal RPC on ZB042. Two targets, neither of which has a test file today:
+- [x] Vitest: graded adjust and quick-adjust in binder mode call the new RPC with `p_collection_id`, and fall back to the personal RPC on ZB042. Two targets, neither of which has a test file today:
   - `useGradedCollectionAdjust`: add `useGradedCollection.test.tsx`.
   - `useQuickAdjustLot` graded-binder branch: add `useCollectionLots.test.tsx`. Also assert that a binder graded quick-add paints no optimistic lot row, and that the raw binder branch is unchanged.
 
 ### Docs (invariant #7)
-- [ ] `docs/DATABASE.md` / `docs/where-to-start.md` collaborative-binders entry: add the new RPC.
-- [ ] `docs/FRONTEND.md`: graded binder writes.
-- [ ] `docs/COMPLETED_FEATURES.md` entry.
-- [ ] CLAUDE.md: at most extend the "Collaborative binders" row's migration range.
+- [x] `docs/DATABASE.md` / `docs/where-to-start.md` collaborative-binders entry: add the new RPC.
+- [x] `docs/FRONTEND.md`: graded binder writes.
+- [x] `docs/COMPLETED_FEATURES.md` entry.
+- [x] CLAUDE.md: at most extend the "Collaborative binders" row's migration range.
 
 ### Verification
-- [ ] `npm test` (root), `listing-admin` vitest + `tsc`, and the integration test against local Supabase.
+- [x] `npm test` (root), `listing-admin` vitest + `tsc`, and the integration test against local Supabase.
 - [ ] Browser pass as a binder **collaborator** (not the owner). Steps:
   - Add a slab with no price. It shows in the binder, not in My Collection.
   - Try a priced add. It shows the lot message.
