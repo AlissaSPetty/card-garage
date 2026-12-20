@@ -388,14 +388,10 @@ export default function MyCollectionPanel({
       {!isSealed && (
       <div className="cd-collection-subsection">
         <div className="cd-collection-subheading">Graded</div>
-        {/* The add form no longer hides itself up front for a shared binder
-            (there is still no binder graded RPC — graded_collection_adjust_
-            quantity() takes no collection argument). useGradedCollectionAdjust
-            itself still refuses the write when a binder is active (throws
-            GRADED_BINDER_UNSUPPORTED), surfaced below via gradedAdjust.error —
-            so a binder member sees the explanation at the point they actually
-            try, instead of the form being unavailable before they've done
-            anything. */}
+        {/* Graded writes work in a shared binder (quantity-only, via
+            binder_graded_adjust_quantity — 20261115000000). A priced graded
+            add there still fails with LOT_BINDER_UNSUPPORTED, same as raw;
+            any refusal is surfaced below via gradedAdjust.error. */}
         {/* A refused/failed graded quantity change rolls its optimistic update
             back, so without this the count would snap back unexplained. */}
         {gradedAdjust.error && (

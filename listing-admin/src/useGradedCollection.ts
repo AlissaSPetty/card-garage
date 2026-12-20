@@ -9,7 +9,9 @@ import {
 /**
  * Graded collection hooks (graded-cards plan Phase 4) — owned graded copies
  * per (card, grading company, grade), backed by `user_graded_cards` and the
- * `graded_collection_adjust_quantity` RPC. Mirrors useCollection.ts exactly;
+ * `graded_collection_adjust_quantity` RPC (personal) /
+ * `binder_graded_adjust_quantity` RPC (shared binder, 20261115000000).
+ * Mirrors useCollection.ts exactly;
  * the two tables/keyspaces are deliberately separate so raw-collection code
  * paths carry zero graded regression surface.
  *
@@ -27,17 +29,9 @@ export function userGradedCollectionQueryKey(userId: string, collectionId: strin
   ] as const;
 }
 
-/**
- * Graded slabs have no binder write path yet: `graded_collection_adjust_quantity`
- * (20260726000000) resolves the caller's PERSONAL collection and takes no
- * collection argument, and no `binder_graded_adjust_quantity` sibling exists.
- * Calling it while a binder is active would silently drop the slab into the
- * personal collection — the exact class of bug collection-scoping exists to
- * kill — so the write is refused instead, loudly and with copy a user can act
- * on. Lift this the moment the binder graded RPC ships.
- */
-export const GRADED_BINDER_UNSUPPORTED =
-  "Graded copies can only be tracked in your personal collection for now. Switch to My Collection to add this slab.";
+/** Postgres error code `binder_graded_adjust_quantity()` raises on a personal
+ *  target — see the retry note in `useGradedCollectionAdjust`. */
+const ERR_PERSONAL_COLLECTION = "ZB042";
 
 /**
  * Map key for a graded holding. The `GRADED` sentinel segment can never
@@ -121,6 +115,14 @@ export type GradedCollectionAdjustVars = {
 
 type AdjustContext = { previous: GradedCollectionQuantities | undefined };
 
+/**
+ * Graded owned-quantity delta for the active collection. `target.binderId`
+ * picks the RPC exactly as in useCollectionAdjust: the personal collection
+ * uses `graded_collection_adjust_quantity` (get-or-create), a shared binder
+ * uses the SECURITY DEFINER `binder_graded_adjust_quantity`, which writes the
+ * binder OWNER's user_id the composite FK demands. Both return the
+ * authoritative new quantity.
+ */
 export function useGradedCollectionAdjust(
   userId: string | undefined,
   target: CollectionTarget = PERSONAL_COLLECTION_TARGET,
@@ -138,15 +140,31 @@ export function useGradedCollectionAdjust(
     mutationFn: async ({ cardId, company, grade, delta }) => {
       // Same logged-out guard as useCollectionAdjust's mutationFn.
       if (!userId) throw new Error("Sign in to track your collection.");
-      if (binderId) throw new Error(GRADED_BINDER_UNSUPPORTED);
-      const { data, error } = await supabase.rpc("graded_collection_adjust_quantity", {
-        p_card_id: cardId,
-        p_company: company,
-        p_grade: grade,
-        p_delta: delta,
-      });
-      if (error) throw new Error(error.message);
-      const qty = typeof data === "number" ? data : Number(data ?? 0);
+      const personalCall = () =>
+        supabase.rpc("graded_collection_adjust_quantity", {
+          p_card_id: cardId,
+          p_company: company,
+          p_grade: grade,
+          p_delta: delta,
+        });
+      let res = binderId
+        ? await supabase.rpc("binder_graded_adjust_quantity", {
+            p_collection_id: binderId,
+            p_card_id: cardId,
+            p_company: company,
+            p_grade: grade,
+            p_delta: delta,
+          })
+        : await personalCall();
+      // Same ZB042 recovery as useCollectionAdjust: the binder RPC refuses a
+      // personal collection outright, and `binderId` can briefly name the
+      // personal collection (membership-list load window, or a V1
+      // localStorage value). One extra round trip in exactly those cases.
+      if (binderId && res.error && (res.error as { code?: string }).code === ERR_PERSONAL_COLLECTION) {
+        res = await personalCall();
+      }
+      if (res.error) throw new Error(res.error.message);
+      const qty = typeof res.data === "number" ? res.data : Number(res.data ?? 0);
       return Number.isFinite(qty) ? qty : 0;
     },
     onMutate: async (vars) => {

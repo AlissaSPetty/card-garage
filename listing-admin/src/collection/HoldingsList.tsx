@@ -326,11 +326,10 @@ export default function HoldingsList({
         </p>
       )}
 
-      {/* A refused write must say so. The graded hook rejects outright on a
-          shared binder (GRADED_BINDER_UNSUPPORTED — there is no binder graded
-          RPC yet) and the raw hook can fail for ordinary reasons; both roll
-          their optimistic update back, so without this the row would simply
-          snap back with no explanation. */}
+      {/* A refused write must say so. Either hook can fail (e.g. an archived
+          binder or a revoked membership) and both roll their optimistic
+          update back, so without this the row would simply snap back with no
+          explanation. */}
       {(adjustGraded.error || adjustRaw.error) && (
         <p className="cg-cd-partial-error" role="alert">
           {(adjustGraded.error ?? adjustRaw.error)!.message}

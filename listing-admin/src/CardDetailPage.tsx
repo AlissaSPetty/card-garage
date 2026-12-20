@@ -605,9 +605,9 @@ export default function CardDetailPage({
   }, [card]);
 
   const primaryFinish = activeFinishes[0];
-  // The graded READ is safe on any collection the caller can see; the WRITE
-  // guard lives in the hook (GRADED_BINDER_UNSUPPORTED — there is no binder
-  // graded RPC yet) and is surfaced by MyCollectionPanel.
+  // Scoped to the active collection for both read and write: in a shared
+  // binder the hook routes to binder_graded_adjust_quantity (20261115000000);
+  // write errors are surfaced by MyCollectionPanel.
   const gradedQuantities = useGradedCollectionQuantities(
     sessionUserId,
     activeCollection.collectionId,
