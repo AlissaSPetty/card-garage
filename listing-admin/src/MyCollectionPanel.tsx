@@ -504,7 +504,14 @@ export default function MyCollectionPanel({
             >
               Save Graded Card
             </button>
-            {gradedAddError && <span className="cd-lot-error">{gradedAddError}</span>}
+            {/* Block-level <p>, not the inline <span> the raw rows use: this
+                section is not a flex row, so .cd-lot-error's flex-basis does
+                nothing here and an inline span wrapped beside the button. */}
+            {gradedAddError && (
+              <p className="cd-lot-error" role="alert">
+                {gradedAddError}
+              </p>
+            )}
           </>
         )}
         {ownedGraded.length > 0 && (

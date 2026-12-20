@@ -79,7 +79,7 @@ So graded rows can already *exist* in a binder (via import). They just can't be 
 
 ### Verification
 - [x] `npm test` (root), `listing-admin` vitest + `tsc`, and the integration test against local Supabase.
-- [ ] Browser pass as a binder **collaborator** (not the owner). Steps:
+- [x] Browser pass as a binder **collaborator** (not the owner), done 2026-12-20 (headless Chromium against a local stack, free-tier collaborator; all steps passed, no console errors). Not checked: narrow width, keyboard. Steps:
   - Add a slab with no price. It shows in the binder, not in My Collection.
   - Try a priced add. It shows the lot message.
   - Use ± on the `/collection` holdings line.
