@@ -139,6 +139,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## graded-binder-writes
+- Status: in-progress
+- Owner: lead (graded-cards-group-binder session, Agent-Teams mode); IC: ic-specialist (gbw-build)
+- Updated: 2026-12-20T05:55Z
+- Task: Let shared-binder members add/adjust graded slabs (quantity-only, parity with raw). Branch `graded-cards-group-binder`. Plan: `docs/GRADED_BINDER_WRITES_PLAN.md` (reviewed by an independent Sonnet reviewer; 4 minor findings folded in). Operator decisions 2026-12-20: binder purchase-price lots stay OUT (later PR); public-binder graded display DEFERRED (later PR).
+- Next: IC builds migration `20261115000000_binder_graded_adjust_quantity.sql` + hook rewiring + tests + docs; lead verifies independently, then pauses for landing decision.
+- Blocker: none
+
 ## search-suggest-split
 - Status: paused
 - Owner: lead (bug-search-bugs session, Agent-Teams mode); IC: ic-specialist (sss-build)
