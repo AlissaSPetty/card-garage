@@ -47,11 +47,11 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ---
 
 ## catalog-orphans
-- Status: paused
+- Status: done
 - Owner: card-garage lead (this session), IC: ic-specialist
-- Updated: 2026-12-20T06:19Z
+- Updated: 2026-12-20T16:03Z
 - Task: Fix 1: 595 unnumbered cards (no card_number, real rarity, not code cards: Victory Medals, Jumbo promos, WC deck cards, unnumbered energies) show up in no grid or search; include them in singles. Fix 3: add a `catalog_orphans` digest metric/WARN (rows in neither grid and not deliberately excluded). Branch `catalog-orphans`. Follows the display fix 3dc7a12 (`20261115000000`, not yet applied to the database).
-- Next: LEAD VERIFIED (tsc clean, vitest 1548/1548, jest 1028/1028; prod rolled-back dry run: singles 28,298->28,893, sealed 2,713 unchanged, overlap 0; digest = prod def + 40 added lines, nothing removed). Awaiting operator landing decision: db push 20261114/15/16 BEFORE the frontend deploys (grid filters on the new is_single column), then push main. Also an 11-day idle-in-transaction PostgREST session (pid 1217138) is blocking vacuum; terminating it is the operator's call.
+- Next: LANDED 2026-12-20: killed idle-in-xact pid 1217138; db push applied 20261114/15/16 (15 first failed on a REINDEX statement timeout and rolled back; REINDEX removed as a no-op, re-pushed); branch pushed to main. Follow-up (not in scope): global price sorts seq-scan the 340 MB bloated heap and time out under the disk-IO throttle, for the old filter too; needs a price index and/or a table rewrite (pg_repack).
 - Blocker: none
 
 ## fuzzy-search-matching
