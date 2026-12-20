@@ -233,7 +233,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Search + sort bar | `listing-admin/src/CatalogSearchSortBar.tsx` |
 | Set completion page (`/set`) | `listing-admin/src/SetCompletionPage.tsx` |
 | Dashboard filters / Hot 24 widget | `listing-admin/src/PokemonDashboard.tsx`, `pokemonDashboardGridFetch.ts` |
-| Sealed catalog membership | migrations `20261003000000_sealed_exclude_code_cards.sql`, `20261003020000_sealed_exclude_singles.sql`, `20261115000000_sealed_include_displays.sql` |
+| Catalog membership (singles vs sealed) | migrations `20261003000000_sealed_exclude_code_cards.sql`, `20261003020000_sealed_exclude_singles.sql`, `20261115000000_sealed_include_displays.sql`, `20261116000000_catalog_singles_unnumbered.sql`; `listing-admin/src/catalogKind.ts` |
 | Search omnibox (card-in-hand lookup) | `listing-admin/src/cardSearchQuery.ts` |
 | Fuzzy search (overview, start here) | `docs/where-to-start.md` → "Fuzzy / tokenized name matching" |
 | ↳ Rarity filter | migration `20261068000000_list_card_rarities.sql` |
