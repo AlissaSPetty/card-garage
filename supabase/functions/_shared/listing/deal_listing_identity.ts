@@ -75,8 +75,9 @@ export type ListingIdentityInput = {
   cardNumber: string | null | undefined;
   /**
    * TCGplayer rarity. Sealed-vs-single for the classic rules is still the
-   * caller's `isSealed` (isSealedProduct(card): blank number — the test that
-   * chose the eBay query). Since sealed-unit-identity the rule ALSO reads
+   * caller's `isSealed` (isSealedProduct(card) = !isSingleCard(card),
+   * catalog_kind.ts — the test that chose the eBay query; since
+   * 20261116000000 an unnumbered single with a rarity is NOT sealed). Since sealed-unit-identity the rule ALSO reads
    * rarity: the unit / accessory rules apply only to TIGHT sealed (isSealed
    * AND blank rarity AND not a code card), so every caller must pass the
    * card's real rarity — absent is read as blank. All ingest paths select it
@@ -546,8 +547,10 @@ function titleCarriesUnnumberedQualifiers(
   cardName: string,
   cardNumber: string | null | undefined,
 ): boolean {
-  // Blank number only — the same test as isSealedProduct(); a digit-free but
-  // non-blank number ("P/28", "SM-P") is still a numbered printing.
+  // Blank number only — "is a collector number printed", deliberately NOT
+  // isSealedProduct()/isSingleCard() (an unnumbered single still has no
+  // number); a digit-free but non-blank number ("P/28", "SM-P") is still a
+  // numbered printing.
   if ((cardNumber ?? "").trim()) return false;
   const quals = [...cardName.matchAll(/\(([^()]+)\)/g)]
     .map((m) => looseWords(m[1]).trim())

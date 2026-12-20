@@ -11,6 +11,7 @@
  */
 import { readFileSync } from "fs";
 import { join } from "path";
+import { isSingleCard } from "../../supabase/functions/_shared/listing/catalog_kind";
 import {
   catalogIsVariant,
   listingMismatchReason,
@@ -35,8 +36,10 @@ const judge = (c: Case) =>
     cardSet: c.card_set,
     cardNumber: c.card_number,
     rarity: c.rarity ?? null,
-    // Same sealed test the ingest uses (isSealedProduct = blank card_number).
-    isSealed: !(c.card_number ?? "").trim(),
+    // Same sealed test the ingest uses (isSealedProduct = !isSingleCard). The
+    // fixture carries no rarity, so its unnumbered rows read as sealed — the
+    // judgments it was labelled under.
+    isSealed: !isSingleCard(c),
   });
 
 /** The 7 sampled titles that name the ORIGINAL set, not Classic Collection. */
