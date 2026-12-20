@@ -140,17 +140,18 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## graded-binder-writes
-- Status: paused
+- Status: done
 - Owner: lead (graded-cards-group-binder session, Agent-Teams mode); IC: ic-specialist (gbw-build, done)
-- Updated: 2026-12-20T16:08Z
+- Updated: 2026-12-20T18:12Z
 - Task: Let shared-binder members add/adjust graded slabs (quantity-only, parity with raw). Branch `graded-cards-group-binder`. Plan: `docs/GRADED_BINDER_WRITES_PLAN.md` (reviewed by an independent Sonnet reviewer; 4 minor findings folded in). Operator decisions 2026-12-20: binder purchase-price lots stay OUT (later PR); public-binder graded display DEFERRED (later PR).
 - BUILT by IC (commits 01fb470 migration+integration test, 6d90aae frontend+vitest, 95ddfbd docs): migration `20261117000000_binder_graded_adjust_quantity.sql`; `useGradedCollectionAdjust` + `useQuickAdjustLot` graded branch route binder writes to it with ZB042 fallback; `GRADED_BINDER_UNSUPPORTED` deleted. IC results: root jest 1028/1028, listing-admin tsc clean, vitest 1547/1547 (one unrelated flake in uiOverhaul.integration.test.tsx, passed on rerun), integration 8 new + gradedCollection/atomicLotWrites/collectionDetail/portfolioValuation green on a throwaway local stack (/tmp/gbw-supa).
 - LEAD VERIFIED INDEPENDENTLY: read the migration (mirrors binder_adjust_quantity; DEFINER + search_path; ZB021/040/041/042; owner user_id; revoke public/anon, grant authenticated/service_role) and the hook diff; no live references to GRADED_BINDER_UNSUPPORTED remain; re-ran tsc (clean) + the 3 affected vitest files (19/19).
 - BROWSER PASS DONE (lead, headless Chromium vs local stack /tmp/gbw-supa, as a free-tier collaborator): unpriced graded add lands in binder (user_id=owner, added_by=collab, no lot); priced add shows LOT_BINDER_UNSUPPORTED; /collection ± 1→2→1 persisted; archived binder hides add toggle, disables ✕, RPC returns ZB041; no console errors. Screenshots: <main>/TEMP-graded-binder-screenshots/browser-check/. Not checked: narrow width, keyboard.
 - REVIEW LOOP DONE (2 rounds, Sonnet reviewer): r1 one must-fix (stale docs re browser pass), fixed; r2 clean. Final: root jest 1028/1028, vitest 1547/1547, tsc -b clean, vite build ok (no lint script exists). Post-loop operator report: graded add error wrapped inline beside the button; fixed (block <p role="alert"> + `.cd-collection-subsection > .cd-lot-error` spacing), verified at desktop + 390px. Score 90/100 (keyboard-only not checked).
 - LANDED to origin/main 2026-12-20 (operator approved; keyboard check skipped by operator). Rebased onto origin/main first; migration RENUMBERED 20261115000000 -> 20261117000000 (main had landed 20261115000000_sealed_include_displays + 20261116000000). Re-verified after rebase: vitest 1558/1558, root jest 1028/1028, tsc -b + build clean, integration 52/52 (6 suites) on a fresh full migration chain.
-- Next: `supabase db push` for 20261117000000 (needs explicit operator approval). Until applied, prod frontend calls a missing RPC on binder graded writes (previously refused client-side anyway).
-- Blocker: awaiting operator approval for db push
+- DB PUSH DONE by operator 2026-12-20; confirmed via schema-drift rerun (run 50661086061): binder_graded_adjust_quantity no longer in the drift diff. Remaining drift (pg_repack extension, idx_pokemon_card_images_price_asc/_desc) is unrelated to this workstream.
+- Next: none. Follow-ups (operator-deferred): binder purchase-price lots; graded rows on PublicBinderPage.
+- Blocker: none
 
 ## search-suggest-split
 - Status: paused
