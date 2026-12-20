@@ -116,6 +116,14 @@ app record exists in App Store Connect the bundle id is permanent for that recor
      beta description, **a demo account** with email + password, since reviewers must be
      able to sign in), then submit.
 
+### Scripted uploads (after the first)
+
+`.claude/skills/deploy-testflight/deploy.sh` does steps 4–7 from the command line: tests,
+`ios:sync`, archive, then upload via an App Store Connect API key. The build number is a UTC
+timestamp, so nothing needs bumping. It signs with the Xcode-signed-in Apple ID by default
+(an API key is optional). Setup and flags are in that directory's `SKILL.md`.
+Claude Code runs it as the `deploy-testflight` skill.
+
 ## Native behaviour (what differs from the web)
 
 - **Billing (Guideline 3.1.1 / 3.1.3).** The app has no In-App Purchase, so on iOS
@@ -151,7 +159,7 @@ app record exists in App Store Connect the bundle id is permanent for that recor
 
 Built unsigned for the simulator and launched on the iOS 27.1 simulator (the runtime only
 offers the two-display "iPhone Duo" device type) — the home page renders live data and the
-JS bridge works. **Never run on a physical device, never archived or uploaded.** Before the
+JS bridge works. **Superseded:** the operator has since archived and uploaded builds from Xcode and runs the app via TestFlight on a physical iPhone; this doc had not recorded that until 2026-12-20. Before the
 first external TestFlight build, check on a real notched iPhone: top/bottom safe areas,
 landscape, password sign-in, Settings → Plan, a paid lock, an eBay link (in-app browser),
 swipe-back, and focusing a search field (no zoom).
