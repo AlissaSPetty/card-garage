@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { asMap, downsample, liquidityFor } from "./useCollectionInsights";
+import { asMap, downsample, liquidityFor, ownedCardNumbersBySet } from "./useCollectionInsights";
+import type { PortfolioLine } from "../usePortfolioValuation";
 
 /**
  * Regression guard for "binByHolding.get is not a function": a cache entry
@@ -46,5 +47,22 @@ describe("existing helpers still behave", () => {
     expect(liquidityFor(0)).toBe("none");
     expect(liquidityFor(2)).toBe("slow");
     expect(liquidityFor(9)).toBe("liquid");
+  });
+});
+
+describe("ownedCardNumbersBySet", () => {
+  const line = (over: Partial<PortfolioLine>): PortfolioLine =>
+    ({ cardId: "c", cardSet: "S", cardNumber: null, isSealed: false, ...over }) as PortfolioLine;
+
+  it("keys numbered cards by number and unnumbered singles by id; skips sealed", () => {
+    const bySet = ownedCardNumbersBySet([
+      line({ cardId: "a", cardNumber: "4/102", cardSet: "Base Set" }),
+      line({ cardId: "a2", cardNumber: "4/102", cardSet: "Base Set" }),
+      line({ cardId: "e", cardNumber: null, cardSet: "Base Set" }),
+      line({ cardId: "m", cardNumber: "", cardSet: "My First Battle" }),
+      line({ cardId: "box", cardNumber: null, cardSet: "My First Battle", isSealed: true }),
+    ]);
+    expect([...bySet.get("Base Set")!]).toEqual(["4/102", "id:e"]);
+    expect([...bySet.get("My First Battle")!]).toEqual(["id:m"]);
   });
 });

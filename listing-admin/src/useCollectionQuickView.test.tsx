@@ -93,11 +93,24 @@ function ownedRow(id: string, cardSet: string | null, over: Partial<OwnedRow> = 
   } as OwnedRow;
 }
 
-/** One row per card in a set — the hook counts rows to get the set total. */
-function setTotalRows(totals: Record<string, number>) {
-  const rows: { card_set: string }[] = [];
+type CatalogRow = {
+  id: string;
+  card_set: string;
+  card_number: string | null;
+  rarity: string | null;
+  name: string;
+};
+
+/**
+ * One NUMBERED single per card in a set — the hook counts checklist rows to
+ * get the set total (setChecklistRows, catalogKind.ts).
+ */
+function setTotalRows(totals: Record<string, number>): CatalogRow[] {
+  const rows: CatalogRow[] = [];
   for (const [setName, n] of Object.entries(totals)) {
-    for (let i = 0; i < n; i += 1) rows.push({ card_set: setName });
+    for (let i = 0; i < n; i += 1) {
+      rows.push({ id: `${setName}-${i}`, card_set: setName, card_number: String(i + 1), rarity: "Common", name: `Card ${i}` });
+    }
   }
   return rows;
 }
@@ -217,6 +230,64 @@ describe("useCollectionQuickView mostCollectedSets", () => {
     });
     // Unit totals still count every copy.
     expect(result.current.stats.cardsTotal).toBe(6);
+  });
+
+  it("checklists an all-unnumbered set by its singles, ignoring sealed + code rows", async () => {
+    const unnumbered = (id: string, over: Partial<CatalogRow> = {}): CatalogRow => ({
+      id, card_set: "My First Battle", card_number: null, rarity: "Promo", name: `Card ${id}`, ...over,
+    });
+    state.quantities = { "m1::Normal": 1, "m2::Normal": 1 };
+    mockTables({
+      pokemon_card_images_with_market_activity: [
+        ownedRow("m1", "My First Battle", { card_number: null, rarity: "Promo" }),
+        ownedRow("m2", "My First Battle", { card_number: "", rarity: "Promo" }),
+      ],
+      pokemon_card_images: [
+        unnumbered("m1"),
+        unnumbered("m2", { card_number: "" }),
+        unnumbered("m3"),
+        unnumbered("m4"),
+        // Sealed (no rarity) and a code card never count.
+        unnumbered("box", { rarity: null, name: "My First Battle Box" }),
+        unnumbered("code", { rarity: "Code Card", name: "Code Card" }),
+      ],
+      user_collection_card_lots: [],
+    });
+    const { wrapper } = makeHarness();
+    const { result } = renderHook(() => useCollectionQuickView("user-1", "singles"), { wrapper });
+
+    await waitFor(() => expect(result.current.stats.mostCollectedSets).toHaveLength(1));
+    expect(result.current.stats.mostCollectedSets[0]).toEqual({
+      name: "My First Battle",
+      owned: 2,
+      total: 4,
+      pct: 50,
+    });
+  });
+
+  it("keeps a numbered set's N and numerator numbered-only despite unnumbered energies", async () => {
+    state.quantities = { "n1::Normal": 1, "e1::Normal": 1 };
+    const energies: CatalogRow[] = Array.from({ length: 9 }, (_, i) => ({
+      id: `e${i + 1}`, card_set: "Brilliant Stars", card_number: null, rarity: "Common", name: "Grass Energy",
+    }));
+    mockTables({
+      pokemon_card_images_with_market_activity: [
+        ownedRow("n1", "Brilliant Stars", { card_number: "001/172", rarity: "Common" }),
+        ownedRow("e1", "Brilliant Stars", { card_number: null, rarity: "Common" }),
+      ],
+      pokemon_card_images: [...setTotalRows({ "Brilliant Stars": 4 }).map((r, i) => (i === 0 ? { ...r, id: "n1" } : r)), ...energies],
+      user_collection_card_lots: [],
+    });
+    const { wrapper } = makeHarness();
+    const { result } = renderHook(() => useCollectionQuickView("user-1", "singles"), { wrapper });
+
+    await waitFor(() => expect(result.current.stats.mostCollectedSets).toHaveLength(1));
+    expect(result.current.stats.mostCollectedSets[0]).toEqual({
+      name: "Brilliant Stars",
+      owned: 1,
+      total: 4,
+      pct: 25,
+    });
   });
 
   it("stays empty in sealed mode", async () => {

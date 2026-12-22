@@ -42,3 +42,55 @@ export function isSingleCard(row: CatalogKindRow): boolean {
   if (rarity.toLowerCase() === "code card") return false;
   return !CODE_CARD_NAME.test(row.name ?? "");
 }
+
+/** True when the row carries a printed collector number (non-blank after trim). */
+export function hasCardNumber(row: Pick<CatalogKindRow, "card_number">): boolean {
+  return (row.card_number ?? "").trim() !== "";
+}
+
+/**
+ * The rows that make up ONE set's checklist — the "x of N" denominator on
+ * every set-completion surface (SetCompletionPage, CardDetailPage's set rank +
+ * completion box, the collection quick-view widget, /collection's completion
+ * panel).
+ *
+ * Rule (operator decision, option a — 2026-12-22): a set's checklist is its
+ * NUMBERED singles; only when the set has no numbered single at all does it
+ * fall back to every single (the unnumbered ones). So:
+ *   - My First Battle, Battle Academy, World Championship Decks, Jumbo Cards,
+ *     League & Championship Cards, Prize Pack Series Cards… — sets made
+ *     entirely of unnumbered cards — get a real checklist instead of an empty
+ *     one;
+ *   - a main set that also carries a handful of unnumbered basic energies
+ *     (9 each in SWSH09 Brilliant Stars, SM Base Set, SM Team Up, SWSH01)
+ *     keeps exactly its numbered N — those energies are not part of the
+ *     printed set and must not inflate "x of N".
+ *
+ * Non-singles (sealed product, code cards) never count: the input is filtered
+ * with `isSingleCard` first, so callers may pass the set's raw rows as long as
+ * they selected `card_number`, `rarity` and `name`. Order is preserved.
+ */
+export function setChecklistRows<T extends CatalogKindRow>(rows: readonly T[]): T[] {
+  const singles = rows.filter(isSingleCard);
+  const numbered = singles.filter(hasCardNumber);
+  return numbered.length > 0 ? numbered : singles;
+}
+
+/**
+ * `setChecklistRows` applied per `card_set` for a multi-set fetch. Rows with
+ * no `card_set` are dropped (they belong to no checklist). Insertion order of
+ * sets and of rows within a set is preserved.
+ */
+export function setChecklistRowsBySet<T extends CatalogKindRow & { card_set: string | null | undefined }>(
+  rows: readonly T[],
+): Map<string, T[]> {
+  const bySet = new Map<string, T[]>();
+  for (const row of rows) {
+    if (!row.card_set) continue;
+    const list = bySet.get(row.card_set);
+    if (list) list.push(row);
+    else bySet.set(row.card_set, [row]);
+  }
+  for (const [setName, list] of bySet) bySet.set(setName, setChecklistRows(list));
+  return bySet;
+}
