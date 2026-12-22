@@ -237,7 +237,7 @@ export type SealedMsrpPremium = {
  * case the footer row simply does not render.
  *
  * `retail_price_cents` is partial (hand-entered + overrides + curated
- * product-type defaults, 20261114000000), so this can be null for a collection. That is why
+ * product-type defaults, 20261120000000), so this can be null for a collection. That is why
  * it returns null rather than a zero-filled shape a caller might render as
  * "0 of 12 above MSRP", which reads as a finding rather than as no data.
  */

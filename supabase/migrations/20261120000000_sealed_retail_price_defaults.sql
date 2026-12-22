@@ -91,7 +91,7 @@ alter table public.pokemon_card_images
   );
 
 comment on column public.pokemon_card_images.retail_price_source is
-  'Provenance of retail_price_cents: manual (hand-entered on the row; never overwritten) > override (sealed_retail_price_override) > feed:<name> (reserved for a future feed writer) > type_default (sealed_retail_price_default by product type + release era). Maintained by trg_apply_retail_price_provenance + refresh_sealed_retail_price_defaults(). See 20261114000000.';
+  'Provenance of retail_price_cents: manual (hand-entered on the row; never overwritten) > override (sealed_retail_price_override) > feed:<name> (reserved for a future feed writer) > type_default (sealed_retail_price_default by product type + release era). Maintained by trg_apply_retail_price_provenance + refresh_sealed_retail_price_defaults(). See 20261120000000.';
 
 -- ---------------------------------------------------------------------------
 -- 2. Provenance trigger
@@ -127,7 +127,7 @@ end;
 $$;
 
 comment on function public.apply_retail_price_provenance() is
-  'BEFORE INSERT/UPDATE trigger on pokemon_card_images: a write that changes retail_price_cents without also setting retail_price_source is tagged manual (NULL when the value is cleared). Skipped when the transaction-local GUC cardgarage.retail_price_writer is set (refresh_sealed_retail_price_defaults / future feed writers set it and write the source themselves). Named trg_apply_... so it fires before trg_pokemon_card_images_noop_suppress. See 20261114000000.';
+  'BEFORE INSERT/UPDATE trigger on pokemon_card_images: a write that changes retail_price_cents without also setting retail_price_source is tagged manual (NULL when the value is cleared). Skipped when the transaction-local GUC cardgarage.retail_price_writer is set (refresh_sealed_retail_price_defaults / future feed writers set it and write the source themselves). Named trg_apply_... so it fires before trg_pokemon_card_images_noop_suppress. See 20261120000000.';
 
 revoke execute on function public.apply_retail_price_provenance() from public, anon, authenticated;
 grant execute on function public.apply_retail_price_provenance() to service_role;
@@ -152,7 +152,7 @@ create table if not exists public.sealed_retail_price_default (
 );
 
 comment on table public.sealed_retail_price_default is
-  'Curated US MSRP (cents) by sealed product type (sealed_msrp_product_type()) and era. A product resolves to the latest row with effective_from <= its set_release_date; released before the earliest row = no default; NULL msrp_cents = era price unknown, no default. Edit + run refresh_sealed_retail_price_defaults() (or wait for the 01:55/07:55 UTC cron). Operator-curated; see 20261114000000.';
+  'Curated US MSRP (cents) by sealed product type (sealed_msrp_product_type()) and era. A product resolves to the latest row with effective_from <= its set_release_date; released before the earliest row = no default; NULL msrp_cents = era price unknown, no default. Edit + run refresh_sealed_retail_price_defaults() (or wait for the 01:55/07:55 UTC cron). Operator-curated; see 20261120000000.';
 
 alter table public.sealed_retail_price_default enable row level security;
 
@@ -229,7 +229,7 @@ create table if not exists public.sealed_retail_price_override (
 );
 
 comment on table public.sealed_retail_price_override is
-  'Per-product MSRP override (cents; NULL = suppress any type default) applied by refresh_sealed_retail_price_defaults() as retail_price_source=override. Beats feed and type_default, never a manual row (to replace a manual value, clear it first). Keyed by tcgplayer_product_id. Operator-curated; see 20261114000000.';
+  'Per-product MSRP override (cents; NULL = suppress any type default) applied by refresh_sealed_retail_price_defaults() as retail_price_source=override. Beats feed and type_default, never a manual row (to replace a manual value, clear it first). Keyed by tcgplayer_product_id. Operator-curated; see 20261120000000.';
 
 alter table public.sealed_retail_price_override enable row level security;
 
@@ -302,7 +302,7 @@ as $$
 $$;
 
 comment on function public.sealed_msrp_product_type(text) is
-  'Narrow MSRP product-type classifier for a tight-sealed product name (caller checks blank card_number + rarity). NULL for anything that is not one clean fixed-content SKU (cases/displays/sets-of-N, store exclusives, collections/tins/decks, vintage, promo packs ...). Keys sealed_retail_price_default.product_type. NOT sealed_product_category(). See 20261114000000.';
+  'Narrow MSRP product-type classifier for a tight-sealed product name (caller checks blank card_number + rarity). NULL for anything that is not one clean fixed-content SKU (cases/displays/sets-of-N, store exclusives, collections/tins/decks, vintage, promo packs ...). Keys sealed_retail_price_default.product_type. NOT sealed_product_category(). See 20261120000000.';
 
 revoke execute on function public.sealed_msrp_product_type(text) from public, anon, authenticated;
 grant execute on function public.sealed_msrp_product_type(text) to service_role;
@@ -398,7 +398,7 @@ end;
 $$;
 
 comment on function public.refresh_sealed_retail_price_defaults() is
-  'Re-derives retail_price_cents/retail_price_source for every non-manual row: override row > existing feed:* value > sealed_retail_price_default (tight-sealed + sealed_msrp_product_type + latest effective_from <= set_release_date) > NULL. Idempotent; writes only rows that change. Cron-only (refresh-sealed-retail-price-defaults, 01:55 + 07:55 UTC). See 20261114000000.';
+  'Re-derives retail_price_cents/retail_price_source for every non-manual row: override row > existing feed:* value > sealed_retail_price_default (tight-sealed + sealed_msrp_product_type + latest effective_from <= set_release_date) > NULL. Idempotent; writes only rows that change. Cron-only (refresh-sealed-retail-price-defaults, 01:55 + 07:55 UTC). See 20261120000000.';
 
 revoke execute on function public.refresh_sealed_retail_price_defaults() from public, anon, authenticated;
 grant execute on function public.refresh_sealed_retail_price_defaults() to service_role;

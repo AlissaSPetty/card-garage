@@ -3,7 +3,7 @@
  *
  * `pokemon_card_images.retail_price_cents` is the MSRP (migration
  * 20260705030000): hand-entered, a per-product override, or a curated
- * product-type default (`retail_price_source`, 20261114000000). For sealed product it is the
+ * product-type default (`retail_price_source`, 20261120000000). For sealed product it is the
  * single most useful reference point on the tile: a booster box's whole story
  * is whether it trades above or below the price it shipped at, and by how much.
  * A bare dollar figure doesn't tell you that, so the tile prints the multiple

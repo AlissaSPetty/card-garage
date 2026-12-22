@@ -53,11 +53,11 @@ Browser pass as a free-tier binder collaborator (2026-12-20, headless Chromium a
 
 ## Sealed MSRP defaults: product-type MSRPs + per-product overrides with provenance (sealed-msrp-source)
 
-**Landed:** built 2026-12-10 on branch `msrp-check` — commit `21da412` (migration + integration test + comment fixes) plus the docs commit; **not merged, not applied to prod.** Land order: `supabase db push` (`20261114000000`, additive) then merge; no frontend or Edge behaviour change.
+**Landed:** built 2026-12-10 on branch `msrp-check` — commit `21da412` (migration + integration test + comment fixes) plus the docs commit; **not merged, not applied to prod.** Land order: `supabase db push` (`20261120000000`, additive) then merge; no frontend or Edge behaviour change.
 
 **What it does (user's view).** Sealed products of a clean, standard type — booster pack/box/bundle, ETB, Pokemon Center ETB, sleeved pack, 3-pack and premium checklane blister — from Sword & Shield onward now show an MSRP on card detail, the catalog tile multiple, and /collection's premium-over-MSRP row, where before only 32 hand-entered products did. Hand-entered values are untouched and always win.
 
-**Surfaces.** Migration `20261114000000_sealed_retail_price_defaults.sql` (`pokemon_card_images.retail_price_source`, `trg_apply_retail_price_provenance`, `sealed_retail_price_default`, `sealed_retail_price_override`, `sealed_msrp_product_type()`, `refresh_sealed_retail_price_defaults()`, pg_cron `refresh-sealed-retail-price-defaults`); comment-only updates in `listing-admin/src/` and `_shared/listing/`.
+**Surfaces.** Migration `20261120000000_sealed_retail_price_defaults.sql` (`pokemon_card_images.retail_price_source`, `trg_apply_retail_price_provenance`, `sealed_retail_price_default`, `sealed_retail_price_override`, `sealed_msrp_product_type()`, `refresh_sealed_retail_price_defaults()`, pg_cron `refresh-sealed-retail-price-defaults`); comment-only updates in `listing-admin/src/` and `_shared/listing/`.
 
 **Verified.** Migration applied inside a rolled-back transaction on a local stack holding the real 32.8k catalog: 245 of 2,933 tight-sealed products get a type default, 32 manual rows untouched, second refresh changes 0 rows, ~0.2 s. `__tests__/integration/sealedRetailPriceDefaults.integration.test.ts` (53 cases: classifier positives + conservative negatives on real names, era resolution, manual > override > feed > type_default, idempotence, hand edit tagged manual even in the refresh's transaction, override removal, invariant #8/#9 grants). Root Jest, listing-admin `tsc -b` + Vitest green.
 

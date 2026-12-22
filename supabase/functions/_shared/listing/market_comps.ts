@@ -19,7 +19,7 @@ export interface PokemonCardCompSource {
   tcgplayer_price_cents?: number | null;
   /** TCGplayer product ID — join key for PokemonPriceTracker lookups. */
   tcgplayer_product_id?: number | string | null;
-  /** MSRP (sealed; manual, override or product-type default — 20261114000000). Guard baseline when TCG has none. */
+  /** MSRP (sealed; manual, override or product-type default — 20261120000000). Guard baseline when TCG has none. */
   retail_price_cents?: number | null;
   /**
    * TCGplayer rarity. With a blank card_number it separates a real sealed

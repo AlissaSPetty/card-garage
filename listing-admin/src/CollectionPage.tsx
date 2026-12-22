@@ -180,7 +180,7 @@ export default function CollectionPage({ session }: Props) {
   /**
    * Premium-over-MSRP, rendered only when some holding actually has an MSRP.
    * `retail_price_cents` covers only hand-entered values, overrides and the
-   * clean product types with a curated default (20261114000000), so it is
+   * clean product types with a curated default (20261120000000), so it is
    * often absent — a zero-filled row would read as a
    * finding rather than as no data.
    */

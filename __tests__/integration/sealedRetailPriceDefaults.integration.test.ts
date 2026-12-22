@@ -1,4 +1,4 @@
-// DB-backed tests for 20261114000000_sealed_retail_price_defaults.sql:
+// DB-backed tests for 20261120000000_sealed_retail_price_defaults.sql:
 //   * sealed_msrp_product_type() — the narrow MSRP classifier, against real
 //     catalog product-name shapes (positives AND the conservative negatives:
 //     cases, displays, sets-of-N, store exclusives, collections, vintage ...);
@@ -33,7 +33,7 @@ if (!RUN) {
 
 const CONTAINER = process.env.SUPABASE_DB_CONTAINER ?? "supabase_db_tcgcard-research-price-app";
 const MIGRATION_SQL = readFileSync(
-  join(__dirname, "../../supabase/migrations/20261114000000_sealed_retail_price_defaults.sql"),
+  join(__dirname, "../../supabase/migrations/20261120000000_sealed_retail_price_defaults.sql"),
   "utf8",
 );
 
