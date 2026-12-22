@@ -30,6 +30,29 @@ describe("ebaySoldSearchQuery", () => {
     ).toBe("Base Set Booster Box");
   });
 
+  it("unnumbered singles (rarity set) search qualifier words + set, not the sealed name-only form", () => {
+    expect(
+      ebaySoldSearchQuery({
+        name: "Victory Medal - 2010-2011 (Battle Road Spring)",
+        card_set: "League & Championship Cards",
+        card_number: null,
+        rarity: "Promo",
+      }),
+    ).toBe("Victory Medal 2010-2011 Battle Road Spring");
+    expect(
+      ebaySoldSearchQuery({
+        name: "Psychic Energy (2021 Unnumbered)",
+        card_set: "SWSH09: Brilliant Stars",
+        card_number: null,
+        rarity: "Common",
+      }),
+    ).toBe("Psychic Energy 2021 Brilliant Stars");
+    // Same row without a rarity: the sealed name-only form, as before.
+    expect(
+      ebaySoldSearchQuery({ name: "Psychic Energy (2021 Unnumbered)", card_set: "X", card_number: null }),
+    ).toBe("Psychic Energy (2021 Unnumbered)");
+  });
+
   it("returns null without a name", () => {
     expect(ebaySoldSearchQuery({ name: "  ", card_set: null, card_number: "12/99" })).toBeNull();
     expect(ebaySoldSearchQuery({ name: null, card_set: null, card_number: null })).toBeNull();

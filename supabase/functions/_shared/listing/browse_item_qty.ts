@@ -5,6 +5,7 @@
  */
 import { MAX_PLAUSIBLE_PRICE_USD } from "./plausibility.ts";
 import { listingMismatchReason, type ListingMismatchReason } from "./deal_listing_identity.ts";
+import { isSingleCard } from "./catalog_kind.ts";
 
 export type BrowseItemQty = {
   soldQuantity: number | null;
@@ -19,13 +20,15 @@ export type QtyPollCardIdentity = {
   name: string | null;
   card_set: string | null;
   card_number: string | null;
+  /** Required in practice: isSealed reads it (absent = every unnumbered row is sealed). */
   rarity?: string | null;
 };
 
 /**
  * listingMismatchReason() of a qty-poll getItem title (sold-listing-identity,
  * 20261110000000) — same inputs as ingestBrowseListingsForFinish(), with
- * isSealed = blank card_number (isSealedProduct()). null = passed OR nothing
+ * isSealed = !isSingleCard() (catalog_kind.ts — the same test as
+ * isSealedProduct(); an unnumbered single with a rarity is a single). null = passed OR nothing
  * to judge (no title / card identity unavailable): the poll never drops a
  * reading on an unknown, it only flags a known failure.
  */
@@ -40,7 +43,7 @@ export function qtyPollListingMismatch(
     cardSet: card.card_set,
     cardNumber: card.card_number,
     rarity: card.rarity ?? null,
-    isSealed: !(card.card_number ?? "").trim(),
+    isSealed: !isSingleCard(card),
   });
 }
 

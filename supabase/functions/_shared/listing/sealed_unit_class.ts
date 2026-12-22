@@ -42,8 +42,13 @@ export type TitleUnitClass =
 
 /**
  * Tight sealed test (plan D1 as amended): blank card_number AND blank rarity
- * AND not a code card. Tighter than isSealedProduct() (blank number only),
- * which also admits numberless singles.
+ * AND not a code card. Tighter than isSealedProduct() (= !isSingleCard(),
+ * catalog_kind.ts / SQL catalog_is_single, 20261116000000), which since
+ * 20261116000000 already excludes numberless singles but still admits code
+ * cards (rarity 'Code Card', or a "Code Card" name) — those are not-single
+ * AND not tight sealed. Deliberately not rewritten on top of isSingleCard():
+ * the code-card test here is sealedScope()'s word-boundary match, so the two
+ * are not the same predicate.
  */
 export function isTightSealed(
   cardName: string | null | undefined,

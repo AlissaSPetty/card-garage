@@ -15,8 +15,12 @@
  *   settled      otherwise
  *   "null"       no release date — silence, the standing convention
  *
- * "Sealed" is the caller's boolean (blank `card_number`, the same definition
- * as `isSealedProduct()` in `market_comps.ts`); it only picks the window.
+ * "Sealed" is the caller's boolean (`isSealedProduct()` in `market_comps.ts`
+ * = !isSingleCard(), catalog_kind.ts, since 20261116000000 — previously blank
+ * `card_number`); it only picks the window. The Edge only calls
+ * `inLaunchWeek()`, which is window-independent. (Some SQL callers still pass
+ * blank `card_number` — e.g. the operator outlier view — so an unnumbered
+ * single's discovery window can read 45 d there vs 60 d in the app.)
  *
  * THREE COPIES MUST AGREE (same shape as the finish tri-sync, invariant #4,
  * and the sold-comp corroboration fixture):
