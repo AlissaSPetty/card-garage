@@ -47,11 +47,11 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ---
 
 ## catalog-orphans-edge
-- Status: paused
+- Status: done
 - Owner: card-garage lead (this session), IC: ic-specialist
-- Updated: 2026-12-20T18:37Z
+- Updated: 2026-12-22T05:20Z
 - Task: Follow-up 2 of catalog-orphans: Deno edge code still treats blank card_number as sealed. Add a shared `isSingleCard` (mirror of SQL `catalog_is_single` / `catalogKind.ts`), give unnumbered singles a numberless name+set eBay query and listing title, switch `market_comps`, `browse_item_qty`, `portfolio-snapshot` (+select rarity,name). Branch `catalog-orphans-edge`. Edge only: no migration, deploys via CI on merge.
-- Next: IC done (bce9999); lead verified: root jest 1057/1057, listing-admin tsc -b clean + vitest 1559/1559. Awaiting operator OK to push/merge (edge deploys via CI). Open follow-ups: SQL enqueuers still blank-number based (high-value backfill skips unnumbered singles; sealed enqueuer queues them).
+- Next: IC done (bce9999); lead verified: root jest 1057/1057, listing-admin tsc -b clean + vitest 1559/1559. LANDED: merged as PR #149 (433c160) 2026-12-22; CI deploy-functions succeeded. Open follow-up (tracked in TEMP_CATALOG_ORPHANS_FOLLOWUP.md, follow-up 4): SQL enqueuers still blank-number based (high-value backfill skips unnumbered singles; sealed enqueuer queues them).
 - Blocker: none
 
 ## catalog-orphans
