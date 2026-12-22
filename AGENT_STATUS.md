@@ -158,8 +158,9 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - LEAD VERIFIED: re-ran integration test myself against supabase_db_ssplit-tcgcard, 53/53, stack left unmodified (no cron row / column after); read trigger + refresh; confirmed no Edge/ingest writer sets retail_price_cents (trigger can't mis-tag catalog upserts).
 - REFRESHED 2026-12-22 (msrp-refresh IC): merged origin/main (e822bd0, doc conflicts only), migration RENUMBERED 20261114000000 -> 20261120000000 (032e192; main owns 20261114000000 cron_http_monitor). No code change needed vs main 20261115-19 (displays get 0 defaults, 0 singles). Coverage unchanged: 245 defaults. LEAD VERIFIED: no conflict markers, integration 53/53 re-run by lead; IC: root jest 1057, vitest 1559, tsc clean.
 - Operator price decisions 2026-12-22: single-pack checklane blister = booster pack price (SWSH $3.99, SV/ME $4.49); SV/ME Build & Battle Box $21.99. Seed updated; coverage 245 -> 336 defaults (14 no-TCG-price products gain a sold-guard baseline). Integration 53/53. Operator hand-entered Chaos Rising B&B $49.99 stays manual (conflicts with the $21.99 default).
+- Operator 2026-12-22: all remaining seed MSRPs approved (incl. SV/ME PC ETB $59.99, 3-pack $14.99); existing hand-entered values (ME ETB/bundle/box, Chaos Rising B&B $49.99) kept as manual.
 - Not verified: prod, `supabase db reset` from scratch, UI doesn't flag defaults as estimates.
-- Next: OPERATOR reviews seed MSRPs (unverified: SV PC ETB $59.99, SV 3-pack $14.99; several SWSH eras left null) and the conflict between hand-entered ME values (ETB $59.99, bundle $31.99, box $179.99) vs retailer figures; decides on Best Buy API key for a cross-check feed; then landing decision (PR + db push).
+- Next: operator decides landing (open PR; `supabase db push` of 20261120000000) and whether to pursue a Best Buy API key for a cross-check feed.
 - Blocker: none
 
 ## graded-binder-writes
