@@ -7,6 +7,7 @@
  * callers own all data fetching. Keep it that way; anything requiring auth or
  * a client-side subscription belongs in the caller.
  */
+import { isSingleCard, type CatalogKindRow } from "./catalogKind";
 import { useState } from "react";
 import type { TcgFinish } from "./tcgFinishScope";
 import {
@@ -41,6 +42,12 @@ export type PricingCardInfo = {
   series: string | null;
   card_set: string | null;
   card_number: string | null;
+  /**
+   * TCGplayer rarity — with a blank card_number it separates an unnumbered
+   * single (Victory Medal, Jumbo promo) from sealed product (isSealedProduct).
+   * Optional so existing callers compile; absent = blank (treated as sealed).
+   */
+  rarity?: string | null;
   tcgplayer_price_cents: number | null;
   tcgplayer_prices_by_finish: Record<string, unknown> | null;
   /**
@@ -78,10 +85,14 @@ export type SoldCompDisplayRow = {
 // Moved to priceFormat.ts; re-exported here so existing importers keep working.
 export { fmtCents, formatRelativeAgo } from "./priceFormat";
 
-export function isSealedProduct(
-  card: { card_number: string | null } | null | undefined,
-): boolean {
-  return !card?.card_number || !card.card_number.trim();
+/**
+ * Sealed product = NOT a single (catalogKind.ts isSingleCard, the client mirror
+ * of SQL catalog_is_single). A blank card_number alone is not enough since
+ * 20261116000000: unnumbered cards (Victory Medals, Jumbo promos, World
+ * Championship deck cards) carry a rarity and are singles.
+ */
+export function isSealedProduct(card: CatalogKindRow | null | undefined): boolean {
+  return !card || !isSingleCard(card);
 }
 
 export type TcgFinishPrices = {

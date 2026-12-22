@@ -58,6 +58,7 @@ import { serviceClient } from "../_shared/listing/supabase_admin.ts";
 import { maintenanceGate } from "../_shared/maintenance.ts";
 import { primaryPriceCentsForFinish } from "../_shared/listing/tcg_finish_scope.ts";
 import { soldCompCappedAtTcg } from "../_shared/listing/sold_comp_cap.ts";
+import { isSingleCard } from "../_shared/listing/catalog_kind.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -173,6 +174,9 @@ type OwnedRow = {
 type CardRow = {
   id: string;
   card_number: string | null;
+  /** rarity + name drive isSingleCard() (20261116000000) — must be selected. */
+  rarity: string | null;
+  name: string | null;
   tcgplayer_price_cents: number | null;
   tcgplayer_prices_by_finish: Record<string, unknown> | null;
 };
@@ -255,7 +259,7 @@ Deno.serve(async (req) => {
       (from, to) =>
         admin
           .from("pokemon_card_images")
-          .select("id, card_number, tcgplayer_price_cents, tcgplayer_prices_by_finish")
+          .select("id, card_number, rarity, name, tcgplayer_price_cents, tcgplayer_prices_by_finish")
           .in("id", batch)
           .order("id", { ascending: true })
           .range(from, to),
@@ -330,7 +334,10 @@ Deno.serve(async (req) => {
   for (const row of owned) {
     const card = cardById.get(row.pokemon_card_image_id);
     if (!card) continue;
-    const isSealed = !card.card_number || card.card_number.trim() === "";
+    // Not "blank card_number": an unnumbered single (Victory Medal, Jumbo
+    // promo) is a card, valued per finish and bucketed as a single — same as
+    // usePortfolioValuation.ts (`!isSingleCard(card)`, catalog_kind.ts).
+    const isSealed = !isSingleCard(card);
     const tcgUnitCents = isSealed
       ? card.tcgplayer_price_cents
       : primaryPriceCentsForFinish(card, row.card_type as "Normal" | "Holo" | "Reverse Holo");

@@ -87,7 +87,7 @@ tcgcard-research-price-app/
 │       ├── supabaseClient.ts          ← Supabase JS client init
 │       ├── queryClient.ts             ← TanStack Query client + IDB persister
 │       └── theme.ts                   ← light/dark theme helpers
-├── public-pages/                      ← POST-03 public SEO price pages — thin Astro satellite (see its README.md); hosted on Vercel (`@astrojs/vercel` adapter) — deploys on push to main, see docs/DEPLOYMENT.md (2026-07-15)
+├── public-pages/                      ← POST-03 public SEO price pages — thin Astro satellite (see its README.md); hosted on Cloudflare Workers (`@astrojs/cloudflare`, since 2026-12-13) — see docs/DEPLOYMENT.md
 │   └── src/
 │       ├── pages/card/[id]/[slug].astro ← server-rendered card price page (canonical slug 301, JSON-LD, CDN cache headers)
 │       ├── pages/sitemap.xml.ts       ← hot movers + top-5k priced cards
@@ -139,7 +139,7 @@ tcgcard-research-price-app/
 | Testing | Jest 29 + ts-jest (root, pure-function unit tests), Vitest 4 (listing-admin), Jest DB-integration project (`jest.integration.config.js`, `__tests__/integration/`, opt-in via `RUN_DB_INTEGRATION_TESTS=1` against local Supabase — not run by plain `npm test` or CI) |
 | Scheduling | pg_cron only — no GitHub Actions cron |
 | CI | GitHub Actions (`.github/workflows/`) — build/test + Edge Function deploy on main (`ci.yml` `deploy-functions` job, added 2026-07-15 after prod ran pre-remediation function code for four days; needs the `SUPABASE_ACCESS_TOKEN` repo secret; migrations stay a manual `supabase db push`; the deploy step retries 3× with backoff since bundling resolves every remote import over the network; it bundles server-side with `--use-api` since 2026-10-26, because Docker bundling pulls the edge-runtime image from ECR Public, whose anonymous per-IP quota failed two deploys on GitHub's shared runner IPs), not scheduling |
-| Hosting / deploys | Vercel GitHub integration, two projects off this monorepo: `listing-admin` (Vite SPA + `vercel.json` rewrite) and `public-pages` (Astro SSR, `@astrojs/vercel@^8`); deploys on push to main, PR previews automatic — full setup + env-var matrix in `docs/DEPLOYMENT.md` (2026-07-15) |
+| Hosting / deploys | **Cloudflare Workers** (since 2026-12-13; Vercel deleted), deployed by Workers Builds on push to main: `card-garage-app` → `app.cardgarage.io` (`listing-admin/wrangler.jsonc`, static SPA) and `card-garage-public` → `www.cardgarage.io` (`public-pages/wrangler.jsonc`, `@astrojs/cloudflare`; settings are runtime secrets read via `astro:env`, edge cache in `middleware.ts`); apex → www via a Cloudflare Redirect Rule. Setup, secrets matrix and gotchas in `docs/DEPLOYMENT.md` |
 
 ---
 
@@ -233,7 +233,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Search + sort bar | `listing-admin/src/CatalogSearchSortBar.tsx` |
 | Set completion page (`/set`) | `listing-admin/src/SetCompletionPage.tsx` |
 | Dashboard filters / Hot 24 widget | `listing-admin/src/PokemonDashboard.tsx`, `pokemonDashboardGridFetch.ts` |
-| Sealed catalog membership | migrations `20261003000000_sealed_exclude_code_cards.sql`, `20261003020000_sealed_exclude_singles.sql` |
+| Catalog membership (singles vs sealed) | migrations `20261003000000_sealed_exclude_code_cards.sql`, `20261003020000_sealed_exclude_singles.sql`, `20261115000000_sealed_include_displays.sql`, `20261116000000_catalog_singles_unnumbered.sql`; `listing-admin/src/catalogKind.ts`, `_shared/listing/catalog_kind.ts` |
 | Search omnibox (card-in-hand lookup) | `listing-admin/src/cardSearchQuery.ts` |
 | Fuzzy search (overview, start here) | `docs/where-to-start.md` → "Fuzzy / tokenized name matching" |
 | ↳ Rarity filter | migration `20261068000000_list_card_rarities.sql` |
@@ -248,6 +248,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Set images / logos | migration `20261055000000_pokemon_set_images.sql` |
 | Zero-result search log | migration `20261002000000_search_zero_result_log.sql`, `listing-admin/src/searchTelemetry.ts` |
 | Card detail page | `listing-admin/src/CardDetailPage.tsx` + its panel components |
+| iOS app / TestFlight upload | `docs/IOS.md`, `.claude/skills/deploy-testflight/` |
 | New-release price discovery | `listing-admin/src/priceDiscovery.ts`, `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` |
 | Database schema | `supabase/migrations/` (newest first) |
 | Disk / storage | Supabase Pro, 8 GB (old 500 MB limit no longer applies); details in docs |
@@ -256,7 +257,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Collections (owned quantities) | `listing-admin/src/useCollection.ts`, `useGradedCollection.ts` |
 | Collection cost-basis lots | `listing-admin/src/useCollectionLots.ts` |
 | Bulk CSV import | `listing-admin/src/CollectionCsvImportModal.tsx`, `csvImport/` |
-| Collaborative binders | migrations `20261033000000`–`20261040000000`; details in docs |
+| Collaborative binders | migrations `20261033000000`–`20261040000000`, `20261117000000` (graded binder writes); details in docs |
 | Price alerts | `listing-admin/src/useAlerts.ts`, `AlertsPage.tsx`, `supabase/functions/alert-dispatcher/` |
 | Deal finder (`/deals`) | `listing-admin/src/DealsPage.tsx`, `useDealFinder.ts`, migration `20261105000000_deal_finder_launch_week.sql` |
 | Deal listing identity | `_shared/listing/deal_listing_identity.ts`, migration `20261108000000_deal_listing_identity.sql` |

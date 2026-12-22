@@ -46,6 +46,22 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ---
 
+## catalog-orphans-edge
+- Status: paused
+- Owner: card-garage lead (this session), IC: ic-specialist
+- Updated: 2026-12-20T18:37Z
+- Task: Follow-up 2 of catalog-orphans: Deno edge code still treats blank card_number as sealed. Add a shared `isSingleCard` (mirror of SQL `catalog_is_single` / `catalogKind.ts`), give unnumbered singles a numberless name+set eBay query and listing title, switch `market_comps`, `browse_item_qty`, `portfolio-snapshot` (+select rarity,name). Branch `catalog-orphans-edge`. Edge only: no migration, deploys via CI on merge.
+- Next: IC done (bce9999); lead verified: root jest 1057/1057, listing-admin tsc -b clean + vitest 1559/1559. Awaiting operator OK to push/merge (edge deploys via CI). Open follow-ups: SQL enqueuers still blank-number based (high-value backfill skips unnumbered singles; sealed enqueuer queues them).
+- Blocker: none
+
+## catalog-orphans
+- Status: done
+- Owner: card-garage lead (this session), IC: ic-specialist
+- Updated: 2026-12-20T16:03Z
+- Task: Fix 1: 595 unnumbered cards (no card_number, real rarity, not code cards: Victory Medals, Jumbo promos, WC deck cards, unnumbered energies) show up in no grid or search; include them in singles. Fix 3: add a `catalog_orphans` digest metric/WARN (rows in neither grid and not deliberately excluded). Branch `catalog-orphans`. Follows the display fix 3dc7a12 (`20261115000000`, not yet applied to the database).
+- Next: LANDED 2026-12-20: killed idle-in-xact pid 1217138; db push applied 20261114/15/16 (15 first failed on a REINDEX statement timeout and rolled back; REINDEX removed as a no-op, re-pushed); branch pushed to main. Follow-up (not in scope): global price sorts seq-scan the 340 MB bloated heap and time out under the disk-IO throttle, for the old filter too; needs a price index and/or a table rewrite (pg_repack).
+- Blocker: none
+
 ## fuzzy-search-matching
 - Status: blocked
 - Owner: card-garage (lead, this session) — delegating phases to IC agents
@@ -142,6 +158,20 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - LEAD VERIFIED: re-ran integration test myself against supabase_db_ssplit-tcgcard, 53/53, stack left unmodified (no cron row / column after); read trigger + refresh; confirmed no Edge/ingest writer sets retail_price_cents (trigger can't mis-tag catalog upserts).
 - Not verified: prod, `supabase db reset` from scratch, UI doesn't flag defaults as estimates.
 - Next: OPERATOR reviews seed MSRPs (unverified: SV PC ETB $59.99, SV 3-pack $14.99; several SWSH eras left null) and the conflict between hand-entered ME values (ETB $59.99, bundle $31.99, box $179.99) vs retailer figures; decides on Best Buy API key for a cross-check feed; then landing decision (PR + db push).
+- Blocker: none
+
+## graded-binder-writes
+- Status: done
+- Owner: lead (graded-cards-group-binder session, Agent-Teams mode); IC: ic-specialist (gbw-build, done)
+- Updated: 2026-12-20T18:12Z
+- Task: Let shared-binder members add/adjust graded slabs (quantity-only, parity with raw). Branch `graded-cards-group-binder`. Plan: `docs/GRADED_BINDER_WRITES_PLAN.md` (reviewed by an independent Sonnet reviewer; 4 minor findings folded in). Operator decisions 2026-12-20: binder purchase-price lots stay OUT (later PR); public-binder graded display DEFERRED (later PR).
+- BUILT by IC (commits 01fb470 migration+integration test, 6d90aae frontend+vitest, 95ddfbd docs): migration `20261117000000_binder_graded_adjust_quantity.sql`; `useGradedCollectionAdjust` + `useQuickAdjustLot` graded branch route binder writes to it with ZB042 fallback; `GRADED_BINDER_UNSUPPORTED` deleted. IC results: root jest 1028/1028, listing-admin tsc clean, vitest 1547/1547 (one unrelated flake in uiOverhaul.integration.test.tsx, passed on rerun), integration 8 new + gradedCollection/atomicLotWrites/collectionDetail/portfolioValuation green on a throwaway local stack (/tmp/gbw-supa).
+- LEAD VERIFIED INDEPENDENTLY: read the migration (mirrors binder_adjust_quantity; DEFINER + search_path; ZB021/040/041/042; owner user_id; revoke public/anon, grant authenticated/service_role) and the hook diff; no live references to GRADED_BINDER_UNSUPPORTED remain; re-ran tsc (clean) + the 3 affected vitest files (19/19).
+- BROWSER PASS DONE (lead, headless Chromium vs local stack /tmp/gbw-supa, as a free-tier collaborator): unpriced graded add lands in binder (user_id=owner, added_by=collab, no lot); priced add shows LOT_BINDER_UNSUPPORTED; /collection ± 1→2→1 persisted; archived binder hides add toggle, disables ✕, RPC returns ZB041; no console errors. Screenshots: <main>/TEMP-graded-binder-screenshots/browser-check/. Not checked: narrow width, keyboard.
+- REVIEW LOOP DONE (2 rounds, Sonnet reviewer): r1 one must-fix (stale docs re browser pass), fixed; r2 clean. Final: root jest 1028/1028, vitest 1547/1547, tsc -b clean, vite build ok (no lint script exists). Post-loop operator report: graded add error wrapped inline beside the button; fixed (block <p role="alert"> + `.cd-collection-subsection > .cd-lot-error` spacing), verified at desktop + 390px. Score 90/100 (keyboard-only not checked).
+- LANDED to origin/main 2026-12-20 (operator approved; keyboard check skipped by operator). Rebased onto origin/main first; migration RENUMBERED 20261115000000 -> 20261117000000 (main had landed 20261115000000_sealed_include_displays + 20261116000000). Re-verified after rebase: vitest 1558/1558, root jest 1028/1028, tsc -b + build clean, integration 52/52 (6 suites) on a fresh full migration chain.
+- DB PUSH DONE by operator 2026-12-20; confirmed via schema-drift rerun (run 50661086061): binder_graded_adjust_quantity no longer in the drift diff. Remaining drift (pg_repack extension, idx_pokemon_card_images_price_asc/_desc) is unrelated to this workstream.
+- Next: none. Follow-ups (operator-deferred): binder purchase-price lots; graded rows on PublicBinderPage.
 - Blocker: none
 
 ## search-suggest-split
@@ -517,7 +547,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Changes delivered:
   - `activeCollection.ts` — cross-tab `storage` event; `CollectionTarget` / `ActiveCollection` types; `useActiveCollection()` resolver; `collectionKeyPart()` helper
   - `useCollection.ts` — `useCollectionQuantities(userId, collectionId?)`, `useCollectionAdjust` dual-RPC (binder_adjust_quantity + ZB042 recovery back to personal)
-  - `useGradedCollection.ts` — collection-scoped read; `GRADED_BINDER_UNSUPPORTED` write guard
+  - `useGradedCollection.ts` — collection-scoped read; `GRADED_BINDER_UNSUPPORTED` write guard (superseded 2026-12-20 by `binder_graded_adjust_quantity`, see `graded-binder-writes`)
   - `useCollectionLots.ts`, `usePortfolioValuation.ts`, `useCollectionQuickView.ts` — collection-scoped
   - Call sites: `PokemonDashboard.tsx`, `CardDetailPage.tsx`, `MyCollectionPanel.tsx`, `CollectionPage.tsx`, `CollectionCsvImportModal.tsx`, `csvImport/importCollectionRows.ts`, `collection/useQuickAddSearch.ts`, `collection/HoldingsList.tsx`, `collection/SealedHoldingsList.tsx`, `SearchPage.tsx`, `SetCompletionPage.tsx`, `CollectionQuickViewWidget.tsx` + tests
 - Next: OPERATOR landing decision — commit + push (no supabase db push needed, frontend only)

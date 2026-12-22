@@ -12,7 +12,6 @@ import {
 } from "./useCollection";
 import {
   gradedKey,
-  GRADED_BINDER_UNSUPPORTED,
   userGradedCollectionQueryKey,
   type GradedCollectionQuantities,
 } from "./useGradedCollection";
@@ -69,7 +68,8 @@ export const LOT_BINDER_UNSUPPORTED =
 
 /** Postgres error code `collection_add_lot()` raises on a non-personal target. */
 const ERR_LOT_NOT_PERSONAL = "ZB030";
-/** Postgres error code `binder_adjust_quantity()` raises on a personal target. */
+/** Postgres error code `binder_adjust_quantity()` / `binder_graded_adjust_quantity()`
+ *  raise on a personal target. */
 const ERR_PERSONAL_COLLECTION = "ZB042";
 
 function lotsKey(
@@ -272,7 +272,9 @@ type QuickAdjustContext = {
  * yet, so the raw path routes to `binder_adjust_quantity()` instead — the
  * binder gains the quantity, just with no lot row behind it (the owner can
  * materialise those later via the existing backfill, which is already
- * per-collection). Graded is refused outright; it has neither RPC.
+ * per-collection). Graded routes the same way to
+ * `binder_graded_adjust_quantity()` (20261117000000): quantity-only, no lot
+ * row, no optimistic lot row.
  */
 export function useQuickAdjustLot(
   userId: string | undefined,
@@ -297,13 +299,20 @@ export function useQuickAdjustLot(
         if (error) throw error;
         return;
       }
-      if (vars.gradingCompany) throw new Error(GRADED_BINDER_UNSUPPORTED);
-      const { error } = await supabase.rpc("binder_adjust_quantity", {
-        p_collection_id: binderId,
-        p_card_id: vars.cardId,
-        p_card_type: vars.cardType,
-        p_delta: vars.delta,
-      });
+      const { error } = vars.gradingCompany
+        ? await supabase.rpc("binder_graded_adjust_quantity", {
+            p_collection_id: binderId,
+            p_card_id: vars.cardId,
+            p_company: vars.gradingCompany,
+            p_grade: vars.grade ?? null,
+            p_delta: vars.delta,
+          })
+        : await supabase.rpc("binder_adjust_quantity", {
+            p_collection_id: binderId,
+            p_card_id: vars.cardId,
+            p_card_type: vars.cardType,
+            p_delta: vars.delta,
+          });
       // Same ZB042 recovery as useCollectionAdjust: `binderId` can be
       // optimistically set to the personal collection's id during the
       // membership-list load window, or by a V1 localStorage value.

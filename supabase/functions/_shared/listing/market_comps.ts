@@ -1,4 +1,5 @@
 import type { MarketCardType } from "./rss_market.ts";
+import { isSingleCard } from "./catalog_kind.ts";
 
 /** Finish variants we sync from Browse (one DB row each per pokemon_card_images row). */
 export const MARKET_COMP_FINISHES: MarketCardType[] = [
@@ -22,9 +23,11 @@ export interface PokemonCardCompSource {
   retail_price_cents?: number | null;
   /**
    * TCGplayer rarity. With a blank card_number it separates a real sealed
-   * product (blank rarity) from an unnumbered single (20261003020000); the
-   * PriceCharting matcher reads it (isSealedForPriceCharting). Absent = unknown,
-   * treated as blank.
+   * product (blank rarity) from an unnumbered single (20261003020000) — it
+   * drives isSealedProduct() / isSingleCard() (catalog_kind.ts) and the
+   * PriceCharting matcher (isSealedForPriceCharting). Absent = unknown,
+   * treated as blank, which makes every unnumbered row read as sealed: every
+   * card loader feeding the query builders MUST select it (and `name`).
    */
   rarity?: string | null;
   /**
@@ -111,7 +114,14 @@ export function stripNameQualifiers(name: string): string {
 function baseQuery(row: PokemonCardCompSource, cardType: MarketCardType): string | null {
   const name = (row.name ?? "").trim();
   const num = (row.card_number ?? "").trim();
-  if (!name || !num) return null;
+  if (!name) return null;
+  if (!num) {
+    // Unnumbered SINGLE (Victory Medal, Jumbo promo, WCD card, unnumbered
+    // energy — catalog_is_single, 20261116000000): a numberless query. Sealed
+    // and code cards stay null here; sealed is built by ebaySealedSearchQuery().
+    if (!isSingleCard(row)) return null;
+    return withFinishSuffix(numberlessSingleQueryBase(row), cardType);
+  }
   // 1. Drop TCGplayer's "(...)"/"[...]" qualifiers — they never appear in eBay
   //    listing titles. NOTE: variantExclusions() deliberately keeps reading the
   //    UNSTRIPPED row.name/card_set, so a card whose OWN identity is
@@ -127,11 +137,97 @@ function baseQuery(row: PokemonCardCompSource, cardType: MarketCardType): string
     .replace(/\s+/g, " ")
     .replace(/[\s\-–]+$/, "")
     .trim() || name;
-  const base = `${cleanName} ${num}`;
+  return withFinishSuffix(`${cleanName} ${num}`, cardType);
+}
+
+function withFinishSuffix(base: string, cardType: MarketCardType): string | null {
   if (cardType === "Normal") return base;
   if (cardType === "Holo") return `${base} holo`;
   if (cardType === "Reverse Holo") return `${base} reverse holo`;
   return null;
+}
+
+/**
+ * TCGplayer BUCKET sets — catalog groupings, not printed set names, so eBay
+ * sellers do not title listings with them ("League & Championship Cards",
+ * "World Championship Decks", "Deck Exclusives"). An unnumbered single in one
+ * of these gets NO set words in its eBay query (every extra word is an AND
+ * term that can only cost recall), except where the bucket has ONE word
+ * sellers reliably use for every card in it: "jumbo".
+ *
+ * Map value = the replacement term, or null for none. Same set names as
+ * VARIANT_SETS in deal_listing_identity.ts, which handles the identity side
+ * (the title must still say "world"/"league"/"jumbo"/... — see its patterns).
+ */
+export const NUMBERLESS_QUERY_BUCKET_SETS: Readonly<Record<string, string | null>> = {
+  "Jumbo Cards": "jumbo",
+  "World Championship Decks": null,
+  "League & Championship Cards": null,
+  "Prize Pack Series Cards": null,
+  "Deck Exclusives": null,
+  "Miscellaneous Cards & Products": null,
+  "Alternate Art Promos": null,
+};
+
+/** tcgcsv group-name era codes: "SWSH09: Brilliant Stars", "SM - Team Up". */
+const SET_ERA_PREFIX = /^[A-Za-z]{1,6}[0-9]{0,3}(?:\.[0-9]+)?(?::\s*|\s+[-–—]\s+)/;
+
+/** Lowercased word set (alphanumerics only) for the "already in the name" check. */
+function queryWords(s: string): string[] {
+  return s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+/**
+ * Query base for an UNNUMBERED single (finish suffix not included).
+ *
+ * The rule (catalog-orphans-edge, 2026-12-20):
+ *   1. NAME — `[...]` brackets dropped (TCGplayer tags such as "[Staff]"),
+ *      but parenthesised qualifiers are KEPT as words: with no collector
+ *      number they ARE the card's identity ("Victory Medal - 2010-2011 (Battle
+ *      Road Spring)", "(2010 World Championships)"). Only the parenthesis
+ *      CHARACTERS (and commas) go — eBay search reads "(a,b)" as an OR group. The literal
+ *      word "Unnumbered" is dropped too: it is TCGplayer's annotation for
+ *      exactly this case ("Psychic Energy (2017 Unnumbered)"), not a word
+ *      sellers write. " - " separators and any token-leading dash become
+ *      spaces — a leading "-" is eBay's exclusion operator.
+ *   2. SET — appended so a generic name ("Psychic Energy", "Pikachu") is
+ *      scoped to its printing: the tcgcsv era code is dropped ("SWSH09:
+ *      Brilliant Stars" → "Brilliant Stars", "SM - Team Up" → "Team Up"),
+ *      a TCGplayer bucket set is replaced per NUMBERLESS_QUERY_BUCKET_SETS
+ *      (usually by nothing), and the set words are skipped when every one is
+ *      already in the name.
+ * Falls back to the bracket-stripped name if the clean-up leaves nothing.
+ */
+export function numberlessSingleQueryBase(row: PokemonCardCompSource): string {
+  const name = (row.name ?? "").trim();
+  const bracketless = stripBracketQualifiers(name);
+  const cleanName = ebayPlainWords(bracketless.replace(/\bunnumbered\b/gi, " ")) ||
+    bracketless;
+
+  const set = (row.card_set ?? "").trim();
+  const setTerm = Object.prototype.hasOwnProperty.call(NUMBERLESS_QUERY_BUCKET_SETS, set)
+    ? NUMBERLESS_QUERY_BUCKET_SETS[set]
+    : ebayPlainWords(set.replace(SET_ERA_PREFIX, ""));
+  if (!setTerm) return cleanName;
+  const nameWords = new Set(queryWords(cleanName));
+  const setWords = queryWords(setTerm);
+  if (setWords.length === 0 || setWords.every((w) => nameWords.has(w))) return cleanName;
+  return `${cleanName} ${setTerm}`;
+}
+
+/**
+ * Words safe to AND into an eBay query: parentheses and commas dropped (eBay
+ * reads "(a,b)" as an OR group), standalone dashes dropped and a dash leading a
+ * token removed (a leading "-" is eBay's exclusion operator), whitespace
+ * collapsed. Inner hyphens ("2010-2011") are kept.
+ */
+function ebayPlainWords(s: string): string {
+  return s
+    .replace(/[(),]/g, " ")
+    .replace(/(^|\s)[-–—]+(?=\s|$)/g, " ")
+    .replace(/(^|\s)[-–—]+/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /**
@@ -164,7 +260,14 @@ export function ebayCompSearchQuery(
     : `${base} ${GRADED_EXCLUSIONS}`;
 }
 
-/** Stored `rss_title` / identity (not from eBay listing titles). */
+/**
+ * Stored `rss_title` / identity (not from eBay listing titles):
+ * "Pokemon TCG {name} {set} {number}[ Holo| Reverse Holo]".
+ * An UNNUMBERED single (isSingleCard, 20261116000000) gets the same shape with
+ * the number omitted — "Pokemon TCG {name} {set}" — name kept verbatim
+ * (qualifiers included), exactly like the numbered form. Sealed and code cards
+ * return null (sealed uses canonicalSealedRssTitle()).
+ */
 export function canonicalMarketRssTitle(
   row: PokemonCardCompSource,
   cardType: MarketCardType,
@@ -172,16 +275,25 @@ export function canonicalMarketRssTitle(
   const name = (row.name ?? "").trim();
   const set = (row.card_set ?? "").trim();
   const num = (row.card_number ?? "").trim();
-  if (!name || !set || !num) return null;
-  const base = `Pokemon TCG ${name} ${set} ${num}`;
+  if (!name || !set) return null;
+  if (!num && !isSingleCard(row)) return null;
+  const base = num ? `Pokemon TCG ${name} ${set} ${num}` : `Pokemon TCG ${name} ${set}`;
   if (cardType === "Holo") return `${base} Holo`;
   if (cardType === "Reverse Holo") return `${base} Reverse Holo`;
   return base;
 }
 
-/** True when card has no card number — i.e. sealed product (booster box, case, bundle). */
+/**
+ * True for sealed product (booster box, case, bundle) — and code cards, which
+ * no sold/BIN path should treat as a card either. Since 20261116000000 this is
+ * `!isSingleCard(row)` (catalog_kind.ts), NOT "blank card_number": an
+ * unnumbered row WITH a rarity (Victory Medal, Jumbo promo, WCD card,
+ * unnumbered energy) is a single and gets the single's per-finish handling and
+ * its numberless query (numberlessSingleQueryBase). Requires `rarity` + `name`
+ * on the row; absent rarity reverts to the old blank-number behaviour.
+ */
 export function isSealedProduct(row: PokemonCardCompSource): boolean {
-  return !(row.card_number ?? "").trim();
+  return !isSingleCard(row);
 }
 
 /**

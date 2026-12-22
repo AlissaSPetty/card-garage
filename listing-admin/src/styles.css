@@ -8400,6 +8400,14 @@ html[data-theme="dark"] .cd-alert-sentence-text {
   color: var(--red-600, #dc2626);
 }
 
+/* Block-level form-error lines directly in a collection subsection (the
+   graded add form, the graded adjust error): not flex items, so give them
+   their own even spacing instead of the browser's default <p> margin. */
+.cd-collection-subsection > .cd-lot-error {
+  margin: 0 0 8px;
+  line-height: 1.4;
+}
+
 /* ── P&L block ──────────────────────────────────────────────────────────────── */
 
 .cd-pl-block {

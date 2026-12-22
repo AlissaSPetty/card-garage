@@ -34,7 +34,7 @@ import {
   setLabelForGroup,
   type SeriesGroup,
 } from "./seriesGroups";
-import { takeEarlyDefaultFilters } from "./earlyDefaultFilters";
+import { fetchNewestDefaultGridGroupFilters } from "./newestDefaultFilters";
 import { describeCardSearch, parseCardSearchQuery } from "./cardSearchQuery";
 import { logZeroResultSearch } from "./searchTelemetry";
 import { useCardRarities } from "./cardRarities";
@@ -602,17 +602,14 @@ export default function PokemonDashboard({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      // Prefer the early-boot fetch started by index.html's inline script
-      // (overlaps the RPC with JS boot); null on any failure → normal RPC.
-      let data: unknown = await takeEarlyDefaultFilters();
-      if (data == null) {
-        const res = await supabase.rpc("newest_default_grid_group_filters");
-        if (cancelled) return;
-        if (res.error) {
-          setDefaultFilterRpcFailed(true);
-          return;
-        }
-        data = res.data;
+      // Shared with Home/Sets (newestDefaultFilters.ts): adopts index.html's
+      // early-boot prefetch when present, else one RPC, memoized briefly.
+      let data: unknown;
+      try {
+        data = await fetchNewestDefaultGridGroupFilters();
+      } catch {
+        if (!cancelled) setDefaultFilterRpcFailed(true);
+        return;
       }
       if (cancelled) return;
       const row = Array.isArray(data)

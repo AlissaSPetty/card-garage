@@ -21,6 +21,36 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Graded cards in shared binders (quantity parity with raw)
+
+**Landed:** 2026-12-20 on branch `graded-cards-group-binder` (workstream `graded-binder-writes`, plan `docs/GRADED_BINDER_WRITES_PLAN.md` PR 1) — commits `01fb470` (migration + DB integration test), `6d90aae` (frontend + Vitest). **Not yet merged to `main`; migration `20261117000000` not yet pushed to prod.**
+
+**What it does (user's view).** A binder member (owner or collaborator) can now add, increment, reduce and remove graded slabs in a shared binder, the same way they already could raw cards. Before, every graded write in a binder failed with "Graded copies can only be tracked in your personal collection for now." Binder graded adds are quantity-only (no purchase-price lot), exactly like raw binder adds; a graded add *with* a price in a binder still shows the existing "Purchase prices can only be logged in your personal collection" message.
+
+**Surfaces.** New RPC `binder_graded_adjust_quantity` (`supabase/migrations/20261117000000_binder_graded_adjust_quantity.sql`, SECURITY DEFINER, EXECUTE revoked from public/anon); `listing-admin/src/useGradedCollection.ts` (`useGradedCollectionAdjust` binder routing + ZB042 fallback; `GRADED_BINDER_UNSUPPORTED` deleted); `listing-admin/src/useCollectionLots.ts` (`useQuickAdjustLot` graded-binder branch); stale comments in `CardDetailPage.tsx`, `MyCollectionPanel.tsx`, `collection/HoldingsList.tsx`.
+
+**How it was verified.** Migration applied cleanly on a fresh local Supabase stack (full migration chain); `has_function_privilege` confirms anon/public cannot execute, authenticated/service_role can. `__tests__/integration/binderGradedAdjust.integration.test.ts` (8 tests: collaborator add → row in binder with `user_id` = owner and `added_by_user_id` = collaborator, increment keeps attribution, decrement-to-zero deletes, blank/zero input rejected, ZB040 non-member, ZB041 archived, ZB042 personal, anon 42501) passes, alongside `gradedCollection`, `atomicLotWrites`, `collectionDetail`, `portfolioValuation` integration suites. Vitest: `useGradedCollection.test.tsx` (4) + `useCollectionLots.test.tsx` (6) — binder routing, ZB042 fallback, no optimistic lot row on binder graded quick-add, raw binder branch unchanged; full listing-admin suite + `tsc` pass; root `npm test` passes.
+
+Browser pass as a free-tier binder collaborator (2026-12-20, headless Chromium against a local stack): an unpriced slab lands in the binder (owner `user_id`, collaborator `added_by_user_id`, no lot row) and not in My Collection; a priced add shows the lot message; ± on the `/collection` holdings line persists 1 → 2 → 1; an archived binder hides the add toggle, disables the ✕, and the RPC returns ZB041; no console errors.
+
+**NOT verified / open:** narrow-width and keyboard-only use of the graded controls in a binder. Not deployed to prod (`supabase db push` needs operator approval). Out of scope by operator decision: binder purchase-price lots (raw and graded) and showing graded rows on the public binder page (`PublicBinderPage.tsx` still reads only `user_collection_cards`).
+
+---
+
+## Hosting moved from Vercel to Cloudflare Workers
+
+**Landed:** 2026-12-13 — commits `cfbb2a7` (both sites build for Workers), the Vercel-removal docs commit; DNS cut over and Vercel projects deleted the same day.
+
+**What it does (user's view).** Nothing visible: `app.cardgarage.io`, `www.cardgarage.io` and the `cardgarage.io` → `www` redirect behave as before. Underneath, one provider (Cloudflare) now does DNS, proxy and hosting, so there's no second CDN cache, the origin sees real visitor IPs, and commercial use no longer needs Vercel Pro.
+
+**Surfaces.** `public-pages/` (`@astrojs/cloudflare` adapter, settings via `astro:env` with whitespace trimming, Workers Cache API edge cache in `src/middleware.ts`, `wrangler.jsonc`); `listing-admin/wrangler.jsonc` (static SPA; `vercel.json` removed); Cloudflare dashboard config (Workers Builds, runtime secrets, custom domains, apex Redirect Rule) — see `docs/DEPLOYMENT.md`.
+
+**Verified.** Locally on the Workers runtime (`wrangler dev`) and then live on `*.workers.dev` and the production domains: every public route (home, methodology, terms, privacy, robots.txt, sitemap with ~1,000 URLs, card page 301 → 200 with correct canonical, made-up id 404), byte-identical card page vs. the old Vercel output, edge-cache hits on repeat views, rate limit still returns 429; app deep links, `/legal/*.md`, and the live bundle's Supabase project and site URL; apex 301 with path and query preserved.
+
+**Not verified.** Sign-in (magic link and password) on `app.cardgarage.io` was left to the operator; preview versions on `*.workers.dev` with a real branch push; behaviour under real traffic (Workers CPU time, cache hit rate). The `/card/*` Cloudflare rate-limiting rule isn't set up yet.
+
+---
+
 ## Sealed MSRP defaults: product-type MSRPs + per-product overrides with provenance (sealed-msrp-source)
 
 **Landed:** built 2026-12-10 on branch `msrp-check` — commit `21da412` (migration + integration test + comment fixes) plus the docs commit; **not merged, not applied to prod.** Land order: `supabase db push` (`20261114000000`, additive) then merge; no frontend or Edge behaviour change.
@@ -33,7 +63,9 @@ records kept for the paper trail their migrations cite).
 
 **Not verified.** Not on prod; not run via `supabase db reset` from scratch (applied on a stack missing `20261112000000`/`20261113000000`, which it does not depend on). Seed MSRPs are from retailer cross-checks, not an official feed — rows marked `!!` need operator review, and the operator's manual ME-era values disagree with them. Sold-guard benefit is small: only 6 products without a TCG price gain an MSRP (the 163 classified no-TCG-price products are mostly pre-SWSH or NULL-priced types). The UI does not label a default as an estimate.
 
-: Cards / Sealed sections, case-merged, scroll to results (search-suggest-split)
+---
+
+## Header search suggestions: Cards / Sealed sections, case-merged, scroll to results (search-suggest-split)
 
 **Landed:** built 2026-12-09 on branch `bug-search-bugs` — commits `76d3e68` (migration + integration test), `1cc5f87` (frontend), `700bd64` (dropdown height), plus the docs commit; **not merged, not applied to prod.** Land order: `supabase db push` (`20261113000000`, additive — the live frontend keeps working on `suggest_card_names()`) first, then merge. A follow-up cleanup migration owes the drop of `suggest_card_names()` / `pokemon_card_name_suggestions`.
 

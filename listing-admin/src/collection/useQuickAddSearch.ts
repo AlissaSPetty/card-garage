@@ -1,3 +1,4 @@
+import { isSingleCard } from "../catalogKind";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../supabaseClient";
@@ -53,13 +54,14 @@ type CardRow = {
   card_number: string | null;
   card_set: string | null;
   series: string | null;
+  rarity: string | null;
   image_url: string | null;
   tcgplayer_price_cents: number | null;
   tcgplayer_prices_by_finish: Record<string, unknown> | null;
 };
 
 const SELECT =
-  "id, name, card_number, card_set, series, image_url, tcgplayer_price_cents, tcgplayer_prices_by_finish";
+  "id, name, card_number, card_set, series, rarity, image_url, tcgplayer_price_cents, tcgplayer_prices_by_finish";
 
 export function useDebounced<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -118,7 +120,7 @@ export function useQuickAddSearch(
     .filter((row) => !ownedCardIds.has(row.id))
     .slice(0, QUICK_ADD_LIMIT)
     .map((row) => {
-      const isSealed = row.card_number == null || row.card_number.trim() === "";
+      const isSealed = !isSingleCard(row);
       const finishes = tcgplayerActiveFinishes(row);
       return {
         id: row.id,

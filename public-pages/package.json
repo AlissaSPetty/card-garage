@@ -11,8 +11,8 @@
     "check": "astro check"
   },
   "dependencies": {
+    "@astrojs/cloudflare": "^12.6.13",
     "@astrojs/react": "^4.2.3",
-    "@astrojs/vercel": "^8.2.11",
     "@supabase/supabase-js": "^2.49.1",
     "astro": "^5.7.4",
     "react": "^19.1.0",
@@ -22,6 +22,7 @@
     "@astrojs/check": "^0.9.4",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
-    "typescript": "~5.9.0"
+    "typescript": "~5.9.0",
+    "wrangler": "^4.173.1"
   }
 }

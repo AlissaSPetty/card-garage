@@ -72,15 +72,35 @@ function formatIngestDate(iso: string | null | undefined): string {
   });
 }
 
-async function fetchHotIds(): Promise<string[]> {
+type HotMovers = { ids: string[]; deltas: Record<string, HotDelta> };
+
+// One read of dashboard_hot_movers for both the ranked ids and the per-card
+// deltas (2026-12-20). These were two separate requests against the same
+// 24-row view on every home load.
+async function fetchHotMovers(): Promise<HotMovers> {
   const { data, error } = await supabase
     .from("dashboard_hot_movers")
-    .select("pokemon_card_image_id")
+    .select(
+      "pokemon_card_image_id, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign",
+    )
     .order("rank", { ascending: true });
   if (error) throw error;
-  return (data ?? [])
-    .map((r) => (r as { pokemon_card_image_id?: string }).pokemon_card_image_id)
-    .filter((id): id is string => typeof id === "string");
+  const ids: string[] = [];
+  const deltas: Record<string, HotDelta> = {};
+  for (const r of (data ?? []) as {
+    pokemon_card_image_id?: string | null;
+    tcgplayer_card_max_abs_price_delta_cents?: number | null;
+    tcgplayer_card_price_delta_sign?: number | null;
+  }[]) {
+    const id = r.pokemon_card_image_id;
+    if (typeof id !== "string") continue;
+    ids.push(id);
+    deltas[id] = {
+      deltaCents: r.tcgplayer_card_max_abs_price_delta_cents ?? null,
+      deltaSign: r.tcgplayer_card_price_delta_sign ?? null,
+    };
+  }
+  return { ids, deltas };
 }
 
 export default function Top24Carousel({
@@ -95,12 +115,15 @@ export default function Top24Carousel({
 }) {
   const headingId = useId();
 
+  // v2 key: the cached shape changed from string[] to { ids, deltas } — a new
+  // key keeps a persisted IDB entry of the old shape from being read back.
   const hotIdsQuery = useQuery({
-    queryKey: ["home-top24-hot-ids"],
-    queryFn: fetchHotIds,
+    queryKey: ["home-top24-hot-movers-v2"],
+    queryFn: fetchHotMovers,
     staleTime: 1000 * 60 * 5,
   });
-  const hotIds = (hotIdsQuery.data ?? []).slice(0, TOP24_MAX_ITEMS);
+  const hotIds = (hotIdsQuery.data?.ids ?? []).slice(0, TOP24_MAX_ITEMS);
+  const hotDeltas = hotIdsQuery.data?.deltas;
   const hotIdsKey = hotIds.join(",");
 
   const hotCardsQuery = useQuery({
@@ -120,32 +143,6 @@ export default function Top24Carousel({
       return rows
         .slice()
         .sort((a, b) => (rank.get(a.id) ?? 99) - (rank.get(b.id) ?? 99));
-    },
-  });
-
-  const hotDeltasQuery = useQuery({
-    queryKey: ["home-top24-deltas"],
-    enabled: hotIds.length > 0,
-    staleTime: 1000 * 60 * 5,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("dashboard_hot_movers")
-        .select(
-          "pokemon_card_image_id, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign",
-        );
-      if (error) throw error;
-      const map: Record<string, HotDelta> = {};
-      for (const r of (data ?? []) as {
-        pokemon_card_image_id: string;
-        tcgplayer_card_max_abs_price_delta_cents: number | null;
-        tcgplayer_card_price_delta_sign: number | null;
-      }[]) {
-        map[r.pokemon_card_image_id] = {
-          deltaCents: r.tcgplayer_card_max_abs_price_delta_cents,
-          deltaSign: r.tcgplayer_card_price_delta_sign,
-        };
-      }
-      return map;
     },
   });
 
@@ -280,7 +277,7 @@ export default function Top24Carousel({
       >
         {cards.map((c, i) => {
           const rank = i + 1;
-          const delta = hotDeltasQuery.data?.[c.id];
+          const delta = hotDeltas?.[c.id];
           const deltaSign = delta?.deltaSign ?? 0;
           const deltaCents = delta?.deltaCents ?? null;
           const prevCents =

@@ -1,3 +1,4 @@
+import { isSingleCard } from "./catalogKind";
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
@@ -77,8 +78,9 @@ export default function DealCard({
 
   // Price-discovery label (PR 7). market_deal_finder already hides presale /
   // launch week (20261105000000), so in practice this is days 8-59 (8-44
-  // sealed). Sealed = blank card_number, the definition every layer uses.
-  const isSealed = !deal.card_number || deal.card_number.trim() === "";
+  // sealed). Sealed = not a single (catalogKind.ts — a blank card_number
+  // alone also matches unnumbered cards, 20261116000000).
+  const isSealed = !isSingleCard(deal);
   const discoveryPhase = priceDiscoveryPhase(deal.set_release_date ?? null, isSealed);
   const discoveryBadge = priceDiscoveryBadge(
     discoveryPhase,

@@ -8,6 +8,8 @@ export type CardMatchCandidate = {
   name: string;
   card_set: string | null;
   card_number: string | null;
+  /** Selected so isSealedProduct() can tell an unnumbered single from sealed. */
+  rarity: string | null;
 };
 
 export type CsvRowMatch =
@@ -80,7 +82,7 @@ async function querySinglesByName(
   if (!nameFilter) return { status: "not_found" };
   let q = supabase
     .from("pokemon_card_images")
-    .select("id, name, card_set, card_number")
+    .select("id, name, card_set, card_number, rarity")
     .eq("card_set", row.set);
   if (nameFilter.kind === "phrase") {
     q = q.ilike("name", nameFilter.pattern);
@@ -117,7 +119,7 @@ export async function matchSinglesCsvRow(row: {
 async function querySealedByName(name: string, mode: NameFilterMode): Promise<CsvRowMatch> {
   const nameFilter = nameFilterFor(name, mode);
   if (!nameFilter) return { status: "not_found" };
-  let q = supabase.from("pokemon_card_images").select("id, name, card_set, card_number");
+  let q = supabase.from("pokemon_card_images").select("id, name, card_set, card_number, rarity");
   if (nameFilter.kind === "phrase") {
     q = q.ilike("name", nameFilter.pattern);
   } else {

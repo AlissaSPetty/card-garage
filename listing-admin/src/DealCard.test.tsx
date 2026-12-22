@@ -326,14 +326,20 @@ describe("DealCard price-discovery chip (price-discovery PR 7)", () => {
     expect(screen.queryByText(/Price discovery/)).toBeNull();
   });
 
-  it("uses the 45-day sealed window (blank card_number) vs the 60-day singles window", () => {
+  it("uses the 45-day sealed window (blank card_number + no rarity) vs the 60-day singles window", () => {
     const { unmount } = renderCard(
-      { ...DEAL, card_number: null, set_release_date: releasedDaysAgo(50) },
+      { ...DEAL, card_number: null, rarity: null, set_release_date: releasedDaysAgo(50) },
       null,
     );
     expect(screen.queryByText(/Price discovery/)).toBeNull();
     unmount();
     renderCard({ ...DEAL, set_release_date: releasedDaysAgo(50) }, null);
+    expect(screen.getByText("Price discovery · day 50")).toBeInTheDocument();
+  });
+
+  it("treats an unnumbered card WITH a rarity as a single (60-day window), not sealed", () => {
+    // 20261116000000: a Jumbo promo / Victory Medal has no card_number but is a card.
+    renderCard({ ...DEAL, card_number: null, rarity: "Promo", set_release_date: releasedDaysAgo(50) }, null);
     expect(screen.getByText("Price discovery · day 50")).toBeInTheDocument();
   });
 });

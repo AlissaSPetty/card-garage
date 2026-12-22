@@ -115,7 +115,7 @@ describe("getItem title + qtyPollListingMismatch (sold-listing-identity)", () =>
     expect(qtyPollListingMismatch("Gengar EX 34/119", null)).toBeNull();
   });
 
-  it("blank card_number judges as sealed (isSealedProduct)", () => {
+  it("blank card_number + no rarity judges as sealed (isSealedProduct = !isSingleCard)", () => {
     const sealed = { name: "Pitch Black Half Booster Box", card_set: "ME05: Pitch Black", card_number: null };
     // "36x packs"-style multiples are fine for sealed; a lot is not. (A Half
     // Booster Box is 18 packs — not sized as a 36-pack Booster Box.)

@@ -157,10 +157,12 @@ describe("market_comps", () => {
   describe("sealed products", () => {
     const sealed = { id: "s1", name: "Base Set Booster Box", card_set: "Base", card_number: null };
 
-    it("isSealedProduct is true when card_number is null or blank", () => {
+    it("isSealedProduct is true when card_number is null or blank and there is no rarity", () => {
       expect(isSealedProduct(sealed)).toBe(true);
       expect(isSealedProduct({ ...sealed, card_number: "  " })).toBe(true);
       expect(isSealedProduct(row)).toBe(false);
+      // 20261116000000: an unnumbered row WITH a rarity is a single.
+      expect(isSealedProduct({ ...sealed, name: "Victory Medal", rarity: "Promo" })).toBe(false);
     });
 
     it("ebaySealedSearchQuery searches by product name only", () => {

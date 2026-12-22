@@ -804,8 +804,10 @@ export async function tryPriceChartingSoldFallback(
     // The target lets the matcher pick the right PRINTING among the hits (or
     // refuse) — the query omits the number, so every printing in a set gets the
     // same response (data-audit PR 8). Sealed-ness uses the catalog
-    // discriminator (blank number AND blank rarity), not isSealedProduct(),
-    // so an unnumbered energy is matched as the single it is.
+    // discriminator (blank number AND blank rarity). Since 20261116000000
+    // isSealedProduct() (= !isSingleCard) also reads an unnumbered energy as
+    // a single; the two differ only on code cards (not-single, but with a
+    // rarity/name they are not "sealed" for PriceCharting either).
     const match = await searchPriceCharting(
       token,
       query,
