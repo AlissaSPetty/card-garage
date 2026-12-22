@@ -47,11 +47,11 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ---
 
 ## catalog-orphans-set-totals
-- Status: in-progress
+- Status: paused
 - Owner: card-garage lead (this session), IC: ic-specialist
-- Updated: 2026-12-22T05:04Z
+- Updated: 2026-12-22T05:12Z
 - Task: Follow-up 1 of catalog-orphans, operator chose option (a): set checklists / "x of N" / set value rank include unnumbered singles ONLY when the set has no numbered cards (fixes My First Battle, Battle Academy, WC Decks, Jumbo; main sets unchanged). Sites: `fetchCardsForSet`, `fetchSetValueRankRows`, `useCollectionQuickView`, `useSetCatalog`. Home/Sets carousels stay numbered-only. Branch `catalog-orphans-set-totals`. Client only, no migration.
-- Next: IC implements + vitest; lead verifies; operator decides on push.
+- Next: IC done (c462260); lead verified (jest 1057, vitest 1580, tsc clean). Prod check: only My First Battle (48) and Player Placement Trainer Promos (4) are all-unnumbered; Battle Academy/WCD/Jumbo/etc. have numbered cards so option (a) leaves them unchanged. Awaiting operator: keep (a) and push, or revise.
 - Blocker: none
 
 ## catalog-orphans-edge
