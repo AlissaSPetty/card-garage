@@ -206,12 +206,14 @@ insert into public.sealed_retail_price_default (product_type, effective_from, ms
   ('pokemon_center_etb',        '2023-03-31',  5999, '!! SV/ME $59.99 (one aggregator source; not independently confirmed)'),
   -- Build & Battle Box / Stadium: recognised, price left to the operator
   ('build_battle_box',          '2020-02-07',  null, '!! unknown — sources contradictory ($19.99-$24.99 seen; operator hand-entered $49.99 for Chaos Rising)'),
+  ('build_battle_box',          '2023-03-31',  2199, 'SV/ME $21.99 (operator-confirmed 2026-12-22)'),
   ('build_battle_stadium',      '2020-02-07',  null, '!! unknown — sources mix secondary-market prices with MSRP'),
   -- 3-pack blister (+ promo card + coin)
   ('three_pack_blister',        '2020-02-07',  1299, 'SWSH $12.99 (Astral Radiance / Battle Styles / Fusion Strike listings)'),
   ('three_pack_blister',        '2023-03-31',  1499, '!! SV/ME $14.99 (current listings; change date assumed = SV launch)'),
   -- checklane blisters
-  ('checklane_blister',         '2020-02-07',  null, '!! single-pack checklane blister price unknown'),
+  ('checklane_blister',         '2020-02-07',   399, 'SWSH $3.99 = booster pack price (operator-confirmed 2026-12-22)'),
+  ('checklane_blister',         '2023-03-31',   449, 'SV/ME $4.49 = booster pack price (operator-confirmed 2026-12-22)'),
   ('premium_checklane_blister', '2020-02-07',  null, '!! SWSH premium checklane price unknown'),
   ('premium_checklane_blister', '2023-03-31',  1499, 'SV/ME $14.99 (several current listings)')
 on conflict (product_type, effective_from) do nothing;
