@@ -9,6 +9,9 @@
 {
   "name": "card-garage-app",
   "compatibility_date": "2026-12-01",
+  // Required by `wrangler preview`, which Workers Builds runs on every non-main
+  // branch; without it all PR builds fail. Empty = no preview-only settings.
+  "previews": {},
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application"

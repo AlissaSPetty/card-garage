@@ -34,15 +34,22 @@ server-rendered React.
 | Setting | `card-garage-app` | `card-garage-public` |
 |---------|-------------------|----------------------|
 | Root directory | `listing-admin` | `public-pages` |
-| Build command | `npm run build` (Workers Builds already runs `npm clean-install` first) | `npm run build` |
+| Build command | `npm ci && npm run build` | `npm run build` |
 | Deploy command (production branch) | `npx wrangler@4 deploy` | `npx wrangler deploy` |
-| Version command (other branches) | `npx wrangler@4 versions upload` | `npx wrangler versions upload` |
-| Build variables (Builds → Variables) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_PUBLIC_SITE_URL` (Vite bakes these in) | none |
+| Branch command (other branches) | `npx wrangler preview` (**Previews Base** tab → Preview command) | `npx wrangler versions upload` |
+| Build variables (Builds → Variables) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_PUBLIC_SITE_URL` (Vite bakes these in); set on both the Production and Previews Base tabs | none |
 | Runtime secrets (Settings → **Variables and secrets**, top of the page) | none | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `PUBLIC_SITE_URL`, `PUBLIC_APP_URL` — all type **Secret** |
 
-Gotchas, all hit during the 2026-12-13 setup:
-- **The version command must be `versions upload`, never `deploy`** — it runs
-  for every non-`main` branch, and `deploy` would push that branch to production.
+Gotchas, hit during the 2026-12-13 setup unless dated otherwise:
+- **The branch command must never be `deploy`** — it runs for every non-`main`
+  branch, and `deploy` would push that branch to production.
+- **`card-garage-app` uses Worker Previews, so `listing-admin/wrangler.jsonc`
+  must keep its `"previews": {}` block** (2026-12-22). Its Builds settings have
+  separate Production and Previews Base tabs, and branches run `wrangler
+  preview`. Without the block, every PR build failed after a successful Vite
+  build with "Your Wrangler configuration is missing a `previews` block", while
+  `main` (`wrangler deploy`) kept passing. Cloudflare documents the switch to
+  Worker Previews as one-way, so don't plan on going back to `versions upload`.
 - **public-pages settings are runtime secrets, not build variables.** It reads
   them per request through `astro:env` (`getSecret()` in
   `src/lib/supabaseServer.ts`, schema in `astro.config.mjs`) — Workers has no
