@@ -4,9 +4,9 @@
 |-------|-------|
 | **Story ID** | POST-22 |
 | **Priority** | Post-MVP #22 |
-| **Estimate** | **S — 3–5 days** (once unblocked; see Blocker) |
+| **Estimate** | **S — 3–5 days** for the badge; the leaderboard waits on coverage (see Blocker) |
 | **Difficulty** | 3.0 / 10 for the feature, **7.0 / 10 for the data sourcing it depends on** |
-| **Depends on** | **BLOCKED** — needs an MSRP data source (see Blocker) |
+| **Depends on** | **Partially unblocked (2026-12-22)** — MSRP source shipped, coverage 14% (see Blocker) |
 | **Displaces** | PriceCharting sealed pages; the "is this booster box up since release?" spreadsheet |
 
 ---
@@ -31,6 +31,13 @@ what would make it say something instead of listing prices.
 
 ## Blocker (read before scoping)
 
+> **Status 2026-12-22: partially resolved.** A curated product-type default source shipped
+> (PR #153, migration `20261120000000_sealed_retail_price_defaults.sql`; see "MSRP source
+> decision" below). Prod coverage: **380 of 2,721 sealed products (14.0%)**, i.e. 348
+> type defaults + 32 hand-entered. That's enough for the badge (AC #2 null-safe) but well
+> under AC #4's 80% bar for the leaderboard. The original analysis is kept below for the
+> paper trail.
+
 `pokemon_card_images.retail_price_cents` exists and is **hand-populated with no ingest
 source**. As of 2026-07-25 it is set on **32 rows out of a ~32,500-row catalog** — enough to
 render a demo, nowhere near enough to ship a feature. The column is currently displayed
@@ -52,6 +59,27 @@ populated. Options, roughly ascending in effort:
 
 Do not ship the feature against sparse coverage: a leaderboard where most sealed products
 show "—" reads as broken data, not as missing data.
+
+### MSRP source decision (operator, 2026-12-10 / 2026-12-22)
+
+- **Chosen: a variant of option 1.** Instead of a per-product CSV, there's a curated
+  **product-type × era default** table (`sealed_retail_price_default`) plus per-product
+  overrides (`sealed_retail_price_override`), applied by
+  `refresh_sealed_retail_price_defaults()` (pg_cron 01:55 + 07:55 UTC).
+  `retail_price_source` records provenance: `manual` > `override` > `feed:<name>` >
+  `type_default`.
+- **Option 2 rejected for Pokémon Center.** Incapsula blocks every request, including the
+  sitemap, even from a residential IP with a browser UA, and `robots.txt` disallows
+  `/prices` and `/items`. pokemon.com is behind the same wall. Retailer research found no
+  ToS-safe true-MSRP feed. Best Buy's Products API (`regularPrice`) is the one candidate,
+  parked as a cross-check pending a developer key.
+- **Option 3 not pursued**, for the reason above.
+- **The classifier is deliberately narrow.** Cases, displays, sets of N, store exclusives,
+  collections, tins, decks, vintage (pre-2020) and promo packs get no default. The
+  remaining coverage gap is mostly those.
+- Seed values were approved by the operator on 2026-12-22, e.g. SV/ME pack $4.49, ETB
+  $49.99, Pokémon Center ETB $59.99, booster bundle $26.94, booster box $161.64, Build &
+  Battle Box $21.99.
 
 ---
 
@@ -98,9 +126,16 @@ sealed; predicting future appreciation; non-Pokémon sealed.
 1. MSRP is a **static historical fact**, not a price feed: it must never be overwritten by
    any market-price ingest path, and no automated writer may touch
    `retail_price_cents` without an explicit decision recorded here.
+   **Recorded decision (2026-12-22):** the one approved automated writer is
+   `refresh_sealed_retail_price_defaults()` (curated type defaults + overrides, see
+   "MSRP source decision"). It never overwrites a `manual` value: a trigger tags any
+   untagged edit `manual`. Any future feed (e.g. `feed:bestbuy`) needs its own decision
+   recorded here.
 2. ROI is informational, not advice — same disclaimer posture as the rest of the app.
-3. Sealed products remain excluded from all sold-comp queueing (invariant #5); this story
-   adds no sold-comp dependency and must not reintroduce one.
+3. ~~Sealed products remain excluded from all sold-comp queueing~~. *Stale since
+   2026-07-25:* sealed IS sold-queued (`20260923010000`, invariant #5), and
+   `retail_price_cents` is the sold-guard fallback baseline for sealed without a TCG price
+   (`sealedSoldBaselineCents()`). This story itself still adds no new sold-comp dependency.
 4. If MSRP is operator-editable, the surface is operator-gated per invariant #8.
 
 ---
@@ -108,8 +143,11 @@ sealed; predicting future appreciation; non-Pokémon sealed.
 ## Technical Notes
 
 - Feature itself needs **no new table** — one column, already present.
-- Current market price for sealed comes from the TCGplayer path; sealed has no sold comps
-  by design, so ROI is TCG-vs-MSRP and the copy should say so plainly.
+- Current market price for sealed comes from the TCGplayer path. Sealed sold comps exist
+  but coverage is young and often `browse_estimate`, so ROI is TCG-vs-MSRP and the copy
+  should say so plainly.
+- **Type-default MSRPs are estimates.** Render `retail_price_source = 'type_default'`
+  distinctly (e.g. "≈ typical MSRP") wherever ROI or MSRP is shown.
 - A manual backfill should land as a migration (data migration + a `comment on column`
   recording provenance and as-of date), not a one-off script run against prod.
 - Put the ROI math next to the other pure price helpers so it is Vitest-testable, e.g.
@@ -119,7 +157,9 @@ sealed; predicting future appreciation; non-Pokémon sealed.
 
 ## Questions & Follow-ups
 
-1. Which MSRP source (Blocker options 1–3)? **Cost option 1 before considering the others.**
+1. ~~Which MSRP source (Blocker options 1–3)?~~ **Answered 2026-12-22:** curated type defaults
+   + overrides (see "MSRP source decision"). Open: an operator edit surface to raise
+   coverage toward AC #4's 80%.
 2. MSRP per region — US-only, or does a non-US baseline ever apply?
 3. Does ROI use current market price only, or a 30-day average to damp spikes?
 4. Should the leaderboard live as a sealed-dashboard tab or its own route?
@@ -128,7 +168,7 @@ sealed; predicting future appreciation; non-Pokémon sealed.
 
 ## Definition of Done
 
-- [ ] MSRP source decided, and coverage measured and recorded here
+- [x] MSRP source decided, and coverage measured and recorded here (2026-12-22: 380 / 2,721 = 14.0%)
 - [ ] Pure ROI helper + Vitest cases (incl. null MSRP, zero/negative change)
 - [ ] Sealed tile + detail badge, null-safe
 - [ ] Leaderboard (only if AC #4 coverage is met)
@@ -136,4 +176,4 @@ sealed; predicting future appreciation; non-Pokémon sealed.
 
 ---
 
-## Time: 3–5d for the feature; MSRP sourcing is the real cost and is unestimated until Q1 is answered
+## Time: 3–5d for the feature; raising coverage to 80% (operator edit surface + data entry) is the remaining unestimated cost
