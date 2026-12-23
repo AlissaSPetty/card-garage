@@ -23,7 +23,7 @@ records kept for the paper trail their migrations cite).
 
 ## Default MSRPs for sealed displays (sealed-display-msrp)
 
-**Landed:** built 2026-12-22 on branch `sealed-display-msrp` — commit `18763c1` (migration + integration test) plus the docs commit. Migration `20261121000000` applied to prod 2026-12-22; code not merged to `main` yet.
+**Landed:** built 2026-12-22 on branch `sealed-display-msrp` — commit `18763c1` (migration + integration test) plus the docs commit. Migration `20261121000000` applied to prod 2026-12-22; merged as PR #157 (2026-12-23 UTC).
 
 **What it does (user's view).** A sealed "Display" (the retail box of N units) shows a typical MSRP: the unit's standard price times the number of units. Scarlet & Violet and Mega Evolution Build & Battle displays show $219.90 (10 × $21.99), booster bundle displays $269.40 (10 × $26.94), and the Temporal Forces 3-pack blister display $179.88 (12 × $14.99). They carry the existing "Typical MSRP ≈" label.
 

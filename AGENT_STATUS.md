@@ -155,10 +155,19 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
-## sealed-display-msrp
+## sealed-msrp-admin
 - Status: in-progress
+- Owner: lead (msrp-check-followup session, Agent-Teams mode); IC: ic-specialist (msrp-admin-build)
+- Updated: 2026-12-23T03:45Z
+- Task: Item 4a (POST-22): operator-gated /admin panel to set, clear and blank sealed MSRPs, one product or in bulk. Branch `sealed-msrp-admin`. The ROI badge (4b) is a separate later PR.
+- Coverage measured on prod 2026-12-22 (403 of 2,721): SV/ME 319 of 593, SWSH 83 of 493, pre-SWSH 1 of 1,000, undated 0 of 635. Filling every SWSH+ product reaches only ~40%, so AC4's 80% needs an operator decision (e.g. SWSH+ denominator).
+- Next: IC builds migration + panel + tests; lead verifies; operator approves db push + PR.
+- Blocker: none
+
+## sealed-display-msrp
+- Status: done
 - Owner: lead (msrp-check-followup session, Agent-Teams mode); IC: ic-specialist (display-msrp-build)
-- Updated: 2026-12-23T03:41Z
+- Updated: 2026-12-23T03:45Z
 - Task: Item 2 of the sealed-MSRP follow-ups: display MSRP = unit MSRP x N. Branch `sealed-display-msrp`.
 - Measured on prod (2026-12-22): 94 `*Display*` rows in the sealed view, 0 with an MSRP. 23 have a unit type with a seeded price: 15 SV/ME Build & Battle, 7 SV/ME Booster Bundle, 1 Temporal Forces 3-pack blister. The other 71 have no unit price (mini tins, SWSH and older Build & Battle, theme/battle decks, stacking and Poke Ball tins, pin collections, ...).
 - Operator sign-off 2026-12-22: N = 10 / 10 / 12 approved; Chaos Rising display uses the $21.99 standard x 10 = $219.90 (its hand-entered $49.99 single-box value stays manual, operator to recheck); mini tins deferred to a later PR.
@@ -166,7 +175,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - BUILT by IC: 18763c1 (migration 20261121000000 + integration test), be23fbd (docs).
 - LEAD VERIFIED: read the SQL and diffed the refresh body (only the display branch differs); re-ran sealedDisplayMsrp 102/102 and root Jest 1057/1057; ran the classifier over all 2,721 prod sealed names in a rolled-back local transaction: exactly the 23 approved displays are priced, no name matches both classifiers; local stacks unmodified.
 - `supabase db push` applied 20261121000000 to prod 2026-12-22 (operator-approved; dry-run showed only it). Verified as anon: 23 displays priced as approved, type_default 348 -> 371, 32 manual unchanged, new table 42501, RPCs 401.
-- Next: PR #157 open; operator merges.
+- Next: none. SHIPPED in PR #157 (merged 2026-12-23). Operator to recheck the manual $49.99 on the Chaos Rising single box.
 - Blocker: none
 
 ## sealed-msrp-estimate-label
