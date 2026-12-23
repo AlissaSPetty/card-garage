@@ -51,9 +51,23 @@ Browser pass as a free-tier binder collaborator (2026-12-20, headless Chromium a
 
 ---
 
+## Estimated MSRPs are labelled "Typical MSRP" (sealed-msrp-estimate-label)
+
+**Landed:** built 2026-12-22 on branch `msrp-check-followup`; not merged yet. Frontend only, no migration.
+
+**What it does (user's view).** A sealed product whose MSRP is the standard price for its product type (`retail_price_source = 'type_default'`) shows "Typical MSRP ≈ $161.64" with a tooltip, on card detail and in the sealed grid. Hand-entered and override MSRPs still read "MSRP $179.99". `/collection`'s premium-over-MSRP line says how many of its MSRPs are typical ones.
+
+**Surfaces.** `msrpComparison.ts` (`msrpDisplay`), `retailPriceSource.ts` (new), `CatalogGrid.tsx`, `CardDetailPage.tsx`, `pokemonDashboardGridFetch.ts`, `collection/sealedMetrics.ts`, `collection/useSealedInsights.ts`, `CollectionPage.tsx`, `styles.css` (list-view MSRP chip now wraps inside its column).
+
+**Verified.** Vitest + `tsc`; headless Chromium logged out against prod data, light and dark, 1280 and 375 px: card detail and the sealed grid (card view at both widths, list view at 1280; the list view hides the TCGplayer column, and so MSRP, on phones).
+
+**Not verified.** The `/collection` footer line in a browser (needs a signed-in account with sealed holdings); touch devices have no tooltip, so the visible label carries the meaning there.
+
+---
+
 ## Sealed MSRP defaults: product-type MSRPs + per-product overrides with provenance (sealed-msrp-source)
 
-**Landed:** built 2026-12-10 on branch `msrp-check` — commit `21da412` (migration + integration test + comment fixes) plus the docs commit; **not merged, not applied to prod.** Land order: `supabase db push` (`20261120000000`, additive) then merge; no frontend or Edge behaviour change.
+**Landed:** built 2026-12-10 on branch `msrp-check` — commit `21da412` (migration + integration test + comment fixes) plus the docs commit. Merged as PR #153 (2026-12-23 UTC); `20261120000000` applied to prod 2026-12-22 and checked as anon: 348 `type_default`, 32 `manual`, 0 `override`.
 
 **What it does (user's view).** Sealed products of a clean, standard type — booster pack/box/bundle, ETB, Pokemon Center ETB, sleeved pack, 3-pack and premium checklane blister — from Sword & Shield onward now show an MSRP on card detail, the catalog tile multiple, and /collection's premium-over-MSRP row, where before only 32 hand-entered products did. Hand-entered values are untouched and always win.
 
@@ -61,7 +75,7 @@ Browser pass as a free-tier binder collaborator (2026-12-20, headless Chromium a
 
 **Verified.** Migration applied inside a rolled-back transaction on a local stack holding the real 32.8k catalog: 336 of 2,933 tight-sealed products get a type default (245 before the 2026-12-22 operator price additions), 32 manual rows untouched, second refresh changes 0 rows, ~0.2 s. `__tests__/integration/sealedRetailPriceDefaults.integration.test.ts` (53 cases: classifier positives + conservative negatives on real names, era resolution, manual > override > feed > type_default, idempotence, hand edit tagged manual even in the refresh's transaction, override removal, invariant #8/#9 grants). Root Jest, listing-admin `tsc -b` + Vitest green.
 
-**Not verified.** Not on prod; not run via `supabase db reset` from scratch (applied on a stack missing `20261112000000`/`20261113000000`, which it does not depend on). Seed MSRPs are from retailer cross-checks, not an official feed — rows marked `!!` need operator review, and the operator's manual ME-era values disagree with them. Sold-guard benefit is small: only 6 products without a TCG price gain an MSRP (the 163 classified no-TCG-price products are mostly pre-SWSH or NULL-priced types). The UI does not label a default as an estimate.
+**Not verified.** Not run via `supabase db reset` from scratch (applied on a stack missing `20261112000000`/`20261113000000`, which it does not depend on). Seed MSRPs are from retailer cross-checks, not an official feed — rows marked `!!` need operator review, and the operator's manual ME-era values disagree with them. Sold-guard benefit is small: only 6 products without a TCG price gain an MSRP (the 163 classified no-TCG-price products are mostly pre-SWSH or NULL-priced types).
 
 ---
 

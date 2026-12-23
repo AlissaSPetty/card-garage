@@ -135,6 +135,29 @@ describe("CatalogGrid", () => {
     expect(screen.queryByText("Charizard")).not.toBeInTheDocument();
   });
 
+  it.each(["card", "list"] as const)("labels a type-default MSRP as an estimate in %s view", (view) => {
+    const sealed = { card_number: null, retail_price_cents: 4999 };
+    render(
+      harness(
+        <CatalogGrid
+          {...baseProps({
+            isSealedMode: true,
+            view,
+            rows: [
+              row({ ...sealed, id: "s1", name: "Est Box", retail_price_source: "type_default" }),
+              row({ ...sealed, id: "s2", name: "Manual Box", retail_price_source: "manual" }),
+            ],
+          })}
+        />,
+      ),
+    );
+    const [est, manual] = Array.from(document.querySelectorAll(".db-msrp-row, .db-msrp-chip"));
+    expect(est).toHaveTextContent(/^Typical MSRP\s*≈ \$49\.99/);
+    expect(est).toHaveAttribute("title");
+    expect(manual).toHaveTextContent(/^MSRP\s*\$49\.99/);
+    expect(manual).not.toHaveAttribute("title");
+  });
+
   it("sealed mode labels steppers 'Qty' and counts sealed products", () => {
     render(
       harness(

@@ -10,6 +10,7 @@
  * completion have no meaning here, and none of them appear below.
  */
 
+import { msrpDisplay } from "../msrpComparison";
 import type { PortfolioLine } from "../usePortfolioValuation";
 import {
   holdingGrowthPct,
@@ -76,6 +77,7 @@ export function sealedCategoryKey(category: string | null | undefined): string {
 export type SealedMetaLike = {
   category: string | null;
   retailPriceCents: number | null;
+  retailPriceSource?: string | null;
 };
 
 function metaFor(
@@ -230,6 +232,8 @@ export type SealedMsrpPremium = {
   withMsrpCount: number;
   /** Of those with an MSRP, how many are worth more than it. */
   aboveMsrpCount: number;
+  /** Of those with an MSRP, how many use a product-type estimate. */
+  estimatedMsrpCount: number;
 };
 
 /**
@@ -247,14 +251,27 @@ export function sealedMsrpPremium(
 ): SealedMsrpPremium | null {
   let withMsrpCount = 0;
   let aboveMsrpCount = 0;
+  let estimatedMsrpCount = 0;
   for (const line of lines) {
-    const msrp = metaFor(line, metaByCardId)?.retailPriceCents ?? null;
+    const meta = metaFor(line, metaByCardId);
+    const msrp = meta?.retailPriceCents ?? null;
     if (msrp == null || msrp <= 0) continue;
     withMsrpCount += 1;
+    if (msrpDisplay(meta?.retailPriceSource).isEstimate) estimatedMsrpCount += 1;
     if (line.unitValueCents != null && line.unitValueCents > msrp) aboveMsrpCount += 1;
   }
   if (withMsrpCount === 0) return null;
-  return { count: lines.length, withMsrpCount, aboveMsrpCount };
+  return { count: lines.length, withMsrpCount, aboveMsrpCount, estimatedMsrpCount };
+}
+
+/** The sealed panel's footer line, disclosing how many MSRPs are estimates. */
+export function sealedMsrpPremiumNote(premium: SealedMsrpPremium): string {
+  const { aboveMsrpCount, withMsrpCount, estimatedMsrpCount } = premium;
+  const base = `${aboveMsrpCount} of ${withMsrpCount} priced products are above MSRP.`;
+  if (estimatedMsrpCount === 0) return base;
+  const who = estimatedMsrpCount === withMsrpCount ? "All" : String(estimatedMsrpCount);
+  const verb = who === "1" ? "uses" : "use";
+  return `${base} ${who} ${verb} a typical MSRP for the product type.`;
 }
 
 // ---------------------------------------------------------------------------

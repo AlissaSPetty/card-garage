@@ -1,3 +1,4 @@
+import { fetchRetailPriceSources } from "./retailPriceSource";
 import { supabase } from "./supabaseClient";
 import { ID_CHUNK, chunkedIn } from "./idChunks";
 import { IS_SINGLE_COLUMN, setChecklistRows } from "./catalogKind";
@@ -140,6 +141,8 @@ export type PokemonCardImageRow = {
   card_number_sort_primary: number | null;
   card_number_sort_secondary: number | null;
   retail_price_cents?: number | null;
+  /** Sealed grid only: attached from the base table, see retailPriceSource.ts. */
+  retail_price_source?: string | null;
   set_release_date?: string | null;
 };
 
@@ -296,9 +299,14 @@ export function fetchSealedDashboardGrid(args: {
   ordered = ordered.order("id", { ascending: true });
   // typeof guard: duck-typed test mocks of the builder don't implement abortSignal.
   if (signal && typeof ordered.abortSignal === "function") ordered = ordered.abortSignal(signal);
-  return ordered.range(from, to).then(({ data, error: e, count }) => {
+  return ordered.range(from, to).then(async ({ data, error: e, count }) => {
     if (e) throw e;
-    return { rows: (data ?? []) as unknown as PokemonCardImageRow[], total: count ?? 0 };
+    const rows = (data ?? []) as unknown as PokemonCardImageRow[];
+    const sources = await fetchRetailPriceSources(rows, signal);
+    return {
+      rows: rows.map((r) => ({ ...r, retail_price_source: sources.get(r.id) ?? null })),
+      total: count ?? 0,
+    };
   }) as Promise<DashboardGridQueryResult>;
 }
 

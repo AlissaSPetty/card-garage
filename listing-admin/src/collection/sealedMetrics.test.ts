@@ -12,6 +12,7 @@ import {
   sealedDonutSlices,
   sealedFooterCount,
   sealedMsrpPremium,
+  sealedMsrpPremiumNote,
   sealedValueByLine,
   type SealedGhostRow,
   type SealedMetaLike,
@@ -270,7 +271,35 @@ describe("sealedMsrpPremium", () => {
         c: { category: null, retailPriceCents: null },
       }),
     )!;
-    expect(out).toEqual({ count: 3, withMsrpCount: 2, aboveMsrpCount: 1 });
+    expect(out).toEqual({ count: 3, withMsrpCount: 2, aboveMsrpCount: 1, estimatedMsrpCount: 0 });
+  });
+
+  it("counts type-default MSRPs as estimates, and only those", () => {
+    const out = sealedMsrpPremium(
+      [product({ cardId: "a" }), product({ cardId: "b" }), product({ cardId: "c" })],
+      meta({
+        a: { category: null, retailPriceCents: 4_999, retailPriceSource: "type_default" },
+        b: { category: null, retailPriceCents: 4_999, retailPriceSource: "manual" },
+        c: { category: null, retailPriceCents: null, retailPriceSource: null },
+      }),
+    )!;
+    expect(out.withMsrpCount).toBe(2);
+    expect(out.estimatedMsrpCount).toBe(1);
+  });
+
+  it("discloses estimates in the footer note only when there are some", () => {
+    const base = { count: 5, withMsrpCount: 3, aboveMsrpCount: 2 };
+    const lead = "2 of 3 priced products are above MSRP.";
+    expect(sealedMsrpPremiumNote({ ...base, estimatedMsrpCount: 0 })).toBe(lead);
+    expect(sealedMsrpPremiumNote({ ...base, estimatedMsrpCount: 1 })).toBe(
+      `${lead} 1 uses a typical MSRP for the product type.`,
+    );
+    expect(sealedMsrpPremiumNote({ ...base, estimatedMsrpCount: 2 })).toBe(
+      `${lead} 2 use a typical MSRP for the product type.`,
+    );
+    expect(sealedMsrpPremiumNote({ ...base, estimatedMsrpCount: 3 })).toBe(
+      `${lead} All use a typical MSRP for the product type.`,
+    );
   });
 
   it("ignores a non-positive MSRP rather than treating everything as a premium", () => {

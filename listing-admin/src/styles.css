@@ -7434,9 +7434,16 @@ html[data-theme="dark"] .db-msrp-value {
 .db-msrp-chip--below b { color: var(--pk-red-700); }
 
 
-/* List view: sits under the TCG price inside its column. */
+/* List view: sits under the TCG price inside its 90px column, so it wraps
+   rather than running over the neighbouring Delta column. */
 .db-list-col--tcg .db-msrp-chip {
   margin-top: 3px;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 1px;
+  white-space: normal;
 }
 
 .db-card-psa10-row {

@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { supabase } from "../supabaseClient";
 import { chunkedIn } from "../idChunks";
+import { fetchRetailPriceSources } from "../retailPriceSource";
 import type { PortfolioLine } from "../usePortfolioValuation";
 import { asMap } from "./useCollectionInsights";
 import type { OwnershipMode } from "./collectionMetrics";
@@ -51,6 +52,8 @@ type SealedRow = {
 export type SealedMeta = {
   category: string | null;
   retailPriceCents: number | null;
+  /** `retail_price_source`; 'type_default' means the MSRP is an estimate. */
+  retailPriceSource: string | null;
   isUnreleased: boolean | null;
 };
 
@@ -89,11 +92,13 @@ export function useSealedProductMeta(cardIds: readonly string[], enabled: boolea
         return (data ?? []) as SealedRow[];
       });
 
+      const sources = await fetchRetailPriceSources(rows);
       const byId = new Map<string, SealedMeta>();
       for (const row of rows) {
         byId.set(row.id, {
           category: row.category,
           retailPriceCents: row.retail_price_cents,
+          retailPriceSource: sources.get(row.id) ?? null,
           isUnreleased: row.is_unreleased,
         });
       }

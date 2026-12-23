@@ -155,6 +155,22 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## sealed-msrp-estimate-label
+- Status: in-progress
+- Owner: msrp-check-followup session (direct mode)
+- Updated: 2026-12-23T03:14Z
+- Task: Item 1 of the sealed-MSRP follow-ups. Label `type_default` MSRPs as "Typical MSRP ≈ $X" on card detail, sealed grid and the /collection footer. Frontend only, no migration. Built and tested on branch `msrp-check-followup`.
+- Next: PR #156 open; operator merges (merge deploys the app).
+- Blocker: none
+
+## post-22-story-docs
+- Status: done
+- Owner: lead (msrp-check-followup session, Agent-Teams mode)
+- Updated: 2026-12-23T03:09Z
+- Task: POST-22 story + README row brought in line with PR #153. SHIPPED in PR #154 (merged 2026-12-23, from branch `post-22-msrp-decision`): writer decision recorded, Blocker partially resolved (380 of 2,721 sealed, 14.0%, measured on prod), Business Rule 3 fixed. A duplicate pass in this session was discarded unpushed.
+- Follow-up: `docs/COMPLETED_FEATURES.md` still says the sealed MSRP work is not merged / not on prod.
+- Blocker: none
+
 ## sealed-msrp-source
 - Status: done
 - Owner: lead (msrp-check session, Agent-Teams mode); ICs: ic-specialist (msrp-build), ic-generalist (msrp-research)
@@ -170,7 +186,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Not verified: prod, `supabase db reset` from scratch, UI doesn't flag defaults as estimates.
 - PR #153 open (branch pushed 2026-12-22, operator-approved).
 - `supabase db push` applied 20261120000000 to prod 2026-12-22 (operator-approved; dry-run showed only this migration). Verified as anon on prod: 348 type_default rows (prod catalog newer than local 336), 32 manual, 0 override; sample Flowing Fists pack 449 / box 16164 / checklane 449; rpc refresh 401; sealed_retail_price_default SELECT 42501. schema-drift re-run (it failed pre-push by design). Workers Builds card-garage-app fails on ALL PR branches (#146-#153), passes on main — pre-existing, not this PR.
-- Follow-ups (each its own workstream): UI marks type_default MSRP as an estimate; display unit x N MSRP; Best Buy regularPrice cross-check feed (needs dev key); POST-22 story doc still says BLOCKED / "no automated writer" — record the decision there.
+- Follow-ups (each its own workstream): UI marks type_default MSRP as an estimate (in progress: `sealed-msrp-estimate-label`); display unit x N MSRP; Best Buy regularPrice cross-check feed (needs dev key). (POST-22 story doc: done, PR #154.)
 - Blocker: none
 
 ## graded-binder-writes

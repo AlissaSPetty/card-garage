@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { msrpComparison } from "./msrpComparison";
+import { msrpComparison, msrpDisplay, TYPICAL_MSRP_TITLE } from "./msrpComparison";
 
 describe("msrpComparison", () => {
   it("returns null when no MSRP is recorded — the common case, most rows are null", () => {
@@ -50,5 +50,20 @@ describe("msrpComparison", () => {
 
   it("keeps the exact multiple available for callers that want it", () => {
     expect(msrpComparison(10000, 24000)?.multiple).toBeCloseTo(2.4, 5);
+  });
+});
+
+describe("msrpDisplay", () => {
+  it("marks a product-type default as an estimate", () => {
+    expect(msrpDisplay("type_default")).toEqual({
+      isEstimate: true,
+      label: "Typical MSRP",
+      valuePrefix: "≈\u00a0",
+      title: TYPICAL_MSRP_TITLE,
+    });
+  });
+
+  it.each(["manual", "override", "feed:bestbuy", null, undefined])("renders %s as plain MSRP", (s) => {
+    expect(msrpDisplay(s)).toEqual({ isEstimate: false, label: "MSRP", valuePrefix: "", title: undefined });
   });
 });
