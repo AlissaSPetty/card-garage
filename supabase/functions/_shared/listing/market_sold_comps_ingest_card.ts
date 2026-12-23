@@ -343,7 +343,7 @@ export async function tryObservedSoldFallback(
   //
   // Sealed used to be blanket-exempt here ("observed is their ONLY sold source,
   // and their baseline is card-level only"). 2026-07-25: it has a baseline now —
-  // sealedSoldBaselineCents() (TCG price, else hand-entered MSRP) — so it is
+  // sealedSoldBaselineCents() (TCG price, else MSRP `retail_price_cents`) — so it is
   // judged whenever one exists, and only degrades to unguarded when neither
   // price is known. pptSoldAcceptable() takes the self-consistency-gated
   // shape, so the sealed baseline is passed as a market-only band.
@@ -930,7 +930,7 @@ function ebayBrowseCertId(): string | null {
  * sealed BIN crawl has been searching eBay successfully with
  * ebaySealedSearchQuery() all along. Sealed uses that same query here, and the
  * guard judges the estimate against sealedSoldBaselineCents() (TCG price, else
- * hand-entered MSRP).
+ * MSRP `retail_price_cents`).
  */
 export async function tryBrowseSoldFallback(
   admin: ServiceAdmin,

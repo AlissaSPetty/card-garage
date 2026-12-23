@@ -73,8 +73,8 @@ export function RankedBars({
   emptyNote?: string;
   /**
    * An extra line under the VIEW ALL — the sealed panel's premium-over-MSRP
-   * count. Renders only when supplied, because MSRP coverage is effectively
-   * nil (`retail_price_cents` is hand-entered with no ingest writer) and a
+   * count. Renders only when supplied, because MSRP coverage is partial
+   * (`retail_price_cents`: manual + overrides + product-type defaults) and a
    * zero-filled row would read as a finding rather than as no data.
    */
   footerNote?: ReactNode;
