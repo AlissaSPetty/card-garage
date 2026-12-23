@@ -165,7 +165,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - LEAD VERIFIED: read the SQL and panel; re-ran adminSealedMsrp 19/19, sealedDisplayMsrp 102/102, root Jest 1057, vitest 1656, tsc clean. Drove the real panel as a signed-in operator against a throwaway DB copy + PostgREST (since removed): filter, bulk set, manual protection, clear / No MSRP / save round trip, later refresh keeps manual, non-operator refused. No overflow at 375 px.
 - Data trap: SWSH ETB filter also returns Pokemon Center ETBs and a "[Set of 2]"; exclude them ("-center -set") before a bulk price.
 - `supabase db push` applied 20261122000000 to prod 2026-12-22 (operator-approved; dry-run showed only it). As anon: RPC 401, no view access; 371 type_default / 32 manual unchanged.
-- Next: PR open; operator merges (merge deploys the panel).
+- Next: PR #158 open; operator merges (merge deploys the panel).
 - Blocker: none
 
 ## sealed-display-msrp
