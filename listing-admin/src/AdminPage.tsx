@@ -21,6 +21,10 @@ import {
 } from "./guardRejectionNotes";
 import { failedGroupEffectivelyAcked as failedGroupIsAcked } from "./failedGroupAck";
 import { Select } from "./ui";
+import ApiBudgetTiles from "./admin/ApiBudgetTiles";
+import HealthDigestPanel from "./admin/HealthDigestPanel";
+import { LoadError, useLoadError } from "./admin/LoadError";
+import { soldSourceLabel, summarizeFreshness, type SoldSourceStat } from "./admin/soldFreshness";
 
 type Props = {
   session: Session;
@@ -92,25 +96,6 @@ type CatalogMeta = {
   tcgcsv_catalog_generation: number;
   tcgcsv_ingest_running: boolean;
   updated_at: string;
-};
-
-type SoldSourceStat = {
-  source: string;
-  total: number;
-  fresh_7d: number;
-  aging_21d: number;
-  stale_21d: number;
-  /** sample_size = 0 rows — no price was ever found for this card+finish. */
-  empty_placeholders: number;
-  /** Rows with a real price not refreshed in 21d — the actionable signal. */
-  priced_stale_21d: number;
-  most_recent_updated_at: string | null;
-};
-
-type ApiBudgetRow = {
-  calls_used: number;
-  daily_cap: number;
-  tokens_available?: number | null;
 };
 
 type DeadLetterRow = {
@@ -273,39 +258,11 @@ function metaNote(row: IngestRunRow): string | null {
   return null;
 }
 
-function sourceLabel(source: string): string {
-  const MAP: Record<string, string> = {
-    finding_api: "eBay Finding API",
-    observed: "Observed (our data)",
-    pokemonpricetracker: "PokemonPriceTracker",
-    browse_estimate: "Browse Estimate (ask price)",
-    marketplace_insights: "Marketplace Insights",
-    legacy: "Legacy (null source)",
-  };
-  return MAP[source] ?? source;
-}
-
-function pctBar(used: number, cap: number): string {
-  if (cap === 0) return "—";
-  const pct = Math.round((used / cap) * 100);
-  return `${used.toLocaleString()} / ${cap.toLocaleString()} (${pct}%)`;
-}
-
-function budgetClass(used: number, cap: number): string {
-  if (cap === 0) return "";
-  const pct = used / cap;
-  if (pct >= 0.9) return "admin-stat-value--errors";
-  if (pct >= 0.7) return "admin-stat-value--warn";
-  return "admin-stat-value--good";
-}
-
-const TODAY = new Date().toISOString().slice(0, 10);
-
 const INGEST_LOG_PAGE_SIZE = 10;
 
 export default function AdminPage(_props: Props) {
   const [ingestPage, setIngestPage] = useState(1);
-  const { data: ingestLog, dataUpdatedAt: ingestUpdated, isFetching: ingestFetching } = useQuery({
+  const ingestLogQuery = useQuery({
     queryKey: ["admin-ingest-run-log", ingestPage],
     queryFn: async () => {
       const from = (ingestPage - 1) * INGEST_LOG_PAGE_SIZE;
@@ -320,12 +277,14 @@ export default function AdminPage(_props: Props) {
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
   });
+  const { data: ingestLog, dataUpdatedAt: ingestUpdated, isFetching: ingestFetching } = ingestLogQuery;
+  const ingestLogError = useLoadError(ingestLogQuery);
   const ingestRows = ingestLog?.rows;
   const ingestTotal = ingestLog?.total ?? 0;
   const ingestTotalPages = Math.max(1, Math.ceil(ingestTotal / INGEST_LOG_PAGE_SIZE));
   const ingestPageSafe = Math.min(ingestPage, ingestTotalPages);
 
-  const { data: soldHealth } = useQuery({
+  const soldHealthQuery = useQuery({
     queryKey: ["admin-sold-health"],
     queryFn: async () => {
       const { data, error } = await supabase.from("market_sold_fetch_health").select("*").single();
@@ -334,8 +293,10 @@ export default function AdminPage(_props: Props) {
     },
     refetchInterval: 30_000,
   });
+  const soldHealth = soldHealthQuery.data;
+  const soldHealthError = useLoadError(soldHealthQuery);
 
-  const { data: soldQueueDepth } = useQuery({
+  const soldQueueDepthQuery = useQuery({
     queryKey: ["admin-sold-queue-depth"],
     queryFn: async () => {
       const { data, error } = await supabase.from("market_sold_queue_depth").select("*").single();
@@ -344,8 +305,10 @@ export default function AdminPage(_props: Props) {
     },
     refetchInterval: 30_000,
   });
+  const soldQueueDepth = soldQueueDepthQuery.data;
+  const soldQueueDepthError = useLoadError(soldQueueDepthQuery);
 
-  const { data: soldErrorReasons } = useQuery({
+  const soldErrorReasonsQuery = useQuery({
     queryKey: ["admin-sold-error-reasons"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -357,8 +320,10 @@ export default function AdminPage(_props: Props) {
     },
     refetchInterval: 30_000,
   });
+  const soldErrorReasons = soldErrorReasonsQuery.data;
+  const soldErrorReasonsError = useLoadError(soldErrorReasonsQuery);
 
-  const { data: failedGroups } = useQuery({
+  const failedGroupsQuery = useQuery({
     queryKey: ["admin-failed-groups"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -370,8 +335,10 @@ export default function AdminPage(_props: Props) {
     },
     refetchInterval: 60_000,
   });
+  const failedGroups = failedGroupsQuery.data;
+  const failedGroupsError = useLoadError(failedGroupsQuery);
 
-  const { data: catalogMeta } = useQuery({
+  const catalogMetaQuery = useQuery({
     queryKey: ["admin-catalog-meta"],
     queryFn: async () => {
       const { data, error } = await supabase.from("listing_catalog_meta").select("*").single();
@@ -380,10 +347,12 @@ export default function AdminPage(_props: Props) {
     },
     refetchInterval: 30_000,
   });
+  const catalogMeta = catalogMetaQuery.data;
+  const catalogMetaError = useLoadError(catalogMetaQuery);
 
   // --- new panels ---
 
-  const { data: soldSourceStats } = useQuery({
+  const soldSourceStatsQuery = useQuery({
     // Versioned key (2026-07-24): the row shape gained empty_placeholders +
     // priced_stale_21d in migration 20260914000000. IDB-persisted rows cached
     // under the old key lack those columns, and the table below crashed on
@@ -401,25 +370,10 @@ export default function AdminPage(_props: Props) {
     },
     refetchInterval: 60_000,
   });
+  const soldSourceStats = soldSourceStatsQuery.data;
+  const soldSourceStatsError = useLoadError(soldSourceStatsQuery);
 
-  const { data: apiBudgets } = useQuery({
-    queryKey: ["admin-api-budgets", TODAY],
-    queryFn: async () => {
-      const [ppt, soldFetch, browse] = await Promise.all([
-        supabase.from("ppt_api_budget").select("calls_used, daily_cap").eq("day_utc", TODAY).maybeSingle(),
-        supabase.from("sold_fetch_budget").select("calls_used, daily_cap, tokens_available").eq("day_utc", TODAY).maybeSingle(),
-        supabase.from("browse_getitem_budget").select("calls_used, daily_cap").eq("day_utc", TODAY).maybeSingle(),
-      ]);
-      return {
-        ppt: ppt.data as ApiBudgetRow | null,
-        soldFetch: soldFetch.data as ApiBudgetRow | null,
-        browse: browse.data as ApiBudgetRow | null,
-      };
-    },
-    refetchInterval: 60_000,
-  });
-
-  const { data: deadLetters } = useQuery({
+  const deadLettersQuery = useQuery({
     queryKey: ["admin-dead-letters"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -432,8 +386,10 @@ export default function AdminPage(_props: Props) {
     },
     refetchInterval: 60_000,
   });
+  const deadLetters = deadLettersQuery.data;
+  const deadLettersError = useLoadError(deadLettersQuery);
 
-  const { data: observedCoverage } = useQuery({
+  const observedCoverageQuery = useQuery({
     queryKey: ["admin-observed-coverage"],
     queryFn: async () => {
       const [summary, usableCount] = await Promise.all([
@@ -444,15 +400,20 @@ export default function AdminPage(_props: Props) {
           .gte("sample_size", 3),
       ]);
       if (summary.error) throw summary.error;
+      if (usableCount.error) throw usableCount.error;
+      // HEAD request: postgrest-js turns a bodyless 404 into no error and no count.
+      if (usableCount.count == null) throw new Error("count missing");
       return {
         ...(summary.data as ObservedCoverage),
-        cards_usable: usableCount.count ?? 0,
+        cards_usable: usableCount.count,
       };
     },
     refetchInterval: 120_000,
   });
+  const observedCoverage = observedCoverageQuery.data;
+  const observedCoverageError = useLoadError(observedCoverageQuery);
 
-  const { data: catalogAnomalies } = useQuery({
+  const catalogAnomaliesQuery = useQuery({
     queryKey: ["admin-catalog-anomalies"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -464,6 +425,8 @@ export default function AdminPage(_props: Props) {
     },
     refetchInterval: 60_000,
   });
+  const catalogAnomalies = catalogAnomaliesQuery.data;
+  const catalogAnomaliesError = useLoadError(catalogAnomaliesQuery);
 
   const queryClient = useQueryClient();
   // Failed-catalog-group acknowledgement (20261027000000), same shape as the
@@ -486,7 +449,7 @@ export default function AdminPage(_props: Props) {
     },
   });
 
-  const { data: guardRejections } = useQuery({
+  const guardRejectionsQuery = useQuery({
     // -v3: the cached shape changed again (added summary/breakdown/daily). The
     // IDB persister would otherwise rehydrate an older shape and crash the
     // render. Bump this suffix on any future shape change here.
@@ -524,6 +487,8 @@ export default function AdminPage(_props: Props) {
     refetchOnMount: "always",
     refetchInterval: 120_000,
   });
+  const guardRejections = guardRejectionsQuery.data;
+  const guardRejectionsError = useLoadError(guardRejectionsQuery);
 
   const guardSummary = guardRejections?.summary ?? null;
   const guardTrend = guardSummary
@@ -557,7 +522,7 @@ export default function AdminPage(_props: Props) {
     ? guardDaily.reduce((sum, d) => sum + d.count, 0) / guardDaily.length
     : 0;
 
-  const { data: cronErrorsRaw } = useQuery({
+  const cronErrorsQuery = useQuery({
     queryKey: ["admin-cron-errors"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -571,6 +536,8 @@ export default function AdminPage(_props: Props) {
     },
     refetchInterval: 60_000,
   });
+  const cronErrorsRaw = cronErrorsQuery.data;
+  const cronErrorsError = useLoadError(cronErrorsQuery);
   // Mirrors the digest's severity split (migration 20260718000000): a
   // response of exactly "request timed out" means the request was delivered
   // and pg_net just stopped waiting — WARN, not a real failure. Only
@@ -578,13 +545,7 @@ export default function AdminPage(_props: Props) {
   const cronErrors = cronErrorsRaw?.filter((row) => row.response !== "request timed out");
   const cronTimeouts = cronErrorsRaw?.filter((row) => row.response === "request timed out");
 
-  const totalSoldComps = soldSourceStats?.reduce((s, r) => s + r.total, 0) ?? 0;
-  const totalFresh = soldSourceStats?.reduce((s, r) => s + r.fresh_7d, 0) ?? 0;
-  const totalEmpty = soldSourceStats?.reduce((s, r) => s + r.empty_placeholders, 0) ?? 0;
-  const totalPricedStale = soldSourceStats?.reduce((s, r) => s + r.priced_stale_21d, 0) ?? 0;
-  // Rows carrying an actual price — the only population where staleness is a
-  // pipeline problem rather than "no sold data exists for this card".
-  const totalPriced = totalSoldComps - totalEmpty;
+  const freshness = summarizeFreshness(soldSourceStats ?? []);
 
   // Failed-group ack split (20261027000000). The badge must show the
   // UNACKNOWLEDGED count, because that is what the digest's
@@ -611,11 +572,14 @@ export default function AdminPage(_props: Props) {
               updated {relativeTime(catalogMeta.updated_at)}
             </p>
           )}
+          <LoadError error={catalogMetaError} />
         </div>
       </header>
 
+      <HealthDigestPanel />
+
       {/* ------------------------------------------------------------------ */}
-      {/* Sold Write-Guard Rejections — lead widget                            */}
+      {/* Sold Write-Guard Rejections                                        */}
       {/* ------------------------------------------------------------------ */}
       <section className="guard-widget">
         <header className="gw-head">
@@ -638,8 +602,9 @@ export default function AdminPage(_props: Props) {
           </div>
         )}
 
+        <LoadError error={guardRejectionsError} />
         {!guardRejections ? (
-          <p className="text-muted text-sm">Loading…</p>
+          !guardRejectionsError && <p className="text-muted text-sm">Loading…</p>
         ) : !guardSummary || guardSummary.total_30d === 0 ? (
           <p className="success text-sm">No guard rejections logged in the last 30 days.</p>
         ) : (
@@ -836,7 +801,7 @@ export default function AdminPage(_props: Props) {
                     {rows.map((r, i) => (
                       <div key={r.label} className="gw-bar-row">
                         <span className="gw-bar-label" title={r.label}>
-                          {key === "source" ? sourceLabel(r.label) : r.label}
+                          {key === "source" ? soldSourceLabel(r.label) : r.label}
                         </span>
                         <span className="gw-bar-track">
                           {/* Emphasis: the leader carries the accent, the rest a
@@ -903,7 +868,7 @@ export default function AdminPage(_props: Props) {
                             </Link>
                           </td>
                           <td>{row.card_type}</td>
-                          <td className="text-xs">{sourceLabel(row.source)}</td>
+                          <td className="text-xs">{soldSourceLabel(row.source)}</td>
                           <td>{row.sample_size ?? "—"}</td>
                           <td>
                             {row.rejected_average_cents != null
@@ -948,8 +913,9 @@ export default function AdminPage(_props: Props) {
             </span>
           )}
         </h2>
+        <LoadError error={ingestLogError} />
         {!ingestRows ? (
-          <p className="text-muted text-sm">Loading…</p>
+          !ingestLogError && <p className="text-muted text-sm">Loading…</p>
         ) : ingestRows.length === 0 ? (
           <p className="text-muted text-sm">No runs recorded yet.</p>
         ) : (
@@ -1056,8 +1022,11 @@ export default function AdminPage(_props: Props) {
 
       <section>
         <h2>Sold Comps Worker (last 24 h)</h2>
+        <LoadError error={soldHealthError} />
+        <LoadError error={soldQueueDepthError} />
+        <LoadError error={soldErrorReasonsError} />
         {!soldHealth ? (
-          <p className="text-muted text-sm">Loading…</p>
+          !soldHealthError && <p className="text-muted text-sm">Loading…</p>
         ) : (
           <>
             <div className="admin-stat-row">
@@ -1156,29 +1125,31 @@ export default function AdminPage(_props: Props) {
       {/* ------------------------------------------------------------------ */}
       <section>
         <h2>Sold Comp Data Freshness</h2>
+        <LoadError error={soldSourceStatsError} />
         {!soldSourceStats ? (
-          <p className="text-muted text-sm">Loading…</p>
+          !soldSourceStatsError && <p className="text-muted text-sm">Loading…</p>
         ) : soldSourceStats.length === 0 ? (
           <p className="text-muted text-sm">No sold comp rows yet.</p>
         ) : (
           <>
             <div className="admin-stat-row" style={{ marginBottom: "1rem" }}>
               <div className="admin-stat">
-                <span className="admin-stat-value">{totalSoldComps.toLocaleString()}</span>
-                <span className="admin-stat-label">total comp rows</span>
+                <span className="admin-stat-value">{freshness.priced.toLocaleString()}</span>
+                <span className="admin-stat-label">priced comps</span>
               </div>
               <div className="admin-stat">
-                <span className={`admin-stat-value ${totalSoldComps > 0 && totalFresh / totalSoldComps >= 0.5 ? "admin-stat-value--good" : "admin-stat-value--warn"}`}>
-                  {totalFresh.toLocaleString()}
+                <span className={`admin-stat-value ${freshness.freshPct == null ? "" : freshness.freshPct >= 50 ? "admin-stat-value--good" : "admin-stat-value--warn"}`}>
+                  {freshness.fresh.toLocaleString()}
+                  {freshness.freshPct != null && ` (${freshness.freshPct}%)`}
                 </span>
                 <span className="admin-stat-label">fresh (≤7d)</span>
               </div>
               <div className="admin-stat">
                 <span
-                  className={`admin-stat-value ${totalPriced > 0 && totalPricedStale > totalPriced * 0.5 ? "admin-stat-value--errors" : ""}`}
+                  className={`admin-stat-value ${freshness.pricedStale > freshness.priced * 0.5 ? "admin-stat-value--errors" : ""}`}
                   title="Rows with a real price whose last check is more than 21 days old. Empty-result placeholders are excluded — they have no price to go stale."
                 >
-                  {totalPricedStale.toLocaleString()}
+                  {freshness.pricedStale.toLocaleString()}
                 </span>
                 <span className="admin-stat-label">stale priced (&gt;21d)</span>
               </div>
@@ -1187,7 +1158,7 @@ export default function AdminPage(_props: Props) {
                   className="admin-stat-value"
                   title="Card+finish rows where no sold data has ever been found (sample_size 0). Expected — most of the catalog has no eBay sold history."
                 >
-                  {totalEmpty.toLocaleString()}
+                  {freshness.empty.toLocaleString()}
                 </span>
                 <span className="admin-stat-label">empty (no data found)</span>
               </div>
@@ -1213,7 +1184,7 @@ export default function AdminPage(_props: Props) {
                     const warn = priced > 0 && row.priced_stale_21d > priced * 0.8;
                     return (
                       <tr key={row.source} className={warn ? "admin-row--warn" : ""}>
-                        <td>{sourceLabel(row.source)}</td>
+                        <td>{soldSourceLabel(row.source)}</td>
                         <td>{row.total.toLocaleString()}</td>
                         <td className={row.fresh_7d > 0 ? "admin-stat-value--good" : ""}>
                           {row.fresh_7d.toLocaleString()}
@@ -1248,8 +1219,9 @@ export default function AdminPage(_props: Props) {
             </span>
           )}
         </h2>
+        <LoadError error={deadLettersError} />
         {!deadLetters ? (
-          <p className="text-muted text-sm">Loading…</p>
+          !deadLettersError && <p className="text-muted text-sm">Loading…</p>
         ) : deadLetters.length === 0 ? (
           <p className="success text-sm">No dead letters — all cards are retrying normally.</p>
         ) : (
@@ -1306,37 +1278,7 @@ export default function AdminPage(_props: Props) {
       {/* ------------------------------------------------------------------ */}
       <section>
         <h2>API Budgets (today)</h2>
-        {!apiBudgets ? (
-          <p className="text-muted text-sm">Loading…</p>
-        ) : (
-          <>
-            <div className="admin-stat-row">
-              <div className="admin-stat">
-                <span className={`admin-stat-value ${apiBudgets.ppt ? budgetClass(apiBudgets.ppt.calls_used, apiBudgets.ppt.daily_cap) : ""}`}>
-                  {apiBudgets.ppt ? pctBar(apiBudgets.ppt.calls_used, apiBudgets.ppt.daily_cap) : "no calls yet"}
-                </span>
-                <span className="admin-stat-label">PPT credits</span>
-              </div>
-              <div className="admin-stat">
-                <span className={`admin-stat-value ${apiBudgets.soldFetch ? budgetClass(apiBudgets.soldFetch.calls_used, apiBudgets.soldFetch.daily_cap) : ""}`}>
-                  {apiBudgets.soldFetch
-                    ? `${pctBar(apiBudgets.soldFetch.calls_used, apiBudgets.soldFetch.daily_cap)} · ${apiBudgets.soldFetch.tokens_available ?? "?"} tokens left`
-                    : "no calls yet"}
-                </span>
-                <span className="admin-stat-label">Sold-fetch calls</span>
-              </div>
-              <div className="admin-stat">
-                <span className={`admin-stat-value ${apiBudgets.browse ? budgetClass(apiBudgets.browse.calls_used, apiBudgets.browse.daily_cap) : ""}`}>
-                  {apiBudgets.browse ? pctBar(apiBudgets.browse.calls_used, apiBudgets.browse.daily_cap) : "no calls yet"}
-                </span>
-                <span className="admin-stat-label">Browse getItem calls</span>
-              </div>
-            </div>
-            <p className="text-muted text-xs" style={{ marginTop: "0.5rem", marginBottom: 0 }}>
-              PPT cap {apiBudgets.ppt?.daily_cap ?? 96}/day · Sold-fetch cap {apiBudgets.soldFetch?.daily_cap ?? 5000}/day · Browse getItem cap {apiBudgets.browse?.daily_cap ?? 400}/day
-            </p>
-          </>
-        )}
+        <ApiBudgetTiles />
       </section>
 
       {/* ------------------------------------------------------------------ */}
@@ -1344,8 +1286,9 @@ export default function AdminPage(_props: Props) {
       {/* ------------------------------------------------------------------ */}
       <section>
         <h2>Observed Sales Coverage (last 30 d)</h2>
+        <LoadError error={observedCoverageError} />
         {!observedCoverage ? (
-          <p className="text-muted text-sm">Loading…</p>
+          !observedCoverageError && <p className="text-muted text-sm">Loading…</p>
         ) : (
           <>
             <div className="admin-stat-row">
@@ -1396,8 +1339,9 @@ export default function AdminPage(_props: Props) {
         <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
           Runs that completed ok=true but had individual card-level failures (items_failed &gt; 0). Those cards kept stale prices.
         </p>
+        <LoadError error={catalogAnomaliesError} />
         {!catalogAnomalies ? (
-          <p className="text-muted text-sm">Loading…</p>
+          !catalogAnomaliesError && <p className="text-muted text-sm">Loading…</p>
         ) : catalogAnomalies.length === 0 ? (
           <p className="success text-sm">No anomalies — all completed runs had zero card failures.</p>
         ) : (
@@ -1453,8 +1397,9 @@ export default function AdminPage(_props: Props) {
             </span>
           )}
         </h2>
+        <LoadError error={cronErrorsError} />
         {!cronErrors ? (
-          <p className="text-muted text-sm">Loading…</p>
+          !cronErrorsError && <p className="text-muted text-sm">Loading…</p>
         ) : cronErrors.length === 0 ? (
           <p className="success text-sm">No HTTP errors from pg_cron in the last 24 h.</p>
         ) : (
@@ -1520,8 +1465,9 @@ export default function AdminPage(_props: Props) {
         <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
           Groups whose nightly tcgcsv ingest failed closed — those sets are running on stale prices. "Acknowledge" marks a known-benign failure (a set tcgcsv dropped, a legitimately unpriced group): the row stays here and stays retryable, it just stops counting toward the digest's catalog_failed_groups WARN until its error changes.
         </p>
+        <LoadError error={failedGroupsError} />
         {!failedGroups ? (
-          <p className="text-muted text-sm">Loading…</p>
+          !failedGroupsError && <p className="text-muted text-sm">Loading…</p>
         ) : failedGroups.length === 0 ? (
           <p className="success text-sm">No failed groups — catalog is clean.</p>
         ) : (
