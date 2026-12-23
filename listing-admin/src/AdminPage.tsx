@@ -6,6 +6,7 @@ import { type Theme } from "./theme";
 import { supabase } from "./supabaseClient";
 import { relativeTime } from "./adminTime";
 import SoldCompOutlierPanel from "./SoldCompOutlierPanel";
+import SealedMsrpPanel from "./SealedMsrpPanel";
 import {
   buildGuardRejectionNotes,
   guardDailyTitle,
@@ -935,6 +936,8 @@ export default function AdminPage(_props: Props) {
       {/* Sold Comp Outliers (bulk review — data-audit PR 9)                    */}
       {/* ------------------------------------------------------------------ */}
       <SoldCompOutlierPanel />
+
+      <SealedMsrpPanel />
 
       <section>
         <h2>

@@ -3144,6 +3144,26 @@ html[data-theme="dark"] .sold-trust-receipt-warn {
 .admin-row--error td { background: rgba(185, 28, 28, 0.04); }
 .admin-row--warn  td { background: rgba(234, 88, 12, 0.04);  }
 
+/* Sealed MSRPs panel. On a phone each product stacks, so its price input stays
+   on screen next to its name instead of off to the right. */
+.sealed-msrp-table a { color: var(--cg-accent); }
+.sealed-msrp-edit { display: flex; gap: 0.5rem; align-items: center; }
+@media (max-width: 640px) {
+  .sealed-msrp-table thead { display: none; }
+  .sealed-msrp-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--neutral-200);
+  }
+  .sealed-msrp-table td { border: 0; padding: 0.2rem 0.4rem; }
+  .sealed-msrp-table td:nth-child(2) { flex: 1 1 80%; }
+  .sealed-msrp-table td:nth-child(3)::before { content: "TCGplayer "; font-size: 0.75rem; }
+  .sealed-msrp-table td:last-child { flex: 1 1 100%; }
+  .sealed-msrp-edit { flex-wrap: wrap; }
+}
+
 /* Status badge */
 .admin-status {
   display: inline-block;
