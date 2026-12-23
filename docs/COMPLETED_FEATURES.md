@@ -40,6 +40,13 @@ records kept for the paper trail their migrations cite).
 - What does a row say when part of it failed to load? "Unknown", never "OK".
 - Row wording? As proposed in the handoff, for example "17,279 priced comps · 10% stale (over 21 days)".
 
+PR 2 UX walkthrough (operator, 2026-12-23): approved as shipped, with no changes asked for. So these stay as they are:
+
+- A row can say "OK" while Health warns about the same stage (dead-letter backlog, observed sales stopped for 3 days).
+- A budget turns orange at 70% used while its row says "OK" until 90%.
+- An unused budget reads "Browse getItem calls No calls yet".
+- Catalog reads "finalized 1d ago" with "Check" past the 26 h limit.
+
 ---
 
 ## Admin health digest at the top of /admin (admin-panel PR 1)
