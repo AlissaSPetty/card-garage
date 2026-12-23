@@ -94,7 +94,7 @@ so they sit outside the ordered sequence until their precondition clears:
 
 | Story | Estimate | Difficulty (1–10) | Blocked on |
 |-------|----------|-------------------|------------|
-| [POST-22 Sealed ROI vs. MSRP](./post-mvp/POST-22-sealed-roi-vs-msrp.md) | S (3–5d) | 3.0 feature / 7.0 data | Partially unblocked 2026-12-22 — curated type-default MSRPs shipped; 380 of 2,721 sealed (14%), leaderboard needs ≥80% |
+| [POST-22 Sealed ROI vs. MSRP](./post-mvp/POST-22-sealed-roi-vs-msrp.md) | S (3–5d) | 3.0 feature / 7.0 data | Badge unblocked 2026-12-22; leaderboard needs ≥80% MSRP coverage of Sword & Shield-onward sealed, now 402 of 1,086 (37%) |
 | [POST-23 User weekly email digest](./post-mvp/POST-23-user-weekly-email-digest.md) | S (3–5d) | 3.5 | No audience — 4 users with collection rows as of 2026-07-25 |
 
 ### Deferred (explicit non-goals v1)

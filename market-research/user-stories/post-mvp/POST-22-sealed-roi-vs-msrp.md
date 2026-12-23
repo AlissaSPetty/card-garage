@@ -36,7 +36,7 @@ what would make it say something instead of listing prices.
 > decision" below). Prod coverage: **380 of 2,721 sealed products (14.0%)**, i.e. 348
 > type defaults + 32 hand-entered. That's enough for the badge (AC #2 null-safe) but well
 > under AC #4's 80% bar for the leaderboard. An operator edit surface to raise coverage is built (2026-12-22,
-> "Sealed MSRPs" on /admin, migration `20261122000000`), not yet on prod. The badge and
+> "Sealed MSRPs" on /admin, migration `20261122000000`, on prod). The badge and
 > leaderboard are not built. The original analysis is kept below for the paper trail.
 
 `pokemon_card_images.retail_price_cents` exists and is **hand-populated with no ingest
@@ -117,8 +117,12 @@ sealed; predicting future appreciation; non-Pokémon sealed.
    never a "0%", a "—" placeholder in a prominent slot, or a broken layout.
 3. The leaderboard ranks only products with known MSRP and states its coverage explicitly
    (e.g. "ranking 412 sealed products with known retail pricing").
-4. MSRP coverage across the sealed catalog is **≥80% before the leaderboard ships**;
+4. MSRP coverage of sealed products **released from Sword & Shield onward (2020-02-07+) is
+   ≥80% before the leaderboard ships**, and the leaderboard ranks only those products;
    below that, the badge may ship alone.
+   *(Operator decision 2026-12-22. The original rule counted the whole catalog, where pricing
+   every SWSH+ product still reaches only ~40%: pre-SWSH and undated products are 60% of it.
+   At the decision: 402 of 1,086 = 37%; 80% needs about 467 more.)*
 5. ROI math is a pure, unit-tested function — not inline JSX arithmetic.
 
 ---
@@ -171,7 +175,7 @@ sealed; predicting future appreciation; non-Pokémon sealed.
 ## Definition of Done
 
 - [x] MSRP source decided, and coverage measured and recorded here (2026-12-22: 380 / 2,721 = 14.0%)
-- [x] Operator edit surface, operator-gated (business rule 4): /admin "Sealed MSRPs", `20261122000000` (built, not yet on prod)
+- [x] Operator edit surface, operator-gated (business rule 4): /admin "Sealed MSRPs", `20261122000000` (on prod 2026-12-22)
 - [ ] Pure ROI helper + Vitest cases (incl. null MSRP, zero/negative change)
 - [ ] Sealed tile + detail badge, null-safe
 - [ ] Leaderboard (only if AC #4 coverage is met)

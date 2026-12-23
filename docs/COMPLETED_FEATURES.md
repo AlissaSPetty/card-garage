@@ -23,7 +23,7 @@ records kept for the paper trail their migrations cite).
 
 ## Sealed MSRP editing on /admin (sealed-msrp-admin)
 
-**Landed:** built 2026-12-22 on branch `sealed-msrp-admin`: commits `53bfaa4` (migration + integration test), `6a6bb72` (panel + Vitest), plus the docs commit. **Not merged. Migration `20261122000000` is not on prod.**
+**Landed:** built 2026-12-22 on branch `sealed-msrp-admin`: commits `53bfaa4` (migration + integration test), `6a6bb72` (panel + Vitest), plus the docs commit. Migration `20261122000000` applied to prod 2026-12-22; code not merged yet.
 
 **What it does (operator's view).** A "Sealed MSRPs" section on /admin shows how many sealed products have an MSRP, overall and by release era, and lists the ones that don't, most valuable first. The operator can type a price for one product, or filter (for example Sword & Shield Elite Trainer Boxes), select them all, and set one price after a preview that says how many will change and how many hand-entered prices will be skipped. "Clear" goes back to the automatic price; "No MSRP" keeps a product blank. A price more than 10x, or less than a tenth of, the TCGplayer price gets a warning but can still be saved.
 
@@ -31,7 +31,9 @@ records kept for the paper trail their migrations cite).
 
 **Verified.** `__tests__/integration/adminSealedMsrp.integration.test.ts` (19 cases, on two local stacks): each action, hand-entered protection and overwrite, a source-only change, override rows, blank/clear/set round trips for a unit and a display, caps, ineligible ids, idempotence, a later refresh, and access as anon / member / operator / service_role. The two older MSRP suites pass with this migration applied on top. Vitest for the helpers and the panel; `tsc`, the build and root Jest pass. On the real local catalog (32.8k rows, 2,654 sealed): counts about 55 ms, the default list about 85 ms, setting 40 products about 30 ms, clearing 40 (runs the refresh) about 240 ms. The panel was rendered in headless Chrome at 1280 and 375 px in both themes with real catalog rows and a stubbed API.
 
-**Not verified.** Not used signed in as an operator against a real API, and not run via `supabase db reset`. Prod timings are unknown. Nothing has been priced yet, so coverage is unchanged.
+The lead then drove the panel as a signed-in operator through a real PostgREST on a throwaway copy of the catalog: filter, bulk set, hand-entered protection, Clear / No MSRP / Save round trip, a later refresh keeping the manual value, and a non-operator refused. On prod as anon after the push: both views and the RPC return 42501, and no MSRP changed (371 `type_default`, 32 `manual`).
+
+**Not verified.** Not used on prod signed in as an operator, and not run via `supabase db reset`. Prod timings are unknown. Nothing has been priced yet, so coverage is unchanged.
 
 ---
 
