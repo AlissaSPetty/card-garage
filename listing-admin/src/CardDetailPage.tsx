@@ -833,8 +833,9 @@ export default function CardDetailPage({
   const setTop3Rows = hasOwnedSetTop3 ? ownedSetTop3 : (setValueRankQuery.data ?? []).slice(0, 3);
   const setTop3Label = hasOwnedSetTop3 ? "Top set cards in your collection" : "Top 3 in this set";
 
-  // Singles-only counts (the rank query filters card_number not-null), which
-  // now matches SetCompletionPage's checklist — the old dedicated query also
+  // Checklist counts (the rank query returns the set's checklist — singles,
+  // numbered-only unless the set has no numbered card; setChecklistRows),
+  // which matches SetCompletionPage's checklist — the old dedicated query also
   // counted sealed products carrying the set name, inflating the total.
   const setCompletionStats = useMemo(() => {
     const setCards = setValueRankQuery.data;

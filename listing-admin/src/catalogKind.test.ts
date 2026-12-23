@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSingleCard } from "./catalogKind";
+import { hasCardNumber, isSingleCard, setChecklistRows, setChecklistRowsBySet } from "./catalogKind";
 import { isSealedProduct } from "./CardPricingPanel";
 
 /**
@@ -54,5 +54,47 @@ describe("isSealedProduct", () => {
     expect(isSealedProduct(row(null, null, "Booster Box"))).toBe(true);
     expect(isSealedProduct(row("4/102", "Rare", "Charizard"))).toBe(false);
     expect(isSealedProduct(null)).toBe(true);
+  });
+});
+
+describe("setChecklistRows (option a: unnumbered singles count only in an all-unnumbered set)", () => {
+  type R = { id: string; card_set: string; card_number: string | null; rarity: string | null; name: string };
+  const r = (id: string, card_number: string | null, rarity: string | null = "Common", name = `Card ${id}`, card_set = "S"): R =>
+    ({ id, card_set, card_number, rarity, name });
+
+  it("an all-unnumbered set (My First Battle style) returns every single, in order", () => {
+    const rows = [r("a", null, "Promo"), r("b", "", "Promo"), r("c", "  ", "Promo")];
+    expect(setChecklistRows(rows).map((x) => x.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("a numbered set with 9 unnumbered energies keeps only the numbered (N unchanged)", () => {
+    const numbered = Array.from({ length: 172 }, (_, i) => r(`n${i}`, `${i + 1}/172`));
+    const energies = Array.from({ length: 9 }, (_, i) => r(`e${i}`, null, "Common", "Grass Energy"));
+    const out = setChecklistRows([...energies.slice(0, 4), ...numbered, ...energies.slice(4)]);
+    expect(out).toHaveLength(172);
+    expect(out.every(hasCardNumber)).toBe(true);
+  });
+
+  it("code cards and sealed product never count, numbered set or not", () => {
+    const code = r("code", null, "Code Card", "Code Card - Booster");
+    const codeByName = r("code2", null, "Promo", "Online Code Card");
+    const sealed = r("box", null, null, "Booster Box");
+    expect(setChecklistRows([r("a", null, "Promo"), code, codeByName, sealed]).map((x) => x.id)).toEqual(["a"]);
+    expect(setChecklistRows([r("n", "1/100"), code, sealed]).map((x) => x.id)).toEqual(["n"]);
+    expect(setChecklistRows([code, sealed])).toEqual([]);
+  });
+
+  it("per-set grouping applies the rule to each set independently", () => {
+    const rows = [
+      r("n1", "1/2", "Common", "A", "Main"),
+      r("e1", null, "Common", "Energy", "Main"),
+      r("m1", null, "Promo", "B", "MFB"),
+      r("m2", null, "Promo", "C", "MFB"),
+      r("x", "9", "Common", "D", ""),
+    ];
+    const bySet = setChecklistRowsBySet(rows);
+    expect([...bySet.keys()]).toEqual(["Main", "MFB"]);
+    expect(bySet.get("Main")!.map((x) => x.id)).toEqual(["n1"]);
+    expect(bySet.get("MFB")!.map((x) => x.id)).toEqual(["m1", "m2"]);
   });
 });

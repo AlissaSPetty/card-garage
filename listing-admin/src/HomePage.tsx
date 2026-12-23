@@ -125,6 +125,10 @@ function useLatestCardsFeature(enabled: boolean) {
           .from("pokemon_card_images")
           .select(TOP_SET_CARDS_SELECT)
           .eq("card_set", setName)
+          // Numbered-only ON PURPOSE (not is_single / setChecklistRows): this is
+          // "chase cards from the newest set", and the newest main set always has
+          // numbered cards, so the unnumbered-set checklist rule (option a,
+          // catalogKind.ts) does not apply; it also keeps unnumbered energies out.
           .not("card_number", "is", null)
           .neq("card_number", "")
           .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })

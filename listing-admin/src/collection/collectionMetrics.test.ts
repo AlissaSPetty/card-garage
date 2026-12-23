@@ -28,6 +28,7 @@ import {
   rawGradedInsight,
   rawGradedSplit,
   setCompletion,
+  setChecklistKey,
   sliceToRange,
   sortHoldings,
   sparklinePoints,
@@ -847,6 +848,27 @@ describe("setCompletion", () => {
 
   it("does not divide by zero on an empty catalog", () => {
     expect(setCompletion("X", [], new Set(), "base").pct).toBe(0);
+  });
+
+  it("matches unnumbered checklist cards (all-unnumbered sets) by id", () => {
+    const mfb = [
+      { id: "m1", cardNumber: null },
+      { id: "m2", cardNumber: "" },
+      { id: "m3", cardNumber: null },
+    ];
+    const owned = new Set(["id:m1", "id:m2"]);
+    const base = setCompletion("My First Battle", mfb, owned, "base");
+    expect(base.owned).toBe(2);
+    expect(base.total).toBe(3);
+  });
+});
+
+describe("setChecklistKey", () => {
+  it("uses the trimmed printed number, else the id, else nothing", () => {
+    expect(setChecklistKey({ id: "x", cardNumber: " 4/102 " })).toBe("4/102");
+    expect(setChecklistKey({ id: "x", cardNumber: null })).toBe("id:x");
+    expect(setChecklistKey({ id: "x", cardNumber: "  " })).toBe("id:x");
+    expect(setChecklistKey({ cardNumber: null })).toBeNull();
   });
 });
 

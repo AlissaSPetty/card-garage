@@ -1,4 +1,4 @@
-import { isSingleCard, type CatalogKindRow } from "./catalogKind";
+import { hasCardNumber, isSingleCard, setChecklistRowsBySet, type CatalogKindRow } from "./catalogKind";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
@@ -120,6 +120,17 @@ type LotCardRow = {
   rarity: string | null;
 };
 
+type SetTotalRow = {
+  id: string;
+  card_set: string | null;
+  card_number: string | null;
+  rarity: string | null;
+  name: string | null;
+};
+
+/** One set's checklist size (setChecklistRows) and whether it is the numbered-only rule. */
+type SetChecklistTotal = { total: number; numberedOnly: boolean };
+
 type SealedCategoryRow = {
   id: string;
   category: string | null;
@@ -229,36 +240,45 @@ export function useCollectionQuickView(
   }, [modeRows, isSealedMode]);
 
   const setTotalsQuery = useQuery({
-    queryKey: ["quick-view-set-totals", ownedSetNames.join(",")],
+    // "v2": the cached value changed shape (number → SetChecklistTotal) when
+    // unnumbered singles joined the checklist rule; the query client persists
+    // to IndexedDB, so the old key's rehydrated numbers must not be read here.
+    queryKey: ["quick-view-set-totals", "v2", ownedSetNames.join(",")],
     enabled: !isSealedMode && ownedSetNames.length > 0,
     queryFn: async () => {
       // Chunked + paged for two reasons: a collector spanning a few hundred
       // sets overflows the URL, and one set's cards alone can exceed
       // PostgREST's 1000-row response cap — an unpaged read silently
       // undercounted every set total past the first thousand rows.
-      const data = await chunkedIn<{ card_set: string | null }>(
+      //
+      // Base table, no card_number filter: it has no `is_single` column, so
+      // singles are classified client-side (isSingleCard) and each set is
+      // narrowed to its checklist (setChecklistRows — numbered-only unless
+      // the set has no numbered card). The few sealed/code rows per set this
+      // now also pages over are cheap; the view would add its per-row
+      // expressions to a read that only needs four narrow columns.
+      const data = await chunkedIn<SetTotalRow>(
         ownedSetNames,
         async (chunk, from, to) => {
           const { data: page, error } = await supabase
             .from("pokemon_card_images")
-            .select("id, card_set")
+            .select("id, card_set, card_number, rarity, name")
             .in("card_set", chunk)
-            .not("card_number", "is", null)
             .order("id", { ascending: true })
             .range(from, to);
           if (error) throw new Error(error.message);
-          return (page ?? []) as { card_set: string | null }[];
+          return (page ?? []) as SetTotalRow[];
         },
       );
       // Plain object, not a Map — the query client persists this to IndexedDB
       // (queryClient.ts), and a Map rehydrates as a plain object with no
       // .get()/.set() methods, breaking on the next page load.
-      const counts: Record<string, number> = {};
-      for (const row of data) {
-        if (!row.card_set) continue;
-        counts[row.card_set] = (counts[row.card_set] ?? 0) + 1;
+      const totals: Record<string, SetChecklistTotal> = {};
+      for (const [setName, rows] of setChecklistRowsBySet(data)) {
+        if (rows.length === 0) continue;
+        totals[setName] = { total: rows.length, numberedOnly: rows.some(hasCardNumber) };
       }
-      return counts;
+      return totals;
     },
   });
 
@@ -494,6 +514,7 @@ export function useCollectionQuickView(
 
       const rarityCounts = new Map<string, number>();
       const ownedUniqueBySet = new Map<string, Set<string>>();
+      const ownedNumberedIds = new Set(modeRows.filter(hasCardNumber).map((r) => r.id));
       for (const row of modeRows) {
         const key = row.card_set ?? "";
         if (key) {
@@ -520,14 +541,21 @@ export function useCollectionQuickView(
       let setsComplete = 0;
       const collectedSets: QuickViewStats["mostCollectedSets"] = [];
       for (const [setName, ownedSet] of ownedUniqueBySet.entries()) {
-        const total = setTotals[setName] ?? 0;
-        if (total > 0 && ownedSet.size >= total) setsComplete += 1;
-        if (total > 0) {
+        const checklist = setTotals[setName];
+        const total = checklist?.total ?? 0;
+        if (total <= 0) continue;
+        // Numerator on the same rule as the denominator: in a set with
+        // numbered cards, an owned unnumbered energy is not on the checklist.
+        const owned = checklist!.numberedOnly
+          ? [...ownedSet].filter((id) => ownedNumberedIds.has(id)).length
+          : ownedSet.size;
+        if (owned >= total) setsComplete += 1;
+        if (owned > 0) {
           collectedSets.push({
             name: setName,
-            owned: ownedSet.size,
+            owned,
             total,
-            pct: Math.round((ownedSet.size / total) * 100),
+            pct: Math.round((owned / total) * 100),
           });
         }
       }
