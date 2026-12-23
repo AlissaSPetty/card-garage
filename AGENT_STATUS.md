@@ -158,11 +158,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## sealed-msrp-admin
 - Status: in-progress
 - Owner: lead (msrp-check-followup session, Agent-Teams mode); IC: ic-specialist (msrp-admin-build)
-- Updated: 2026-12-23T03:45Z
+- Updated: 2026-12-23T03:59Z
 - Task: Item 4a (POST-22): operator-gated /admin panel to set, clear and blank sealed MSRPs, one product or in bulk. Branch `sealed-msrp-admin`. The ROI badge (4b) is a separate later PR.
 - Coverage measured on prod 2026-12-22 (403 of 2,721): SV/ME 319 of 593, SWSH 83 of 493, pre-SWSH 1 of 1,000, undated 0 of 635. Filling every SWSH+ product reaches only ~40%, so AC4's 80% needs an operator decision (e.g. SWSH+ denominator).
-- Next: IC builds migration + panel + tests; lead verifies; operator approves db push + PR.
-- Blocker: none
+- BUILT by IC: 53bfaa4 (migration 20261122000000 + integration test), 6a6bb72 (panel), d8e43c1 (docs).
+- LEAD VERIFIED: read the SQL and panel; re-ran adminSealedMsrp 19/19, sealedDisplayMsrp 102/102, root Jest 1057, vitest 1656, tsc clean. Drove the real panel as a signed-in operator against a throwaway DB copy + PostgREST (since removed): filter, bulk set, manual protection, clear / No MSRP / save round trip, later refresh keeps manual, non-operator refused. No overflow at 375 px.
+- Data trap: SWSH ETB filter also returns Pokemon Center ETBs and a "[Set of 2]"; exclude them ("-center -set") before a bulk price.
+- Next: operator approves `supabase db push` (first), then branch push + PR.
+- Blocker: operator approval to land
 
 ## sealed-display-msrp
 - Status: done
