@@ -155,12 +155,22 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
+## sealed-display-msrp
+- Status: blocked
+- Owner: lead (msrp-check-followup session, Agent-Teams mode)
+- Updated: 2026-12-23T03:27Z
+- Task: Item 2 of the sealed-MSRP follow-ups: display MSRP = unit MSRP x N. Branch `sealed-display-msrp`.
+- Measured on prod (2026-12-22): 94 `*Display*` rows in the sealed view, 0 with an MSRP. 23 have a unit type with a seeded price: 15 SV/ME Build & Battle, 7 SV/ME Booster Bundle, 1 Temporal Forces 3-pack blister. The other 71 have no unit price (mini tins, SWSH and older Build & Battle, theme/battle decks, stacking and Poke Ball tins, pin collections, ...).
+- Proposed N (retailer listings; no official source): Build & Battle 10, Booster Bundle 10, 3-pack blister 12. Name variant to handle: "Build & Battle Display" (no "Box"). "Display Case" must stay unpriced. Local stacks predate 20261115000000 and have no display rows, so the build needs that migration applied in the test transaction.
+- Next: after sign-off, delegate the migration + integration test to an ic-specialist.
+- Blocker: operator sign-off on each N, and on the Chaos Rising / mini tin questions.
+
 ## sealed-msrp-estimate-label
-- Status: in-progress
+- Status: done
 - Owner: msrp-check-followup session (direct mode)
-- Updated: 2026-12-23T03:14Z
+- Updated: 2026-12-23T03:27Z
 - Task: Item 1 of the sealed-MSRP follow-ups. Label `type_default` MSRPs as "Typical MSRP ≈ $X" on card detail, sealed grid and the /collection footer. Frontend only, no migration. Built and tested on branch `msrp-check-followup`.
-- Next: PR #156 open; operator merges (merge deploys the app).
+- Next: none. SHIPPED in PR #156 (merged 2026-12-23). Operator still to eyeball the signed-in /collection MSRP footer.
 - Blocker: none
 
 ## post-22-story-docs
@@ -186,7 +196,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Not verified: prod, `supabase db reset` from scratch, UI doesn't flag defaults as estimates.
 - PR #153 open (branch pushed 2026-12-22, operator-approved).
 - `supabase db push` applied 20261120000000 to prod 2026-12-22 (operator-approved; dry-run showed only this migration). Verified as anon on prod: 348 type_default rows (prod catalog newer than local 336), 32 manual, 0 override; sample Flowing Fists pack 449 / box 16164 / checklane 449; rpc refresh 401; sealed_retail_price_default SELECT 42501. schema-drift re-run (it failed pre-push by design). Workers Builds card-garage-app fails on ALL PR branches (#146-#153), passes on main — pre-existing, not this PR.
-- Follow-ups (each its own workstream): UI marks type_default MSRP as an estimate (in progress: `sealed-msrp-estimate-label`); display unit x N MSRP; Best Buy regularPrice cross-check feed (needs dev key). (POST-22 story doc: done, PR #154.)
+- Follow-ups (each its own workstream): UI marks type_default MSRP as an estimate (done, PR #156); display unit x N MSRP; Best Buy regularPrice cross-check feed (needs dev key). (POST-22 story doc: done, PR #154.)
 - Blocker: none
 
 ## graded-binder-writes

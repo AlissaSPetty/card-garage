@@ -53,7 +53,7 @@ Browser pass as a free-tier binder collaborator (2026-12-20, headless Chromium a
 
 ## Estimated MSRPs are labelled "Typical MSRP" (sealed-msrp-estimate-label)
 
-**Landed:** built 2026-12-22 on branch `msrp-check-followup`; not merged yet. Frontend only, no migration.
+**Landed:** built 2026-12-22, merged as PR #156 (2026-12-23 UTC). Frontend only, no migration.
 
 **What it does (user's view).** A sealed product whose MSRP is the standard price for its product type (`retail_price_source = 'type_default'`) shows "Typical MSRP ≈ $161.64" with a tooltip, on card detail and in the sealed grid. Hand-entered and override MSRPs still read "MSRP $179.99". `/collection`'s premium-over-MSRP line says how many of its MSRPs are typical ones.
 
