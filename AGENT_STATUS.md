@@ -150,7 +150,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## sealed-msrp-source
 - Status: paused
 - Owner: lead (msrp-check session, Agent-Teams mode); ICs: ic-specialist (msrp-build), ic-generalist (msrp-research)
-- Updated: 2026-12-22T05:27Z
+- Updated: 2026-12-23T02:48Z
 - Task: Populate `pokemon_card_images.retail_price_cents` (sealed MSRP; today hand-entered only, ~nil coverage, used as sealed sold-guard fallback baseline + card-detail MSRP cell). Branch `msrp-check`.
 - Decisions (operator, 2026-12-10): Pokémon Center daily scrape REJECTED as infeasible — Incapsula blocks every request (search, sitemap) even from a residential IP with a browser UA; robots.txt disallows /prices /items. Approach: curated product-type → MSRP defaults + per-product overrides, backfilled into retail_price_cents (never overwriting a hand-entered value). Plus: research a legitimately crawlable second MSRP source.
 - Research DONE (msrp-research): no clean ToS-safe true-MSRP feed. Ruled out: pokemon.com (Incapsula, same as PC), tcgcsv (no MSRP field), PriceCharting/PPT (market price, not MSRP), Target/Walmart/GameStop (bot walls or no public API, scrape-only), Amazon PA-API (needs affiliate sales history; ListPrice != MSRP). Catalog has no UPC/GTIN column, so any feed matches on name+set. Top candidate: Best Buy Products API (free key, regularPrice vs salePrice) — coverage UNVERIFIED without a key. Recommend it as a cross-check feed, not an overwrite.
@@ -161,7 +161,8 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Operator 2026-12-22: all remaining seed MSRPs approved (incl. SV/ME PC ETB $59.99, 3-pack $14.99); existing hand-entered values (ME ETB/bundle/box, Chaos Rising B&B $49.99) kept as manual.
 - Not verified: prod, `supabase db reset` from scratch, UI doesn't flag defaults as estimates.
 - PR #153 open (branch pushed 2026-12-22, operator-approved).
-- Next: operator approves `supabase db push` of 20261120000000 + merges PR #153; Best Buy cross-check parked.
+- `supabase db push` applied 20261120000000 to prod 2026-12-22 (operator-approved; dry-run showed only this migration). Verified as anon on prod: 348 type_default rows (prod catalog newer than local 336), 32 manual, 0 override; sample Flowing Fists pack 449 / box 16164 / checklane 449; rpc refresh 401; sealed_retail_price_default SELECT 42501. schema-drift re-run (it failed pre-push by design). Workers Builds card-garage-app fails on ALL PR branches (#146-#153), passes on main — pre-existing, not this PR.
+- Next: operator merges PR #153. Best Buy cross-check parked.
 - Blocker: none
 
 ## graded-binder-writes
