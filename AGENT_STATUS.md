@@ -55,11 +55,11 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Blocker: none
 
 ## catalog-orphans-edge
-- Status: paused
+- Status: done
 - Owner: card-garage lead (this session), IC: ic-specialist
-- Updated: 2026-12-20T18:37Z
+- Updated: 2026-12-22T05:20Z
 - Task: Follow-up 2 of catalog-orphans: Deno edge code still treats blank card_number as sealed. Add a shared `isSingleCard` (mirror of SQL `catalog_is_single` / `catalogKind.ts`), give unnumbered singles a numberless name+set eBay query and listing title, switch `market_comps`, `browse_item_qty`, `portfolio-snapshot` (+select rarity,name). Branch `catalog-orphans-edge`. Edge only: no migration, deploys via CI on merge.
-- Next: IC done (bce9999); lead verified: root jest 1057/1057, listing-admin tsc -b clean + vitest 1559/1559. Awaiting operator OK to push/merge (edge deploys via CI). Open follow-ups: SQL enqueuers still blank-number based (high-value backfill skips unnumbered singles; sealed enqueuer queues them).
+- Next: IC done (bce9999); lead verified: root jest 1057/1057, listing-admin tsc -b clean + vitest 1559/1559. LANDED: merged as PR #149 (433c160) 2026-12-22; CI deploy-functions succeeded. Open follow-up (tracked in TEMP_CATALOG_ORPHANS_FOLLOWUP.md, follow-up 4): SQL enqueuers still blank-number based (high-value backfill skips unnumbered singles; sealed enqueuer queues them).
 - Blocker: none
 
 ## catalog-orphans
@@ -154,6 +154,24 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - LANDED: commit `cd6525b` on collaborative-binders, merged + pushed to origin/main. `supabase db push` applied migration `20261042000000`. tsc clean, 873/873 vitest. 5 files (+565/-2). No browser pass run yet.
 
 ## Active workstreams
+
+## sealed-msrp-source
+- Status: done
+- Owner: lead (msrp-check session, Agent-Teams mode); ICs: ic-specialist (msrp-build), ic-generalist (msrp-research)
+- Updated: 2026-12-23T02:55Z
+- Task: SHIPPED. PR #153 merged 2026-12-23; migration 20261120000000 applied to prod 2026-12-22 (348 type defaults, 32 manual). Details: docs/COMPLETED_FEATURES.md.
+- Decisions (operator, 2026-12-10): Pokémon Center daily scrape REJECTED as infeasible — Incapsula blocks every request (search, sitemap) even from a residential IP with a browser UA; robots.txt disallows /prices /items. Approach: curated product-type → MSRP defaults + per-product overrides, backfilled into retail_price_cents (never overwriting a hand-entered value). Plus: research a legitimately crawlable second MSRP source.
+- Research DONE (msrp-research): no clean ToS-safe true-MSRP feed. Ruled out: pokemon.com (Incapsula, same as PC), tcgcsv (no MSRP field), PriceCharting/PPT (market price, not MSRP), Target/Walmart/GameStop (bot walls or no public API, scrape-only), Amazon PA-API (needs affiliate sales history; ListPrice != MSRP). Catalog has no UPC/GTIN column, so any feed matches on name+set. Top candidate: Best Buy Products API (free key, regularPrice vs salePrice) — coverage UNVERIFIED without a key. Recommend it as a cross-check feed, not an overwrite.
+- Build DONE (msrp-build, 21da412 migration 20261114000000 + integration test, 64e3cc8 docs): `retail_price_source` provenance (manual > override > feed:* > type_default; trigger tags any untagged hand edit manual), `sealed_retail_price_default` (type x effective_from era) + `sealed_retail_price_override` (operator-read RLS), narrow `sealed_msrp_product_type()`, `refresh_sealed_retail_price_defaults()` DEFINER w/ inv-#9 revoke, pg_cron 01:55 + 07:55 UTC. Real catalog: 245/2,933 sealed get a default; 32 existing values kept manual; only 6 no-TCG-price products gain a sold-guard baseline (main win is display).
+- LEAD VERIFIED: re-ran integration test myself against supabase_db_ssplit-tcgcard, 53/53, stack left unmodified (no cron row / column after); read trigger + refresh; confirmed no Edge/ingest writer sets retail_price_cents (trigger can't mis-tag catalog upserts).
+- REFRESHED 2026-12-22 (msrp-refresh IC): merged origin/main (e822bd0, doc conflicts only), migration RENUMBERED 20261114000000 -> 20261120000000 (032e192; main owns 20261114000000 cron_http_monitor). No code change needed vs main 20261115-19 (displays get 0 defaults, 0 singles). Coverage unchanged: 245 defaults. LEAD VERIFIED: no conflict markers, integration 53/53 re-run by lead; IC: root jest 1057, vitest 1559, tsc clean.
+- Operator price decisions 2026-12-22: single-pack checklane blister = booster pack price (SWSH $3.99, SV/ME $4.49); SV/ME Build & Battle Box $21.99. Seed updated; coverage 245 -> 336 defaults (14 no-TCG-price products gain a sold-guard baseline). Integration 53/53. Operator hand-entered Chaos Rising B&B $49.99 stays manual (conflicts with the $21.99 default).
+- Operator 2026-12-22: all remaining seed MSRPs approved (incl. SV/ME PC ETB $59.99, 3-pack $14.99); existing hand-entered values (ME ETB/bundle/box, Chaos Rising B&B $49.99) kept as manual.
+- Not verified: prod, `supabase db reset` from scratch, UI doesn't flag defaults as estimates.
+- PR #153 open (branch pushed 2026-12-22, operator-approved).
+- `supabase db push` applied 20261120000000 to prod 2026-12-22 (operator-approved; dry-run showed only this migration). Verified as anon on prod: 348 type_default rows (prod catalog newer than local 336), 32 manual, 0 override; sample Flowing Fists pack 449 / box 16164 / checklane 449; rpc refresh 401; sealed_retail_price_default SELECT 42501. schema-drift re-run (it failed pre-push by design). Workers Builds card-garage-app fails on ALL PR branches (#146-#153), passes on main — pre-existing, not this PR.
+- Follow-ups (each its own workstream): UI marks type_default MSRP as an estimate; display unit x N MSRP; Best Buy regularPrice cross-check feed (needs dev key); POST-22 story doc still says BLOCKED / "no automated writer" — record the decision there.
+- Blocker: none
 
 ## graded-binder-writes
 - Status: done

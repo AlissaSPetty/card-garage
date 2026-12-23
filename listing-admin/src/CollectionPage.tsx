@@ -179,8 +179,9 @@ export default function CollectionPage({ session }: Props) {
 
   /**
    * Premium-over-MSRP, rendered only when some holding actually has an MSRP.
-   * `retail_price_cents` is hand-entered with no ingest writer, so this is
-   * expected to be absent in practice — a zero-filled row would read as a
+   * `retail_price_cents` covers only hand-entered values, overrides and the
+   * clean product types with a curated default (20261120000000), so it is
+   * often absent — a zero-filled row would read as a
    * finding rather than as no data.
    */
   const msrpPremiumNote = useMemo(() => {
