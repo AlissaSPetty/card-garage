@@ -156,14 +156,15 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## sealed-display-msrp
-- Status: blocked
-- Owner: lead (msrp-check-followup session, Agent-Teams mode)
-- Updated: 2026-12-23T03:27Z
+- Status: in-progress
+- Owner: lead (msrp-check-followup session, Agent-Teams mode); IC: ic-specialist (display-msrp-build)
+- Updated: 2026-12-23T03:34Z
 - Task: Item 2 of the sealed-MSRP follow-ups: display MSRP = unit MSRP x N. Branch `sealed-display-msrp`.
 - Measured on prod (2026-12-22): 94 `*Display*` rows in the sealed view, 0 with an MSRP. 23 have a unit type with a seeded price: 15 SV/ME Build & Battle, 7 SV/ME Booster Bundle, 1 Temporal Forces 3-pack blister. The other 71 have no unit price (mini tins, SWSH and older Build & Battle, theme/battle decks, stacking and Poke Ball tins, pin collections, ...).
-- Proposed N (retailer listings; no official source): Build & Battle 10, Booster Bundle 10, 3-pack blister 12. Name variant to handle: "Build & Battle Display" (no "Box"). "Display Case" must stay unpriced. Local stacks predate 20261115000000 and have no display rows, so the build needs that migration applied in the test transaction.
-- Next: after sign-off, delegate the migration + integration test to an ic-specialist.
-- Blocker: operator sign-off on each N, and on the Chaos Rising / mini tin questions.
+- Operator sign-off 2026-12-22: N = 10 / 10 / 12 approved; Chaos Rising display uses the $21.99 standard x 10 = $219.90 (its hand-entered $49.99 single-box value stays manual, operator to recheck); mini tins deferred to a later PR.
+- Approved N (retailer listings; no official source): Build & Battle 10, Booster Bundle 10, 3-pack blister 12. Name variant to handle: "Build & Battle Display" (no "Box"). "Display Case" must stay unpriced. Local stacks predate 20261115000000 and have no display rows, so the build needs that migration applied in the test transaction.
+- Next: IC builds migration + integration test; lead verifies; operator approves db push + PR.
+- Blocker: none
 
 ## sealed-msrp-estimate-label
 - Status: done
