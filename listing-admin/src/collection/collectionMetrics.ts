@@ -1091,7 +1091,24 @@ export type SetCompletionRow = {
   remaining: number;
 };
 
-export type SetCatalogCard = { cardNumber: string | null };
+/**
+ * One checklist card. `id` is the catalog row id; it is what an UNNUMBERED
+ * checklist card (a set made entirely of unnumbered cards — see
+ * setChecklistRows in catalogKind.ts) is matched on, since it has no number.
+ */
+export type SetCatalogCard = { id?: string; cardNumber: string | null };
+
+/**
+ * The key both sides of the completion fraction are matched on: the printed
+ * number when there is one (so the several finishes/rows sharing a number
+ * count as one owned card, as before), else the card id. Blank numbers are
+ * unnumbered, matching `isSingleCard`. `null` when there is nothing to match.
+ */
+export function setChecklistKey(card: { id?: string | null; cardNumber: string | null | undefined }): string | null {
+  const number = (card.cardNumber ?? "").trim();
+  if (number !== "") return number;
+  return card.id ? `id:${card.id}` : null;
+}
 
 /**
  * Completion for one set under the selected keying.
@@ -1111,9 +1128,10 @@ export function setCompletion(
     (c) => mode === "art" || isBaseSetNumber(c.cardNumber),
   );
   const total = inScope.length;
-  const owned = inScope.filter(
-    (c) => c.cardNumber != null && ownedCardNumbers.has(c.cardNumber),
-  ).length;
+  const owned = inScope.filter((c) => {
+    const key = setChecklistKey(c);
+    return key != null && ownedCardNumbers.has(key);
+  }).length;
   return {
     setName,
     owned,

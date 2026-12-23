@@ -64,7 +64,14 @@ export default function SetCompletionPanel({
     for (const [setName, catalog] of catalogBySet) {
       const owned = ownedBySet.get(setName);
       if (owned == null || catalog.length === 0) continue;
-      out.push(setCompletion(setName, catalog, owned, mode));
+      // Owning only off-checklist cards (e.g. an unnumbered energy in a
+      // numbered set — setChecklistRows) is not progress on the set. Checked
+      // in "art" mode (whole checklist) so the base toggle alone never hides
+      // a set whose owned cards are all secrets.
+      if (mode !== "art" && setCompletion(setName, catalog, owned, "art").owned === 0) continue;
+      const row = setCompletion(setName, catalog, owned, mode);
+      if (mode === "art" && row.owned === 0) continue;
+      out.push(row);
     }
     // Closest to done first — the sets a collector is most likely to act on.
     return out.sort((a, b) => b.pct - a.pct);

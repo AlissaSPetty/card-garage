@@ -1,6 +1,6 @@
 import { supabase } from "./supabaseClient";
 import { ID_CHUNK, chunkedIn } from "./idChunks";
-import { IS_SINGLE_COLUMN } from "./catalogKind";
+import { IS_SINGLE_COLUMN, setChecklistRows } from "./catalogKind";
 import { hasNumberTerm, parseCardSearchQuery } from "./cardSearchQuery";
 import {
   ilikeContainsPattern,
@@ -355,16 +355,23 @@ export function fetchSetValueRankRows(args: { card_set: string }): Promise<SetVa
   return supabase
     .from("pokemon_card_images_with_market_activity")
     .select("id, rarity, name, image_url, card_number, tcgplayer_price_cents")
-    .not("card_number", "is", null)
-    .neq("card_number", "")
+    // Singles (incl. unnumbered, 20261116000000), then narrowed to the set's
+    // checklist client-side — numbered-only unless the set has no numbered
+    // card (setChecklistRows, catalogKind.ts).
+    .eq(IS_SINGLE_COLUMN, true)
     .eq("card_set", card_set)
     .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
     .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
     .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
+    // Total tie-break: an all-unnumbered set has null sort keys, and equal
+    // prices would otherwise rank differently across the grid badge and the
+    // detail page (two separate fetches).
+    .order("name", { ascending: true })
+    .order("id", { ascending: true })
     .limit(2000)
     .then(({ data, error: e }) => {
       if (e) throw e;
-      return (Array.isArray(data) ? data : []) as SetValueRankRow[];
+      return setChecklistRows((Array.isArray(data) ? data : []) as SetValueRankRow[]);
     }) as Promise<SetValueRankRow[]>;
 }
 
@@ -395,8 +402,10 @@ export function fetchCardsForSet(args: { card_set: string }): Promise<SetComplet
   return supabase
     .from("pokemon_card_images_with_market_activity")
     .select(SET_COMPLETION_CARD_SELECT)
-    .not("card_number", "is", null)
-    .neq("card_number", "")
+    // Same membership as fetchSetValueRankRows: singles, narrowed to the
+    // set's checklist (setChecklistRows). An all-unnumbered set has null
+    // card_number_sort_* keys, so it falls through to name order.
+    .eq(IS_SINGLE_COLUMN, true)
     .eq("card_set", card_set)
     .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
     .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
@@ -404,7 +413,7 @@ export function fetchCardsForSet(args: { card_set: string }): Promise<SetComplet
     .limit(2000)
     .then(({ data, error: e }) => {
       if (e) throw e;
-      return (data ?? []) as SetCompletionCardRow[];
+      return setChecklistRows((data ?? []) as SetCompletionCardRow[]);
     }) as Promise<SetCompletionCardRow[]>;
 }
 

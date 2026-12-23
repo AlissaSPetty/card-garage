@@ -198,21 +198,48 @@ describe("useCardSparklines", () => {
 });
 
 describe("useSetCatalog", () => {
-  it("counts only numbered cards, per set, as the completion denominator", async () => {
+  it("counts only numbered singles when the set has any, per set, as the denominator", async () => {
     queue("pokemon_card_images", [
-      { id: "1", card_number: "1" },
-      { id: "2", card_number: "2" },
+      { id: "1", card_number: "1", rarity: "Common", name: "Bulbasaur" },
+      { id: "2", card_number: "2", rarity: "Common", name: "Ivysaur" },
+      // An unnumbered energy in a numbered set is NOT on the checklist.
+      { id: "e", card_number: null, rarity: "Common", name: "Grass Energy" },
+      // Sealed product (no rarity) never counts.
+      { id: "box", card_number: null, rarity: null, name: "Booster Box" },
     ]);
 
     const { result } = renderHook(() => useSetCatalog(["Base Set"]), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    expect(result.current.data!.get("Base Set")).toHaveLength(2);
+    expect(result.current.data!.get("Base Set")).toEqual([
+      { id: "1", cardNumber: "1" },
+      { id: "2", cardNumber: "2" },
+    ]);
     const ops = requestsTo("pokemon_card_images")[0]!.ops;
-    expect(ops.not).toEqual(["card_number", "is", null]);
+    // No server-side card_number filter any more: unnumbered singles are
+    // classified client-side (the base table has no is_single column).
+    expect(ops.not).toBeUndefined();
+    expect(ops.select).toEqual(["id, card_number, rarity, name"]);
     // A tiebreak is required: card_number repeats within a set, and a
     // non-total order makes page 2 of the denominator undefined.
     expect(ops.order?.[0]).toBe("id");
+  });
+
+  it("checklists an all-unnumbered set by every single, excluding code cards", async () => {
+    queue("pokemon_card_images", [
+      { id: "m1", card_number: null, rarity: "Promo", name: "Pikachu" },
+      { id: "m2", card_number: "", rarity: "Promo", name: "Charmander" },
+      { id: "code", card_number: null, rarity: "Code Card", name: "Code Card" },
+      { id: "box", card_number: null, rarity: null, name: "My First Battle" },
+    ]);
+
+    const { result } = renderHook(() => useSetCatalog(["My First Battle"]), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(result.current.data!.get("My First Battle")).toEqual([
+      { id: "m1", cardNumber: null },
+      { id: "m2", cardNumber: "" },
+    ]);
   });
 });
 

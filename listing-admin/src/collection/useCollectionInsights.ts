@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../supabaseClient";
 import type { PortfolioLine } from "../usePortfolioValuation";
 import type { GradedSummaryRow } from "../gradedSummaries";
-import { holdingKey, isGraded, isBaseSetNumber } from "./collectionMetrics";
+import { holdingKey, isGraded, isBaseSetNumber, setChecklistKey } from "./collectionMetrics";
+import { setChecklistRows } from "../catalogKind";
 
 /**
  * useCollectionInsights.ts — the enrichment reads behind the `/collection`
@@ -234,19 +235,26 @@ export function useGradingCandidateSummaries(cardIds: readonly string[], enabled
 // Set completion catalogue
 // ---------------------------------------------------------------------------
 
-export type SetCatalogEntry = { cardNumber: string | null };
+export type SetCatalogEntry = { id: string; cardNumber: string | null };
 
 /**
- * Card numbers for the sets the user collects, which is all the completion
+ * The checklist for the sets the user collects, which is all the completion
  * module needs: the owned side comes from holdings already in memory, and the
  * base/art keying is a function of the printed fraction alone.
  *
- * Only two narrow columns are selected and only for the user's top sets —
+ * Only narrow columns are selected and only for the user's top sets —
  * pulling whole card rows for a dozen 250-card sets to render six progress
  * bars would be the single heaviest request on the page.
+ *
+ * Base table, so no `is_single` column: every row of the set is paged in
+ * (sealed/code rows included — a handful per set) and narrowed client-side by
+ * setChecklistRows — singles only, numbered-only unless the set has no
+ * numbered card. `rarity` + `name` are selected because isSingleCard needs
+ * them to recognise an unnumbered single.
  */
 export function useSetCatalog(setNames: readonly string[]) {
-  const key = ["collection-set-catalog", setNames.join("|")] as const;
+  // "v2": entries gained `id` and the unnumbered-set rule (query is persisted).
+  const key = ["collection-set-catalog", "v2", setNames.join("|")] as const;
   return useQuery({
     queryKey: key,
     enabled: setNames.length > 0,
@@ -254,31 +262,41 @@ export function useSetCatalog(setNames: readonly string[]) {
     queryFn: async (): Promise<Map<string, SetCatalogEntry[]>> => {
       const bySet = new Map<string, SetCatalogEntry[]>();
       for (const setName of setNames) {
-        const entries: SetCatalogEntry[] = [];
+        const rows: SetCatalogRow[] = [];
         for (let from = 0; ; from += PAGE_SIZE) {
           const { data, error } = await supabase
             .from("pokemon_card_images")
-            .select("id, card_number")
+            .select("id, card_number, rarity, name")
             .eq("card_set", setName)
-            .not("card_number", "is", null)
             // `card_number` alone is not unique within a set (reprints, the
-            // same number across finishes), and a non-total order makes the
-            // second page's contents undefined — which here would shift the
-            // set-completion DENOMINATOR. `id` breaks every tie.
+            // same number across finishes, and null for unnumbered rows), and
+            // a non-total order makes the second page's contents undefined —
+            // which here would shift the set-completion DENOMINATOR. `id`
+            // breaks every tie.
             .order("card_number", { ascending: true })
             .order("id", { ascending: true })
             .range(from, from + PAGE_SIZE - 1);
           if (error) throw new Error(error.message);
-          const page = (data ?? []) as { card_number: string | null }[];
-          entries.push(...page.map((r) => ({ cardNumber: r.card_number })));
+          const page = (data ?? []) as SetCatalogRow[];
+          rows.push(...page);
           if (page.length < PAGE_SIZE) break;
         }
-        bySet.set(setName, entries);
+        bySet.set(
+          setName,
+          setChecklistRows(rows).map((r) => ({ id: r.id, cardNumber: r.card_number })),
+        );
       }
       return bySet;
     },
   });
 }
+
+type SetCatalogRow = {
+  id: string;
+  card_number: string | null;
+  rarity: string | null;
+  name: string | null;
+};
 
 // ---------------------------------------------------------------------------
 // Watchlist cards (followed but not owned)
@@ -519,18 +537,25 @@ export function useCollectionInsights(
 }
 
 /**
- * Owned card numbers per set, the numerator side of set completion. Built from
- * holdings already in memory, so it costs nothing and stays in sync with the
- * quantity steppers.
+ * Owned checklist keys per set, the numerator side of set completion. Built
+ * from holdings already in memory, so it costs nothing and stays in sync with
+ * the quantity steppers.
+ *
+ * Keyed by `setChecklistKey`: the printed number for a numbered card, the card
+ * id for an unnumbered one — so a set made entirely of unnumbered cards can be
+ * completed. An owned unnumbered card in a NUMBERED set contributes an id key
+ * that matches nothing on that set's (numbered-only) checklist.
  */
 export function ownedCardNumbersBySet(
   lines: readonly PortfolioLine[],
 ): Map<string, Set<string>> {
   const bySet = new Map<string, Set<string>>();
   for (const line of lines) {
-    if (line.isSealed || line.cardSet == null || line.cardNumber == null) continue;
+    if (line.isSealed || line.cardSet == null) continue;
+    const key = setChecklistKey({ id: line.cardId, cardNumber: line.cardNumber });
+    if (key == null) continue;
     const set = bySet.get(line.cardSet) ?? new Set<string>();
-    set.add(line.cardNumber);
+    set.add(key);
     bySet.set(line.cardSet, set);
   }
   return bySet;
