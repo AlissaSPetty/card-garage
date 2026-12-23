@@ -69,7 +69,7 @@ export function sealedCategoryKey(category: string | null | undefined): string {
  *
  * A holding with no row is normal, not an error: ownership is decided by
  * `PortfolioLine.isSealed` (a blank card_number), while the sealed catalog view
- * additionally excludes bulk `case`/`display` SKUs. So an owned "Booster Box
+ * additionally excludes bulk `case` SKUs. So an owned "Booster Box
  * Case" counts as sealed value and has no catalog row. Keeping the looser
  * ownership predicate is deliberate — it must never drop something the
  * collector owns — and the missing row lands in Other.
