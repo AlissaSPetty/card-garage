@@ -49,8 +49,8 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## admin-panel-rebuild
 - Status: in-progress
 - Owner: operator session, built directly (mode b)
-- Updated: 2026-12-23T05:25Z
-- Task: PR 1 merged (#161). PR 2, pipeline table and panel removals, on branch `admin-panel-plan-pr2`. The rest of the planned PR 2 is split out as PR 2b. Client only, no migration.
+- Updated: 2026-12-23T21:00Z
+- Task: PR 1 (#161) and PR 2 (#162) merged. PR 2b, refused-prices line, cron errors, failed groups and run log, on branch `admin-panel-pr2b`. Client only, no migration.
 - Next: test kit, review loop and UX walkthrough, then open the PR.
 - Blocker: none
 

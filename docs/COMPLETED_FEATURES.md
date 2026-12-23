@@ -21,9 +21,30 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Quieter health sections on /admin (admin-panel PR 2b)
+
+**Landed:** built 2026-12-23 on branch `admin-panel-pr2b`, not yet merged. Frontend only, no migration.
+
+**What it does (user's view).** The rest of the health part of `/admin` shows only what needs a look. Refused sold prices are one line, with a warning when 2% or more of the last day's checks are refused; the charts and recent rows open on request. Failed scheduled jobs (7 days, one row per job) and failed catalog groups appear only when there are any. The run log is a summary with the full table behind a toggle. In the Pipeline table, Sold worker and Observed sales now say "Check" when Health warns about them. The refused-prices daily chart used mixed scales, which flattened tall bars; it now uses one.
+
+**Surfaces.** `listing-admin/src/admin/` (`GuardSummary.tsx`, `CronErrorsPanel.tsx`, `cronErrors.ts`, `FailedGroupsPanel.tsx`, `IngestRunLog.tsx`, `PipelineTable.tsx`); `guardRejectionNotes.ts`, `AdminPage.tsx` (layout only now), `styles.css`.
+
+**Verified.** Vitest for every rule and each query failing alone; `tsc`, build and root Jest.
+
+**Not verified.** Not opened on prod.
+
+**Decisions.** D1 to D13 are in the PR 1 entry below. PR 2b handoff answers (operator, 2026-12-23):
+
+- Should a pipeline row say "Check" when Health warns about the same stage? Yes, for the dead-letter backlog (Sold worker) and observed sales stopped for 3 days (Observed sales). Replaces the PR 2 walkthrough answer for those two. Sold prices can still say "OK" under some Health warnings.
+- Change "Browse getItem calls No calls yet"? Yes, to "Browse getItem calls: none yet". Replaces the PR 2 walkthrough answer.
+- Fix the scale of the refused-prices daily chart in this PR? Yes.
+- Accept about 3,100 lines, against 2,800 before? Yes, no further split.
+
+---
+
 ## Admin pipeline table on /admin (admin-panel PR 2)
 
-**Landed:** built 2026-12-23 on branch `admin-panel-plan-pr2`, not yet merged. Frontend only, no migration.
+**Landed:** built 2026-12-23, merged as PR #162 (2026-12-23 UTC). Frontend only, no migration.
 
 **What it does (user's view).** Under Health, `/admin` has one Pipeline table in place of five sections. Each stage (catalog, sold worker, sold prices, observed sales, deal coverage, API budgets) is a row that says where it stands and whether to look into it: OK, Check, or Unknown when part of it couldn't load. Sold prices, observed sales and deal coverage show a 30-day trend, with a gap on days the health check didn't run. The Dead Letters and Catalog Ingest Anomalies sections are gone; the dead-letter count is in the Sold worker row.
 

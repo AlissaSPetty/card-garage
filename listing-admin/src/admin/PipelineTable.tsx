@@ -119,7 +119,11 @@ function CatalogRow() {
   );
 }
 
-function SoldWorkerRow() {
+/** Whether the newest digest warned about this. False without a digest: the Deal coverage row reports that. */
+const warned = (latest: DigestTrendRow | undefined, code: string) =>
+  latest?.issues.some((i) => i.code === code) ?? false;
+
+function SoldWorkerRow({ latest }: { latest: DigestTrendRow | undefined }) {
   const healthQuery = useQuery({
     queryKey: ["admin-sold-health"],
     queryFn: async () => {
@@ -181,6 +185,7 @@ function SoldWorkerRow() {
       status={stageStatus([
         check(health, healthError, workerInTrouble),
         check(queue, queueError, () => stuck > 0),
+        warned(latest, "dead_letter_backlog"),
       ])}
     >
       {(summary || reasons.length > 0) && (
@@ -229,7 +234,7 @@ function SoldPricesRow({ trend }: { trend: ReactNode }) {
   );
 }
 
-function ObservedSalesRow({ trend }: { trend: ReactNode }) {
+function ObservedSalesRow({ latest, trend }: { latest: DigestTrendRow | undefined; trend: ReactNode }) {
   const query = useQuery({
     queryKey: ["admin-observed-coverage"],
     queryFn: async () => {
@@ -250,16 +255,18 @@ function ObservedSalesRow({ trend }: { trend: ReactNode }) {
   });
   const error = useLoadError(query);
   const observed = query.data;
+  const stalled = warned(latest, "qty_delta_stalled");
 
   return (
     <Row
       stage="Observed sales"
       errors={[error]}
       trend={trend}
-      status={stageStatus([check(observed, error, (o) => o.qty_delta_30d === 0)])}
+      status={stageStatus([check(observed, error, (o) => o.qty_delta_30d === 0), stalled])}
     >
       {observed &&
-        `${count(observed.qty_delta_30d, "confirmed sale")} in 30 days · ${count(observed.cards_usable, "card")} usable`}
+        `${count(observed.qty_delta_30d, "confirmed sale")} in 30 days · ${count(observed.cards_usable, "card")} usable` +
+          (stalled ? ` · no new sales in 3 days (${shortDay(latest!.day_utc)})` : "")}
     </Row>
   );
 }
@@ -283,7 +290,7 @@ function DealCoverageRow({
       errors={[error]}
       trend={trend}
       status={stageStatus([
-        check(measured, !loaded && error, (d) => d.issues.some((i) => i.code === "deal_coverage_low")),
+        check(measured, !loaded && error, (d) => warned(d, "deal_coverage_low")),
       ])}
     >
       {loaded &&
@@ -300,12 +307,13 @@ function BudgetLine({ label, budget, error }: BudgetState) {
   const tone = budget && budgetTone(budget.calls_used, budget.daily_cap);
   return (
     <li>
-      {label}{" "}
+      {label}
+      {budget === null && ":"}{" "}
       <LoadError error={error} />
       {budget === undefined
         ? !error && <span className="text-muted">Loading…</span>
         : !budget
-          ? "No calls yet"
+          ? "none yet"
           : (
               <>
                 <span className={tone ? `admin-stat-value--${tone}` : undefined}>
@@ -375,9 +383,9 @@ export default function PipelineTable() {
         </thead>
         <tbody>
           <CatalogRow />
-          <SoldWorkerRow />
+          <SoldWorkerRow latest={digests?.[0]} />
           <SoldPricesRow trend={trend("stale", "Stale share", pct)} />
-          <ObservedSalesRow trend={trend("qty", "Confirmed sales", int)} />
+          <ObservedSalesRow latest={digests?.[0]} trend={trend("qty", "Confirmed sales", int)} />
           <DealCoverageRow
             latest={digests?.[0]}
             loaded={digests !== undefined}

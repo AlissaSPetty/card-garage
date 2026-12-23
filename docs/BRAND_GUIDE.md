@@ -130,7 +130,7 @@ Exact per-token values live in `styles.css`.
 - **Violet = primary action** and booster boxes in charts.
 - **Grays = the descending remainder** of a breakdown, and "no usable baseline" (absence of data, deliberately gray; `GUARD_BAND_COLORS`).
 - **Max two background surfaces per view** (`--cg-bg` + `--cg-surface`).
-- **Chart colors bind to MEANING, never to rank.** `GUARD_BAND_COLORS` maps band semantics to `--gw-*` series tokens (`GUARD_BAND_COLORS` in `AdminPage.tsx`); two hues + a neutral, CVD-checked.
+- **Chart colors bind to MEANING, never to rank.** `GUARD_BAND_COLORS` maps band semantics to `--gw-*` series tokens (in `admin/GuardSummary.tsx`); two hues + a neutral, CVD-checked.
 - **Dark chart hues sit ~2.71 contrast (a WARN):** every bar / column / legend row **must print its own value** and a table view must exist. Do not strip those labels.
 - **Alerts indicator is intentionally muted purple, NOT red** — an alert is not an error.
 
