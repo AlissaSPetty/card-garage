@@ -23,7 +23,7 @@ records kept for the paper trail their migrations cite).
 
 ## Default MSRPs for sealed displays (sealed-display-msrp)
 
-**Landed:** built 2026-12-22 on branch `sealed-display-msrp` — commit `18763c1` (migration + integration test) plus the docs commit. **Not merged to `main`; migration `20261121000000` not applied to prod.**
+**Landed:** built 2026-12-22 on branch `sealed-display-msrp` — commit `18763c1` (migration + integration test) plus the docs commit. Migration `20261121000000` applied to prod 2026-12-22; code not merged to `main` yet.
 
 **What it does (user's view).** A sealed "Display" (the retail box of N units) shows a typical MSRP: the unit's standard price times the number of units. Scarlet & Violet and Mega Evolution Build & Battle displays show $219.90 (10 × $21.99), booster bundle displays $269.40 (10 × $26.94), and the Temporal Forces 3-pack blister display $179.88 (12 × $14.99). They carry the existing "Typical MSRP ≈" label.
 
@@ -31,7 +31,9 @@ records kept for the paper trail their migrations cite).
 
 **Verified.** Applied in a rolled-back transaction on a local stack holding the real 32.8k catalog: exactly 22 rows changed, all displays (14 at 21990, 7 at 26940, 1 at 17988); the 32 manual and 336 existing default rows did not move; a second refresh changed 0 rows; ~0.2 s. `__tests__/integration/sealedDisplayMsrp.integration.test.ts` (102 cases): real display names priced and blank, release era, manual > override > feed > type_default including a NULL override, missing count row, idempotence, unit rows unchanged, access as anon / member / operator / service_role. `sealedRetailPriceDefaults` (53) passes against both the old and the new refresh. Root Jest green.
 
-**Not verified.** Prod: 23 rows are expected there, because "Flowing Fists Build & Battle Box Display" is newer than the local catalog. Not run via `supabase db reset`. Not looked at in a browser. The unit counts come from retailer listings, not an official source. The other displays (SWSH and older Build & Battle, mini tin, deck, pin, Poke Ball tin) stay blank.
+Prod, as anon, after the push: exactly 23 displays priced (15 at 21990, 7 at 26940, 1 at 17988; one more than local because "Flowing Fists Build & Battle Box Display" is newer than the local catalog), `type_default` 348 → 371, 32 manual unchanged, new table 42501, refresh and classifier RPCs 401.
+
+**Not verified.** Not run via `supabase db reset`. Not looked at in a browser. The unit counts come from retailer listings, not an official source. The other displays (SWSH and older Build & Battle, mini tin, deck, pin, Poke Ball tin) stay blank.
 
 ---
 

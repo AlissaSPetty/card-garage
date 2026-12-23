@@ -77,7 +77,7 @@ show "—" reads as broken data, not as missing data.
 - **The classifier is deliberately narrow.** Cases, most displays, sets of N, store exclusives,
   collections, tins, decks, vintage (pre-2020) and promo packs get no default. The
   remaining coverage gap is mostly those. Build & Battle, booster bundle and 3-pack blister
-  displays are priced as unit default × N by `20261121000000` (not on prod as of 2026-12-22).
+  displays are priced as unit default × N by `20261121000000` (on prod 2026-12-22, 23 products; coverage now 403 of 2,721, 14.8%).
 - Seed values were approved by the operator on 2026-12-22, e.g. SV/ME pack $4.49, ETB
   $49.99, Pokémon Center ETB $59.99, booster bundle $26.94, booster box $161.64, Build &
   Battle Box $21.99.
