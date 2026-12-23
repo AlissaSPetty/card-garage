@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Sealed MSRP editing on /admin (sealed-msrp-admin)
+
+**Landed:** built 2026-12-22 on branch `sealed-msrp-admin`: commits `53bfaa4` (migration + integration test), `6a6bb72` (panel + Vitest), plus the docs commit. **Not merged. Migration `20261122000000` is not on prod.**
+
+**What it does (operator's view).** A "Sealed MSRPs" section on /admin shows how many sealed products have an MSRP, overall and by release era, and lists the ones that don't, most valuable first. The operator can type a price for one product, or filter (for example Sword & Shield Elite Trainer Boxes), select them all, and set one price after a preview that says how many will change and how many hand-entered prices will be skipped. "Clear" goes back to the automatic price; "No MSRP" keeps a product blank. A price more than 10x, or less than a tenth of, the TCGplayer price gets a warning but can still be saved.
+
+**Surfaces.** Migration `20261122000000_admin_sealed_msrp.sql` (views `admin_sealed_msrp` and `admin_sealed_msrp_counts`, RPC `admin_sealed_msrp_bulk`); `listing-admin/src/SealedMsrpPanel.tsx`, `sealedMsrpAdmin.ts`, `AdminPage.tsx`, `styles.css`. No change to the refresh, its cron job, or any Edge Function.
+
+**Verified.** `__tests__/integration/adminSealedMsrp.integration.test.ts` (19 cases, on two local stacks): each action, hand-entered protection and overwrite, a source-only change, override rows, blank/clear/set round trips for a unit and a display, caps, ineligible ids, idempotence, a later refresh, and access as anon / member / operator / service_role. The two older MSRP suites pass with this migration applied on top. Vitest for the helpers and the panel; `tsc`, the build and root Jest pass. On the real local catalog (32.8k rows, 2,654 sealed): counts about 55 ms, the default list about 85 ms, setting 40 products about 30 ms, clearing 40 (runs the refresh) about 240 ms. The panel was rendered in headless Chrome at 1280 and 375 px in both themes with real catalog rows and a stubbed API.
+
+**Not verified.** Not used signed in as an operator against a real API, and not run via `supabase db reset`. Prod timings are unknown. Nothing has been priced yet, so coverage is unchanged.
+
+---
+
 ## Default MSRPs for sealed displays (sealed-display-msrp)
 
 **Landed:** built 2026-12-22 on branch `sealed-display-msrp` — commit `18763c1` (migration + integration test) plus the docs commit. Migration `20261121000000` applied to prod 2026-12-22; merged as PR #157 (2026-12-23 UTC).

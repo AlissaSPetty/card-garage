@@ -35,8 +35,9 @@ what would make it say something instead of listing prices.
 > (PR #153, migration `20261120000000_sealed_retail_price_defaults.sql`; see "MSRP source
 > decision" below). Prod coverage: **380 of 2,721 sealed products (14.0%)**, i.e. 348
 > type defaults + 32 hand-entered. That's enough for the badge (AC #2 null-safe) but well
-> under AC #4's 80% bar for the leaderboard. The original analysis is kept below for the
-> paper trail.
+> under AC #4's 80% bar for the leaderboard. An operator edit surface to raise coverage is built (2026-12-22,
+> "Sealed MSRPs" on /admin, migration `20261122000000`), not yet on prod. The badge and
+> leaderboard are not built. The original analysis is kept below for the paper trail.
 
 `pokemon_card_images.retail_price_cents` exists and is **hand-populated with no ingest
 source**. As of 2026-07-25 it is set on **32 rows out of a ~32,500-row catalog** — enough to
@@ -88,7 +89,7 @@ show "—" reads as broken data, not as missing data.
 
 | Asset | Reuse |
 |-------|-------|
-| `pokemon_card_images.retail_price_cents` | The column already exists — nullable, no writer |
+| `pokemon_card_images.retail_price_cents` | Exists; written by the type-default refresh and the /admin Sealed MSRPs panel |
 | `pokemon_sealed_products_browse` | Sealed catalog view backing the sealed dashboard mode |
 | Sealed dashboard grid + filters (`PokemonDashboard.tsx`, `20260821000000`) | Tiles and series/set dropdowns to hang ROI on |
 | `tcgplayer_price_snapshots` / `card_price_history` | Price-since-release history for the sealed trend line |
@@ -159,8 +160,8 @@ sealed; predicting future appreciation; non-Pokémon sealed.
 ## Questions & Follow-ups
 
 1. ~~Which MSRP source (Blocker options 1–3)?~~ **Answered 2026-12-22:** curated type defaults
-   + overrides (see "MSRP source decision"). Open: an operator edit surface to raise
-   coverage toward AC #4's 80%.
+   + overrides (see "MSRP source decision"). Operator edit surface built
+   2026-12-22 (/admin "Sealed MSRPs"); entering the data to reach AC #4's 80% is still open.
 2. MSRP per region — US-only, or does a non-US baseline ever apply?
 3. Does ROI use current market price only, or a 30-day average to damp spikes?
 4. Should the leaderboard live as a sealed-dashboard tab or its own route?
@@ -170,6 +171,7 @@ sealed; predicting future appreciation; non-Pokémon sealed.
 ## Definition of Done
 
 - [x] MSRP source decided, and coverage measured and recorded here (2026-12-22: 380 / 2,721 = 14.0%)
+- [x] Operator edit surface, operator-gated (business rule 4): /admin "Sealed MSRPs", `20261122000000` (built, not yet on prod)
 - [ ] Pure ROI helper + Vitest cases (incl. null MSRP, zero/negative change)
 - [ ] Sealed tile + detail badge, null-safe
 - [ ] Leaderboard (only if AC #4 coverage is met)
@@ -177,4 +179,4 @@ sealed; predicting future appreciation; non-Pokémon sealed.
 
 ---
 
-## Time: 3–5d for the feature; raising coverage to 80% (operator edit surface + data entry) is the remaining unestimated cost
+## Time: 3–5d for the feature; raising coverage to 80% is now data entry on /admin, still unestimated
