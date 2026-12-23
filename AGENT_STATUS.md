@@ -160,7 +160,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Owner: msrp-check-followup session (direct mode)
 - Updated: 2026-12-23T03:14Z
 - Task: Item 1 of the sealed-MSRP follow-ups. Label `type_default` MSRPs as "Typical MSRP ≈ $X" on card detail, sealed grid and the /collection footer. Frontend only, no migration. Built and tested on branch `msrp-check-followup`.
-- Next: operator approves push + PR.
+- Next: PR #156 open; operator merges (merge deploys the app).
 - Blocker: none
 
 ## post-22-story-docs
