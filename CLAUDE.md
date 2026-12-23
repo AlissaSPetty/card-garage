@@ -220,6 +220,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Observed sales | `market-observed-qty-poll` (only writer of `market_observed_sales`; `qty_delta` only) |
 | Sold comps / queue / budget | `supabase/functions/market-sold-comps-queue-worker/`, `.cursor/rules/ebay-sold-comps.mdc` |
 | PriceCharting sold source | `_shared/listing/pokemon_price_charting.ts` |
+| Admin page (`/admin`) | `listing-admin/src/AdminPage.tsx`, `listing-admin/src/admin/` |
 | Write-guard rejection analytics (Admin) | migration `20260921000000_admin_guard_rejection_stats.sql`, `20261107000000_digest_launch_week_baselines.sql` |
 | Bulk outlier review (Admin) | migration `20261080000000_bulk_outlier_review.sql`, `20261104000000_corroboration_launch_week.sql`, `listing-admin/src/SoldCompOutlierPanel.tsx` |
 | Outlier condition-gap label / any-condition display | migration `20261109000000_outlier_condition_gap.sql`, `listing-admin/src/soldCompSource.ts` (`soldCompConditionGapHeadlinesTcg`) |

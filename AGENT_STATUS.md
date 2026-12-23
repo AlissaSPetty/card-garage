@@ -46,6 +46,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ---
 
+## admin-panel-rebuild
+- Status: in-progress
+- Owner: operator session, built directly (mode b)
+- Updated: 2026-12-23T04:56Z
+- Task: PR 1 of 4, digest at the top of /admin and correct numbers. Branch `admin-panel-plan-pr1`. Client only, no migration.
+- Next: test kit, review loop and UX walkthrough, then open the PR.
+- Blocker: none
+
 ## catalog-orphans-set-totals
 - Status: paused
 - Owner: card-garage lead (this session), IC: ic-specialist

@@ -3201,11 +3201,50 @@ html[data-theme="dark"] .sold-trust-receipt-warn {
   font-variant-numeric: tabular-nums;
 }
 .admin-stat-value--good   { color: var(--pk-green-700); }
+.admin-stat-value--warn   { color: var(--pk-orange-500); }
 .admin-stat-value--errors { color: var(--pk-red-700); }
+.admin-stat .error { margin: 0; }
 .admin-stat-label {
   font-size: 0.75rem;
   color: var(--neutral-500);
   margin-top: 0.1em;
+}
+
+/* Health digest. Bar height carries the severity as well as the color: the
+   three status colors are too close for some color-blind readers to rely on. */
+.admin-digest-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.75rem; }
+.admin-digest-head h2 { margin: 0; }
+.admin-digest-title { margin: 1rem 0 0.4rem; font-size: 0.85rem; }
+.admin-digest-strip {
+  display: flex;
+  gap: 2px;
+  height: 2.25rem;
+  max-width: 40rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.admin-digest-strip li { position: relative; display: flex; flex: 1 1 0; align-items: flex-end; min-width: 0; }
+.admin-digest-bar { width: 100%; height: 100%; border-radius: 2px; }
+.admin-digest-bar--healthy { height: 40%; background: var(--cg-success); }
+.admin-digest-bar--warn { height: 70%; background: var(--cg-chart-orange); }
+.admin-digest-bar--critical { background: var(--cg-danger); }
+.admin-digest-bar--missed { border: 1px dashed var(--cg-text-muted); }
+.admin-digest-bar--pending { height: 40%; border: 1px solid var(--cg-text-muted); }
+.admin-digest-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.9rem;
+  margin: 0.4rem 0 0;
+  font-size: 0.75rem;
+  color: var(--cg-text-muted);
+}
+.admin-digest-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 0.35em; border-radius: 2px; }
+.admin-digest-issues { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
+.admin-digest-issues strong { font-size: 0.9rem; }
+.admin-digest-issues p { margin: 0.15rem 0 0; overflow-wrap: anywhere; }
+@media (forced-colors: active) {
+  .admin-digest-bar, .admin-digest-swatch { forced-color-adjust: none; }
 }
 
 /* ----- Sold write-guard rejection widget -----------------------------------
@@ -3639,7 +3678,6 @@ html[data-theme="dark"] .admin-status--error {
   color: #fca5a5;
   border-color: rgba(252, 165, 165, 0.3);
 }
-html[data-theme="dark"] .admin-stat-value { color: var(--neutral-900); }
 
 /* ==========================================================================
    Card Detail — 2-column redesign (cd-* classes)

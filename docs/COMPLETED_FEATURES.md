@@ -21,6 +21,49 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Admin health digest at the top of /admin (admin-panel PR 1)
+
+**Landed:** built 2026-12-23 on branch `admin-panel-plan-pr1`, not yet merged. Frontend only, no migration.
+
+**What it does (user's view).** `/admin` opens with a Health section: the latest daily check's verdict and when it ran, a warning if today's check didn't run, 30 days of history with missed days marked, and every issue from the last 7 days in plain English with its dates. API budgets are now right: PPT adds up both of its daily rows (it said "no calls yet"), PriceCharting has a tile, and an open tab moves to the new day at midnight UTC. Sold-price freshness no longer counts about 9,900 rows that never had a price. A section that fails to load says so instead of showing "Loading" or zero, and the good / warning / bad colors on the numbers work in dark mode.
+
+**Surfaces.** New `listing-admin/src/admin/`; `AdminPage.tsx`, `styles.css`.
+
+**Verified.** Vitest for every rule, including each `/admin` query failing alone; `tsc`, build and root Jest. The PPT bug was reproduced in a browser first. Headless Chromium on a local stack, light and dark, at 1280 and 375 px, as an operator; a signed-in non-operator is sent to `/`.
+
+**Not verified.** Not opened on prod signed in as an operator.
+
+**Decisions.** For the whole admin-panel rebuild (4 PRs). Source: epic plan, approved by the operator 2026-12-23.
+
+- **D1** (2026-12-23): The digest leads the page. Source: user review request 2026-12-22 and evidence above.
+- **D2** (2026-12-23): Guard rejections shrink to one line. The charts stay, behind a closed details toggle that fetches only when opened.
+- **D3** (2026-12-23): The Catalog Ingest Anomalies section is removed. The run log shows the same rows (`items_failed > 0`). The `catalog_ingest_anomalies` view stays in the database.
+- **D4** (2026-12-23): The Dead Letters table is removed. The `dead_letter_total` count stays. Retry is already automatic (`sold-comps-requeue-dead-letters`, 04:40 UTC daily).
+- **D5** (2026-12-23): Failed catalog groups and cron errors render only when there are rows. Cron errors look back 7 days, not 24 h.
+- **D6** (2026-12-23): Worker, freshness, budgets and observed sales merge into one pipeline table, with 30-day trends read from digest metrics.
+- **D7** (2026-12-23): Three tabs, `health` (default), `review` and `catalog`, held in `?tab=`. Only the active tab is mounted, so opening `/admin` stops firing every query.
+- **D8** (2026-12-23): `outlier_growth` stays as it is. This reverses the suggestion made in the review. Backtest: it fired 17 days in October, 11 in November and 2 so far in December, so it has settled. A "more than 25 per week" rule would have fired on 40 of 87 days, more than today's 35. Changing it also means restating a 1,167-line function.
+- **D9** (2026-12-23): No "suggested wrong match" chip. This also reverses a review suggestion. Of the 70 PriceCharting outliers with no likely cause, 64 carry the set-mismatch flag and none carry card-number mismatch, so no current flag separates wrong matches from right ones.
+- **D10** (2026-12-23): For PriceCharting rows the Review tab steers from "Bad data" to "Wrong match". "Bad data" leaves the mapping live, and the comp returns: 40 of 41 PriceCharting rows marked on 2026-10-26 have a PriceCharting comp again. Source: `20261080000000` header, `docs/FRONTEND.md` row for `SoldCompOutlierPanel.tsx`.
+- **D11** (2026-12-23): Asking-price outliers not updated for 30 days are deleted nightly with their same-source snapshots, matching what `review_sold_comp('bad_data')` does. Their price already fails today's guard, so the worker refuses to refresh it and the stale number stays on the card. Cards worth $50 or more are included.
+- **D12** (2026-12-23): Decisions are recorded in `docs/COMPLETED_FEATURES.md` under each PR's entry, since the repo has no decision log.
+- **D13** (2026-12-23): Each PR is built directly in its session (CLAUDE.md working mode b), not Agent-Teams. Source: operator, 2026-12-23.
+
+PR 1 handoff answers (operator, 2026-12-23):
+
+- How should digest issue codes read on the page? Plain-English labels for all 29 codes, for example `cron_http_failures` as "Scheduled jobs failed".
+- What should the freshness total be called now that empty rows are excluded? "priced comps" (was "total comp rows").
+- Keep the caption under the API budgets? No. Its fallback caps were wrong and each tile shows its own cap.
+
+UX walkthrough answers (operator, 2026-12-23), all "keep it":
+
+- Show the digest's technical detail under each issue, or behind a toggle? Shown.
+- When today's check didn't run, does the last verdict's badge stay as it was? Yes, with the warning under it.
+- Dates on the 30-day strip? On hover only.
+- "Warnings" for a day and "Warning" for one issue? Both stay.
+
+---
+
 ## Sealed ROI badge: change since retail (sealed-roi-badge)
 
 **Landed:** built 2026-12-22, merged as PR #159 (2026-12-23 UTC). Frontend only, no migration.
