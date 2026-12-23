@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PipelineTable from "./PipelineTable";
 
@@ -94,6 +94,15 @@ describe("PipelineTable", () => {
     expect(state.calls).toContain("ingest_run_log.eq(ok, true)");
   });
 
+  it("uses the singular for one", async () => {
+    state.replies.market_sold_fetch_health = ok({ ...HEALTH, errors: 1 });
+    state.replies.admin_observed_coverage = ok({ qty_delta_30d: 1 });
+    state.replies.market_observed_sold_summary = ok(null, 1);
+    await open();
+    expect(row("Sold worker")).toHaveTextContent("3,168 processed, 1 error in 24 h");
+    expect(row("Observed sales")).toHaveTextContent("1 confirmed sale in 30 days · 1 card usable");
+  });
+
   it("reads single digest metrics, never the whole object", async () => {
     await open();
     const select = state.calls.find((c) => c.startsWith("data_health_digest.select"))!;
@@ -157,6 +166,21 @@ describe("PipelineTable", () => {
     await open();
     expect(status("Sold worker")).toBe("Check");
     expect(row("Sold worker")).toHaveTextContent("3 stuck at cap");
+  });
+
+  it("judges cached values by when they were fetched, not by the clock", async () => {
+    vi.setSystemTime(new Date("2026-12-22T23:30:00Z"));
+    state.replies.ingest_run_log = ok([{ ran_at: "2026-12-21T22:30:00Z" }]); // 25 h; the limit is 26
+    await open();
+    const line = () => [...row("Sold prices").querySelectorAll("polyline")].map((p) => p.getAttribute("points"));
+    const before = line();
+    state.replies.ingest_run_log = BOOM;
+    state.replies.data_health_digest = BOOM;
+    vi.setSystemTime(new Date("2026-12-23T01:30:00Z"));
+    await act(() => client.refetchQueries());
+    await within(row("Catalog")).findByRole("alert");
+    expect(status("Catalog")).toBe("OK");
+    expect(line()).toEqual(before);
   });
 
   it("marks deal coverage and the trends when the digest fails", async () => {

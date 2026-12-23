@@ -76,7 +76,12 @@ describe("trends", () => {
   });
   it("draws a flat line mid-height, and nothing without values", () => {
     expect(trendSegments([3, 3], 10, 24)).toEqual(["0.0,12.0 10.0,12.0"]);
+    expect(trendSegments([0, 0], 10, 24)).toEqual(["0.0,12.0 10.0,12.0"]);
     expect(trendSegments([null, null], 10, 24)).toEqual([]);
+  });
+  it("keeps a move under 10% small", () => {
+    expect(trendSegments([98, 100], 10, 24)).toEqual(["0.0,14.0 10.0,10.0"]);
+    expect(trendSegments([90, 100], 10, 24)).toEqual(["0.0,22.0 10.0,2.0"]);
   });
   it("sums up first to last, and needs two values", () => {
     const pct = (n: number) => `${n}%`;

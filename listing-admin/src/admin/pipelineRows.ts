@@ -44,13 +44,17 @@ export function trendSeries(rows: TrendRow[], today: string): (number | null)[] 
   );
 }
 
-/** One polyline `points` string per unbroken run, so a missed day is a gap, not a zero. */
+/**
+ * One polyline `points` string per unbroken run, so a missed day is a gap, not a zero.
+ * Fills the height only when values move by 10% or more, so noise doesn't look like swings.
+ */
 export function trendSegments(values: (number | null)[], width: number, height: number): string[] {
   const known = values.filter((v): v is number => v != null);
   const lo = Math.min(...known);
-  const span = Math.max(...known) - lo;
+  const hi = Math.max(...known);
+  const span = Math.max(hi - lo, hi * 0.1);
   const x = (i: number) => (i / Math.max(1, values.length - 1)) * width;
-  const y = (v: number) => (span === 0 ? height / 2 : height - 2 - ((v - lo) / span) * (height - 4));
+  const y = (v: number) => (span === 0 ? height / 2 : height / 2 - ((v - (lo + hi) / 2) / span) * (height - 4));
   const point = (px: number, v: number) => `${px.toFixed(1)},${y(v).toFixed(1)}`;
 
   const segments: string[] = [];

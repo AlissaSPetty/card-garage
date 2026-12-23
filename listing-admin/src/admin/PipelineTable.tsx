@@ -38,6 +38,7 @@ type DigestTrendRow = {
 };
 
 const int = (n: number) => n.toLocaleString("en-US");
+const count = (n: number, one: string) => `${int(n)} ${one}${n === 1 ? "" : "s"}`;
 const pct = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
 
 /** Cached data counts even when a refresh failed; the error shows beside it. */
@@ -162,7 +163,7 @@ function SoldWorkerRow() {
     health &&
       (health.runs_24h === 0
         ? "No runs in 24 h"
-        : `${int(health.processed)} processed, ${int(health.errors)} errors in 24 h`),
+        : `${int(health.processed)} processed, ${count(health.errors, "error")} in 24 h`),
     queue &&
       (queue.oldest_ready_enqueued_at
         ? `oldest ready ${relativeTime(queue.oldest_ready_enqueued_at)}`
@@ -222,7 +223,7 @@ function SoldPricesRow({ trend }: { trend: ReactNode }) {
       status={stageStatus([check(prices, error, (p) => pricesStale(p.stalePct))])}
     >
       {prices &&
-        `${int(prices.priced)} priced comps` +
+        `${count(prices.priced, "priced comp")}` +
           (prices.stalePct == null ? "" : ` · ${Math.round(prices.stalePct)}% stale (over 21 days)`)}
     </Row>
   );
@@ -258,7 +259,7 @@ function ObservedSalesRow({ trend }: { trend: ReactNode }) {
       status={stageStatus([check(observed, error, (o) => o.qty_delta_30d === 0)])}
     >
       {observed &&
-        `${int(observed.qty_delta_30d)} confirmed sales in 30 days · ${int(observed.cards_usable)} cards usable`}
+        `${count(observed.qty_delta_30d, "confirmed sale")} in 30 days · ${count(observed.cards_usable, "card")} usable`}
     </Row>
   );
 }

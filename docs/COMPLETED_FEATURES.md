@@ -29,9 +29,9 @@ records kept for the paper trail their migrations cite).
 
 **Surfaces.** `listing-admin/src/admin/` (`PipelineTable.tsx`, `pipelineRows.ts`, `TrendLine.tsx`, `useApiBudgets.ts`, `useLastOkRun.ts`); `AdminPage.tsx`, `styles.css`.
 
-**Verified.** Vitest for every status rule and for each query failing alone; `tsc`, build and root Jest.
+**Verified.** Vitest for every status rule and for each query failing alone; `tsc`, build and root Jest; 23 scripted steps in a signed-in Chromium on the local stack (light, dark, 1280, 390 and 375 px, failures, loading, empty, permissions).
 
-**Not verified.** Not opened in a signed-in browser, locally or on prod.
+**Not verified.** Not opened on prod. The stacked phone layout was not tried in Safari or with a screen reader.
 
 **Decisions.** D1 to D13 are in the PR 1 entry below. PR 2 handoff answers (operator, 2026-12-23):
 
