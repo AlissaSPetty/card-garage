@@ -14,10 +14,10 @@
 
 `/admin` route in `listing-admin/src/AdminPage.tsx` — linked from the dashboard header as "Ingest Health". Three panels:
 - **Ingest Run Log** — last 60 rows from `ingest_run_log` (catalog fetch + finalize, 30s refresh). Color-coded: ok / partial (done=false) / warn (items_failed>0) / error (ok=false).
-- **Sold Comps Worker** — trailing 24h stats from `market_sold_fetch_health` (runs/processed/empties/errors). Warning indicator when error rate > 3× processed.
+- **Sold Comps Worker**: trailing 24h stats from `market_sold_fetch_health`. Since 2026-12-23 this is a row in the page's Pipeline table, with catalog, sold prices, observed sales, deal coverage and API budgets.
 - **Failed Catalog Groups** — entries in `tcgcsv_ingest_failed_groups`.
 
-Header shows catalog generation and `ingest_running` state.
+The Pipeline table's Catalog row shows the catalog generation and `ingest_running` state.
 
 **Not yet built from original spec:** operator access gate (`profiles.is_operator`), Finding budget panel with 7-day chart, queue depth by priority bucket, dead letter panel, card diagnostic lookup tool. These remain valid follow-up scope.
 

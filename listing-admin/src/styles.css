@@ -3095,9 +3095,6 @@ html[data-theme="dark"] .sold-trust-receipt-warn {
   background: var(--pk-blue-100);
 }
 
-.admin-running { color: var(--pk-orange-500); font-weight: 600; }
-.admin-idle    { color: var(--pk-green-700);  font-weight: 600; }
-
 .admin-refresh-note {
   font-size: 0.78rem;
   font-weight: 400;
@@ -3180,36 +3177,10 @@ html[data-theme="dark"] .sold-trust-receipt-warn {
 .admin-status--partial { background: var(--pk-yellow-100); color: #78350f;              border-color: var(--pk-yellow-400); }
 .admin-status--error   { background: var(--pk-red-100);    color: var(--pk-red-700);    border-color: #fca5a5; }
 
-/* Sold comps stat strip */
-.admin-stat-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
-  margin-top: 0.25rem;
-}
-.admin-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-width: 60px;
-}
-.admin-stat-value {
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.1;
-  color: var(--neutral-950);
-  font-variant-numeric: tabular-nums;
-}
+/* Tones for a number. Color only; the number itself is the other cue. */
 .admin-stat-value--good   { color: var(--pk-green-700); }
 .admin-stat-value--warn   { color: var(--pk-orange-500); }
 .admin-stat-value--errors { color: var(--pk-red-700); }
-.admin-stat .error { margin: 0; }
-.admin-stat-label {
-  font-size: 0.75rem;
-  color: var(--neutral-500);
-  margin-top: 0.1em;
-}
-
 /* Health digest. Bar height carries the severity as well as the color: the
    three status colors are too close for some color-blind readers to rely on. */
 .admin-digest-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.75rem; }
@@ -3245,6 +3216,49 @@ html[data-theme="dark"] .sold-trust-receipt-warn {
 .admin-digest-issues p { margin: 0.15rem 0 0; overflow-wrap: anywhere; }
 @media (forced-colors: active) {
   .admin-digest-bar, .admin-digest-swatch { forced-color-adjust: none; }
+}
+
+/* Pipeline table. Stacks by its own width, so it also works in a narrow panel. */
+.admin-pipe { container-type: inline-size; }
+.admin-pipe h2 { margin-top: 0; }
+.admin-pipe tbody :is(th, td) { vertical-align: top; }
+.admin-pipe tbody th { white-space: nowrap; }
+.admin-pipe-now { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.admin-pipe-now .error { margin: 0; }
+.admin-pipe-budgets { display: grid; gap: 0.15rem; margin: 0; padding: 0; list-style: none; }
+.admin-pipe-unknown { color: var(--cg-text-muted); border-color: currentColor; }
+.admin-pipe-trend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.6rem;
+  color: var(--cg-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.admin-pipe-trend svg { flex: none; }
+.admin-pipe-trend polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@container (width < 600px) {
+  .admin-pipe thead { display: none; }
+  .admin-pipe :is(table, tbody) { display: block; }
+  .admin-pipe tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.2rem 0.75rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--cg-border);
+  }
+  .admin-pipe tbody :is(th, td) { padding: 0; border: 0; }
+  .admin-pipe-status { grid-area: 1 / 2; }
+  .admin-pipe-now, .admin-pipe-trend-cell { grid-column: 1 / -1; }
+  .admin-pipe-trend-cell { display: flex; align-items: center; gap: 0.5rem; }
+  .admin-pipe-trend-cell:empty { display: none; }
+  .admin-pipe-trend-cell::before { content: "30 days"; flex: none; font-size: 0.75rem; color: var(--cg-text-muted); }
 }
 
 /* ----- Sold write-guard rejection widget -----------------------------------

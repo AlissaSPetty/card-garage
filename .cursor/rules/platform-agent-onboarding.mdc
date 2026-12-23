@@ -35,7 +35,7 @@ Pokémon TCG **market-intelligence SaaS**: unify **TCGplayer** (nightly tcgcsv),
 | TCGplayer 2×/day sync (00:20 + 06:20 UTC) | BIN queue parity (POST-06) |
 | Collection / owned quantities (per-finish stepper) | — |
 | Price history charts (TCGplayer snapshots) | — |
-| Operator `/admin` observability page (ingest log, sold health, failed groups) | — |
+| Operator `/admin` observability page (health digest, pipeline table, ingest log, failed groups) | n/a |
 
 Do **not** recreate deleted sold paths: `market-sold-comps-ingest`, `market-sold-comps-card-fetch`, `market-sold-comps-hot-refresh`.
 
