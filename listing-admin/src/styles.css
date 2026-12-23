@@ -3203,6 +3203,7 @@ html[data-theme="dark"] .sold-trust-receipt-warn {
 .admin-stat-value--good   { color: var(--pk-green-700); }
 .admin-stat-value--warn   { color: var(--pk-orange-500); }
 .admin-stat-value--errors { color: var(--pk-red-700); }
+.admin-stat .error { margin: 0; }
 .admin-stat-label {
   font-size: 0.75rem;
   color: var(--neutral-500);

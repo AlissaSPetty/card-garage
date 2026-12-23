@@ -117,37 +117,49 @@ describe("AdminPage", () => {
   });
 
   it.each([
-    "data_health_digest",
-    "ingest_run_log",
-    "market_sold_fetch_health",
-    "market_sold_queue_depth",
-    "market_sold_error_reasons",
-    "tcgcsv_ingest_failed_groups",
-    "listing_catalog_meta",
-    "admin_sold_source_summary",
-    "ppt_api_budget",
-    "pricecharting_api_budget",
-    "sold_fetch_budget",
-    "browse_getitem_budget",
-    "market_sold_finish_dead_letter",
-    "admin_observed_coverage",
-    "market_observed_sold_summary",
-    "catalog_ingest_anomalies",
-    "admin_sold_guard_rejection_summary",
-    "admin_sold_guard_rejection_breakdown",
-    "admin_sold_guard_rejection_daily",
-    "sold_comp_guard_rejections",
-    "cron_http_errors",
-  ])("shows one error, and everything else, when %s fails (AC-1.7)", async (table) => {
+    ["data_health_digest", "Health"],
+    ["ingest_run_log", "Ingest Run Log"],
+    ["market_sold_fetch_health", "Sold Comps Worker"],
+    ["market_sold_queue_depth", "Sold Comps Worker"],
+    ["market_sold_error_reasons", "Sold Comps Worker"],
+    ["tcgcsv_ingest_failed_groups", "Failed Catalog Groups"],
+    ["listing_catalog_meta", "Ingest Health"],
+    ["admin_sold_source_summary", "Sold Comp Data Freshness"],
+    ["ppt_api_budget", "PPT credits"],
+    ["pricecharting_api_budget", "PriceCharting calls"],
+    ["sold_fetch_budget", "Sold-fetch calls"],
+    ["browse_getitem_budget", "Browse getItem calls"],
+    ["market_sold_finish_dead_letter", "Dead Letters"],
+    ["admin_observed_coverage", "Observed Sales Coverage"],
+    ["market_observed_sold_summary", "Observed Sales Coverage"],
+    ["catalog_ingest_anomalies", "Catalog Ingest Anomalies"],
+    ["admin_sold_guard_rejection_summary", "Sold Write-Guard Rejections"],
+    ["admin_sold_guard_rejection_breakdown", "Sold Write-Guard Rejections"],
+    ["admin_sold_guard_rejection_daily", "Sold Write-Guard Rejections"],
+    ["sold_comp_guard_rejections", "Sold Write-Guard Rejections"],
+    ["cron_http_errors", "Cron HTTP Errors"],
+  ])("shows one error in its own section, and everything else, when %s fails (AC-1.7)", async (table, place) => {
     state.replies[table] = { data: null, error: { message: "boom" }, count: null };
     open();
     await settle();
     const alerts = await screen.findAllByRole("alert");
     expect(alerts.map((a) => a.textContent)).toEqual(["Couldn't load this: boom"]);
+    expect(alerts[0].closest(".admin-stat, section, header")).toHaveTextContent(place);
     expect(screen.queryByText("Loading…")).toBeNull();
     expect(screen.getByText("outlier-panel")).toBeInTheDocument();
     if (table !== "data_health_digest") expect(screen.getByText("Healthy")).toBeInTheDocument();
     if (table !== "ppt_api_budget") expect(screen.getByText("5,774 / 10,500 (55%)")).toBeInTheDocument();
+  });
+
+  it("keeps the last numbers under the error when a refresh fails", async () => {
+    open();
+    await screen.findByText("5,774 / 10,500 (55%)");
+    await settle();
+    state.replies.ppt_api_budget = state.replies.admin_sold_source_summary = { data: null, error: { message: "boom" } };
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+    expect(tile("PPT credits")).toHaveTextContent("Couldn't load this: boom5,774 / 10,500 (55%)");
+    expect(tile("priced comps")).toHaveTextContent("12,781");
   });
 
   it.each([

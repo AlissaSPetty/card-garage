@@ -6,9 +6,21 @@ import type { DigestIssue, DigestRow } from "./healthDigest";
 
 const state = vi.hoisted(() => ({
   respond: (() => Promise.resolve({ data: [], error: null })) as () => Promise<unknown>,
+  asked: [] as unknown[],
 }));
 vi.mock("../supabaseClient", () => ({
-  supabase: { from: () => ({ select: () => ({ order: () => ({ limit: () => state.respond() }) }) }) },
+  supabase: {
+    from: () => ({
+      select: () => ({
+        order: (...by: unknown[]) => ({
+          limit: (n: number) => {
+            state.asked = [...by, n];
+            return state.respond();
+          },
+        }),
+      }),
+    }),
+  },
 }));
 
 const http: DigestIssue = { severity: "critical", code: "cron_http_failures", detail: "3 calls failed" };
@@ -97,6 +109,12 @@ describe("HealthDigestPanel", () => {
     await act(() => client.refetchQueries());
     expect(await screen.findByText(MISSED)).toBeInTheDocument();
     expect(cells().at(-1)).toHaveTextContent("Dec 23: didn't run");
+  });
+
+  it("asks for the newest rows, and more than the strip shows", async () => {
+    show(rows("2026-12-22", 40), "2026-12-22T15:00:00Z");
+    await screen.findByText("Healthy");
+    expect(state.asked).toEqual(["day_utc", { ascending: false }, 40]);
   });
 
   it("is loading, not empty, before the first answer", () => {
