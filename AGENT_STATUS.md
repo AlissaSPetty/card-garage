@@ -166,7 +166,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - BUILT by IC: 18763c1 (migration 20261121000000 + integration test), be23fbd (docs).
 - LEAD VERIFIED: read the SQL and diffed the refresh body (only the display branch differs); re-ran sealedDisplayMsrp 102/102 and root Jest 1057/1057; ran the classifier over all 2,721 prod sealed names in a rolled-back local transaction: exactly the 23 approved displays are priced, no name matches both classifiers; local stacks unmodified.
 - `supabase db push` applied 20261121000000 to prod 2026-12-22 (operator-approved; dry-run showed only it). Verified as anon: 23 displays priced as approved, type_default 348 -> 371, 32 manual unchanged, new table 42501, RPCs 401.
-- Next: PR open; operator merges.
+- Next: PR #157 open; operator merges.
 - Blocker: none
 
 ## sealed-msrp-estimate-label
