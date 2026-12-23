@@ -1,3 +1,5 @@
+import { fmtCents } from "./priceFormat";
+
 /**
  * MSRP display for sealed products.
  *
@@ -6,8 +8,8 @@
  * product-type default (`retail_price_source`, 20261120000000). For sealed product it is the
  * single most useful reference point on the tile: a booster box's whole story
  * is whether it trades above or below the price it shipped at, and by how much.
- * A bare dollar figure doesn't tell you that, so the tile prints the multiple
- * alongside it.
+ * A bare dollar figure doesn't tell you that, so the tile prints the dollar and
+ * percent change since retail alongside it (POST-22).
  *
  * Pure module — no React, no Supabase. Vitest-tested in msrpComparison.test.ts.
  */
@@ -17,24 +19,38 @@ export type MsrpStance = "above" | "at" | "below";
 
 export type MsrpComparison = {
   msrpCents: number;
-  /** Market ÷ MSRP, e.g. 2.4 — null when there is no market price to compare. */
-  multiple: number | null;
-  /** "2.4× MSRP" / "0.8× MSRP" / "at MSRP" — null when multiple is null. */
-  multipleLabel: string | null;
+  /** Market − MSRP in cents, signed — null when there is no market price. */
+  changeCents: number | null;
+  /** changeCents as a percentage of MSRP, signed and unrounded. */
+  changePercent: number | null;
+  /** "+$140.00 (+140%)" / "-$25.00 (-25%)" / "at MSRP" — null with changeCents. */
+  changeLabel: string | null;
   stance: MsrpStance | null;
 };
 
 /**
- * Within ±3% of MSRP reads as "at MSRP" rather than 1.0×/0.97×. Sealed prices
- * cluster hard at retail for in-print product, and a tile that says "1.02×
- * MSRP" is noise where "at MSRP" is a fact.
+ * Within ±3% of MSRP the change is toned neutral, not green/red: sealed prices
+ * cluster at retail for in-print product, and that drift is noise. The figures
+ * still show, so the reader can see how close it is.
  */
-const AT_MSRP_TOLERANCE = 0.03;
+const AT_MSRP_TOLERANCE_PERCENT = 3;
+
+/** Names both sides of the comparison: sealed ROI is TCGplayer vs MSRP, not sold comps. */
+export const MSRP_CHANGE_TITLE = "TCGplayer market price compared with MSRP";
+
+function changeLabel(cents: number, percent: number): string {
+  if (cents === 0) return "at MSRP";
+  const sign = cents > 0 ? "+" : "-";
+  const size = Math.abs(percent);
+  // Whole numbers, except under 1% where rounding would print "0%".
+  const shown = size >= 1 ? String(Math.round(size)) : size < 0.1 ? "<0.1" : size.toFixed(1);
+  return `${sign}${fmtCents(Math.abs(cents))} (${shown.startsWith("<") ? "" : sign}${shown}%)`;
+}
 
 /**
- * Builds the MSRP display for a card, or null when there is nothing to show.
- * Returns null for a missing/non-positive MSRP — the DB check constrains it to
- * `> 0`, but grid rows are also assembled in tests and from cached payloads.
+ * Sealed ROI vs MSRP (POST-22) for a card, or null when there is nothing to
+ * show. Returns null for a missing/non-positive MSRP — the DB check constrains
+ * it to `> 0`, but grid rows are also assembled in tests and from cached payloads.
  */
 export function msrpComparison(
   retailPriceCents: number | null | undefined,
@@ -45,23 +61,18 @@ export function msrpComparison(
 
   const market = marketPriceCents ?? 0;
   if (!Number.isFinite(market) || market <= 0) {
-    return { msrpCents, multiple: null, multipleLabel: null, stance: null };
+    return { msrpCents, changeCents: null, changePercent: null, changeLabel: null, stance: null };
   }
 
-  const multiple = market / msrpCents;
-  const drift = Math.abs(multiple - 1);
-  if (drift <= AT_MSRP_TOLERANCE) {
-    return { msrpCents, multiple, multipleLabel: "at MSRP", stance: "at" };
-  }
-
-  // One decimal below 10x, whole numbers above it — "24.3× MSRP" on a vintage
-  // box is false precision, and the tile has no room for it.
-  const rounded = multiple >= 10 ? Math.round(multiple) : Math.round(multiple * 10) / 10;
+  const changeCents = market - msrpCents;
+  const changePercent = (100 * changeCents) / msrpCents;
   return {
     msrpCents,
-    multiple,
-    multipleLabel: `${rounded}× MSRP`,
-    stance: multiple > 1 ? "above" : "below",
+    changeCents,
+    changePercent,
+    changeLabel: changeLabel(changeCents, changePercent),
+    stance:
+      Math.abs(changePercent) <= AT_MSRP_TOLERANCE_PERCENT ? "at" : changeCents > 0 ? "above" : "below",
   };
 }
 

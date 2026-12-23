@@ -21,9 +21,23 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Sealed ROI badge: change since retail (sealed-roi-badge)
+
+**Landed:** built 2026-12-22 on branch `sealed-roi-badge`; not merged yet. Frontend only, no migration.
+
+**What it does (user's view).** A sealed product with an MSRP shows how far its TCGplayer market price is from retail, in dollars and percent: "+$162.67 (+90%)", green above, red below, neutral within 3%. It replaces the "1.9× MSRP" text on sealed tiles, the list view and card detail. A product with no MSRP shows nothing extra. Estimated MSRPs keep the "Typical MSRP ≈" label.
+
+**Surfaces.** `msrpComparison.ts` (`changeCents`, `changePercent`, `changeLabel` replace `multiple`, `multipleLabel`), `CatalogGrid.tsx`, `CardDetailPage.tsx`, `styles.css`.
+
+**Verified.** Vitest (1,665) and `tsc`; headless Chromium logged out against prod data, light and dark, 1280 and 375 px: card detail, sealed card view, and list view at 1280.
+
+**Not verified.** A below-MSRP product in a browser (unit-tested only). The leaderboard half of POST-22 is not built: it waits on 80% MSRP coverage of Sword & Shield-onward products (37% on 2026-12-22).
+
+---
+
 ## Sealed MSRP editing on /admin (sealed-msrp-admin)
 
-**Landed:** built 2026-12-22 on branch `sealed-msrp-admin`: commits `53bfaa4` (migration + integration test), `6a6bb72` (panel + Vitest), plus the docs commit. Migration `20261122000000` applied to prod 2026-12-22; code not merged yet.
+**Landed:** built 2026-12-22 on branch `sealed-msrp-admin`: commits `53bfaa4` (migration + integration test), `6a6bb72` (panel + Vitest), plus the docs commit. Migration `20261122000000` applied to prod 2026-12-22; merged as PR #158 (2026-12-23 UTC).
 
 **What it does (operator's view).** A "Sealed MSRPs" section on /admin shows how many sealed products have an MSRP, overall and by release era, and lists the ones that don't, most valuable first. The operator can type a price for one product, or filter (for example Sword & Shield Elite Trainer Boxes), select them all, and set one price after a preview that says how many will change and how many hand-entered prices will be skipped. "Clear" goes back to the automatic price; "No MSRP" keeps a product blank. A price more than 10x, or less than a tenth of, the TCGplayer price gets a warning but can still be saved.
 

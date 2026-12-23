@@ -155,17 +155,25 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ## Active workstreams
 
-## sealed-msrp-admin
+## sealed-roi-badge
 - Status: in-progress
+- Owner: msrp-check-followup session (direct mode)
+- Updated: 2026-12-23T04:10Z
+- Task: Item 4b (POST-22): $ and % change vs MSRP on sealed tiles, list view and card detail, replacing the "2.4x MSRP" text. Frontend only. Built, tested, browser-checked on branch `sealed-roi-badge`.
+- Next: operator approves push + PR.
+- Blocker: none
+
+## sealed-msrp-admin
+- Status: done
 - Owner: lead (msrp-check-followup session, Agent-Teams mode); IC: ic-specialist (msrp-admin-build)
-- Updated: 2026-12-23T04:04Z
+- Updated: 2026-12-23T04:10Z
 - Task: Item 4a (POST-22): operator-gated /admin panel to set, clear and blank sealed MSRPs, one product or in bulk. Branch `sealed-msrp-admin`. The ROI badge (4b) is a separate later PR.
 - Coverage measured on prod 2026-12-22 (403 of 2,721): SV/ME 319 of 593, SWSH 83 of 493, pre-SWSH 1 of 1,000, undated 0 of 635. Filling every SWSH+ product reaches only ~40%, so AC4 was re-scoped (operator, 2026-12-22): 80% of SWSH+ products, leaderboard limited to them. Now 402 of 1,086 (37%).
 - BUILT by IC: 53bfaa4 (migration 20261122000000 + integration test), 6a6bb72 (panel), d8e43c1 (docs).
 - LEAD VERIFIED: read the SQL and panel; re-ran adminSealedMsrp 19/19, sealedDisplayMsrp 102/102, root Jest 1057, vitest 1656, tsc clean. Drove the real panel as a signed-in operator against a throwaway DB copy + PostgREST (since removed): filter, bulk set, manual protection, clear / No MSRP / save round trip, later refresh keeps manual, non-operator refused. No overflow at 375 px.
 - Data trap: SWSH ETB filter also returns Pokemon Center ETBs and a "[Set of 2]"; exclude them ("-center -set") before a bulk price.
 - `supabase db push` applied 20261122000000 to prod 2026-12-22 (operator-approved; dry-run showed only it). As anon: RPC 401, no view access; 371 type_default / 32 manual unchanged.
-- Next: PR #158 open; operator merges (merge deploys the panel).
+- Next: none. SHIPPED in PR #158 (merged 2026-12-23). Operator to confirm the panel loads on prod.
 - Blocker: none
 
 ## sealed-display-msrp

@@ -158,6 +158,32 @@ describe("CatalogGrid", () => {
     expect(manual).not.toHaveAttribute("title");
   });
 
+  it.each(["card", "list"] as const)("shows change since retail, and nothing without an MSRP, in %s view", (view) => {
+    const sealed = {
+      card_number: null,
+      tcgplayer_price_cents: 7499,
+      tcgplayer_prices_by_finish: { Normal: { market_cents: 7499 } },
+    };
+    render(
+      harness(
+        <CatalogGrid
+          {...baseProps({
+            isSealedMode: true,
+            view,
+            rows: [
+              row({ ...sealed, id: "s1", name: "Priced Box", retail_price_cents: 4999, retail_price_source: "manual" }),
+              row({ ...sealed, id: "s2", name: "No MSRP Box", retail_price_cents: null }),
+            ],
+          })}
+        />,
+      ),
+    );
+    const badges = document.querySelectorAll(".db-msrp-row, .db-msrp-chip");
+    expect(badges).toHaveLength(1);
+    expect(badges[0]).toHaveTextContent("+$25.00 (+50%)");
+    expect(badges[0].className).toContain("--above");
+  });
+
   it("sealed mode labels steppers 'Qty' and counts sealed products", () => {
     render(
       harness(

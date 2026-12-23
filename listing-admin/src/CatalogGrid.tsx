@@ -10,7 +10,7 @@ import { useQuickAdjustLot } from "./useCollectionLots";
 import { useSetImages } from "./useSetImages";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
-import { msrpComparison, msrpDisplay } from "./msrpComparison";
+import { MSRP_CHANGE_TITLE, msrpComparison, msrpDisplay } from "./msrpComparison";
 import { timeAgo } from "./timeAgo";
 import {
   soldCompFlaggedForFinish,
@@ -534,8 +534,8 @@ export default function CatalogGrid({
                           >
                             <span className="db-msrp-label">{msrpInfo.label}</span>
                             <span className="db-msrp-value">{msrpInfo.valuePrefix}{fmtCents(msrp.msrpCents)}</span>
-                            {msrp.multipleLabel && (
-                              <span className="db-msrp-multiple">{msrp.multipleLabel}</span>
+                            {msrp.changeLabel && (
+                              <span className="db-msrp-change" title={MSRP_CHANGE_TITLE}>{msrp.changeLabel}</span>
                             )}
                           </div>
                         )}
@@ -816,7 +816,7 @@ export default function CatalogGrid({
                           title={msrpInfo.title}
                         >
                           {msrpInfo.label} {msrpInfo.valuePrefix}{fmtCents(msrp.msrpCents)}
-                          {msrp.multipleLabel && <b>{msrp.multipleLabel}</b>}
+                          {msrp.changeLabel && <b title={MSRP_CHANGE_TITLE}>{msrp.changeLabel}</b>}
                         </div>
                       )}
                     </div>
