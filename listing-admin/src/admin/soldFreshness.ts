@@ -30,22 +30,10 @@ export function soldSourceLabel(source: string): string {
   return SOURCE_LABEL[source] ?? source;
 }
 
-/** Counts priced sources only; `empty` covers every row with no data. */
-export function summarizeFreshness(rows: SoldSourceStat[]): {
-  priced: number;
-  fresh: number;
-  freshPct: number | null;
-  pricedStale: number;
-  empty: number;
-} {
+/** Counts priced sources only. `stalePct` is unrounded; null when nothing is priced. */
+export function summarizeFreshness(rows: SoldSourceStat[]): { priced: number; stalePct: number | null } {
   const named = rows.filter((r) => r.source !== NO_SOURCE);
   const priced = named.reduce((sum, r) => sum + r.total - r.empty_placeholders, 0);
-  const fresh = named.reduce((sum, r) => sum + r.fresh_7d, 0);
-  return {
-    priced,
-    fresh,
-    freshPct: priced > 0 ? Math.round((fresh / priced) * 100) : null,
-    pricedStale: named.reduce((sum, r) => sum + r.priced_stale_21d, 0),
-    empty: rows.reduce((sum, r) => sum + r.empty_placeholders, 0),
-  };
+  const stale = named.reduce((sum, r) => sum + r.priced_stale_21d, 0);
+  return { priced, stalePct: priced > 0 ? (stale / priced) * 100 : null };
 }

@@ -49,8 +49,8 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## admin-panel-rebuild
 - Status: in-progress
 - Owner: operator session, built directly (mode b)
-- Updated: 2026-12-23T04:56Z
-- Task: PR 1 of 4, digest at the top of /admin and correct numbers. Branch `admin-panel-plan-pr1`. Client only, no migration.
+- Updated: 2026-12-23T05:25Z
+- Task: PR 1 merged (#161). PR 2, pipeline table and panel removals, on branch `admin-panel-plan-pr2`. The rest of the planned PR 2 is split out as PR 2b. Client only, no migration.
 - Next: test kit, review loop and UX walkthrough, then open the PR.
 - Blocker: none
 

@@ -74,7 +74,7 @@ The **research engine is built**. The app is a Supabase-backed operator UI (`lis
 | TCGplayer catalog sync (tcgcsv, 2×/day) | ✅ | Foundation for all pricing |
 | Price history charts | ✅ | Recharts line chart of daily TCGplayer price per finish |
 | Collection / owned quantities | ✅ | Per-finish stepper on grid + card detail |
-| Operator observability dashboard (`/admin`) | ✅ | Ingest run log, sold comps health, failed groups |
+| Operator observability dashboard (`/admin`) | ✅ | Daily health digest, pipeline table, ingest run log, failed groups |
 | eBay BIN comps per finish | ⚠️ Partial | On-demand + weekly batch; queue parity planned |
 | Price alerts | ❌ | Roadmap P3 |
 | Card scanner | ❌ | Roadmap P6 |
@@ -101,7 +101,7 @@ Sold comps are aggregated by `(pokemon_card_image_id, card_type)` into `market_s
 |---------|------|----------|
 | Dashboard | `listing-admin/src/PokemonDashboard.tsx` | Hot 24 strip, paginated catalog grid, filters, sold Realtime merge, hover prefetch, owned-quantity steppers |
 | Card detail | `listing-admin/src/CardDetailPage.tsx` | Per-finish TCGplayer + sold + BIN; price history chart; sold read-only with Realtime; no refresh button |
-| Admin | `listing-admin/src/AdminPage.tsx` | Ingest run log (last 60 rows), sold comps worker health, failed catalog groups |
+| Admin | `listing-admin/src/AdminPage.tsx` | Daily health digest, pipeline table, review panels, ingest run log, failed catalog groups |
 | Auth | `listing-admin/src/App.tsx` + `AuthPage.tsx` | Public magic-link sign-up + sign-in; ToS checkbox; email confirmation required |
 
 **Stack:** React 19, Vite 6, React Router 7, TanStack Query 5, Supabase JS 2.49.

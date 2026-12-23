@@ -21,9 +21,30 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Admin pipeline table on /admin (admin-panel PR 2)
+
+**Landed:** built 2026-12-23 on branch `admin-panel-plan-pr2`, not yet merged. Frontend only, no migration.
+
+**What it does (user's view).** Under Health, `/admin` has one Pipeline table in place of five sections. Each stage (catalog, sold worker, sold prices, observed sales, deal coverage, API budgets) is a row that says where it stands and whether to look into it: OK, Check, or Unknown when part of it couldn't load. Sold prices, observed sales and deal coverage show a 30-day trend, with a gap on days the health check didn't run. The Dead Letters and Catalog Ingest Anomalies sections are gone; the dead-letter count is in the Sold worker row.
+
+**Surfaces.** `listing-admin/src/admin/` (`PipelineTable.tsx`, `pipelineRows.ts`, `TrendLine.tsx`, `useApiBudgets.ts`, `useLastOkRun.ts`); `AdminPage.tsx`, `styles.css`.
+
+**Verified.** Vitest for every status rule and for each query failing alone; `tsc`, build and root Jest.
+
+**Not verified.** Not opened in a signed-in browser, locally or on prod.
+
+**Decisions.** D1 to D13 are in the PR 1 entry below. PR 2 handoff answers (operator, 2026-12-23):
+
+- Split PR 2? Yes. PR 2 is the pipeline table and the panel removals; PR 2b is the guard line, cron errors, failed groups and run log. Sizes of about 1,550 and 2,800 lines accepted.
+- When does the Sold worker row say "Check"? When errors are above processed and above 10, when nothing was processed, or when items are stuck at the retry cap. The first two match the digest.
+- What does a row say when part of it failed to load? "Unknown", never "OK".
+- Row wording? As proposed in the handoff, for example "17,279 priced comps · 10% stale (over 21 days)".
+
+---
+
 ## Admin health digest at the top of /admin (admin-panel PR 1)
 
-**Landed:** built 2026-12-23 on branch `admin-panel-plan-pr1`, not yet merged. Frontend only, no migration.
+**Landed:** built 2026-12-23, merged as PR #161 (2026-12-23 UTC). Frontend only, no migration.
 
 **What it does (user's view).** `/admin` opens with a Health section: the latest daily check's verdict and when it ran, a warning if today's check didn't run, 30 days of history with missed days marked, and every issue from the last 7 days in plain English with its dates. API budgets are now right: PPT adds up both of its daily rows (it said "no calls yet"), PriceCharting has a tile, and an open tab moves to the new day at midnight UTC. Sold-price freshness no longer counts about 9,900 rows that never had a price. A section that fails to load says so instead of showing "Loading" or zero, and the good / warning / bad colors on the numbers work in dark mode.
 

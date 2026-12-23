@@ -21,10 +21,10 @@ import {
 } from "./guardRejectionNotes";
 import { failedGroupEffectivelyAcked as failedGroupIsAcked } from "./failedGroupAck";
 import { Select } from "./ui";
-import ApiBudgetTiles from "./admin/ApiBudgetTiles";
 import HealthDigestPanel from "./admin/HealthDigestPanel";
 import { LoadError, useLoadError } from "./admin/LoadError";
-import { soldSourceLabel, summarizeFreshness, type SoldSourceStat } from "./admin/soldFreshness";
+import PipelineTable from "./admin/PipelineTable";
+import { soldSourceLabel } from "./admin/soldFreshness";
 
 type Props = {
   session: Session;
@@ -49,33 +49,6 @@ type IngestRunRow = {
   meta: Record<string, unknown> | null;
 };
 
-type SoldHealth = {
-  runs_24h: number;
-  items_dequeued: number;
-  processed: number;
-  empty_results: number;
-  errors: number;
-  time_budget_hits: number;
-  api_budget_hits: number;
-  last_run_at: string | null;
-};
-
-type SoldQueueDepth = {
-  queued_total: number;
-  queued_ready: number;
-  queued_leased: number;
-  oldest_ready_enqueued_at: string | null;
-  /** Absent until migration 20260919000001 lands — the view is selected with
-      `select("*")`, so an unmigrated DB simply omits the column. */
-  stuck_at_attempt_cap?: number | null;
-  dead_letter_total: number;
-};
-
-type SoldErrorReason = {
-  reason: string;
-  count: number;
-};
-
 type FailedGroup = {
   group_id: number;
   name: string;
@@ -90,38 +63,6 @@ type FailedGroup = {
   acknowledged_by: string | null;
   acknowledged_note: string | null;
   acknowledged_error: string | null;
-};
-
-type CatalogMeta = {
-  tcgcsv_catalog_generation: number;
-  tcgcsv_ingest_running: boolean;
-  updated_at: string;
-};
-
-type DeadLetterRow = {
-  id: string;
-  pokemon_card_image_id: string;
-  card_type: string;
-  attempts: number;
-  last_error: string | null;
-  failed_at: string;
-  retry_after: string | null;
-};
-
-type ObservedCoverage = {
-  events_30d: number;
-  qty_delta_30d: number;
-  cards_with_events_30d: number;
-};
-
-type CatalogAnomalyRow = {
-  function_name: string;
-  ran_at: string;
-  triggered_by: string;
-  items_processed: number | null;
-  items_failed: number | null;
-  items_skipped: number | null;
-  error_summary: string | null;
 };
 
 type CronErrorRow = {
@@ -284,45 +225,6 @@ export default function AdminPage(_props: Props) {
   const ingestTotalPages = Math.max(1, Math.ceil(ingestTotal / INGEST_LOG_PAGE_SIZE));
   const ingestPageSafe = Math.min(ingestPage, ingestTotalPages);
 
-  const soldHealthQuery = useQuery({
-    queryKey: ["admin-sold-health"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("market_sold_fetch_health").select("*").single();
-      if (error) throw error;
-      return data as SoldHealth;
-    },
-    refetchInterval: 30_000,
-  });
-  const soldHealth = soldHealthQuery.data;
-  const soldHealthError = useLoadError(soldHealthQuery);
-
-  const soldQueueDepthQuery = useQuery({
-    queryKey: ["admin-sold-queue-depth"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("market_sold_queue_depth").select("*").single();
-      if (error) throw error;
-      return data as SoldQueueDepth;
-    },
-    refetchInterval: 30_000,
-  });
-  const soldQueueDepth = soldQueueDepthQuery.data;
-  const soldQueueDepthError = useLoadError(soldQueueDepthQuery);
-
-  const soldErrorReasonsQuery = useQuery({
-    queryKey: ["admin-sold-error-reasons"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("market_sold_error_reasons")
-        .select("reason, count")
-        .order("count", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as SoldErrorReason[];
-    },
-    refetchInterval: 30_000,
-  });
-  const soldErrorReasons = soldErrorReasonsQuery.data;
-  const soldErrorReasonsError = useLoadError(soldErrorReasonsQuery);
-
   const failedGroupsQuery = useQuery({
     queryKey: ["admin-failed-groups"],
     queryFn: async () => {
@@ -337,96 +239,6 @@ export default function AdminPage(_props: Props) {
   });
   const failedGroups = failedGroupsQuery.data;
   const failedGroupsError = useLoadError(failedGroupsQuery);
-
-  const catalogMetaQuery = useQuery({
-    queryKey: ["admin-catalog-meta"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("listing_catalog_meta").select("*").single();
-      if (error) throw error;
-      return data as CatalogMeta;
-    },
-    refetchInterval: 30_000,
-  });
-  const catalogMeta = catalogMetaQuery.data;
-  const catalogMetaError = useLoadError(catalogMetaQuery);
-
-  // --- new panels ---
-
-  const soldSourceStatsQuery = useQuery({
-    // Versioned key (2026-07-24): the row shape gained empty_placeholders +
-    // priced_stale_21d in migration 20260914000000. IDB-persisted rows cached
-    // under the old key lack those columns, and the table below crashed on
-    // `undefined.toLocaleString()` before the first refetch landed. Bump the
-    // suffix whenever this view's selected columns change.
-    queryKey: ["admin-sold-source-summary-v2"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("admin_sold_source_summary")
-        .select(
-          "source, total, fresh_7d, aging_21d, stale_21d, empty_placeholders, priced_stale_21d, most_recent_updated_at",
-        );
-      if (error) throw error;
-      return (data ?? []) as SoldSourceStat[];
-    },
-    refetchInterval: 60_000,
-  });
-  const soldSourceStats = soldSourceStatsQuery.data;
-  const soldSourceStatsError = useLoadError(soldSourceStatsQuery);
-
-  const deadLettersQuery = useQuery({
-    queryKey: ["admin-dead-letters"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("market_sold_finish_dead_letter")
-        .select("id, pokemon_card_image_id, card_type, attempts, last_error, failed_at, retry_after")
-        .order("failed_at", { ascending: false })
-        .limit(20);
-      if (error) throw error;
-      return (data ?? []) as DeadLetterRow[];
-    },
-    refetchInterval: 60_000,
-  });
-  const deadLetters = deadLettersQuery.data;
-  const deadLettersError = useLoadError(deadLettersQuery);
-
-  const observedCoverageQuery = useQuery({
-    queryKey: ["admin-observed-coverage"],
-    queryFn: async () => {
-      const [summary, usableCount] = await Promise.all([
-        supabase.from("admin_observed_coverage").select("*").single(),
-        supabase
-          .from("market_observed_sold_summary")
-          .select("pokemon_card_image_id", { count: "exact", head: true })
-          .gte("sample_size", 3),
-      ]);
-      if (summary.error) throw summary.error;
-      if (usableCount.error) throw usableCount.error;
-      // HEAD request: postgrest-js turns a bodyless 404 into no error and no count.
-      if (usableCount.count == null) throw new Error("count missing");
-      return {
-        ...(summary.data as ObservedCoverage),
-        cards_usable: usableCount.count,
-      };
-    },
-    refetchInterval: 120_000,
-  });
-  const observedCoverage = observedCoverageQuery.data;
-  const observedCoverageError = useLoadError(observedCoverageQuery);
-
-  const catalogAnomaliesQuery = useQuery({
-    queryKey: ["admin-catalog-anomalies"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("catalog_ingest_anomalies")
-        .select("function_name, ran_at, triggered_by, items_processed, items_failed, items_skipped, error_summary")
-        .limit(10);
-      if (error) throw error;
-      return (data ?? []) as CatalogAnomalyRow[];
-    },
-    refetchInterval: 60_000,
-  });
-  const catalogAnomalies = catalogAnomaliesQuery.data;
-  const catalogAnomaliesError = useLoadError(catalogAnomaliesQuery);
 
   const queryClient = useQueryClient();
   // Failed-catalog-group acknowledgement (20261027000000), same shape as the
@@ -545,8 +357,6 @@ export default function AdminPage(_props: Props) {
   const cronErrors = cronErrorsRaw?.filter((row) => row.response !== "request timed out");
   const cronTimeouts = cronErrorsRaw?.filter((row) => row.response === "request timed out");
 
-  const freshness = summarizeFreshness(soldSourceStats ?? []);
-
   // Failed-group ack split (20261027000000). The badge must show the
   // UNACKNOWLEDGED count, because that is what the digest's
   // catalog_failed_groups WARN counts — an acknowledged row is still listed
@@ -561,22 +371,12 @@ export default function AdminPage(_props: Props) {
       <header className="app-header">
         <div>
           <h1 className="app-title">Ingest Health</h1>
-          {catalogMeta && (
-            <p className="app-header-meta">
-              Generation {catalogMeta.tcgcsv_catalog_generation}
-              {" · "}
-              <span className={catalogMeta.tcgcsv_ingest_running ? "admin-running" : "admin-idle"}>
-                {catalogMeta.tcgcsv_ingest_running ? "Ingest running" : "Idle"}
-              </span>
-              {" · "}
-              updated {relativeTime(catalogMeta.updated_at)}
-            </p>
-          )}
-          <LoadError error={catalogMetaError} />
         </div>
       </header>
 
       <HealthDigestPanel />
+
+      <PipelineTable />
 
       {/* ------------------------------------------------------------------ */}
       {/* Sold Write-Guard Rejections                                        */}
@@ -1019,371 +819,6 @@ export default function AdminPage(_props: Props) {
           </div>
         )}
       </section>
-
-      <section>
-        <h2>Sold Comps Worker (last 24 h)</h2>
-        <LoadError error={soldHealthError} />
-        <LoadError error={soldQueueDepthError} />
-        <LoadError error={soldErrorReasonsError} />
-        {!soldHealth ? (
-          !soldHealthError && <p className="text-muted text-sm">Loading…</p>
-        ) : (
-          <>
-            <div className="admin-stat-row">
-              <div className="admin-stat">
-                <span className="admin-stat-value">{soldHealth.runs_24h}</span>
-                <span className="admin-stat-label">runs</span>
-              </div>
-              <div className="admin-stat">
-                <span className="admin-stat-value">{soldHealth.items_dequeued}</span>
-                <span className="admin-stat-label">dequeued</span>
-              </div>
-              <div className="admin-stat">
-                <span className="admin-stat-value admin-stat-value--good">{soldHealth.processed}</span>
-                <span className="admin-stat-label">processed</span>
-              </div>
-              <div className="admin-stat">
-                <span className="admin-stat-value">{soldHealth.empty_results}</span>
-                <span className="admin-stat-label">empty</span>
-              </div>
-              <div className="admin-stat">
-                <span className={`admin-stat-value ${soldHealth.errors > 0 ? "admin-stat-value--errors" : ""}`}>
-                  {soldHealth.errors}
-                </span>
-                <span className="admin-stat-label">errors</span>
-              </div>
-              <div className="admin-stat">
-                <span className="admin-stat-value">{soldHealth.time_budget_hits}</span>
-                <span className="admin-stat-label">time limit hits</span>
-              </div>
-              <div className="admin-stat">
-                <span className="admin-stat-value">{soldHealth.api_budget_hits}</span>
-                <span className="admin-stat-label">budget hits</span>
-              </div>
-            </div>
-            {soldQueueDepth && (
-              <div className="admin-stat-row" style={{ marginTop: "0.75rem" }}>
-                <div className="admin-stat">
-                  <span className="admin-stat-value">{soldQueueDepth.queued_ready.toLocaleString()}</span>
-                  <span className="admin-stat-label">queued (ready)</span>
-                </div>
-                <div className="admin-stat">
-                  <span className="admin-stat-value">{soldQueueDepth.queued_leased.toLocaleString()}</span>
-                  <span className="admin-stat-label">leased</span>
-                </div>
-                <div className="admin-stat">
-                  <span className="admin-stat-value">
-                    {soldQueueDepth.oldest_ready_enqueued_at
-                      ? relativeTime(soldQueueDepth.oldest_ready_enqueued_at)
-                      : "—"}
-                  </span>
-                  <span className="admin-stat-label">oldest ready</span>
-                </div>
-                <div className="admin-stat">
-                  {/* Nonzero = items the retry ladder is not draining (the
-                      2026-07-17 sealed stall's fingerprint). Healthy queue: 0. */}
-                  <span className={`admin-stat-value ${(soldQueueDepth.stuck_at_attempt_cap ?? 0) > 0 ? "admin-stat-value--errors" : ""}`}>
-                    {soldQueueDepth.stuck_at_attempt_cap?.toLocaleString() ?? "—"}
-                  </span>
-                  <span className="admin-stat-label">stuck at cap</span>
-                </div>
-                <div className="admin-stat">
-                  <span className={`admin-stat-value ${soldQueueDepth.dead_letter_total > 0 ? "admin-stat-value--errors" : ""}`}>
-                    {soldQueueDepth.dead_letter_total.toLocaleString()}
-                  </span>
-                  <span className="admin-stat-label">dead-lettered</span>
-                </div>
-              </div>
-            )}
-            {soldHealth.last_run_at && (
-              <p className="text-muted text-xs" style={{ marginTop: "0.75rem", marginBottom: 0 }}>
-                Last run {relativeTime(soldHealth.last_run_at)}
-              </p>
-            )}
-            {soldErrorReasons && soldErrorReasons.length > 0 && (
-              <p className="text-muted text-xs" style={{ marginTop: "0.5rem", marginBottom: 0 }}>
-                Errors by reason:{" "}
-                {soldErrorReasons
-                  .map((r) => `${r.reason} ${r.count.toLocaleString()}`)
-                  .join(" · ")}
-                {soldErrorReasons.every((r) => r.reason === "no_data_source") && (
-                  <> — all “no data source”, i.e. cards with no sold sales (or a transient PPT/eBay outage), not DB failures.</>
-                )}
-              </p>
-            )}
-            {soldHealth.errors > soldHealth.processed * 3 && (
-              <p className="admin-health-warning">
-                High error rate ({soldHealth.errors} errors vs {soldHealth.processed} processed) — occasional PPT/Browse 503s are expected; check proxy if processed count is also zero.
-              </p>
-            )}
-          </>
-        )}
-      </section>
-
-      {/* ------------------------------------------------------------------ */}
-      {/* Data Freshness                                                       */}
-      {/* ------------------------------------------------------------------ */}
-      <section>
-        <h2>Sold Comp Data Freshness</h2>
-        <LoadError error={soldSourceStatsError} />
-        {!soldSourceStats ? (
-          !soldSourceStatsError && <p className="text-muted text-sm">Loading…</p>
-        ) : soldSourceStats.length === 0 ? (
-          <p className="text-muted text-sm">No sold comp rows yet.</p>
-        ) : (
-          <>
-            <div className="admin-stat-row" style={{ marginBottom: "1rem" }}>
-              <div className="admin-stat">
-                <span className="admin-stat-value">{freshness.priced.toLocaleString()}</span>
-                <span className="admin-stat-label">priced comps</span>
-              </div>
-              <div className="admin-stat">
-                <span className={`admin-stat-value ${freshness.freshPct == null ? "" : freshness.freshPct >= 50 ? "admin-stat-value--good" : "admin-stat-value--warn"}`}>
-                  {freshness.fresh.toLocaleString()}
-                  {freshness.freshPct != null && ` (${freshness.freshPct}%)`}
-                </span>
-                <span className="admin-stat-label">fresh (≤7d)</span>
-              </div>
-              <div className="admin-stat">
-                <span
-                  className={`admin-stat-value ${freshness.pricedStale > freshness.priced * 0.5 ? "admin-stat-value--errors" : ""}`}
-                  title="Rows with a real price whose last check is more than 21 days old. Empty-result placeholders are excluded — they have no price to go stale."
-                >
-                  {freshness.pricedStale.toLocaleString()}
-                </span>
-                <span className="admin-stat-label">stale priced (&gt;21d)</span>
-              </div>
-              <div className="admin-stat">
-                <span
-                  className="admin-stat-value"
-                  title="Card+finish rows where no sold data has ever been found (sample_size 0). Expected — most of the catalog has no eBay sold history."
-                >
-                  {freshness.empty.toLocaleString()}
-                </span>
-                <span className="admin-stat-label">empty (no data found)</span>
-              </div>
-            </div>
-            <div className="admin-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Source</th>
-                    <th title="Total rows">Total</th>
-                    <th title="Checked within 7 days">Fresh ≤7d</th>
-                    <th title="Checked 7–21 days ago">Aging 7–21d</th>
-                    <th title="Priced rows not checked in more than 21 days">Stale priced &gt;21d</th>
-                    <th title="Rows where no sold data has ever been found (sample_size 0)">Empty</th>
-                    <th title="Most recently updated row">Last update</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {soldSourceStats.map((row) => {
-                    // Warn on the priced population only — a source made up of
-                    // empty placeholders (no price ever found) is not a failure.
-                    const priced = row.total - row.empty_placeholders;
-                    const warn = priced > 0 && row.priced_stale_21d > priced * 0.8;
-                    return (
-                      <tr key={row.source} className={warn ? "admin-row--warn" : ""}>
-                        <td>{soldSourceLabel(row.source)}</td>
-                        <td>{row.total.toLocaleString()}</td>
-                        <td className={row.fresh_7d > 0 ? "admin-stat-value--good" : ""}>
-                          {row.fresh_7d.toLocaleString()}
-                        </td>
-                        <td>{row.aging_21d.toLocaleString()}</td>
-                        <td className={warn ? "admin-fail-count" : ""}>
-                          {row.priced_stale_21d.toLocaleString()}
-                        </td>
-                        <td className="text-muted">{row.empty_placeholders.toLocaleString()}</td>
-                        <td className="text-muted text-xs" title={row.most_recent_updated_at ?? ""}>
-                          {row.most_recent_updated_at ? relativeTime(row.most_recent_updated_at) : "—"}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </section>
-
-      {/* ------------------------------------------------------------------ */}
-      {/* Dead Letters                                                         */}
-      {/* ------------------------------------------------------------------ */}
-      <section>
-        <h2>
-          Dead Letters (sold comps)
-          {deadLetters && deadLetters.length > 0 && (
-            <span className="admin-status admin-status--warn" style={{ marginLeft: "0.6em" }}>
-              {deadLetters.length}{deadLetters.length === 20 ? "+" : ""}
-            </span>
-          )}
-        </h2>
-        <LoadError error={deadLettersError} />
-        {!deadLetters ? (
-          !deadLettersError && <p className="text-muted text-sm">Loading…</p>
-        ) : deadLetters.length === 0 ? (
-          <p className="success text-sm">No dead letters — all cards are retrying normally.</p>
-        ) : (
-          <>
-            <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
-              Cards that exhausted all retry attempts. Retry via psql: <code>select public.market_sold_requeue_dead_letters(200);</code>
-            </p>
-            <div className="admin-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Card ID</th>
-                    <th>Finish</th>
-                    <th>Attempts</th>
-                    <th>Failed</th>
-                    <th>Retry after</th>
-                    <th>Last error</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {deadLetters.map((row) => (
-                    <tr key={row.id} className="admin-row--warn">
-                      <td className="text-xs" title={row.pokemon_card_image_id}>
-                        <Link to={`/card/${row.pokemon_card_image_id}`} className="admin-nav-link">
-                          {row.pokemon_card_image_id.slice(0, 8)}…
-                        </Link>
-                      </td>
-                      <td>{row.card_type}</td>
-                      <td>{row.attempts}</td>
-                      <td className="text-muted text-xs" title={row.failed_at}>
-                        {relativeTime(row.failed_at)}
-                      </td>
-                      <td className="text-muted text-xs" title={row.retry_after ?? ""}>
-                        {row.retry_after ? relativeTime(row.retry_after) : "—"}
-                      </td>
-                      <td className="admin-error-text text-xs" title={row.last_error ?? ""}>
-                        {row.last_error
-                          ? row.last_error.length > 70
-                            ? row.last_error.slice(0, 70) + "…"
-                            : row.last_error
-                          : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </section>
-
-      {/* ------------------------------------------------------------------ */}
-      {/* API Budgets                                                          */}
-      {/* ------------------------------------------------------------------ */}
-      <section>
-        <h2>API Budgets (today)</h2>
-        <ApiBudgetTiles />
-      </section>
-
-      {/* ------------------------------------------------------------------ */}
-      {/* Observed Sales Coverage                                              */}
-      {/* ------------------------------------------------------------------ */}
-      <section>
-        <h2>Observed Sales Coverage (last 30 d)</h2>
-        <LoadError error={observedCoverageError} />
-        {!observedCoverage ? (
-          !observedCoverageError && <p className="text-muted text-sm">Loading…</p>
-        ) : (
-          <>
-            <div className="admin-stat-row">
-              <div className="admin-stat">
-                <span className="admin-stat-value">{observedCoverage.events_30d.toLocaleString()}</span>
-                <span className="admin-stat-label">total events</span>
-              </div>
-              <div className="admin-stat">
-                <span className="admin-stat-value admin-stat-value--good">
-                  {observedCoverage.qty_delta_30d.toLocaleString()}
-                </span>
-                <span className="admin-stat-label">qty delta (confirmed)</span>
-              </div>
-              <div className="admin-stat">
-                <span className="admin-stat-value">
-                  {observedCoverage.cards_with_events_30d.toLocaleString()}
-                </span>
-                <span className="admin-stat-label">cards with any event</span>
-              </div>
-              <div className="admin-stat">
-                <span className={`admin-stat-value ${observedCoverage.cards_usable > 0 ? "admin-stat-value--good" : ""}`}>
-                  {observedCoverage.cards_usable.toLocaleString()}
-                </span>
-                <span className="admin-stat-label">cards usable as fallback (≥3 events)</span>
-              </div>
-            </div>
-            {observedCoverage.qty_delta_30d === 0 && (
-              <p className="admin-health-warning">
-                No qty-delta events in 30 days — Browse getItem qty polling may not be running or hot movers have no BIN listings tracked.
-              </p>
-            )}
-          </>
-        )}
-      </section>
-
-      {/* ------------------------------------------------------------------ */}
-      {/* Catalog Anomalies                                                    */}
-      {/* ------------------------------------------------------------------ */}
-      <section>
-        <h2>
-          Catalog Ingest Anomalies
-          {catalogAnomalies && catalogAnomalies.length > 0 && (
-            <span className="admin-status admin-status--warn" style={{ marginLeft: "0.6em" }}>
-              {catalogAnomalies.length}
-            </span>
-          )}
-        </h2>
-        <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
-          Runs that completed ok=true but had individual card-level failures (items_failed &gt; 0). Those cards kept stale prices.
-        </p>
-        <LoadError error={catalogAnomaliesError} />
-        {!catalogAnomalies ? (
-          !catalogAnomaliesError && <p className="text-muted text-sm">Loading…</p>
-        ) : catalogAnomalies.length === 0 ? (
-          <p className="success text-sm">No anomalies — all completed runs had zero card failures.</p>
-        ) : (
-          <div className="admin-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Function</th>
-                  <th>Time</th>
-                  <th>By</th>
-                  <th title="Processed / failed / skipped">Proc / Fail / Skip</th>
-                  <th>Error sample</th>
-                </tr>
-              </thead>
-              <tbody>
-                {catalogAnomalies.map((row, i) => (
-                  <tr key={i} className="admin-row--warn">
-                    <td className="admin-fn-name">{friendlyName(row.function_name)}</td>
-                    <td className="admin-time-cell text-xs" title={row.ran_at}>
-                      {relativeTime(row.ran_at)}
-                    </td>
-                    <td className="text-muted text-xs">{row.triggered_by}</td>
-                    <td className="admin-counts-cell">
-                      <span>{row.items_processed ?? "—"}</span>
-                      <span className="admin-fail-count"> / {row.items_failed ?? "—"}</span>
-                      <span className="text-muted"> / {row.items_skipped ?? "—"}</span>
-                    </td>
-                    <td className="admin-error-text text-xs" title={row.error_summary ?? ""}>
-                      {row.error_summary
-                        ? row.error_summary.length > 80
-                          ? row.error_summary.slice(0, 80) + "…"
-                          : row.error_summary
-                        : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
 
       {/* ------------------------------------------------------------------ */}
       {/* Cron HTTP Errors                                                     */}

@@ -76,6 +76,7 @@ PPT budget is split into two isolated buckets — `hot_mover` (48 credits/day) a
 ## Ops observability
 
 An `/admin` page in `listing-admin` shows:
-- **Ingest Run Log** — last 60 rows from `ingest_run_log` (catalog fetch + finalize, 30s refresh)
-- **Sold Comps Worker** — trailing 24h health from `market_sold_fetch_health`
+- **Health**: the latest daily health digest, 30 days of history and the last week's issues
+- **Pipeline**: one row per stage (catalog, sold worker, sold prices, observed sales, deal coverage, API budgets) with a status and a 30-day trend
+- **Ingest Run Log**: paged rows from `ingest_run_log` (catalog fetch and finalize, 30s refresh)
 - **Failed Catalog Groups** — entries in `tcgcsv_ingest_failed_groups`

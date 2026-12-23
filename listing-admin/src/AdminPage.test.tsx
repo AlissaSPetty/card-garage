@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminPage from "./AdminPage";
 
 /**
- * /admin as a whole: the digest leads, the budget and freshness numbers are
- * right, and one failing table never blanks or misreports another.
+ * /admin as a whole: the digest leads, the pipeline table follows, and one failing table never blanks or misreports another.
  */
 
 type Reply = { data: unknown; error: unknown; count?: number | null };
@@ -14,6 +13,7 @@ const state = vi.hoisted(() => ({
   replies: {} as Record<string, unknown>,
   hang: new Set<string>(),
   budgetDays: [] as string[],
+  tables: new Set<string>(),
 }));
 
 vi.mock("./SoldCompOutlierPanel", () => ({ default: () => <section>outlier-panel</section> }));
@@ -21,6 +21,7 @@ vi.mock("./SealedMsrpPanel", () => ({ default: () => <section>msrp-panel</sectio
 vi.mock("./supabaseClient", () => ({
   supabase: {
     from: (table: string) => {
+      state.tables.add(table);
       const settled = state.hang.has(table)
         ? new Promise(() => {})
         : Promise.resolve(state.replies[table] ?? { data: [], error: null, count: 0 });
@@ -54,7 +55,9 @@ function open() {
     </QueryClientProvider>,
   );
 }
-const tile = (label: string) => screen.getByText(label).closest<HTMLElement>(".admin-stat")!;
+const row = (stage: string) => screen.getByRole("rowheader", { name: stage }).closest("tr")!;
+const budget = (label: string) =>
+  within(row("API budgets")).getAllByRole("listitem").find((li) => li.textContent?.startsWith(label))!;
 const settle = () => waitFor(() => expect(client.isFetching()).toBe(0));
 
 beforeEach(() => {
@@ -62,6 +65,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(NOW));
   state.hang.clear();
   state.budgetDays = [];
+  state.tables.clear();
   state.replies = {
     data_health_digest: ok([{ day_utc: "2026-12-22", ran_at: "2026-12-22T13:00:00Z", healthy: true, issue_count: 0, issues: [] }]),
     listing_catalog_meta: ok({ tcgcsv_catalog_generation: 7, tcgcsv_ingest_running: false, updated_at: NOW }),
@@ -90,61 +94,66 @@ describe("AdminPage", () => {
     open();
     await screen.findByText("Healthy");
     expect(screen.getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Health");
-    expect(document.querySelector("section")).toHaveClass("admin-digest");
+    expect([...document.querySelectorAll("section")].slice(0, 2).map((el) => el.className)).toEqual(["admin-digest", "admin-pipe"]);
+  });
+
+  it("no longer shows or requests anomalies and dead letters (D3, D4)", async () => {
+    open();
+    await settle();
+    expect(screen.queryByText(/Dead Letters|Catalog Ingest Anomalies|API Budgets \(today\)|Data Freshness/)).toBeNull();
+    expect(state.tables).not.toContain("market_sold_finish_dead_letter");
+    expect(state.tables).not.toContain("catalog_ingest_anomalies");
   });
 
   it("sums PPT's two rows and shows PriceCharting (AC-1.5, AC-1.6)", async () => {
     open();
     expect(await screen.findByText("5,774 / 10,500 (55%)")).toHaveClass("admin-stat-value--good");
-    expect(within(tile("PriceCharting calls")).getByText("14,100 / 15,000 (94%)")).toHaveClass("admin-stat-value--errors");
-    expect(within(tile("Sold-fetch calls")).getByText("3,700 / 5,000 (74%) · 1,300 tokens left")).toHaveClass("admin-stat-value--warn");
-    expect(tile("Browse getItem calls")).toHaveTextContent("No calls yet");
+    expect(within(budget("PriceCharting calls")).getByText("14,100 / 15,000 (94%)")).toHaveClass("admin-stat-value--errors");
+    expect(within(budget("Sold-fetch calls")).getByText("3,700 / 5,000 (74%)")).toHaveClass("admin-stat-value--warn");
+    expect(budget("Sold-fetch calls")).toHaveTextContent("· 1,300 tokens left");
+    expect(budget("Browse getItem calls")).toHaveTextContent("No calls yet");
   });
 
   it("says a budget is loading, not unused, before the first answer", () => {
     state.hang.add("ppt_api_budget");
     open();
-    expect(tile("PPT credits")).toHaveTextContent("Loading…");
-    expect(tile("PPT credits")).not.toHaveTextContent("No calls yet");
+    expect(budget("PPT credits")).toHaveTextContent("Loading…");
+    expect(budget("PPT credits")).not.toHaveTextContent("No calls yet");
   });
 
-  it("leaves rows with no sold data out of freshness (BR-1.8)", async () => {
+  it("leaves rows with no sold data out of the priced count and stale share (BR-1.8)", async () => {
     open();
-    await screen.findByText("No sold data found");
-    expect(tile("priced comps")).toHaveTextContent("12,781");
-    expect(tile("fresh (≤7d)")).toHaveTextContent("8,548 (67%)");
-    expect(tile("empty (no data found)")).toHaveTextContent("9,920");
+    await settle();
+    expect(row("Sold prices")).toHaveTextContent("12,781 priced comps · 5% stale (over 21 days)");
   });
 
   it.each([
-    ["data_health_digest", "Health"],
-    ["ingest_run_log", "Ingest Run Log"],
-    ["market_sold_fetch_health", "Sold Comps Worker"],
-    ["market_sold_queue_depth", "Sold Comps Worker"],
-    ["market_sold_error_reasons", "Sold Comps Worker"],
-    ["tcgcsv_ingest_failed_groups", "Failed Catalog Groups"],
-    ["listing_catalog_meta", "Ingest Health"],
-    ["admin_sold_source_summary", "Sold Comp Data Freshness"],
-    ["ppt_api_budget", "PPT credits"],
-    ["pricecharting_api_budget", "PriceCharting calls"],
-    ["sold_fetch_budget", "Sold-fetch calls"],
-    ["browse_getitem_budget", "Browse getItem calls"],
-    ["market_sold_finish_dead_letter", "Dead Letters"],
-    ["admin_observed_coverage", "Observed Sales Coverage"],
-    ["market_observed_sold_summary", "Observed Sales Coverage"],
-    ["catalog_ingest_anomalies", "Catalog Ingest Anomalies"],
-    ["admin_sold_guard_rejection_summary", "Sold Write-Guard Rejections"],
-    ["admin_sold_guard_rejection_breakdown", "Sold Write-Guard Rejections"],
-    ["admin_sold_guard_rejection_daily", "Sold Write-Guard Rejections"],
-    ["sold_comp_guard_rejections", "Sold Write-Guard Rejections"],
-    ["cron_http_errors", "Cron HTTP Errors"],
-  ])("shows one error in its own section, and everything else, when %s fails (AC-1.7)", async (table, place) => {
+    ["data_health_digest", ["Health", "Deal coverage"]],
+    ["ingest_run_log", ["Catalog", "Ingest Run Log"]],
+    ["market_sold_fetch_health", ["Sold worker"]],
+    ["market_sold_queue_depth", ["Sold worker"]],
+    ["market_sold_error_reasons", ["Sold worker"]],
+    ["tcgcsv_ingest_failed_groups", ["Failed Catalog Groups"]],
+    ["listing_catalog_meta", ["Catalog"]],
+    ["admin_sold_source_summary", ["Sold prices"]],
+    ["ppt_api_budget", ["PPT credits"]],
+    ["pricecharting_api_budget", ["PriceCharting calls"]],
+    ["sold_fetch_budget", ["Sold-fetch calls"]],
+    ["browse_getitem_budget", ["Browse getItem calls"]],
+    ["admin_observed_coverage", ["Observed sales"]],
+    ["market_observed_sold_summary", ["Observed sales"]],
+    ["admin_sold_guard_rejection_summary", ["Sold Write-Guard Rejections"]],
+    ["admin_sold_guard_rejection_breakdown", ["Sold Write-Guard Rejections"]],
+    ["admin_sold_guard_rejection_daily", ["Sold Write-Guard Rejections"]],
+    ["sold_comp_guard_rejections", ["Sold Write-Guard Rejections"]],
+    ["cron_http_errors", ["Cron HTTP Errors"]],
+  ])("shows the error only where %s is used, and everything else (AC-1.7, AC-2.7)", async (table, places) => {
     state.replies[table] = { data: null, error: { message: "boom" }, count: null };
     open();
     await settle();
     const alerts = await screen.findAllByRole("alert");
-    expect(alerts.map((a) => a.textContent)).toEqual(["Couldn't load this: boom"]);
-    expect(alerts[0].closest(".admin-stat, section, header")).toHaveTextContent(place);
+    expect(alerts.map((a) => a.textContent)).toEqual(places.map(() => "Couldn't load this: boom"));
+    alerts.forEach((a, i) => expect(a.closest("li, tr, section")).toHaveTextContent(places[i]));
     expect(screen.queryByText("Loading…")).toBeNull();
     expect(screen.getByText("outlier-panel")).toBeInTheDocument();
     if (table !== "data_health_digest") expect(screen.getByText("Healthy")).toBeInTheDocument();
@@ -158,8 +167,9 @@ describe("AdminPage", () => {
     state.replies.ppt_api_budget = state.replies.admin_sold_source_summary = { data: null, error: { message: "boom" } };
     await act(() => client.refetchQueries());
     await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
-    expect(tile("PPT credits")).toHaveTextContent("Couldn't load this: boom5,774 / 10,500 (55%)");
-    expect(tile("priced comps")).toHaveTextContent("12,781");
+    expect(budget("PPT credits")).toHaveTextContent(/Couldn't load this: boom.*5,774 \/ 10,500 \(55%\)/);
+    expect(row("Sold prices")).toHaveTextContent(/boom.*12,781 priced comps/);
+    expect(within(row("Sold prices")).getByText("OK")).toBeInTheDocument();
   });
 
   it.each([
@@ -182,6 +192,6 @@ describe("AdminPage", () => {
     await act(() => vi.advanceTimersByTimeAsync(61_000));
     await settle();
     expect(state.budgetDays).toContain("ppt_api_budget 2026-12-23");
-    expect(tile("PPT credits")).toHaveTextContent("No calls yet");
+    expect(budget("PPT credits")).toHaveTextContent("No calls yet");
   });
 });
