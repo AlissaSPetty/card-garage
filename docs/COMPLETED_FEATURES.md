@@ -55,6 +55,13 @@ PR 1 handoff answers (operator, 2026-12-23):
 - What should the freshness total be called now that empty rows are excluded? "priced comps" (was "total comp rows").
 - Keep the caption under the API budgets? No. Its fallback caps were wrong and each tile shows its own cap.
 
+UX walkthrough answers (operator, 2026-12-23), all "keep it":
+
+- Show the digest's technical detail under each issue, or behind a toggle? Shown.
+- When today's check didn't run, does the last verdict's badge stay as it was? Yes, with the warning under it.
+- Dates on the 30-day strip? On hover only.
+- "Warnings" for a day and "Warning" for one issue? Both stay.
+
 ---
 
 ## Sealed ROI badge: change since retail (sealed-roi-badge)
