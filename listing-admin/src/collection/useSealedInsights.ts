@@ -66,7 +66,7 @@ export type SealedMeta = {
  *
  * A holding with no row back is expected, not an error. Ownership is decided by
  * `PortfolioLine.isSealed` (a blank card_number) while this view additionally
- * excludes bulk `case`/`display` SKUs, so an owned "Booster Box Case" has
+ * excludes bulk `case` SKUs, so an owned "Booster Box Case" has
  * sealed value and no row here. `sealedMetrics` treats the absence as the
  * uncategorised "Other" bucket. Do NOT tighten the ownership predicate to
  * match the view — it must never drop something the collector owns.

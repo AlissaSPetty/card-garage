@@ -244,7 +244,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Series grouping | migration `20260929000000_series_groups.sql` |
 | Release-date overrides | migration `20261024000000_set_release_date_override.sql` |
 | Price overrides | migration `20261028000000_price_override_suppress_implausible.sql` |
-| Sealed MSRP defaults / `retail_price_source` | migration `20261120000000_sealed_retail_price_defaults.sql` |
+| Sealed MSRP defaults / `retail_price_source` | migrations `20261120000000_sealed_retail_price_defaults.sql`, `20261121000000_sealed_display_msrp.sql` |
 | Set images / logos | migration `20261055000000_pokemon_set_images.sql` |
 | Zero-result search log | migration `20261002000000_search_zero_result_log.sql`, `listing-admin/src/searchTelemetry.ts` |
 | Card detail page | `listing-admin/src/CardDetailPage.tsx` + its panel components |
