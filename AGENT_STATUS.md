@@ -160,7 +160,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Owner: msrp-check-followup session (direct mode)
 - Updated: 2026-12-23T04:10Z
 - Task: Item 4b (POST-22): $ and % change vs MSRP on sealed tiles, list view and card detail, replacing the "2.4x MSRP" text. Frontend only. Built, tested, browser-checked on branch `sealed-roi-badge`.
-- Next: operator approves push + PR.
+- Next: PR #159 open; operator merges (merge deploys the app).
 - Blocker: none
 
 ## sealed-msrp-admin
