@@ -5088,12 +5088,16 @@ html[data-theme="dark"] .cd-market-price-value {
   text-decoration: underline;
 }
 
-/* Market/MSRP multiple beside the sealed MSRP cell (reuses msrpComparison). */
-.cd-msrp-multiple {
+/* Change since retail under the sealed MSRP (reuses msrpComparison). On its own
+   line: the cell is narrow and its value ellipsizes. Same tones as .db-msrp-*. */
+.cd-msrp-change {
+  display: block;
   font-size: 0.82em;
   font-weight: 600;
-  color: var(--cg-text-muted);
+  color: var(--cg-text-muted, var(--neutral-600));
 }
+.cd-msrp-change--above { color: var(--pk-green-700); }
+.cd-msrp-change--below { color: var(--pk-red-700); }
 
 /* ── Price sources — per-finish source cards (Card Garage brand handoff,
    2026-07-20) — replaces the old single dense table in CardPricingPanel. ── */
@@ -7368,8 +7372,7 @@ html[data-theme="dark"] .db-card-name {
    retail_price_source, 20261120000000). Prominent by request: for sealed, "what
    did this ship at" is the reference the market price is read against, so the
    value gets a bordered band under the market price rather than a meta line,
-   and the multiple ("2.4x MSRP") is printed next to it — the number people
-   actually want is the ratio, not the dollar figure.
+   and the change since retail ("+$140.00 (+140%)") is printed next to it.
 
    Tone is bound to MEANING, not rank: above MSRP = green, below = red, at =
    neutral. Matches the delta chips' existing direction language so the grid
@@ -7381,9 +7384,9 @@ html[data-theme="dark"] .db-card-name {
 .db-msrp-row {
   display: flex;
   align-items: baseline;
-  /* Wrap on narrow (mobile) tiles: the multiple is nowrap + margin-left:auto,
+  /* Wrap on narrow (mobile) tiles: the change is nowrap + margin-left:auto,
      so without this it spills past the bordered box instead of dropping to a
-     second line inside it. row-gap keeps the wrapped multiple legible. */
+     second line inside it. row-gap keeps the wrapped change legible. */
   flex-wrap: wrap;
   gap: 4px 7px;
   margin-top: 6px;
@@ -7413,7 +7416,7 @@ html[data-theme="dark"] .db-msrp-value {
   color: var(--cg-text, #f1f1f3);
 }
 
-.db-msrp-multiple {
+.db-msrp-change {
   margin-left: auto;
   font-family: var(--font-mono);
   font-size: 0.68rem;
@@ -7423,10 +7426,10 @@ html[data-theme="dark"] .db-msrp-value {
 
 .db-msrp-row--above { border-color: color-mix(in srgb, var(--pk-green-700) 45%, transparent); }
 .db-msrp-row--below { border-color: color-mix(in srgb, var(--pk-red-700) 45%, transparent); }
-.db-msrp-row--above .db-msrp-multiple { color: var(--pk-green-700); }
-.db-msrp-row--below .db-msrp-multiple { color: var(--pk-red-700); }
-.db-msrp-row--at .db-msrp-multiple,
-.db-msrp-row--none .db-msrp-multiple { color: var(--cg-text-muted, var(--neutral-600)); }
+.db-msrp-row--above .db-msrp-change { color: var(--pk-green-700); }
+.db-msrp-row--below .db-msrp-change { color: var(--pk-red-700); }
+.db-msrp-row--at .db-msrp-change,
+.db-msrp-row--none .db-msrp-change { color: var(--cg-text-muted, var(--neutral-600)); }
 
 
 /* Compact + List views: same information, one line. */

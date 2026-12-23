@@ -73,7 +73,7 @@ import SalesVelocityStats from "./SalesVelocityStats";
 import RecentSalesList, { type RecentSale } from "./RecentSalesList";
 import PaidFeatureLock from "./PaidFeatureLock";
 import ResearchTabs, { type ResearchTab } from "./ResearchTabs";
-import { msrpComparison, msrpDisplay } from "./msrpComparison";
+import { MSRP_CHANGE_TITLE, msrpComparison, msrpDisplay } from "./msrpComparison";
 import { priceDiscoveryPhase, priceDiscoveryDay, inPriceDiscoveryWindow } from "./priceDiscovery";
 import { useReleaseMovement } from "./useReleaseMovement";
 
@@ -888,10 +888,10 @@ export default function CardDetailPage({
     : "null";
   const inDiscoveryWindow = inPriceDiscoveryWindow(discoveryPhase);
 
-  // Sealed market price (Normal finish) for the MSRP multiple — reuses the same
+  // Sealed market price (Normal finish) for the change since retail — reuses the same
   // primary-price resolution the pricing panel uses. No pack-count field exists
   // in the catalog, so price-per-pack is deliberately omitted (D10: never
-  // fabricate) — only the derivable market/MSRP multiple is shown.
+  // fabricate) — only the derivable market-vs-MSRP change is shown.
   const sealedMarketCents = (() => {
     if (!sealedProduct || !card) return null;
     const raw = card.tcgplayer_prices_by_finish as Record<string, unknown> | null | undefined;
@@ -1312,8 +1312,10 @@ export default function CardDetailPage({
                   <span className="cd-meta-grid-label">{msrpInfo.label}</span>
                   <span className="cd-meta-grid-value">
                     {msrpInfo.valuePrefix}{fmtCents(card.retail_price_cents)}
-                    {msrpCmp?.multipleLabel && (
-                      <span className="cd-msrp-multiple"> · {msrpCmp.multipleLabel}</span>
+                    {msrpCmp?.changeLabel && (
+                      <span className={`cd-msrp-change cd-msrp-change--${msrpCmp.stance}`} title={MSRP_CHANGE_TITLE}>
+                        {msrpCmp.changeLabel}
+                      </span>
                     )}
                   </span>
                 </div>

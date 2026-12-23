@@ -36,8 +36,8 @@ what would make it say something instead of listing prices.
 > decision" below). Prod coverage: **380 of 2,721 sealed products (14.0%)**, i.e. 348
 > type defaults + 32 hand-entered. That's enough for the badge (AC #2 null-safe) but well
 > under AC #4's 80% bar for the leaderboard. An operator edit surface to raise coverage is built (2026-12-22,
-> "Sealed MSRPs" on /admin, migration `20261122000000`, on prod). The badge and
-> leaderboard are not built. The original analysis is kept below for the paper trail.
+> "Sealed MSRPs" on /admin, migration `20261122000000`, on prod). The badge
+> is built (2026-12-22, `msrpComparison.ts`); the leaderboard is not. The original analysis is kept below for the paper trail.
 
 `pokemon_card_images.retail_price_cents` exists and is **hand-populated with no ingest
 source**. As of 2026-07-25 it is set on **32 rows out of a ~32,500-row catalog** — enough to
@@ -176,8 +176,8 @@ sealed; predicting future appreciation; non-Pokémon sealed.
 
 - [x] MSRP source decided, and coverage measured and recorded here (2026-12-22: 380 / 2,721 = 14.0%)
 - [x] Operator edit surface, operator-gated (business rule 4): /admin "Sealed MSRPs", `20261122000000` (on prod 2026-12-22)
-- [ ] Pure ROI helper + Vitest cases (incl. null MSRP, zero/negative change)
-- [ ] Sealed tile + detail badge, null-safe
+- [x] Pure ROI helper + Vitest cases (incl. null MSRP, zero/negative change)
+- [x] Sealed tile + detail badge, null-safe
 - [ ] Leaderboard (only if AC #4 coverage is met)
 - [ ] `CLAUDE.md` + `docs/DATABASE.md` updated in the same change (invariant #7)
 
