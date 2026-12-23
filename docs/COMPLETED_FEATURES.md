@@ -23,7 +23,7 @@ records kept for the paper trail their migrations cite).
 
 ## Sealed ROI badge: change since retail (sealed-roi-badge)
 
-**Landed:** built 2026-12-22 on branch `sealed-roi-badge`; not merged yet. Frontend only, no migration.
+**Landed:** built 2026-12-22, merged as PR #159 (2026-12-23 UTC). Frontend only, no migration.
 
 **What it does (user's view).** A sealed product with an MSRP shows how far its TCGplayer market price is from retail, in dollars and percent: "+$162.67 (+90%)", green above, red below, neutral within 3%. It replaces the "1.9× MSRP" text on sealed tiles, the list view and card detail. A product with no MSRP shows nothing extra. Estimated MSRPs keep the "Typical MSRP ≈" label.
 

@@ -156,11 +156,11 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ## Active workstreams
 
 ## sealed-roi-badge
-- Status: in-progress
+- Status: done
 - Owner: msrp-check-followup session (direct mode)
-- Updated: 2026-12-23T04:10Z
+- Updated: 2026-12-23T04:18Z
 - Task: Item 4b (POST-22): $ and % change vs MSRP on sealed tiles, list view and card detail, replacing the "2.4x MSRP" text. Frontend only. Built, tested, browser-checked on branch `sealed-roi-badge`.
-- Next: PR #159 open; operator merges (merge deploys the app).
+- Next: none. SHIPPED in PR #159 (merged 2026-12-23). Remaining POST-22 work: the leaderboard, once 80% of SWSH+ sealed has an MSRP (37% on 2026-12-22).
 - Blocker: none
 
 ## sealed-msrp-admin
@@ -221,7 +221,7 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 - Not verified: prod, `supabase db reset` from scratch, UI doesn't flag defaults as estimates.
 - PR #153 open (branch pushed 2026-12-22, operator-approved).
 - `supabase db push` applied 20261120000000 to prod 2026-12-22 (operator-approved; dry-run showed only this migration). Verified as anon on prod: 348 type_default rows (prod catalog newer than local 336), 32 manual, 0 override; sample Flowing Fists pack 449 / box 16164 / checklane 449; rpc refresh 401; sealed_retail_price_default SELECT 42501. schema-drift re-run (it failed pre-push by design). Workers Builds card-garage-app fails on ALL PR branches (#146-#153), passes on main — pre-existing, not this PR.
-- Follow-ups (each its own workstream): UI marks type_default MSRP as an estimate (done, PR #156); display unit x N MSRP; Best Buy regularPrice cross-check feed (needs dev key). (POST-22 story doc: done, PR #154.)
+- Follow-ups (each its own workstream): UI marks type_default MSRP as an estimate (done, PR #156); display unit x N MSRP (done, PR #157); Best Buy regularPrice cross-check feed (DEFERRED by operator 2026-12-22. Its API terms cap storing content at 72 h, so a stored `feed:bestbuy` price looks ruled out). (POST-22 story doc: done, PR #154.)
 - Blocker: none
 
 ## graded-binder-writes

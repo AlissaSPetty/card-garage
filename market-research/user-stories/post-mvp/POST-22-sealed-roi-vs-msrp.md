@@ -73,7 +73,9 @@ show "—" reads as broken data, not as missing data.
   sitemap, even from a residential IP with a browser UA, and `robots.txt` disallows
   `/prices` and `/items`. pokemon.com is behind the same wall. Retailer research found no
   ToS-safe true-MSRP feed. Best Buy's Products API (`regularPrice`) is the one candidate,
-  parked as a cross-check pending a developer key.
+  deferred by
+  the operator (2026-12-22). Its terms cap storing content at 72 hours, so at most it could
+  be a cross-check, not a stored feed.
 - **Option 3 not pursued**, for the reason above.
 - **The classifier is deliberately narrow.** Cases, most displays, sets of N, store exclusives,
   collections, tins, decks, vintage (pre-2020) and promo packs get no default. The
