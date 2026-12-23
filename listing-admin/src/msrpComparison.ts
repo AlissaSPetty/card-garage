@@ -64,3 +64,28 @@ export function msrpComparison(
     stance: multiple > 1 ? "above" : "below",
   };
 }
+
+/** How an MSRP is labelled, given where it came from. */
+export type MsrpDisplay = {
+  isEstimate: boolean;
+  label: "MSRP" | "Typical MSRP";
+  /** Prefix for the dollar figure: "≈" and a non-breaking space on an estimate, otherwise empty. */
+  valuePrefix: "" | "≈\u00a0";
+  /** Tooltip; undefined for a recorded MSRP, which needs no caveat. */
+  title: string | undefined;
+};
+
+export const TYPICAL_MSRP_TITLE =
+  "Estimate: the standard retail price for this type of product, not a price recorded for this specific one.";
+
+/**
+ * `retail_price_source = 'type_default'` is a curated price for the product
+ * TYPE, so it must not read as this product's recorded MSRP. Every other source
+ * (manual, override, feed:*) is product-specific and renders plain. So does an
+ * unknown source: the lookup is fail-soft and must not relabel real MSRPs.
+ */
+export function msrpDisplay(source: string | null | undefined): MsrpDisplay {
+  return source === "type_default"
+    ? { isEstimate: true, label: "Typical MSRP", valuePrefix: "≈\u00a0", title: TYPICAL_MSRP_TITLE }
+    : { isEstimate: false, label: "MSRP", valuePrefix: "", title: undefined };
+}

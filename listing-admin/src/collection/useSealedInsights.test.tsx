@@ -116,6 +116,9 @@ describe("useSealedProductMeta", () => {
         row({ id: "b", category: null, is_unreleased: true }),
       ],
     });
+    responses.byTable.set("pokemon_card_images", [
+      { data: [{ id: "a", retail_price_source: "type_default" }], error: null },
+    ]);
 
     const { result } = renderHook(() => useSealedProductMeta(["a", "b"], true), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -124,8 +127,12 @@ describe("useSealedProductMeta", () => {
     expect(result.current.data!.get("a")).toEqual({
       category: "elite_trainer_box",
       retailPriceCents: 4_999,
+      retailPriceSource: "type_default",
       isUnreleased: false,
     });
+    // Only products that have an MSRP are looked up.
+    const lookup = calls.log.find((c) => c.table === "pokemon_card_images")!;
+    expect(lookup.ops.in?.[1]).toEqual(["a"]);
     expect(result.current.data!.get("b")!.category).toBeNull();
     expect(result.current.data!.get("b")!.isUnreleased).toBe(true);
   });

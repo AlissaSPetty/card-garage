@@ -73,7 +73,7 @@ import SalesVelocityStats from "./SalesVelocityStats";
 import RecentSalesList, { type RecentSale } from "./RecentSalesList";
 import PaidFeatureLock from "./PaidFeatureLock";
 import ResearchTabs, { type ResearchTab } from "./ResearchTabs";
-import { msrpComparison } from "./msrpComparison";
+import { msrpComparison, msrpDisplay } from "./msrpComparison";
 import { priceDiscoveryPhase, priceDiscoveryDay, inPriceDiscoveryWindow } from "./priceDiscovery";
 import { useReleaseMovement } from "./useReleaseMovement";
 
@@ -93,6 +93,7 @@ type PokemonCardImageRow = {
   artist: string | null;
   card_number: string | null;
   retail_price_cents: number | null;
+  retail_price_source: string | null;
   created_at: string;
   updated_at: string;
   /** For the price-discovery phase/chip (CardPricingPanel.tsx) and the Sales
@@ -305,7 +306,7 @@ export default function CardDetailPage({
         // the base table too, so query it directly instead of adding a
         // second round trip just for MSRP.
         .from("pokemon_card_images")
-        .select("id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, retail_price_cents, created_at, updated_at, set_release_date")
+        .select("id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, retail_price_cents, retail_price_source, created_at, updated_at, set_release_date")
         .eq("id", cardId)
         .maybeSingle(),
       supabase.from("listing_catalog_meta").select("updated_at").maybeSingle(),
@@ -899,6 +900,7 @@ export default function CardDetailPage({
     sealedProduct && card?.retail_price_cents != null
       ? msrpComparison(card.retail_price_cents, sealedMarketCents)
       : null;
+  const msrpInfo = msrpDisplay(card?.retail_price_source);
 
   // ── Research tabs (D16): Price history · Sales · Grading. Grading is dropped
   // for sealed products (they can't be graded). Each panel keeps its own
@@ -1305,10 +1307,10 @@ export default function CardDetailPage({
                 </span>
               </div>
               {card.retail_price_cents != null && (
-                <div className="cd-meta-grid-cell cd-meta-grid-cell--msrp">
-                  <span className="cd-meta-grid-label">MSRP</span>
+                <div className="cd-meta-grid-cell cd-meta-grid-cell--msrp" title={msrpInfo.title}>
+                  <span className="cd-meta-grid-label">{msrpInfo.label}</span>
                   <span className="cd-meta-grid-value">
-                    {fmtCents(card.retail_price_cents)}
+                    {msrpInfo.valuePrefix}{fmtCents(card.retail_price_cents)}
                     {msrpCmp?.multipleLabel && (
                       <span className="cd-msrp-multiple"> · {msrpCmp.multipleLabel}</span>
                     )}

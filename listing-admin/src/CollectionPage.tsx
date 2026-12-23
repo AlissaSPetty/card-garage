@@ -27,7 +27,7 @@ import SealedHero from "./collection/SealedHero";
 import HeldLongest from "./collection/HeldLongest";
 import SealedHoldingsList from "./collection/SealedHoldingsList";
 import { useSealedInsights } from "./collection/useSealedInsights";
-import { sealedMsrpPremium, sealedValueByLine } from "./collection/sealedMetrics";
+import { sealedMsrpPremium, sealedMsrpPremiumNote, sealedValueByLine } from "./collection/sealedMetrics";
 import SellOrGrade, { type RankMode } from "./collection/SellOrGrade";
 import AlertsWatchlist from "./collection/AlertsWatchlist";
 import SetCompletionPanel from "./collection/SetCompletionPanel";
@@ -188,7 +188,7 @@ export default function CollectionPage({ session }: Props) {
     if (!isSealedScope) return undefined;
     const premium = sealedMsrpPremium(scopedLines, sealedInsights.metaByCardId);
     if (premium == null) return undefined;
-    return `${premium.aboveMsrpCount} of ${premium.withMsrpCount} priced products are above MSRP.`;
+    return sealedMsrpPremiumNote(premium);
   }, [isSealedScope, scopedLines, sealedInsights.metaByCardId]);
 
   const confidence = useMemo(() => valueConfidence(scopedLines), [scopedLines]);

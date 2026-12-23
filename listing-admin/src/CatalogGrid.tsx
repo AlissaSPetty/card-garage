@@ -10,7 +10,7 @@ import { useQuickAdjustLot } from "./useCollectionLots";
 import { useSetImages } from "./useSetImages";
 import CollectionQuantityStepper from "./CollectionQuantityStepper";
 import CardImage from "./CardImage";
-import { msrpComparison } from "./msrpComparison";
+import { msrpComparison, msrpDisplay } from "./msrpComparison";
 import { timeAgo } from "./timeAgo";
 import {
   soldCompFlaggedForFinish,
@@ -385,6 +385,7 @@ export default function CatalogGrid({
                 const msrp = isSealedMode
                   ? msrpComparison(c.retail_price_cents, tcgSummaryPrimary)
                   : null;
+                const msrpInfo = msrpDisplay(c.retail_price_source);
                 const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
                 const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                 const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c, soldComp ? { source: soldComp.source, sampleSize: soldComp.sample_size } : undefined);
@@ -527,9 +528,12 @@ export default function CatalogGrid({
                             directly under the market price with the multiple
                             beside it rather than in the meta line. */}
                         {msrp && (
-                          <div className={`db-msrp-row db-msrp-row--${msrp.stance ?? "none"}`}>
-                            <span className="db-msrp-label">MSRP</span>
-                            <span className="db-msrp-value">{fmtCents(msrp.msrpCents)}</span>
+                          <div
+                            className={`db-msrp-row db-msrp-row--${msrp.stance ?? "none"}`}
+                            title={msrpInfo.title}
+                          >
+                            <span className="db-msrp-label">{msrpInfo.label}</span>
+                            <span className="db-msrp-value">{msrpInfo.valuePrefix}{fmtCents(msrp.msrpCents)}</span>
                             {msrp.multipleLabel && (
                               <span className="db-msrp-multiple">{msrp.multipleLabel}</span>
                             )}
@@ -692,6 +696,7 @@ export default function CatalogGrid({
                 const msrp = isSealedMode
                   ? msrpComparison(c.retail_price_cents, tcgSummaryPrimary)
                   : null;
+                const msrpInfo = msrpDisplay(c.retail_price_source);
                 const soldComp = primaryFinish ? (soldCompsQuery.data?.[compKey(c.id, primaryFinish)] ?? null) : null;
                 const soldStale = soldComp ? soldStaleness(soldComp.updated_at) : null;
                 const soldFlagged = soldCompFlaggedForFinish(soldComp?.average_price_cents, soldComp?.card_type ?? primaryFinish, c, soldComp ? { source: soldComp.source, sampleSize: soldComp.sample_size } : undefined);
@@ -806,8 +811,11 @@ export default function CatalogGrid({
                           the list grid template is shared with singles,
                           where MSRP is always null. */}
                       {msrp && (
-                        <div className={`db-msrp-chip db-msrp-chip--${msrp.stance ?? "none"}`}>
-                          MSRP {fmtCents(msrp.msrpCents)}
+                        <div
+                          className={`db-msrp-chip db-msrp-chip--${msrp.stance ?? "none"}`}
+                          title={msrpInfo.title}
+                        >
+                          {msrpInfo.label} {msrpInfo.valuePrefix}{fmtCents(msrp.msrpCents)}
                           {msrp.multipleLabel && <b>{msrp.multipleLabel}</b>}
                         </div>
                       )}
