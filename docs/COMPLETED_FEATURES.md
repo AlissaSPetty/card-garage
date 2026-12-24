@@ -29,7 +29,7 @@ records kept for the paper trail their migrations cite).
 
 **Surfaces.** `listing-admin/src/admin/` (`GuardSummary.tsx`, `CronErrorsPanel.tsx`, `cronErrors.ts`, `FailedGroupsPanel.tsx`, `IngestRunLog.tsx`, `PipelineTable.tsx`); `guardRejectionNotes.ts`, `AdminPage.tsx` (layout only now), `styles.css`.
 
-**Verified.** Vitest for every rule and each query failing alone; `tsc`, build and root Jest.
+**Verified.** Vitest for every rule and each query failing alone; `tsc`, build and root Jest. 45 scripted browser and API steps against the local stack as operator, member and signed out, including phone width, dark mode and keyboard.
 
 **Not verified.** Not opened on prod.
 
@@ -39,6 +39,13 @@ records kept for the paper trail their migrations cite).
 - Change "Browse getItem calls No calls yet"? Yes, to "Browse getItem calls: none yet". Replaces the PR 2 walkthrough answer.
 - Fix the scale of the refused-prices daily chart in this PR? Yes.
 - Accept about 3,100 lines, against 2,800 before? Yes, no further split.
+
+PR 2b UX walkthrough (operator, 2026-12-23): approved as shipped, with no changes asked for. So these stay as they are:
+
+- Sold worker can say "Check" beside "0 dead-lettered", without a reason: the status follows the daily health check, the count is live.
+- The refused-prices line keeps its full wording, and the section keeps its place on the page when it has a warning.
+- The last toggle in the breakdown says "20 most recent rejections", while the section says "refused".
+- The failed-jobs and failed-groups sections are hidden when there is nothing to show.
 
 ---
 
