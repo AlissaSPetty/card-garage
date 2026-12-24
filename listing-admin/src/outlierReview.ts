@@ -267,6 +267,20 @@ export function countBySource(rows: ReadonlyArray<OutlierRow>): Array<{ source: 
 
 export type BulkAction = "wrong_match" | "confirmed_correct" | "bad_data";
 
+/**
+ * How to reject this row's price. "Bad data" leaves a PriceCharting mapping
+ * live, so the same price comes back; "Wrong match" is what sticks, and it is
+ * refused in presale / launch week.
+ */
+export function rowRejectAction(
+  r: Pick<OutlierRow, "source" | "price_discovery_phase">,
+): Extract<BulkAction, "wrong_match" | "bad_data"> {
+  return r.source === "pricecharting" && !outlierRowInLaunchWeek(r) ? "wrong_match" : "bad_data";
+}
+
+export const BAD_DATA_PC_REASON =
+  "Use Wrong match for PriceCharting rows. Bad data lets the same price come back.";
+
 export type ActionState = { enabled: boolean; reason: string | null };
 
 export function bulkActionStates(
@@ -305,7 +319,12 @@ export function bulkActionStates(
       ? base
       : { enabled: false, reason: "Set a source, side, flag or set filter before bulk \"Looks right\"" };
 
-  return { wrong_match: wrongMatchFinal, confirmed_correct: confirm, bad_data: base };
+  const badData: ActionState =
+    base.enabled && selected.some((r) => rowRejectAction(r) === "wrong_match")
+      ? { enabled: false, reason: BAD_DATA_PC_REASON }
+      : base;
+
+  return { wrong_match: wrongMatchFinal, confirmed_correct: confirm, bad_data: badData };
 }
 
 export function sourceShortLabel(source: string): string {
@@ -343,9 +362,10 @@ export function bulkPreview(action: BulkAction, selected: ReadonlyArray<OutlierR
     return { headline: `Mark ${n} as looks right (${bySource}).`, notes };
   }
   const pc = selected.filter((r) => r.source === "pricecharting").length;
+  // Only launch-week rows get this far: bulkActionStates() refuses the others.
   if (pc > 0) {
     notes.push(
-      `${plural(pc, "PriceCharting row", "PriceCharting rows")}: bad data alone does not stick — the next refresh re-writes the comp from the same mapping. Use Wrong match for those.`,
+      `${plural(pc, "PriceCharting row", "PriceCharting rows")} in presale or launch week: the same price can come back. Wrong match works from day 8.`,
     );
   }
   return {
@@ -374,4 +394,18 @@ export function bulkResultSummary(action: BulkAction, r: BulkResult): string {
   }
   const label = action === "confirmed_correct" ? "Looks right" : "Bad data";
   return `${label}: ${r.processed ?? 0} of ${r.requested ?? 0} processed${skippedText}.`;
+}
+
+const SKIP_REASON: Record<string, string> = {
+  launch_week: "the card is in presale or launch week",
+  no_comp: "this price is already gone",
+  not_pricecharting: "this price no longer comes from PriceCharting",
+};
+
+/** Outcome of "Wrong match" on one row. */
+export function rowWrongMatchResult(cardName: string, r: BulkResult): { saved: boolean; text: string } {
+  if ((r.processed ?? 0) > 0) return { saved: true, text: `Wrong match saved for ${cardName}.` };
+  const skip = Object.entries(r.skipped ?? {}).find(([, n]) => n > 0)?.[0];
+  const reason = skip ? (SKIP_REASON[skip] ?? skip.replace(/_/g, " ")) : "the server skipped it";
+  return { saved: false, text: `Not changed: ${reason}.` };
 }

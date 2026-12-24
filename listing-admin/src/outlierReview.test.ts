@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BULK_OUTLIER_REVIEW_CAP,
+  BAD_DATA_PC_REASON,
   EMPTY_OUTLIER_FILTERS,
   applyOutlierFilters,
   bulkActionStates,
@@ -13,6 +14,8 @@ import {
   outlierPhaseChip,
   outlierRowInLaunchWeek,
   outlierRowIsConditionGap,
+  rowRejectAction,
+  rowWrongMatchResult,
   selectAllMatching,
   visibleOutlierRows,
   type FilterableQuery,
@@ -111,7 +114,8 @@ describe("selectAllMatching", () => {
 
 describe("bulkActionStates", () => {
   const pc = [outlierRow(1, "pricecharting"), outlierRow(2, "pricecharting")];
-  const mixed = [...pc, outlierRow(3, "pokemonpricetracker")];
+  const ppt = [outlierRow(3, "pokemonpricetracker")];
+  const mixed = [...pc, ...ppt];
   const filtered = { ...EMPTY_OUTLIER_FILTERS, source: "pricecharting" };
 
   it("disables everything with no selection", () => {
@@ -125,15 +129,19 @@ describe("bulkActionStates", () => {
     expect(m.reason).toMatch(/every selected row is PriceCharting/);
   });
   it("disables looks right without a narrowing filter, even with rows selected", () => {
-    const s = bulkActionStates(mixed, { ...EMPTY_OUTLIER_FILTERS, review: "unreviewed" });
+    const s = bulkActionStates(ppt, { ...EMPTY_OUTLIER_FILTERS, review: "unreviewed" });
     expect(s.confirmed_correct.enabled).toBe(false);
     expect(s.confirmed_correct.reason).toMatch(/filter/);
     expect(s.bad_data.enabled).toBe(true);
-    expect(bulkActionStates(mixed, { ...EMPTY_OUTLIER_FILTERS, side: "high" }).confirmed_correct.enabled).toBe(true);
+    expect(bulkActionStates(ppt, { ...EMPTY_OUTLIER_FILTERS, side: "high" }).confirmed_correct.enabled).toBe(true);
+  });
+  it("refuses bad data while any selected row is PriceCharting (BR-3.7)", () => {
+    expect(bulkActionStates(mixed, filtered).bad_data).toEqual({ enabled: false, reason: BAD_DATA_PC_REASON });
+    expect(bulkActionStates([], filtered).bad_data.reason).toBe("Select rows first");
   });
   it("disables everything over the cap", () => {
     const many = Array.from({ length: BULK_OUTLIER_REVIEW_CAP + 1 }, (_, i) => outlierRow(i, "pricecharting"));
-    expect(bulkActionStates(many, filtered).bad_data.enabled).toBe(false);
+    expect(bulkActionStates(many, filtered).bad_data).toEqual({ enabled: false, reason: "At most 200 rows per action" });
   });
 });
 
@@ -156,10 +164,14 @@ describe("bulkPreview", () => {
       { source: "browse_estimate", n: 1 },
     ]);
   });
-  it("warns that bad data does not stick for PriceCharting rows", () => {
-    const p = bulkPreview("bad_data", [outlierRow(1, "pricecharting"), outlierRow(2, "observed")]);
+  it("warns that bad data does not stick for launch-week PriceCharting rows, the only ones it gets", () => {
+    const lw = (i: number) => outlierRow(i, "pricecharting", { price_discovery_phase: "launch_week" });
+    const p = bulkPreview("bad_data", [lw(1), outlierRow(2, "observed")]);
     expect(p.headline).toBe("Mark 2 as bad data (Observed 1, PriceCharting 1): delete 2 comps and their same-source snapshots.");
-    expect(p.notes.join(" ")).toMatch(/1 PriceCharting row: bad data alone does not stick/);
+    expect(p.notes).toEqual([
+      "1 PriceCharting row in presale or launch week: the same price can come back. Wrong match works from day 8.",
+    ]);
+    expect(bulkPreview("bad_data", [lw(1), lw(2)]).notes[0]).toMatch(/^2 PriceCharting rows in presale/);
   });
 });
 
@@ -211,14 +223,37 @@ describe("launch week (price-discovery PR 6)", () => {
     expect([...keys].some((k) => k.startsWith("card-pricecharting-1::") || k.startsWith("card-pricecharting-2::"))).toBe(false);
   });
 
-  it("disables wrong match when any selected row is in launch week; verdicts stay enabled", () => {
+  it("disables wrong match when any selected row is in launch week, and bad data when any is not", () => {
     expect(bulkActionStates([disc, undated], EMPTY_OUTLIER_FILTERS).wrong_match.enabled).toBe(true);
     const s = bulkActionStates([disc, lw], EMPTY_OUTLIER_FILTERS);
     expect(s.wrong_match.enabled).toBe(false);
     expect(s.wrong_match.reason).toMatch(/launch-week/);
     expect(bulkActionStates([pre], EMPTY_OUTLIER_FILTERS).wrong_match.enabled).toBe(false);
-    // review_sold_comps_bulk does not skip launch week (operator decision 6.2).
-    expect(s.bad_data.enabled).toBe(true);
+    expect(s.bad_data).toEqual({ enabled: false, reason: BAD_DATA_PC_REASON });
+    // Wrong match is refused for these, so bad data is the only way (operator decision 6.2).
+    expect(bulkActionStates([lw, pre], EMPTY_OUTLIER_FILTERS).bad_data.enabled).toBe(true);
+    expect(bulkActionStates([undated], EMPTY_OUTLIER_FILTERS).bad_data.enabled).toBe(false);
+  });
+
+  it("rowRejectAction: wrong match for PriceCharting outside launch week, else bad data (BR-3.6)", () => {
+    expect([lw, pre, disc, settled, undated].map(rowRejectAction)).toEqual([
+      "bad_data", "bad_data", "wrong_match", "wrong_match", "wrong_match",
+    ]);
+    for (const source of ["browse_estimate", "observed", "pokemonpricetracker", "legacy"]) {
+      expect(rowRejectAction(outlierRow(9, source))).toBe("bad_data");
+    }
+  });
+
+  it("rowWrongMatchResult says what happened to one row", () => {
+    expect(rowWrongMatchResult("Pikachu", { processed: 1, skipped: { no_comp: 0 } })).toEqual({
+      saved: true, text: "Wrong match saved for Pikachu.",
+    });
+    const skipped = (why: string) =>
+      rowWrongMatchResult("Pikachu", { processed: 0, skipped: { no_comp: 0, not_pricecharting: 0, launch_week: 0, [why]: 1 } });
+    expect(skipped("launch_week")).toEqual({ saved: false, text: "Not changed: the card is in presale or launch week." });
+    expect(skipped("no_comp").text).toBe("Not changed: this price is already gone.");
+    expect(skipped("not_pricecharting").text).toBe("Not changed: this price no longer comes from PriceCharting.");
+    expect(rowWrongMatchResult("Pikachu", {}).saved).toBe(false);
   });
 
   it("summarises a launch_week skip from the RPC", () => {
@@ -257,6 +292,6 @@ describe("condition gap (20261109000000)", () => {
   it("bulk actions treat a shown condition-gap row like any other PriceCharting row", () => {
     const s = bulkActionStates([gap, unknown], { ...EMPTY_OUTLIER_FILTERS, hideConditionGap: false });
     expect(s.wrong_match.enabled).toBe(true);
-    expect(s.bad_data.enabled).toBe(true);
+    expect(s.bad_data.enabled).toBe(false);
   });
 });

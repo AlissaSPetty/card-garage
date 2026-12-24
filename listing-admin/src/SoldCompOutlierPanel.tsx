@@ -1,9 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
+import { LoadError, errorText } from "./admin/LoadError";
+import { usePricechartingMatches } from "./admin/usePricechartingMatches";
 import { relativeTime } from "./adminTime";
 import {
+  BAD_DATA_PC_REASON,
   BULK_OUTLIER_REVIEW_CAP,
   CORROBORATION_LABEL,
   EMPTY_OUTLIER_FILTERS,
@@ -16,6 +19,8 @@ import {
   bulkResultSummary,
   outlierKey,
   outlierPhaseChip,
+  rowRejectAction,
+  rowWrongMatchResult,
   selectAllMatching,
   sourceShortLabel,
   visibleOutlierRows,
@@ -41,7 +46,12 @@ import { Select } from "./ui";
  *    PriceCharting this — not a bad_data verdict — is what sticks.
  *  - Looks right (any source): confirmed_correct, pinned to the current value.
  *    Never offered unfiltered: needs a source/side/flag/set filter.
- *  - Bad data (any source): review_sold_comp('bad_data') per row.
+ *  - Bad data: review_sold_comp('bad_data') per row. Refused while a
+ *    PriceCharting row outside launch week is selected.
+ *
+ * Per row: Looks right, plus Wrong match (PriceCharting, with a confirm) or Bad
+ * data (`rowRejectAction()`). Each PriceCharting row names the product it is
+ * matched to, so the match can be judged before that permanent action.
  *
  * Launch week (price-discovery PR 6, 20261104000000): "Hide launch week" is ON
  * by default (server-side, and guarded client-side so "select all matching"
@@ -54,6 +64,8 @@ import { Select } from "./ui";
  * cause" chip. Bulk actions act on whatever is visible — nothing is reviewed
  * or deleted by the label itself.
  */
+
+type RowResult = { key: string; saved: boolean; text: string };
 
 type Facet = { dimension: string; label: string; n: number };
 
@@ -79,12 +91,16 @@ export default function SoldCompOutlierPanel() {
   const [pending, setPending] = useState<BulkAction | null>(null);
   const [resultText, setResultText] = useState<string | null>(null);
   const [truncatedNote, setTruncatedNote] = useState(false);
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const [rowResult, setRowResult] = useState<RowResult | null>(null);
 
   const setFilters = (next: OutlierFilters) => {
     setFiltersState(next);
     setSelected(new Set());
     setPending(null);
     setTruncatedNote(false);
+    setConfirmKey(null);
+    setRowResult(null);
   };
 
   const { data: facets } = useQuery({
@@ -119,12 +135,14 @@ export default function SoldCompOutlierPanel() {
     [listing?.rows, filters],
   );
   const total = listing?.total ?? null;
+  const matches = usePricechartingMatches(
+    (rows ?? []).filter((r) => r.source === "pricecharting").map((r) => r.pokemon_card_image_id),
+  );
 
   const facet = (dimension: string, label: string): number | null =>
     facets?.find((f) => f.dimension === dimension && f.label === label)?.n ?? null;
   const facetList = (dimension: string): Facet[] =>
     (facets ?? []).filter((f) => f.dimension === dimension).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
-  const grandTotal = facet("total", "all");
   const sideCount = (side: OutlierSide): number | null => {
     const parts = facetList("source_side").filter(
       (f) => f.label.endsWith(`:${side}`) && (filters.source == null || f.label === `${filters.source}:${side}`),
@@ -143,15 +161,37 @@ export default function SoldCompOutlierPanel() {
     queryClient.invalidateQueries({ queryKey: [OUTLIER_FACETS_KEY] });
   };
 
-  // Single-row verdicts (unchanged behaviour from before PR 9).
-  const reviewMutation = useMutation({
-    mutationFn: async (input: { cardId: string; cardType: string; verdict: "confirmed_correct" | "bad_data" }) => {
+  // One row. A saved verdict says nothing: the row changes or leaves the list.
+  const rowMutation = useMutation({
+    mutationFn: async ({ row, action }: { row: OutlierRow; action: BulkAction }) => {
+      if (action === "wrong_match") {
+        const { data, error } = await supabase.rpc(RPC_BY_ACTION.wrong_match, {
+          p_items: [{ card_id: row.pokemon_card_image_id, card_type: row.card_type }],
+        });
+        if (error) throw error;
+        return rowWrongMatchResult(row.card_name, (data ?? {}) as BulkResult);
+      }
       const { error } = await supabase.rpc("review_sold_comp", {
-        p_card_id: input.cardId,
-        p_card_type: input.cardType,
-        p_verdict: input.verdict,
+        p_card_id: row.pokemon_card_image_id,
+        p_card_type: row.card_type,
+        p_verdict: action,
       });
       if (error) throw error;
+      return null;
+    },
+    onMutate: () => {
+      setResultText(null);
+      setRowResult(null);
+    },
+    onSuccess: (result, { row }) => {
+      if (!result) return;
+      setResultText(result.text);
+      setRowResult({ key: outlierKey(row), ...result });
+    },
+    onError: (err, { row }) => {
+      const text = `Failed: ${errorText(err)}`;
+      setResultText(text);
+      setRowResult({ key: outlierKey(row), saved: false, text });
     },
     onSettled: invalidate,
   });
@@ -165,6 +205,7 @@ export default function SoldCompOutlierPanel() {
       if (error) throw error;
       return { action: input.action, result: (data ?? {}) as BulkResult };
     },
+    onMutate: () => setRowResult(null),
     onSuccess: ({ action, result }) => {
       setResultText(bulkResultSummary(action, result));
       setSelected(new Set());
@@ -219,14 +260,9 @@ export default function SoldCompOutlierPanel() {
     <section>
       <h2>
         Sold Comp Outliers
-        {grandTotal != null && grandTotal > 0 && (
-          <span className="admin-status admin-status--warn" style={{ marginLeft: "0.6em" }}>
-            {grandTotal}
-          </span>
-        )}
       </h2>
       <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
-        Sold comps whose price is outside 25%–400% of their finish's TCGplayer baseline — likely parse errors, wrong-card matches, or lots/slabs that slipped through. "Looks right" acknowledges a row (it stops counting toward the digest until its value changes); "Bad data" deletes the comp and its snapshots; "Wrong match" (PriceCharting only) also negative-caches the mapping so the next refresh cannot re-create it.
+        Sold comps whose price is outside 25%–400% of their finish's TCGplayer baseline: likely parse errors, wrong-card matches, or lots/slabs that slipped through. "Looks right" acknowledges a row (it stops counting toward the digest until its value changes); "Bad data" deletes the comp and its snapshots; "Wrong match" (PriceCharting only) also stops that card's PriceCharting price for good.
       </p>
 
       <div className="outlier-filters" role="group" aria-label="Outlier filters" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center", marginBottom: "0.5rem" }}>
@@ -286,8 +322,8 @@ export default function SoldCompOutlierPanel() {
             onChange={(e) => setFilters({ ...filters, review: e.target.value as OutlierFilters["review"] })}
           >
             <option value="all">All</option>
-            <option value="unreviewed">Unreviewed{facet("review", "unreviewed") != null ? ` (${facet("review", "unreviewed")})` : ""}</option>
-            <option value="reviewed">Reviewed{facet("review", "reviewed") != null ? ` (${facet("review", "reviewed")})` : ""}</option>
+            <option value="unreviewed">Unreviewed</option>
+            <option value="reviewed">Reviewed</option>
           </Select>
         </label>
         <span className="text-xs" role="group" aria-label="PriceCharting flags">
@@ -364,6 +400,10 @@ export default function SoldCompOutlierPanel() {
             {ACTION_LABEL[action]}…
           </button>
         ))}
+        {/* A disabled button's title can't be reached by keyboard or touch. */}
+        {states.bad_data.reason === BAD_DATA_PC_REASON && (
+          <span className="text-xs text-muted">{BAD_DATA_PC_REASON}</span>
+        )}
       </div>
       {truncatedNote && (
         <p className="text-xs" role="note" style={{ margin: "0 0 0.4rem" }}>
@@ -380,7 +420,8 @@ export default function SoldCompOutlierPanel() {
           <div style={{ marginTop: "0.5rem", display: "flex", gap: "0.5rem" }}>
             <button
               type="button"
-              disabled={bulkMutation.isPending}
+              // A refetch can change the selected rows while this is open.
+              disabled={bulkMutation.isPending || !states[pending].enabled}
               onClick={() => bulkMutation.mutate({ action: pending, rows: selectedRows })}
             >
               Confirm {ACTION_LABEL[pending].toLowerCase()} ({selectedRows.length})
@@ -404,8 +445,10 @@ export default function SoldCompOutlierPanel() {
           {filtersDirty ? "No outliers match these filters." : "No outliers — all sold comps are within the plausibility range."}
         </p>
       ) : (
+        <>
+        <LoadError error={matches.error} />
         <div className="admin-table-wrap">
-          <table>
+          <table className="outlier-table">
             <thead>
               <tr>
                 <th><span className="sr-only">Select</span></th>
@@ -440,10 +483,12 @@ export default function SoldCompOutlierPanel() {
                         onChange={() => toggle(row)}
                       />
                     </td>
-                    <td className="text-xs" title={`${row.pokemon_card_image_id}${row.card_set ? ` · ${row.card_set}` : ""}`}>
+                    <td className="text-xs" title={row.pokemon_card_image_id}>
                       <Link to={`/card/${row.pokemon_card_image_id}`} className="admin-nav-link">
-                        {row.card_name.length > 30 ? row.card_name.slice(0, 30) + "…" : row.card_name}
+                        {row.card_name}
                       </Link>
+                      {row.card_set && <div className="text-muted">{row.card_set}</div>}
+                      {row.source === "pricecharting" && <div>{matches.matchText(row.pokemon_card_image_id)}</div>}
                     </td>
                     <td className="text-xs" style={{ whiteSpace: "nowrap" }}>
                       {chip ? (
@@ -498,32 +543,16 @@ export default function SoldCompOutlierPanel() {
                       {relativeTime(row.updated_at)}
                     </td>
                     <td className="text-xs" style={{ whiteSpace: "nowrap" }}>
-                      {row.review_verdict === "confirmed_correct" ? (
-                        <span className="admin-status" title="Acknowledged — re-enters the queue if the value changes">
-                          ✓ verified
-                        </span>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            disabled={reviewMutation.isPending}
-                            title="Acknowledge: the price is real; stop alarming on this row until its value changes"
-                            onClick={() =>
-                              reviewMutation.mutate({ cardId: row.pokemon_card_image_id, cardType: row.card_type, verdict: "confirmed_correct" })}
-                          >
-                            Looks right
-                          </button>{" "}
-                          <button
-                            type="button"
-                            disabled={reviewMutation.isPending}
-                            title="Delete this comp and its snapshots — the pipeline will re-fetch through the guards"
-                            onClick={() =>
-                              reviewMutation.mutate({ cardId: row.pokemon_card_image_id, cardType: row.card_type, verdict: "bad_data" })}
-                          >
-                            Bad data
-                          </button>
-                        </>
-                      )}
+                      <OutlierReviewCell
+                        row={row}
+                        busy={rowMutation.isPending}
+                        confirming={confirmKey === k}
+                        result={rowResult?.key === k ? rowResult : null}
+                        onConfirming={(open) => setConfirmKey(open ? k : null)}
+                        onAction={(action) =>
+                          rowMutation.mutate({ row, action }, { onSettled: () => setConfirmKey((open) => (open === k ? null : open)) })
+                        }
+                      />
                     </td>
                   </tr>
                 );
@@ -531,7 +560,105 @@ export default function SoldCompOutlierPanel() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </section>
+  );
+}
+
+/** The review buttons of one row, with the confirm step of "Wrong match" in their place while it is open. */
+function OutlierReviewCell({
+  row,
+  busy,
+  confirming,
+  result,
+  onConfirming,
+  onAction,
+}: {
+  row: OutlierRow;
+  busy: boolean;
+  confirming: boolean;
+  result: RowResult | null;
+  onConfirming: (open: boolean) => void;
+  onAction: (action: BulkAction) => void;
+}) {
+  const reject = rowRejectAction(row);
+  const confirmRef = useRef<HTMLDivElement>(null);
+  const rejectRef = useRef<HTMLButtonElement>(null);
+  const wasConfirming = useRef(false);
+  const questionId = useId();
+  const saved = result?.saved === true;
+
+  useEffect(() => {
+    if (confirming) {
+      wasConfirming.current = true;
+      confirmRef.current?.focus();
+    } else if (wasConfirming.current && !busy) {
+      wasConfirming.current = false;
+      // Focus was in the confirm that just closed. A saved row is about to
+      // leave the list, so go on to the next card; else back to the button.
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const next = rejectRef.current?.closest("tr")?.nextElementSibling?.querySelector<HTMLElement>("a");
+      (saved && next ? next : rejectRef.current)?.focus();
+    }
+  }, [confirming, busy, saved]);
+
+  if (row.review_verdict === "confirmed_correct") {
+    return (
+      <span className="admin-status" title="Acknowledged: re-enters the queue if the value changes">
+        ✓ verified
+      </span>
+    );
+  }
+  if (confirming) {
+    return (
+      <div
+        ref={confirmRef}
+        tabIndex={-1}
+        role="alertdialog"
+        aria-label={`Confirm wrong match for ${row.card_name}`}
+        aria-describedby={questionId}
+        className="outlier-confirm"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !busy) onConfirming(false);
+        }}
+      >
+        <p id={questionId}>
+          Stop using this PriceCharting match? The card won't get a PriceCharting price again.
+        </p>
+        <button type="button" disabled={busy} onClick={() => onAction("wrong_match")}>
+          Wrong match
+        </button>{" "}
+        <button type="button" className="secondary" disabled={busy} onClick={() => onConfirming(false)}>
+          Cancel
+        </button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        title="Acknowledge: the price is real; stop alarming on this row until its value changes"
+        onClick={() => onAction("confirmed_correct")}
+      >
+        Looks right
+      </button>{" "}
+      <button
+        ref={rejectRef}
+        type="button"
+        disabled={busy}
+        title={
+          reject === "wrong_match"
+            ? "Stop using this PriceCharting match and delete the prices it gave this card"
+            : "Delete this comp and its snapshots: the pipeline will re-fetch through the guards"
+        }
+        onClick={() => (reject === "wrong_match" ? onConfirming(true) : onAction("bad_data"))}
+      >
+        {ACTION_LABEL[reject]}
+      </button>
+      {result && <div className="outlier-row-result">{result.text}</div>}
+    </>
   );
 }

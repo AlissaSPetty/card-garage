@@ -27,6 +27,17 @@ export const ERA_LABEL: Readonly<Record<SealedMsrpEra, string>> = {
 };
 export const ERAS = Object.keys(ERA_LABEL) as SealedMsrpEra[];
 
+/** Era filter covering the eras worth pricing by hand; the default. */
+export const SWSH_ON = "swsh_on";
+export const SWSH_ON_LABEL = "Sword & Shield onward";
+const SWSH_ON_ERAS: readonly SealedMsrpEra[] = ["swsh", "sv_me"];
+export type SealedMsrpEraFilter = SealedMsrpEra | typeof SWSH_ON;
+
+/** The eras a filter covers, for both the list and its counts. */
+function erasOf(filter: SealedMsrpEraFilter): readonly SealedMsrpEra[] {
+  return filter === SWSH_ON ? SWSH_ON_ERAS : [filter];
+}
+
 export const STATUS_LABEL: Readonly<Record<SealedMsrpStatus, string>> = {
   missing: "Missing",
   estimate: "Estimate",
@@ -64,7 +75,7 @@ export const NO_CATEGORY = "none";
 
 export type SealedMsrpFilters = {
   status: SealedMsrpStatus | null;
-  era: SealedMsrpEra | null;
+  era: SealedMsrpEraFilter | null;
   /** A category id, NO_CATEGORY, or null for all. */
   category: string | null;
   search: string;
@@ -73,7 +84,7 @@ export type SealedMsrpFilters = {
 
 export const DEFAULT_SEALED_MSRP_FILTERS: SealedMsrpFilters = {
   status: "missing",
-  era: null,
+  era: SWSH_ON,
   category: null,
   search: "",
   sort: "price",
@@ -104,6 +115,7 @@ const likePattern = (word: string) => `%${word.replace(/[\\%_]/g, "\\$&")}%`;
 /** The subset of the PostgREST builder the filters use. */
 type FilterBuilder<T> = {
   eq(column: string, value: string): T;
+  in(column: string, values: readonly string[]): T;
   is(column: string, value: null): T;
   ilike(column: string, pattern: string): T;
   not(column: string, operator: string, value: string): T;
@@ -113,7 +125,8 @@ type FilterBuilder<T> = {
 export function applySealedMsrpFilters<T extends FilterBuilder<T>>(base: T, f: SealedMsrpFilters): T {
   let q = base;
   if (f.status) q = q.eq("status", f.status);
-  if (f.era) q = q.eq("era", f.era);
+  if (f.era === SWSH_ON) q = q.in("era", erasOf(f.era));
+  else if (f.era) q = q.eq("era", f.era);
   if (f.category === NO_CATEGORY) q = q.is("category", null);
   else if (f.category) q = q.eq("category", f.category);
   const { include, exclude } = parseNameSearch(f.search);
@@ -133,7 +146,7 @@ export function countMatching(
   return counts.reduce(
     (sum, c) =>
       (f.status == null || c.status === f.status) &&
-      (f.era == null || c.era === f.era) &&
+      (f.era == null || erasOf(f.era).includes(c.era)) &&
       (f.category == null || (c.category ?? NO_CATEGORY) === f.category)
         ? sum + c.n
         : sum,

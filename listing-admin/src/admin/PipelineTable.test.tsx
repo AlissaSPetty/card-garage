@@ -146,6 +146,16 @@ describe("PipelineTable", () => {
     expect(screen.getAllByText("OK")).toHaveLength(5);
   });
 
+  it("gives the reason for Check on its own when the sales counts fail to load", async () => {
+    state.replies.data_health_digest = ok([digest("2026-12-22", 9, 95, ["qty_delta_stalled"])]);
+    state.replies.admin_observed_coverage = BOOM;
+    await open();
+    expect(status("Observed sales")).toBe("Check");
+    expect(row("Observed sales").querySelector(".admin-pipe-now")!.textContent).toBe(
+      "Couldn't load this: boomno new sales in 3 days (Dec 22)",
+    );
+  });
+
   it("ignores those two warnings in an older digest", async () => {
     state.replies.data_health_digest = ok([digest("2026-12-22", 9), digest("2026-12-21", 9, 95, ["dead_letter_backlog", "qty_delta_stalled"])]);
     await open();

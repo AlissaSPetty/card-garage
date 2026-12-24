@@ -75,10 +75,12 @@ PPT budget is split into two isolated buckets — `hot_mover` (48 credits/day) a
 
 ## Ops observability
 
-An `/admin` page in `listing-admin` shows:
+An `/admin` page in `listing-admin` has three tabs. Health shows:
 - **Health**: the latest daily health digest, 30 days of history and the last week's issues
 - **Pipeline**: one row per stage (catalog, sold worker, sold prices, observed sales, deal coverage, API budgets) with a status and a 30-day trend
 - **Failed scheduled jobs**: cron HTTP errors of the last 7 days, by job (only when there are any)
 - **Failed Catalog Groups**: entries in `tcgcsv_ingest_failed_groups` (only when there are any)
 - **Refused sold prices**: how many the write guard refused, with charts behind a toggle
 - **Ingest runs**: failed runs in 7 days and the last good ones, with the paged `ingest_run_log` behind a toggle
+
+Review lists sold prices far from TCGplayer's, to confirm or reject. Catalog lists searches that found nothing in 14 days, and sealed products by MSRP.

@@ -3077,7 +3077,7 @@ html[data-theme="dark"] .sold-trust-receipt-warn {
   }
 }
 
-/* ── Admin / Ingest Health page ─────────────────────────────────────────── */
+/* ── Admin page ─────────────────────────────────────────── */
 
 .admin-nav-link {
   font-size: 0.875rem;
@@ -3104,6 +3104,34 @@ html[data-theme="dark"] .sold-trust-receipt-warn {
 
 .admin-table-wrap {
   overflow-x: auto;
+}
+
+.admin-tabpanel:focus-visible { outline: 2px solid var(--cg-accent); outline-offset: 4px; }
+.admin-tab-badge { margin-left: 0.25em; }
+.admin-search-text { overflow-wrap: anywhere; }
+
+.outlier-filters input[type="checkbox"] { width: auto; margin: 0; vertical-align: middle; }
+.outlier-filters [role="group"] label { display: inline-block; margin-bottom: 0; }
+
+.outlier-table td:nth-child(2) { min-width: 15rem; overflow-wrap: anywhere; }
+.outlier-table .admin-nav-link { display: inline-block; white-space: normal; }
+.outlier-confirm, .outlier-row-result { width: 15rem; white-space: normal; }
+.outlier-confirm p { margin: 0 0 0.4rem; }
+/* The table is wider than the page: keep the review buttons on screen while the rest scrolls.
+   Not on a phone, where the pinned column would cover the card. */
+@media (min-width: 900px) {
+  .outlier-table tr > :last-child {
+    --row-tint: transparent;
+    position: sticky;
+    right: 0;
+    background: linear-gradient(var(--row-tint), var(--row-tint)), var(--surface);
+    box-shadow: -8px 0 8px -8px rgba(0, 0, 0, 0.45);
+  }
+  .outlier-table tr.admin-row--warn > td:last-child { --row-tint: rgba(234, 88, 12, 0.04); }
+  html[data-theme="dark"] .outlier-table tr > td:last-child {
+    background: linear-gradient(var(--row-tint), var(--row-tint)), var(--surface);
+  }
+  html[data-theme="dark"] .outlier-table tr.admin-row--warn > td:last-child { --row-tint: rgba(234, 88, 12, 0.1); }
 }
 
 /* "Show breakdown", "Show runs" */

@@ -29,7 +29,7 @@ Palette is locked to **Ink + lilac** (no switcher). Run the **core screens** (Ho
 - [ ] Header stays sticky while scrolling every app page; search + binder name remain visible.
 - [ ] **Persistent binder control** shows the active binder name (or "My Collection"), on every page; clicking opens the binder popover; the Singles/Sealed scope selector is reachable there.
 - [ ] Switching binders updates the name in place and scopes collection reads; global prices/search unaffected.
-- [ ] Account menu: Settings, Plan & billing, Ingest Health (operator only), theme toggle, Sign out; free tier shows the Upgrade CTA; badges on Deals/Alerts when counts > 0.
+- [ ] Account menu: Settings, Plan & billing, Admin (operator only), theme toggle, Sign out; free tier shows the Upgrade CTA; badges on Deals/Alerts when counts > 0.
 - [ ] Brand click → `/` and clears the search field.
 - [ ] **Cmd/Ctrl+K** focuses the search; `/` still focuses it; neither fires while typing in an input.
 - [ ] **No bottom tab bar** on mobile. Instead: ≤850px search wraps full-width in the header; ≤620px subnav becomes icons with accessible names and the binder name still fits.

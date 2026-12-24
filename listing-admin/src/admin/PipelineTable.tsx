@@ -264,9 +264,13 @@ function ObservedSalesRow({ latest, trend }: { latest: DigestTrendRow | undefine
       trend={trend}
       status={stageStatus([check(observed, error, (o) => o.qty_delta_30d === 0), stalled])}
     >
-      {observed &&
-        `${count(observed.qty_delta_30d, "confirmed sale")} in 30 days · ${count(observed.cards_usable, "card")} usable` +
-          (stalled ? ` · no new sales in 3 days (${shortDay(latest!.day_utc)})` : "")}
+      {[
+        observed &&
+          `${count(observed.qty_delta_30d, "confirmed sale")} in 30 days · ${count(observed.cards_usable, "card")} usable`,
+        stalled && `no new sales in 3 days (${shortDay(latest!.day_utc)})`,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
     </Row>
   );
 }
