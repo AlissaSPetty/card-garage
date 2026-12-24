@@ -38,6 +38,15 @@ records kept for the paper trail their migrations cite).
 - Accept about 1,600 lines in one PR, against 750 planned? Yes.
 - Rename the account-menu entry from "Ingest Health" to "Admin", like the page title? Yes.
 - Remove the count beside the "Sold Comp Outliers" heading? Yes. The Review tab shows the number left to review.
+
+UX walkthrough answers (operator, 2026-12-24):
+
+- Keep the Review column pinned over "Flags" and "Last updated" at 1280 px? Keep it.
+- Put the outlier filter checkboxes beside their labels? Yes.
+- Remove the counts from the Review filter menu, which ignored the "Hide" filters and disagreed with the tab? Yes.
+- Replace "negative-caches the mapping" in the panel's intro with "stops that card's PriceCharting price for good"? Yes.
+- Leave the outlier table scrolling sideways on a phone? Leave it.
+- Keep failed searches above the MSRPs? Keep them there.
 - Apply the 11 missing migrations to the shared local test stack? Yes.
 - New wording for row results, the 50-row limit and the launch-week note? As proposed in the handoff.
 - Order in the Catalog tab? Searches that found nothing first, then Sealed MSRPs.

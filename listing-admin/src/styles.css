@@ -3110,6 +3110,9 @@ html[data-theme="dark"] .sold-trust-receipt-warn {
 .admin-tab-badge { margin-left: 0.25em; }
 .admin-search-text { overflow-wrap: anywhere; }
 
+.outlier-filters input[type="checkbox"] { width: auto; margin: 0; vertical-align: middle; }
+.outlier-filters [role="group"] label { display: inline-block; margin-bottom: 0; }
+
 .outlier-table td:nth-child(2) { min-width: 15rem; overflow-wrap: anywhere; }
 .outlier-table .admin-nav-link { display: inline-block; white-space: normal; }
 .outlier-confirm, .outlier-row-result { width: 15rem; white-space: normal; }

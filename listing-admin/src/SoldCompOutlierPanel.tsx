@@ -262,7 +262,7 @@ export default function SoldCompOutlierPanel() {
         Sold Comp Outliers
       </h2>
       <p className="text-muted text-xs" style={{ marginBottom: "0.5rem" }}>
-        Sold comps whose price is outside 25%–400% of their finish's TCGplayer baseline — likely parse errors, wrong-card matches, or lots/slabs that slipped through. "Looks right" acknowledges a row (it stops counting toward the digest until its value changes); "Bad data" deletes the comp and its snapshots; "Wrong match" (PriceCharting only) also negative-caches the mapping so the next refresh cannot re-create it.
+        Sold comps whose price is outside 25%–400% of their finish's TCGplayer baseline: likely parse errors, wrong-card matches, or lots/slabs that slipped through. "Looks right" acknowledges a row (it stops counting toward the digest until its value changes); "Bad data" deletes the comp and its snapshots; "Wrong match" (PriceCharting only) also stops that card's PriceCharting price for good.
       </p>
 
       <div className="outlier-filters" role="group" aria-label="Outlier filters" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center", marginBottom: "0.5rem" }}>
@@ -322,8 +322,8 @@ export default function SoldCompOutlierPanel() {
             onChange={(e) => setFilters({ ...filters, review: e.target.value as OutlierFilters["review"] })}
           >
             <option value="all">All</option>
-            <option value="unreviewed">Unreviewed{facet("review", "unreviewed") != null ? ` (${facet("review", "unreviewed")})` : ""}</option>
-            <option value="reviewed">Reviewed{facet("review", "reviewed") != null ? ` (${facet("review", "reviewed")})` : ""}</option>
+            <option value="unreviewed">Unreviewed</option>
+            <option value="reviewed">Reviewed</option>
           </Select>
         </label>
         <span className="text-xs" role="group" aria-label="PriceCharting flags">
