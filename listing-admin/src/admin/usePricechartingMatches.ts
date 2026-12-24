@@ -16,6 +16,8 @@ export function usePricechartingMatches(cardIds: string[]) {
     queryKey: ["admin-pricecharting-matches", ids],
     enabled: ids.length > 0,
     placeholderData: keepPreviousData,
+    // As often as the rows, so an old match doesn't stay beside a new price.
+    refetchInterval: 120_000,
     queryFn: async () => {
       const rows = await chunkedIn<MatchRow>(ids, async (chunk, from, to) => {
         const { data, error } = await supabase

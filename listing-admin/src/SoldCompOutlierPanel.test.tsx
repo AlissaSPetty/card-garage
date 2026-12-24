@@ -154,6 +154,21 @@ describe("SoldCompOutlierPanel", () => {
     });
   });
 
+  it("turns an open Bad data confirm off when a refetch makes a selected row PriceCharting", async () => {
+    const [first, second] = [outlierRow(1, "browse_estimate"), outlierRow(2, "observed")];
+    state.rows = [first, second];
+    state.count = 2;
+    render(<SoldCompOutlierPanel />, { wrapper });
+    await screen.findByText("2 match the filter.");
+    fireEvent.click(screen.getAllByRole("checkbox", { name: /^Select / })[0]);
+    fireEvent.click(button(/^Bad data…$/));
+    expect(button(/Confirm bad data/).disabled).toBe(false);
+
+    state.rows = [{ ...first, source: "pricecharting" }, second];
+    fireEvent.click(screen.getAllByRole("button", { name: "Looks right" })[1]);
+    await waitFor(() => expect(button(/Confirm bad data/).disabled).toBe(true));
+  });
+
   it("disables wrong match for a mixed-source selection", async () => {
     state.rows = [outlierRow(1, "pricecharting"), outlierRow(2, "pokemonpricetracker", { side: "high" })];
     state.count = 2;
@@ -235,6 +250,18 @@ describe("SoldCompOutlierPanel", () => {
       expect(screen.queryByRole("alertdialog")).toBeNull();
       expect(document.activeElement).toBe(rowButton("Wrong match"));
       expect(state.rpcCalls).toHaveLength(0);
+    });
+
+    it("keeps one row's confirm open while another row is reviewed", async () => {
+      state.rows = [outlierRow(1, "pricecharting"), outlierRow(2, "observed")];
+      state.count = 2;
+      render(<SoldCompOutlierPanel />, { wrapper });
+      await screen.findByText("2 match the filter.");
+      fireEvent.click(button(/^Wrong match$/));
+      state.rpcReply = { error: { message: "boom" } };
+      fireEvent.click(button(/^Looks right$/));
+      expect((await screen.findAllByText("Failed: boom")).length).toBeGreaterThan(0);
+      expect(screen.getByRole("alertdialog")).toBeTruthy();
     });
 
     it("closes the confirm when a filter changes", async () => {

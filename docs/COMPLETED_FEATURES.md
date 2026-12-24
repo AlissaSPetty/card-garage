@@ -29,9 +29,9 @@ records kept for the paper trail their migrations cite).
 
 **Surfaces.** `listing-admin/src/AdminPage.tsx`, `listing-admin/src/admin/` (`AdminTabs.tsx`, `ZeroResultSearchesPanel.tsx`, `zeroResultSearches.ts`, `usePricechartingMatches.ts`, small fixes in `PipelineTable.tsx` and `GuardSummary.tsx`), `SoldCompOutlierPanel.tsx`, `outlierReview.ts`, `SealedMsrpPanel.tsx`, `sealedMsrpAdmin.ts`, `SiteHeader.tsx`, `styles.css`.
 
-**Verified.** Vitest for every rule; `tsc`, build and root Jest.
+**Verified.** Vitest for every rule; `tsc`, build and root Jest. 37 scripted browser and API steps on the local stack, as operator, member and signed out, in light and dark, at 1280, 390 and 375 px.
 
-**Not verified.** No browser pass yet. Not opened on prod.
+**Not verified.** Not opened on prod.
 
 **Decisions.** D1 to D13 are in the PR 1 entry below. PR 3 handoff answers (operator, 2026-12-23):
 

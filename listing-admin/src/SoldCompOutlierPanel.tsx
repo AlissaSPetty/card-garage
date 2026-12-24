@@ -420,7 +420,8 @@ export default function SoldCompOutlierPanel() {
           <div style={{ marginTop: "0.5rem", display: "flex", gap: "0.5rem" }}>
             <button
               type="button"
-              disabled={bulkMutation.isPending}
+              // A refetch can change the selected rows while this is open.
+              disabled={bulkMutation.isPending || !states[pending].enabled}
               onClick={() => bulkMutation.mutate({ action: pending, rows: selectedRows })}
             >
               Confirm {ACTION_LABEL[pending].toLowerCase()} ({selectedRows.length})
@@ -549,7 +550,7 @@ export default function SoldCompOutlierPanel() {
                         result={rowResult?.key === k ? rowResult : null}
                         onConfirming={(open) => setConfirmKey(open ? k : null)}
                         onAction={(action) =>
-                          rowMutation.mutate({ row, action }, { onSettled: () => setConfirmKey(null) })
+                          rowMutation.mutate({ row, action }, { onSettled: () => setConfirmKey((open) => (open === k ? null : open)) })
                         }
                       />
                     </td>
