@@ -3427,6 +3427,7 @@ html[data-theme="dark"] .gw-finding { background: var(--cg-surface-hi); }
   align-items: flex-end;
   gap: 3px;
   height: 92px;
+  padding-right: 3rem; /* room for the average's label, clear of the last bar */
 }
 .gw-mean {
   position: absolute;
@@ -3444,9 +3445,7 @@ html[data-theme="dark"] .gw-finding { background: var(--cg-surface-hi); }
   top: -0.85rem;
   font-size: 0.6rem;
   color: var(--cg-text-muted, var(--neutral-600));
-  background: var(--surface);
-  padding: 0 0.25em;
-  border-radius: 2px;
+  white-space: nowrap;
 }
 .gw-col {
   flex: 1 1 0;
