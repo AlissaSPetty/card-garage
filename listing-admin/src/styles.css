@@ -3077,7 +3077,7 @@ html[data-theme="dark"] .sold-trust-receipt-warn {
   }
 }
 
-/* ── Admin / Ingest Health page ─────────────────────────────────────────── */
+/* ── Admin page ─────────────────────────────────────────── */
 
 .admin-nav-link {
   font-size: 0.875rem;
@@ -3105,6 +3105,15 @@ html[data-theme="dark"] .sold-trust-receipt-warn {
 .admin-table-wrap {
   overflow-x: auto;
 }
+
+.admin-tabpanel:focus-visible { outline: 2px solid var(--cg-accent); outline-offset: 4px; }
+.admin-tab-badge { margin-left: 0.25em; }
+.admin-search-text { overflow-wrap: anywhere; }
+
+.outlier-table td:nth-child(2) { min-width: 15rem; overflow-wrap: anywhere; }
+.outlier-table .admin-nav-link { display: inline-block; white-space: normal; }
+.outlier-confirm, .outlier-row-result { width: 15rem; white-space: normal; }
+.outlier-confirm p { margin: 0 0 0.4rem; }
 
 /* "Show breakdown", "Show runs" */
 .admin-disclosure { margin-top: 0.4rem; }

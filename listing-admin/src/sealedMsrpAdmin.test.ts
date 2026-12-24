@@ -83,7 +83,7 @@ describe("filters", () => {
   const run = (over: Partial<SealedMsrpFilters>) => {
     const calls: string[] = [];
     const builder: Record<string, unknown> = {};
-    for (const m of ["eq", "is", "ilike", "not", "order"]) {
+    for (const m of ["eq", "in", "is", "ilike", "not", "order"]) {
       builder[m] = (...args: unknown[]) => {
         calls.push([m, ...args.map((a) => (typeof a === "object" ? JSON.stringify(a) : String(a)))].join(" "));
         return builder;
@@ -94,8 +94,8 @@ describe("filters", () => {
   };
   const DESC = '{"ascending":false,"nullsFirst":false}';
 
-  it("defaults to missing, highest TCG price first", () => {
-    expect(run({})).toEqual(["eq status missing", `order tcgplayer_price_cents ${DESC}`, "order id"]);
+  it("defaults to missing from Sword & Shield onward, highest TCG price first (BR-3.8)", () => {
+    expect(run({})).toEqual(["eq status missing", 'in era ["swsh","sv_me"]', `order tcgplayer_price_cents ${DESC}`, "order id"]);
   });
 
   it("combines every filter and sorts by release", () => {
@@ -138,6 +138,13 @@ describe("counts", () => {
     expect(countMatching(counts, all)).toBe(100);
     expect(countMatching(counts, { ...all, era: "swsh", category: "elite_trainer_box" })).toBe(40);
     expect(countMatching(counts, { ...all, category: NO_CATEGORY })).toBe(10);
+  });
+
+  it("counts the Sword & Shield onward group as both of its eras, and nothing older (AC-3.9)", () => {
+    const withOlder: SealedMsrpCount[] = [...counts, { era: "older", category: null, status: "missing", n: 999 }];
+    expect(countMatching(withOlder, { status: null, era: "swsh_on", category: null })).toBe(100);
+    expect(countMatching(withOlder, { status: "missing", era: "swsh_on", category: null })).toBe(40);
+    expect(countMatching(withOlder, { status: "missing", era: "older", category: null })).toBe(999);
   });
 
   it("counts blanked products as not priced", () => {

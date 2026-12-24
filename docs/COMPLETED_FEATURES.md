@@ -21,9 +21,32 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Tabs, failed searches and safer outlier review on /admin (admin-panel PR 3)
+
+**Landed:** built 2026-12-23 on branch `admin-panel-pr3`, not yet merged. Frontend only, no migration.
+
+**What it does (user's view).** `/admin`, now called "Admin" in the account menu too, has three tabs: Health, Review and Catalog. Each loads only when opened, and Review shows how many prices are left to review. Catalog adds a list of searches that found nothing in the last 14 days. A PriceCharting outlier now names the product it is matched to and offers "Wrong match", with a confirm, in place of "Bad data", which let the same price come back. Bulk "Bad data" is refused for those rows and says why. Reviews of a single row now say when they fail or are skipped. The MSRP list opens on Sword & Shield onward.
+
+**Surfaces.** `listing-admin/src/AdminPage.tsx`, `listing-admin/src/admin/` (`AdminTabs.tsx`, `ZeroResultSearchesPanel.tsx`, `zeroResultSearches.ts`, `usePricechartingMatches.ts`, small fixes in `PipelineTable.tsx` and `GuardSummary.tsx`), `SoldCompOutlierPanel.tsx`, `outlierReview.ts`, `SealedMsrpPanel.tsx`, `sealedMsrpAdmin.ts`, `SiteHeader.tsx`, `styles.css`.
+
+**Verified.** Vitest for every rule; `tsc`, build and root Jest.
+
+**Not verified.** No browser pass yet. Not opened on prod.
+
+**Decisions.** D1 to D13 are in the PR 1 entry below. PR 3 handoff answers (operator, 2026-12-23):
+
+- Accept about 1,600 lines in one PR, against 750 planned? Yes.
+- Rename the account-menu entry from "Ingest Health" to "Admin", like the page title? Yes.
+- Remove the count beside the "Sold Comp Outliers" heading? Yes. The Review tab shows the number left to review.
+- Apply the 11 missing migrations to the shared local test stack? Yes.
+- New wording for row results, the 50-row limit and the launch-week note? As proposed in the handoff.
+- Order in the Catalog tab? Searches that found nothing first, then Sealed MSRPs.
+
+---
+
 ## Quieter health sections on /admin (admin-panel PR 2b)
 
-**Landed:** built 2026-12-23 on branch `admin-panel-pr2b`, not yet merged. Frontend only, no migration.
+**Landed:** built 2026-12-23, merged as PR #163 (2026-12-24 UTC). Frontend only, no migration.
 
 **What it does (user's view).** The rest of the health part of `/admin` shows only what needs a look. Refused sold prices are one line, with a warning when 2% or more of the last day's checks are refused; the charts and recent rows open on request. Failed scheduled jobs (7 days, one row per job) and failed catalog groups appear only when there are any. The run log is a summary with the full table behind a toggle. In the Pipeline table, Sold worker and Observed sales now say "Check" when Health warns about them. The refused-prices daily chart used mixed scales, which flattened tall bars; it now uses one.
 

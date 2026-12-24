@@ -15,6 +15,8 @@ import {
   SEALED_MSRP_SELECT,
   STATUSES,
   STATUS_LABEL,
+  SWSH_ON,
+  SWSH_ON_LABEL,
   applySealedMsrpFilters,
   categoryLabel,
   countMatching,
@@ -26,7 +28,7 @@ import {
   sealedMsrpResultSummary,
   type SealedMsrpAction,
   type SealedMsrpCount,
-  type SealedMsrpEra,
+  type SealedMsrpEraFilter,
   type SealedMsrpFilters,
   type SealedMsrpResult,
   type SealedMsrpRow,
@@ -246,9 +248,13 @@ export default function SealedMsrpPanel() {
           Released
           <Select
             value={filters.era ?? ""}
-            onChange={(e) => updateFilters({ era: (e.target.value || null) as SealedMsrpEra | null })}
+            onChange={(e) => updateFilters({ era: (e.target.value || null) as SealedMsrpEraFilter | null })}
           >
             <option value="">All{optionCount({ era: null })}</option>
+            <option value={SWSH_ON}>
+              {SWSH_ON_LABEL}
+              {optionCount({ era: SWSH_ON })}
+            </option>
             {ERAS.map((era) => (
               <option key={era} value={era}>
                 {ERA_LABEL[era]}

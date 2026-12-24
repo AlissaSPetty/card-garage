@@ -458,9 +458,20 @@ function GuardCharts({
   );
 }
 
+/** Holds the open state, so it goes away with the toggle when there is nothing left to break down. */
+function GuardBreakdown({ summary }: { summary: GuardRejectionSummary }) {
+  const [open, setOpen] = useState(false);
+  return (
+    // currentTarget, not target: React also calls this when a toggle inside opens or closes.
+    <details className="admin-disclosure" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Show breakdown</summary>
+      {open && <GuardDetails summary={summary} />}
+    </details>
+  );
+}
+
 /** How many sold prices the write guard refused: one line, with the charts behind a toggle. */
 export default function GuardSummary() {
-  const [open, setOpen] = useState(false);
   const query = useQuery({
     queryKey: ["admin-guard-summary"],
     queryFn: async () => {
@@ -494,11 +505,7 @@ export default function GuardSummary() {
             {skippedText}
           </p>
           {warning && <p className="admin-health-warning">{WARNING[warning]}</p>}
-          {/* currentTarget, not target: React also calls this when a toggle inside opens or closes. */}
-          <details className="admin-disclosure" onToggle={(e) => setOpen(e.currentTarget.open)}>
-            <summary>Show breakdown</summary>
-            {open && <GuardDetails summary={summary} />}
-          </details>
+          <GuardBreakdown summary={summary} />
         </>
       )}
     </section>

@@ -169,6 +169,21 @@ describe("GuardSummary", () => {
     await waitFor(() => expect(screen.queryByText("Why they were refused")).toBeNull());
   });
 
+  it("comes back closed, requesting nothing, after the 30-day count drops to 0 and returns", async () => {
+    await open();
+    await openBreakdown();
+    summary({ total_30d: 0 });
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(screen.queryByText("Show breakdown")).toBeNull());
+    summary();
+    state.requests = [];
+    await act(() => client.refetchQueries({ queryKey: ["admin-guard-summary"] }));
+    expect(await screen.findByText("Show breakdown")).toBeInTheDocument();
+    await settle();
+    expect(toggle().closest("details")).not.toHaveAttribute("open");
+    expect(state.requests).toEqual(["admin_sold_guard_rejection_summary.select(*).maybeSingle()"]);
+  });
+
   it("draws bars and the average on one scale", async () => {
     await open();
     await openBreakdown();

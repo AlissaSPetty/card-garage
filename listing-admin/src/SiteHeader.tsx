@@ -905,7 +905,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
         {isOperator && (
           <Link to="/admin" className="cg-sh-menuitem" onClick={() => setAccountOpen(false)}>
             <span className="cg-sh-menuitem-ic">{ic.deals}</span>
-            <span className="cg-sh-menuitem-label">Ingest Health</span>
+            <span className="cg-sh-menuitem-label">Admin</span>
           </Link>
         )}
         <button
@@ -1071,7 +1071,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
           {isOperator && (
             <Link to="/admin" className="cg-sh-drawer-item" onClick={() => setDrawerOpen(false)}>
               <span className="cg-sh-drawer-ic">{ic.deals}</span>
-              <span className="cg-sh-drawer-label">Ingest Health</span>
+              <span className="cg-sh-drawer-label">Admin</span>
             </Link>
           )}
           <button type="button" className="cg-sh-drawer-item" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>

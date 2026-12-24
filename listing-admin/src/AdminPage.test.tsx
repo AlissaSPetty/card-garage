@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminPage from "./AdminPage";
 
 /**
- * /admin as a whole: the digest leads, the pipeline table follows, and one failing table never blanks or misreports another.
+ * /admin as a whole: three tabs, only the active one mounted. On Health the digest leads, the pipeline table follows, and one failing table never blanks or misreports another.
  */
 
 type Reply = { data: unknown; error: unknown; count?: number | null };
@@ -14,9 +14,13 @@ const state = vi.hoisted(() => ({
   hang: new Set<string>(),
   budgetDays: [] as string[],
   tables: new Set<string>(),
+  selects: [] as string[],
 }));
 
-vi.mock("./SoldCompOutlierPanel", () => ({ default: () => <section>outlier-panel</section> }));
+vi.mock("./SoldCompOutlierPanel", () => ({
+  OUTLIER_ROWS_KEY: "admin-sold-comp-outliers",
+  default: () => <section>outlier-panel</section>,
+}));
 vi.mock("./SealedMsrpPanel", () => ({ default: () => <section>msrp-panel</section> }));
 vi.mock("./supabaseClient", () => ({
   supabase: {
@@ -31,6 +35,7 @@ vi.mock("./supabaseClient", () => ({
             return (target as never as Record<string, () => void>)[prop as string]!.bind(target);
           }
           return (...args: unknown[]) => {
+            if (prop === "select") state.selects.push(`${table} ${JSON.stringify(args[1] ?? {})}`);
             if (prop === "eq" && args[0] === "day_utc") state.budgetDays.push(`${table} ${String(args[1])}`);
             return proxy;
           };
@@ -45,11 +50,19 @@ const ok = (data: unknown, count: number | null = null): Reply => ({ data, error
 const NOW = "2026-12-22T15:00:00Z";
 
 let client: QueryClient;
-function open() {
+let goBack: () => void;
+function Where() {
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  goBack = () => navigate(-1);
+  return <output data-testid="url">{pathname + search}</output>;
+}
+function open(url = "/admin") {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[url]}>
+        <Where />
         <AdminPage session={{} as never} theme="light" setTheme={() => {}} onSignOut={() => {}} />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -66,6 +79,7 @@ beforeEach(() => {
   state.hang.clear();
   state.budgetDays = [];
   state.tables.clear();
+  state.selects = [];
   state.replies = {
     data_health_digest: ok([{ day_utc: "2026-12-22", ran_at: "2026-12-22T13:00:00Z", healthy: true, issue_count: 0, issues: [] }]),
     listing_catalog_meta: ok({ tcgcsv_catalog_generation: 7, tcgcsv_ingest_running: false, updated_at: NOW }),
@@ -108,11 +122,76 @@ describe("AdminPage", () => {
       "Failed scheduled jobs, last 7 days",
       "Failed Catalog Groups1",
       "Refused sold prices",
-      "outlier-panel",
-      "msrp-panel",
       "Ingest runs: 0 failed in 7 days",
     ]);
     expect(state.tables).not.toContain("sold_comp_guard_rejections");
+  });
+
+  const selectedTab = () => screen.getByRole("tab", { selected: true }).textContent;
+  const url = () => screen.getByTestId("url").textContent;
+
+  it.each([
+    ["/admin", "Health"],
+    ["/admin?tab=health", "Health"],
+    ["/admin?tab=nope", "Health"],
+    ["/admin?tab=review", "Review"],
+    ["/admin?tab=catalog", "Catalog"],
+  ])("opens %s on %s (BR-3.1)", async (at, tab) => {
+    open(at);
+    await settle();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Admin");
+    expect(selectedTab()).toBe(tab);
+  });
+
+  it("keeps the tab in the URL, and Back returns to the one before (AC-3.1)", async () => {
+    open("/admin?x=1");
+    fireEvent.click(screen.getByRole("tab", { name: "Review" }));
+    expect(url()).toBe("/admin?x=1&tab=review");
+    expect(screen.getByText("outlier-panel")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Review" })); // no second history entry
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Review" }), { key: "ArrowRight" });
+    expect(url()).toBe("/admin?x=1&tab=catalog");
+    act(() => goBack());
+    expect(selectedTab()).toBe("Review");
+    act(() => goBack());
+    expect(selectedTab()).toBe("Health");
+    fireEvent.click(screen.getByRole("tab", { name: "Catalog" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Health" }));
+    expect(url()).toBe("/admin?x=1");
+    await settle();
+  });
+
+  it("requests nothing from the other tabs on Health, and outliers only as a count (AC-3.2)", async () => {
+    open();
+    await settle();
+    expect(screen.queryByText(/outlier-panel|msrp-panel|Searches that found nothing/)).toBeNull();
+    expect(state.tables).not.toContain("admin_search_zero_results");
+    expect(state.selects.filter((s) => s.startsWith("admin_sold_comp_outlier"))).toEqual([
+      'admin_sold_comp_outliers {"count":"exact","head":true}',
+    ]);
+  });
+
+  it("mounts only the active tab's sections", async () => {
+    open("/admin?tab=catalog");
+    await settle();
+    expect([...document.querySelectorAll("section")].map((el) => el.querySelector("h2")?.textContent ?? el.textContent)).toEqual([
+      "Searches that found nothing",
+      "msrp-panel",
+    ]);
+    expect([...state.tables].sort()).toEqual(["admin_search_zero_results", "admin_sold_comp_outliers"]);
+  });
+
+  it.each<[string, Reply, string]>([
+    ["131 left", ok(null, 131), "Review 131 to review"],
+    ["none left", ok(null, 0), "Review"],
+    ["an error", { data: null, error: { message: "boom" }, count: null }, "Review"],
+    ["no count", ok(null, null), "Review"],
+  ])("badges Review with %s (BR-3.3)", async (_why, reply, text) => {
+    state.replies.admin_sold_comp_outliers = reply;
+    open();
+    await settle();
+    await waitFor(() => expect(screen.getAllByRole("tab")[1].textContent).toBe(text));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("leaves out cron errors and failed groups when there are none (AC-2.4)", async () => {
@@ -176,7 +255,7 @@ describe("AdminPage", () => {
     expect(alerts.map((a) => a.textContent)).toEqual(places.map(() => "Couldn't load this: boom"));
     alerts.forEach((a, i) => expect(a.closest("li, tr, section")).toHaveTextContent(places[i]));
     expect(screen.queryByText("Loading…")).toBeNull();
-    expect(screen.getByText("outlier-panel")).toBeInTheDocument();
+    expect(screen.getByText("Pipeline")).toBeInTheDocument();
     if (table !== "data_health_digest") expect(screen.getByText("Healthy")).toBeInTheDocument();
     if (table !== "ppt_api_budget") expect(screen.getByText("5,774 / 10,500 (55%)")).toBeInTheDocument();
   });

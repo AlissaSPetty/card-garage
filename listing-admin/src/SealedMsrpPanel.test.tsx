@@ -114,11 +114,21 @@ describe("reading", () => {
     state.rows = Array.from({ length: 200 }, (_, i) => row(i));
     state.total = 1300;
     await renderPanel();
-    expect(state.calls).toEqual(["eq status missing", "order tcgplayer_price_cents", "order id", "limit 200"]);
+    expect(state.calls).toEqual(["eq status missing", "in era", "order tcgplayer_price_cents", "order id", "limit 200"]);
     expect(screen.getByTestId("msrp-showing").textContent).toBe(
       "Showing 200 of 1,300. Narrow the filters to reach the rest.",
     );
     expect(button(/^Select all shown \(200\)$/)).toBeTruthy();
+  });
+
+  it("opens on Sword & Shield onward, with a count that leaves older products out (AC-3.9)", async () => {
+    state.counts.push({ era: "older", category: null, status: "missing", n: 999 });
+    await renderPanel();
+    expect((screen.getByLabelText("Released") as HTMLSelectElement).value).toBe("swsh_on");
+    expect(await screen.findByRole("option", { name: "Sword & Shield onward (1300)" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Missing (1300)" })).toBeTruthy();
+    expect(screen.getByRole("table", { name: "MSRP coverage by release era" }).querySelectorAll("tbody tr")).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: "Reset filters" })).toBeNull();
   });
 
   it("filters server-side and drops the selection", async () => {
@@ -136,6 +146,7 @@ describe("reading", () => {
     fireEvent.click(button(/^Reset filters$/));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Reset filters" })).toBeNull());
     expect((screen.getByLabelText("Status") as HTMLSelectElement).value).toBe("missing");
+    expect((screen.getByLabelText("Released") as HTMLSelectElement).value).toBe("swsh_on");
   });
 
   it("links each product and shows its price with its source", async () => {
