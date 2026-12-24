@@ -89,6 +89,7 @@ describe("PipelineTable", () => {
     expect(row("Observed sales")).toHaveTextContent("1,056 confirmed sales in 30 days · 108 cards usable");
     expect(row("Deal coverage")).toHaveTextContent("95.9% of eligible cards fresh (Dec 22)");
     expect(row("API budgets")).toHaveTextContent("PPT credits 5,774 / 10,500 (55%)");
+    expect(row("API budgets")).toHaveTextContent("Browse getItem calls: none yet");
     expect(screen.getAllByText("OK")).toHaveLength(6);
     expect(state.calls).toContain("ingest_run_log.eq(function_name, catalog-finalize)");
     expect(state.calls).toContain("ingest_run_log.eq(ok, true)");
@@ -132,6 +133,24 @@ describe("PipelineTable", () => {
     await open();
     expect(status(stage)).toBe("Check");
     expect(screen.getAllByText("OK")).toHaveLength(5);
+  });
+
+  it.each([
+    ["dead_letter_backlog", "Sold worker", "0 dead-lettered"],
+    ["qty_delta_stalled", "Observed sales", "108 cards usable · no new sales in 3 days (Dec 22)"],
+  ])("says Check when the newest digest reports %s", async (code, stage, text) => {
+    state.replies.data_health_digest = ok([digest("2026-12-22", 9, 95, [code])]);
+    await open();
+    expect(status(stage)).toBe("Check");
+    expect(row(stage).querySelector(".admin-pipe-now")!.textContent).toMatch(new RegExp(`${text.replace(/[()]/g, "\\$&")}$`));
+    expect(screen.getAllByText("OK")).toHaveLength(5);
+  });
+
+  it("ignores those two warnings in an older digest", async () => {
+    state.replies.data_health_digest = ok([digest("2026-12-22", 9), digest("2026-12-21", 9, 95, ["dead_letter_backlog", "qty_delta_stalled"])]);
+    await open();
+    expect(screen.getAllByText("OK")).toHaveLength(6);
+    expect(row("Observed sales")).not.toHaveTextContent("no new sales");
   });
 
   it("ignores an old low-coverage warning", async () => {
@@ -191,6 +210,8 @@ describe("PipelineTable", () => {
     expect(screen.getAllByText("Couldn't load")).toHaveLength(3);
     expect(screen.queryByText("No history yet")).toBeNull();
     expect(status("Sold prices")).toBe("OK");
+    expect(status("Sold worker")).toBe("OK");
+    expect(status("Observed sales")).toBe("OK");
   });
 
   it("claims nothing while loading", async () => {
@@ -201,7 +222,7 @@ describe("PipelineTable", () => {
       expect(status(s)).toBe("");
     });
     expect(within(row("API budgets")).getAllByText("Loading…")).toHaveLength(4);
-    expect(screen.queryByText("No calls yet")).toBeNull();
+    expect(row("API budgets")).not.toHaveTextContent("none yet");
   });
 
   it("has words for having nothing", async () => {

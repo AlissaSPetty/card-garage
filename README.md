@@ -78,5 +78,7 @@ PPT budget is split into two isolated buckets — `hot_mover` (48 credits/day) a
 An `/admin` page in `listing-admin` shows:
 - **Health**: the latest daily health digest, 30 days of history and the last week's issues
 - **Pipeline**: one row per stage (catalog, sold worker, sold prices, observed sales, deal coverage, API budgets) with a status and a 30-day trend
-- **Ingest Run Log**: paged rows from `ingest_run_log` (catalog fetch and finalize, 30s refresh)
-- **Failed Catalog Groups** — entries in `tcgcsv_ingest_failed_groups`
+- **Failed scheduled jobs**: cron HTTP errors of the last 7 days, by job (only when there are any)
+- **Failed Catalog Groups**: entries in `tcgcsv_ingest_failed_groups` (only when there are any)
+- **Refused sold prices**: how many the write guard refused, with charts behind a toggle
+- **Ingest runs**: failed runs in 7 days and the last good ones, with the paged `ingest_run_log` behind a toggle

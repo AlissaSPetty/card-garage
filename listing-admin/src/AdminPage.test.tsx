@@ -97,6 +97,30 @@ describe("AdminPage", () => {
     expect([...document.querySelectorAll("section")].slice(0, 2).map((el) => el.className)).toEqual(["admin-digest", "admin-pipe"]);
   });
 
+  it("keeps the sections in order, and closed ones request nothing", async () => {
+    state.replies.cron_http_errors = ok([{ job_name: "job-a", status_code: 500, response: "x", detected_at: NOW }], 1);
+    state.replies.tcgcsv_ingest_failed_groups = ok([{ group_id: 1, name: "Set A", attempts: 1, max_attempts: 5, last_attempt_at: NOW, last_error: "x", acknowledged_at: null, acknowledged_error: null }]);
+    open();
+    await settle();
+    expect([...document.querySelectorAll("section")].map((el) => el.querySelector("h2")?.textContent ?? el.textContent)).toEqual([
+      "Health",
+      "Pipeline",
+      "Failed scheduled jobs, last 7 days",
+      "Failed Catalog Groups1",
+      "Refused sold prices",
+      "outlier-panel",
+      "msrp-panel",
+      "Ingest runs: 0 failed in 7 days",
+    ]);
+    expect(state.tables).not.toContain("sold_comp_guard_rejections");
+  });
+
+  it("leaves out cron errors and failed groups when there are none (AC-2.4)", async () => {
+    open();
+    await settle();
+    expect(screen.queryByText(/Failed scheduled jobs|Failed Catalog Groups/)).toBeNull();
+  });
+
   it("no longer shows or requests anomalies and dead letters (D3, D4)", async () => {
     open();
     await settle();
@@ -111,14 +135,14 @@ describe("AdminPage", () => {
     expect(within(budget("PriceCharting calls")).getByText("14,100 / 15,000 (94%)")).toHaveClass("admin-stat-value--errors");
     expect(within(budget("Sold-fetch calls")).getByText("3,700 / 5,000 (74%)")).toHaveClass("admin-stat-value--warn");
     expect(budget("Sold-fetch calls")).toHaveTextContent("· 1,300 tokens left");
-    expect(budget("Browse getItem calls")).toHaveTextContent("No calls yet");
+    expect(budget("Browse getItem calls")).toHaveTextContent("none yet");
   });
 
   it("says a budget is loading, not unused, before the first answer", () => {
     state.hang.add("ppt_api_budget");
     open();
     expect(budget("PPT credits")).toHaveTextContent("Loading…");
-    expect(budget("PPT credits")).not.toHaveTextContent("No calls yet");
+    expect(budget("PPT credits")).not.toHaveTextContent("none yet");
   });
 
   it("leaves rows with no sold data out of the priced count and stale share (BR-1.8)", async () => {
@@ -129,7 +153,7 @@ describe("AdminPage", () => {
 
   it.each([
     ["data_health_digest", ["Health", "Deal coverage"]],
-    ["ingest_run_log", ["Catalog", "Ingest Run Log"]],
+    ["ingest_run_log", ["Catalog", "Ingest runs"]],
     ["market_sold_fetch_health", ["Sold worker"]],
     ["market_sold_queue_depth", ["Sold worker"]],
     ["market_sold_error_reasons", ["Sold worker"]],
@@ -142,11 +166,8 @@ describe("AdminPage", () => {
     ["browse_getitem_budget", ["Browse getItem calls"]],
     ["admin_observed_coverage", ["Observed sales"]],
     ["market_observed_sold_summary", ["Observed sales"]],
-    ["admin_sold_guard_rejection_summary", ["Sold Write-Guard Rejections"]],
-    ["admin_sold_guard_rejection_breakdown", ["Sold Write-Guard Rejections"]],
-    ["admin_sold_guard_rejection_daily", ["Sold Write-Guard Rejections"]],
-    ["sold_comp_guard_rejections", ["Sold Write-Guard Rejections"]],
-    ["cron_http_errors", ["Cron HTTP Errors"]],
+    ["admin_sold_guard_rejection_summary", ["Refused sold prices"]],
+    ["cron_http_errors", ["Failed scheduled jobs, last 7 days"]],
   ])("shows the error only where %s is used, and everything else (AC-1.7, AC-2.7)", async (table, places) => {
     state.replies[table] = { data: null, error: { message: "boom" }, count: null };
     open();
@@ -192,6 +213,6 @@ describe("AdminPage", () => {
     await act(() => vi.advanceTimersByTimeAsync(61_000));
     await settle();
     expect(state.budgetDays).toContain("ppt_api_budget 2026-12-23");
-    expect(budget("PPT credits")).toHaveTextContent("No calls yet");
+    expect(budget("PPT credits")).toHaveTextContent("none yet");
   });
 });
