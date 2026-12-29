@@ -21,9 +21,23 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Site footer and eBay disclosure (2026-12-29)
+
+**Landed:** 2026-12-29, web 0.4.0 and iOS 1.2. Frontend only.
+
+**What it does (user's view).** Every page but sign-in ends with a footer: links, legal, the Pettyfolk LLC copyright and the app version (`listing-admin/package.json`). The iPhone app shows only the small print. Every group of eBay links has the eBay Partner Network disclosure beside it.
+
+**Surfaces.** `SiteFooter.tsx`, `footer.css`, `ebayDisclosure.ts`.
+
+**Verified.** Type check, unit tests, and Chrome.
+
+**Not verified.** A real iPhone. eBay Partner Network acceptance is still open (see `docs/legal/PRE_LAUNCH_TODO.md`).
+
+---
+
 ## Home about what you own, foil cards, more deals (2026-12-29)
 
-**Landed:** built 2026-12-29 on `redesign-fixes`; not yet merged. Frontend only.
+**Landed:** 2026-12-29, web 0.4.0 and iOS 1.2. Frontend only.
 
 **What it does (user's view).** Signed-in Home opens with what your collection (or the open binder, by name) is worth and a carousel of your 25 most valuable items: cards, slabs and boxes. Several copies read "2 at $90 each, $180 total". It replaces the set-progress hero and the value card. On a card page, picking Holo or Reverse Holo sweeps light across the art, and the art shines under the mouse. Home and Deals now include deals whose sold price has no published sale count (PriceCharting), which had hidden nearly all of them. "24 biggest movers" is now "24 biggest card movers".
 
@@ -37,7 +51,7 @@ records kept for the paper trail their migrations cite).
 
 ## Sign in with an emailed code (2026-12-29)
 
-**Landed:** built 2026-12-29 on `redesign-fixes`; not yet merged. Frontend, plus email templates that must be set by hand on the hosted project.
+**Landed:** 2026-12-29, web 0.4.0 and iOS 1.2. Frontend, plus email templates that must be set by hand on the hosted project.
 
 **What it does (user's view).** Signing in starts with your email: we send a 6-digit code and you type it in. Password is the second tab. The iPhone app, which only had password, now works the same way. The email still has a link that signs you in on the web.
 
