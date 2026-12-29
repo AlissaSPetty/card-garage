@@ -7,6 +7,7 @@ import App from "./App";
 import { ToastProvider } from "./toast";
 import { PersistHydrationGate } from "./PersistHydrationGate";
 import { initThemeFromStorage } from "./theme";
+import { initPrimaryColor } from "./primaryColor";
 import { queryClient, queryPersister } from "./queryClient";
 import { USER_COLLECTION_QUERY_PREFIX } from "./useCollection";
 import { USER_GRADED_COLLECTION_QUERY_PREFIX } from "./useGradedCollection";
@@ -31,8 +32,21 @@ import { SET_IMAGES_QUERY_PREFIX } from "./useSetImages";
 import { hideNativeSplashAfterFirstPaint, initNativeShell } from "./nativeShell";
 import "./fonts.css";
 import "./styles.css";
+import "./ui/tokens.css";
+import "./ui/kit.css";
+import "./header.css";
 
+// index.html already set both attributes inline; these repeat it in case that
+// script did not run.
 initThemeFromStorage();
+initPrimaryColor();
+// There is no Cards/Sealed switch any more. Drop a stored "sealed" so nobody is
+// stuck on it with no way back, until the last reader of domainScope.ts is gone.
+try {
+  localStorage.removeItem("listing-admin-domain");
+} catch {
+  // private mode: nothing stored
+}
 // iOS app shell (no-op on the web) — before render so the safe-area class and
 // viewport are in place for the first paint. See nativeShell.ts / docs/IOS.md.
 initNativeShell();

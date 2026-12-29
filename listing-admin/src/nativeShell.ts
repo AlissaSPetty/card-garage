@@ -3,6 +3,7 @@ import { Browser } from "@capacitor/browser";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { appPlatform, isNativeApp, publicAppOrigin } from "./nativePlatform";
+import { primaryHasLightInk } from "./primaryColor";
 
 /**
  * Native-shell wiring for the Capacitor iOS app (docs/IOS.md). A no-op on the
@@ -14,7 +15,8 @@ import { appPlatform, isNativeApp, publicAppOrigin } from "./nativePlatform";
  *    safe-area / overscroll rules to the app without touching the web layout;
  *  - switches the viewport to `viewport-fit=cover` (edge-to-edge under the
  *    notch) and pins the scale so focusing a <16px input doesn't zoom the page;
- *  - keeps the status-bar text colour in step with the light/dark theme;
+ *  - keeps the status-bar text colour in step with the user's colour block,
+ *    which is what sits behind the status bar in both light and dark;
  *  - opens every external link (eBay listings, legal pages, methodology) in
  *    the in-app browser (SFSafariViewController), so the webview itself can
  *    never be navigated off the bundled app and stranded with no back button;
@@ -36,7 +38,7 @@ export function initNativeShell(): void {
   syncStatusBar();
   new MutationObserver(syncStatusBar).observe(root, {
     attributes: true,
-    attributeFilter: ["data-theme"],
+    attributeFilter: ["data-primary"],
   });
 
   document.addEventListener("click", interceptExternalLinkClick, true);
@@ -69,9 +71,10 @@ export function hideNativeSplashAfterFirstPaint(): void {
 }
 
 function syncStatusBar(): void {
-  const dark = document.documentElement.dataset.theme === "dark";
   // Style.Dark = light text, for a dark background (Capacitor's naming).
-  void StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => {});
+  void StatusBar.setStyle({ style: primaryHasLightInk() ? Style.Dark : Style.Light }).catch(
+    () => {},
+  );
 }
 
 /**

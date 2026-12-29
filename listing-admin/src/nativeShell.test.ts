@@ -12,12 +12,14 @@ vi.mock("@capacitor/core", () => ({
 vi.mock("@capacitor/browser", () => ({ Browser: { open: browserOpen } }));
 vi.mock("@capacitor/app", () => ({ App: { addListener: vi.fn(async () => ({})) } }));
 vi.mock("@capacitor/splash-screen", () => ({ SplashScreen: { hide: vi.fn(async () => {}) } }));
+const setStyle = vi.hoisted(() => vi.fn(async (_: { style: string }) => {}));
 vi.mock("@capacitor/status-bar", () => ({
-  StatusBar: { setStyle: vi.fn(async () => {}) },
+  StatusBar: { setStyle },
   Style: { Dark: "DARK", Light: "LIGHT" },
 }));
 
 import { externalUrlFor, initNativeShell } from "./nativeShell";
+import { applyPrimaryColor } from "./primaryColor";
 import { DEFAULT_PUBLIC_APP_URL } from "./nativePlatform";
 
 beforeEach(() => {
@@ -81,5 +83,16 @@ describe("initNativeShell", () => {
     expect(window.open("https://www.ebay.com/sch/foo", "_blank")).toBeNull();
     expect(browserOpen).toHaveBeenLastCalledWith({ url: "https://www.ebay.com/sch/foo" });
     a.remove();
+  });
+
+  it("keeps the status bar text readable on the colour block, and follows a change", async () => {
+    platform.name = "ios";
+    applyPrimaryColor("cobalt");
+    initNativeShell();
+    // Style.Dark is Capacitor's name for "dark background, light text".
+    await vi.waitFor(() => expect(setStyle).toHaveBeenLastCalledWith({ style: "DARK" }));
+    applyPrimaryColor("bubblegum");
+    await vi.waitFor(() => expect(setStyle).toHaveBeenLastCalledWith({ style: "LIGHT" }));
+    localStorage.clear();
   });
 });

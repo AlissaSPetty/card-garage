@@ -52,6 +52,7 @@ import { useCardRarities } from "./cardRarities";
 import SearchSuggestionNotice from "./SearchSuggestionNotice";
 import { isCoarsePointer, resultsScrollBehavior, wantsScrollToResults } from "./searchScroll";
 import { Select } from "./ui";
+import { SearchField } from "./SearchCombobox";
 
 type Props = {
   session: Session | null;
@@ -900,6 +901,10 @@ export default function SearchPage({ session }: Props) {
   return (
     <div className="app-shell">
       <main className="search-page">
+        {/* Phones have no field in the header (SiteHeader.tsx). */}
+        <div className="cx-phone-only">
+          <SearchField />
+        </div>
         {!enabled ? (
           <p className="text-muted search-page-hint">
             Type a card name or number (e.g. “Charizard 199/165”) to search the catalog.

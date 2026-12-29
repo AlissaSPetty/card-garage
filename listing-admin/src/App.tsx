@@ -16,7 +16,7 @@ import { useIsOperator } from "./useIsOperator";
 import AuthPage from "./AuthPage";
 import ThemeToggle from "./ThemeToggle";
 import SiteHeader from "./SiteHeader";
-import FeedbackButton from "./FeedbackButton";
+import FeedbackDialog from "./FeedbackDialog";
 
 /**
  * The global site header (SiteHeader) is chrome above every route EXCEPT the
@@ -44,15 +44,26 @@ function HeaderGate({
 }
 
 /**
- * The feedback FAB is chrome above every route, same rule as HeaderGate: hide
- * it on the auth surfaces, which shouldn't carry app chrome mid-auth.
+ * The feedback sheet, opened from Settings and error screens with
+ * `openFeedback()`. Same rule as HeaderGate: not on the auth surfaces.
  */
 function FeedbackGate({ session }: { session: Session | null }) {
   const location = useLocation();
   if (location.pathname === "/auth" || location.pathname === "/reset-password") {
     return null;
   }
-  return <FeedbackButton session={session} />;
+  return <FeedbackDialog session={session} />;
+}
+
+/** While a page's code loads. */
+function PageLoading() {
+  return (
+    <main className="app-shell">
+      <p className="text-muted text-sm" role="status">
+        Loading page…
+      </p>
+    </main>
+  );
 }
 
 const HomePage = lazy(() => import("./HomePage"));
@@ -157,7 +168,7 @@ export default function App() {
 
   if (!url || !anon) {
     return (
-      <p className="error">
+      <p className="error app-shell">
         Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY for this app.
       </p>
     );
@@ -190,7 +201,7 @@ export default function App() {
         onSignOut={signOut}
       />
       <FeedbackGate session={session} />
-      <Suspense fallback={<p className="text-muted text-sm">Loading page…</p>}>
+      <Suspense fallback={<PageLoading />}>
         <Routes>
         {/* Home dashboard (Phase 3). The browsable grid relocated to /sets;
             this is the domain-aware landing page. Public, like the catalog. */}

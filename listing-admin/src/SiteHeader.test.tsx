@@ -13,38 +13,26 @@
  */
 import { render, screen, act, fireEvent, within, cleanup } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, Link, useLocation, useNavigate } from "react-router-dom";
+import type { Session } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SiteHeader from "./SiteHeader";
+import { SearchField } from "./SearchCombobox";
 import { EMPTY_NAME_SUGGESTIONS, type GroupedNameSuggestions, type NameSuggestionRow } from "./nameSuggestions";
 
-vi.mock("./useSubscriptionTier", () => ({
-  useSubscriptionTier: () => ({ tier: "free", isTierReady: true }),
-}));
+const account = vi.hoisted(() => ({ isOperator: false, deals: 0, alerts: 0 }));
 vi.mock("./useIsOperator", () => ({
-  useIsOperator: () => ({ isOperator: false, isOperatorReady: true }),
+  useIsOperator: () => ({ isOperator: account.isOperator, isOperatorReady: true }),
 }));
 vi.mock("./settings/useAccountSettings", () => ({
   useProfile: () => ({ data: null }),
 }));
 vi.mock("./useHeaderBadges", () => ({
-  useDealsBadgeCount: () => 0,
-  useAlertsBadgeCount: () => 0,
+  useDealsBadgeCount: () => account.deals,
+  useAlertsBadgeCount: () => account.alerts,
 }));
-// The shared UI primitives wire document/portal machinery we don't exercise
-// here (the binder popover is never opened in these tests) — stub the three
-// pieces SiteHeader imports so no QueryClient/portal plumbing is needed.
-vi.mock("./ui", () => ({
-  useDismiss: () => {},
-  useAnchoredPopover: () => ({
-    pos: null,
-    ref: { current: null },
-    open: () => {},
-    close: () => {},
-    isOpen: false,
-  }),
-  AnchoredPopover: () => null,
-}));
-// The persistent binder control resolves the active collection via a useQuery;
+// The list inside the binder sheet has its own suite (BinderSwitcher.test.tsx).
+vi.mock("./BinderSwitcher", () => ({ default: () => <div>binder-list</div> }));
+// The binder pill resolves the active collection via a useQuery;
 // stub it so these tests need no QueryClientProvider.
 vi.mock("./activeCollection", () => ({
   useActiveCollection: () => ({
@@ -87,18 +75,22 @@ function Harness({
   initialPath = "/",
   theme = "dark",
   setTheme = () => {},
+  session = null,
+  onSignOut = () => {},
 }: {
   initialPath?: string;
   theme?: "light" | "dark";
   setTheme?: (t: "light" | "dark") => void;
+  session?: Session | null;
+  onSignOut?: () => void;
 }) {
   return (
     <MemoryRouter initialEntries={[initialPath]}>
       <SiteHeader
-        session={null}
+        session={session}
         theme={theme}
         setTheme={setTheme}
-        onSignOut={() => {}}
+        onSignOut={onSignOut}
       />
       <LocationReadout />
       <Routes>
@@ -245,67 +237,155 @@ describe("SiteHeader live search", () => {
   });
 });
 
-describe("SiteHeader structure (Phase 2 shell)", () => {
-  it("renders the Cards/Sealed domain switch (D1)", () => {
-    render(<Harness />);
-    expect(screen.getAllByRole("button", { name: "Cards" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: "Sealed" }).length).toBeGreaterThan(0);
+const signedIn = {
+  access_token: "t",
+  user: { id: "u1", email: "free@example.com" },
+} as unknown as Session;
+
+afterEach(() => {
+  account.isOperator = false;
+  account.deals = 0;
+  account.alerts = 0;
+  native.purchasesAllowed = true;
+});
+
+describe("SiteHeader signed out", () => {
+  it("shows the wordmark, the theme button and a sign-in link that comes back here", () => {
+    render(<Harness initialPath="/deals?min=5" />);
+    expect(screen.getByRole("link", { name: "Card Garage" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("button", { name: "Switch to light mode" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/auth?next=%2Fdeals%3Fmin%3D5",
+    );
   });
 
-  it("adds Home and Sets nav items", () => {
+  it("shows no binder, bell or account menu", () => {
     render(<Harness />);
-    expect(screen.getAllByRole("link", { name: "Home" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: "Sets" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /switch binder/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Price alerts/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Your account" })).toBeNull();
   });
 
-  it("renders the persistent binder control", () => {
-    render(<Harness />);
-    // Signed out → a sign-in link labelled for the collection.
-    expect(screen.getAllByLabelText(/My Collection/).length).toBeGreaterThan(0);
-  });
-
-  it("no longer renders the mobile bottom tab bar (D3)", () => {
-    const { container } = render(<Harness />);
-    expect(container.querySelector(".cg-sh-tabbar")).toBeNull();
+  it("switches the theme both ways", () => {
+    const setTheme = vi.fn();
+    render(<Harness theme="dark" setTheme={setTheme} />);
+    fireEvent.click(screen.getByRole("button", { name: "Switch to light mode" }));
+    expect(setTheme).toHaveBeenCalledWith("light");
+    cleanup();
+    render(<Harness theme="light" setTheme={setTheme} />);
+    fireEvent.click(screen.getByRole("button", { name: "Switch to dark mode" }));
+    expect(setTheme).toHaveBeenLastCalledWith("dark");
   });
 });
 
-// A logged-out visitor has no account menu / drawer to carry the theme toggle,
-// so the standalone .cg-sh-themebtn is the ONLY way for public browsing to
-// switch themes (added in PR #70's 7ddacab). Assert it renders and works for a
-// null session, distinct from the signed-in toggle that lives in the menu.
-describe("SiteHeader logged-out theme toggle", () => {
-  it("renders the standalone toggle for a logged-out session", () => {
-    // theme="dark" → the toggle offers to switch to light.
-    render(<Harness theme="dark" />);
-    expect(
-      screen.getAllByRole("button", { name: "Switch to light mode" }).length,
-    ).toBeGreaterThan(0);
+describe("SiteHeader signed in", () => {
+  it("opens the binder list from the pill, and Esc closes it", () => {
+    render(<Harness session={signedIn} />);
+    expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+    const pill = screen.getByRole("button", { name: "My Collection, switch binder" });
+    pill.focus();
+    fireEvent.click(pill);
+    expect(screen.getByRole("dialog", { name: "Your binders" })).toHaveTextContent("binder-list");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(pill);
   });
 
-  it("flips the theme when clicked while logged out", () => {
-    const setTheme = vi.fn();
-    render(<Harness theme="dark" setTheme={setTheme} />);
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Switch to light mode" })[0],
-    );
-    expect(setTheme).toHaveBeenCalledWith("light");
+  it("links the bell to /alerts, with the count in its name", () => {
+    render(<Harness session={signedIn} />);
+    expect(screen.getByRole("link", { name: "Price alerts" })).toHaveAttribute("href", "/alerts");
+    cleanup();
+    account.alerts = 3;
+    render(<Harness session={signedIn} />);
+    expect(screen.getByRole("link", { name: "Price alerts, 3" })).toBeInTheDocument();
   });
 
-  it("reflects the current theme in the toggle's accessible name", () => {
-    // theme="light" → the toggle offers to switch to dark.
-    render(<Harness theme="light" />);
+  it("the account menu has settings and sign out, and Esc closes it", () => {
+    const onSignOut = vi.fn();
+    render(<Harness session={signedIn} onSignOut={onSignOut} />);
+    const button = screen.getByRole("button", { name: "Your account" });
+    fireEvent.click(button);
+    expect(screen.getByText("free@example.com")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Admin to operators only", () => {
+    render(<Harness session={signedIn} />);
+    fireEvent.click(screen.getByRole("button", { name: "Your account" }));
+    expect(screen.queryByRole("link", { name: "Admin" })).toBeNull();
+    cleanup();
+    account.isOperator = true;
+    render(<Harness session={signedIn} />);
+    fireEvent.click(screen.getByRole("button", { name: "Your account" }));
+    expect(screen.getByRole("link", { name: "Admin" })).toHaveAttribute("href", "/admin");
+  });
+
+  // App Store 3.1.1. The header sells nothing anywhere now, so neither place
+  // may grow a purchase link by accident.
+  it.each([true, false])("has no purchase UI (purchasesAllowed=%s)", (allowed) => {
+    native.purchasesAllowed = allowed;
+    render(<Harness session={signedIn} />);
+    fireEvent.click(screen.getByRole("button", { name: "Your account" }));
+    expect(screen.queryByText(/upgrade|billing|seller pro|trial|\$/i)).toBeNull();
+  });
+});
+
+describe("bottom nav", () => {
+  const bar = (c: HTMLElement) => c.querySelector(".cx-bottomnav") as HTMLElement;
+
+  it("has the five places, in order", () => {
+    const { container } = render(<Harness />);
     expect(
-      screen.getAllByRole("button", { name: "Switch to dark mode" }).length,
-    ).toBeGreaterThan(0);
+      within(bar(container))
+        .getAllByRole("link")
+        .map((a) => [a.textContent, a.getAttribute("href")]),
+    ).toEqual([
+      ["Home", "/"],
+      ["Sets", "/sets"],
+      ["Search", "/search"],
+      ["Collection", "/collection"],
+      ["Deals", "/deals"],
+    ]);
+  });
+
+  it.each([
+    ["/", "Home"],
+    ["/sets", "Sets"],
+    ["/set?id=1", "Sets"],
+    ["/card/abc/charizard", "Sets"],
+    ["/search?q=pika", "Search"],
+    ["/collection", "Collection"],
+    ["/deals", "Deals"],
+  ])("marks the place for %s", (path, label) => {
+    const { container } = render(<Harness initialPath={path} />);
+    const current = bar(container).querySelectorAll('[aria-current="page"]');
+    expect([...current].map((a) => a.textContent)).toEqual([label]);
+  });
+
+  it("marks nothing on /alerts, and shows the deals count", () => {
+    account.deals = 120;
+    const { container } = render(<Harness initialPath="/alerts" />);
+    expect(bar(container).querySelector("[aria-current]")).toBeNull();
+    expect(within(bar(container)).getByRole("link", { name: "Deals, 99+" })).toBeInTheDocument();
+  });
+
+  it("reserves its space only while it is mounted", () => {
+    const { unmount } = render(<Harness />);
+    expect(document.documentElement).toHaveClass("cx-has-nav");
+    unmount();
+    expect(document.documentElement).not.toHaveClass("cx-has-nav");
   });
 });
 
 /**
- * Name-suggestion dropdown (SearchCombobox). Only the desktop field's listbox
- * is asserted against — both fields render one (same shared searchTerm), and
- * scoping with `within` keeps the duplicate mobile listbox out of the
- * `getByRole` queries below.
+ * Name-suggestion dropdown (SearchCombobox), through the header's field. The
+ * page's own field (SearchField, for phones) has one test below.
  */
 describe("SiteHeader name-suggestion dropdown", () => {
   const prefixRow = (name: string, count: number): NameSuggestionRow => ({
@@ -434,8 +514,13 @@ describe("SiteHeader name-suggestion dropdown", () => {
 
   it("the mobile field picks the same way and blurs itself (drops the on-screen keyboard)", () => {
     suggestionRows = groups([prefixRow("Pikachu ex", 19)], [prefixRow("Pikachu Box", 1)]);
-    render(<Harness />);
-    const mobile = screen.getAllByLabelText("Search cards and sealed products")[1] as HTMLInputElement;
+    render(
+      <MemoryRouter initialEntries={["/search"]}>
+        <SearchField />
+        <LocationReadout />
+      </MemoryRouter>,
+    );
+    const mobile = searchBox();
     act(() => mobile.focus());
     fireEvent.change(mobile, { target: { value: "pika" } });
     const list = screen.getAllByRole("listbox");
@@ -715,8 +800,6 @@ describe("SiteHeader name-suggestion dropdown", () => {
     render(<Harness />);
     const input = searchBox();
     fireEvent.change(input, { target: { value: "mew" } });
-    // Only the field the user interacted with (desktop, here) opens its own
-    // dropdown — the mobile field shares the typed value but never focused.
     expect(screen.queryAllByRole("listbox")).toHaveLength(1);
 
     act(() => {
@@ -741,46 +824,5 @@ describe("SiteHeader name-suggestion dropdown", () => {
     fireEvent.change(searchBox(), { target: { value: "Pikachu x" } });
     act(() => vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS));
     expect(loc()).toBe("/search?q=Pikachu+x&tab=cards");
-  });
-});
-
-// A signed-in FREE user sees upgrade CTAs on the web; inside the iOS app every
-// one of them is gone and "Plan & billing" becomes a neutral "Plan" (App Store
-// Guideline 3.1.1/3.1.3 — no purchase UI and no steering without IAP).
-describe("SiteHeader purchase UI on native iOS", () => {
-  const session = {
-    access_token: "t",
-    user: { id: "u1", email: "free@example.com" },
-  } as unknown as import("@supabase/supabase-js").Session;
-
-  function SignedIn() {
-    return (
-      <MemoryRouter initialEntries={["/"]}>
-        <SiteHeader session={session} theme="dark" setTheme={() => {}} onSignOut={() => {}} />
-      </MemoryRouter>
-    );
-  }
-
-  afterEach(() => {
-    native.purchasesAllowed = true;
-  });
-
-  it("shows the upgrade CTA to a free user on the web", () => {
-    render(<SignedIn />);
-    expect(screen.getAllByText(/UPGRADE TO PRO/).length).toBeGreaterThan(0);
-  });
-
-  it("renders no upgrade CTA or billing link inside the iOS app", () => {
-    native.purchasesAllowed = false;
-    const { container } = render(<SignedIn />);
-    expect(screen.queryByText(/UPGRADE/i)).toBeNull();
-    expect(container.querySelector(".cg-sh-upgradebtn")).toBeNull();
-    // Open the account menu: still no upgrade row, and the plan item is neutral.
-    fireEvent.click(container.querySelector(".cg-sh-avatarbtn") as HTMLElement);
-    expect(container.querySelector(".cg-sh-accountpop")).not.toBeNull();
-    expect(container.querySelector(".cg-sh-upgraderow")).toBeNull();
-    expect(screen.getByText("Plan")).toBeInTheDocument();
-    expect(screen.queryByText(/Plan & billing/)).toBeNull();
-    expect(screen.queryByText(/Seller Pro/)).toBeNull();
   });
 });

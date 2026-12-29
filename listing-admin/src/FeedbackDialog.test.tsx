@@ -1,23 +1,26 @@
 /**
- * FeedbackButton — the global "Send feedback" FAB + modal. Covers the FAB
- * render, the 2x2 type picker, the payload shape sent to `report-issue`
+ * FeedbackDialog: the "Send feedback" sheet, opened with openFeedback(). Covers
+ * opening, the type picker, the payload shape sent to `report-issue`
  * (specifically: no email/name leaks in), and the diagnostics disclosure.
  */
 import type { ReactElement } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import FeedbackButton from "./FeedbackButton";
+import FeedbackDialog from "./FeedbackDialog";
+import { openFeedback } from "./feedback";
 
 function harness(session: Session | null): ReactElement {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return (
     <QueryClientProvider client={qc}>
-      <FeedbackButton session={session} />
+      <FeedbackDialog session={session} />
     </QueryClientProvider>
   );
 }
+
+const BUG = "Something’s broken";
 
 const invoke = vi.fn();
 
@@ -42,48 +45,49 @@ beforeEach(() => {
   invoke.mockResolvedValue({ data: { ok: true }, error: null });
 });
 
-describe("FAB", () => {
-  it("renders the floating feedback button", () => {
-    render(harness(null));
-    expect(screen.getByRole("button", { name: "Send feedback" })).toBeInTheDocument();
+describe("opening and closing", () => {
+  it("shows nothing until openFeedback() is called", () => {
+    const { container } = render(harness(null));
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("opens the modal on click, showing all five feedback types including Wrong price", () => {
+  it("opens on openFeedback(), showing all five feedback types including Wrong price", () => {
     render(harness(null));
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    act(() => openFeedback());
 
     expect(screen.getByRole("dialog", { name: "Send feedback" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Bug" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Feature" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Improvement" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: BUG })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New idea" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Make it better" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Other" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Wrong price/i })).toBeInTheDocument();
   });
 
-  it("defaults to Bug selected and updates selection on click", () => {
+  it("defaults to the first type and updates selection on click", () => {
     render(harness(null));
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    act(() => openFeedback());
 
-    expect(screen.getByRole("button", { name: "Bug" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Feature" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: BUG })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "New idea" })).toHaveAttribute("aria-pressed", "false");
 
-    fireEvent.click(screen.getByRole("button", { name: "Feature" }));
+    fireEvent.click(screen.getByRole("button", { name: "New idea" }));
 
-    expect(screen.getByRole("button", { name: "Feature" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Bug" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "New idea" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: BUG })).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("shows the diagnostics disclosure with a no-secrets note", () => {
+  it("says what is sent", () => {
     render(harness(null));
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    act(() => openFeedback());
 
-    expect(screen.getByText("Attached diagnostics")).toBeInTheDocument();
-    expect(screen.getByText("no keys or secrets")).toBeInTheDocument();
+    expect(screen.getByText("What we send")).toBeInTheDocument();
+    expect(screen.getByText(/Never your password/)).toBeInTheDocument();
   });
 
   it("closes on Escape", async () => {
     render(harness(null));
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    act(() => openFeedback());
     expect(screen.getByRole("dialog", { name: "Send feedback" })).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -95,8 +99,8 @@ describe("FAB", () => {
 
   it("closes on backdrop click", async () => {
     render(harness(null));
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
-    fireEvent.click(screen.getByRole("dialog", { name: "Send feedback" }));
+    act(() => openFeedback());
+    fireEvent.click(document.querySelector(".cx-scrim") as HTMLElement);
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "Send feedback" })).toBeNull();
@@ -107,8 +111,8 @@ describe("FAB", () => {
 describe("submit — logged out", () => {
   it("calls report-issue with a clean payload (no email, no name)", async () => {
     render(harness(null));
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
-    fireEvent.click(screen.getByRole("button", { name: "Improvement" }));
+    act(() => openFeedback());
+    fireEvent.click(screen.getByRole("button", { name: "Make it better" }));
     fireEvent.change(screen.getByPlaceholderText(/What happened/), {
       target: { value: "Grid pagination is off by one." },
     });
@@ -141,16 +145,16 @@ describe("submit — logged out", () => {
 
   it("shows a success confirmation after send", async () => {
     render(harness(null));
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    act(() => openFeedback());
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
-    expect(await screen.findByText("Thanks — sent!")).toBeInTheDocument();
+    expect(await screen.findByText("Thanks, sent!")).toBeInTheDocument();
   });
 
   it("surfaces an inline error and does not crash on failure", async () => {
     invoke.mockResolvedValueOnce({ data: null, error: { message: "network down" } });
     render(harness(null));
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    act(() => openFeedback());
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("network down");
@@ -159,17 +163,17 @@ describe("submit — logged out", () => {
   it("treats a stub-mode response as success", async () => {
     invoke.mockResolvedValueOnce({ data: { ok: true, mode: "stub" }, error: null });
     render(harness(null));
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    act(() => openFeedback());
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
-    expect(await screen.findByText("Thanks — sent!")).toBeInTheDocument();
+    expect(await screen.findByText("Thanks, sent!")).toBeInTheDocument();
   });
 });
 
 describe("Wrong price / data_error type", () => {
   it("sends type:data_error when Wrong price is selected", async () => {
     render(harness(null));
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    act(() => openFeedback());
     fireEvent.click(screen.getByRole("button", { name: /Wrong price/i }));
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
@@ -203,7 +207,7 @@ describe("Wrong price / data_error type", () => {
 describe("submit — signed in", () => {
   it("includes the resolved tier and signedIn:true, still no email/name", async () => {
     render(harness(signedInSession));
-    fireEvent.click(screen.getByRole("button", { name: "Send feedback" }));
+    act(() => openFeedback());
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));

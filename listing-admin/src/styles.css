@@ -1,4 +1,5 @@
-/* Pokémon-inspired palette + modern dashboard surfaces (Inter body, Nunito display) */
+/* Pokémon-inspired palette + modern dashboard surfaces. The live colour and font values come from
+   ui/tokens.css, which is loaded after this file. */
 :root {
   --pk-blue-900: oklch(32% 0.07 300);
   --pk-blue-800: oklch(46% 0.19 300);
@@ -48,21 +49,15 @@
   --radius-search: 7px;
   --radius-art: 6px;
 
-  /* UI overhaul brand faces (self-hosted, see fonts.css). Bricolage Grotesque
-     for display/headings, Public Sans for body, IBM Plex Mono for numeric/data.
-     These replace the legacy Inter/Nunito (light) and Space Grotesk/Space Mono
-     (dark) values and apply in BOTH themes. See invariant #10. */
-  --font-body: "Public Sans", system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  /* --font-* live in ui/tokens.css */
 
   font-family: var(--font-body);
   line-height: 1.5;
   color: var(--neutral-950);
   background-color: var(--bg-page);
   background-image:
-    radial-gradient(ellipse 90% 55% at 100% -15%, oklch(72% 0.18 300 / 0.10), transparent 45%),
-    radial-gradient(ellipse 70% 40% at 0% 100%, oklch(62% 0.18 300 / 0.06), transparent 50%);
+    radial-gradient(ellipse 90% 55% at 100% -15%, color-mix(in srgb, var(--cg-accent) 10%, transparent), transparent 45%),
+    radial-gradient(ellipse 70% 40% at 0% 100%, color-mix(in srgb, var(--cg-accent) 6%, transparent), transparent 50%);
   background-attachment: fixed;
 }
 
@@ -139,17 +134,21 @@
   box-sizing: border-box;
 }
 
+/* The body has no padding or max width, so pages can be full-bleed. A rebuilt
+   page uses <Page>; a page not rebuilt yet gets its gutters from .app-shell. */
 body {
   margin: 0;
-  padding: 1.25rem 1rem 2.5rem;
-  max-width: 1180px;
-  margin-inline: auto;
   min-height: 100vh;
 }
 
 .app-shell {
   position: relative;
+  max-width: calc(1180px + 2 * var(--cx-gutter));
+  margin-inline: auto;
+  padding: 1.25rem var(--cx-gutter) calc(var(--cx-nav-h) + 2.5rem);
 }
+/* /sets drill-in stacks two shells. */
+.app-shell:has(+ .app-shell) { padding-bottom: 0; }
 
 .app-shell--auth {
   max-width: 420px;
@@ -225,7 +224,7 @@ body {
   margin-bottom: 1.25rem;
   padding-bottom: 1rem;
   border-bottom: 3px solid var(--pk-yellow-400);
-  box-shadow: inset 0 -1px 0 oklch(62% 0.18 300 / 0.15);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--cg-accent) 15%, transparent);
 }
 
 .app-header-actions {
@@ -279,13 +278,13 @@ body {
 }
 
 .header-nav-link:hover {
-  background: oklch(62% 0.18 300 / 0.1);
+  background: color-mix(in srgb, var(--cg-accent) 10%, transparent);
   color: var(--pk-purple-600);
 }
 
 /* The active route is marked with weight + a tint, never colour alone. */
 .header-nav-link--active {
-  background: oklch(62% 0.18 300 / 0.14);
+  background: color-mix(in srgb, var(--cg-accent) 14%, transparent);
   color: var(--pk-purple-600);
   font-weight: 700;
 }
@@ -1529,7 +1528,7 @@ html[data-theme="dark"] {
 
   --pk-yellow-500: var(--cg-tcg-accent);
   --pk-yellow-400: var(--cg-accent-hover);
-  --pk-yellow-100: oklch(72% 0.18 300 / 0.14);
+  --pk-yellow-100: color-mix(in srgb, var(--cg-accent) 14%, transparent);
 
   --pk-orange-500: #fbbf24;
   --pk-orange-100: rgba(251, 191, 36, 0.18);
@@ -1544,13 +1543,7 @@ html[data-theme="dark"] {
   --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.4);
   --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.32);
 
-  /* Typography (UI overhaul, Phase 1): brand faces now apply in both themes —
-     Bricolage Grotesque (display) / Public Sans (body) / IBM Plex Mono
-     (numeric/data), replacing the dark block's old Space Grotesk / Space Mono.
-     The retired mechanical face (--font-mechanical) stays gone (invariant #10). */
-  --font-body: "Public Sans", system-ui, sans-serif;
-  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  /* --font-* live in ui/tokens.css */
 
   /* Primary/secondary button skin — flat filled accent, 3px radius, no
      gradient/border. Uses --cg-action + --cg-action-ink (NOT --cg-accent): the
@@ -1563,7 +1556,7 @@ html[data-theme="dark"] {
   --btn-border: none;
   --btn-bg: var(--cg-action);
   --btn-text: var(--cg-action-ink);
-  --btn-font: var(--font-display);
+  --btn-font: var(--font-body);
   --btn-font-weight: 700;
   --btn-secondary-bg: transparent;
   --btn-secondary-text: var(--cg-text);
@@ -1585,7 +1578,7 @@ html[data-theme="dark"] button:hover:not(:disabled) {
 }
 
 html[data-theme="dark"] .app-header {
-  box-shadow: inset 0 -1px 0 oklch(72% 0.18 300 / 0.12);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--cg-accent) 12%, transparent);
 }
 
 /* Brand refresh: retire the remaining hardcoded blue "active" tints that
@@ -1598,8 +1591,8 @@ html[data-theme="dark"] .db-view-toggle button.active {
 }
 
 html[data-theme="dark"] .db-live-pill {
-  background: oklch(72% 0.18 300 / 0.14);
-  border-color: oklch(72% 0.18 300 / 0.3);
+  background: color-mix(in srgb, var(--cg-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--cg-accent) 30%, transparent);
 }
 
 html[data-theme="dark"] .db-filter-bar {
@@ -1634,7 +1627,7 @@ html[data-theme="dark"] td.price-down {
 html[data-theme="dark"] .hot-mover-set,
 html[data-theme="dark"] .hot-mover-meta,
 html[data-theme="dark"] .cd-art-number {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -1661,7 +1654,7 @@ html[data-theme="dark"] .cd-pl-col-label,
 html[data-theme="dark"] .cd-meta-grid-label,
 html[data-theme="dark"] .db-csv-table th {
   color: var(--cg-label);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 11px;
 }
@@ -1686,13 +1679,13 @@ html[data-theme="dark"] .cd-price-sources-refreshed,
 html[data-theme="dark"] .cd-price-source-sub,
 html[data-theme="dark"] .cd-confidence-label {
   color: var(--cg-meta);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 11px;
 }
 
 html[data-theme="dark"] .pokemon-dashboard-filters {
-  background: linear-gradient(180deg, oklch(62% 0.18 300 / 0.12) 0%, var(--neutral-100) 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cg-accent) 12%, transparent) 0%, var(--neutral-100) 100%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
@@ -1719,7 +1712,7 @@ html[data-theme="dark"] .pokemon-card-delta-arrow--down {
 }
 
 html[data-theme="dark"] .pokemon-card-media--empty {
-  background: oklch(62% 0.18 300 / 0.12);
+  background: color-mix(in srgb, var(--cg-accent) 12%, transparent);
 }
 
 html[data-theme="dark"] td.price-top,
@@ -2766,9 +2759,9 @@ html[data-theme="dark"] .skeleton-block {
 
 html[data-theme="dark"] .sold-source-badge--sold {
   font-family: var(--font-mono);
-  background: oklch(72% 0.18 300 / 0.16);
+  background: color-mix(in srgb, var(--cg-accent) 16%, transparent);
   color: var(--cg-accent);
-  border-color: oklch(72% 0.18 300 / 0.4);
+  border-color: color-mix(in srgb, var(--cg-accent) 40%, transparent);
 }
 
 html[data-theme="dark"] .sold-source-badge--observed {
@@ -2800,16 +2793,16 @@ html[data-theme="dark"] .tcg-basis-badge--neutral {
    never as a default element on every card. */
 .garage-certified-stamp {
   display: inline-block;
-  border: 1.5px solid var(--cg-accent, oklch(72% 0.18 300));
+  border: 1.5px solid var(--cg-accent);
   border-radius: 3px;
   padding: 6px 12px;
   transform: rotate(-4deg);
-  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 13px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--cg-accent, oklch(72% 0.18 300));
+  color: var(--cg-accent);
 }
 
 /* Value freshness: fresh = default, aging = slightly muted, stale = muted + dashed underline cue */
@@ -3585,11 +3578,11 @@ html[data-theme="dark"] .gw-details > summary { color: var(--cg-text-muted); }
 /* Dark mode */
 html[data-theme="dark"] .admin-nav-link {
   color: var(--pk-blue-600);
-  background: oklch(62% 0.18 300 / 0.1);
-  border-color: oklch(62% 0.18 300 / 0.25);
+  background: color-mix(in srgb, var(--cg-accent) 10%, transparent);
+  border-color: color-mix(in srgb, var(--cg-accent) 25%, transparent);
 }
 html[data-theme="dark"] .admin-nav-link:hover {
-  background: oklch(62% 0.18 300 / 0.2);
+  background: color-mix(in srgb, var(--cg-accent) 20%, transparent);
 }
 html[data-theme="dark"] .admin-row--error td { background: rgba(185, 28, 28, 0.1); }
 html[data-theme="dark"] .admin-row--warn  td { background: rgba(234, 88, 12, 0.1); }
@@ -3619,9 +3612,8 @@ html[data-theme="dark"] .admin-status--error {
    Append this block to the bottom of styles.css
    ========================================================================== */
 
-/* Shell: break out of body's max-width padding so the sticky header is full-bleed */
 .cd-shell {
-  margin: 0 -1rem -2.5rem;
+  padding-bottom: var(--cx-nav-h);
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -3673,7 +3665,7 @@ html[data-theme="dark"] .admin-status--error {
 
 .cd-header-name {
   display: block;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 1rem;
   font-weight: 800;
   color: var(--pk-blue-900);
@@ -3792,7 +3784,7 @@ html[data-theme="dark"] .admin-status--error {
   flex-direction: column;
   gap: 0.625rem;
   position: sticky;
-  top: calc(52px + 1.5rem);
+  top: calc(var(--cx-header-h) + 1.5rem);
   /* With no cap, a sticky column taller than the viewport (art + finish tabs +
      My Collection with several owned lots/graded rows + Set Completion) just
      overflows below the fold — it only "catches up" via whole-page scroll once
@@ -3800,7 +3792,7 @@ html[data-theme="dark"] .admin-status--error {
      left column) can put the bottom of this column out of reach entirely.
      Capping the height and scrolling internally makes it reachable regardless
      of how tall the right column happens to be. */
-  max-height: calc(100vh - 52px - 3rem);
+  max-height: calc(100vh - var(--cx-header-h) - 3rem);
   overflow-y: auto;
 }
 
@@ -4256,7 +4248,7 @@ html[data-theme="dark"] .cd-tag {
    "SET · NO. 123 · RARITY" in the display face, violet — sits above the
    existing clickable tag chips, which stay for navigation. */
 .cd-brand-subtitle {
-  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 0.85rem;
   letter-spacing: 0.06em;
@@ -4310,7 +4302,7 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 
 .cd-meta-grid-value {
   display: block;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 0.78rem;
   color: var(--pk-blue-900);
@@ -4675,7 +4667,7 @@ html[data-theme="dark"] .cd-meta-grid-cell {
 }
 
 .roi-positive {
-  color: var(--pk-green-700, oklch(52% 0.14 160));
+  color: var(--pk-green-700);
 }
 
 .roi-negative {
@@ -4742,7 +4734,7 @@ html[data-theme="dark"] .cd-owner-count-label {
 }
 
 .cd-section-head h3 {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 0.88rem;
   font-weight: 800;
   color: var(--pk-blue-900);
@@ -4955,7 +4947,7 @@ html[data-theme="dark"] .cd-market-price-value {
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
   padding: 8px 14px;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--cg-text-muted);
@@ -5142,7 +5134,7 @@ html[data-theme="dark"] .cd-confidence-bar--on {
 }
 
 .cd-price-finish-label {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 0.78rem;
   font-weight: 700;
   color: var(--pk-blue-900);
@@ -5178,7 +5170,7 @@ html[data-theme="dark"] .cd-price-source-card {
 }
 
 @keyframes card-detail-just-updated-flash {
-  0% { box-shadow: 0 0 0 2px var(--pk-blue-700, oklch(72% 0.18 300)); }
+  0% { box-shadow: 0 0 0 2px var(--pk-blue-700); }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 
@@ -5191,7 +5183,7 @@ html[data-theme="dark"] .cd-price-source-card {
 }
 
 .cd-price-source-name {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 0.8rem;
   color: var(--pk-blue-900);
@@ -5565,7 +5557,7 @@ html[data-theme="dark"] .cd-set-completion {
   font-size: 0.8rem;
   font-weight: 800;
   color: var(--neutral-700);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
 }
 
 html[data-theme="dark"] .cd-set-completion-fraction {
@@ -5622,7 +5614,7 @@ html[data-theme="dark"] .cd-set-completion-chip {
 .cd-set-completion-chip-count {
   font-weight: 800;
   color: var(--neutral-950);
-  font-family: var(--font-display);
+  font-family: var(--font-body);
 }
 
 html[data-theme="dark"] .cd-set-completion-chip-count {
@@ -5713,7 +5705,7 @@ html[data-theme="dark"] .cd-set-completion-chip-count {
 }
 
 .cd-set-top3-price {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 800;
   font-size: 0.72rem;
   color: var(--pk-blue-900);
@@ -5780,7 +5772,7 @@ a.cd-tag:hover {
 }
 
 .db-hot-tab {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--neutral-600, #6b7280);
@@ -5832,7 +5824,7 @@ html[data-theme="dark"] .db-hot-tab--active {
 }
 
 .db-hot-sort-option {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--neutral-600, #6b7280);
@@ -6148,11 +6140,11 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   border: 1px solid var(--cg-border, #5e5e66);
   border-radius: 10px;
   overflow: hidden;
-  font-family: var(--font-mono, "Space Mono", monospace);
+  font-family: var(--font-mono);
   /* Single source of truth for every widget section heading's color — change
      it here and every heading below updates. Sky blue since the 2026-07-22
      "Sky Blue + Label Font" handoff (was violet --cg-accent-hover). */
-  --cg-cw-heading-color: var(--cg-label, oklch(70% 0.1 240));
+  --cg-cw-heading-color: var(--cg-label);
 }
 
 /* ── Shared collapsible-panel chrome ──────────────────────────────────────────
@@ -6189,21 +6181,21 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 .cg-panel-caret {
   display: inline-flex;
   flex: none;
-  color: var(--cg-label, oklch(70% 0.1 240));
+  color: var(--cg-label);
   transition: transform 0.15s ease;
 }
 .cg-panel-caret svg { width: 16px; height: 16px; display: block; }
 .cg-panel-caret.is-collapsed { transform: rotate(-90deg); }
 .cg-panel-title {
-  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-family: var(--font-body);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  color: var(--cg-label, oklch(70% 0.1 240));
+  color: var(--cg-label);
 }
 .cg-panel-hint {
   flex: none;
-  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-family: var(--font-body);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -6225,7 +6217,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 .cg-cw-tile-label {
   /* Labels are Space Grotesk since the 2026-07-22 handoff — the widget root
      is font-mono, which now applies only to prices/numbers here. */
-  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-family: var(--font-body);
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -6246,16 +6238,16 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 .cg-cw-rarity-label,
 .cg-cw-rarity-count,
 .cg-cw-footer-updated {
-  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 11px;
-  color: var(--cg-meta, oklch(62% 0.08 240));
+  color: var(--cg-meta);
 }
 
 .cg-cw-alert-strip {
   padding: 9px 18px;
-  background: oklch(15% 0.08 300);
-  border-bottom: 1px solid oklch(28% 0.13 300);
+  background: var(--cg-accent-soft);
+  border-bottom: 1px solid var(--cg-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -6267,18 +6259,18 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: var(--cg-accent, oklch(72% 0.18 300));
+  color: var(--cg-accent);
 }
 .cg-cw-alert-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--cg-accent, oklch(72% 0.18 300));
+  background: var(--cg-accent);
   flex: none;
 }
 .cg-cw-alert-view {
   font-size: 12px;
-  color: var(--cg-accent, oklch(72% 0.18 300));
+  color: var(--cg-accent);
   letter-spacing: 0.04em;
 }
 
@@ -6340,7 +6332,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 }
 .cg-cw-chip-body { min-width: 0; }
 .cg-cw-chip-name {
-  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 10px;
   color: var(--cg-text, #f8f8f6);
@@ -6366,7 +6358,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   margin-bottom: 6px;
 }
 .cg-cw-set-name {
-  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 12px;
   color: var(--cg-text, #f8f8f6);
@@ -6429,7 +6421,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
    #9). Muted + non-bold so it reads as a qualifier, not part of the label. */
 .cg-cw-value-scope {
   font-weight: 600;
-  color: var(--cg-meta, oklch(62% 0.08 240));
+  color: var(--cg-meta);
 }
 .cg-cw-value-fig {
   font-weight: 700;
@@ -6475,7 +6467,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 .cg-cw-change-badge {
   font-weight: 700;
   font-size: 12px;
-  color: var(--cg-success, oklch(74% 0.14 160));
+  color: var(--cg-success);
   background: oklch(15% 0.08 160);
   border: 1px solid oklch(26% 0.1 160);
   border-radius: 3px;
@@ -6496,10 +6488,10 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   display: flex;
   justify-content: space-between;
   margin-top: 3px;
-  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 10px;
-  color: var(--cg-meta, oklch(62% 0.08 240));
+  color: var(--cg-meta);
 }
 
 .cg-cw-col-label {
@@ -6528,7 +6520,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   gap: 4px;
 }
 .cg-cw-row-name {
-  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 12px;
   color: var(--cg-text, #f8f8f6);
@@ -6545,7 +6537,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 .cg-cw-row-sub {
   margin-top: 1px;
 }
-.cg-cw-row-sub--graded { color: var(--cg-accent, oklch(72% 0.18 300)); }
+.cg-cw-row-sub--graded { color: var(--cg-accent); }
 
 .cg-cw-mover-top,
 .cg-cw-mover-bottom {
@@ -6576,7 +6568,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
 .cg-cw-mover-delta {
   font-weight: 700;
   font-size: 11px;
-  color: var(--cg-success, oklch(74% 0.14 160));
+  color: var(--cg-success);
 }
 .cg-cw-mover-delta--down { color: var(--cg-danger, #fb7185); }
 .cg-cw-mover-pct { font-weight: 400; font-size: 9px; }
@@ -6620,21 +6612,21 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   overflow: hidden;
 }
 .cg-cw-toggle-btn {
-  font-family: var(--font-mono, "Space Mono", monospace);
+  font-family: var(--font-mono);
   font-weight: 700;
   font-size: 10px;
   letter-spacing: 0.04em;
   padding: 5px 12px;
   border: none;
   background: transparent;
-  color: var(--cg-meta, oklch(62% 0.08 240));
+  color: var(--cg-meta);
   cursor: pointer;
 }
 .cg-cw-toggle-btn.is-active {
   /* filled active toggle → action fill + its paired ink (the old hardcoded dark
      foreground goes invisible on a palette whose accent is itself dark). */
-  background: var(--cg-action, oklch(72% 0.18 300));
-  color: var(--cg-action-ink, oklch(18% 0.1 300));
+  background: var(--cg-action);
+  color: var(--cg-action-ink);
 }
 
 /* "Top" tab body (mobile) — the most-valuable rows, matched to the other two
@@ -6704,13 +6696,13 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   font-size: 13px;
   color: var(--cg-text-muted, #bdbdc2);
 }
-.cg-cw-tile-sub-val--green { color: var(--cg-success, oklch(74% 0.14 160)); }
-.cg-cw-tile-sub-val--violet { color: var(--cg-accent, oklch(72% 0.18 300)); }
+.cg-cw-tile-sub-val--green { color: var(--cg-success); }
+.cg-cw-tile-sub-val--violet { color: var(--cg-accent); }
 
 .cg-cw-tile-pct {
   font-weight: 700;
   font-size: 11px;
-  color: var(--cg-accent, oklch(72% 0.18 300));
+  color: var(--cg-accent);
   flex: none;
 }
 
@@ -6729,7 +6721,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   margin-bottom: 4px;
 }
 .cg-cw-set-item-name {
-  font-family: var(--font-display, "Space Grotesk", sans-serif);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 12px;
   color: var(--cg-text, #f8f8f6);
@@ -6750,7 +6742,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   background: var(--cg-border, #5e5e66);
   border-radius: 2px;
 }
-.cg-cw-bar-fill--accent { background: var(--cg-accent, oklch(72% 0.18 300)); }
+.cg-cw-bar-fill--accent { background: var(--cg-accent); }
 
 .cg-cw-rarity-list { display: flex; flex-direction: column; gap: 5px; }
 .cg-cw-rarity-row { display: flex; align-items: center; gap: 8px; }
@@ -6783,7 +6775,7 @@ html[data-theme="dark"] .db-portfolio-stat-val {
   font-weight: 600;
   font-size: 11px;
   letter-spacing: 0.01em;
-  color: var(--cg-accent, oklch(72% 0.18 300));
+  color: var(--cg-accent);
   text-decoration: none;
 }
 
@@ -7108,7 +7100,7 @@ html[data-theme="dark"] .db-catalog-mode-toggle {
 }
 
 html[data-theme="dark"] .db-catalog-mode-toggle button.active {
-  background: var(--cg-action, oklch(72% 0.18 300));
+  background: var(--cg-action);
   color: var(--cg-action-ink, #14141c);
 }
 
@@ -7916,7 +7908,7 @@ html[data-theme="dark"] .db-list-name {
 }
 
 .db-list-price {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 0.9rem;
   font-weight: 800;
   color: var(--neutral-900);
@@ -8723,16 +8715,6 @@ html[data-theme="dark"] .cd-pl-col-value {
    Mobile cleanup (phones ≤ 640px)
    ══════════════════════════════════════════════════════════════════════════ */
 @media (max-width: 640px) {
-  body {
-    padding: 0.85rem 0.75rem 2rem;
-  }
-
-  /* .cd-shell escapes the body padding with negative margins — must mirror
-     the mobile body padding above or the page overflows horizontally. */
-  .cd-shell {
-    margin: -0.85rem -0.75rem -2rem;
-  }
-
   /* Dashboard header: smaller brand block, compact single-row-wrapping nav */
   .app-header {
     gap: 0.6rem;
@@ -9036,7 +9018,7 @@ html[data-theme="dark"] .cg-cd {
 
 .cg-cd-eyebrow {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 11px;
   letter-spacing: 0.12em;
@@ -9143,7 +9125,7 @@ html[data-theme="dark"] .cg-cd {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 11px;
   color: var(--cd-muted);
@@ -9260,7 +9242,7 @@ html[data-theme="dark"] .cg-cd {
 }
 
 .cg-cd-section-meta {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 11px;
   color: var(--cd-muted);
@@ -9280,7 +9262,7 @@ html[data-theme="dark"] .cg-cd {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 11px;
   color: var(--cd-muted);
@@ -9337,7 +9319,7 @@ html[data-theme="dark"] .cg-cd {
 }
 
 .cg-cd-art .cg-cd-art-ini {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 13px;
   color: rgba(255, 255, 255, 0.82);
@@ -9369,7 +9351,7 @@ html[data-theme="dark"] .cg-cd {
 }
 
 .cg-cd-row-name {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 12.5px;
   color: var(--cd-text);
@@ -9380,7 +9362,7 @@ html[data-theme="dark"] .cg-cd {
 
 .cg-cd-row-sub {
   display: block;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 10.5px;
   color: var(--cd-muted);
@@ -9399,7 +9381,7 @@ html[data-theme="dark"] .cg-cd {
   white-space: nowrap;
 }
 .cg-cd-tag--finish {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   background: var(--cd-fill);
   color: var(--cd-text-2);
 }
@@ -9453,7 +9435,7 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-trust-bars--3 i { background: var(--cd-positive); }
 
 .cg-cd-trust-label {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 9px;
   color: var(--cd-muted);
@@ -9504,7 +9486,7 @@ html[data-theme="dark"] .cg-cd {
 }
 
 .cg-cd-hero-window {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 11px;
   color: var(--cd-muted);
@@ -9525,7 +9507,7 @@ html[data-theme="dark"] .cg-cd {
 }
 
 .cg-cd-hero-stat-label {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 12px;
   color: var(--cd-muted);
@@ -9553,7 +9535,7 @@ html[data-theme="dark"] .cg-cd {
   margin-bottom: 5px;
 }
 .cg-cd-split-label {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 12px;
   color: var(--cd-text-2);
@@ -9562,7 +9544,7 @@ html[data-theme="dark"] .cg-cd {
 
 .cg-cd-hero-insight {
   margin: 10px 0 0;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 11px;
   line-height: 1.5;
@@ -9680,7 +9662,7 @@ html[data-theme="dark"] .cg-cd {
   z-index: 1;
 }
 .cg-cd-chart-tip-date {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 10px;
   color: var(--cd-muted);
@@ -9700,7 +9682,7 @@ html[data-theme="dark"] .cg-cd {
   display: flex;
   justify-content: space-between;
   margin-top: 8px;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 10px;
   color: var(--cd-muted);
@@ -9720,7 +9702,7 @@ html[data-theme="dark"] .cg-cd {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 11px;
   color: var(--cd-text-2);
@@ -9728,7 +9710,7 @@ html[data-theme="dark"] .cg-cd {
 
 .cg-cd-chart-peak {
   margin-left: auto;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 11px;
   color: var(--cd-muted);
@@ -9793,7 +9775,7 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-cd-confidence-headline strong { font-weight: 700; font-size: 17px; color: var(--cd-text); }
 .cg-cd-confidence-headline span {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 13px;
   color: var(--cd-text-2);
@@ -9830,7 +9812,7 @@ html[data-theme="dark"] .cg-cd {
   gap: 18px;
   flex: none;
   flex-wrap: wrap;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 11px;
   color: var(--cd-muted);
@@ -9854,7 +9836,7 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-cd-receipts-list > div { min-width: 0; }
 .cg-cd-receipts-list dt {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 10px;
   letter-spacing: 0.1em;
@@ -9907,7 +9889,7 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-cd-donut-total { font-weight: 700; font-size: 16px; color: var(--cd-text); }
 .cg-cd-donut-caption {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 9px;
   letter-spacing: 0.06em;
@@ -9929,7 +9911,7 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-donut-legend-name {
   flex: 1;
   min-width: 0;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 12px;
   color: var(--cd-text-2);
@@ -9941,7 +9923,7 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-donut-legend-name a:hover { color: var(--cd-accent); }
 .cg-cd-donut-legend-value { font-weight: 700; font-size: 12px; color: var(--cd-text); flex: none; }
 .cg-cd-donut-legend-share {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 11px;
   color: var(--cd-muted);
@@ -9975,7 +9957,7 @@ html[data-theme="dark"] .cg-cd {
   margin-bottom: 5px;
 }
 .cg-cd-bar-name {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 12px;
   color: var(--cd-text);
@@ -9986,7 +9968,7 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-bar-value { font-weight: 700; font-size: 12px; color: var(--cd-text); flex: none; }
 .cg-cd-bar-track-row { display: flex; align-items: center; gap: 10px; }
 .cg-cd-bar-meta {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 11px;
   color: var(--cd-muted);
@@ -10026,7 +10008,7 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-table {
   width: 100%;
   border-collapse: collapse;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
 }
 .cg-cd-table th {
   font-weight: 600;
@@ -10053,7 +10035,7 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-cell-link:hover .cg-cd-row-name { color: var(--cd-accent); }
 
 .cg-cd-grade-label {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 9px;
   color: var(--cd-muted);
@@ -10061,7 +10043,7 @@ html[data-theme="dark"] .cg-cd {
   letter-spacing: 0.04em;
 }
 
-.cg-cd-liq { font-family: var(--font-display); font-weight: 600; font-size: 11px; white-space: nowrap; }
+.cg-cd-liq { font-family: var(--font-body); font-weight: 600; font-size: 11px; white-space: nowrap; }
 .cg-cd-liq--liquid { color: var(--cd-positive); }
 .cg-cd-liq--slow, .cg-cd-liq--none { color: var(--cd-muted); font-weight: 500; }
 
@@ -10069,7 +10051,7 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-threshold-above { font-family: var(--font-mono); font-weight: 700; font-size: 12px; color: var(--cd-positive); }
 .cg-cd-threshold-below { font-family: var(--font-mono); font-weight: 700; font-size: 12px; color: var(--cd-negative); }
 
-.cg-cd-locked-cell { color: var(--cd-muted); font-family: var(--font-display); font-size: 11px; }
+.cg-cd-locked-cell { color: var(--cd-muted); font-family: var(--font-body); font-size: 11px; }
 .cg-cd-lock-glyph { font-size: 10px; }
 
 /* ── Locked / skeleton states ────────────────────────────────────────────── */
@@ -10134,7 +10116,7 @@ html[data-theme="dark"] .cg-cd {
   margin-bottom: 6px;
 }
 .cg-cd-completion-name {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 600;
   font-size: 12px;
   color: var(--cd-text);
@@ -10145,7 +10127,7 @@ html[data-theme="dark"] .cg-cd {
 .cg-cd-completion-pct { font-weight: 700; font-size: 14px; color: var(--cd-accent); flex: none; }
 .cg-cd-completion-meta { margin: 6px 0 0; font-size: 11px; }
 .cg-cd-completion-link {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   color: var(--cd-muted);
   text-decoration: none;
@@ -10271,7 +10253,7 @@ html[data-theme="dark"] .cg-cd {
 
 .cg-cd-holdings-bar {
   position: sticky;
-  top: 0;
+  top: var(--cx-header-h);
   z-index: 2;
   display: flex;
   align-items: center;
@@ -10361,7 +10343,7 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-cd-group-caret { font-family: var(--font-mono); font-weight: 700; font-size: 11px; color: var(--cd-muted); }
 .cg-cd-group-name {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 700;
   font-size: 14px;
   color: var(--cd-text);
@@ -10370,7 +10352,7 @@ html[data-theme="dark"] .cg-cd {
   white-space: nowrap;
 }
 .cg-cd-group-count {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 11px;
   color: var(--cd-muted);
@@ -10413,7 +10395,7 @@ html[data-theme="dark"] .cg-cd {
   color: var(--cd-text);
 }
 .cg-cd-holding-unit-label {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 10px;
   color: var(--cd-muted);
@@ -10475,7 +10457,7 @@ html[data-theme="dark"] .cg-cd {
   flex-wrap: wrap;
 }
 .cg-cd-holdings-count {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 11px;
   line-height: 1.5;
@@ -10546,7 +10528,7 @@ html[data-theme="dark"] .cg-cd {
 
 /* A standing note under a ranked list — the median hold, the MSRP premium. */
 .cg-cd-bar-footnote {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 11px;
   color: var(--cd-muted);
@@ -10570,7 +10552,7 @@ html[data-theme="dark"] .cg-cd {
 /* What backs the price on this row. Always visible, never a hover-only
    affordance: a thin or asking-only market has to be legible at a glance. */
 .cg-cd-sealed-basis {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 500;
   font-size: 10.5px;
   color: var(--cd-text-2);
@@ -10725,7 +10707,7 @@ html[data-theme="dark"] .cg-cd {
   .cg-cd-bottomnav-item.is-active { color: var(--cd-text); }
   .cg-cd-bottomnav-icon { font-family: var(--font-mono); font-size: 15px; line-height: 1; }
   .cg-cd-bottomnav-label {
-    font-family: var(--font-display);
+    font-family: var(--font-body);
     font-weight: 600;
     font-size: 9px;
     letter-spacing: 0.04em;
@@ -11151,7 +11133,7 @@ html[data-theme="dark"] .cg-cd {
   --set-border: var(--cd-border);
   --set-divider: color-mix(in srgb, var(--cd-border) 55%, transparent);
   color: var(--cd-text);
-  font-family: "Space Grotesk", sans-serif;
+  font-family: var(--font-body);
 }
 
 /* ── Left nav ── */
@@ -11166,7 +11148,7 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-set-nav-top { padding: 0 20px 18px; }
 .cg-set-breadcrumb {
-  font: 500 11px "Space Grotesk";
+  font: 500 11px var(--font-body);
   color: var(--cd-muted);
   margin-bottom: 12px;
 }
@@ -11176,14 +11158,14 @@ html[data-theme="dark"] .cg-cd {
 .cg-set-userchip { display: flex; align-items: center; gap: 11px; }
 .cg-set-userchip-id { min-width: 0; }
 .cg-set-userchip-name {
-  font: 700 14px "Space Grotesk";
+  font: 700 14px var(--font-body);
   color: var(--cd-text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .cg-set-pill {
   display: inline-block;
   margin-top: 4px;
-  font: 700 9px "Space Mono"; letter-spacing: 0.04em;
+  font: 700 9px var(--font-mono); letter-spacing: 0.04em;
   padding: 3px 8px; border-radius: 4px;
   border: 1px solid var(--set-border); color: var(--cd-muted);
 }
@@ -11192,14 +11174,14 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-set-nav-eyebrow {
   padding: 0 20px 8px;
-  font: 700 10px "Space Grotesk"; letter-spacing: 0.12em; text-transform: uppercase;
+  font: 700 10px var(--font-body); letter-spacing: 0.12em; text-transform: uppercase;
   color: var(--cd-label);
 }
 .cg-set-nav-list { display: flex; flex-direction: column; }
 .cg-set-nav-item {
   display: flex; align-items: center; gap: 10px;
   padding: 9px 20px; border: none; background: transparent; cursor: pointer;
-  font: 500 13px "Space Grotesk"; color: var(--cd-muted);
+  font: 500 13px var(--font-body); color: var(--cd-muted);
   border-left: 2px solid transparent; text-align: left;
   transition: color 400ms ease, background 400ms ease;
 }
@@ -11228,7 +11210,7 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-set-nav-footer {
   margin-top: auto; padding: 16px 20px 0;
-  font: 500 11px "Space Grotesk"; color: var(--cd-muted);
+  font: 500 11px var(--font-body); color: var(--cd-muted);
 }
 .cg-set-nav-footer span { color: var(--cd-text-2); }
 
@@ -11236,19 +11218,19 @@ html[data-theme="dark"] .cg-cd {
 .cg-set-panel { flex: 1; min-width: 0; background: var(--set-card); }
 .cg-set-panel-head { padding: 26px 34px 20px; border-bottom: 1px solid var(--cd-fill); }
 .cg-set-h1 {
-  margin: 0; font: 700 26px/1.1 "Space Grotesk"; letter-spacing: -0.02em;
+  margin: 0; font: 700 26px/1.1 var(--font-body); letter-spacing: -0.02em;
   color: var(--cd-text);
 }
-.cg-set-panel-sub { margin: 6px 0 0; font: 400 12px "Space Grotesk"; color: var(--cd-muted); }
+.cg-set-panel-sub { margin: 6px 0 0; font: 400 12px var(--font-body); color: var(--cd-muted); }
 .cg-set-sections { padding: 28px 34px 48px; display: flex; flex-direction: column; gap: 34px; }
 
 .cg-set-sechead { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
 .cg-set-h2 {
-  margin: 0; font: 700 15px "Space Grotesk"; letter-spacing: -0.01em; color: var(--cd-text);
+  margin: 0; font: 700 15px var(--font-body); letter-spacing: -0.01em; color: var(--cd-text);
 }
 .cg-set-h2.is-danger { color: var(--cd-negative); }
 .cg-set-eyebrow {
-  font: 700 10px "Space Mono"; letter-spacing: 0.06em; color: var(--cd-muted);
+  font: 700 10px var(--font-mono); letter-spacing: 0.06em; color: var(--cd-muted);
 }
 .cg-set-eyebrow--accent { color: var(--cd-accent); text-transform: uppercase; letter-spacing: 0.12em; }
 
@@ -11274,12 +11256,12 @@ html[data-theme="dark"] .cg-cd {
 .cg-set-row--stacked { flex-direction: column; align-items: stretch; }
 .cg-set-row--info { display: block; }
 .cg-set-row-main { flex: 1; min-width: 0; }
-.cg-set-row-label { font: 600 13px "Space Grotesk"; color: var(--cd-text); }
-.cg-set-row-desc { font: 500 11px/1.5 "Space Grotesk"; color: var(--cd-muted); margin-top: 3px; }
+.cg-set-row-label { font: 600 13px var(--font-body); color: var(--cd-text); }
+.cg-set-row-desc { font: 500 11px/1.5 var(--font-body); color: var(--cd-muted); margin-top: 3px; }
 .cg-set-row-desc--danger { color: color-mix(in srgb, var(--cd-negative) 75%, var(--cd-muted)); }
 .cg-set-row-value {
   display: flex; align-items: center; gap: 10px;
-  font: 600 14px "Space Grotesk"; color: var(--cd-text-2);
+  font: 600 14px var(--font-body); color: var(--cd-text-2);
 }
 .cg-set-row-value--muted { color: var(--cd-muted); font-weight: 500; }
 .cg-set-row-error { margin: 0 22px 14px; }
@@ -11291,16 +11273,16 @@ html[data-theme="dark"] .cg-cd {
 .cg-set-avatar--ph {
   display: flex; align-items: center; justify-content: center;
   color: rgba(255, 255, 255, 0.92);
-  background: linear-gradient(150deg, oklch(54% 0.13 300), oklch(38% 0.09 340));
+  background: var(--cx-block);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  font: 700 16px "Space Grotesk";
+  font: 700 16px var(--font-body);
 }
 .cg-set-avatar--sm.cg-set-avatar--ph { font-size: 15px; }
 .cg-set-row--photo { align-items: center; }
 
 /* ── Buttons ── */
 .cg-set-btn {
-  font: 700 10px "Space Mono"; letter-spacing: 0.02em; text-transform: uppercase;
+  font: 700 10px var(--font-mono); letter-spacing: 0.02em; text-transform: uppercase;
   padding: 8px 13px; border-radius: 6px; cursor: pointer; flex: none;
   border: 1px solid transparent; transition: all 400ms ease; white-space: nowrap;
 }
@@ -11316,25 +11298,25 @@ html[data-theme="dark"] .cg-cd {
 
 .cg-set-linkbtn {
   border: none; background: transparent; cursor: pointer; padding: 0;
-  font: 500 11px "Space Grotesk"; color: var(--cd-muted);
+  font: 500 11px var(--font-body); color: var(--cd-muted);
 }
 .cg-set-linkbtn:hover:not(:disabled) { color: var(--cd-text); }
 .cg-set-linkbtn:disabled { opacity: 0.6; cursor: default; }
-.cg-set-linkbtn--danger { font: 700 10px "Space Mono"; color: var(--cd-negative); }
+.cg-set-linkbtn--danger { font: 700 10px var(--font-mono); color: var(--cd-negative); }
 
 /* ── Verified / tags / mono ── */
 .cg-set-verified {
   display: inline-flex; align-items: center; gap: 5px;
-  font: 700 9px "Space Mono"; letter-spacing: 0.04em; padding: 3px 8px; border-radius: 4px;
+  font: 700 9px var(--font-mono); letter-spacing: 0.04em; padding: 3px 8px; border-radius: 4px;
   background: var(--cd-positive-soft); color: var(--cd-positive);
 }
 .cg-set-verified i { width: 5px; height: 5px; border-radius: 50%; background: var(--cd-positive); display: block; }
 .cg-set-tag {
-  font: 700 9px "Space Mono"; letter-spacing: 0.04em; padding: 3px 8px; border-radius: 4px;
+  font: 700 9px var(--font-mono); letter-spacing: 0.04em; padding: 3px 8px; border-radius: 4px;
   background: var(--cd-accent); color: var(--cd-on-accent);
 }
 .cg-set-mono {
-  font-family: "Space Mono", monospace;
+  font-family: var(--font-mono);
   font-weight: 700;
   color: var(--cd-text);
   /* As a flex item (the notifications "Sending to <email> · Change" row,
@@ -11349,18 +11331,18 @@ html[data-theme="dark"] .cg-cd {
   white-space: nowrap;
   min-width: 0;
 }
-.cg-set-mono-inline { font-family: "Space Mono", monospace; color: var(--cd-text-2); }
+.cg-set-mono-inline { font-family: var(--font-mono); color: var(--cd-text-2); }
 .cg-set-soon {
-  font: 700 10px "Space Mono"; color: var(--cd-muted);
+  font: 700 10px var(--font-mono); color: var(--cd-muted);
   padding: 5px 10px; border: 1px dashed var(--set-border); border-radius: 5px;
 }
-.cg-set-hint { margin: 10px 0 0; font: 500 11px/1.5 "Space Grotesk"; color: var(--cd-muted); }
+.cg-set-hint { margin: 10px 0 0; font: 500 11px/1.5 var(--font-body); color: var(--cd-muted); }
 
 /* ── Sessions ── */
 .cg-set-sessions-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
 .cg-set-session-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--set-divider); }
-.cg-set-session-icon { font: 400 15px "Space Mono"; color: var(--cd-muted); width: 20px; text-align: center; }
-.cg-set-session-device { font: 600 12px "Space Grotesk"; color: var(--cd-text); }
+.cg-set-session-icon { font: 400 15px var(--font-mono); color: var(--cd-muted); width: 20px; text-align: center; }
+.cg-set-session-device { font: 600 12px var(--font-body); color: var(--cd-text); }
 
 /* ── Plan & billing ── */
 .cg-set-plan-banner {
@@ -11372,13 +11354,13 @@ html[data-theme="dark"] .cg-cd {
   background: linear-gradient(150deg, var(--cd-accent-soft), var(--cd-sunken));
 }
 .cg-set-plan-badge {
-  font: 700 10px "Space Mono"; letter-spacing: 0.08em; padding: 6px 11px; border-radius: 6px;
+  font: 700 10px var(--font-mono); letter-spacing: 0.08em; padding: 6px 11px; border-radius: 6px;
   border: 1px solid var(--set-border); color: var(--cd-text-2); flex: none;
 }
 .cg-set-plan-badge.is-pro { border: none; background: var(--cd-accent); color: var(--cd-on-accent); }
 .cg-set-plan-banner-main { flex: 1; min-width: 0; }
-.cg-set-plan-headline { font: 700 15px "Space Grotesk"; color: var(--cd-text); }
-.cg-set-plan-sub { font: 500 12px "Space Grotesk"; color: var(--cd-muted); margin-top: 3px; }
+.cg-set-plan-headline { font: 700 15px var(--font-body); color: var(--cd-text); }
+.cg-set-plan-sub { font: 500 12px var(--font-body); color: var(--cd-muted); margin-top: 3px; }
 
 .cg-set-plan-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
 .cg-set-plancard {
@@ -11391,23 +11373,23 @@ html[data-theme="dark"] .cg-cd {
   background: var(--cd-surface);
 }
 .cg-set-plancard-head { display: flex; align-items: baseline; justify-content: space-between; }
-.cg-set-plancard-name { font: 700 14px "Space Grotesk"; color: var(--cd-text); }
+.cg-set-plancard-name { font: 700 14px var(--font-body); color: var(--cd-text); }
 .cg-set-plancard-price { display: flex; align-items: baseline; gap: 5px; margin: 8px 0 14px; }
-.cg-set-price-figure { font: 700 26px "Space Mono"; color: var(--cd-text); }
-.cg-set-price-per { font: 500 12px "Space Grotesk"; color: var(--cd-muted); }
+.cg-set-price-figure { font: 700 26px var(--font-mono); color: var(--cd-text); }
+.cg-set-price-per { font: 500 12px var(--font-body); color: var(--cd-muted); }
 .cg-set-plancard-features { list-style: none; margin: 0; padding: 0; }
 .cg-set-plancard-features li {
   display: flex; align-items: baseline; gap: 9px; margin-bottom: 9px;
-  font: 500 12px/1.4 "Space Grotesk"; color: var(--cd-text-2);
+  font: 500 12px/1.4 var(--font-body); color: var(--cd-text-2);
 }
-.cg-set-check { font: 700 12px "Space Mono"; color: var(--cd-accent); flex: none; }
-.cg-set-bullet { font: 700 11px "Space Mono"; color: var(--cd-muted); flex: none; }
+.cg-set-check { font: 700 12px var(--font-mono); color: var(--cd-accent); flex: none; }
+.cg-set-bullet { font: 700 11px var(--font-mono); color: var(--cd-muted); flex: none; }
 
 .cg-set-stripe-row {
   display: flex; align-items: center; gap: 16px; padding: 16px 20px; margin-top: 16px;
   border: 1px solid var(--set-border); border-radius: 12px; background: var(--cd-sunken);
 }
-.cg-set-stripe-icon { font: 400 15px "Space Mono"; color: var(--cd-accent); width: 20px; text-align: center; }
+.cg-set-stripe-icon { font: 400 15px var(--font-mono); color: var(--cd-accent); width: 20px; text-align: center; }
 
 /* ── Notifications ── */
 .cg-set-sendingto {
@@ -11417,13 +11399,13 @@ html[data-theme="dark"] .cg-cd {
 }
 .cg-set-sendingto-tag {
   display: inline-flex; align-items: center; gap: 8px; flex: none;
-  font: 700 11px "Space Grotesk"; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cd-label);
+  font: 700 11px var(--font-body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--cd-label);
 }
 .cg-set-dot {
   width: 7px; height: 7px; border-radius: 50%; background: var(--cd-accent);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--cd-accent) 18%, transparent); display: block;
 }
-.cg-set-sendingto-change { margin-left: auto; font: 700 11px "Space Mono"; color: var(--cd-accent); }
+.cg-set-sendingto-change { margin-left: auto; font: 700 11px var(--font-mono); color: var(--cd-accent); }
 .cg-set-sendingto-change:hover:not(:disabled) { color: var(--cd-accent-hover); }
 
 /* ≤340px (the narrowest phones, e.g. iPhone SE): the "Sending to" label plus
@@ -11471,7 +11453,7 @@ html[data-theme="dark"] .cg-cd {
   padding: 18px 20px; display: flex; flex-direction: column; gap: 13px; margin-top: 12px;
 }
 .cg-set-editor--accent { border-color: var(--cd-accent-line); }
-.cg-set-field-label { font: 600 11px "Space Grotesk"; color: var(--cd-muted); }
+.cg-set-field-label { font: 600 11px var(--font-body); color: var(--cd-muted); }
 .cg-set-field-label--danger { color: color-mix(in srgb, var(--cd-negative) 75%, var(--cd-muted)); }
 .cg-set-input-wrap {
   display: flex; align-items: center; gap: 8px;
@@ -11484,12 +11466,12 @@ html[data-theme="dark"] .cg-cd {
 .cg-set-input-wrap--danger { border-color: color-mix(in srgb, var(--cd-negative) 60%, transparent); }
 .cg-set-input {
   flex: 1; min-width: 0; border: none; background: transparent; outline: none;
-  font: 500 14px "Space Mono"; color: var(--cd-text);
+  font: 500 14px var(--font-mono); color: var(--cd-text);
 }
-.cg-set-input-prefix { font: 700 14px "Space Mono"; color: var(--cd-muted); }
-.cg-set-input-affordance { border: none; background: transparent; cursor: pointer; font: 600 10px "Space Mono"; color: var(--cd-muted); }
+.cg-set-input-prefix { font: 700 14px var(--font-mono); color: var(--cd-muted); }
+.cg-set-input-affordance { border: none; background: transparent; cursor: pointer; font: 600 10px var(--font-mono); color: var(--cd-muted); }
 .cg-set-input-affordance:hover { color: var(--cd-text); }
-.cg-set-input-ok { font: 400 14px "Space Mono"; color: var(--cd-positive); }
+.cg-set-input-ok { font: 400 14px var(--font-mono); color: var(--cd-positive); }
 
 .cg-set-strength { display: flex; align-items: center; gap: 9px; }
 .cg-set-strength-bar { flex: 1; display: flex; gap: 3px; height: 5px; }
@@ -11498,7 +11480,7 @@ html[data-theme="dark"] .cg-cd {
 .cg-set-strength-seg.is-on.s2 { background: oklch(78% 0.13 85); }
 .cg-set-strength-seg.is-on.s3 { background: var(--cd-accent); }
 .cg-set-strength-seg.is-on.s4 { background: var(--cd-positive); }
-.cg-set-strength-label { font: 700 10px "Space Mono"; }
+.cg-set-strength-label { font: 700 10px var(--font-mono); }
 .cg-set-strength-label.s1 { color: var(--cd-negative); }
 .cg-set-strength-label.s2 { color: oklch(78% 0.13 85); }
 .cg-set-strength-label.s3 { color: var(--cd-accent); }
@@ -11506,22 +11488,22 @@ html[data-theme="dark"] .cg-cd {
 
 .cg-set-editor-actions,
 .cg-set-inline-actions { display: flex; gap: 9px; justify-content: flex-end; }
-.cg-set-notice { margin: 0; font: 500 12px/1.5 "Space Grotesk"; color: var(--cd-muted); }
-.cg-set-error { margin: 0; font: 500 12px "Space Grotesk"; color: var(--cd-negative); }
+.cg-set-notice { margin: 0; font: 500 12px/1.5 var(--font-body); color: var(--cd-muted); }
+.cg-set-error { margin: 0; font: 500 12px var(--font-body); color: var(--cd-negative); }
 
 .cg-set-callout {
   display: flex; align-items: center; gap: 9px; padding: 11px 13px; border-radius: 9px;
   background: var(--cd-accent-soft); border: 1px solid var(--cd-accent-line);
-  font: 500 12px/1.5 "Space Grotesk"; color: var(--cd-text-2);
+  font: 500 12px/1.5 var(--font-body); color: var(--cd-text-2);
 }
-.cg-set-callout-icon { font: 400 15px "Space Mono"; color: var(--cd-accent); }
+.cg-set-callout-icon { font: 400 15px var(--font-mono); color: var(--cd-accent); }
 .cg-set-pending {
   display: flex; align-items: center; gap: 9px; margin-top: 12px; padding: 11px 14px;
   border: 1px solid oklch(50% 0.1 85); border-radius: 10px;
   background: color-mix(in srgb, oklch(78% 0.13 85) 14%, var(--cd-sunken));
-  font: 500 12px/1.5 "Space Grotesk"; color: var(--cd-text-2);
+  font: 500 12px/1.5 var(--font-body); color: var(--cd-text-2);
 }
-.cg-set-pending-icon { font: 400 14px "Space Mono"; color: oklch(78% 0.13 85); }
+.cg-set-pending-icon { font: 400 14px var(--font-mono); color: oklch(78% 0.13 85); }
 
 /* ── Modals ── */
 .cg-set-modal-backdrop {
@@ -11538,31 +11520,31 @@ html[data-theme="dark"] .cg-cd {
   background: linear-gradient(150deg, color-mix(in srgb, var(--cd-accent) 30%, var(--cd-sunken)), var(--cd-sunken));
 }
 .cg-set-modal-head-row { display: flex; align-items: center; justify-content: space-between; }
-.cg-set-modal-esc { border: none; background: transparent; cursor: pointer; font: 600 10px "Space Mono"; color: var(--cd-text-2); }
-.cg-set-modal-title { font: 700 21px "Space Grotesk"; letter-spacing: -0.01em; color: var(--cd-text); margin-top: 9px; }
-.cg-set-modal-sub { font: 500 12px/1.55 "Space Grotesk"; color: var(--cd-text-2); margin-top: 4px; }
+.cg-set-modal-esc { border: none; background: transparent; cursor: pointer; font: 600 10px var(--font-mono); color: var(--cd-text-2); }
+.cg-set-modal-title { font: 700 21px var(--font-body); letter-spacing: -0.01em; color: var(--cd-text); margin-top: 9px; }
+.cg-set-modal-sub { font: 500 12px/1.55 var(--font-body); color: var(--cd-text-2); margin-top: 4px; }
 .cg-set-modal-body { padding: 18px 22px 22px; }
-.cg-set-modal-copy { font: 500 12px/1.65 "Space Grotesk"; color: var(--cd-text-2); margin: 9px 0 14px; }
+.cg-set-modal-copy { font: 500 12px/1.65 var(--font-body); color: var(--cd-text-2); margin: 9px 0 14px; }
 .cg-set-feature-list { list-style: none; margin: 0 0 16px; padding: 0; }
 .cg-set-feature-list li {
   display: flex; align-items: baseline; gap: 10px; margin-bottom: 11px;
-  font: 500 12px/1.4 "Space Grotesk"; color: var(--cd-text-2);
+  font: 500 12px/1.4 var(--font-body); color: var(--cd-text-2);
 }
 .cg-set-price-card {
   padding: 14px 16px; border: 1px solid var(--cd-accent); border-radius: 10px; background: var(--cd-surface);
   text-align: center; margin-bottom: 14px;
 }
-.cg-set-price-card-name { font: 600 12px "Space Grotesk"; color: var(--cd-text); }
+.cg-set-price-card-name { font: 600 12px var(--font-body); color: var(--cd-text); }
 .cg-set-price-card-amount { display: flex; align-items: baseline; justify-content: center; gap: 4px; margin-top: 4px; }
-.cg-set-price-card-note { font: 500 11px "Space Grotesk"; color: var(--cd-muted); margin-top: 4px; }
+.cg-set-price-card-note { font: 500 11px var(--font-body); color: var(--cd-muted); margin-top: 4px; }
 .cg-set-cta {
   width: 100%; border: none; cursor: pointer; padding: 14px; border-radius: 8px;
-  font: 700 12px "Space Mono"; text-transform: uppercase; letter-spacing: 0.02em;
+  font: 700 12px var(--font-mono); text-transform: uppercase; letter-spacing: 0.02em;
   background: var(--cd-accent); color: var(--cd-on-accent);
 }
 .cg-set-cta:hover:not(:disabled) { background: var(--cd-accent-hover); }
 .cg-set-cta:disabled { opacity: 0.6; cursor: default; }
-.cg-set-fineprint { text-align: center; font: 500 10px "Space Grotesk"; color: var(--cd-muted); margin: 9px 0 0; }
+.cg-set-fineprint { text-align: center; font: 500 10px var(--font-body); color: var(--cd-muted); margin: 9px 0 0; }
 
 /* ── Responsive: collapse the fixed nav on narrow screens ── */
 @media (max-width: 860px) {
@@ -11656,787 +11638,6 @@ html[data-theme="dark"] .cg-cd {
   margin-bottom: 0.75rem;
 }
 .db-intro-copy { display: flex; flex-direction: column; gap: 2px; }
-
-/* ═══════════════════════════════════════════════════════════════════════════
-   Global site header (SiteHeader.tsx) — design_handoff_site_header
-   Theme-aware: exact handoff dark values under [data-theme="dark"], derived
-   light values by default. Fonts pinned to Space Grotesk / Space Mono in both
-   themes so the brand chrome matches the design regardless of theme.
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-.cg-sh-root {
-  /* UI overhaul (Phase 1): the header now sources ONE set of values from the
-     palette --cg-* tokens, so it matches the active palette AND theme with a
-     single source of truth. Functional colors reference --cg-*; the filled
-     accent surfaces use --cg-action / --cg-action-ink (a bright fill needs its
-     own paired ink), while text/icon accents use --cg-accent. Only the drop
-     shadows genuinely differ by theme (overridden in the dark block below). */
-  /* The header lives in this token-holder, which App mounts as a sibling ABOVE
-     the routed page content. Without this, .cg-sh's `position: sticky` would
-     stick within .cg-sh-root's own (header-height) box and scroll away at once.
-     `display: contents` removes this box so .cg-sh's containing block becomes
-     #root (which spans header + page content), giving top:0 the full page to
-     pin against. Custom properties below still inherit through a contents box. */
-  display: contents;
-}
-
-/* These design tokens are ALSO applied to .cg-sh-pop, not just .cg-sh-root,
-   because AnchoredPopover portals the binder popover (.cg-sh-pop.cg-sh-binderpop)
-   to <body> — outside this token-holder. Without the declarations reaching it
-   there, every --sh-* reference resolves to nothing and the popover renders with
-   no background, border, or shadow (a transparent, box-less, misaligned-looking
-   dropdown on mobile — issue #38). The inline account/view popovers, which stay
-   inside .cg-sh-root, are unaffected (identical values, so no visual change). */
-.cg-sh-root,
-.cg-sh-pop {
-  --sh-accent: var(--cg-accent);
-  --sh-accent-bg: var(--cg-action);
-  --sh-accent-hover: var(--cg-action-hover);
-  --sh-on-accent: var(--cg-action-ink);
-  --sh-tint: var(--cg-accent-soft);
-  --sh-tint-strong: var(--cg-accent-soft);
-  --sh-surface: var(--cg-surface);
-  --sh-inset: var(--cg-bg);
-  --sh-panel: var(--cg-surface);
-  --sh-panel-alt: var(--cg-surface-hi);
-  --sh-border: var(--cg-border);
-  --sh-border-hover: color-mix(in srgb, var(--cg-border) 55%, var(--cg-text));
-  --sh-divider: var(--cg-border);
-  --sh-hdr-border: var(--cg-border);
-  --sh-text: var(--cg-text);
-  --sh-text-2: var(--cg-text-muted);
-  --sh-text-3: var(--cg-text-muted);
-  --sh-text-panel: var(--cg-text);
-  --sh-danger: var(--cg-danger);
-  --sh-danger-ic: var(--cg-danger);
-  --sh-danger-tint: color-mix(in srgb, var(--cg-danger) 12%, transparent);
-  --sh-shadow-pop: 0 18px 44px rgba(15, 23, 42, 0.16);
-  --sh-shadow-scroll: 0 8px 22px rgba(15, 23, 42, 0.10);
-  --sh-upgrade-bg: linear-gradient(150deg, var(--cg-accent-soft), var(--cg-surface));
-  --sh-upgrade-border: var(--cg-border);
-  --sh-upgrade-sub: var(--cg-text-muted);
-  --sh-brand-grad: linear-gradient(150deg, var(--cg-accent), var(--cg-petrol));
-  /* glyph sits on the brand gradient; --cg-surface reads as an inverse of the
-     gradient in both themes (light surface on the dark light-mode grad, dark
-     surface on the lighter dark-mode grad). */
-  --sh-glyph-text: var(--cg-surface);
-
-  --sh-font: var(--font-display);
-  --sh-mono: var(--font-mono);
-}
-
-/* full-bleed sticky, breaking out of the centered/padded body column */
-.cg-sh {
-  position: sticky;
-  top: 0;
-  z-index: 60;
-  margin-top: -1.25rem;
-  margin-inline: calc(50% - 50vw);
-  margin-bottom: 1.25rem;
-  background: var(--sh-surface);
-  border-bottom: 1px solid var(--sh-hdr-border);
-  transition: box-shadow 400ms ease;
-  font-family: var(--sh-font);
-}
-.cg-sh.is-scrolled { box-shadow: var(--sh-shadow-scroll); }
-
-/* Keep in-page anchor targets (e.g. /settings#set-sec-plan) clear of the
-   sticky header rather than hidden beneath it. Sized to the two-row desktop
-   header; the mobile header is taller (block below). */
-html { scroll-padding-top: 150px; }
-@media (max-width: 899px) { html { scroll-padding-top: 190px; } }
-
-html[data-theme="dark"] .cg-sh-root,
-html[data-theme="dark"] .cg-sh-pop {
-  /* Only the drop shadows differ by theme now — every color token follows the
-     palette --cg-* values (theme-aware) from the base .cg-sh-root block.
-     .cg-sh-pop is included for the portalled binder popover (see #38 above). */
-  --sh-shadow-pop: 0 18px 44px rgba(0, 0, 0, 0.5);
-  --sh-shadow-scroll: 0 10px 26px rgba(0, 0, 0, 0.45);
-}
-
-.cg-sh-inner {
-  max-width: 1440px;
-  margin-inline: auto;
-  padding-inline: 28px;
-}
-
-.cg-sh a { text-decoration: none; }
-.cg-sh button { font-family: var(--sh-font); cursor: pointer; }
-.cg-sh svg { width: 1em; height: 1em; display: block; }
-
-/* ── Brand ─────────────────────────────────────────────────────────────── */
-.cg-sh-brand {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  flex: none;
-}
-.cg-sh-glyph {
-  width: 34px;
-  height: 34px;
-  flex: none;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font: 700 13px var(--sh-mono);
-  color: var(--sh-glyph-text);
-  background: var(--sh-brand-grad);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-}
-.cg-sh-brand-text { line-height: 1; display: flex; flex-direction: column; }
-.cg-sh-brand-name { font: 700 15px var(--sh-font); color: var(--sh-text); letter-spacing: -0.01em; }
-.cg-sh-brand-kicker { font: 700 8px var(--sh-mono); letter-spacing: 0.14em; color: var(--sh-text-2); margin-top: 2px; }
-
-.cg-sh-pro {
-  display: inline-flex;
-  align-items: center;
-  font: 700 9px var(--sh-mono);
-  letter-spacing: 0.08em;
-  padding: 7px 11px;
-  border-radius: 7px;
-  background: var(--sh-accent-bg);
-  border: 1px solid var(--sh-accent-bg);
-  color: var(--sh-on-accent);
-  flex: none;
-}
-
-/* ── Desktop nav ───────────────────────────────────────────────────────── */
-/* Two stacked rows: brand + domain switch + search + account on top, the
-   subnav + persistent binder control below (UI overhaul Phase 2). */
-.cg-sh-desktop { display: flex; flex-direction: column; box-sizing: border-box; padding-block: 14px; }
-.cg-sh-deskrow { display: flex; align-items: center; }
-.cg-sh-deskrow--main { gap: 20px; min-height: 44px; }
-/* Divider between the top (brand/search) row and the subnav row. */
-.cg-sh-deskrow--sub { border-top: 1px solid var(--sh-divider); margin-top: 14px; padding-top: 12px; min-height: 40px; gap: 12px; }
-.cg-sh-nav { display: flex; align-items: stretch; gap: 2px; flex: none; }
-.cg-sh-navitem-wrap { display: flex; }
-.cg-sh-navitem {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 13px;
-  /* Square bottom corners so the active border-bottom reads as a straight
-     line, not a curve following the corner radius. */
-  border-radius: 6px 6px 0 0;
-  border-bottom: 2px solid transparent;
-}
-.cg-sh-navitem:hover { background: var(--sh-panel-alt); }
-.cg-sh-navitem.is-active { border-bottom-color: var(--sh-accent); }
-.cg-sh-navitem-label { font: 500 13px var(--sh-font); color: var(--sh-text-2); white-space: nowrap; }
-.cg-sh-navitem.is-active .cg-sh-navitem-label { font-weight: 600; color: var(--sh-text); }
-.cg-sh-navitem:hover .cg-sh-navitem-label { color: var(--sh-text); }
-
-.cg-sh-caret {
-  border: none;
-  background: none;
-  padding: 0;
-  margin-left: -2px;
-  display: flex;
-  align-items: center;
-  color: var(--sh-text-3);
-  font-size: 12px;
-}
-.cg-sh-navitem.is-active + .cg-sh-caret,
-.cg-sh-navitem-wrap:hover .cg-sh-caret { color: var(--sh-text-panel); }
-.cg-sh-caret.is-open { transform: rotate(180deg); }
-
-.cg-sh-badge {
-  font: 700 9px var(--sh-mono);
-  padding: 2px 6px;
-  border-radius: 10px;
-  background: var(--sh-tint-strong);
-  color: var(--sh-accent);
-}
-.cg-sh-badge--pill {
-  padding: 0;
-  min-width: 16px;
-  height: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-}
-
-.cg-sh-spacer { flex: 1; min-width: 0; }
-
-/* ── Domain switch (Cards / Sealed, D1) ────────────────────────────────── */
-.cg-sh-domains {
-  display: inline-flex;
-  align-items: stretch;
-  gap: 2px;
-  flex: none;
-  padding: 3px;
-  border: 1px solid var(--sh-border);
-  border-radius: 8px;
-  background: var(--sh-inset);
-}
-.cg-sh-domain {
-  border: none;
-  background: transparent;
-  /* Square bottom corners so the active border-bottom reads as a straight
-     line, not a curve following the corner radius. */
-  border-radius: 6px 6px 0 0;
-  padding: 6px 13px;
-  font: 600 12px var(--sh-font);
-  color: var(--sh-text-2);
-  border-bottom: 2px solid transparent;
-}
-.cg-sh-domain:hover { color: var(--sh-text); }
-.cg-sh-domain.is-active {
-  color: var(--sh-text);
-  background: var(--sh-surface);
-  /* Garage trim underline on the active domain. */
-  border-bottom-color: var(--cg-trim, var(--sh-accent));
-}
-
-/* ── Persistent binder control (D2) ────────────────────────────────────── */
-.cg-sh-bindertrigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  max-width: 260px;
-  padding: 7px 12px;
-  border: 1px solid var(--sh-border);
-  border-radius: 8px;
-  background: var(--sh-inset);
-  color: var(--sh-text);
-}
-.cg-sh-bindertrigger:hover,
-.cg-sh-bindertrigger.is-open { border-color: var(--sh-border-hover); }
-.cg-sh-bindertrigger.is-open { box-shadow: 0 0 0 3px var(--sh-tint); }
-.cg-sh-binder-ic { display: flex; font-size: 15px; color: var(--sh-accent); flex: none; }
-.cg-sh-binder-name {
-  font: 600 13px var(--sh-font);
-  color: var(--sh-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cg-sh-binder-caret { display: flex; font-size: 10px; color: var(--sh-text-3); flex: none; }
-/* Portalled to <body> by AnchoredPopover with viewport (fixed) coordinates, so
-   it must be position:fixed — not the .cg-sh-pop absolute default. The selector
-   is compounded (.cg-sh-pop.cg-sh-binderpop, both classes are always applied
-   together) so it out-specifies the generic `.cg-sh-pop { position: absolute }`
-   block regardless of source order — a plain `.cg-sh-binderpop` has equal
-   specificity and, being defined earlier, lost the cascade, leaving the popover
-   absolutely positioned. That made its viewport-relative `top` document-relative,
-   so it rendered `scrollY` px above the viewport (invisible) whenever the page
-   was scrolled — it only showed correctly at the very top of the page. */
-.cg-sh-pop.cg-sh-binderpop { position: fixed; width: 268px; padding-bottom: 6px; z-index: 10000; }
-
-/* ── Search ────────────────────────────────────────────────────────────── */
-.cg-sh-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 285px;
-  flex: none;
-  padding: 9px 13px;
-  border: 1px solid var(--sh-border);
-  border-radius: 8px;
-  background: var(--sh-inset);
-  text-align: left;
-  /* Anchors the name-suggestion dropdown (.cg-sh-suggest-list), which
-     positions itself absolutely under the field — see nameSuggestions.ts /
-     SiteHeader.tsx's SearchCombobox. */
-  position: relative;
-}
-.cg-sh-search:hover { border-color: var(--sh-border-hover); }
-/* Row-1 global search: grows to fill the space between the domain switch and
-   the account area. is-expanded (focus / holds a term / on /search) lifts the
-   border to the hover tone as a subtle focus cue. */
-.cg-sh-search--desktop { flex: 1; width: auto; min-width: 200px; max-width: 640px; transition: border-color 400ms ease; }
-.cg-sh-search--desktop.is-expanded { border-color: var(--sh-border-hover); }
-.cg-sh-search-ic { color: var(--sh-text-2); font-size: 15px; display: flex; }
-.cg-sh-search-ph { font: 500 12px var(--sh-font); color: var(--sh-text-3); flex: 1; }
-.cg-sh-search-input {
-  flex: 1 1 auto;
-  width: 100%;
-  min-width: 0;
-  appearance: none;
-  -webkit-appearance: none;
-  border: none;
-  outline: none;
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-  margin: 0;
-  font: 500 12px var(--sh-font);
-  color: var(--sh-text);
-  /* The mobile search field now shares its row with the domain switch (see
-     .cg-sh-mobile-searchrow), which narrows it enough that the placeholder
-     — "Search cards, sets, sealed…" — was cut off mid-word with a hard edge.
-     text-overflow only takes effect on the overflowing, non-focused/caret
-     end, so typing is unaffected. */
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.cg-sh-search-input:focus,
-.cg-sh-search-input:focus-visible { outline: none; background: transparent; box-shadow: none; }
-.cg-sh-search-input::placeholder { color: var(--sh-text-3); }
-.cg-sh-search-input::-webkit-search-cancel-button { appearance: none; -webkit-appearance: none; }
-.cg-sh-kbd {
-  /* Dock the "/" shortcut hint to the far right of the field so it never floats
-     mid-bar when the input doesn't fully grow (signed-in wide layouts). */
-  margin-left: auto;
-  flex: none;
-  font: 700 9px var(--sh-mono);
-  color: var(--sh-text-3);
-  border: 1px solid var(--sh-divider);
-  border-radius: 4px;
-  padding: 2px 5px;
-}
-
-/* ── Name-suggestion dropdown (SearchCombobox, SiteHeader.tsx) ──────────── */
-/* Anchored under .cg-sh-search (position:relative, above) on BOTH the
-   desktop and mobile fields — same markup for each, just a different parent
-   width. Not portalled: unlike the binder popover this never needs to escape
-   a scroll container, and inline positioning keeps the a11y relationship
-   (aria-controls) trivially correct. */
-.cg-sh-suggest-list {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  z-index: 20;
-  background: var(--sh-panel);
-  border: 1px solid var(--sh-border);
-  border-radius: 10px;
-  box-shadow: var(--sh-shadow-pop);
-  padding: 4px;
-  /* Two sections of up to 5 rows + "View more" each (~13 rows with labels);
-     360px cut the Sealed section off. Viewport-capped for short screens. */
-  max-height: min(540px, 70vh);
-  overflow-y: auto;
-}
-.cg-sh-suggest-group-label {
-  padding: 6px 10px 2px;
-  font: 700 10px var(--sh-font);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--sh-text-3);
-}
-.cg-sh-suggest-option {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-  font: 500 12px var(--sh-font);
-  color: var(--sh-text);
-}
-.cg-sh-suggest-option:hover,
-.cg-sh-suggest-option.is-active { background: var(--sh-tint); }
-.cg-sh-suggest-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cg-sh-suggest-count {
-  flex: none;
-  font: 500 11px var(--sh-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--sh-text-3);
-}
-/* Two sections (Cards, Sealed products) inside the one listbox. The section
-   heading is a presentational label (role=group is labelled by it); "Did you
-   mean" (.cg-sh-suggest-group-label) sits under it for a fuzzy section. */
-.cg-sh-suggest-section + .cg-sh-suggest-section {
-  margin-top: 4px;
-  padding-top: 4px;
-  border-top: 1px solid var(--sh-divider);
-}
-.cg-sh-suggest-section-label {
-  padding: 6px 10px 2px;
-  font: 600 11px var(--sh-font);
-  color: var(--sh-text-2);
-}
-.cg-sh-suggest-more {
-  color: var(--sh-text-3);
-  font-weight: 600;
-}
-.cg-sh-suggest-more-arrow { flex: none; }
-
-/* ── Account area ──────────────────────────────────────────────────────── */
-.cg-sh-account { position: relative; display: flex; align-items: center; gap: 12px; flex: none; }
-.cg-sh-avatar {
-  width: 30px;
-  height: 30px;
-  flex: none;
-  border-radius: 50%;
-  object-fit: cover;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font: 700 12px var(--sh-font);
-  color: rgba(255, 255, 255, 0.92);
-  background: var(--sh-brand-grad);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-}
-.cg-sh-avatar--lg { width: 44px; height: 44px; border-radius: 11px; font-size: 16px; }
-.cg-sh-avatar--bare { width: 36px; height: 36px; font-size: 14px; }
-
-.cg-sh-chip {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 5px 10px 5px 6px;
-  border: 1px solid var(--sh-border);
-  border-radius: 7px;
-  background: var(--sh-inset);
-}
-.cg-sh-chip:hover, .cg-sh-chip.is-open { border-color: var(--sh-border-hover); }
-.cg-sh-chip.is-open { border-color: var(--sh-accent); box-shadow: 0 0 0 3px var(--sh-tint); }
-.cg-sh-chip-name { font: 600 13px var(--sh-font); color: var(--sh-text); }
-.cg-sh-chip-caret { font-size: 10px; color: var(--sh-text-3); display: flex; }
-
-.cg-sh-avatarbtn { border: none; background: none; padding: 0; display: flex; }
-
-.cg-sh-upgradebtn {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font: 700 10px var(--sh-mono);
-  padding: 9px 15px;
-  border-radius: 8px;
-  background: var(--sh-accent-bg);
-  color: var(--sh-on-accent);
-}
-.cg-sh-upgradebtn:hover { background: var(--sh-accent-hover); }
-
-.cg-sh-signin {
-  font: 700 12px var(--sh-font);
-  padding: 8px 16px;
-  border-radius: 8px;
-  background: var(--sh-accent-bg);
-  color: var(--sh-on-accent);
-  flex: none;
-}
-
-/* Logged-out header actions: the theme toggle otherwise only lives inside the
-   signed-in account menu / mobile drawer, so a signed-out visitor pairs it
-   with "Sign in" here instead. */
-.cg-sh-loggedout-actions { display: flex; align-items: center; gap: 8px; flex: none; }
-
-.cg-sh-themebtn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  flex: none;
-  border: 1px solid var(--sh-border);
-  border-radius: 8px;
-  background: none;
-  color: var(--sh-text-2);
-  cursor: pointer;
-}
-.cg-sh-themebtn svg { width: 17px; height: 17px; flex: none; }
-.cg-sh-themebtn:hover { border-color: var(--sh-border-hover); color: var(--sh-text); background: var(--sh-panel-alt); }
-.cg-sh-signin:hover { background: var(--sh-accent-hover); }
-
-/* ── Popovers (account menu + view dropdown) ───────────────────────────── */
-.cg-sh-pop {
-  position: absolute;
-  z-index: 70;
-  background: var(--sh-panel);
-  border: 1px solid var(--sh-border);
-  border-radius: 12px;
-  box-shadow: var(--sh-shadow-pop);
-  overflow: hidden;
-}
-.cg-sh-accountpop { top: calc(100% + 8px); right: 0; width: 278px; }
-.cg-sh-viewpop { top: calc(100% + 6px); left: 0; width: 236px; border-radius: 11px; }
-
-.cg-sh-pop-eyebrow {
-  padding: 10px 13px 7px;
-  font: 700 9px var(--sh-mono);
-  letter-spacing: 0.08em;
-  color: var(--sh-text-2);
-}
-.cg-sh-viewrows { padding: 0 6px 6px; }
-.cg-sh-viewrow {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  width: 100%;
-  padding: 10px 12px;
-  border: none;
-  background: transparent;
-  border-radius: 8px;
-  text-align: left;
-}
-.cg-sh-viewrow:hover { background: var(--sh-panel-alt); }
-.cg-sh-viewrow.is-selected { background: var(--sh-tint); }
-.cg-sh-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--sh-border); }
-.cg-sh-viewrow.is-selected .cg-sh-dot,
-.cg-sh-drawer-sub.is-selected .cg-sh-dot { background: var(--sh-accent); }
-.cg-sh-viewrow-label { font: 500 13px var(--sh-font); color: var(--sh-text-panel); flex: 1; }
-.cg-sh-viewrow.is-selected .cg-sh-viewrow-label,
-.cg-sh-drawer-sub.is-selected .cg-sh-viewrow-label { font-weight: 600; color: var(--sh-text); }
-.cg-sh-check { font-size: 11px; color: var(--sh-accent); display: flex; }
-
-.cg-sh-accounthead {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px;
-  border-bottom: 1px solid var(--sh-divider);
-  background: var(--sh-panel-alt);
-}
-.cg-sh-accounthead-id { min-width: 0; flex: 1; }
-.cg-sh-accounthead-name { font: 700 14px var(--sh-font); color: var(--sh-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cg-sh-accounthead-email { font: 500 11px var(--sh-mono); color: var(--sh-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cg-sh-planpill {
-  font: 700 9px var(--sh-mono);
-  letter-spacing: 0.04em;
-  padding: 3px 8px;
-  border-radius: 4px;
-  border: 1px solid var(--sh-border);
-  color: var(--sh-text-2);
-  flex: none;
-}
-.cg-sh-planpill.is-pro { background: var(--sh-accent-bg); border-color: var(--sh-accent-bg); color: var(--sh-on-accent); }
-
-.cg-sh-upgraderow {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 6px;
-  padding: 11px 13px;
-  border-radius: 10px;
-  background: var(--sh-upgrade-bg);
-  border: 1px solid var(--sh-upgrade-border);
-}
-.cg-sh-upgraderow-copy { flex: 1; }
-.cg-sh-upgraderow-title { font: 700 12px var(--sh-font); color: var(--sh-text); }
-.cg-sh-upgraderow-sub { font: 500 10px var(--sh-font); color: var(--sh-upgrade-sub); margin-top: 2px; }
-.cg-sh-upgraderow-btn {
-  font: 700 9px var(--sh-mono);
-  padding: 8px 11px;
-  border-radius: 6px;
-  background: var(--sh-accent-bg);
-  color: var(--sh-on-accent);
-  flex: none;
-}
-
-.cg-sh-menu { padding: 6px; }
-.cg-sh-menu--foot { border-top: 1px solid var(--sh-divider); }
-.cg-sh-menuitem {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 9px 11px;
-  border: none;
-  background: transparent;
-  border-radius: 7px;
-  text-align: left;
-}
-.cg-sh-menuitem:hover { background: var(--sh-panel-alt); }
-.cg-sh-menuitem-ic { width: 22px; display: flex; justify-content: center; font-size: 16px; color: var(--sh-accent); }
-.cg-sh-menuitem-label { font: 500 13px var(--sh-font); color: var(--sh-text-panel); flex: 1; }
-.cg-sh-menutag {
-  font: 700 8px var(--sh-mono);
-  padding: 2px 7px;
-  border-radius: 4px;
-  border: 1px solid var(--sh-border);
-  color: var(--sh-text-2);
-}
-.cg-sh-menutag.is-pro { background: var(--sh-accent-bg); border-color: var(--sh-accent-bg); color: var(--sh-on-accent); }
-.cg-sh-menuitem--danger:hover { background: var(--sh-danger-tint); }
-.cg-sh-menuitem--danger .cg-sh-menuitem-ic { color: var(--sh-danger-ic); }
-.cg-sh-menuitem--danger .cg-sh-menuitem-label { color: var(--sh-danger); }
-
-/* ── Mobile chrome ─────────────────────────────────────────────────────── */
-.cg-sh-mobile { display: none; flex-direction: column; gap: 11px; padding: 11px 0 13px; }
-.cg-sh-mobile-row1 { display: flex; align-items: center; gap: 10px; }
-.cg-sh-brand--sm { flex: 1; min-width: 0; gap: 9px; }
-.cg-sh-brand--sm .cg-sh-glyph { width: 30px; height: 30px; font-size: 11px; }
-.cg-sh-search--mobile { width: 100%; border-radius: 10px; padding: 11px 13px; }
-.cg-sh-search--mobile .cg-sh-search-ph,
-/* 16px avoids iOS Safari's focus-zoom on text inputs under 16px (a11y §6). */
-.cg-sh-search--mobile .cg-sh-search-input { font-size: 16px; }
-.cg-sh-signin--sm { padding: 7px 13px; font-size: 12px; }
-
-/* ── Mobile adaptive subnav (replaced the bottom tab bar, D3) ───────────── */
-/* An in-header icon row: the nav collapses to icon buttons (each keeps its
-   accessible name via aria-label; the visible label hides at ≤620px so the
-   binder name keeps room on the row) with the persistent binder control at the
-   end. */
-.cg-sh-mobile-nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-/* Domain switch lives beside the search field (try #3 — the brand-row
-   placement tried first needed the "Card Garage" wordmark to hide on nearly
-   every phone to fit; this spot doesn't, since the search field is the one
-   element in this header already built to give up width). flex: none so the
-   switch keeps its own content width; the search field (below) is what
-   flexes. min-height matches .cg-sh-search--mobile's own rendered height
-   (measured, not assumed) so the two sit flush without a jog. Padding
-   tightened from the desktop 6px 13px to fit a much narrower budget. */
-.cg-sh-mobile-searchrow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.cg-sh-mobile-searchrow .cg-sh-search--mobile {
-  flex: 1;
-  min-width: 0;
-}
-.cg-sh-mobile-searchrow .cg-sh-domains {
-  flex: none;
-  min-height: 44px;
-}
-.cg-sh-mobile-searchrow .cg-sh-domain {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 9px;
-}
-.cg-sh-mnav {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  min-height: 44px;
-  padding: 0 10px;
-  /* Square bottom corners so the active border-bottom reads as a straight
-     line, not a curve following the corner radius. */
-  border-radius: 8px 8px 0 0;
-  border-bottom: 2px solid transparent;
-  color: var(--sh-text-2);
-}
-.cg-sh-mnav:hover { background: var(--sh-panel-alt); }
-.cg-sh-mnav.is-active { color: var(--sh-text); border-bottom-color: var(--sh-accent); }
-.cg-sh-mnav-ic { position: relative; display: flex; font-size: 20px; }
-.cg-sh-mnav.is-active .cg-sh-mnav-ic { color: var(--sh-accent); }
-.cg-sh-mnav-label { font: 600 12px var(--sh-font); white-space: nowrap; }
-.cg-sh-mnav-dot {
-  position: absolute;
-  top: -2px;
-  right: -4px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--sh-accent);
-  border: 1px solid var(--sh-surface);
-}
-/* Binder control sits at the end of the mobile subnav, keeping the active
-   binder name visible (never icon-only) and taking the remaining width. */
-.cg-sh-mobile-nav .cg-sh-bindertrigger--mobile {
-  margin-left: auto;
-  min-height: 44px;
-  /* Override the base .cg-sh-bindertrigger's `flex: none` (flex-shrink: 0):
-     on a narrow phone the icon row + full binder name don't both fit, and
-     with flex-shrink 0 the trigger held its natural width and forced the
-     whole row into a horizontal scroll that clipped the name with no visual
-     cue it was cut off (issue found in the mobile audit, worst at 320px:
-     "My Collection" read as just "My"). Letting the trigger shrink puts its
-     existing `.cg-sh-binder-name` ellipsis to use instead. */
-  flex: 1 1 0;
-  min-width: 0;
-}
-/* ≤620px: collapse the nav items to icon-only, freeing the row for the binder
-   name. The label keeps its accessible name via the button's aria-label. */
-@media (max-width: 620px) {
-  .cg-sh-mnav-label { display: none; }
-  .cg-sh-mnav { padding: 0 12px; }
-}
-
-/* ── Mobile drawer ─────────────────────────────────────────────────────── */
-.cg-sh-drawer-root { position: fixed; inset: 0; z-index: 200; }
-.cg-sh-scrim { position: absolute; inset: 0; background: rgba(18, 18, 20, 0.62); }
-.cg-sh-drawer {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 312px;
-  max-width: 88vw;
-  background: var(--sh-panel);
-  border-left: 1px solid var(--sh-border);
-  box-shadow: -18px 0 44px rgba(0, 0, 0, 0.5);
-  display: flex;
-  flex-direction: column;
-  font-family: var(--sh-font);
-}
-.cg-sh-drawer-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 18px 18px 16px;
-  border-bottom: 1px solid var(--sh-divider);
-  background: var(--sh-panel-alt);
-}
-.cg-sh-drawer-close { border: none; background: none; padding: 0; color: var(--sh-text-3); font-size: 16px; display: flex; }
-.cg-sh-drawer-body { padding: 10px 12px; flex: 1; overflow-y: auto; }
-.cg-sh-drawer-item {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  width: 100%;
-  padding: 13px 12px;
-  border: none;
-  background: transparent;
-  border-radius: 9px;
-  text-align: left;
-}
-.cg-sh-drawer-item:hover { background: var(--sh-panel-alt); }
-.cg-sh-drawer-item.is-active { background: var(--sh-tint); }
-.cg-sh-drawer-item-main { display: flex; align-items: center; gap: 13px; flex: 1; }
-.cg-sh-drawer-ic { width: 24px; text-align: center; font-size: 16px; color: var(--sh-text-2); display: flex; justify-content: center; }
-.cg-sh-drawer-item.is-active .cg-sh-drawer-ic { color: var(--sh-accent); }
-.cg-sh-drawer-label { font: 600 15px var(--sh-font); color: var(--sh-text-panel); flex: 1; }
-.cg-sh-drawer-item.is-active .cg-sh-drawer-label { color: var(--sh-text); }
-.cg-sh-drawer-sub {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 10px 12px 10px 40px;
-  border: none;
-  background: transparent;
-  border-radius: 8px;
-  text-align: left;
-}
-.cg-sh-drawer-sub.is-selected { background: var(--sh-tint); }
-.cg-sh-drawer-divider { height: 1px; background: var(--sh-divider); margin: 8px; }
-.cg-sh-drawer-upgrade {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 12px;
-  padding: 13px 15px;
-  border-radius: 11px;
-  background: var(--sh-upgrade-bg);
-  border: 1px solid var(--sh-upgrade-border);
-}
-.cg-sh-drawer-foot { padding: 14px 18px; border-top: 1px solid var(--sh-divider); }
-.cg-sh-drawer-signout {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  border: none;
-  background: none;
-  padding: 0;
-  font: 600 13px var(--sh-font);
-  color: var(--sh-danger);
-}
-.cg-sh-drawer-signout .cg-sh-drawer-ic { color: var(--sh-danger-ic); width: auto; }
-.cg-sh-drawer-signout--in { color: var(--sh-accent); }
-
-/* ── Responsive switch ─────────────────────────────────────────────────── */
-@media (max-width: 899px) {
-  .cg-sh-desktop { display: none; }
-  .cg-sh-mobile { display: flex; }
-  .cg-sh-inner { padding-inline: 14px; }
-  .cg-sh { margin-bottom: 0.75rem; }
-}
 
 /* ──────────────────────────────────────────────────────────────────────────
    Mobile/tablet iconography pass (2026-08)
@@ -12727,275 +11928,24 @@ html[data-theme="dark"] .cg-sh-pop {
   .db-csv-close-btn { min-width: 44px; min-height: 44px; padding: 0; }
 }
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   Feedback button (FeedbackButton.tsx) — a global floating "Send feedback"
-   FAB + modal mirroring the Mimir desktop app's feedback widget. The modal
-   itself reuses the cg-set-modal-* chrome (see the "Modals" block earlier in
-   this file); cg-fb-* covers only the feedback-specific inner markup. Both
-   the FAB and modal panel carry `.cg-cd` so they inherit the --cd-* theme
-   tokens even though FeedbackButton mounts at the App root, outside any
-   page's own .cg-cd tree.
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-/* Deliberately quieter than .cd-collection-fab's solid accent pill (2026-09-19,
-   operator call) — this is a secondary/utility action, not the page's primary
-   one, so it shouldn't compete with "Add to collection" for the eye. A muted
-   surface pill with a soft shadow reads as available-but-optional; the accent
-   only shows up as a hover/focus cue. */
-.cg-fb-fab {
-  position: fixed;
-  left: 20px;
-  bottom: 20px;
-  z-index: 55; /* above page content, below the sticky header/modals (60) and mobile tab bar (90) */
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--cd-border);
-  border-radius: 999px;
-  padding: 12px 16px 12px 14px;
-  background: var(--cd-surface);
-  color: var(--cd-text-2);
-  font: 700 12px "Space Grotesk";
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-}
-.cg-fb-fab:hover {
-  background: var(--cd-accent-soft);
-  color: var(--cd-text);
-  border-color: var(--cd-accent);
-}
-.cg-fb-fab-label { white-space: nowrap; }
-
-/* Modal panel width; body layout is a simple gapped column. */
-.cg-fb-modal { max-width: 460px; }
-.cg-fb-body { display: flex; flex-direction: column; gap: 16px; }
-
-.cg-fb-section { display: flex; flex-direction: column; gap: 9px; }
-.cg-fb-section-label {
-  font: 700 10px "Space Mono";
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--cd-muted);
-}
-
-.cg-fb-typegrid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-.cg-fb-type-btn {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  border: 1px solid var(--cd-border);
-  border-radius: 10px;
-  background: var(--cd-surface);
-  padding: 11px 12px;
-  cursor: pointer;
-  color: var(--cd-text-2);
-  font: 600 12px "Space Grotesk";
-  text-align: left;
-}
-.cg-fb-type-btn:hover { border-color: var(--cd-accent); }
-.cg-fb-type-btn.is-selected {
-  border-color: var(--cd-accent);
-  color: var(--cd-text);
-  background: var(--cd-accent-soft);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cd-accent) 25%, transparent);
-}
-.cg-fb-type-btn svg { flex: none; color: inherit; }
-
-.cg-fb-textarea {
-  width: 100%;
-  min-height: 92px;
-  resize: vertical;
-  border: 1px solid var(--cd-border);
-  border-radius: 8px;
-  background: var(--cd-surface);
-  padding: 10px 12px;
-  font: 500 13px/1.5 "Space Grotesk";
-  color: var(--cd-text);
-}
-.cg-fb-textarea::placeholder { color: var(--cd-muted); }
-.cg-fb-textarea:focus {
-  outline: none;
-  border-color: var(--cd-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cd-accent) 14%, transparent);
-}
-
-.cg-fb-diagnostics {
-  border: 1px solid var(--cd-border);
-  border-radius: 8px;
-}
-.cg-fb-diagnostics summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  cursor: pointer;
-  list-style: none;
-  font: 600 12px "Space Grotesk";
-  color: var(--cd-text-2);
-}
-.cg-fb-diagnostics summary::-webkit-details-marker { display: none; }
-.cg-fb-diagnostics-note {
-  font: 600 10px "Space Mono";
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--cd-muted);
-}
-.cg-fb-diagnostics-list {
-  margin: 0;
-  padding: 0 12px 12px 28px;
-  font: 500 11px/1.6 "Space Grotesk";
-  color: var(--cd-muted);
-}
-
-.cg-fb-success {
-  margin: 6px 0;
-  padding: 14px;
-  text-align: center;
-  border-radius: 8px;
-  background: var(--cd-positive-soft);
-  color: var(--cd-positive);
-  font: 700 13px "Space Grotesk";
-}
-
-.cg-fb-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.cg-fb-hint { font: 600 11px "Space Mono"; color: var(--cd-muted); }
-.cg-fb-footer-actions { display: flex; gap: 9px; }
-
-/* Mobile: the bottom tab bar was removed (D3), so the FAB sits at the normal
-   corner offset (plus safe-area). Drop the text label so the button stays a
-   thumb-sized circle instead of a wide pill crowding the corner. */
-@media (max-width: 899px) {
-  .cg-fb-fab {
-    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-    left: 14px;
-    padding: 13px;
-    min-width: 44px;
-    min-height: 44px;
-  }
-  .cg-fb-fab-label { display: none; }
-}
-
 /* ══════════════════════════════════════════════════════════════════════════
    Collaborative binders
    ──────────────────────────────────────────────────────────────────────────
-   Two surfaces:
-     .cg-bs-*     BinderSwitcher, inside the header's My Collection dropdown
-                  and the mobile drawer. Rides the header's --sh-* tokens and
-                  reuses .cg-sh-viewrow for the rows themselves.
+   (BinderSwitcher is styled in header.css.)
      .cg-binder-* BinderManagePanel, at the top of /collection. Rides the
                   Ledger --cd-* tokens (it renders inside .cg-cd).
    ══════════════════════════════════════════════════════════════════════════ */
 
-/* ── Binder switcher (header) ─────────────────────────────────────────────── */
-
-.cg-bs { display: block; }
-
-.cg-bs-sep {
-  height: 1px;
-  margin: 4px 0;
-  background: var(--sh-divider, var(--sh-border));
-}
-
-/* "Archived" / "You" — a qualifier on a name, never the name itself. */
+/* "Archived" / "You": a qualifier on a name, never the name itself. */
 .cg-bs-tag {
   margin-left: 7px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--sh-panel-alt, rgba(128, 128, 128, 0.14));
-  font: 700 8px var(--sh-mono, var(--font-mono));
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--sh-text-2, var(--cd-muted));
+  padding: 1px 8px;
+  border-radius: 99px;
+  border: 1px solid currentColor;
+  font: 700 11px var(--font-body);
+  color: var(--cg-text-muted);
   vertical-align: middle;
 }
-
-.cg-bs-note {
-  margin: 4px 12px 6px;
-  font: 500 11px var(--sh-font, var(--font-body));
-  color: var(--sh-text-2, var(--cd-muted));
-}
-.cg-bs-note--error { color: var(--cg-error, #e53e3e); }
-
-.cg-bs-newrow { padding: 0 6px 6px; }
-
-.cg-bs-new {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 9px 12px;
-  border: none;
-  background: transparent;
-  border-radius: 8px;
-  text-align: left;
-  cursor: pointer;
-  font: 600 12px var(--sh-font, var(--font-body));
-  color: var(--sh-accent, var(--cd-accent));
-}
-.cg-bs-new:hover { background: var(--sh-panel-alt, rgba(128, 128, 128, 0.1)); }
-
-.cg-bs-form { display: flex; flex-direction: column; gap: 7px; padding: 6px 6px 2px; }
-
-.cg-bs-input {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--sh-border, var(--cd-border));
-  border-radius: 7px;
-  background: var(--sh-panel, var(--cd-panel));
-  color: var(--sh-text, var(--cd-text));
-  font: 500 12px var(--sh-font, var(--font-body));
-  outline: none;
-}
-.cg-bs-input:focus { border-color: var(--sh-accent, var(--cd-accent)); }
-
-.cg-bs-visrow { display: flex; gap: 6px; }
-
-.cg-bs-vis {
-  flex: 1;
-  padding: 6px 8px;
-  border: 1px solid var(--sh-border, var(--cd-border));
-  border-radius: 6px;
-  background: transparent;
-  cursor: pointer;
-  font: 700 9px var(--sh-mono, var(--font-mono));
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--sh-text-2, var(--cd-muted));
-}
-.cg-bs-vis.is-active {
-  background: var(--sh-accent, var(--cd-accent));
-  border-color: var(--sh-accent, var(--cd-accent));
-  color: var(--sh-on-accent, #ffffff);
-}
-
-.cg-bs-formactions { display: flex; gap: 6px; }
-
-.cg-bs-btn {
-  flex: 1;
-  padding: 7px 10px;
-  border: 1px solid var(--sh-border, var(--cd-border));
-  border-radius: 6px;
-  background: transparent;
-  cursor: pointer;
-  font: 700 10px var(--sh-mono, var(--font-mono));
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--sh-text-2, var(--cd-muted));
-}
-.cg-bs-btn--primary {
-  background: var(--sh-accent, var(--cd-accent));
-  border-color: var(--sh-accent, var(--cd-accent));
-  color: var(--sh-on-accent, #ffffff);
-}
-.cg-bs-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-
-/* ── Pending transfer banners (inside BinderSwitcher) ─────────────────────── */
-
-.cg-bs-transfers { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px 6px; border-bottom: 1px solid var(--sh-panel-border, rgba(128,128,128,.18)); margin-bottom: 4px; }
-.cg-bs-transfer { background: var(--sh-panel-alt, rgba(128,128,128,.07)); border-radius: 6px; padding: 9px 10px 8px; display: flex; flex-direction: column; gap: 7px; }
-.cg-bs-transfer-copy { margin: 0; font-size: 12px; line-height: 1.45; color: var(--sh-text, var(--cg-text-base)); }
-.cg-bs-transfer-actions { display: flex; gap: 6px; }
 
 /* ── Binder manage panel (/collection) ────────────────────────────────────── */
 
@@ -14494,7 +13444,7 @@ html[data-theme="dark"] .cg-binder-archived {
 }
 
 .cg-sets-tile-name {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 0.95rem;
   color: var(--cg-text);
 }
@@ -15032,68 +13982,11 @@ html.cg-native {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Side padding is SYMMETRIC (the larger inset on both sides): the header's
-   full-bleed breakout (margin-inline: calc(50% - 50vw)) assumes the body's
-   content box is centred in the viewport, and an asymmetric inset would slide
-   the whole header sideways off-screen. */
-html.cg-native body {
-  --cg-native-side: max(1rem, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
-  padding-left: var(--cg-native-side);
-  padding-right: var(--cg-native-side);
-  padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
-}
-
-/* Global header: its background extends under the status bar; content starts
-   below it. Sticky top:0 keeps the padded band in place while scrolling. */
-html.cg-native .cg-sh {
-  padding-top: env(safe-area-inset-top, 0px);
-}
-html.cg-native .cg-sh-inner {
-  padding-left: max(28px, env(safe-area-inset-left, 0px));
-  padding-right: max(28px, env(safe-area-inset-right, 0px));
-}
-@media (max-width: 900px) {
-  html.cg-native .cg-sh-inner {
-    padding-left: max(14px, env(safe-area-inset-left, 0px));
-    padding-right: max(14px, env(safe-area-inset-right, 0px));
-  }
-}
-
 /* /auth and /reset-password render without the global header. */
 html.cg-native .app-shell--auth {
   padding-top: calc(2rem + env(safe-area-inset-top, 0px));
 }
 
-/* Mobile drawer: clear the status bar, home indicator and landscape notch. */
-html.cg-native .cg-sh-drawer {
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
-}
-
-/* Floating controls: clear the home indicator in every width (the >900px
-   desktop offsets apply on a landscape Pro Max) and the landscape notch. */
-html.cg-native .cg-fb-fab {
-  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-  left: calc(20px + env(safe-area-inset-left, 0px));
-}
-html.cg-native .cd-collection-fab {
-  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
-  right: calc(20px + env(safe-area-inset-right, 0px));
-}
-@media (max-width: 900px) {
-  html.cg-native .cg-fb-fab {
-    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-    left: calc(14px + env(safe-area-inset-left, 0px));
-  }
-  html.cg-native .cd-collection-fab {
-    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
-    right: calc(14px + env(safe-area-inset-right, 0px));
-  }
-}
-html.cg-native .cg-toaster {
-  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-}
 html.cg-native .cg-cd-bottomnav {
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);

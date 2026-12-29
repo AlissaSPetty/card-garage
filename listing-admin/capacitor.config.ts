@@ -22,8 +22,8 @@ const config: CapacitorConfig = {
     // CSS pads with env(safe-area-inset-*) (viewport-fit=cover in index.html).
     contentInset: "never",
     // Shown behind the page before first paint and during any overscroll —
-    // the dark-theme page colour, matching the launch screen.
-    backgroundColor: "#191623",
+    // the dark-theme page colour (--cx-bg in src/ui/tokens.css).
+    backgroundColor: "#101014",
   },
   plugins: {
     SplashScreen: {

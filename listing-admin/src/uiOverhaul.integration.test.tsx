@@ -11,7 +11,7 @@
  *
  * Every OTHER page component is stubbed to a marker div (App.test.tsx's
  * convention) because this file's job is the shell + Home/Sets routes + the
- * domain switch + search + research tabs + the alerts %-disabled contract —
+ * domain + search + research tabs + the alerts %-disabled contract —
  * not re-testing AlertsPage/CollectionPage/etc, which have their own suites.
  */
 import type { Session } from "@supabase/supabase-js";
@@ -20,6 +20,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { writeDomain } from "./domainScope";
 import ResearchTabs, { type ResearchTab } from "./ResearchTabs";
 
 // ---------------------------------------------------------------------------
@@ -99,20 +100,6 @@ vi.mock("./useHeaderBadges", () => ({
   useDealsBadgeCount: () => 0,
   useAlertsBadgeCount: () => 0,
 }));
-// The binder popover's portal/anchor machinery is irrelevant here — the
-// popover is never opened, so BinderSwitcher (its child) never actually
-// mounts (matches SiteHeader.test.tsx's reasoning).
-vi.mock("./ui", () => ({
-  useDismiss: () => {},
-  useAnchoredPopover: () => ({
-    pos: null,
-    ref: { current: null },
-    open: () => {},
-    close: () => {},
-    isOpen: false,
-  }),
-  AnchoredPopover: () => null,
-}));
 vi.mock("./activeCollection", () => ({
   useActiveCollection: () => ({
     collectionId: null,
@@ -140,7 +127,7 @@ vi.mock("./useDealFinder", () => ({
 // Chrome / pages outside this file's scope — stub to marker divs, mirroring
 // App.test.tsx. HomePage and SetsDirectoryPage are deliberately NOT stubbed:
 // they're the two new routes under test.
-vi.mock("./FeedbackButton", () => ({ default: () => null }));
+vi.mock("./FeedbackDialog", () => ({ default: () => null }));
 vi.mock("./AuthPage", () => ({ default: () => <div>auth-page</div> }));
 vi.mock("./CardDetailPage", () => ({ default: () => <div>card-detail-page</div> }));
 vi.mock("./AdminPage", () => ({ default: () => <div>admin-page</div> }));
@@ -196,92 +183,45 @@ afterEach(() => {
 });
 
 // ---------------------------------------------------------------------------
-// 1. Shell/nav (Phase 2)
+// 1. Shell/nav
 // ---------------------------------------------------------------------------
-describe("App shell — nav (Phase 2)", () => {
-  it("renders Home, Sets, My Collection, Deals, Price alerts on a public browse route", async () => {
+describe("App shell — nav", () => {
+  it("renders the five places on a public browse route", async () => {
     renderApp("/deals");
     await waitFor(() => {
       expect(screen.getByText("deals-page")).toBeInTheDocument();
     });
-    expect(screen.getAllByRole("link", { name: "Home" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: "Sets" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: "Deals" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: "Price alerts" }).length).toBeGreaterThan(0);
-    // "My Collection" is the persistent binder control's accessible name
-    // (D2) — logged-out it's a sign-in link, still carrying the label.
-    expect(screen.getAllByLabelText(/My Collection/).length).toBeGreaterThan(0);
+    for (const name of ["Home", "Sets", "Search", "Collection", "Deals"]) {
+      expect(screen.getAllByRole("link", { name }).length).toBeGreaterThan(0);
+    }
+    expect(screen.queryByRole("button", { name: "Sealed" })).toBeNull();
   });
 
-  it("shows the Cards/Sealed domain switch on a public browse route (D1)", async () => {
-    renderApp("/deals");
+  it.each(["/auth", "/reset-password"])("shows no header or bottom nav on %s", async (path) => {
+    renderApp(path);
     await waitFor(() => {
-      expect(screen.getByText("deals-page")).toBeInTheDocument();
+      expect(screen.getByText(/auth-page|reset-password-page/)).toBeInTheDocument();
     });
-    expect(screen.getAllByRole("button", { name: "Cards" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: "Sealed" }).length).toBeGreaterThan(0);
-  });
-
-  it("does not render the mobile bottom tab bar (D3)", async () => {
-    const { container } = renderApp("/deals");
-    await waitFor(() => {
-      expect(screen.getByText("deals-page")).toBeInTheDocument();
-    });
-    expect(container.querySelector(".cg-sh-tabbar")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+    expect(screen.queryByRole("banner")).toBeNull();
   });
 });
 
 // ---------------------------------------------------------------------------
-// 2. Domain switch (D1)
+// 2. Domain
 // ---------------------------------------------------------------------------
-describe("Domain switch (D1)", () => {
-  it("toggling Cards/Sealed persists to localStorage and updates every consumer", async () => {
-    renderApp("/deals");
-    await waitFor(() => {
-      expect(screen.getByText("deals-page")).toBeInTheDocument();
-    });
-
-    // Default domain is "cards" — nothing stored yet.
-    expect(localStorage.getItem("listing-admin-domain")).toBeNull();
-
-    const sealedButtons = screen.getAllByRole("button", { name: "Sealed" });
-    fireEvent.click(sealedButtons[0]);
-
-    await waitFor(() => {
-      expect(localStorage.getItem("listing-admin-domain")).toBe("sealed");
-    });
-    // Every domain-switch instance (desktop/mobile) reflects the new state
-    // via aria-pressed — the shared useDomain hook re-renders every consumer,
-    // not just the one that was clicked. Wrapped in waitFor: this now
-    // exercises a real second instance (the mobile switch, added alongside
-    // the desktop one), and asserting synchronously right after an unrelated
-    // waitFor (the localStorage check above) assumes every subscriber's
-    // cross-instance re-render has already committed by that exact point —
-    // true in most runs, but a real source of CI-only flakiness once a
-    // second consumer existed to race against (caught via a CI failure that
-    // did not reproduce locally across several full-suite runs).
-    await waitFor(() => {
-      for (const btn of screen.getAllByRole("button", { name: "Sealed" })) {
-        expect(btn).toHaveAttribute("aria-pressed", "true");
-      }
-      for (const btn of screen.getAllByRole("button", { name: "Cards" })) {
-        expect(btn).toHaveAttribute("aria-pressed", "false");
-      }
-    });
-  });
-
-  it("a domain-dependent surface (Home) re-renders when the domain changes", async () => {
+// The header switch is gone; HomePage still reads domainScope.ts until it is
+// rebuilt.
+describe("Domain (cards / sealed)", () => {
+  it("Home re-renders when the domain changes", async () => {
     renderApp("/");
-    // Cards domain (default): Top24Carousel section mounts.
     await waitFor(() => {
       expect(screen.getByTestId("top24-carousel")).toBeInTheDocument();
     });
     expect(screen.queryByText("Notable sealed products")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Sealed" })[0]);
+    act(() => writeDomain("sealed"));
 
-    // Sealed domain: Top24Carousel (cards-only) is replaced by the sealed
-    // highlights section — a real, visible domain-dependent change.
     await waitFor(() => {
       expect(screen.getByText("Notable sealed products")).toBeInTheDocument();
     });

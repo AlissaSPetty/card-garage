@@ -10,11 +10,10 @@ import {
   usePendingTransfers,
   useRejectTransfer,
 } from "./useBinder";
-import { IconPlus } from "./ui";
+import { Btn, Field, IconCheck, IconPlus, Note, Segmented } from "./ui";
 
 /**
- * BinderSwitcher — the collection picker inside the header's "My Collection"
- * dropdown.
+ * BinderSwitcher — the binder list inside the header's "Your binders" sheet.
  *
  * Renders the personal collection, every binder the user is a member of, and a
  * "New binder" affordance. Picking one writes the app-wide active collection id
@@ -30,7 +29,7 @@ import { IconPlus } from "./ui";
 
 type Props = {
   session: Session;
-  /** Called after the user picks a collection — lets the header close its menu. */
+  /** Called after the user picks a collection — lets the header close its sheet. */
   onPicked?: () => void;
 };
 
@@ -113,174 +112,165 @@ export default function BinderSwitcher({ session, onPicked }: Props) {
     );
   }
 
-  return (
-    <div className="cg-bs">
-      <div className="cg-sh-pop-eyebrow">Collection</div>
+  const visibilityOptions = [
+    { value: "private", label: "Private" },
+    { value: "public", label: "Public" },
+  ] as const;
 
+  return (
+    <div className="cx-bs">
       {pendingTransfers && pendingTransfers.length > 0 && (
-        <div className="cg-bs-transfers" role="region" aria-label="Pending binder transfers">
+        <div role="region" aria-label="Pending binder transfers">
           {pendingTransfers.map((t) => {
             const err = transferErrors[t.id];
             const accepting = acceptTransfer.isPending && acceptTransfer.variables === t.id;
             const rejecting = rejectTransfer.isPending && rejectTransfer.variables === t.id;
             const busy = accepting || rejecting;
+            const fail = (e: unknown) =>
+              setTransferErrors((prev) => ({ ...prev, [t.id]: binderErrorMessage(e) }));
             return (
-              <div key={t.id} className="cg-bs-transfer">
-                <p className="cg-bs-transfer-copy">
-                  You&apos;ve been offered ownership of{" "}
-                  <strong>&ldquo;{t.collection_name}&rdquo;</strong>.
-                </p>
+              <Note
+                key={t.id}
+                title={<>You&apos;ve been offered &ldquo;{t.collection_name}&rdquo;.</>}
+                actions={
+                  <>
+                    <Btn
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => {
+                        setTransferErrors((prev) => ({ ...prev, [t.id]: "" }));
+                        acceptTransfer.mutate(t.id, {
+                          onSuccess: () => {
+                            // Land on the newly-owned binder.
+                            writeActiveCollectionId(t.collection_id);
+                            onPicked?.();
+                          },
+                          onError: fail,
+                        });
+                      }}
+                    >
+                      {accepting ? "Accepting…" : "Accept"}
+                    </Btn>
+                    <Btn
+                      size="sm"
+                      variant="quiet"
+                      disabled={busy}
+                      onClick={() => {
+                        setTransferErrors((prev) => ({ ...prev, [t.id]: "" }));
+                        rejectTransfer.mutate(t.id, { onError: fail });
+                      }}
+                    >
+                      {rejecting ? "Declining…" : "Decline"}
+                    </Btn>
+                  </>
+                }
+              >
+                You&apos;d become the owner.
                 {err && (
-                  <p className="cg-bs-note cg-bs-note--error" role="alert">
+                  <p className="cx-error" role="alert">
                     {err}
                   </p>
                 )}
-                <div className="cg-bs-transfer-actions">
-                  <button
-                    type="button"
-                    className="cg-bs-btn cg-bs-btn--primary"
-                    disabled={busy}
-                    onClick={() => {
-                      setTransferErrors((prev) => ({ ...prev, [t.id]: "" }));
-                      acceptTransfer.mutate(t.id, {
-                        onSuccess: () => {
-                          // Land on the newly-owned binder.
-                          writeActiveCollectionId(t.collection_id);
-                          onPicked?.();
-                        },
-                        onError: (e) =>
-                          setTransferErrors((prev) => ({
-                            ...prev,
-                            [t.id]: binderErrorMessage(e),
-                          })),
-                      });
-                    }}
-                  >
-                    {accepting ? "Accepting…" : "Accept"}
-                  </button>
-                  <button
-                    type="button"
-                    className="cg-bs-btn"
-                    disabled={busy}
-                    onClick={() => {
-                      setTransferErrors((prev) => ({ ...prev, [t.id]: "" }));
-                      rejectTransfer.mutate(t.id, {
-                        onError: (e) =>
-                          setTransferErrors((prev) => ({
-                            ...prev,
-                            [t.id]: binderErrorMessage(e),
-                          })),
-                      });
-                    }}
-                  >
-                    {rejecting ? "Declining…" : "Decline"}
-                  </button>
-                </div>
-              </div>
+              </Note>
             );
           })}
         </div>
       )}
 
-      <div className="cg-sh-viewrows">
-        <button
-          type="button"
-          className={`cg-sh-viewrow${personalActive ? " is-selected" : ""}`}
+      <div>
+        <BinderRow
+          name="My Collection"
+          sub="Just you"
+          active={personalActive}
           onClick={() => pick(personal?.id ?? null)}
-        >
-          <span className="cg-sh-dot" />
-          <span className="cg-sh-viewrow-label">My Collection</span>
-          {personalActive && <span className="cg-sh-check">✓</span>}
-        </button>
-
-        {binders.map((binder) => {
-          const isActive = binder.id === activeId;
-          const isArchived = binder.archived_at != null;
-          return (
-            <button
-              key={binder.id}
-              type="button"
-              className={`cg-sh-viewrow${isActive ? " is-selected" : ""}`}
-              onClick={() => pick(binder.id)}
-            >
-              <span className="cg-sh-dot" />
-              <span className="cg-sh-viewrow-label">
-                {binder.name}
-                {isArchived && <span className="cg-bs-tag">Archived</span>}
-              </span>
-              {isActive && <span className="cg-sh-check">✓</span>}
-            </button>
-          );
-        })}
-
-        {isLoading && binders.length === 0 && (
-          <p className="cg-bs-note">Loading binders…</p>
-        )}
+        />
+        {binders.map((binder) => (
+          <BinderRow
+            key={binder.id}
+            name={binder.name}
+            sub={binderSub(binder)}
+            active={binder.id === activeId}
+            onClick={() => pick(binder.id)}
+          />
+        ))}
+        {isLoading && binders.length === 0 && <p className="cx-hint">Loading binders…</p>}
         {/* A failed read must not look like "you have no binders". */}
-        {error != null && (
-          <p className="cg-bs-note cg-bs-note--error">Couldn&apos;t load your binders.</p>
-        )}
+        {error != null && <p className="cx-error">Couldn&apos;t load your binders.</p>}
       </div>
 
-      <div className="cg-bs-newrow">
-        {creating ? (
-          <form className="cg-bs-form" onSubmit={submitCreate}>
-            <input
-              className="cg-bs-input"
-              type="text"
-              value={name}
-              autoFocus
-              maxLength={80}
-              placeholder="Binder name"
-              aria-label="Binder name"
-              onChange={(e) => setName(e.target.value)}
-            />
-            <div className="cg-bs-visrow" role="group" aria-label="Binder visibility">
-              <button
-                type="button"
-                className={`cg-bs-vis${visibility === "private" ? " is-active" : ""}`}
-                aria-pressed={visibility === "private"}
-                onClick={() => setVisibility("private")}
-              >
-                Private
-              </button>
-              <button
-                type="button"
-                className={`cg-bs-vis${visibility === "public" ? " is-active" : ""}`}
-                aria-pressed={visibility === "public"}
-                onClick={() => setVisibility("public")}
-              >
-                Public
-              </button>
-            </div>
-            {createError && <p className="cg-bs-note cg-bs-note--error">{createError}</p>}
-            <div className="cg-bs-formactions">
-              <button
-                type="submit"
-                className="cg-bs-btn cg-bs-btn--primary"
-                disabled={name.trim() === "" || createBinder.isPending}
-              >
-                {createBinder.isPending ? "Creating…" : "Create"}
-              </button>
-              <button
-                type="button"
-                className="cg-bs-btn"
-                onClick={() => {
-                  setCreating(false);
-                  setCreateError(null);
-                }}
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        ) : (
-          <button type="button" className="cg-bs-new" onClick={() => setCreating(true)}>
-            <IconPlus size={13} aria-hidden />
-            <span>New binder</span>
-          </button>
-        )}
-      </div>
+      {creating ? (
+        <form onSubmit={submitCreate}>
+          <Field
+            label="Binder name"
+            value={name}
+            autoFocus
+            maxLength={80}
+            placeholder="Shiny hunt"
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Segmented
+            label="Binder visibility"
+            options={visibilityOptions}
+            value={visibility}
+            onChange={setVisibility}
+          />
+          {createError && (
+            <p className="cx-error" role="alert">
+              {createError}
+            </p>
+          )}
+          <Btn type="submit" block disabled={name.trim() === ""} busy={createBinder.isPending}>
+            {createBinder.isPending ? "Making it…" : "Make binder"}
+          </Btn>
+          <Btn
+            variant="quiet"
+            block
+            onClick={() => {
+              setCreating(false);
+              setCreateError(null);
+            }}
+          >
+            Cancel
+          </Btn>
+        </form>
+      ) : (
+        <button type="button" className="cx-link cx-bs-new" onClick={() => setCreating(true)}>
+          <IconPlus size={24} aria-hidden />
+          New binder
+        </button>
+      )}
     </div>
+  );
+}
+
+function binderSub(b: MyCollection): string {
+  if (b.archived_at != null) return "Archived, read only";
+  if (b.role === "collaborator") return "Shared with you, you can add cards";
+  return b.visibility === "public" ? "Anyone with the link can see it" : "Private";
+}
+
+function BinderRow({
+  name,
+  sub,
+  active,
+  onClick,
+}: {
+  name: string;
+  sub: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className="cx-row cx-row--tap" aria-pressed={active} onClick={onClick}>
+      <span className="cx-row-main">
+        <span className="cx-row-title">{name}</span>
+        <span className="cx-row-sub">{sub}</span>
+      </span>
+      {active && (
+        <span className="cx-tick" aria-hidden="true">
+          <IconCheck size={17} strokeWidth={3.4} />
+        </span>
+      )}
+    </button>
   );
 }

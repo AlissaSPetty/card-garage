@@ -40,10 +40,6 @@ vi.mock("./useBinder", () => ({
   useRejectTransfer: () => ({ mutate: vi.fn(), isPending: false, variables: undefined }),
 }));
 
-vi.mock("./ui", () => ({
-  IconPlus: () => null,
-}));
-
 const session = { user: { id: "user-1" } } as unknown as Session;
 
 function Harness() {
