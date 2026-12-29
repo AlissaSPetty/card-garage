@@ -401,8 +401,7 @@ describe("CardDetailPage: boxes", () => {
   it("is about a box: no card number, no graded copies", async () => {
     given({ card: BOX, soldComps: [] });
     renderPage();
-    await screen.findByRole("heading", { level: 1 });
-    expect(section("About this box")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "About this box" })).toBeInTheDocument();
     expect(screen.queryByText("4/102")).toBeNull();
     expect(screen.queryByText("Graded")).toBeNull();
     // No row yet means it's waiting for its first check, not that it never gets one.
