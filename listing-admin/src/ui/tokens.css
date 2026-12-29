@@ -1,0 +1,379 @@
+/* The app's design tokens (docs/design/collector-redesign/README.md).
+ *
+ * Loaded AFTER styles.css, so the bridge at the bottom re-points every older
+ * --cg-* / --pk-* / --neutral-* token at these values.
+ *
+ * Three layers:
+ *   1. The colour block, per html[data-primary]. The same in light and dark.
+ *   2. The page, per html[data-theme] and colour. Also applied to .cx-surface,
+ *      which restores page colours for something raised over a block (a menu in
+ *      the header, for example).
+ *   3. .cx-on-block (Hero, header, Unlock) re-points the contextual tokens
+ *      (ink, muted, link, raised, line, tint, fill, up) at the block.
+ * Components read only the contextual tokens, so they work in both places.
+ *
+ * Every pair is contrast-checked by primaryColor.test.ts. */
+
+/* ── 1. Colour block ─────────────────────────────────────────────────────── */
+html:root,
+html[data-primary="cobalt"] {
+  --cx-block: #3339e0;
+  --cx-on-block: #ffffff;
+  --cx-on-block-muted: #dfe1ff;
+  --cx-block-inset: #282caf;
+  --cx-block-pill: #5257e5;
+  --cx-block-line: #6c70e9;
+  --cx-btn: #ffffff;
+  --cx-btn-ink: #1b1fa8;
+}
+html[data-primary="bubblegum"] {
+  --cx-block: #ff85b8;
+  --cx-on-block: #2b0717;
+  --cx-on-block-muted: #570f30;
+  --cx-block-inset: #ffa0c8;
+  --cx-block-pill: #df72a0;
+  --cx-block-line: #c4628b;
+  --cx-btn: #2b0717;
+  --cx-btn-ink: #ffffff;
+}
+html[data-primary="tangerine"] {
+  --cx-block: #ff7f3b;
+  --cx-on-block: #2a0e02;
+  --cx-on-block-muted: #4f1c05;
+  --cx-block-inset: #ff9b66;
+  --cx-block-pill: #df6e32;
+  --cx-block-line: #c35f2b;
+  --cx-btn: #2a0e02;
+  --cx-btn-ink: #ffffff;
+}
+html[data-primary="violet"] {
+  --cx-block: #6d28d9;
+  --cx-on-block: #ffffff;
+  --cx-on-block-muted: #eadcff;
+  --cx-block-inset: #551fa9;
+  --cx-block-pill: #8348df;
+  --cx-block-line: #9664e4;
+  --cx-btn: #ffffff;
+  --cx-btn-ink: #4a1599;
+}
+html[data-primary="aqua"] {
+  --cx-block: #54d3d6;
+  --cx-on-block: #04282b;
+  --cx-on-block-muted: #0b4347;
+  --cx-block-inset: #7adddf;
+  --cx-block-pill: #48b9bc;
+  --cx-block-line: #3ea3a6;
+  --cx-btn: #04282b;
+  --cx-btn-ink: #ffffff;
+}
+html[data-primary="raspberry"] {
+  --cx-block: #b0164f;
+  --cx-on-block: #ffffff;
+  --cx-on-block-muted: #ffe0ea;
+  --cx-block-inset: #89113e;
+  --cx-block-pill: #bc3969;
+  --cx-block-line: #c65780;
+  --cx-btn: #ffffff;
+  --cx-btn-ink: #7d0b35;
+}
+
+/* ── 2. Page ─────────────────────────────────────────────────────────────── */
+html:root,
+html .cx-surface {
+  --cx-ink: #17171c;
+  --cx-muted: #55555f;
+  --cx-raised: #ffffff;
+  --cx-up: #14704a;
+  --cx-danger: #b3261e;
+  --cx-fill: var(--cx-block);
+  --cx-on-fill: var(--cx-on-block);
+  --cx-focus: var(--cx-link);
+}
+html[data-theme="dark"],
+html[data-theme="dark"] .cx-surface {
+  --cx-bg: #101014;
+  --cx-ink: #f5f5fa;
+  --cx-muted: #b2b2c0;
+  --cx-raised: #1b1b22;
+  --cx-line: #32323d;
+  --cx-track: #32323d;
+  --cx-up: #8fe6bd;
+  --cx-danger: #ffb4ab;
+}
+html:root,
+html .cx-surface,
+html[data-primary="cobalt"],
+html[data-primary="cobalt"] .cx-surface {
+  --cx-bg: #f3f3fd;
+  --cx-line: #c1c2e2;
+  --cx-track: #c1c2e2;
+  --cx-link: #3339e0;
+  --cx-tint: #e7e7fb;
+}
+html[data-theme="dark"],
+html[data-theme="dark"] .cx-surface,
+html[data-theme="dark"][data-primary="cobalt"],
+html[data-theme="dark"][data-primary="cobalt"] .cx-surface {
+  --cx-bg: #101014;
+  --cx-line: #32323d;
+  --cx-track: #32323d;
+  --cx-link: #aab4ff;
+  --cx-tint: #181941;
+}
+html[data-primary="bubblegum"],
+html[data-primary="bubblegum"] .cx-surface {
+  --cx-bg: #fff8fb;
+  --cx-line: #e2cedb;
+  --cx-track: #e2cedb;
+  --cx-link: #b3195f;
+  --cx-tint: #fff0f6;
+}
+html[data-theme="dark"][data-primary="bubblegum"],
+html[data-theme="dark"][data-primary="bubblegum"] .cx-surface {
+  --cx-bg: #101014;
+  --cx-line: #32323d;
+  --cx-track: #32323d;
+  --cx-link: #ff9fc8;
+  --cx-tint: #452a38;
+}
+html[data-primary="tangerine"],
+html[data-primary="tangerine"] .cx-surface {
+  --cx-bg: #fff7f3;
+  --cx-line: #e2cdc7;
+  --cx-track: #e2cdc7;
+  --cx-link: #a84300;
+  --cx-tint: #fff0e7;
+}
+html[data-theme="dark"][data-primary="tangerine"],
+html[data-theme="dark"][data-primary="tangerine"] .cx-surface {
+  --cx-bg: #101014;
+  --cx-line: #32323d;
+  --cx-track: #32323d;
+  --cx-link: #ffa273;
+  --cx-tint: #45281d;
+}
+html[data-primary="violet"],
+html[data-primary="violet"] .cx-surface {
+  --cx-bg: #f6f2fd;
+  --cx-line: #cabfe1;
+  --cx-track: #cabfe1;
+  --cx-link: #6d28d9;
+  --cx-tint: #ede5fa;
+}
+html[data-theme="dark"][data-primary="violet"],
+html[data-theme="dark"][data-primary="violet"] .cx-surface {
+  --cx-bg: #101014;
+  --cx-line: #32323d;
+  --cx-track: #32323d;
+  --cx-link: #c6a5ff;
+  --cx-tint: #24153f;
+}
+html[data-primary="aqua"],
+html[data-primary="aqua"] .cx-surface {
+  --cx-bg: #f5fcfd;
+  --cx-line: #c6dbe0;
+  --cx-track: #c6dbe0;
+  --cx-link: #0a6c70;
+  --cx-tint: #eafafa;
+}
+html[data-theme="dark"][data-primary="aqua"],
+html[data-theme="dark"][data-primary="aqua"] .cx-surface {
+  --cx-bg: #101014;
+  --cx-line: #32323d;
+  --cx-track: #32323d;
+  --cx-link: #7be3e5;
+  --cx-tint: #1f3b3f;
+}
+html[data-primary="raspberry"],
+html[data-primary="raspberry"] .cx-surface {
+  --cx-bg: #faf1f4;
+  --cx-line: #d5bcca;
+  --cx-track: #d5bcca;
+  --cx-link: #b0164f;
+  --cx-tint: #f6e3ea;
+}
+html[data-theme="dark"][data-primary="raspberry"],
+html[data-theme="dark"][data-primary="raspberry"] .cx-surface {
+  --cx-bg: #101014;
+  --cx-line: #32323d;
+  --cx-track: #32323d;
+  --cx-link: #ff9dbd;
+  --cx-tint: #331121;
+}
+
+/* ── 3. On the block ─────────────────────────────────────────────────────── */
+.cx-on-block {
+  --cx-bg: var(--cx-block);
+  --cx-ink: var(--cx-on-block);
+  --cx-muted: var(--cx-on-block-muted);
+  --cx-link: var(--cx-on-block);
+  --cx-up: var(--cx-on-block);
+  --cx-danger: var(--cx-on-block);
+  --cx-raised: var(--cx-block-inset);
+  --cx-tint: var(--cx-block-inset);
+  --cx-track: var(--cx-block-inset);
+  --cx-line: var(--cx-block-line);
+  --cx-fill: var(--cx-btn);
+  --cx-on-fill: var(--cx-btn-ink);
+  --cx-focus: var(--cx-on-block);
+}
+
+/* ── Fonts, sizes, safe areas ────────────────────────────────────────────── */
+html:root {
+  --font-display: "Hepta Slab", Rockwell, Georgia, serif;
+  --font-body: "Figtree", system-ui, -apple-system, sans-serif;
+  /* No mono face any more. Prices use Figtree with tabular-nums. */
+  --font-mono: var(--font-body);
+
+  /* env() is 0 on the web; nativeShell.ts turns on viewport-fit=cover in the app. */
+  --cx-safe-top: env(safe-area-inset-top, 0px);
+  --cx-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --cx-gutter: max(20px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --cx-max: 1120px;
+  /* The sticky header's height. Anything sticky below it uses top: var(--cx-header-h). */
+  --cx-header-h: calc(64px + var(--cx-safe-top));
+  /* Space to leave at the bottom of a page. Grows when the bottom nav is on screen. */
+  --cx-nav-h: var(--cx-safe-bottom);
+  --cx-radius-hero: 28px;
+  --cx-radius-sheet: 26px;
+  --cx-radius: 14px;
+  --cx-radius-control: 10px;
+  --cx-radius-card: 4.6% / 3.3%;
+  --cx-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --cx-shadow-pop: 0 12px 36px rgba(0, 0, 0, 0.28);
+}
+@media (max-width: 899px) {
+  html.cx-has-nav { --cx-nav-h: calc(68px + var(--cx-safe-bottom)); }
+}
+@media (min-width: 900px) {
+  html:root { --cx-header-h: calc(72px + var(--cx-safe-top)); }
+}
+
+/* ── Bridge for the older tokens ─────────────────────────────────────────── */
+/* Also on the block and .cx-surface, so an older component placed inside one
+   resolves these against the right colours. */
+html:root,
+html[data-theme="dark"],
+html .cx-on-block,
+html .cx-surface {
+  --cg-bg: var(--cx-bg);
+  --cg-surface: var(--cx-raised);
+  --cg-surface-2: var(--cx-raised);
+  --cg-surface-hi: color-mix(in srgb, var(--cx-raised) 90%, var(--cx-ink));
+  --cg-text: var(--cx-ink);
+  --cg-text-muted: var(--cx-muted);
+  --cg-meta: var(--cx-muted);
+  --cg-label: var(--cx-ink);
+  --cg-border: var(--cx-line);
+  --cg-accent: var(--cx-link);
+  --cg-accent-hover: var(--cx-ink);
+  --cg-accent-gray: var(--cx-muted);
+  --cg-accent-soft: var(--cx-tint);
+  --cg-tcg-accent: var(--cx-link);
+  --cg-action: var(--cx-fill);
+  --cg-action-ink: var(--cx-on-fill);
+  --cg-action-hover: color-mix(in srgb, var(--cx-fill) 88%, var(--cx-on-fill));
+  --cg-success: var(--cx-up);
+  --cg-danger: var(--cx-danger);
+  --cg-danger-ink: var(--cx-bg);
+  --cg-photo: var(--cx-tint);
+  --cg-trim: var(--cx-fill);
+  --cg-petrol: var(--cx-fill);
+  --cg-label-bg: var(--cx-tint);
+
+  --surface: var(--cx-raised);
+  --bg-page: var(--cx-bg);
+  --border-subtle: var(--cx-line);
+  --neutral-950: var(--cx-ink);
+  --neutral-900: var(--cx-ink);
+  --neutral-800: var(--cx-ink);
+  --neutral-700: var(--cx-muted);
+  --neutral-600: var(--cx-muted);
+  --neutral-500: var(--cx-muted);
+  --neutral-400: color-mix(in srgb, var(--cx-muted) 70%, var(--cx-bg));
+  --neutral-200: var(--cx-line);
+  --neutral-100: color-mix(in srgb, var(--cx-line) 40%, var(--cx-raised));
+  --neutral-50: color-mix(in srgb, var(--cx-line) 18%, var(--cx-raised));
+
+  --pk-blue-900: var(--cx-ink);
+  --pk-blue-800: var(--cx-link);
+  --pk-blue-700: var(--cx-link);
+  --pk-blue-600: var(--cx-link);
+  --pk-blue-100: var(--cx-tint);
+  --pk-blue-50: var(--cx-tint);
+  --pk-yellow-500: var(--cx-link);
+  --pk-yellow-400: var(--cx-link);
+  --pk-yellow-100: var(--cx-tint);
+  --pk-green-700: var(--cx-up);
+  --pk-green-100: color-mix(in srgb, var(--cx-up) 16%, transparent);
+  --pk-red-700: var(--cx-danger);
+  --pk-red-100: color-mix(in srgb, var(--cx-danger) 14%, transparent);
+
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-panel: 14px;
+  --radius-control: 10px;
+  --radius-search: 12px;
+  --radius-art: 6px;
+  --shadow-sm: none;
+  --shadow-card: none;
+  --shadow-md: var(--cx-shadow-pop);
+
+  --btn-padding: 0.65rem 1.1rem;
+  --btn-radius: 10px;
+  --btn-border: 1.5px solid transparent;
+  --btn-bg: var(--cx-fill);
+  --btn-text: var(--cx-on-fill);
+  --btn-font: var(--font-body);
+  --btn-font-weight: 700;
+  --btn-secondary-bg: transparent;
+  --btn-secondary-text: var(--cx-ink);
+  --btn-secondary-border: 1.5px solid var(--cx-line);
+  --btn-secondary-bg-hover: var(--cx-tint);
+}
+
+/* The /collection "Ledger" layer, which used to hardcode dark colours. */
+html .cg-cd,
+html[data-theme="dark"] .cg-cd {
+  --cd-surface: var(--cx-raised);
+  --cd-panel: var(--cx-raised);
+  --cd-sunken: var(--cx-bg);
+  --cd-fill: var(--cx-tint);
+  --cd-border: var(--cx-line);
+  --cd-text: var(--cx-ink);
+  --cd-text-2: var(--cx-muted);
+  --cd-muted: var(--cx-muted);
+  --cd-label: var(--cx-ink);
+  --cd-accent: var(--cx-link);
+  --cd-accent-hover: var(--cx-ink);
+  --cd-on-accent: var(--cx-bg);
+  --cd-accent-soft: var(--cx-tint);
+  --cd-accent-line: color-mix(in srgb, var(--cx-link) 40%, var(--cx-bg));
+  --cd-positive: var(--cx-up);
+  --cd-positive-soft: color-mix(in srgb, var(--cx-up) 14%, var(--cx-raised));
+  --cd-positive-line: color-mix(in srgb, var(--cx-up) 30%, var(--cx-raised));
+  --cd-negative: var(--cx-danger);
+  --cd-negative-soft: color-mix(in srgb, var(--cx-danger) 14%, var(--cx-raised));
+  --cd-seg-accent: var(--cx-link);
+  --cd-seg-positive: var(--cx-up);
+  --cd-radius: 14px;
+  --cd-radius-sm: 8px;
+  background: transparent;
+}
+
+/* A data URI can't read a token, so the select arrow has one value per theme. */
+html:root { --cg-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2355555f' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+html[data-theme="dark"] { --cg-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b2b2c0' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+
+/* ── Page base ───────────────────────────────────────────────────────────── */
+html:root,
+html[data-theme="dark"] {
+  color-scheme: light;
+  color: var(--cx-ink);
+  background: var(--cx-bg);
+  font-family: var(--font-body);
+  scroll-padding-top: calc(var(--cx-header-h) + 16px);
+  -webkit-text-size-adjust: 100%;
+}
+html[data-theme="dark"] { color-scheme: dark; }

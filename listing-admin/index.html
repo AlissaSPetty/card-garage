@@ -4,9 +4,37 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Card Garage — Pokémon TCG price tracker</title>
-    <!-- Fonts are self-hosted (src/fonts.css + public/fonts/, 2026-07-19) —
-         the old render-blocking fonts.googleapis.com stylesheet delayed first
-         paint AND script execution by 200ms–1.2s of third-party variance. -->
+    <meta name="theme-color" content="#3339e0" />
+    <script>
+      // Set light/dark and the user's colour before the first paint. Same keys
+      // and values as src/theme.ts and src/primaryColor.ts (primaryColor.test.ts
+      // runs this script to check).
+      (function () {
+        var root = document.documentElement;
+        var blocks = {
+          cobalt: "#3339e0",
+          bubblegum: "#ff85b8",
+          tangerine: "#ff7f3b",
+          violet: "#6d28d9",
+          aqua: "#54d3d6",
+          raspberry: "#b0164f",
+        };
+        var theme = null;
+        var primary = null;
+        try {
+          theme = localStorage.getItem("listing-admin-theme");
+          primary = localStorage.getItem("listing-admin-primary");
+        } catch (e) {}
+        if (theme !== "dark" && theme !== "light") {
+          theme = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        if (!Object.prototype.hasOwnProperty.call(blocks, primary)) primary = "cobalt";
+        root.dataset.theme = theme;
+        root.dataset.primary = primary;
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", blocks[primary]);
+      })();
+    </script>
+    <!-- Fonts are self-hosted: src/fonts.css + public/fonts/. -->
     <link rel="preconnect" href="%VITE_SUPABASE_URL%" crossorigin />
     <script>
       // Early-boot fetch (2026-07-19): start the dashboard's default-filter
