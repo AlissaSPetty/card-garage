@@ -187,7 +187,7 @@ rounds from $100 up, for changes and totals. A card's own price keeps its cents 
 </Unlock>
 ```
 
-`Unlock` shows only "This is part of a paid plan." in the iPhone app; add no other upgrade copy next to it.
+`Unlock` shows only "Part of a paid plan" and `nativeNote` in the iPhone app; add no other upgrade copy next to it.
 `ErrorState` ends with a link to the feedback sheet. Open that sheet from anywhere with
 `openFeedback()` from `./feedback`.
 

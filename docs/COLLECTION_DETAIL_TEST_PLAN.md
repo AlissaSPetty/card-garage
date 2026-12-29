@@ -1,5 +1,7 @@
 # `/collection` detail page — test plan (2026-07-26)
 
+> Superseded by the collector redesign (2026-12-29, `docs/design/collector-redesign/`); the screens it describes no longer exist.
+
 Companion to `TEMP_HANDOFF_COLLECTION_DETAIL_2026-07-26.md`. The page ships with 70 automated
 cases (52 metrics + 10 holdings + 8 page) and **has never been opened against real data**. This
 file is the checklist for closing that gap: §1 is the manual pass, §2 is the DB-backed suite that

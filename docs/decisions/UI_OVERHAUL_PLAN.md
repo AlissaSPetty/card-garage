@@ -1,5 +1,7 @@
 # UI Overhaul — Build Plan (2026-09-14)
 
+> The look and layout here were superseded on 2026-12-29 by `docs/design/collector-redesign/`.
+
 Source of truth for the `09-14-ui-overhaul` workstream. Built from the `Card Garage UI Handoff`
 (`HANDOFF.md` + `source/mockup.fragment.html`) and the operator decisions recorded below. ICs build
 to **this** file; the handoff is visual/interaction reference only, real product rules win.

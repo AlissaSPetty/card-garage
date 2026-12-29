@@ -1,5 +1,7 @@
 # UI Overhaul — Manual QA Test Plan
 
+> Superseded by the collector redesign (2026-12-29, `docs/design/collector-redesign/`); the screens it describes no longer exist.
+
 Browser pass for the `09-14-ui-overhaul` branch (see `docs/decisions/UI_OVERHAUL_PLAN.md`).
 **Not yet run** — this is the checklist to run before landing. Automated coverage lives in
 `listing-admin/src/uiOverhaul.integration.test.tsx` + the per-component specs; this covers what

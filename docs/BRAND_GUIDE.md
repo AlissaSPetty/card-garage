@@ -56,5 +56,5 @@ off when the device asks for less.
 
 ## iPhone app
 
-No prices, trials or upgrade links (App Store 3.1.1), only "This is part of a paid plan." Status bar text
+No prices, trials or upgrade links (App Store 3.1.1), only "Part of a paid plan" and what the feature does. Status bar text
 follows the block's text colour.
