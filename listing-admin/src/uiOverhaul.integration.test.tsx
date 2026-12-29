@@ -97,7 +97,6 @@ vi.mock("./settings/useAccountSettings", () => ({
   useProfile: () => ({ data: null }),
 }));
 vi.mock("./useHeaderBadges", () => ({
-  useDealsBadgeCount: () => 0,
   useAlertsBadgeCount: () => 0,
 }));
 vi.mock("./activeCollection", () => ({

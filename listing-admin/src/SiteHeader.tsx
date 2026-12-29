@@ -6,7 +6,7 @@ import { signInPath } from "./authRedirect";
 import { useIsOperator } from "./useIsOperator";
 import { useProfile } from "./settings/useAccountSettings";
 import { avatarInitials } from "./settings/settingsModel";
-import { useDealsBadgeCount, useAlertsBadgeCount } from "./useHeaderBadges";
+import { useAlertsBadgeCount } from "./useHeaderBadges";
 import { useActiveCollection } from "./activeCollection";
 import {
   useDismiss,
@@ -64,29 +64,20 @@ function badgeText(n: number): string {
  * fixed bar at the bottom (shown below 900px). CSS hides one of them, so only
  * one is ever in the accessibility tree.
  */
-function NavLinks({ active, dealsCount }: { active: NavKey | null; dealsCount: number }) {
-  return NAV.map(({ key, to, label, icon: Icon }) => {
-    const count = key === "deals" ? dealsCount : 0;
-    return (
-      <Link
-        key={key}
-        to={to}
-        className="cx-nav-link"
-        aria-current={active === key ? "page" : undefined}
-        aria-label={count > 0 ? `${label}, ${badgeText(count)}` : label}
-      >
-        <span className="cx-nav-ic">
-          <Icon />
-          {count > 0 && (
-            <span className="cx-badge" aria-hidden="true">
-              {badgeText(count)}
-            </span>
-          )}
-        </span>
-        <span className="cx-nav-label">{label}</span>
-      </Link>
-    );
-  });
+function NavLinks({ active }: { active: NavKey | null }) {
+  return NAV.map(({ key, to, label, icon: Icon }) => (
+    <Link
+      key={key}
+      to={to}
+      className="cx-nav-link"
+      aria-current={active === key ? "page" : undefined}
+    >
+      <span className="cx-nav-ic">
+        <Icon />
+      </span>
+      <span className="cx-nav-label">{label}</span>
+    </Link>
+  ));
 }
 
 /** The binder's name. Opens the binder list in a sheet. */
@@ -218,7 +209,6 @@ function ProfileMenu({
 export default function SiteHeader({ session, theme, setTheme, onSignOut }: Props) {
   const location = useLocation();
   const active = activeNavFor(location.pathname);
-  const dealsCount = useDealsBadgeCount();
   const search = useLiveSearch({ isHeader: true });
 
   useEffect(() => {
@@ -239,7 +229,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
           </Link>
           {session && <BinderPill session={session} />}
           <nav className="cx-topnav" aria-label="Main">
-            <NavLinks active={active} dealsCount={dealsCount} />
+            <NavLinks active={active} />
           </nav>
           <SearchCombobox
             variant="desktop"
@@ -261,7 +251,7 @@ export default function SiteHeader({ session, theme, setTheme, onSignOut }: Prop
         </div>
       </header>
       <nav className="cx-bottomnav" aria-label="Main">
-        <NavLinks active={active} dealsCount={dealsCount} />
+        <NavLinks active={active} />
       </nav>
     </>
   );

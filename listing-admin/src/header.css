@@ -154,7 +154,6 @@ html[data-theme="dark"] .cx-bottomnav { box-shadow: none; }
   line-height: 1.2;
 }
 .cx-bottomnav [aria-current="page"] { color: var(--cx-link); }
-.cx-bottomnav .cx-badge { top: -5px; left: 15px; box-shadow: 0 0 0 2px var(--cx-raised); }
 
 @media (min-width: 900px) {
   .cx-bottomnav { display: none; }
@@ -171,10 +170,7 @@ html[data-theme="dark"] .cx-bottomnav { box-shadow: none; }
   }
   .cx-topnav .cx-nav-link:hover { text-decoration: underline; text-underline-offset: 5px; }
   .cx-topnav [aria-current="page"] { background: var(--cx-block-pill); }
-  .cx-topnav .cx-nav-ic svg,
-  .cx-topnav .cx-nav-ic:not(:has(.cx-badge)) { display: none; }
-  .cx-topnav .cx-nav-link { flex-direction: row-reverse; }
-  .cx-topnav .cx-badge { position: static; }
+  .cx-topnav .cx-nav-ic { display: none; }
 }
 /* Signed in, the binder pill leads. The wordmark joins it when there is room. */
 .cx-wordmark--wide { display: none; }

@@ -19,7 +19,7 @@ import SiteHeader from "./SiteHeader";
 import { SearchField } from "./SearchCombobox";
 import { EMPTY_NAME_SUGGESTIONS, type GroupedNameSuggestions, type NameSuggestionRow } from "./nameSuggestions";
 
-const account = vi.hoisted(() => ({ isOperator: false, deals: 0, alerts: 0 }));
+const account = vi.hoisted(() => ({ isOperator: false, alerts: 0 }));
 vi.mock("./useIsOperator", () => ({
   useIsOperator: () => ({ isOperator: account.isOperator, isOperatorReady: true }),
 }));
@@ -27,7 +27,6 @@ vi.mock("./settings/useAccountSettings", () => ({
   useProfile: () => ({ data: null }),
 }));
 vi.mock("./useHeaderBadges", () => ({
-  useDealsBadgeCount: () => account.deals,
   useAlertsBadgeCount: () => account.alerts,
 }));
 // The list inside the binder sheet has its own suite (BinderSwitcher.test.tsx).
@@ -244,7 +243,6 @@ const signedIn = {
 
 afterEach(() => {
   account.isOperator = false;
-  account.deals = 0;
   account.alerts = 0;
   native.purchasesAllowed = true;
 });
@@ -368,11 +366,9 @@ describe("bottom nav", () => {
     expect([...current].map((a) => a.textContent)).toEqual([label]);
   });
 
-  it("marks nothing on /alerts, and shows the deals count", () => {
-    account.deals = 120;
+  it("marks nothing on /alerts", () => {
     const { container } = render(<Harness initialPath="/alerts" />);
     expect(bar(container).querySelector("[aria-current]")).toBeNull();
-    expect(within(bar(container)).getByRole("link", { name: "Deals, 99+" })).toBeInTheDocument();
   });
 
   it("reserves its space only while it is mounted", () => {
