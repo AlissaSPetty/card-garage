@@ -303,8 +303,14 @@ export default function EverythingPage({ session }: { session: Session }) {
   );
 }
 
+/** Every copy has a price saved, so taking one away already asks. */
+function allPriced({ lots = [], quantity }: PortfolioLine): boolean {
+  return lots.every((l) => l.priceCents != null) && lots.reduce((n, l) => n + l.quantity, 0) >= quantity;
+}
+
 /** Plus and minus on a tile. Taking away the last copy asks first. */
 function useQuantityEdit(userId: string, target: ReturnType<typeof useActiveCollection>) {
+  const { removeOne } = useAddCard();
   const raw = useCollectionAdjust(userId, target);
   const graded = useGradedCollectionAdjust(userId, target);
   const [asking, setAsking] = useState<PortfolioLine | null>(null);
@@ -312,6 +318,16 @@ function useQuantityEdit(userId: string, target: ReturnType<typeof useActiveColl
 
   const write = (line: PortfolioLine, delta: number) => {
     setError(null);
+    if (delta < 0 && target.isPersonal) {
+      // Also takes out the saved row behind the copy, and asks if it has a price.
+      removeOne(
+        { id: line.cardId, name: line.name, card_number: line.cardNumber },
+        line.gradingCompany != null && line.grade != null
+          ? { company: line.gradingCompany, grade: line.grade }
+          : { finish: line.cardType },
+      );
+      return;
+    }
     const onError = () => setError(`We couldn’t change ${lineName(line)}. Try again.`);
     if (line.gradingCompany != null && line.grade != null) {
       graded.mutate(
@@ -326,7 +342,7 @@ function useQuantityEdit(userId: string, target: ReturnType<typeof useActiveColl
     asking,
     error,
     change: (line: PortfolioLine, delta: number) =>
-      line.quantity + delta <= 0 ? setAsking(line) : write(line, delta),
+      line.quantity + delta <= 0 && !(target.isPersonal && allPriced(line)) ? setAsking(line) : write(line, delta),
     confirm: () => {
       if (asking) write(asking, -asking.quantity);
       setAsking(null);

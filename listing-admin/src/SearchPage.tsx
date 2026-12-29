@@ -9,6 +9,7 @@ import {
   fetchPokemonDashboardGrid,
   fetchSealedDashboardGrid,
   type CardSortOption,
+  type DashboardGridQueryResult,
   type SealedSortOption,
   type PokemonCardImageRow,
 } from "./pokemonDashboardGridFetch";
@@ -33,6 +34,8 @@ import {
   type CatalogFilters,
   type FilterSection,
 } from "./FilterSheet";
+import { ownedTakenOut } from "./fillEmptyPages";
+import { OwnedLoadError } from "./OwnedLoadError";
 import { ProductTile } from "./ProductTile";
 import { useOwnedStepper } from "./useOwnedStepper";
 import { useSetsDirectory } from "./useSetsDirectory";
@@ -68,6 +71,20 @@ type Props = {
 const STEP = 24;
 /** PostgREST returns at most 1,000 rows. */
 const MAX_STEPS = 40;
+/** "Missing" can come back empty because everything read is owned: read this many more steps at once… */
+const EMPTY_STEPS = 5;
+/** …without being asked, up to this step. Then there is a Show more button. */
+const AUTO_STEPS = 11;
+
+/** What a section read: `more` = there is more to read, `allOwned` = every row read is owned. */
+function reading(data: DashboardGridQueryResult | undefined, page: number) {
+  const fetched = data?.fetched ?? data?.rows.length ?? 0;
+  return {
+    more: fetched < (data?.total ?? 0) && fetched >= page * STEP,
+    allOwned: data?.rows.length === 0 && ownedTakenOut(data),
+  };
+}
+const nextStep = (page: number, allOwned: boolean) => Math.min(MAX_STEPS, page + (allOwned ? EMPTY_STEPS : 1));
 
 // How long after a header pick the scroll-to-results latch may still
 // re-assert once the data lands. Bounded so a very slow response can never
@@ -241,6 +258,10 @@ export default function SearchPage({ session }: Props) {
     setSuggestionOptOut((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
   }, [trimmed]);
   const suggestionOptedOut = suggestionOptOut.includes(trimmed);
+  const ownedFailed = Boolean(userId) && owned.isError;
+  /** "Have" and "Missing" mean nothing until we know what is owned. */
+  const cantFilter = ownedFailed && ownedFilter !== "all";
+  const ownedReady = ownedFilter === "all" || !(owned.isPending || owned.isError);
   const ownedScope = ownedFilter !== "all" ? ownedCardIds.length : 0;
 
   const singlesLadder = useSearchLadder({
@@ -285,7 +306,7 @@ export default function SearchPage({ session }: Props) {
       ownedFilter,
       ownedFilter !== "all" ? ownedCardIds : [],
     ],
-    enabled: enabled && seriesResolved,
+    enabled: enabled && seriesResolved && ownedReady,
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
@@ -326,7 +347,7 @@ export default function SearchPage({ session }: Props) {
       ownedFilter,
       ownedFilter !== "all" ? ownedCardIds : [],
     ],
-    enabled: enabled && seriesResolved,
+    enabled: enabled && seriesResolved && ownedReady,
     staleTime: 1000 * 60 * 5,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
@@ -350,10 +371,11 @@ export default function SearchPage({ session }: Props) {
   });
 
   // ── Feed each section's outcome back into its ladder ─────────────────────
-  // `settled` is strict, or the ladder climbs on an in-flight or stale answer.
+  // `settled` is strict, or the ladder climbs on an in-flight answer or another
+  // search's. An answer we already had still counts when a later refresh fails.
   // `empty` checks rows too: an estimated count can read 0 next to real rows.
   const singlesSettled =
-    !singlesQuery.isFetching && singlesQuery.isSuccess && !singlesQuery.isPlaceholderData;
+    !singlesQuery.isFetching && singlesQuery.data !== undefined && !singlesQuery.isPlaceholderData;
   const singlesEmpty =
     (singlesQuery.data?.total ?? 0) === 0 && (singlesQuery.data?.rows.length ?? 0) === 0;
   const { reportResult: reportSingles } = singlesLadder;
@@ -362,13 +384,31 @@ export default function SearchPage({ session }: Props) {
   }, [reportSingles, singlesSettled, singlesEmpty, singlesLadder.name, singlesLadder.tier]);
 
   const sealedSettled =
-    !sealedQuery.isFetching && sealedQuery.isSuccess && !sealedQuery.isPlaceholderData;
+    !sealedQuery.isFetching && sealedQuery.data !== undefined && !sealedQuery.isPlaceholderData;
   const sealedEmpty =
     (sealedQuery.data?.total ?? 0) === 0 && (sealedQuery.data?.rows.length ?? 0) === 0;
   const { reportResult: reportSealed } = sealedLadder;
   useEffect(() => {
     reportSealed(sealedSettled, sealedEmpty);
   }, [reportSealed, sealedSettled, sealedEmpty, sealedLadder.name, sealedLadder.tier]);
+
+  // ── "Missing" when everything read so far is owned: read on, within limits ─
+  const singlesRead = reading(singlesQuery.data, singlesPage);
+  const sealedRead = reading(sealedQuery.data, sealedPage);
+  const fillSingles =
+    showCards && !cantFilter && singlesRead.allOwned && singlesSettled && singlesRead.more && singlesPage < AUTO_STEPS;
+  const fillSealed =
+    showBoxes && !cantFilter && sealedRead.allOwned && sealedSettled && sealedRead.more && sealedPage < AUTO_STEPS;
+  useEffect(() => {
+    if (!fillSingles && !fillSealed) return;
+    setParams(
+      (p) => {
+        if (fillSingles) p.set("cpage", String(nextStep(singlesPage, true)));
+        if (fillSealed) p.set("spage", String(nextStep(sealedPage, true)));
+      },
+      { replace: true },
+    );
+  }, [fillSingles, fillSealed, singlesPage, sealedPage, setParams]);
 
   // Zero-result logging, the operator's only sign that search failed: only when
   // the whole ladder came up empty for the words as typed (even if a typo fix
@@ -561,8 +601,14 @@ export default function SearchPage({ session }: Props) {
   const sealedRows = sealedQuery.data?.rows ?? [];
   const singlesTotal = singlesQuery.data?.total ?? 0;
   const sealedTotal = sealedQuery.data?.total ?? 0;
-  const loading = (showCards && singlesQuery.isPending) || (showBoxes && sealedQuery.isPending);
-  const failed = (showCards && singlesQuery.isError) || (showBoxes && sealedQuery.isError);
+  const shownQueries = [...(showBoxes ? [sealedQuery] : []), ...(showCards ? [singlesQuery] : [])];
+  // Trying one section again leaves the other one on screen.
+  const loading =
+    shownQueries.some((x) => x.isPending && x.errorUpdateCount === 0) || shownQueries.every((x) => x.isPending);
+  // A failed refresh keeps its last answer, so only a section with nothing to show has failed.
+  const singlesFailed = showCards && singlesQuery.isError && !singlesQuery.data;
+  const sealedFailed = showBoxes && sealedQuery.isError && !sealedQuery.data;
+  const failed = (!showCards || singlesFailed) && (!showBoxes || sealedFailed);
   // Empty only once nothing further could still turn something up.
   const sectionDone = (settled: boolean, empty: boolean, finished: boolean) =>
     settled && empty && (exactSection !== null || finished);
@@ -570,9 +616,13 @@ export default function SearchPage({ session }: Props) {
     (!showCards || sectionDone(singlesSettled, singlesEmpty, singlesLadder.finished)) &&
     (!showBoxes || sectionDone(sealedSettled, sealedEmpty, sealedLadder.finished));
   const resultCount = (showCards ? singlesTotal : 0) + (showBoxes ? sealedTotal : 0);
-  const sheetCount = loading ? null : resultCount;
+  // The server’s total still counts owned cards that were taken out here.
+  const noCount =
+    loading || cantFilter || singlesFailed || sealedFailed ||
+    (showCards && ownedTakenOut(singlesQuery.data)) || (showBoxes && ownedTakenOut(sealedQuery.data));
+  const sheetCount = noCount ? null : resultCount;
   const summary =
-    onCount === 0 || loading
+    onCount === 0 || noCount
       ? "Cards and boxes"
       : showCards && showBoxes
         ? countLabel(resultCount, "result")
@@ -610,14 +660,24 @@ export default function SearchPage({ session }: Props) {
       extra={cardSet || !c.card_set ? undefined : <span className="hs-quiet">{setDisplayName(c.card_set)}</span>}
     />
   );
-  const more = (shown: number, total: number, page: number, key: string) =>
-    shown < total && shown >= page * STEP && page < MAX_STEPS ? (
+  const more = (read: ReturnType<typeof reading>, page: number, key: string) =>
+    read.more && page < MAX_STEPS ? (
       <div className="sd-more">
-        <Btn variant="outline" onClick={() => setParams((p) => p.set(key, String(page + 1)), { replace: true })}>
+        <Btn variant="outline" onClick={() => setParams((p) => p.set(key, String(nextStep(page, read.allOwned))), { replace: true })}>
           Show more
         </Btn>
       </div>
     ) : null;
+
+  /** In place of the tiles when every row read is owned. */
+  const allOwned = (what: string, read: ReturnType<typeof reading>, settled: boolean, filling: boolean) =>
+    !settled || filling ? (
+      <SkeletonTiles count={6} phoneCols={2} label={`Looking for ${what} you’re missing`} />
+    ) : (
+      <p className="cx-sub">
+        {read.more ? `You have all the ${what} we’ve checked so far.` : `You have all the ${what} that match.`}
+      </p>
+    );
 
   const boxSortParts: { key: BoxKey; dir: SortDir } = {
     key: boxSort.startsWith("price") ? "price" : "release",
@@ -678,12 +738,13 @@ export default function SearchPage({ session }: Props) {
             )}
             {suggestion && <SearchSuggestionNotice suggestion={suggestion} onKeepOriginal={keepOriginalSearchTerm} />}
 
-            {failed ? (
+            {ownedFailed && <OwnedLoadError onRetry={owned.refetch} />}
+
+            {cantFilter ? null : failed ? (
               <ErrorState
                 title="Search didn’t load"
                 onRetry={() => {
-                  void singlesQuery.refetch();
-                  void sealedQuery.refetch();
+                  for (const x of shownQueries) void x.refetch();
                 }}
               />
             ) : nothing ? (
@@ -708,11 +769,17 @@ export default function SearchPage({ session }: Props) {
                 </div>
                 <NewestSet />
               </>
-            ) : loading || resultCount + singlesRows.length + sealedRows.length === 0 ? (
+            ) : loading ||
+              (!singlesFailed && !sealedFailed && shownQueries.every((x) => !x.isPending) &&
+                resultCount + singlesRows.length + sealedRows.length === 0) ? (
               <SkeletonTiles count={6} phoneCols={2} label="Searching" />
             ) : (
               <>
-                {showBoxes && sealedRows.length > 0 && (
+                {sealedFailed && (
+                  <ErrorState title="We can’t load the boxes" onRetry={() => void sealedQuery.refetch()} />
+                )}
+                {showBoxes && sealedQuery.isPending && <SkeletonTiles count={2} phoneCols={2} label="Loading boxes" />}
+                {showBoxes && (sealedRows.length > 0 || sealedRead.allOwned) && (
                   <section aria-label="Boxes and packs">
                     {show === "all" ? (
                       <>
@@ -724,7 +791,14 @@ export default function SearchPage({ session }: Props) {
                             srLabel: `See all ${sealedTotal} boxes and packs`,
                           }}
                         />
-                        <Shelf>{sealedRows.map((c) => boxTile(c, false))}</Shelf>
+                        {sealedRead.allOwned ? (
+                          <>
+                            {allOwned("boxes", sealedRead, sealedSettled, fillSealed)}
+                            {sealedSettled && !fillSealed && more(sealedRead, sealedPage, "spage")}
+                          </>
+                        ) : (
+                          <Shelf>{sealedRows.map((c) => boxTile(c, false))}</Shelf>
+                        )}
                       </>
                     ) : (
                       <>
@@ -743,13 +817,21 @@ export default function SearchPage({ session }: Props) {
                             })
                           }
                         />
-                        <TileGrid phoneCols={2}>{sealedRows.map((c) => boxTile(c, true))}</TileGrid>
-                        {more(sealedRows.length, sealedTotal, sealedPage, "spage")}
+                        {sealedRead.allOwned ? (
+                          allOwned("boxes", sealedRead, sealedSettled, fillSealed)
+                        ) : (
+                          <TileGrid phoneCols={2}>{sealedRows.map((c) => boxTile(c, true))}</TileGrid>
+                        )}
+                        {!fillSealed && more(sealedRead, sealedPage, "spage")}
                       </>
                     )}
                   </section>
                 )}
-                {showCards && singlesRows.length > 0 && (
+                {singlesFailed && (
+                  <ErrorState title="We can’t load the cards" onRetry={() => void singlesQuery.refetch()} />
+                )}
+                {showCards && singlesQuery.isPending && <SkeletonTiles count={6} phoneCols={2} label="Loading cards" />}
+                {showCards && (singlesRows.length > 0 || singlesRead.allOwned) && (
                   <section aria-label="Cards">
                     {show === "all" && (
                       <SectionHead
@@ -773,8 +855,12 @@ export default function SearchPage({ session }: Props) {
                         })
                       }
                     />
-                    <TileGrid phoneCols={2}>{singlesRows.map(cardTile)}</TileGrid>
-                    {more(singlesRows.length, singlesTotal, singlesPage, "cpage")}
+                    {singlesRead.allOwned ? (
+                      allOwned("cards", singlesRead, singlesSettled, fillSingles)
+                    ) : (
+                      <TileGrid phoneCols={2}>{singlesRows.map(cardTile)}</TileGrid>
+                    )}
+                    {!fillSingles && more(singlesRead, singlesPage, "cpage")}
                   </section>
                 )}
               </>

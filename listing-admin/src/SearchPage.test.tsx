@@ -1,4 +1,5 @@
 import { useEffect, type ReactElement } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
@@ -52,13 +53,14 @@ vi.mock("./useOwnedStepper", () => ({ useOwnedStepper: () => () => undefined }))
 vi.mock("./SearchCombobox", () => ({ SearchField: () => <input aria-label="Search" /> }));
 vi.mock("./useSetsDirectory", () => ({ useSetsDirectory: () => ({ groups: [], sets: [] }) }));
 let newestSet: string | null = null;
+let ownedError = false;
 vi.mock("./useSetData", () => ({
   useNewestSetName: () => ({ data: newestSet }),
   useSetCards: (name: string | null) => ({
     data: name ? [{ id: "newest-card", tcgplayer_price_cents: 100 }] : [],
   }),
   useSetBoxes: (names: string[]) => ({ data: names.length ? [{ id: "newest-box" }] : [] }),
-  useOwnedIds: () => ({ ids: [], isPending: false, isError: false, refetch: vi.fn() }),
+  useOwnedIds: () => ({ ids: [], isPending: false, isError: ownedError, refetch: vi.fn() }),
 }));
 const openFeedback = vi.fn();
 vi.mock("./feedback", () => ({ openFeedback: () => openFeedback() }));
@@ -70,6 +72,7 @@ beforeEach(() => {
   seenKeys.length = 0;
   suggestionFor = null;
   newestSet = null;
+  ownedError = false;
   openFeedback.mockReset();
 });
 
@@ -125,13 +128,13 @@ function HistoryButtons() {
 
 function harness(
   path: string,
-  opts: { state?: unknown; navTo?: { to: string; state?: unknown }; qc?: QueryClient } = {},
+  opts: { state?: unknown; navTo?: { to: string; state?: unknown }; qc?: QueryClient; session?: Session } = {},
 ): ReactElement {
   const qc = opts.qc ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return (
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[path]}>
-        <SearchPage session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />
+        <SearchPage session={opts.session ?? null} theme="light" setTheme={() => {}} onSignOut={() => {}} />
         <LocProbe />
         {opts.state !== undefined && <PushOnMount to={path} state={opts.state} />}
         {opts.navTo && <NavTo to={opts.navTo.to} state={opts.navTo.state} />}
@@ -240,6 +243,63 @@ describe("SearchPage", () => {
 
     await waitFor(() => expect(fetchSingles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 48 })));
     expect(screen.getByTestId("loc")).toHaveTextContent("cpage=2");
+  });
+
+  it("counts rows read, not rows left, for Show more under Missing", async () => {
+    fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 60, fetched: 24 });
+    render(harness("/search?q=charizard&tab=cards&cowned=not_owned"));
+    expect(await screen.findByRole("button", { name: "Show more" })).toBeInTheDocument();
+  });
+
+  it("reads past owned cards by itself, a limited number of times, then asks", async () => {
+    fetchSingles.mockImplementation(({ pageSize }: { pageSize: number }) =>
+      Promise.resolve({ rows: [], total: 900, fetched: pageSize }),
+    );
+    render(harness("/search?q=charizard&tab=cards&cowned=not_owned"));
+    expect(await screen.findByText(/You have all the cards we’ve checked so far/)).toBeInTheDocument();
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(fetchSingles.mock.calls.map((c) => c[0].pageSize)).toEqual([24, 144, 264]);
+    expect(screen.queryByText(/No match/)).toBeNull();
+    click("button", "Show more");
+    await waitFor(() => expect(fetchSingles).toHaveBeenLastCalledWith(expect.objectContaining({ pageSize: 384 })));
+  });
+
+  it("shows no Have or Missing list when the collection didn’t load", () => {
+    ownedError = true;
+    render(harness("/search?q=charizard&cowned=not_owned", { session: { user: { id: "u" } } as Session }));
+    expect(screen.getByRole("alert")).toHaveTextContent("We can’t show what you’ve collected");
+    expect(fetchSingles).not.toHaveBeenCalled();
+    expect(screen.queryByText(/No match/)).toBeNull();
+  });
+
+  it("keeps the boxes when only the cards fail, and tries just the cards again", async () => {
+    fetchSingles.mockRejectedValueOnce(new Error("x"));
+    fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
+    fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 1 });
+    render(harness("/search?q=charizard"));
+    expect(await screen.findByText("We can’t load the cards")).toBeInTheDocument();
+    expect(tiles("box")).toEqual(["s1"]);
+    click("button", "Try again");
+    await waitFor(() => expect(tiles("card")).toEqual(["a"]));
+    expect(fetchSealed).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps results on screen when a refresh fails, and one message when both sections fail", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    fetchSingles.mockResolvedValueOnce({ rows: [{ id: "a" }], total: 1 });
+    fetchSealed.mockResolvedValueOnce({ rows: [], total: 1 });
+    fetchSingles.mockRejectedValue(new Error("x"));
+    fetchSealed.mockRejectedValue(new Error("x"));
+    const { unmount } = render(harness("/search?q=charizard", { qc }));
+    await waitFor(() => expect(tiles("card")).toEqual(["a"]));
+    await act(() => qc.refetchQueries());
+    expect(fetchSingles).toHaveBeenCalledTimes(2);
+    expect(tiles("card")).toEqual(["a"]);
+    expect(screen.queryByText(/didn’t load|can’t load/)).toBeNull();
+    unmount();
+    render(harness("/search?q=mew"));
+    expect(await screen.findByText("Search didn’t load")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
   });
 
   it("says nothing matched, offers the name without the number, and a way to report it", async () => {

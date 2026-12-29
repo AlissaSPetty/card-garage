@@ -1,5 +1,5 @@
 import { isSingleCard } from "./catalogKind";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
@@ -644,6 +644,8 @@ export function usePortfolioValuation(
   // portfolio total within ~1s without a full page refetch (POST-08 AC #3).
   const ownedIdsRef = useRef<string[]>([]);
   ownedIdsRef.current = ownedCardIds;
+  // Its own name: the last page’s channel is still closing when the next page opens one.
+  const instance = useId();
   useEffect(() => {
     if (!userId) return;
     let debounce: ReturnType<typeof setTimeout> | null = null;
@@ -656,7 +658,7 @@ export function usePortfolioValuation(
       }, 800);
     };
     const ch = supabase
-      .channel("portfolio_valuation_sold_comps")
+      .channel(`portfolio_valuation_sold_comps:${instance}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "market_sold_comps" },
@@ -670,7 +672,7 @@ export function usePortfolioValuation(
       if (debounce) clearTimeout(debounce);
       void supabase.removeChannel(ch);
     };
-  }, [userId, queryClient]);
+  }, [userId, queryClient, instance]);
 
   const costBasisUnitByKey = useMemo(
     () => averageCostBasisUnitCentsByKey(lotsQuery.data ?? []),

@@ -54,7 +54,8 @@ function FeedbackGate({ session }: { session: Session | null }) {
   if (location.pathname === "/auth" || location.pathname === "/reset-password") {
     return null;
   }
-  return <FeedbackDialog session={session} />;
+  // Keyed by page, so Back closes the sheet.
+  return <FeedbackDialog key={location.pathname} session={session} />;
 }
 
 const HomePage = lazy(() => import("./HomePage"));

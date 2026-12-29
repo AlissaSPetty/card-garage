@@ -63,7 +63,7 @@ function InviteBody({
           Not now
         </Btn>
         <p className="cx-hint bn-center">
-          Is someone in it on a paid plan? Then there’s room for more.{" "}
+          {purchasesAllowed() ? "Is someone in it on a paid plan? Then there’s room for more." : "Some binders have room for more."}{" "}
           <button type="button" className="cx-link" onClick={() => setAnyway(true)}>
             Invite them
           </button>

@@ -291,6 +291,16 @@ describe("SiteHeader signed in", () => {
     expect(document.activeElement).toBe(pill);
   });
 
+  it("closes the binder list when Back changes the page", () => {
+    render(<Harness session={signedIn} />);
+    fireEvent.click(screen.getByText("to-card"));
+    fireEvent.click(screen.getByRole("button", { name: "My Collection, switch binder" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("history-back"));
+    expect(loc()).toBe("/");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("links the bell to /alerts, with the count in its name", () => {
     render(<Harness session={signedIn} />);
     expect(screen.getByRole("link", { name: "Price alerts" })).toHaveAttribute("href", "/alerts");

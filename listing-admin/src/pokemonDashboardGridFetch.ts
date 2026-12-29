@@ -157,6 +157,8 @@ export type PokemonCardImageRow = {
 export type DashboardGridQueryResult = {
   rows: PokemonCardImageRow[];
   total: number;
+  /** Rows the server sent for this page. More than `rows` when owned ones were taken out here. */
+  fetched?: number;
 };
 
 export const SEALED_PRODUCTS_PAGE_SIZE = 25;
@@ -342,11 +344,12 @@ export function fetchSealedDashboardGrid(args: {
     const { data, error, count } = await buildQuery(owned === "owned" ? ownedCardIds : null).range(from, to);
     if (error) throw error;
     let rows = (data ?? []) as unknown as PokemonCardImageRow[];
+    const fetched = rows.length;
     if (owned === "not_owned" && !fits) {
       const mine = new Set(ownedCardIds);
       rows = rows.filter((r) => !mine.has(r.id));
     }
-    return { rows: await withSources(rows), total: count ?? 0 };
+    return { rows: await withSources(rows), total: count ?? 0, fetched };
   };
   return run();
 }
@@ -427,6 +430,8 @@ export type SetValueRankRow = {
   image_url: string | null;
   card_number: string | null;
   tcgplayer_price_cents: number | null;
+  /** For the "asking" label on the set's top cards. */
+  tcgplayer_prices_by_finish: Record<string, unknown> | null;
 };
 
 /**
@@ -442,7 +447,7 @@ export function fetchSetValueRankRows(args: { card_set: string }): Promise<SetVa
   const { card_set } = args;
   return supabase
     .from("pokemon_card_images_with_market_activity")
-    .select("id, rarity, name, image_url, card_number, tcgplayer_price_cents")
+    .select("id, rarity, name, image_url, card_number, tcgplayer_price_cents, tcgplayer_prices_by_finish")
     // Singles (incl. unnumbered, 20261116000000), then narrowed to the set's
     // checklist client-side — numbered-only unless the set has no numbered
     // card (setChecklistRows, catalogKind.ts).
@@ -864,6 +869,9 @@ export function fetchPokemonDashboardGrid(args: {
   // POKEMON_CARDS_PAGE_SIZE after filtering would shift every subsequent
   // page's offset and duplicate rows across pages.
   //
+  // `fetched` tells the pages how many rows were really read, so an all-owned
+  // page keeps loading instead of looking like the end (fillEmptyPages.ts).
+  //
   // The cost is that a page renders short by however many of its rows the user
   // owns — and that is NOT always marginal. Measured 2026-07-26 against a
   // 431-holding fixture whose filtered view was mostly owned: 7 tiles on a
@@ -876,8 +884,8 @@ export function fetchPokemonDashboardGrid(args: {
       .range(from, to)
       .then(({ data, error: e, count }) => {
         if (e) throw e;
-        const rows = ((data ?? []) as PokemonCardImageRow[]).filter((r) => !ownedSet.has(r.id));
-        return { rows, total: count ?? 0 };
+        const all = (data ?? []) as PokemonCardImageRow[];
+        return { rows: all.filter((r) => !ownedSet.has(r.id)), total: count ?? 0, fetched: all.length };
       }) as Promise<DashboardGridQueryResult>;
   }
 

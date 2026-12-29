@@ -7,12 +7,14 @@ import { FilterChips, FilterSheet, countFilters, type CatalogFilters, type Filte
 import { readFilters, writeFilters } from "./filterParams";
 import { cardNumberPrimaryValue, filterAndSortSetCards } from "./setCardFilter";
 import { priceDiscoveryPhase } from "./priceDiscovery";
+import { OwnedLoadError } from "./OwnedLoadError";
 import { ProductTile } from "./ProductTile";
+import { SetSearch } from "./SetSearch";
 import { setDisplayName } from "./setKinds";
 import { isSecretCard, rarityGroups, setTotal } from "./setProgress";
 import { fromSortValue, SORTS, toSortValue, type SortKey } from "./sortOptions";
 import {
-  BackTrail, Btn, EmptyState, ErrorState, Field, FilterButton, formatMoney, Hero, IconSearch, Meter, Note,
+  BackTrail, Btn, EmptyState, ErrorState, FilterButton, formatMoney, Hero, Meter, Note,
   Page, SectionHead, Segmented, SetLogo, Shelf, Skeleton, SkeletonTiles, SortBar, TileGrid,
 } from "./ui";
 import { useCatalogRefresh } from "./useCatalogRefresh";
@@ -174,15 +176,7 @@ function OneSet({
         </Hero>
       }
     >
-      {signedIn && owned.isError && (
-        <Note
-          role="alert"
-          title="We can’t show what you’ve collected"
-          actions={<Btn size="sm" onClick={owned.refetch}>Try again</Btn>}
-        >
-          Your cards are safe. We’re just having trouble reading them right now.
-        </Note>
-      )}
+      {signedIn && owned.isError && <OwnedLoadError onRetry={owned.refetch} />}
       {signedIn && !canAdd && (
         <Note>This binder is archived, so you can look but not add cards.</Note>
       )}
@@ -252,19 +246,12 @@ function OneSet({
                     />
                   </div>
                 )}
-                <div className="hs-find">
-                  <Field
-                    label={<span className="cx-sr">Find in this set</span>}
-                    type="search"
-                    prefix={<IconSearch size={20} />}
-                    placeholder="Name or number"
-                    value={search}
-                    onChange={(e) => {
-                      const q = e.target.value;
-                      update((p) => (q ? p.set("q", q) : p.delete("q")));
-                    }}
-                  />
-                </div>
+                <SetSearch
+                  label="Find in this set"
+                  placeholder="Name or number"
+                  value={search}
+                  onChange={(q) => update((p) => (q ? p.set("q", q) : p.delete("q")))}
+                />
                 <SortBar
                   sticky
                   options={SORT_KEYS.map((k) => SORTS[k])}

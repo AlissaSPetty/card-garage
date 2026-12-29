@@ -9,13 +9,14 @@ import { setPath } from "./setPath";
 import { ownedCount, setTotal, type OwnedInSet, type SetTotal } from "./setProgress";
 import { fromSortValue, toSortValue } from "./sortOptions";
 import {
-  Btn, EmptyState, ErrorState, Field, formatMoney, Hero, IconSearch, ListRow, Meter, Page,
+  Btn, EmptyState, ErrorState, formatMoney, Hero, ListRow, Meter, Page,
   SectionHead, Segmented, Select, SetLogo, Skeleton, SkeletonList, SortBar,
 } from "./ui";
 import { useNewestSetName, useOwnedBySet, useSetCards } from "./useSetData";
 import { useSetTotals } from "./setTotals";
 import { useSetImagesQuery } from "./useSetImages";
 import { useSetsDirectory, type DirectorySet } from "./useSetsDirectory";
+import { SetSearch } from "./SetSearch";
 import "./sets.css";
 
 const KIND_SUB: Record<SetKind, string> = {
@@ -196,7 +197,12 @@ function Directory({
 
       <section aria-labelledby="hs-past">
         <SectionHead id="hs-past" title="Past sets" sub={query ? "Matches from every kind of set" : KIND_SUB[kind]} />
-        <SetSearch value={params.get("q") ?? ""} onChange={(q) => put("q", q)} />
+        <SetSearch
+          label="Find a set"
+          placeholder="Find a set"
+          value={params.get("q") ?? ""}
+          onChange={(q) => put("q", q)}
+        />
         {!query && (
           <div className="hs-tabs">
             <Segmented
@@ -406,30 +412,4 @@ export function about(set: DirectorySet, name: string): string {
     return inName ?? (year ? `Since ${year}` : "Promos");
   }
   return [set.seriesName, year].filter(Boolean).join(", ") || "Boxes only";
-}
-
-function SetSearch({ value, onChange }: { value: string; onChange: (q: string) => void }) {
-  // Kept here too: the router can answer a beat late and drop fast typing.
-  const [text, setText] = useState(value);
-  const [seen, setSeen] = useState(value);
-  if (value !== seen) {
-    setSeen(value);
-    if (value.trim() !== text.trim()) setText(value);
-  }
-  return (
-    <div className="hs-find">
-      <Field
-        label={<span className="cx-sr">Find a set</span>}
-        type="search"
-        prefix={<IconSearch size={20} />}
-        placeholder="Find a set"
-        autoComplete="off"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          onChange(e.target.value);
-        }}
-      />
-    </div>
-  );
 }

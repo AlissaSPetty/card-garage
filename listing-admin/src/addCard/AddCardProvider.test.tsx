@@ -59,6 +59,7 @@ function Buttons({ card }: { card: AddCardTarget }) {
     <>
       <button onClick={() => api.openAdd(card)}>plus</button>
       <button onClick={() => api.removeOne(card)}>minus</button>
+      <button onClick={() => api.openVersions(card)}>versions</button>
       <button onClick={() => api.openDetails(card)}>details</button>
       <button onClick={() => api.openGraded(card)}>graded</button>
       <button onClick={() => go("/auth")}>to auth</button>
@@ -96,12 +97,32 @@ beforeEach(() => {
 
 describe("adding", () => {
   it("adds a one-version card straight away, as that version, and Undo takes it out", async () => {
-    show(session, one);
+    const { signIn } = show(session, one);
+    const rerender = () => signIn({ ...session });
     await tap("plus");
     expect(h.quick).toHaveBeenLastCalledWith({ cardId: "c1", cardType: "Holo", delta: 1 });
     expect(await screen.findByText("Mewtwo added to My Collection")).toBeInTheDocument();
+    // Switching binders in between must not move the Undo to the new one.
+    h.active = { ...h.active, collectionId: "b", binderId: "b", isPersonal: false };
+    rerender();
     await tap("Undo");
-    expect(h.quick).toHaveBeenLastCalledWith({ cardId: "c1", cardType: "Holo", delta: -1 });
+    expect(h.quick).toHaveBeenLastCalledWith({
+      cardId: "c1", cardType: "Holo", delta: -1, target: { collectionId: "p", binderId: null },
+    });
+  });
+
+  it("closes an open sheet when the page changes", async () => {
+    show(session, two);
+    await tap("plus");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await tap("to auth");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("asks which version to take away when several are owned", async () => {
+    show(session, two);
+    await tap("versions");
+    expect(screen.getByRole("dialog", { name: "Which Pikachu?" })).toBeInTheDocument();
   });
 
   it("asks which version when there are several", async () => {

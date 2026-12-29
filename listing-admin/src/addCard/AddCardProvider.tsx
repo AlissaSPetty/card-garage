@@ -12,7 +12,7 @@ import {
 import { useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
-import { useActiveCollection } from "../activeCollection";
+import { useActiveCollection, type CollectionTarget } from "../activeCollection";
 import { collectionKey, useCollectionAdjust, useCollectionQuantities } from "../useCollection";
 import {
   gradedKey,
@@ -69,6 +69,8 @@ export type AddCardApi = {
    * price saved. `kind` defaults to the card's first version.
    */
   removeOne: (card: AddCardTarget, kind?: CopyKind) => void;
+  /** The sheet with a "− 2 +" per version, for a "−" that could mean several. */
+  openVersions: (card: AddCardTarget) => void;
   /** Add one graded copy of a known grade (a stepper on that grade). */
   addGraded: (card: AddCardTarget, grade: { company: string; grade: string }) => void;
   /** The sheet with version, count, price paid and date. */
@@ -88,6 +90,7 @@ const nothing = () => {};
 const INERT: AddCardApi = {
   openAdd: nothing,
   removeOne: nothing,
+  openVersions: nothing,
   addGraded: nothing,
   openDetails: nothing,
   openGraded: nothing,
@@ -187,17 +190,19 @@ export function AddCardProvider({
     return true;
   };
 
-  const changeByOne = (cardId: string, kind: CopyKind, delta: 1 | -1) =>
+  const changeByOne = (cardId: string, kind: CopyKind, delta: 1 | -1, target?: CollectionTarget) =>
     quickAdd.mutateAsync({
       cardId,
       // A graded row's version is a placeholder the database ignores.
       cardType: isGraded(kind) ? "Normal" : kind.finish,
       delta,
       ...(isGraded(kind) ? { gradingCompany: kind.company, grade: kind.grade } : {}),
+      ...(target ? { target } : {}),
     });
 
   const addOne = async (card: AddCardTarget, kind: CopyKind, say: boolean) => {
     const name = cardTitle(card);
+    const target = { collectionId: active.collectionId, binderId: active.binderId };
     try {
       await track(changeByOne(card.id, kind, 1));
     } catch {
@@ -211,7 +216,7 @@ export function AddCardProvider({
     addToast(`${what} added to ${place}`, {
       label: "Undo",
       onClick: () =>
-        void track(changeByOne(card.id, kind, -1)).then(
+        void track(changeByOne(card.id, kind, -1, target)).then(
           () => addToast(`${name} taken out again`),
           () => addToast(`${name} is still in ${place}. Try again.`),
         ),
@@ -313,6 +318,9 @@ export function AddCardProvider({
     latest.current = fns;
   });
 
+  // Going back must not leave a sheet over the page before.
+  useEffect(() => setSheet(null), [pathname]);
+
   // Back from signing up or in: add the card they asked for, once.
   const ready = Boolean(userId) && !active.isResolving && !isAuthPage(pathname);
   useEffect(() => {
@@ -337,6 +345,11 @@ export function AddCardProvider({
     () => ({
       openAdd: (card, finish) => void latest.current.openAdd(card, finish),
       removeOne: (card, kind) => void latest.current.removeOne(card, kind),
+      openVersions: (card) => {
+        if (latest.current.allowed({ card, kind: "add" })) {
+          void latest.current.openForm(card, (full) => ({ is: "versions", card: full }));
+        }
+      },
       addGraded: (card, grade) => {
         if (latest.current.allowed({ card, kind: "graded" })) void latest.current.addOne(card, grade, true);
       },

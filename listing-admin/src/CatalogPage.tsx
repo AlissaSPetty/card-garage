@@ -6,6 +6,8 @@ import { ShowMore, uniqueById } from "./BoxesPage";
 import { useCardRarities } from "./cardRarities";
 import { countFilters, FilterChips, FilterSheet, type CatalogFilters, type FilterSection } from "./FilterSheet";
 import { readFilters, writeFilters } from "./filterParams";
+import { nextPage, ownedTakenOut, useFillEmptyPages } from "./fillEmptyPages";
+import { OwnedLoadError } from "./OwnedLoadError";
 import { fetchPokemonDashboardGrid, POKEMON_CARDS_PAGE_SIZE } from "./pokemonDashboardGridFetch";
 import { ProductTile } from "./ProductTile";
 import { setDisplayName } from "./setKinds";
@@ -47,7 +49,7 @@ export default function CatalogPage({ session }: { session: Session | null }) {
       ...listKey("every-card", filters.owned), filters.series, filters.cardSet, filters.rarity.join("|"), filters.cardNumber,
       filters.trend, filters.owned, ownedIds.join(","), sort.key, sort.dir,
     ],
-    enabled: !(filters.series && setsPending) && !(filters.owned !== "all" && owned.isPending),
+    enabled: !(filters.series && setsPending) && !(filters.owned !== "all" && (owned.isPending || owned.isError)),
     initialPageParam: 1,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
@@ -69,11 +71,16 @@ export default function CatalogPage({ session }: { session: Session | null }) {
         trend: filters.trend === "any" ? "all" : filters.trend,
         signal,
       }),
-    getNextPageParam: (last, pages) =>
-      pages.length * POKEMON_CARDS_PAGE_SIZE < last.total ? pages.length + 1 : undefined,
+    getNextPageParam: (last, pages) => nextPage(last, pages, POKEMON_CARDS_PAGE_SIZE),
   });
   const cards = useMemo(() => uniqueById(query.data?.pages.flatMap((p) => p.rows) ?? []), [query.data]);
-  const total = query.data?.pages[0]?.total ?? null;
+  // Above ID_CHUNK owned ids the server’s total still counts them, so it can’t be shown.
+  const someTakenOut = query.data?.pages.some(ownedTakenOut) ?? false;
+  const total = someTakenOut ? null : (query.data?.pages[0]?.total ?? null);
+  const filling = useFillEmptyPages(query);
+  const ownedFailed = Boolean(userId) && owned.isError;
+  /** "Have" and "Missing" mean nothing until we know what is owned. */
+  const cantFilter = ownedFailed && filters.owned !== "all";
   const sold = useTileSold(cards);
 
   return (
@@ -115,7 +122,8 @@ export default function CatalogPage({ session }: { session: Session | null }) {
         }
       />
 
-      {cards.length > 0 ? (
+      {ownedFailed && <OwnedLoadError onRetry={owned.refetch} />}
+      {cantFilter ? null : cards.length > 0 ? (
         <TileGrid>
           {cards.map((c, i) => (
             <ProductTile
@@ -131,8 +139,12 @@ export default function CatalogPage({ session }: { session: Session | null }) {
         <ErrorState title="We can’t load the cards" onRetry={() => void query.refetch()}>
           This is on us. Try again in a moment.
         </ErrorState>
-      ) : query.isPending ? (
+      ) : query.isPending || filling ? (
         <SkeletonTiles count={9} label="Loading cards" />
+      ) : query.hasNextPage ? (
+        <p className="cx-sub hs-more">You have all the cards we’ve checked so far.</p>
+      ) : someTakenOut ? (
+        <EmptyState title="You have them all">Everything that matches is in your collection.</EmptyState>
       ) : (
         <EmptyState
           title="No cards match"
@@ -141,7 +153,9 @@ export default function CatalogPage({ session }: { session: Session | null }) {
           Try fewer filters.
         </EmptyState>
       )}
-      <ShowMore query={query} shown={cards.length} total={total} />
+      {!cantFilter && !(cards.length === 0 && filling) && (
+        <ShowMore query={query} shown={cards.length} total={total} />
+      )}
 
       <FilterSheet
         open={sheetOpen}
@@ -150,7 +164,7 @@ export default function CatalogPage({ session }: { session: Session | null }) {
         onChange={setFilters}
         sections={sections}
         options={{ series: groups, sets, rarities }}
-        count={query.isFetching ? null : total}
+        count={query.isFetching || cantFilter ? null : total}
       />
     </Page>
   );

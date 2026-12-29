@@ -54,8 +54,11 @@ export function CopiesView({ view }: { view: CardView }) {
       ? (ownedGraded.find((g) => g.company === kind.company && g.grade === kind.grade)?.quantity ?? 0)
       : ownedRaw(kind.finish);
   const lines: Line[] = kinds.flatMap((kind) => {
-    const mine = lots.filter((l) => copyLabel(lotKind(l)) === copyLabel(kind));
-    const extra = unsavedCount(lots, kind, ownedOf(kind));
+    // Another binder only keeps counts. Cards copied into it can bring saved rows
+    // along, and the database takes those out of My Collection's count instead.
+    const saved = active.isPersonal ? lots : [];
+    const mine = saved.filter((l) => copyLabel(lotKind(l)) === copyLabel(kind));
+    const extra = unsavedCount(saved, kind, ownedOf(kind));
     return [
       ...mine.map((lot) => ({ key: lot.id, kind, quantity: lot.quantity, lot })),
       ...(extra > 0 ? [{ key: copyLabel(kind), kind, quantity: extra, lot: null }] : []),

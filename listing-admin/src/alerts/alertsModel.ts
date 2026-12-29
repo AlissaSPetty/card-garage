@@ -1,4 +1,5 @@
 import { stripTrailingCardNumber } from "../catalogTile";
+import { purchasesAllowed } from "../nativePlatform";
 /**
  * alertsModel.ts — pure derivations for the rebuilt Price Alerts page.
  *
@@ -325,6 +326,7 @@ export function friendlyAlertError(message: string): string {
   if (m.includes("duplicate key") || m.includes("unique constraint")) {
     return "You already have that exact alert on this card.";
   }
+  if (!purchasesAllowed() && m.includes("upgrade")) return "Alerts are part of a paid plan.";
   return message;
 }
 

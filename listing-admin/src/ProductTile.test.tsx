@@ -41,6 +41,13 @@ describe("ProductTile", () => {
     expect(screen.getByText(/\$9/)).toBeInTheDocument();
   });
 
+  it("says asking for a box with only a listing, and not for one with a market price", () => {
+    show({ row: row({ tcgplayer_prices_by_finish: { Normal: { market_cents: null, low_cents: 1250 } } }), box: true });
+    expect(screen.getByText("asking")).toBeInTheDocument();
+    show({ row: row({ id: "b" }), box: true });
+    expect(screen.getAllByText("asking")).toHaveLength(1);
+  });
+
   it("labels new and unreleased prices, cards and boxes alike", () => {
     show({ row: row({ set_release_date: "2026-12-20" }) });
     expect(screen.getByText("Still settling")).toBeInTheDocument();

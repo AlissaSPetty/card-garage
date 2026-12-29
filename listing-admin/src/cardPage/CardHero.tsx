@@ -248,7 +248,7 @@ export function EbayButton({ listings, all }: { listings: Listing[]; all: string
   return (
     <div className="cp-ebay">
       {one ? (
-        <Btn href={listings[0].href} target="_blank" rel="noopener noreferrer">
+        <Btn href={listings[0].href} target="_blank" rel="noopener noreferrer nofollow sponsored">
           See it on eBay {from}
         </Btn>
       ) : (

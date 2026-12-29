@@ -24,7 +24,7 @@ export function ListingRow({ view, listing }: { view: CardView; listing: Listing
           size="sm"
           href={listing.href}
           target="_blank"
-          rel="noopener noreferrer"
+          rel="noopener noreferrer nofollow sponsored"
           aria-label={`View on eBay: ${listing.title}`}
         >
           View on eBay

@@ -492,7 +492,7 @@ describe("CardDetailPage: on eBay now", () => {
     expect(screen.getByText(/^Asking prices/)).toBeInTheDocument();
     expect(screen.getByText(/Sponsored links/)).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "View on eBay: Charizard listing 1" });
-    expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+    expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow sponsored");
     expect(screen.getByRole("button", { name: /mark/i })).toBeInTheDocument();
   });
 });
@@ -546,7 +546,7 @@ describe("CardDetailPage: graded prices (paid, migration 20260811000000)", () =>
 describe("CardDetailPage: live updates", () => {
   it("listens for new eBay sales on this card, and stops on the way out", async () => {
     const { unmount } = renderPage();
-    await waitFor(() => expect(mockChannel).toHaveBeenCalledWith(`market_sold_comps:${CARD_ID}`));
+    await waitFor(() => expect(mockChannel).toHaveBeenCalledWith(expect.stringContaining(`market_sold_comps:${CARD_ID}`)));
     unmount();
     expect(mockRemoveChannel).toHaveBeenCalled();
   });

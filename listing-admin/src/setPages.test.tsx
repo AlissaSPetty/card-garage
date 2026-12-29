@@ -7,10 +7,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import BoxesPage from "./BoxesPage";
 import CatalogPage from "./CatalogPage";
 import SetCompletionPage from "./SetCompletionPage";
+import { SetSearch } from "./SetSearch";
 import SetsDirectoryPage from "./SetsDirectoryPage";
 
 const h = vi.hoisted(() => ({
   ids: [] as string[],
+  ownedError: false,
   bySet: new Map<string, unknown>(),
   totals: {} as Record<string, unknown>,
   failed: new Set<string>(),
@@ -55,7 +57,7 @@ vi.mock("./useSetsDirectory", () => ({
 vi.mock("./useSetData", () => ({
   listKey: (name: string) => [name],
   useNewestSetName: () => ({ data: "ME05: New" }),
-  useOwnedIds: () => ({ ids: h.ids, isPending: false, isError: false, refetch: vi.fn() }),
+  useOwnedIds: () => ({ ids: h.ids, isPending: false, isError: h.ownedError, refetch: vi.fn() }),
   useOwnedBySet: () => ({ bySet: h.bySet }),
   useSetCards: () => h.cards,
   useSetBoxes: () => ({ data: h.boxes, isPending: false, isError: false }),
@@ -109,6 +111,7 @@ const cardNames = () => screen.getAllByRole("link").map((l) => l.textContent).fi
 
 beforeEach(() => {
   h.ids = [];
+  h.ownedError = false;
   h.bySet = new Map();
   h.totals = {};
   h.failed = new Set();
@@ -300,6 +303,56 @@ describe("every card", () => {
     });
   });
 
+  // What the grid sends back when every row on the page is owned (more than ID_CHUNK ids).
+  const ownedPage = { rows: [], total: 9000, fetched: 30 };
+
+  it("reads past pages of owned cards by itself until something is missing", async () => {
+    h.grid.mockReset();
+    h.grid.mockResolvedValueOnce(ownedPage).mockResolvedValueOnce(ownedPage);
+    h.grid.mockResolvedValue({ rows: [card("Bea", "2/2", 100)], total: 9000, fetched: 30 });
+    show("/catalog?owned=missing", <CatalogPage session={session} />);
+    expect(await screen.findByText("Bea")).toBeInTheDocument();
+    expect(h.grid.mock.calls.map((c) => c[0].page)).toEqual([1, 2, 3]);
+    expect(screen.getByRole("button", { name: "Show more" })).toBeInTheDocument();
+    expect(screen.queryByText(/of 9000/)).toBeNull();
+  });
+
+  it("stops after a few owned pages and asks, without saying nothing matches", async () => {
+    h.grid.mockReset();
+    h.grid.mockResolvedValue(ownedPage);
+    show("/catalog?owned=missing", <CatalogPage session={session} />);
+    expect(await screen.findByText(/You have all the cards we’ve checked so far/)).toBeInTheDocument();
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(h.grid).toHaveBeenCalledTimes(5);
+    expect(screen.queryByText("No cards match")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await waitFor(() => expect(h.grid).toHaveBeenCalledTimes(10));
+  });
+
+  it("ends on a short page, and says you have them all", async () => {
+    h.grid.mockReset();
+    h.grid.mockResolvedValue({ rows: [], total: 9000, fetched: 12 });
+    show("/catalog?owned=missing", <CatalogPage session={session} />);
+    expect(await screen.findByText("You have them all")).toBeInTheDocument();
+    expect(h.grid).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it.each([
+    ["/catalog", <CatalogPage session={session} />, h.grid],
+    ["/sets/boxes", <BoxesPage session={session} />, h.sealed],
+  ])("%s shows no Have or Missing list when the collection didn’t load", async (path, page, fetcher) => {
+    h.ownedError = true;
+    fetcher.mockClear();
+    const { unmount } = show(`${path}?owned=missing`, page);
+    expect(screen.getByRole("alert")).toHaveTextContent("We can’t show what you’ve collected");
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(screen.queryByText(/match/)).toBeNull();
+    unmount();
+    show(path, page);
+    await waitFor(() => expect(fetcher).toHaveBeenCalled());
+  });
+
   it("ignores Have and Missing for visitors", async () => {
     show("/catalog?owned=have", <CatalogPage session={null} />);
     await waitFor(() => expect(h.grid).toHaveBeenCalled());
@@ -331,5 +384,23 @@ describe("boxes", () => {
       sort: "release_new",
     });
     expect(where()).toBe("/sets/boxes?set=ME05%3A+New&type=elite_trainer_box");
+  });
+});
+
+describe("SetSearch", () => {
+  const props = { label: "Find", placeholder: "", onChange: () => {} };
+
+  it("keeps every letter while the URL is behind, and follows the URL when it changes elsewhere", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<SetSearch {...props} onChange={onChange} value="" />);
+    const box = screen.getByLabelText("Find");
+    fireEvent.change(box, { target: { value: "m" } });
+    fireEvent.change(box, { target: { value: "me" } });
+    expect(box).toHaveValue("me");
+    expect(onChange).toHaveBeenLastCalledWith("me");
+    rerender(<SetSearch {...props} value="me" />);
+    expect(box).toHaveValue("me");
+    rerender(<SetSearch {...props} value="" />);
+    expect(box).toHaveValue("");
   });
 });

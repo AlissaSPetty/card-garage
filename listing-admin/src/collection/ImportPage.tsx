@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { collectionKeyPart, useActiveCollection } from "../activeCollection";
@@ -26,6 +26,7 @@ import {
   Note,
   Page,
   SectionHead,
+  Sheet,
   TileGrid,
   formatMoney,
 } from "../ui";
@@ -139,6 +140,13 @@ export default function ImportPage({ session }: { session: Session }) {
     });
   }
 
+  useEffect(() => {
+    if (step !== "saving") return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [step]);
+
   const startOver = () => {
     run.current++;
     setRows([]);
@@ -177,6 +185,17 @@ export default function ImportPage({ session }: { session: Session }) {
   );
 
   if (step === "matching" || step === "saving") {
+    const saving = step === "saving";
+    const meter = (
+      <div className="co-gap" role="status">
+        <Meter
+          value={progress.done}
+          max={progress.total}
+          label={saving ? "Rows added" : "Rows checked"}
+          left={`${progress.done} of ${plural(progress.total, "row")}`}
+        />
+      </div>
+    );
     return (
       <Page
         narrow
@@ -184,20 +203,18 @@ export default function ImportPage({ session }: { session: Session }) {
           <Hero
             narrow
             trail={trail}
-            title={step === "matching" ? "Finding your cards" : "Adding your cards"}
-            sub={step === "matching" ? "This takes a moment for a long file." : "Keep this page open."}
+            title={saving ? "Adding your cards" : "Finding your cards"}
+            sub={saving ? undefined : "This takes a moment for a long file."}
           >
-            <div className="co-gap" role="status">
-              <Meter
-                value={progress.done}
-                max={progress.total}
-                label={step === "matching" ? "Rows checked" : "Rows added"}
-                left={`${progress.done} of ${plural(progress.total, "row")}`}
-              />
-            </div>
+            {!saving && meter}
           </Hero>
         }
-      />
+      >
+        {/* Leaving halfway loses track of which rows were added. */}
+        <Sheet open={saving} canClose={false} onClose={() => {}} title="Adding your cards" sub="Keep this page open.">
+          {meter}
+        </Sheet>
+      </Page>
     );
   }
 

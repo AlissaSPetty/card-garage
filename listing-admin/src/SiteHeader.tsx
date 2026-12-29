@@ -82,8 +82,11 @@ function NavLinks({ active }: { active: NavKey | null }) {
 
 /** The binder's name. Opens the binder list in a sheet. */
 function BinderPill({ session }: { session: Session }) {
+  const { pathname } = useLocation();
   const active = useActiveCollection(session.user.id);
   const [open, setOpen] = useState(false);
+  // The header outlives the page, so Back has to close the sheet.
+  useEffect(() => setOpen(false), [pathname]);
   const name = active.isPersonal ? "My Collection" : (active.collection?.name ?? "My Collection");
   return (
     <>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { collectionKeyPart, useActiveCollection } from "../activeCollection";
 import type { BinObservationRow, BinRow } from "../binListing";
@@ -122,9 +122,11 @@ export function useCardPageData(cardId: string, userId: string | undefined) {
     setSoldLoading(false);
   }, [cardId, queryClient]);
 
+  // Unique per mount: reopening the card must not get the channel that is still closing.
+  const channelId = useId();
   useEffect(() => {
     const channel = supabase
-      .channel(`market_sold_comps:${cardId}`)
+      .channel(`market_sold_comps:${cardId}:${channelId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "market_sold_comps", filter: `pokemon_card_image_id=eq.${cardId}` },
@@ -144,7 +146,7 @@ export function useCardPageData(cardId: string, userId: string | undefined) {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [cardId]);
+  }, [cardId, channelId]);
 
   // ── Sales we saw happen in the last 90 days. Null = not known (loading or failed) ──
   const [velocity, setVelocity] = useState<Velocity | null>(null);

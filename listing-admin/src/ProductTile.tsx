@@ -4,7 +4,7 @@ import { stripTrailingCardNumber, tcgPrimaryCents, tcgcsvPricesForFinish } from 
 import { priceDiscoveryPhase } from "./priceDiscovery";
 import { boxDisplayName } from "./setKinds";
 import { tcgPrimaryBasis } from "./tcgPriceBasis";
-import { collectionStepperFinishes } from "./tcgFinishScope";
+import { collectionStepperFinishes, tcgCardLevelPriceBasis } from "./tcgFinishScope";
 import { BoxTile, CardTile, cx } from "./ui";
 import { useCardDetailPrefetch } from "./useCardDetailPrefetch";
 import "./sets.css";
@@ -37,7 +37,10 @@ export function tilePrice(cents: number): string {
  * `asking` = TCGplayer has no market price, so this is one seller's listing.
  */
 export function tileValue(row: ProductTileRow, box: boolean): { cents: number | null; asking: boolean } {
-  if (box) return { cents: row.tcgplayer_price_cents, asking: false };
+  if (box) {
+    const basis = tcgCardLevelPriceBasis(row);
+    return { cents: row.tcgplayer_price_cents, asking: basis === "low" || basis === "direct" };
+  }
   const finish = collectionStepperFinishes({
     tcgplayer_prices_by_finish: row.tcgplayer_prices_by_finish ?? null,
     tcgplayer_price_cents: row.tcgplayer_price_cents,

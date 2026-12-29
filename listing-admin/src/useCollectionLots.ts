@@ -203,6 +203,7 @@ export function useAddCollectionLot(
     onSuccess: () => {
       if (!userId) return;
       void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId, collectionId) });
+      void qc.invalidateQueries({ queryKey: ["portfolio-valuation-lots", userId] });
       void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId, collectionId) });
       void qc.invalidateQueries({
         queryKey: userGradedCollectionQueryKey(userId, collectionId),
@@ -237,6 +238,7 @@ export function useDeleteCollectionLot(
     onSuccess: () => {
       if (!userId) return;
       void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId, collectionId) });
+      void qc.invalidateQueries({ queryKey: ["portfolio-valuation-lots", userId] });
       void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId, collectionId) });
       void qc.invalidateQueries({
         queryKey: userGradedCollectionQueryKey(userId, collectionId),
@@ -256,6 +258,8 @@ export type QuickAdjustLotVars = {
   delta: number;
   gradingCompany?: string;
   grade?: string;
+  /** Write here instead of the active collection (an Undo goes where the add went). */
+  target?: CollectionTarget;
 };
 
 type QuickAdjustContext = {
@@ -293,10 +297,12 @@ export function useQuickAdjustLot(
   target: CollectionTarget = PERSONAL_COLLECTION_TARGET,
 ) {
   const qc = useQueryClient();
-  const { collectionId, binderId } = target;
+  // Read per call: an Undo can come after switching to another binder.
+  const at = (vars: QuickAdjustLotVars) => vars.target ?? target;
   return useMutation<void, Error, QuickAdjustLotVars, QuickAdjustContext>({
     mutationFn: async (vars) => {
       if (!userId) throw new Error("Sign in to track your collection.");
+      const { binderId } = at(vars);
       const personalCall = () =>
         supabase.rpc("collection_quick_adjust_lot", {
           p_card_id: vars.cardId,
@@ -335,6 +341,7 @@ export function useQuickAdjustLot(
     },
     onMutate: async (vars) => {
       if (!userId) return {};
+      const { collectionId, binderId } = at(vars);
       const lKey = lotsKey(userId, cardId || vars.cardId, collectionId);
       await qc.cancelQueries({ queryKey: lKey });
       const previousLots = qc.getQueryData<CollectionLot[]>(lKey);
@@ -413,6 +420,7 @@ export function useQuickAdjustLot(
     },
     onError: (_err, vars, ctx) => {
       if (!userId) return;
+      const { collectionId } = at(vars);
       if (ctx?.previousLots !== undefined) {
         qc.setQueryData(lotsKey(userId, cardId || vars.cardId, collectionId), ctx.previousLots);
       }
@@ -426,9 +434,11 @@ export function useQuickAdjustLot(
     },
     onSettled: (_data, _error, vars) => {
       if (!userId) return;
+      const { collectionId } = at(vars);
       // When called from the dashboard, cardId is "" — fall back to vars.cardId
       // so the right card's lot cache gets invalidated on the detail page too.
       void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId || vars.cardId, collectionId) });
+      void qc.invalidateQueries({ queryKey: ["portfolio-valuation-lots", userId] });
       void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId, collectionId) });
       void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId, collectionId) });
     },
@@ -485,6 +495,7 @@ export function useSetLotPrice(
     onSettled: () => {
       if (!userId) return;
       void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId, collectionId) });
+      void qc.invalidateQueries({ queryKey: ["portfolio-valuation-lots", userId] });
     },
   });
 }
@@ -538,6 +549,7 @@ export function useSetLotDate(
     onSettled: () => {
       if (!userId) return;
       void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId, collectionId) });
+      void qc.invalidateQueries({ queryKey: ["portfolio-valuation-lots", userId] });
     },
   });
 }
@@ -645,6 +657,7 @@ export function useReduceLotQuantity(
     onSettled: (_data, _err, vars) => {
       if (!userId) return;
       void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId || vars.cardId || "", collectionId) });
+      void qc.invalidateQueries({ queryKey: ["portfolio-valuation-lots", userId] });
       void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId, collectionId) });
       void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId, collectionId) });
     },
