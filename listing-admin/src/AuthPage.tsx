@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { supabase } from "./supabaseClient";
 import { sanitizeNextPath } from "./authRedirect";
 import { isNativeApp, publicAppOrigin } from "./nativePlatform";
-import { friendlyError, validateNewPassword } from "./authErrors";
+import { ERROR_CODE_MAP, friendlyError, validateNewPassword } from "./authErrors";
 import { type Theme } from "./theme";
 import { pendingAddName } from "./addCard/pendingAdd";
 import AuthShell from "./AuthShell";
@@ -11,8 +11,8 @@ import PasswordFields from "./settings/PasswordFields";
 import { PRIVACY_URL, TERMS_URL } from "./settings/legal";
 import { Btn, Checkbox, Field, Segmented } from "./ui";
 
-type AuthMethod = "magic-link" | "password";
-type MagicLinkMode = "request-link" | "check-email";
+type AuthMethod = "code" | "password";
+type CodeMode = "request" | "enter";
 type PasswordMode = "sign-in" | "sign-up" | "check-email" | "forgot-password" | "reset-link-sent";
 
 interface Props {
@@ -36,17 +36,18 @@ export default function AuthPage({ theme, setTheme }: Props) {
       ? `${origin}/auth`
       : `${origin}/auth?next=${encodeURIComponent(nextPath)}`;
 
-  // In the iOS app a magic link can only complete in the system browser (it
-  // points at the web app — there are no Universal Links yet, docs/IOS.md), so
-  // it would sign the user in THERE, not here. Native offers password sign-in
-  // only; confirmation/reset emails still work, they just finish in a browser.
+  // An emailed 6-digit code is the default everywhere: it is typed where the
+  // user already is, so it also works in the iOS app. The same email carries a
+  // link, but with no Universal Links (docs/IOS.md) that link signs the user in
+  // to the system browser, so native never mentions it.
   const native = isNativeApp();
   const signingUp = searchParams.get("mode") === "signup";
   const [authMethod, setAuthMethod] = useState<AuthMethod>(
-    native || signingUp ? "password" : "magic-link",
+    signingUp ? "password" : "code",
   );
 
-  const [magicLinkMode, setMagicLinkMode] = useState<MagicLinkMode>("request-link");
+  const [codeMode, setCodeMode] = useState<CodeMode>("request");
+  const [code, setCode] = useState("");
   const [passwordMode, setPasswordMode] = useState<PasswordMode>(
     signingUp ? "sign-up" : "sign-in",
   );
@@ -89,7 +90,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
     setError(friendlyError(authError.message, (authError as { code?: string }).code));
   }
 
-  async function sendLink(): Promise<boolean> {
+  async function sendCode(): Promise<boolean> {
     setBusy(true);
     try {
       const { error: authError } = await supabase.auth.signInWithOtp({
@@ -103,7 +104,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
     }
   }
 
-  async function requestLink(ev: React.FormEvent) {
+  async function requestCode(ev: React.FormEvent) {
     ev.preventDefault();
     clearErrors();
 
@@ -117,12 +118,49 @@ export default function AuthPage({ theme, setTheme }: Props) {
       return;
     }
 
-    if (await sendLink()) setMagicLinkMode("check-email");
+    if (await sendCode()) {
+      setCode("");
+      setCodeMode("enter");
+    }
   }
 
-  async function resendLink() {
+  async function resendCode() {
     clearErrors();
-    if (await sendLink()) setResent(true);
+    if (await sendCode()) {
+      setCode(""); // the new code replaces the old one
+      setResent(true);
+    }
+  }
+
+  async function submitCode(ev: React.FormEvent) {
+    ev.preventDefault();
+    clearErrors();
+
+    // Pasted codes can carry spaces or a dash.
+    const token = code.replace(/\D/g, "");
+    if (!token) {
+      setError("Please enter the 6-digit code we emailed you.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      // "email" covers both a returning user and a brand-new address.
+      const { error: authError } = await supabase.auth.verifyOtp({
+        email,
+        token,
+        type: "email",
+      });
+      if (authError) {
+        // The shared otp_expired copy talks about a link; this is a code.
+        if ((authError as { code?: string }).code === "otp_expired") {
+          setError(ERROR_CODE_MAP.reauthentication_not_valid);
+        } else fail(authError);
+      }
+      // On success, App.tsx's onAuthStateChange picks up the new session.
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function requestPasswordReset(ev: React.FormEvent) {
@@ -198,7 +236,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
 
       if (authError) {
         fail(authError);
-        // Unconditional — see showPasswordHelp's declaration. A magic-link-only
+        // Unconditional — see showPasswordHelp's declaration. A code-only
         // account and a mistyped password produce the identical response here,
         // and the hint must not distinguish them.
         setShowPasswordHelp(true);
@@ -263,14 +301,14 @@ export default function AuthPage({ theme, setTheme }: Props) {
     </Btn>
   );
 
-  const methodPicker = !native && (
+  const methodPicker = (
     <Segmented
       label="Sign-in method"
       className="ac-method"
       value={authMethod}
       onChange={switchAuthMethod}
       options={[
-        { value: "magic-link", label: "Email link" },
+        { value: "code", label: "Email code" },
         { value: "password", label: "Password" },
       ]}
     />
@@ -284,8 +322,8 @@ export default function AuthPage({ theme, setTheme }: Props) {
     fan: "below" as const,
   };
 
-  if (authMethod === "magic-link") {
-    if (magicLinkMode === "check-email") {
+  if (authMethod === "code") {
+    if (codeMode === "enter") {
       return (
         <AuthShell
           {...shell}
@@ -293,25 +331,40 @@ export default function AuthPage({ theme, setTheme }: Props) {
           title="Check your email"
           sub={
             <>
-              We sent a sign-in link to <strong>{email}</strong>. It works for 1 hour.
+              We sent a 6-digit code to <strong>{email}</strong>. It works for 1 hour.
             </>
           }
         >
           {wantedLine}
-          <Btn variant="outline" busy={busy} onClick={() => void resendLink()}>
-            {busy ? "Sending…" : "Send a new link"}
+          <form onSubmit={submitCode} noValidate>
+            <Field
+              label="6-digit code"
+              inputMode="numeric"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoComplete="one-time-code"
+              hint={native ? undefined : "The link in the email works too."}
+              autoFocus
+              required
+            />
+            {errorLine}
+            <Btn type="submit" block busy={busy}>
+              Sign in
+            </Btn>
+          </form>
+          <Btn variant="outline" disabled={busy} onClick={() => void resendCode()}>
+            Send a new code
           </Btn>
           {resent && (
             <p className="cx-hint ac-center" role="status">
               Sent. Check your email again.
             </p>
           )}
-          {errorLine}
           <Btn
             variant="quiet"
             block
             onClick={() => {
-              setMagicLinkMode("request-link");
+              setCodeMode("request");
               clearErrors();
             }}
           >
@@ -323,12 +376,12 @@ export default function AuthPage({ theme, setTheme }: Props) {
     return (
       <AuthShell {...signInShell}>
         {methodPicker}
-        <form onSubmit={requestLink} noValidate>
+        <form onSubmit={requestCode} noValidate>
           {emailField}
           {terms}
           {errorLine}
           <Btn type="submit" block busy={busy}>
-            {busy ? "Sending…" : "Email me a sign-in link"}
+            {busy ? "Sending…" : "Email me a code"}
           </Btn>
         </form>
         {browse}
@@ -429,17 +482,14 @@ export default function AuthPage({ theme, setTheme }: Props) {
       {showPasswordHelp && !creating && (
         <div className="cx-note">
           <p className="cx-note-body">
-            Signed up with an email link? You may not have a password yet. Set one with{" "}
-            <strong>Forgot your password?</strong>
-            {native ? "." : " Or we can email you a sign-in link instead."}
+            Signed up with an email code or link? You may not have a password yet. Set one with{" "}
+            <strong>Forgot your password?</strong> Or we can email you a code instead.
           </p>
-          {!native && (
-            <div className="cx-note-actions">
-              <Btn size="sm" variant="outline" onClick={() => switchAuthMethod("magic-link")}>
-                Email me a sign-in link
-              </Btn>
-            </div>
-          )}
+          <div className="cx-note-actions">
+            <Btn size="sm" variant="outline" onClick={() => switchAuthMethod("code")}>
+              Email me a code
+            </Btn>
+          </div>
         </div>
       )}
 

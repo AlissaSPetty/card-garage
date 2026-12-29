@@ -256,6 +256,17 @@ otp_expiry = 3600
 # subject = "You have been invited"
 # content_path = "./supabase/templates/invite.html"
 
+# Sign-in emails carry a 6-digit code ({{ .Token }}) as well as the link: /auth asks for the code.
+# A new address gets "confirmation", a returning one gets "magic_link". These files drive the
+# LOCAL stack only; paste them into the hosted dashboard (Auth > Email Templates) by hand.
+[auth.email.template.magic_link]
+subject = "Your Card Garage sign-in code"
+content_path = "./supabase/auth-emails/magic_link.html"
+
+[auth.email.template.confirmation]
+subject = "Confirm your email for Card Garage"
+content_path = "./supabase/auth-emails/confirmation.html"
+
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]
 # enabled = true

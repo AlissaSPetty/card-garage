@@ -109,6 +109,11 @@ Do not consider this feature launched until each is checked against production:
       Supabase's built-in sender is rate-limited to a handful of messages per hour and is not
       intended for production. Password reset is a high-volume auth email — without this,
       resets throttle silently and users see "check your email" for mail that never arrives.
+- [ ] **Email templates carry the sign-in code (blocks deploying the code sign-in).** `/auth`
+      asks for a 6-digit code, so the hosted "Magic Link" and "Confirm signup" templates must
+      include `{{ .Token }}`: paste `supabase/auth-emails/magic_link.html` and
+      `confirmation.html` into the dashboard, and check Email OTP length is 6 and expiry is
+      3600 s. Then sign in once with a new address and once with an existing one.
 - [ ] **Full journey once on production**: magic-link sign-up → "Forgot password?" → set a
       password → sign in with it → confirm the magic link still works.
 - [ ] **Confirm the dashboard still matches `config.toml`**: minimum password length 8 and

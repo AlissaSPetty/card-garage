@@ -18,7 +18,7 @@ export const ERROR_CODE_MAP: Record<string, string> = {
   user_already_exists: "An account with this email already exists. Try signing in instead.",
   email_address_invalid: "Please enter a valid email address.",
   over_request_rate_limit:
-    "You asked for a link recently. Please wait a minute and try again.",
+    "You asked for an email recently. Please wait a minute and try again.",
   over_email_send_rate_limit: "Too many emails sent. Please wait a few minutes and try again.",
   otp_expired: "This link is invalid or has expired.",
   reauthentication_needed:
@@ -40,7 +40,7 @@ export const ERROR_MAP: Record<string, string> = {
   "Failed to fetch": NO_CONNECTION,
   "Load failed": NO_CONNECTION,
   "For security purposes, you can only request this after":
-    "You asked for a link recently. Please wait a minute and try again.",
+    "You asked for an email recently. Please wait a minute and try again.",
   "Unable to validate email address: invalid format":
     "Please enter a valid email address.",
   "Signups not allowed for otp":

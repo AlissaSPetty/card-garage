@@ -584,7 +584,7 @@ function EmailsView({ session, tier }: { session: Session; tier: SubscriptionTie
           {!tierAllowsAlerts(tier) && purchasesAllowed() && (
             <p className="cx-hint">Price alerts come with the paid plan.</p>
           )}
-          <p className="cx-hint">You’ll still get sign-in links and password emails.</p>
+          <p className="cx-hint">You’ll still get sign-in codes and password emails.</p>
         </>
       )}
     </Page>

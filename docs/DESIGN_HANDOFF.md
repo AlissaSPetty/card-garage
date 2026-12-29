@@ -32,7 +32,7 @@ The product's core value prop: "don't just show TCGplayer's number — show what
 | **Collection** | `/collection` | Full per-line portfolio valuation (owned cards + sealed + graded), unrealized P&L, 90-day portfolio value chart (paid-gated). |
 | **Alerts** | `/alerts` | List of the user's sold-threshold, hot-mover-entry, and graded-price alert subscriptions. |
 | **Billing** | `/billing` | Tier display, upgrade CTA, manage-subscription link. |
-| **Auth** | `/` (unauthenticated) | Magic link or email/password sign-up, ToS checkbox. `/reset-password` for password reset. |
+| **Auth** | `/` (unauthenticated) | Emailed 6-digit code (default) or email/password sign-up, ToS checkbox. `/reset-password` for password reset. |
 | **Public SEO pages** | separate Astro site | Individual card price pages (server-rendered, no auth), `/terms`, `/privacy`, `/how-we-calculate-prices`. |
 
 CSV bulk-import for collections exists as a modal off the dashboard.

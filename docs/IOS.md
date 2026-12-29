@@ -136,8 +136,9 @@ Claude Code runs it as the `deploy-testflight` skill.
   header has no purchase UI on any platform. No copy says or links to "subscribe on the web"
   (anti-steering). Tier **reads** are untouched: a web subscriber gets their paid features in
   the app (multiplatform services, 3.1.3(b)).
-- **Sign-in.** Email + password only in the app (magic link is hidden: its link would sign
-  the user in to the browser, not the app). Sign-up confirmation and password-reset emails
+- **Sign-in.** Emailed 6-digit code by default, password as the second tab, same as the web.
+  The code email also has a link, which would sign the user in to the browser, not the app,
+  so the app never mentions it. Sign-up confirmation and password-reset emails
   still work — their links open the **web** app in a browser.
 - **Email links / share links.** `window.location.origin` is `capacitor://localhost` in the
   app and is never sent anywhere: auth `emailRedirectTo` / `redirectTo`, card share links and

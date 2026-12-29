@@ -1,10 +1,10 @@
 /**
- * The generic no-password hint (2026-07-27). A magic-link-only account gets
+ * The generic no-password hint (2026-07-27). An account with no password gets
  * "Invalid login credentials" from GoTrue exactly like a mistyped password, so
  * the hint fires on ANY failed password sign-in and must make no claim about
  * whether the account exists or has a password.
  */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AuthPage from "./AuthPage";
@@ -12,13 +12,22 @@ import AuthPage from "./AuthPage";
 vi.mock("./HeroFan", () => ({ default: () => null }));
 
 const signInWithPassword = vi.fn();
+const signInWithOtp = vi.fn((..._a: unknown[]) => Promise.resolve({ error: null }));
+const verifyOtp = vi.fn();
+const native = vi.hoisted(() => ({ value: false }));
 const signUp = vi.fn((..._a: unknown[]) => Promise.resolve({ error: null }));
+
+vi.mock("./nativePlatform", async (orig) => ({
+  ...(await orig<typeof import("./nativePlatform")>()),
+  isNativeApp: () => native.value,
+}));
 
 vi.mock("./supabaseClient", () => ({
   supabase: {
     auth: {
       signInWithPassword: (...a: unknown[]) => signInWithPassword(...a),
-      signInWithOtp: vi.fn(() => Promise.resolve({ error: null })),
+      signInWithOtp: (...a: unknown[]) => signInWithOtp(...a),
+      verifyOtp: (...a: unknown[]) => verifyOtp(...a),
       signUp: (...a: unknown[]) => signUp(...a),
       resetPasswordForEmail: vi.fn(() => Promise.resolve({ error: null })),
     },
@@ -51,6 +60,8 @@ async function failedSignIn() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  native.value = false;
+  verifyOtp.mockResolvedValue({ error: null });
   signInWithPassword.mockResolvedValue({
     error: { message: "Invalid login credentials", code: "invalid_credentials" },
   });
@@ -63,7 +74,7 @@ describe("failed password sign-in", () => {
     expect(screen.getByText(/You may not have a password yet/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Forgot your password?" })).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Email me a sign-in link" }),
+      screen.getByRole("button", { name: "Email me a code" }),
     ).toBeInTheDocument();
   });
 
@@ -89,19 +100,78 @@ describe("failed password sign-in", () => {
     expect(screen.queryByText(/You may not have a password yet/)).toBeNull();
   });
 
-  it("Email me a sign-in link lands in the magic-link form", async () => {
+  it("Email me a code lands in the code form", async () => {
     await failedSignIn();
-    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
     expect(
-      screen.getByRole("button", { name: "Email me a sign-in link" }),
+      screen.getByRole("button", { name: "Email me a code" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/You may not have a password yet/)).toBeNull();
   });
 
-  it("carries the typed email over to the magic-link form", async () => {
+  it("carries the typed email over to the code form", async () => {
     await failedSignIn();
-    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
     expect(screen.getByLabelText("Email")).toHaveValue("person@example.com");
+  });
+});
+
+describe("emailed code (the default)", () => {
+  async function requestCode() {
+    renderPage("/auth?next=%2Fsets");
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "me@example.com" } });
+    fireEvent.click(screen.getByLabelText(/I agree to the/));
+    fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
+    return screen.findByLabelText("6-digit code");
+  }
+
+  it("emails a code, then signs in with it", async () => {
+    const field = await requestCode();
+    expect(signInWithOtp).toHaveBeenCalledWith({
+      email: "me@example.com",
+      options: { emailRedirectTo: expect.stringContaining("/auth?next=%2Fsets") },
+    });
+    fireEvent.change(field, { target: { value: " 123 456 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() =>
+      expect(verifyOtp).toHaveBeenCalledWith({
+        email: "me@example.com",
+        token: "123456",
+        type: "email",
+      }),
+    );
+  });
+
+  it("asks for a code when the box is empty", async () => {
+    await requestCode();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Please enter the 6-digit code");
+    expect(verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it("says the code is wrong, not the link", async () => {
+    verifyOtp.mockResolvedValue({
+      error: { message: "Token has expired or is invalid", code: "otp_expired" },
+    });
+    const field = await requestCode();
+    fireEvent.change(field, { target: { value: "000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("That code is wrong or has expired");
+  });
+
+  it("clears the old code when a new one is sent", async () => {
+    const field = await requestCode();
+    fireEvent.change(field, { target: { value: "111111" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send a new code" }));
+    expect(await screen.findByText(/Sent\. Check your email again/)).toBeInTheDocument();
+    expect(field).toHaveValue("");
+    expect(signInWithOtp).toHaveBeenCalledTimes(2);
+  });
+
+  it("is the default in the iOS app too, without mentioning the link", async () => {
+    native.value = true;
+    await requestCode();
+    expect(screen.queryByText(/link in the email/)).toBeNull();
   });
 });
 
