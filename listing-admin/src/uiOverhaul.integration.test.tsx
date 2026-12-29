@@ -127,6 +127,10 @@ vi.mock("./useDealFinder", () => ({
 // Chrome / pages outside this file's scope — stub to marker divs, mirroring
 // App.test.tsx. HomePage and SetsDirectoryPage are deliberately NOT stubbed:
 // they're the two new routes under test.
+vi.mock("./addCard", () => ({
+  AddCardProvider: ({ children }: { children: React.ReactNode }) => children,
+  useAddCard: () => ({ openAdd: () => {}, quantityOf: () => 0, canAdd: true }),
+}));
 vi.mock("./FeedbackDialog", () => ({ default: () => null }));
 vi.mock("./AuthPage", () => ({ default: () => <div>auth-page</div> }));
 vi.mock("./CardDetailPage", () => ({ default: () => <div>card-detail-page</div> }));

@@ -42,6 +42,10 @@ vi.mock("./useIsOperator", () => ({
 vi.mock("./SiteHeader", () => ({ default: () => null }));
 
 // Likewise the feedback sheet: covered by FeedbackDialog.test.tsx.
+vi.mock("./addCard", () => ({
+  AddCardProvider: ({ children }: { children: React.ReactNode }) => children,
+  useAddCard: () => ({ openAdd: () => {}, quantityOf: () => 0, canAdd: true }),
+}));
 vi.mock("./FeedbackDialog", () => ({ default: () => null }));
 
 // Stub every page so the shell renders without Supabase/query plumbing.
