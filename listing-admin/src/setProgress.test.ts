@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  closestSet, isSecretCard, ownedBySet, ownedCount, pickHeroCards, rarityGroups, setTotal,
+  isSecretCard, ownedBySet, ownedCount, rarityGroups, setTotal,
 } from "./setProgress";
 
 const card = (id: string, set: string, number: string | null = "1/10", rarity: string | null = "Rare") => ({
@@ -34,14 +34,6 @@ describe("progress", () => {
     expect(ownedCount(owned.get("S"), { total: 10, numberedOnly: false, valueCents: null })).toBe(2);
     expect(ownedCount(undefined, { total: 10, numberedOnly: true, valueCents: null })).toBe(0);
   });
-
-  it("picks the closest unfinished set", () => {
-    const t = (total: number) => ({ total, numberedOnly: true, valueCents: null });
-    expect(closestSet(owned, { S: t(10), T: t(2) })).toBe("T");
-    expect(closestSet(owned, { S: t(10), T: t(1) })).toBe("S");
-    expect(closestSet(owned, { T: t(1) })).toBe("T");
-    expect(closestSet(owned, {})).toBeNull();
-  });
 });
 
 describe("one set", () => {
@@ -61,20 +53,5 @@ describe("one set", () => {
       { label: "Commons and uncommons", owned: 0, total: 1 },
       { label: "Everything else", owned: 0, total: 1 },
     ]);
-  });
-});
-
-describe("pickHeroCards", () => {
-  const cards = Array.from({ length: 10 }, (_, i) => ({
-    id: String(i), image_url: "x", tcgplayer_price_cents: i * 100,
-  }));
-  it("mixes four owned with two missing, in set order", () => {
-    const got = pickHeroCards(cards, (id) => Number(id) < 5).map((c) => c.id);
-    expect(got).toEqual(["1", "2", "3", "4", "8", "9"]);
-  });
-  it("fills up from either side", () => {
-    expect(pickHeroCards(cards, () => false)).toHaveLength(6);
-    expect(pickHeroCards(cards, () => true)).toHaveLength(6);
-    expect(pickHeroCards(cards.slice(0, 2), () => true)).toHaveLength(2);
   });
 });

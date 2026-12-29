@@ -15,6 +15,9 @@ export default function HoldingTile({
   inSet = false,
   showVersion = true,
   showPrice = true,
+  owned = false,
+  showEach = false,
+  showCaveat = true,
   sub,
   action,
 }: {
@@ -25,13 +28,19 @@ export default function HoldingTile({
   inSet?: boolean;
   showVersion?: boolean;
   showPrice?: boolean;
+  /** The owned mark, for pages that aren't only about what you have. */
+  owned?: boolean;
+  /** Several copies: "2 at $90 each" and then "$180 total", instead of "×2" by the name. */
+  showEach?: boolean;
+  /** "Estimate", "Asking price" and the like under the price. */
+  showCaveat?: boolean;
   sub?: ReactNode;
   /** Sits on the picture, e.g. a Stepper. */
   action?: ReactNode;
 }) {
   const { prefetchCardDetail, cancelPrefetchCardDetail } = useCardDetailPrefetch();
   const graded = isGraded(line);
-  const caveat = showPrice ? priceCaveat(line) : null;
+  const caveat = showPrice && showCaveat ? priceCaveat(line) : null;
   const version = lineVersion(line);
   const Tile = line.isSealed ? BoxTile : CardTile;
   const lines = [
@@ -49,13 +58,14 @@ export default function HoldingTile({
         name={lineName(line, inSet)}
         imageUrl={line.imageUrl}
         seed={line.cardId}
+        owned={owned}
         to={`/card/${line.cardId}`}
         linkProps={{
           onMouseEnter: () => prefetchCardDetail(line.cardId),
           onMouseLeave: () => cancelPrefetchCardDetail(line.cardId),
           onFocus: () => prefetchCardDetail(line.cardId),
         }}
-        quantity={line.quantity}
+        quantity={showEach ? undefined : line.quantity}
         sub={
           lines.length > 0
             ? lines.map((x, i) => (
@@ -68,6 +78,13 @@ export default function HoldingTile({
         price={
           !showPrice ? undefined : line.unitValueCents == null ? (
             <span className="co-quiet">No price yet</span>
+          ) : showEach && line.quantity > 1 ? (
+            <>
+              <span className="co-line co-each">
+                {line.quantity} at {tilePrice(line.unitValueCents)} each
+              </span>
+              <strong className="co-line">{tilePrice(line.lineTotalCents)} total</strong>
+            </>
           ) : (
             tilePrice(line.lineTotalCents)
           )

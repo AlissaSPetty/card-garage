@@ -139,7 +139,7 @@ Only check these when Phase 6 is stable.
 
 These are not blockers but will need resolution before or shortly after launch:
 
-1. **`/deals` "Comp confidence" filter defaults to "2+ sales"** — PriceCharting comps have no sale count (`sample_size IS NULL`) and will not appear at this default. Decide whether to change the default to "Any / not published" or add a UI label making this self-explanatory.
+1. ~~`/deals` hides PriceCharting comps, which have no sale count.~~ Done 2026-12-29: an unknown count passes; only comps known to rest on one sale are hidden (`useDealFinder.ts`).
 2. **Lots price_cents readable by public-binder visitors** — flagged in migration `20261036000000` header; the lots-privacy decision for public binders was deferred.
 3. **`duplicate_personal_to_binder` has no UI** — the function exists; the entry point does not.
 4. **`agent-ready` label safety** — confirm the 5 GitHub labels (`bug`, `feature`, `enhancement`, `question`, `user-feedback`) exist in the repo before feedback emails are live at scale.

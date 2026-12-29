@@ -1,23 +1,39 @@
 /* Home. Prefix hs- (shared pieces are in sets.css). */
-.hs-progress { margin-top: 18px; }
-@media (min-width: 700px) { .hs-six .cx-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-.hs-gap-sm { margin-top: 14px; }
-
-.hs-worth,
-.hs-worth-skel { margin-top: 14px; }
-.hs-worth {
-  display: grid;
-  gap: 2px;
-  padding: 14px 16px;
-  border-radius: var(--cx-radius);
-  background: var(--cx-tint);
-  color: var(--cx-ink);
-  text-decoration: none;
+/* The carousel of what you own that is worth the most. */
+.hs-top { margin-top: 24px; }
+.hs-top-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.hs-top-head h2 { min-width: 0; margin: 0; font: 700 1.125rem/1.3 var(--font-body); letter-spacing: 0; overflow-wrap: anywhere; }
+/* Wide enough that the third tile shows it can be swiped. */
+.hs-top .cx-shelf-row > * { width: 154px; }
+/* The owned mark sits top right here. The block's usual white fill would vanish on box art, which is white too. */
+.hs-top .cx-owned {
+  left: auto;
+  right: 0;
+  background: linear-gradient(45deg, transparent 50%, var(--cx-block-inset) 50.5%);
+  color: var(--cx-on-block);
 }
-.hs-worth-top { display: flex; justify-content: space-between; gap: 12px; font-weight: 500; }
-.hs-worth-open { color: var(--cx-link); font-weight: 700; }
-.hs-worth strong { font: 700 2.25rem/1.1 var(--font-display); letter-spacing: -0.02em; }
-@media (hover: hover) { .hs-worth:hover .hs-worth-open { text-decoration: underline; } }
+.hs-top .cx-owned svg { left: auto; right: 9%; }
+.hs-arrows { display: none; flex: none; gap: 8px; }
+.hs-arrow {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--cx-block-pill);
+  color: var(--cx-ink);
+  cursor: pointer;
+}
+.hs-arrow[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+@media (min-width: 900px) {
+  .hs-arrows { display: flex; }
+  .hs-top .cx-shelf-row { scrollbar-width: none; }
+  .hs-top .cx-shelf-row > * { width: 196px; }
+}
+@media (prefers-reduced-motion: no-preference) { .hs-top .cx-shelf-row { scroll-behavior: smooth; } }
+.hs-gap-sm { margin-top: 14px; }
 
 .hs-start { display: grid; justify-items: center; gap: 12px; text-align: center; }
 .hs-start p { margin: 0; }

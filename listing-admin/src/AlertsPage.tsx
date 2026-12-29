@@ -333,7 +333,7 @@ function AlertItem({
         </div>
         {hits.map((a) => (
           <p key={a.id} className="sd-hit">
-            {a.threshold_cents != null ? `Hit ${fmtCents(a.threshold_cents)}` : "Joined the 24 biggest movers"}{" "}
+            {a.threshold_cents != null ? `Hit ${fmtCents(a.threshold_cents)}` : "Joined the 24 biggest card movers"}{" "}
             on {shortDate(a.last_triggered_at!)}
           </p>
         ))}

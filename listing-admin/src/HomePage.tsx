@@ -1,5 +1,4 @@
 import { useMemo, type ReactNode } from "react";
-import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { useQuery } from "@tanstack/react-query";
 import { useActiveCollection } from "./activeCollection";
@@ -11,20 +10,19 @@ import { dealNeedsVerification } from "./DealCard";
 import DowngradeCountdownBanner from "./DowngradeCountdownBanner";
 import { inPriceDiscoveryWindow, priceDiscoveryPhase } from "./priceDiscovery";
 import { CardFan, ProductTile, tilePrice } from "./ProductTile";
-import { setDisplayName } from "./setKinds";
 import { setPath } from "./setPath";
-import { closestSet, pickHeroCards } from "./setProgress";
 import { PRICE_METHODOLOGY_URL } from "./SoldTrustMeter";
 import { supabase } from "./supabaseClient";
+import TopItems from "./TopItems";
 import {
-  BoxArt, Btn, CardArt, Delta, formatMoney, Hero, Meter, Note, Page, SectionHead, SetLogo, Shelf, Skeleton,
-  SkeletonTiles, StillStuck, TileGrid,
+  BoxArt, Btn, CardArt, Delta, formatMoney, Hero, Note, Page, SectionHead, SetLogo, Shelf, Skeleton,
+  StillStuck,
 } from "./ui";
 import { DEFAULT_DEAL_FILTERS, useDealFinder, type DealRow } from "./useDealFinder";
-import { useSetTotals } from "./setTotals";
 import { useMovers } from "./useMovers";
 import { usePortfolioValuation } from "./usePortfolioValuation";
-import { useNewestSetName, useOwnedBySet, useOwnedIds, useSetBoxes, useSetCards } from "./useSetData";
+import { useNewestSetName, useOwnedIds, useSetBoxes, useSetCards } from "./useSetData";
+import "./collection/collection.css";
 import "./home.css";
 
 /** `/`: one page for visitors, one for a new account, one for someone with cards. */
@@ -34,7 +32,7 @@ export default function HomePage({ session }: { session: Session | null }) {
   if (!userId) return <SignedOutHome />;
   if (owned.isPending) return <LoadingHome />;
   if (owned.isError) return <BrokenHome onRetry={owned.refetch} />;
-  return owned.ids.length === 0 ? <NewAccountHome userId={userId} /> : <CollectorHome userId={userId} ownedIds={owned.ids} />;
+  return owned.ids.length === 0 ? <NewAccountHome userId={userId} /> : <CollectorHome userId={userId} />;
 }
 
 /* ── Signed out ──────────────────────────────────────────────────────────── */
@@ -141,11 +139,10 @@ function NewAccountHome({ userId }: { userId: string }) {
 
 /* ── Signed in with cards ────────────────────────────────────────────────── */
 
-function CollectorHome({ userId, ownedIds }: { userId: string; ownedIds: string[] }) {
+function CollectorHome({ userId }: { userId: string }) {
   const newest = useNewestSetName();
   return (
-    <Page hero={<ProgressHero userId={userId} ownedIds={ownedIds} newest={newest.data ?? null} ready={!newest.isPending} />}>
-      <ValueCard userId={userId} />
+    <Page hero={<WorthHero userId={userId} />}>
       <MoversShelf />
       <BoxesShelf cardSet={newest.data ?? null} />
       <DealsShelf />
@@ -154,112 +151,74 @@ function CollectorHome({ userId, ownedIds }: { userId: string; ownedIds: string[
   );
 }
 
-/** Totals are read card by card, so only the sets someone has most of are compared. */
-const SETS_TO_COMPARE = 10;
+const TOP_ITEMS = 25;
 
-function ProgressHero({
-  userId,
-  ownedIds,
-  newest,
-  ready,
-}: {
-  userId: string;
-  ownedIds: string[];
-  newest: string | null;
-  ready: boolean;
-}) {
-  const { bySet, isPending: setsPending, isError: setsFailed } = useOwnedBySet(userId);
-  const ownsNewest = newest != null && (bySet.get(newest)?.cards.size ?? 0) > 0;
-  const compare = useMemo(
-    () =>
-      ownsNewest || setsPending || !ready
-        ? []
-        : [...bySet]
-            .filter(([, mine]) => mine.cards.size > 0)
-            .sort((a, b) => b[1].cards.size - a[1].cards.size)
-            .slice(0, SETS_TO_COMPARE)
-            .map(([name]) => name),
-    [bySet, ownsNewest, setsPending, ready],
-  );
-  const totals = useSetTotals(compare);
-  const choosing = !ready || setsPending || (compare.length > 0 && totals.isPending);
-  const target = choosing ? null : ownsNewest ? newest : (closestSet(bySet, totals.data) ?? newest);
-  const cards = useSetCards(target);
-  const mine = useMemo(() => new Set(ownedIds), [ownedIds]);
-  const rows = cards.data ?? [];
-
-  if (choosing || (target && cards.isPending)) return <HeroSkeleton />;
-  if (!target || rows.length === 0) {
-    const failed = setsFailed || cards.isError;
-    return (
-      <Hero
-        trail={<DowngradeCountdownBanner userId={userId} />}
-        title="Welcome back"
-        sub={failed ? "We can’t show your set right now. Your cards are safe." : "Pick a set to work on."}
-      >
-        <Btn variant="hero" to="/sets">
-          See all sets
-        </Btn>
-      </Hero>
-    );
-  }
-  const got = rows.filter((c) => mine.has(c.id)).length;
-  const left = rows.length - got;
-  const name = setDisplayName(target);
-  return (
-    <Hero
-      trail={<DowngradeCountdownBanner userId={userId} />}
-      title={got === 0 ? "Start the newest set" : `You’ve collected ${left === 0 ? "all" : `${got} of`} ${rows.length}`}
-      sub={
-        left === 0 ? `${name} is complete` : `${left} ${left === 1 ? "card" : "cards"} to go in ${name}`
-      }
-    >
-      <div className="hs-progress">
-        <Meter value={got} max={rows.length} label={`${name} collected`} />
-      </div>
-      <div className="hs-six">
-        <TileGrid>
-          {pickHeroCards(rows, (id) => mine.has(id)).map((c) => (
-            <ProductTile key={c.id} row={c} showPrice={false} loading="eager" />
-          ))}
-        </TileGrid>
-      </div>
-      <Btn variant="hero" to={setPath(target)}>
-        See the whole set
-      </Btn>
-    </Hero>
-  );
-}
-
-function ValueCard({ userId }: { userId: string }) {
+/** What the open binder is worth, and the 25 things in it worth the most: cards, slabs or boxes. */
+function WorthHero({ userId }: { userId: string }) {
   const active = useActiveCollection(userId);
   const value = usePortfolioValuation(userId, active.collectionId);
   const today = useMemo(() => netTodayCents(value.lines), [value.lines]);
-  if (value.isLoading) return <Skeleton height={112} className="hs-worth-skel" />;
-  // The binder itself failed, or its prices did: an amount here would be wrong.
+  // `lines` comes most valuable first, counting every copy.
+  const top = useMemo(() => value.lines.filter((l) => l.lineTotalCents > 0).slice(0, TOP_ITEMS), [value.lines]);
+  const isBinder = active.binderId != null;
+  const binderName = active.collection?.name.trim() || "This binder";
+  const trail = <DowngradeCountdownBanner userId={userId} />;
+  const open = (
+    <Btn variant="hero" to="/collection">
+      {isBinder ? "See the whole binder" : "See your whole collection"}
+    </Btn>
+  );
+
+  if (value.isLoading) return <HeroSkeleton />;
+  // The binder itself failed, or its prices did: an amount or a ranking here would be wrong.
   if (value.error || value.partialError) {
     return (
-      <Note title="We can’t work out the value right now" actions={<Btn size="sm" to="/collection">Open collection</Btn>}>
-        Your cards are safe. Try again in a moment.
-      </Note>
+      <Hero
+        trail={trail}
+        title="We can’t work out the value right now"
+        sub="Your cards are safe. Try again in a moment."
+      >
+        {open}
+      </Hero>
+    );
+  }
+  if (top.length === 0) {
+    return (
+      <Hero
+        trail={trail}
+        title={isBinder ? binderName : "Your collection"}
+        sub="We don’t have prices for these yet."
+      >
+        {open}
+      </Hero>
     );
   }
   return (
-    <Link to="/collection" className="hs-worth">
-      <span className="hs-worth-top">
-        <span>{active.collection?.name ?? "My Collection"}</span>
-        <span className="hs-worth-open">Open</span>
-      </span>
-      <strong>{formatMoney(value.totals.totalValueCents)}</strong>
-      <Delta cents={today} after="today" />
-    </Link>
+    <Hero trail={trail}>
+      <h1 className="co-value-title">
+        {isBinder ? `${binderName} is worth` : "Your collection is worth"}{" "}
+        <span className="co-total">{formatMoney(value.totals.totalValueCents)}</span>
+      </h1>
+      {today != null && (
+        <p className="co-change">
+          <Delta cents={today} after="today" />
+        </p>
+      )}
+      <TopItems
+        // A different binder starts back at its first item.
+        key={active.collectionId ?? "personal"}
+        title={isBinder ? `Most valuable in ${binderName}` : "Your most valuable items"}
+        lines={top}
+      />
+      {open}
+    </Hero>
   );
 }
 
 /* ── Shelves ─────────────────────────────────────────────────────────────── */
 
 function MoversShelf({
-  title = "24 biggest movers",
+  title = "24 biggest card movers",
   sub,
   ranked = true,
 }: {
@@ -368,10 +327,12 @@ function HeroSkeleton() {
     <Hero title="Your collection">
       <div role="status">
         <span className="cx-sr">Loading your collection</span>
-        <Skeleton height={8} className="hs-gap-sm" />
+        <Skeleton height={52} className="hs-gap-sm" />
       </div>
-      <div className="hs-six">
-        <SkeletonTiles count={6} label="Loading cards" />
+      <div className="cx-shelf hs-top">
+        <div className="cx-shelf-row">
+          <ShelfSkeleton />
+        </div>
       </div>
     </Hero>
   );

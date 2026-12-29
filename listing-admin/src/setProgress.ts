@@ -48,25 +48,6 @@ export function ownedCount(owned: OwnedInSet | undefined, total: SetTotal): numb
   return (total.numberedOnly ? owned.numbered : owned.cards).size;
 }
 
-/** The unfinished set with the biggest share collected; a finished one only when there is nothing else. */
-export function closestSet(
-  owned: ReadonlyMap<string, OwnedInSet>,
-  totals: Readonly<Record<string, SetTotal>>,
-): string | null {
-  let best: { name: string; share: number; count: number } | null = null;
-  for (const [name, mine] of owned) {
-    const total = totals[name];
-    if (!total || total.total === 0) continue;
-    const count = ownedCount(mine, total);
-    if (count === 0) continue;
-    const share = count >= total.total ? -1 : count / total.total;
-    if (!best || share > best.share || (share === best.share && count > best.count)) {
-      best = { name, share, count };
-    }
-  }
-  return best?.name ?? null;
-}
-
 /** Numbered past the printed set size: "138/103". */
 export function isSecretCard(cardNumber: string | null | undefined): boolean {
   const m = /^\D*(\d+)\D*\/\D*(\d+)/.exec(cardNumber ?? "");
@@ -106,23 +87,4 @@ export function rarityGroups(
     if (has(c.id)) group.owned += 1;
   }
   return [...groups, other].filter((g) => g.total > 0);
-}
-
-/**
- * Six cards for the Home hero: up to four you have and the ones you're missing, the
- * most valuable of each, in card-number order (the order `cards` comes in).
- */
-export function pickHeroCards<T extends { id: string; image_url: string | null; tcgplayer_price_cents: number | null }>(
-  cards: readonly T[],
-  has: (id: string) => boolean,
-  count = 6,
-): T[] {
-  const byPrice = cards
-    .filter((c) => c.image_url)
-    .sort((a, b) => (b.tcgplayer_price_cents ?? 0) - (a.tcgplayer_price_cents ?? 0));
-  const mine = byPrice.filter((c) => has(c.id));
-  const missing = byPrice.filter((c) => !has(c.id));
-  const fromMine = Math.min(mine.length, Math.max(4, count - missing.length));
-  const picked = new Set([...mine.slice(0, fromMine), ...missing.slice(0, count - fromMine)]);
-  return cards.filter((c) => picked.has(c));
 }

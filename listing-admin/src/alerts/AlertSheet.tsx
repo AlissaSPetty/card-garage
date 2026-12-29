@@ -454,7 +454,7 @@ function AlertForm({
           )}
           {offerMovers && (
             <Checkbox checked={movers} onChange={setMovers}>
-              Also tell me if it joins the 24 biggest movers
+              Also tell me if it joins the 24 biggest card movers
             </Checkbox>
           )}
           {releasePaused && (

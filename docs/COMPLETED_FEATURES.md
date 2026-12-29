@@ -21,6 +21,34 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Home about what you own, foil cards, more deals (2026-12-29)
+
+**Landed:** built 2026-12-29 on `redesign-fixes`; not yet merged. Frontend only.
+
+**What it does (user's view).** Signed-in Home opens with what your collection (or the open binder, by name) is worth and a carousel of your 25 most valuable items: cards, slabs and boxes. Several copies read "2 at $90 each, $180 total". It replaces the set-progress hero and the value card. On a card page, picking Holo or Reverse Holo sweeps light across the art, and the art shines under the mouse. Home and Deals now include deals whose sold price has no published sale count (PriceCharting), which had hidden nearly all of them. "24 biggest movers" is now "24 biggest card movers".
+
+**Surfaces.** `HomePage.tsx`, `TopItems.tsx`, `collection/HoldingTile.tsx`, `ui/ArtViewer.tsx`, `CardDetailPage.tsx`, `useDealFinder.ts`.
+
+**Verified.** Type check, unit tests, and Chrome with live catalog and deal data at phone and desktop widths.
+
+**Not verified.** Home with a real signed-in collection (sample holdings were used), Safari, a real iPhone.
+
+---
+
+## Sign in with an emailed code (2026-12-29)
+
+**Landed:** built 2026-12-29 on `redesign-fixes`; not yet merged. Frontend, plus email templates that must be set by hand on the hosted project.
+
+**What it does (user's view).** Signing in starts with your email: we send a 6-digit code and you type it in. Password is the second tab. The iPhone app, which only had password, now works the same way. The email still has a link that signs you in on the web.
+
+**Surfaces.** `listing-admin/src/AuthPage.tsx`, `supabase/auth-emails/`, `supabase/config.toml` (local only).
+
+**Verified.** Type check, unit tests, and a throwaway local Supabase: a new and a returning address each got a code by email, a wrong code was refused, the right one signed in. Run once in Chrome at phone width, returning to the `?next=` page.
+
+**Not verified.** The hosted email templates (see `docs/legal/PRE_LAUNCH_TODO.md`; do this before deploying), a real inbox, a real iPhone.
+
+---
+
 ## Collector redesign (2026-12-29)
 
 **Landed:** 2026-12-29, web 0.3.0 and iOS 1.1. Frontend and iOS assets only.

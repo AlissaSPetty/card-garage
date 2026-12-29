@@ -304,9 +304,9 @@ export function alertPrice(cents: number): string {
   return cents % 100 === 0 ? formatMoney(cents) : fmtCents(cents);
 }
 
-/** "Drops to $200", "PSA 9 rises to $2,500", "Joins the 24 biggest movers". */
+/** "Drops to $200", "PSA 9 rises to $2,500", "Joins the 24 biggest card movers". */
 export function alertLabel(a: AlertSubscription): string {
-  if (a.alert_kind === "hot_mover_enter") return "Joins the 24 biggest movers";
+  if (a.alert_kind === "hot_mover_enter") return "Joins the 24 biggest card movers";
   const words = alertSide(a.alert_kind) === "down" ? "Drops to" : "Rises to";
   const price = a.threshold_cents != null ? alertPrice(a.threshold_cents) : "";
   return a.grading_company != null

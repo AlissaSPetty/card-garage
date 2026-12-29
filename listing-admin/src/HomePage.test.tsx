@@ -7,8 +7,7 @@ import HomePage from "./HomePage";
 
 const h = vi.hoisted(() => ({
   owned: { ids: [] as string[], isPending: false, isError: false, refetch: vi.fn() },
-  bySet: new Map<string, unknown>(),
-  totals: {} as Record<string, unknown>,
+  binderId: null as string | null,
   cards: {} as Record<string, unknown[]>,
   deals: [] as unknown[],
   value: { lines: [], totals: { totalValueCents: 843000 }, isLoading: false, error: null, partialError: null } as Record<string, unknown>,
@@ -20,11 +19,12 @@ vi.mock("./supabaseClient", () => ({
 vi.mock("./useSetData", () => ({
   useNewestSetName: () => ({ data: "ME05: New", isPending: false }),
   useOwnedIds: () => h.owned,
-  useOwnedBySet: () => ({ bySet: h.bySet, isPending: false, isError: false }),
   useSetCards: (set: string | null) => ({ data: h.cards[set ?? ""] ?? [], isPending: false, isError: false }),
   useSetBoxes: () => ({ data: [] }),
 }));
-vi.mock("./setTotals", () => ({ useSetTotals: () => ({ data: h.totals, isPending: false }) }));
+vi.mock("./useCardDetailPrefetch", () => ({
+  useCardDetailPrefetch: () => ({ prefetchCardDetail: vi.fn(), cancelPrefetchCardDetail: vi.fn() }),
+}));
 vi.mock("./useMovers", () => ({
   useMovers: () => ({
     isPending: false,
@@ -35,13 +35,16 @@ vi.mock("./useDealFinder", () => ({ DEFAULT_DEAL_FILTERS: {}, useDealFinder: () 
 vi.mock("./usePortfolioValuation", () => ({ usePortfolioValuation: () => h.value }));
 vi.mock("./activeCollection", async (orig) => ({
   ...(await orig<typeof import("./activeCollection")>()),
-  useActiveCollection: () => ({ collectionId: null, collection: { name: "My Collection" } }),
+  useActiveCollection: () => ({ collectionId: h.binderId, binderId: h.binderId, collection: { name: h.binderId ? "Trade Binder" : "My Collection" } }),
 }));
 vi.mock("./DowngradeCountdownBanner", () => ({ default: () => <p>billing notice</p> }));
 
 const session = { user: { id: "u" } } as Session;
 const card = (id: string) => ({ id, name: id, image_url: "x.png", tcgplayer_price_cents: 100, card_number: "1/2" });
-const inSet = (...ids: string[]) => ({ cards: new Set(ids), numbered: new Set(ids), boxes: new Set() });
+const line = (name: string, cents: number, over = {}) => ({
+  cardId: name, cardType: "Holo", quantity: 1, name, imageUrl: null, cardNumber: null, cardSet: "Jungle",
+  isSealed: false, unitValueCents: cents, lineTotalCents: cents, deltaCents: null, soldTrust: null, setReleaseDate: null, ...over,
+});
 const deal = (over = {}) => ({
   pokemon_card_image_id: "d", card_type: "Normal", name: "Gengar ex", card_number: "108/112", image_url: null,
   bin_price_cents: 84000, headline_savings_cents: 30000, headline_discount_pct: 26,
@@ -58,11 +61,10 @@ const show = (s: Session | null) =>
 
 beforeEach(() => {
   Object.assign(h.owned, { ids: [], isPending: false, isError: false });
-  h.bySet = new Map();
-  h.totals = {};
+  h.binderId = null;
   h.cards = { "ME05: New": [card("a"), card("b"), card("c")] };
   h.deals = [];
-  Object.assign(h.value, { error: null, partialError: null });
+  Object.assign(h.value, { lines: [line("Mew", 5000)], error: null, partialError: null });
 });
 
 describe("HomePage", () => {
@@ -90,25 +92,44 @@ describe("HomePage", () => {
     expect(h.owned.refetch).toHaveBeenCalled();
   });
 
-  it("shows progress in the newest set and the value of the collection", () => {
+  it("leads with the total and the 25 most valuable items, cards and boxes together", () => {
     h.owned.ids = ["a"];
-    h.bySet = new Map([["ME05: New", inSet("a")]]);
+    h.value.lines = [
+      line("Booster Box", 90000, { isSealed: true }),
+      line("Charizard", 25000, { quantity: 2, lineTotalCents: 50000, tcgBasis: "low" }),
+      ...Array.from({ length: 24 }, (_, i) => line(`Card${i + 1}`, 4000 - i)),
+    ];
     show(session);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("You’ve collected 1 of 3");
-    expect(screen.getByText("2 cards to go in New")).toBeInTheDocument();
-    expect(screen.getByText("$8,430")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your collection is worth $8,430");
+    const top = screen.getByRole("region", { name: "Your most valuable items" });
+    expect(within(top).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(
+      ["Booster Box", "Charizard", ...Array.from({ length: 23 }, (_, i) => `Card${i + 1}`)].map((n) => `/card/${n}`),
+    );
+    expect(within(top).getByText("2 at $250 each")).toBeInTheDocument();
+    expect(within(top).getByText("$500 total")).toBeInTheDocument();
+    expect(within(top).queryByText(/estimate|asking price/i)).toBeNull();
+    // One copy: just its price.
+    expect(within(top).getByText("$900")).toBeInTheDocument();
+    expect(within(top).getAllByText("In your collection")).toHaveLength(25);
+    expect(screen.getByRole("link", { name: "See your whole collection" })).toHaveAttribute("href", "/collection");
     expect(screen.getByText("billing notice")).toBeInTheDocument();
     expect(screen.getByText("1. Lucario")).toBeInTheDocument();
   });
 
-  it("falls back to the set someone is closest to finishing", () => {
-    h.owned.ids = ["x", "y"];
-    h.bySet = new Map([["Jungle", inSet("x", "y")]]);
-    h.totals = { Jungle: { total: 3, numberedOnly: true, valueCents: null } };
-    h.cards.Jungle = [card("x"), card("y"), card("z")];
+  it("names the binder when one is open", () => {
+    h.owned.ids = ["a"];
+    h.binderId = "b";
     show(session);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("You’ve collected 2 of 3");
-    expect(screen.getByRole("link", { name: "See the whole set" })).toHaveAttribute("href", "/set?set=Jungle");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Trade Binder is worth $8,430");
+    expect(screen.getByRole("region", { name: "Most valuable in Trade Binder" })).toBeInTheDocument();
+  });
+
+  it("does not claim $0 when nothing has a price", () => {
+    h.owned.ids = ["a"];
+    h.value.lines = [line("Mew", 0, { unitValueCents: null })];
+    show(session);
+    expect(screen.getByText("We don’t have prices for these yet.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See your whole collection" })).toBeInTheDocument();
   });
 
   it("does not show an amount when prices could not be read", () => {

@@ -13,7 +13,7 @@ export default function MoversPage({ session }: { session: Session | null }) {
       hero={
         <Hero
           trail={<BackTrail crumbs={[{ label: "Home", to: "/" }]} />}
-          title="24 biggest movers"
+          title="24 biggest card movers"
           sub="Biggest price changes since the last update. We check TCGplayer every night."
         />
       }

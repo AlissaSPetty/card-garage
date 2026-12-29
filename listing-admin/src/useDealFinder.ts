@@ -90,13 +90,9 @@ export type DealFilters = {
   /** Ignore listings under this price — sub-$5 "deals" are noise for most sellers. */
   minPriceCents: number;
   /**
-   * Require at least this many observed sales behind the comp.
-   *
-   * <= 1 means "don't filter" (the UI's "Any sale count" option) and is applied
-   * as NO predicate at all — a `.gte(col, 1)` would drop rows whose comp source
-   * publishes no count (PriceCharting), which is not what "any" means. At 2+ the
-   * user IS asserting an evidence floor, so an unknown count legitimately fails
-   * it: we cannot claim a comp meets a bar when nobody published the number.
+   * Hide comps KNOWN to rest on fewer sales than this. A null count passes: it
+   * means the source publishes none (PriceCharting, which backs nearly every
+   * deal), not that sales are few. Requiring a count hid all but 1 to 3 deals.
    */
   minSampleSize: number;
   sort: DealSort;
@@ -123,9 +119,8 @@ export function useDealFinder(filters: DealFilters) {
         .gte("headline_discount_pct", filters.minDiscountPct)
         .gte("bin_price_cents", filters.minPriceCents);
 
-      // See DealFilters.minSampleSize: "any" must not become a NOT NULL filter.
       if (filters.minSampleSize > 1) {
-        q = q.gte("sold_sample_size", filters.minSampleSize);
+        q = q.or(`sold_sample_size.is.null,sold_sample_size.gte.${filters.minSampleSize}`);
       }
 
       // "newest"/"oldest" sort on bin_updated_at — the listing's last-seen

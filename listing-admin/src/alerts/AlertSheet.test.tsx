@@ -100,7 +100,7 @@ describe("AlertSheet: creating", () => {
   it("saves a price alert, and the biggest-movers one when ticked", async () => {
     open();
     await userEvent.type(await screen.findByRole("textbox", { name: "Price" }), "8");
-    await userEvent.click(screen.getByRole("checkbox", { name: /24 biggest movers/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /24 biggest card movers/ }));
     await userEvent.click(await save());
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
     expect(create.mock.calls[0][0]).toMatchObject({ cardId: "c1", alertKind: "sold_below", thresholdCents: 800 });

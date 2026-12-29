@@ -2,6 +2,7 @@
 
 /* ── Words ───────────────────────────────────────────────────────────────── */
 .co-line { display: block; }
+.co-each { color: var(--cx-muted); font-size: 0.875rem; }
 .co-quiet { color: var(--cx-muted); font-weight: 500; }
 .co-up { color: var(--cx-up); }
 .co-foot { margin: 14px 0 0; color: var(--cx-muted); font-size: 0.9375rem; line-height: 1.45; }
