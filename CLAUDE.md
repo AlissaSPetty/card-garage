@@ -58,35 +58,29 @@ tcgcard-research-price-app/
 │       └── report-issue/                     ← in-app "Send feedback" → GitHub issue (2026-09-01, `verify_jwt=false`, anon+signed-in). Derives the opaque reporter uid from the JWT (never the body), rate-limited via `consume_feedback_submission()` (per-user, or salted `sha256(ip+salt)` for anon — no raw IP stored), maps type→ONE label (bug/feature→feature/improvement→enhancement/other→question) + a constant `user-feedback`, and files the issue via the GitHub REST API. **Labels are a frozen server allowlist — the client never supplies one and `agent-ready` can NEVER be applied** (see invariant #6-adjacent note in the Where-to-Start row). **Fail-soft:** returns 200 `{mode:"stub"}` (logs, no issue) until `GITHUB_ISSUE_TOKEN` + `GITHUB_ISSUE_REPO` are set — mirrors alert-dispatcher
 ├── listing-admin/                     ← Vite + React operator UI
 │   └── src/
-│       ├── App.tsx                    ← public routing shell — browse routes render logged-out; mounts the global `SiteHeader` via `HeaderGate`; `/auth` route (AuthRoute → AuthPage, Navigates to ?next= once a session lands); RequireSession redirect wrapper on /collection /alerts /settings (+ /admin); legacy `/billing` 301s to `/settings#set-sec-plan` (BillingPage removed 2026-08-08); `/deals` and `/search` (the header-search results page) are public like the catalog. **UI OVERHAUL (branch `09-14-ui-overhaul`, 2026-09-14 — NOT yet landed to main, no browser pass): `/` now renders `HomePage` (domain-aware landing: latest-release feature + binder-scoped `CollectionQuickViewWidget` snapshot + `Top24Carousel` 4×6 + discovery links + `market_deal_finder` partner offers), NOT the catalog grid; `/sets` = `SetsDirectoryPage` (Latest/Upcoming/Past set tiles → drill-in reuses `PokemonDashboard` via additive `showHot24`/`showCollectionQuickView`/`showIntro`/`initialCardSet` props); catch-all `*` → `<Navigate to="/">`. New: semantic-token system **locked to the Ink+lilac palette** (`--cg-*` unconditionally in `:root`/`html[data-theme="dark"]`; the candidate-palette machinery — `data-palette`, `palette.ts`, dev `DesignControls`, citron/cherry — was removed 2026-09-14), `domainScope.ts` Cards/Sealed switch (read only by Home+Sets), `ResearchTabs` on card detail. Full spec: `docs/decisions/UI_OVERHAUL_PLAN.md`.**
-│       ├── AuthPage.tsx               ← public sign-up/sign-in — magic link or email/password + ToS checkbox; mounted at `/auth`, honors `?next=` (threaded through emailRedirectTo for the email flows)
-│       ├── authRedirect.ts            ← `sanitizeNextPath()` (open-redirect guard) + `signInPath()` + `useSignInRedirect()` — the /auth?next= helpers behind every sign-in CTA
-│       ├── SignInPrompt.tsx           ← `useSignInPrompt(message)` — anchored "Sign in →" popover logged-out clicks open in place (steppers, Import CSV); link carries ?next=
-│       ├── ResetPasswordPage.tsx      ← `/reset-password` — set a new password (via AuthPage "Forgot password?" email link)
-│       ├── AlertsPage.tsx             ← `/alerts` route — lists the user's sold-threshold and hot-mover-entry alerts across all cards
-│       ├── ThemeToggle.tsx            ← shared theme toggle button
-│       ├── DealsPage.tsx              ← `/deals` route (public) — active BIN listings under the sold comp, via the `market_deal_finder` view
-│       ├── PokemonDashboard.tsx       ← main catalog grid + filters + sold comps
-│       ├── CardDetailPage.tsx         ← per-card detail: BIN + sold + TCGplayer
-│       ├── pokemonDashboardGridFetch.ts ← Supabase query for catalog grid
-│       ├── listingCatalogStatus.ts    ← catalog ingest status RPC wrapper
-│       ├── seriesGroups.ts            ← series groups: Series vs Promos & specials dropdowns
-│       ├── tcgFinishScope.ts          ← finish tri-sync (must match SQL + Edge)
-│       ├── useCollection.ts           ← user collection hooks (query + adjust RPC)
-│       ├── useMyCollections.ts        ← `useMyCollections(userId)` — all binders + personal collection; `my-collections` query key
-│       ├── useCollectionCapabilities.ts ← `useCollectionCapabilities()` — full `{ isMember, isOwner, isArchived, isPublic, isPersonal, canWriteCards, canWriteLots, canWriteAlerts, canInvite, canManage, canTransfer, canImport, tierGates }` matrix; `computeCollectionCapabilities()` + `publicViewerCapabilities()` exported
-│       ├── collectionWriteGate.ts     ← `collectionWriteGate(caps, capability, name?)` — pessimistic write-gate helper; only blocks when `isMember` is resolved AND capability is false (loading/failed = open)
-│       ├── useBinder.ts               ← all collaborative-binder mutation hooks + `useBinderMembers` + `usePendingTransfers` + `useAcceptTransfer` + `useRejectTransfer` + `BINDER_ERROR_CODES` + `binderErrorMessage`; `pending-transfers` query key
-│       ├── activeCollection.ts        ← `CollectionTarget` / `ActiveCollection` types; `useActiveCollectionId()` / `writeActiveCollectionId()` (localStorage + `cg:active-collection` broadcast + cross-tab `storage` event); `useActiveCollection(userId)` resolver; `collectionKeyPart()`
-│       ├── BinderSwitcher.tsx         ← header My Collection dropdown: personal + binder list + inline "New binder" form + pending-transfer banners (Accept/Decline via `usePendingTransfers`); `cg-bs-*` CSS
-│       ├── BinderManagePanel.tsx      ← binder management panel (rename, visibility, archive/delete, invite, member list, transfer ownership) mounted on `/collection`; `cg-binder-*` CSS
-│       ├── AcceptInvitePage.tsx       ← `/accept-invite?token=` — public invite acceptance page (signed-out → /auth link; signed-in → one-shot token redemption)
-│       ├── useAlerts.ts               ← POST-04/POST-05 alert hooks (list/create/delete `alert_subscriptions`)
-│       ├── CollectionQuantityStepper.tsx ← lot/price-management stepper (distinct from ui/'s lightweight one — see the Shared UI layer row)
-│       ├── ui/                        ← **shared UI primitive layer (2026-08-10)** — `useDismiss` (the one dismiss hook), `AnchoredPopover`, `Button`, `PaidLock` (merges the old PaidFeatureLock + LockedPanel), barrel `index.ts` (also re-exports the generic Ledger primitives). See the Shared UI layer row in "Where to Start".
-│       ├── supabaseClient.ts          ← Supabase JS client init
-│       ├── queryClient.ts             ← TanStack Query client + IDB persister
-│       └── theme.ts                   ← light/dark theme helpers
+│       ├── App.tsx                            ← public routing shell (route list in docs/FRONTEND.md); `RequireSession` on account routes
+│       ├── authRedirect.ts                    ← `?next=` guard and sign-in helpers
+│       ├── AuthPage.tsx, ResetPasswordPage.tsx ← `/auth`, `/reset-password` (`AuthShell.tsx`)
+│       ├── SignInPrompt.tsx                   ← "Sign in" popover for logged-out clicks
+│       ├── SiteHeader.tsx, SearchCombobox.tsx ← header, phone bottom nav, search field
+│       ├── HomePage.tsx                       ← `/`: signed-out, new-account and collector versions
+│       ├── SetsDirectoryPage.tsx              ← `/sets`; also BoxesPage, CatalogPage, MoversPage
+│       ├── SetCompletionPage.tsx              ← `/set?set=`: one set, cards and boxes
+│       ├── SearchPage.tsx                     ← `/search` results
+│       ├── CardDetailPage.tsx, cardPage/      ← `/card/:id`: price, sales, listings, your copies
+│       ├── addCard/                           ← the only way to add or remove copies
+│       ├── CollectionPage.tsx, collection/    ← `/collection` and its sub-pages
+│       ├── BinderSettingsPage.tsx, binders/   ← `/collection/binder`; `BinderSwitcher.tsx` in the header sheet
+│       ├── AlertsPage.tsx, alerts/            ← `/alerts`; `AlertSheet` is the one create form
+│       ├── DealsPage.tsx                      ← `/deals` (public), via the `market_deal_finder` view
+│       ├── SettingsPage.tsx, settings/        ← `/settings`, plan copy and Stripe
+│       ├── pokemonDashboardGridFetch.ts       ← Supabase queries for card and box lists
+│       ├── seriesGroups.ts                    ← series groups for pickers and the set directory
+│       ├── tcgFinishScope.ts                  ← finish tri-sync (must match SQL + Edge)
+│       ├── useCollection.ts, useBinder.ts     ← collection and binder hooks; `activeCollection.ts`, `useCollectionCapabilities.ts`, `collectionWriteGate.ts`
+│       ├── ui/, primaryColor.ts               ← UI kit and tokens (`docs/design/collector-redesign/KIT.md`)
+│       ├── supabaseClient.ts, queryClient.ts  ← Supabase client; TanStack Query + IDB persister
+│       └── theme.ts                           ← light/dark theme helpers
 ├── public-pages/                      ← POST-03 public SEO price pages — thin Astro satellite (see its README.md); hosted on Cloudflare Workers (`@astrojs/cloudflare`, since 2026-12-13) — see docs/DEPLOYMENT.md
 │   └── src/
 │       ├── pages/card/[id]/[slug].astro ← server-rendered card price page (canonical slug 301, JSON-LD, CDN cache headers)
@@ -100,7 +94,7 @@ tcgcard-research-price-app/
 │   └── integration/                  ← DB-backed Jest tests (opt-in via RUN_DB_INTEGRATION_TESTS=1, own jest.integration.config.js, never runs under plain `npm test`/CI)
 ├── docs/                              ← the reference docs this file links to
 │   ├── DATA_FLOWS.md · DATABASE.md · BACKEND.md · FRONTEND.md · OPERATIONS.md · DEPLOYMENT.md
-│   ├── BRAND_GUIDE.md                ← **the brand guide (2026-08-10)** — canonical identity is the dark `--cg-*` / Space Grotesk + Space Mono theme; light Inter/Nunito is documented as legacy, not co-equal. Every value cited to `file:line` in styles.css/fonts.css/SiteHeader.tsx/AdminPage.tsx. Update it in the same change as any token/font/wordmark change.
+│   ├── BRAND_GUIDE.md                ← the brand guide (rewritten 2026-12-29 for the collector redesign). Update it in the same change as any token/font/wordmark change.
 │   ├── DESIGN_HANDOFF.md             ← paste-into-a-fresh-chat context for Artifact design work (moved from repo root 2026-07-25)
 │   ├── COLLECTION_DETAIL_TEST_PLAN.md ← **live work queue** — the manual/browser QA pass for the rebuilt `/collection`; unchecked boxes are outstanding. Retire it (delete, or move to `decisions/` if something ends up citing it) once the pass is done.
 │   ├── DATA_AUDIT_FIX_PLAN.md        ← **live work queue (2026-09-27)** — 7 PRs fixing the prod data-trust audit findings (deal gate vs TCG market, PPT cheap-card bias, PriceCharting wrong matches, digest false positive, sold-refresh capacity, eBay quota). Every PR must ask the operator (a) Agent-Teams or (b) direct before starting; tracked in the `data-audit-09-27` block of `AGENT_STATUS.md`. Retire once the boxes are closed.
@@ -108,7 +102,7 @@ tcgcard-research-price-app/
 │   ├── COMPLETED_FEATURES.md         ← running record of shipped features: what each does, when it landed, how it was verified, and **what is not verified**. Newest first; add an entry in the same change that ships a feature. "Completed" means built/merged/tested, NOT live — entries link to the pre-launch items still open.
 │   ├── MAGIC_LINK_PASSWORD_TEST_PLAN.md ← **live work queue** — browser QA pass for magic-link password setup; §1 run 2026-07-27 (26/28, zero defects), §3 is now launch blockers tracked in `legal/PRE_LAUNCH_TODO.md`. Retire once the two open boxes are closed.
 │   ├── DATA_RULES_INVENTORY.md · catalog-and-market-spine-sketch.sql ← older reference material; neither is cited by code or migrations
-│   ├── design/                       ← `COLLECTION_DETAIL_HANDOFF.md` (the "Ledger" direction the `/collection` rebuild was built to — cited by docs/FRONTEND.md), `DESIGN_TOKENS.md`, `collection-detail-bundle/` + `sealed-handoff/` + `collection-widget-snapshot.html` (extracted design exports). **Keep bundles extracted — do not commit `.zip` archives here** (one was removed 2026-07-27; a root-level one the same week).
+│   ├── design/                       ← **`collector-redesign/`** (the current look: decisions, mock-up, `KIT.md` component examples), `COLLECTION_DETAIL_HANDOFF.md` (the "Ledger" direction the `/collection` rebuild was built to — cited by docs/FRONTEND.md), `DESIGN_TOKENS.md`, `collection-detail-bundle/` + `sealed-handoff/` + `collection-widget-snapshot.html` (extracted design exports). **Keep bundles extracted — do not commit `.zip` archives here** (one was removed 2026-07-27; a root-level one the same week).
 │   ├── brand-guidelines-extracted/   ← brand + card-detail design handoff exports (HTML)
 │   ├── legal/                        ← ToS + Privacy Policy (**single source of truth** — `public-pages` imports these at build time) + PRE_LAUNCH_TODO.md; moved from repo root 2026-07-25. `listing-admin/public/legal/` is a separate dev-fallback copy, not the source.
 │   └── decisions/                    ← shipped/settled plan records kept for the paper trail their migrations cite (moved from repo root 2026-07-25) — see its README.md for the convention and per-file status; **history, not work queues — CLAUDE.md wins on any disagreement**
@@ -193,7 +187,7 @@ The full file-by-file reference (`App.tsx` routing shell, pages, panels, hooks, 
 
 9. **Internal SECURITY DEFINER functions are not API endpoints:** the legacy grant posture + Postgres's implicit EXECUTE-to-PUBLIC made every `public` SECURITY DEFINER function callable via PostgREST `/rpc/` by anon+authenticated — migration `20260822000000_revoke_definer_function_execute.sql` revoked EXECUTE (from public/anon/authenticated; explicit service_role grant kept) on all 32 cron/worker-only definer functions (queue enqueue/dequeue, worker lock, ingest state, budget counters, pruners, trigger functions). Any NEW SECURITY DEFINER function must ship with the same `revoke execute ... from public, anon, authenticated;` in its migration unless it is deliberately a client surface with an internal auth check (current keeps: `market_sold_finish_servable` — evaluated as the querying role inside anon-readable `card_price_history`; `pricecharting_mapping_trusted` — same reason, inside anon-readable `market_deal_finder` (`20261079000000`); `current_user_tier`; `review_sold_comp`; `review_sold_comps_bulk` + `mark_pricecharting_wrong_match_bulk` (`20261080000000`, operator-only via a direct `profiles.is_operator` check, EXECUTE revoked from public/anon and granted to authenticated + service_role, same posture as `review_sold_comp`); `admin_sealed_msrp_bulk` (`20261122000000`, same posture)). The Supabase security advisor's `anon/authenticated_security_definer_function_executable` WARNs flag regressions.
 
-10. **No mechanical/condensed display face (retired 2026-07-25); brand faces updated 2026-09-14:** the app has exactly three font tokens — `--font-display` (**Bricolage Grotesque**), `--font-body` (**Public Sans**), and `--font-mono` (**IBM Plex Mono**), self-hosted in `public/fonts/` (400/500, latin + latin-ext, `font-display:swap`) and declared in `fonts.css`. These replaced Space Grotesk / Space Mono (dark) and Inter / Nunito (light) in the UI overhaul (Phase 1, `docs/decisions/UI_OVERHAUL_PLAN.md`); they are now set once in the base `:root` and apply in both themes. The old Space/Inter/Nunito `@font-face` blocks + woff2 files are retained until a later phase's cleanup (nothing references them). Numeric/price readouts keep `font-variant-numeric: tabular-nums`. **The "no condensed mechanical face" spirit still holds:** `--font-mechanical` (Big Shoulders Display) stays **gone**: the token, its three usages (`.hot-mover-set`/`.hot-mover-meta`/`.cd-art-number` dark-mode rule, `.garage-certified-stamp`, `.cd-brand-subtitle` — all now `--font-display`), its four `@font-face` blocks in `fonts.css`, and the `public/fonts/big-shoulders-display-*.woff2` files were all removed by operator decision ("it's just hard to read"). Do not reintroduce a condensed display face; it read worse than its measured contrast ratio suggested at every size it shipped at. The related dark-mode fix stands: `--neutral-500`/`--neutral-600` alias `--cg-text-muted` (~4.9–6.2:1) rather than their old ~3.2:1 values — small muted copy must use the *lightest/most legible* text-muted token, never a dimmer one.
+10. **Two typefaces, no condensed face (2026-12-29):** `--font-display` is **Hepta Slab 700** (wordmark and headings only) and `--font-body` is **Figtree** (everything else, prices with `tabular-nums`); `--font-mono` is an alias of Figtree. Self-hosted in `public/fonts/`, declared in `src/fonts.css`. Do not add a mono, condensed or mechanical face (the old one was removed because it was "just hard to read"). Colours come from `src/ui/tokens.css` (`--cx-*`): six user-picked block colours (`src/primaryColor.ts`) in light and dark, every text pair at least 4.5:1 (`primaryColor.test.ts`). Never hardcode white on the block: three of the six take dark text.
 
 ---
 
@@ -209,11 +203,11 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 
 | Task | Start here |
 |------|-----------|
-| In-app feedback button → GitHub issue | `listing-admin/src/FeedbackButton.tsx` |
+| In-app feedback sheet → GitHub issue | `listing-admin/src/FeedbackDialog.tsx`, opened with `openFeedback()` (`feedback.ts`) |
 | Agent Issue Resolver (auto-fix labeled issues) | `.github/workflows/agent-issue-resolver.yml`, `.github/agent-resolver-prompt.md`, `.claude/agents/ci-*.md` |
 | Auth / sign-up / public browsing | `listing-admin/src/App.tsx`, `AuthPage.tsx`, `authRedirect.ts`, `authErrors.ts` |
-| Global site header / top nav | `listing-admin/src/SiteHeader.tsx` (mounted once in `App.tsx`) |
-| Shared UI primitives | `listing-admin/src/ui/` (import from `./ui`) |
+| Site header + phone bottom nav | `listing-admin/src/SiteHeader.tsx`, `SearchCombobox.tsx`, `header.css` |
+| Shared UI kit, tokens, user colour | `docs/design/collector-redesign/KIT.md`, `listing-admin/src/ui/` (import from `./ui`), `primaryColor.ts` |
 | Settings page (`/settings`) | `listing-admin/src/SettingsPage.tsx` |
 | Billing / subscription | Plan & billing section of `SettingsPage.tsx` (`/billing` route removed) |
 | Tier gating | `listing-admin/src/tierConfig.ts`, `useSubscriptionTier.ts`, migration `20260807000000_tier_gating.sql` |
@@ -229,11 +223,11 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | BIN / active comps | `supabase/functions/market-comps-ingest/`, `market-comps-card-fetch/` |
 | TCGplayer catalog sync | `supabase/functions/pokemon-card-images-ingest/`; price gate in `_shared/listing/tcgcsv_product.ts` |
 | Catalog freeze recovery / delta guard | migrations `20261070000000_catalog_freeze_recovery_delta_guard.sql`, `20261100000000_price_discovery_phase_and_delta_gate.sql` |
-| Catalog results grid | `listing-admin/src/CatalogGrid.tsx` |
+| Card and box tiles | `listing-admin/src/ProductTile.tsx`, `ui/Tiles.tsx` |
 | Catalog search page (`/search`) | `listing-admin/src/SearchPage.tsx` |
-| Search + sort bar | `listing-admin/src/CatalogSearchSortBar.tsx` |
-| Set completion page (`/set`) | `listing-admin/src/SetCompletionPage.tsx` |
-| Dashboard filters / Hot 24 widget | `listing-admin/src/PokemonDashboard.tsx`, `pokemonDashboardGridFetch.ts` |
+| Filters and sort | `listing-admin/src/FilterSheet.tsx`, `filterParams.ts`, `sortOptions.ts` |
+| Set pages (`/sets`, `/set`, `/catalog`, `/movers`) | `listing-admin/src/SetsDirectoryPage.tsx`, `SetCompletionPage.tsx`, `useSetData.ts`, `setTotals.ts` |
+| Home / movers | `listing-admin/src/HomePage.tsx`, `useMovers.ts` |
 | Catalog membership (singles vs sealed) | migrations `20261003000000_sealed_exclude_code_cards.sql`, `20261003020000_sealed_exclude_singles.sql`, `20261115000000_sealed_include_displays.sql`, `20261116000000_catalog_singles_unnumbered.sql`; `listing-admin/src/catalogKind.ts`, `_shared/listing/catalog_kind.ts` |
 | Search omnibox (card-in-hand lookup) | `listing-admin/src/cardSearchQuery.ts` |
 | Fuzzy search (overview, start here) | `docs/where-to-start.md` → "Fuzzy / tokenized name matching" |
@@ -241,7 +235,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | ↳ Sealed aliases | migration `20261067000000_card_search_alias.sql`, `listing-admin/src/searchAliases.ts` |
 | ↳ Relaxation ladder | `listing-admin/src/cardNameSearch.ts` |
 | ↳ Typo correction | `listing-admin/src/searchSuggest.ts`, `SearchSuggestionNotice.tsx` |
-| Header name suggestions (Cards / Sealed) | migration `20261113000000_search_suggest_split.sql`, `listing-admin/src/nameSuggestions.ts`, `SiteHeader.tsx`, `searchScroll.ts` |
+| Header name suggestions (Cards / Sealed) | migration `20261113000000_search_suggest_split.sql`, `listing-admin/src/nameSuggestions.ts`, `SearchCombobox.tsx`, `searchScroll.ts` |
 | Series grouping | migration `20260929000000_series_groups.sql` |
 | Release-date overrides | migration `20261024000000_set_release_date_override.sql` |
 | Price overrides | migration `20261028000000_price_override_suppress_implausible.sql` |
@@ -249,7 +243,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Sealed MSRP editing (Admin) | migration `20261122000000_admin_sealed_msrp.sql`, `listing-admin/src/SealedMsrpPanel.tsx`, `sealedMsrpAdmin.ts` |
 | Set images / logos | migration `20261055000000_pokemon_set_images.sql` |
 | Zero-result search log | migration `20261002000000_search_zero_result_log.sql`, `listing-admin/src/searchTelemetry.ts` |
-| Card detail page | `listing-admin/src/CardDetailPage.tsx` + its panel components |
+| Card detail page / add a card | `listing-admin/src/CardDetailPage.tsx`, `cardPage/`, `addCard/` |
 | iOS app / TestFlight upload | `docs/IOS.md`, `.claude/skills/deploy-testflight/` |
 | New-release price discovery | `listing-admin/src/priceDiscovery.ts`, `docs/NEW_RELEASE_PRICE_DISCOVERY_PLAN.md` |
 | Database schema | `supabase/migrations/` (newest first) |
@@ -258,15 +252,13 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | eBay sold-search query builder | `_shared/listing/market_comps.ts` |
 | Collections (owned quantities) | `listing-admin/src/useCollection.ts`, `useGradedCollection.ts` |
 | Collection cost-basis lots | `listing-admin/src/useCollectionLots.ts` |
-| Bulk CSV import | `listing-admin/src/CollectionCsvImportModal.tsx`, `csvImport/` |
-| Collaborative binders | migrations `20261033000000`–`20261040000000`, `20261117000000` (graded binder writes); details in docs |
-| Price alerts | `listing-admin/src/useAlerts.ts`, `AlertsPage.tsx`, `supabase/functions/alert-dispatcher/` |
+| Bulk CSV import | `listing-admin/src/collection/ImportPage.tsx`, `csvImport/` |
+| Collaborative binders | `listing-admin/src/BinderSettingsPage.tsx`, `binders/`, migrations `20261033000000`–`20261040000000`, `20261117000000` |
+| Price alerts | `listing-admin/src/AlertsPage.tsx`, `alerts/`, `useAlerts.ts`, `supabase/functions/alert-dispatcher/` |
 | Deal finder (`/deals`) | `listing-admin/src/DealsPage.tsx`, `useDealFinder.ts`, migration `20261105000000_deal_finder_launch_week.sql` |
 | Deal listing identity | `_shared/listing/deal_listing_identity.ts`, migration `20261108000000_deal_listing_identity.sql` |
 | Sold/observed listing identity | `_shared/listing/browse_identity_estimate.ts`, `browse_item_qty.ts`, migration `20261110000000_sold_listing_identity.sql`, `listing-pipeline/cli/backfill-observed-identity.ts` |
 | Sealed unit identity (case / display / set-of-N) | `_shared/listing/sealed_unit_class.ts`, `deal_listing_identity.ts`, migrations `20261111000000_sealed_unit_identity_schema.sql` + `20261112000000_sealed_unit_identity_cleanup.sql` |
-| Grading ROI | `listing-admin/src/gradingRoi.ts`, `GradingRoiPanel.tsx` |
-| "Owned by Collectors" stat | `listing-admin/src/useCardOwnerCount.ts` |
 | Collection page (`/collection`) | `listing-admin/src/CollectionPage.tsx`, `collection/` |
 | Portfolio valuation | `listing-admin/src/usePortfolioValuation.ts` |
 | Market value at add | migrations `20260923000000_lot_market_value_at_add.sql`, `20261003010000_value_at_add_is_not_cost_basis.sql` |

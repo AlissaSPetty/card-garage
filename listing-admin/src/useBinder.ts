@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
 import { myCollectionsKey } from "./useMyCollections";
 import { purchasesAllowed } from "./nativePlatform";
@@ -20,6 +20,7 @@ export type PendingInvite = {
   id: string;
   collection_id: string;
   invited_email: string;
+  created_at: string;
   expires_at: string;
 };
 
@@ -35,7 +36,7 @@ export function usePendingInvites(collectionId: string | null | undefined) {
         .from("collection_invites")
         // The column is `email`; alias it to invited_email so PendingInvite /
         // the UI keep that name (matches the invite request-body field).
-        .select("id, collection_id, invited_email:email, expires_at")
+        .select("id, collection_id, invited_email:email, created_at, expires_at")
         .eq("collection_id", collectionId)
         .eq("status", "pending")
         .order("created_at", { ascending: true });
@@ -88,7 +89,7 @@ export function binderJoinRequestsKey(collectionId: string) {
 /**
  * Pending join requests for a binder — OWNER only. binder_join_requests()
  * raises ZB043 for a non-owner, so callers must gate `enabled` on ownership
- * (BinderManagePanel passes caps.canManage).
+ * (BinderSettingsPage passes caps.canManage).
  */
 export function useBinderJoinRequests(
   collectionId: string | null | undefined,
@@ -181,8 +182,8 @@ export function useMyJoinBlock(
   });
 }
 
-export function useBinderMembers(collectionId: string | null | undefined) {
-  return useQuery({
+export function binderMembersOptions(collectionId: string | null | undefined) {
+  return queryOptions({
     queryKey: binderMembersKey(collectionId ?? ""),
     queryFn: async (): Promise<BinderMember[]> => {
       const { data, error } = await supabase.rpc("binder_members", {
@@ -192,6 +193,36 @@ export function useBinderMembers(collectionId: string | null | undefined) {
       return (data ?? []) as BinderMember[];
     },
     enabled: Boolean(collectionId),
+    staleTime: 30_000,
+  });
+}
+
+export function useBinderMembers(collectionId: string | null | undefined) {
+  return useQuery(binderMembersOptions(collectionId));
+}
+
+/** The handover this owner has offered and not had an answer to. */
+export type OutgoingTransfer = { id: string; to_user: string; created_at: string; expires_at: string };
+
+/**
+ * The pending handover of one binder, for its owner. Reads the table directly:
+ * RLS shows a row only to the two people in it. The key sits under
+ * binderMembersKey, so it is refreshed with the roster and never persisted.
+ */
+export function useOutgoingTransfer(collectionId: string | null | undefined, enabled = true) {
+  return useQuery({
+    queryKey: [...binderMembersKey(collectionId ?? ""), "outgoing-transfer"],
+    queryFn: async (): Promise<OutgoingTransfer | null> => {
+      const { data, error } = await supabase
+        .from("collection_ownership_transfers")
+        .select("id, to_user, created_at, expires_at")
+        .eq("collection_id", collectionId as string)
+        .eq("status", "pending")
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      return (data ?? null) as OutgoingTransfer | null;
+    },
+    enabled: Boolean(collectionId) && enabled,
     staleTime: 30_000,
   });
 }
@@ -590,9 +621,8 @@ export function useImportCollection(userId: string | undefined) {
  * Create a binder and copy the caller's personal collection into it. Returns
  * the new binder's id.
  *
- * No UI calls this yet — see the TODO in BinderManagePanel.tsx: that panel is
- * only mounted for a binder, and this shortcut belongs on a personal-collection
- * surface (BinderSwitcher / CollectionPage).
+ * No UI calls this yet. It belongs on a personal-collection surface
+ * (BinderSwitcher / CollectionPage).
  */
 export function useDuplicatePersonal(userId: string | undefined) {
   const { invalidateCollectionContents } = useBinderMutations(userId);
@@ -766,67 +796,67 @@ export function useUnblockJoinRequester(userId: string | undefined) {
 }
 
 export const BINDER_ERROR_CODES: Record<string, string> = {
-  ZB021: "You need to be signed in.",
-  ZB040: "You are not a member of this binder.",
-  ZB041: "This binder is archived and read-only.",
-  ZB042: "This action is not available for your personal collection.",
-  ZB043: "Only the binder owner can do this.",
-  ZB044: "Binder name cannot be blank.",
-  ZB045: "Visibility must be public or private.",
-  ZB046: "Binder is already in that archive state.",
-  ZB047: "You have reached your binder limit — archive another binder first.",
-  ZB050: "This invitation is not valid or has expired.",
+  ZB021: "Sign in first.",
+  ZB040: "You’re not in this binder anymore.",
+  ZB041: "This binder is archived. Restore it to make changes.",
+  ZB042: "You can’t do this with your own collection.",
+  ZB043: "Only the owner can do this.",
+  ZB044: "Give the binder a name.",
+  ZB045: "Choose private or public.",
+  ZB046: "That’s already done. Reload the page to see it.",
+  ZB047: "You’ve used all your binders. Archive one to make room.",
+  ZB050: "This invitation has expired or was canceled.",
   ZB051: "This invitation was sent to a different email address.",
-  ZB052: "You are already a member of this binder.",
-  ZB053: "This binder's collaborator limit has been reached.",
-  ZB054: "Invitation not found.",
-  ZB055: "That user is not a member of this binder.",
-  ZB056: "The binder owner cannot be removed.",
-  ZB057: "The owner cannot leave — transfer or delete the binder instead.",
-  ZB060: "Transfer the binder to one of its current members.",
-  ZB061: "A transfer for this binder is already pending.",
-  ZB062: "This transfer is no longer valid.",
-  ZB063: "This transfer was not offered to you.",
-  ZB064: "You have reached your binder limit — archive one first.",
-  ZB065: "You cannot transfer a binder to yourself.",
-  ZB066: "Private binder cap reached — make an existing private binder public, or upgrade to add more.",
-  ZB067: "Collaborator cap reached for this binder — upgrade a member's plan or remove an existing collaborator.",
-  ZB068: "You must own the source collection to import from it.",
-  ZB069: "You are not a member of the target binder.",
-  ZB070: "The target binder is archived — unarchive it first.",
-  ZB071: "Source and target must be different collections.",
-  ZB072: "You can only preview plan changes for your own account.",
-  ZB080: "You already have a pending request for this binder.",
-  ZB081: "That request could not be found.",
-  ZB082: "This request has already been settled.",
-  ZB083: "This request is not yours.",
-  ZB084: "This binder isn't open to collaboration requests.",
-  // Same wording as the declined state in PublicBinderPage — a blocked
+  ZB052: "You’re already in this binder.",
+  ZB053: "This binder is full.",
+  ZB054: "We can’t find that invitation.",
+  ZB055: "That person isn’t in this binder anymore.",
+  ZB056: "The owner can’t be removed.",
+  ZB057: "You’re the owner. Hand the binder over first, or delete it.",
+  ZB060: "Pick someone who’s already in the binder.",
+  ZB061: "You’ve already asked someone to take over this binder.",
+  ZB062: "This offer has run out.",
+  ZB063: "This offer was made to someone else.",
+  ZB064: "You’ve used all your binders. Archive one to make room, then accept.",
+  ZB065: "Pick someone other than yourself.",
+  ZB066: "You’ve used your private binders. Make one of them public, or upgrade to keep every binder private.",
+  ZB067: "This binder is full. Remove someone, or upgrade to add more people.",
+  ZB068: "You can only copy from a binder you own.",
+  ZB069: "You’re not in that binder anymore.",
+  ZB070: "This binder is archived. Restore it first.",
+  ZB071: "Pick a different binder to copy from.",
+  ZB072: "You can only see plan changes for your own account.",
+  ZB080: "You’ve already asked to join.",
+  ZB081: "We can’t find that request.",
+  ZB082: "That request was already answered.",
+  ZB083: "That request isn’t yours.",
+  ZB084: "This binder isn’t taking requests.",
+  // Same wording as the declined state in PublicBinderPage: a blocked
   // requester is never told they are blocked, only that they were declined.
   ZB085: "The owner declined your request.",
-  ZB086: "That person isn't blocked on this binder.",
+  ZB086: "That person isn’t blocked.",
 };
 
 /**
- * iOS-app wording for the cap errors whose web copy says "upgrade" — App Store
+ * iOS-app wording for the cap errors whose web copy says "upgrade": App Store
  * 3.1.1/3.1.3 forbid upgrade prompts without in-app purchase
  * (nativePlatform.ts purchasesAllowed()).
  */
 const NATIVE_BINDER_ERROR_OVERRIDES: Record<string, string> = {
-  ZB066: "Private binder cap reached — make an existing private binder public to add another.",
-  ZB067: "Collaborator cap reached for this binder — remove an existing collaborator to add another.",
+  ZB066: "You’ve used your private binders. Make one of them public to add another.",
+  ZB067: "This binder is full. Remove someone to add another person.",
 };
 
+export function binderErrorCode(err: unknown): string | null {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" && code in BINDER_ERROR_CODES ? code : null;
+}
+
 export function binderErrorMessage(err: unknown): string {
-  if (err && typeof err === "object" && "code" in err) {
-    const code = (err as { code: string }).code;
-    if (!purchasesAllowed() && NATIVE_BINDER_ERROR_OVERRIDES[code]) {
-      return NATIVE_BINDER_ERROR_OVERRIDES[code];
-    }
-    if (BINDER_ERROR_CODES[code]) return BINDER_ERROR_CODES[code];
+  const code = binderErrorCode(err);
+  if (code == null) return "That didn’t work. Try again.";
+  if (!purchasesAllowed() && NATIVE_BINDER_ERROR_OVERRIDES[code]) {
+    return NATIVE_BINDER_ERROR_OVERRIDES[code];
   }
-  if (err && typeof err === "object" && "message" in err) {
-    return (err as { message: string }).message;
-  }
-  return "Something went wrong.";
+  return BINDER_ERROR_CODES[code];
 }

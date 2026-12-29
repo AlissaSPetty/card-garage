@@ -46,6 +46,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ---
 
+## collector-redesign
+- Status: done
+- Owner: card-garage lead, ICs: ic-specialist, ic-generalist
+- Updated: 2026-12-29T06:57Z
+- Task: Approved redesign (docs/design/collector-redesign/) built across listing-admin, plan facts in Settings corrected, reviewed by two independent reviewers and fixed. Client only, no migration. Web 0.3.0, iOS 1.1.
+- Next: Operator tests the TestFlight build.
+- Blocker: none
+
 ## admin-panel-rebuild
 - Status: in-progress
 - Owner: operator session, built directly (mode b)

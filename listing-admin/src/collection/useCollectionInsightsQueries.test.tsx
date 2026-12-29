@@ -3,10 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  SPARKLINE_POINTS,
-  useCardSparklines,
-  useGradingCandidateSummaries,
-  useLowestBinByHolding,
+  useEbayListingByHolding,
   useSalesVelocity,
   useSetCatalog,
   useWatchedCardDetails,
@@ -82,40 +79,59 @@ beforeEach(() => {
   responses.byTable.clear();
 });
 
-describe("useLowestBinByHolding", () => {
+describe("useEbayListingByHolding", () => {
   it("splits 300 ids into 120-sized chunks so the filter fits in the URL", async () => {
     const ids = Array.from({ length: 300 }, (_, i) => `card-${i}`);
     queue("market_rss_cards", [], [], []);
 
-    const { result } = renderHook(() => useLowestBinByHolding(ids), { wrapper });
+    const { result } = renderHook(() => useEbayListingByHolding(ids), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     const sent = requestsTo("market_rss_cards").map((c) => (c.ops.in?.[1] as string[]).length);
     expect(sent).toEqual([120, 120, 60]);
   });
 
-  it("keys per card::finish and keeps the cheapest listing for each", async () => {
+  it("uses the linked listing's own price, never the row's average", async () => {
+    const row = (id: string, type: string, prices: unknown, url: string | null = "u") => ({
+      pokemon_card_image_id: id,
+      card_type: type,
+      price_cents_history: prices,
+      average_price_cents: 650,
+      listing_url: url,
+      updated_at: null,
+    });
     queue("market_rss_cards", [
-      { pokemon_card_image_id: "a", card_type: "Holo", average_price_cents: 900, listing_url: "u1", updated_at: null },
-      { pokemon_card_image_id: "a", card_type: "Holo", average_price_cents: 400, listing_url: "u2", updated_at: null },
-      { pokemon_card_image_id: "a", card_type: "Normal", average_price_cents: 700, listing_url: "u3", updated_at: null },
-      // Discarded: a non-positive price is not a quote.
-      { pokemon_card_image_id: "b", card_type: "Normal", average_price_cents: 0, listing_url: "u4", updated_at: null },
+      row("a", "Holo", [400, 900]),
+      row("a", "Normal", [700]),
+      // No price, a price of zero and a missing link are not listings to send anyone to.
+      row("b", "Normal", []),
+      row("c", "Normal", [0]),
+      row("d", "Normal", [500], null),
     ]);
 
-    const { result } = renderHook(() => useLowestBinByHolding(["a", "b"]), { wrapper });
+    const { result } = renderHook(() => useEbayListingByHolding(["a", "b", "c", "d"]), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     const map = result.current.data!;
     expect(map).toBeInstanceOf(Map);
-    expect(map.get("a::Holo")?.priceCents).toBe(400);
-    // Never collapsed across finishes — the whole page refuses to mix them.
+    // The newest price in the ring belongs to the linked listing.
+    expect(map.get("a::Holo")?.priceCents).toBe(900);
+    // Versions are never mixed.
     expect(map.get("a::Normal")?.priceCents).toBe(700);
-    expect(map.has("b::Normal")).toBe(false);
+    expect([...map.keys()]).toEqual(["a::Holo", "a::Normal"]);
+  });
+
+  it("leaves out listings that failed the card check and ones not seen lately", async () => {
+    queue("market_rss_cards", []);
+    const { result } = renderHook(() => useEbayListingByHolding(["a"]), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const { ops } = requestsTo("market_rss_cards")[0]!;
+    expect(ops.is).toEqual(["listing_mismatch_reason", null]);
+    expect(ops.gte?.[0]).toBe("updated_at");
   });
 
   it("does not fire with no holdings", async () => {
-    const { result } = renderHook(() => useLowestBinByHolding([]), { wrapper });
+    const { result } = renderHook(() => useEbayListingByHolding([]), { wrapper });
     await waitFor(() => expect(result.current.fetchStatus).toBe("idle"));
     expect(requestsTo("market_rss_cards")).toHaveLength(0);
   });
@@ -163,37 +179,6 @@ describe("useSalesVelocity", () => {
 
     expect(requestsTo("market_observed_sales")).toHaveLength(2);
     expect(result.current.data!.get("a")).toBe(1001);
-  });
-});
-
-describe("paid gates", () => {
-  it("useGradingCandidateSummaries issues no request when disabled", async () => {
-    const { result } = renderHook(() => useGradingCandidateSummaries(["a"], false), { wrapper });
-    await waitFor(() => expect(result.current.fetchStatus).toBe("idle"));
-    expect(requestsTo("graded_card_sold_summaries")).toHaveLength(0);
-  });
-
-  it("useCardSparklines issues no request when disabled", async () => {
-    const { result } = renderHook(() => useCardSparklines(["a"], false), { wrapper });
-    await waitFor(() => expect(result.current.fetchStatus).toBe("idle"));
-    expect(requestsTo("card_price_history")).toHaveLength(0);
-  });
-});
-
-describe("useCardSparklines", () => {
-  it("downsamples to SPARKLINE_POINTS and drops a series too short to read", async () => {
-    queue(
-      "card_price_history",
-      Array.from({ length: 200 }, (_, i) => ({ price_cents: 100 + i, observed_at: `d${i}` })),
-      [{ price_cents: 500, observed_at: "d0" }],
-    );
-
-    const { result } = renderHook(() => useCardSparklines(["long", "single"], true), { wrapper });
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    expect(result.current.data!.get("long")).toHaveLength(SPARKLINE_POINTS);
-    // One point is not a line — better absent than a flat stub.
-    expect(result.current.data!.has("single")).toBe(false);
   });
 });
 

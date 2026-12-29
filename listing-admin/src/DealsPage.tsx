@@ -2,12 +2,9 @@ import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import DealCard from "./DealCard";
-import {
-  DEFAULT_DEAL_FILTERS,
-  useDealFinder,
-  type DealFilters,
-} from "./useDealFinder";
-import { Select } from "./ui";
+import { DEFAULT_DEAL_FILTERS, useDealFinder, type DealSort } from "./useDealFinder";
+import { Btn, EmptyState, ErrorState, Hero, Page, SkeletonList, SortBar, type SortDir, type SortOption } from "./ui";
+import "./deals.css";
 
 type Props = {
   session: Session | null;
@@ -16,134 +13,67 @@ type Props = {
   onSignOut: () => void;
 };
 
-// Key order drives the option order in the sort <Select>; the default
-// (`DEFAULT_DEAL_FILTERS.sort`) leads.
-const SORT_LABELS: Record<DealFilters["sort"], string> = {
-  newest: "Most recently seen",
-  discount: "Biggest discount",
-  savings: "Most saved",
-  price: "Cheapest first",
-  oldest: "Oldest deal seen",
-};
+type SortKey = "seen" | "discount" | "savings" | "price";
+
+const SORTS: SortOption<SortKey>[] = [
+  { value: "seen", label: "Newest", defaultDir: "desc" },
+  { value: "discount", label: "% off", defaultDir: "desc" },
+  { value: "savings", label: "Saving", defaultDir: "desc" },
+  { value: "price", label: "Price" },
+];
+
+// Only "seen" can be turned around; the others have one useful direction.
+const toDealSort = (key: SortKey, dir: SortDir): DealSort =>
+  key === "seen" ? (dir === "asc" ? "oldest" : "newest") : key;
 
 /**
- * Deal finder — active BIN listings under the sold comp. Public (logged-out
- * included), matching the BIN data's free posture. All quality filtering lives
- * in the `market_deal_finder` view; this page only tunes thresholds.
+ * Active eBay listings under what the card sells for. Public, like the data
+ * under it. All quality rules live in the `market_deal_finder` view.
  */
 export default function DealsPage({ session }: Props) {
-  const [filters, setFilters] = useState<DealFilters>(DEFAULT_DEAL_FILTERS);
-  const { data, isPending, error } = useDealFinder(filters);
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "seen", dir: "desc" });
+  const { data, isPending, error, refetch } = useDealFinder({
+    ...DEFAULT_DEAL_FILTERS,
+    sort: toDealSort(sort.key, sort.dir),
+  });
   const deals = data ?? [];
-  const set = (patch: Partial<DealFilters>) => setFilters((f) => ({ ...f, ...patch }));
 
   return (
-    <div className="app-shell">
-      <main className="billing-page deals-page">
-        <h1 className="billing-page-title">Deals</h1>
-        <p className="text-muted">
-          Active eBay Buy-It-Now listings for the same card and finish, priced at least 20% under
-          both recent sold prices (eBay sold data from our own tracking or third-party sold
-          aggregates) and the TCGplayer market price — never asking prices. Sets in their first week aren&apos;t shown — launch prices aren&apos;t a fair baseline yet.
-        </p>
-
-        <div className="deal-filters">
-          <label className="roi-input">
-            <span className="text-muted text-sm">Min discount</span>
-            <Select
-              value={filters.minDiscountPct}
-              onChange={(e) => set({ minDiscountPct: Number(e.target.value) })}
-            >
-              {[20, 30, 40, 50].map((v) => (
-                <option key={v} value={v}>
-                  {v}% or more
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label className="roi-input">
-            <span className="text-muted text-sm">Min price</span>
-            <Select
-              value={filters.minPriceCents}
-              onChange={(e) => set({ minPriceCents: Number(e.target.value) })}
-            >
-              {[
-                [0, "Any"],
-                [500, "$5+"],
-                [2000, "$20+"],
-                [10000, "$100+"],
-              ].map(([v, label]) => (
-                <option key={v} value={v as number}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label className="roi-input">
-            <span className="text-muted text-sm">Comp confidence</span>
-            <Select
-              value={filters.minSampleSize}
-              onChange={(e) => set({ minSampleSize: Number(e.target.value) })}
-            >
-              {[
-                [1, "Any / not published"],
-                [2, "2+ sales"],
-                [5, "5+ sales"],
-              ].map(([v, label]) => (
-                <option key={v} value={v as number}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label className="roi-input">
-            <span className="text-muted text-sm">Sort</span>
-            <Select
-              value={filters.sort}
-              onChange={(e) => set({ sort: e.target.value as DealFilters["sort"] })}
-            >
-              {(Object.keys(SORT_LABELS) as DealFilters["sort"][]).map((s) => (
-                <option key={s} value={s}>
-                  {SORT_LABELS[s]}
-                </option>
-              ))}
-            </Select>
-          </label>
-        </div>
-
-        {error ? (
-          <p className="text-muted">Couldn&apos;t load deals: {error.message}</p>
-        ) : isPending ? (
-          <p className="text-muted">Loading…</p>
-        ) : deals.length === 0 ? (
-          <p className="text-muted">
-            No deals at these thresholds. Try a lower minimum
-            discount — active listings are re-checked on a weekly crawl, so the list moves.
-          </p>
-        ) : (
-          <>
-            <p className="text-muted text-sm">
-              {deals.length} deal{deals.length === 1 ? "" : "s"}
-            </p>
-            <ul className="deal-list">
-              {deals.map((d) => (
-                <DealCard
-                  key={`${d.pokemon_card_image_id}::${d.card_type}`}
-                  deal={d}
-                  session={session}
-                />
-              ))}
-            </ul>
-          </>
-        )}
-
-        <p className="text-muted text-sm cd-section-note">
-          Listing prices and sold comps are collected at different times and eBay listings
-          can end at any moment — always check the live listing before buying. eBay&apos;s
-          stated condition is shown when available, but condition, shipping, and seller
-          reputation are not factored into the discount above.
-        </p>
-      </main>
-    </div>
+    <Page
+      hero={
+        <Hero title="Deals" sub="On eBay now, for at least 20% less than the card has been selling for.">
+          <p className="sd-sponsored">Sponsored links. We may earn a commission.</p>
+        </Hero>
+      }
+    >
+      <SortBar
+        sticky
+        options={SORTS}
+        value={sort.key}
+        dir={sort.dir}
+        onChange={(key, dir) =>
+          setSort({ key, dir: key === "seen" ? dir : (SORTS.find((s) => s.value === key)?.defaultDir ?? "asc") })
+        }
+      />
+      {error ? (
+        <ErrorState title="Deals didn’t load" onRetry={() => void refetch()} />
+      ) : isPending ? (
+        <SkeletonList count={5} label="Loading deals" />
+      ) : deals.length === 0 ? (
+        <EmptyState title="No deals right now" action={<Btn to="/sets">Browse sets</Btn>}>
+          We check eBay again through the week, so look back soon.
+        </EmptyState>
+      ) : (
+        <ul className="sd-deals">
+          {deals.map((d) => (
+            <DealCard key={`${d.pokemon_card_image_id}::${d.card_type}`} deal={d} session={session} showPercent={sort.key === "discount"} />
+          ))}
+        </ul>
+      )}
+      <p className="sd-foot">
+        Listings can end at any time, so check eBay before you buy. Savings don’t include shipping. Sets in their first
+        week aren’t shown.
+      </p>
+    </Page>
   );
 }

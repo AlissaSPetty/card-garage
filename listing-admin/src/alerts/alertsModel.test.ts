@@ -3,7 +3,6 @@ import type { AlertSubscription } from "../useAlerts";
 import {
   alertCounts,
   alertSide,
-  bestDealByCard,
   buildAlertRows,
   buildSparkGeometry,
   friendlyAlertError,
@@ -14,7 +13,6 @@ import {
   rowMatchesQuery,
   seriesValuesFor,
   type AlertCardMeta,
-  type AlertDeal,
   type AlertHistoryPoint,
   type AlertSoldComp,
 } from "./alertsModel";
@@ -249,14 +247,14 @@ describe("priceSuggestions", () => {
   const values = [100, 150, 120, 200, 90];
   it("offers highs for up and lows for down, de-duped", () => {
     const up = priceSuggestions("up", values, null);
-    expect(up.some((s) => s.label === "90D HIGH" && s.cents === 200)).toBe(true);
+    expect(up.some((s) => s.label === "90 day high" && s.cents === 200)).toBe(true);
     const down = priceSuggestions("down", values, null);
-    expect(down.some((s) => s.label === "90D LOW" && s.cents === 90)).toBe(true);
+    expect(down.some((s) => s.label === "90 day low" && s.cents === 90)).toBe(true);
   });
   it("adds cost-based suggestions only when cost basis is known", () => {
-    expect(priceSuggestions("down", values, 5000).some((s) => s.label === "WHAT I PAID" && s.cents === 5000)).toBe(true);
-    expect(priceSuggestions("up", values, 5000).some((s) => s.label === "2× PAID" && s.cents === 10000)).toBe(true);
-    expect(priceSuggestions("down", values, null).some((s) => s.label === "WHAT I PAID")).toBe(false);
+    expect(priceSuggestions("down", values, 5000).some((s) => s.label === "What you paid" && s.cents === 5000)).toBe(true);
+    expect(priceSuggestions("up", values, 5000).some((s) => s.label === "Twice what you paid" && s.cents === 10000)).toBe(true);
+    expect(priceSuggestions("down", values, null).some((s) => s.label === "What you paid")).toBe(false);
   });
 });
 
@@ -274,38 +272,5 @@ describe("friendlyAlertError", () => {
       "Alert limit reached for your plan (cap: 25)",
     );
     expect(friendlyAlertError("Failed to save.")).toBe("Failed to save.");
-  });
-});
-
-describe("bestDealByCard", () => {
-  const deal = (over: Partial<AlertDeal> & { cardId: string }): AlertDeal => ({
-    cardType: "Holo",
-    ebayItemId: "v1|1|0",
-    binPriceCents: 5000,
-    discountPct: 30,
-    ...over,
-  });
-
-  it("keeps one deal per card — the biggest discount", () => {
-    const map = bestDealByCard([
-      deal({ cardId: "a", discountPct: 30, ebayItemId: "a-lo" }),
-      deal({ cardId: "a", discountPct: 55, ebayItemId: "a-hi" }),
-      deal({ cardId: "b", discountPct: 40, ebayItemId: "b" }),
-    ]);
-    expect(map.size).toBe(2);
-    expect(map.get("a")?.ebayItemId).toBe("a-hi");
-    expect(map.get("b")?.ebayItemId).toBe("b");
-  });
-
-  it("prefers a verifiable listing (has an item id) on a discount tie", () => {
-    const map = bestDealByCard([
-      deal({ cardId: "a", discountPct: 40, ebayItemId: null }),
-      deal({ cardId: "a", discountPct: 40, ebayItemId: "has-id" }),
-    ]);
-    expect(map.get("a")?.ebayItemId).toBe("has-id");
-  });
-
-  it("returns an empty map for no deals", () => {
-    expect(bestDealByCard([]).size).toBe(0);
   });
 });

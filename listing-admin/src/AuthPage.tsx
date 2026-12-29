@@ -1,12 +1,15 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "./supabaseClient";
 import { sanitizeNextPath } from "./authRedirect";
 import { isNativeApp, publicAppOrigin } from "./nativePlatform";
-import { friendlyError, validateNewPassword, MIN_PASSWORD_LENGTH } from "./authErrors";
-import { passwordStrength } from "./settings/settingsModel";
+import { friendlyError, validateNewPassword } from "./authErrors";
 import { type Theme } from "./theme";
-import ThemeToggle from "./ThemeToggle";
+import { pendingAddName } from "./addCard/pendingAdd";
+import AuthShell from "./AuthShell";
+import PasswordFields from "./settings/PasswordFields";
+import { PRIVACY_URL, TERMS_URL } from "./settings/legal";
+import { Btn, Checkbox, Field, Segmented } from "./ui";
 
 type AuthMethod = "magic-link" | "password";
 type MagicLinkMode = "request-link" | "check-email";
@@ -16,15 +19,6 @@ interface Props {
   theme: Theme;
   setTheme: (t: Theme) => void;
 }
-
-// Legal doc links (2026-07-15, audit #4): the rendered pages live on the
-// public-pages satellite (/terms, /privacy) — absolute when
-// VITE_PUBLIC_SITE_URL is set, same pattern as SoldTrustMeter's
-// PRICE_METHODOLOGY_URL. Unset (dev), fall back to the raw markdown copies
-// served from listing-admin/public/legal/.
-const PUBLIC_SITE = (import.meta.env.VITE_PUBLIC_SITE_URL ?? "").replace(/\/+$/, "");
-const TERMS_URL = PUBLIC_SITE ? `${PUBLIC_SITE}/terms` : "/legal/TERMS_OF_SERVICE.md";
-const PRIVACY_URL = PUBLIC_SITE ? `${PUBLIC_SITE}/privacy` : "/legal/PRIVACY_POLICY.md";
 
 export default function AuthPage({ theme, setTheme }: Props) {
   // Mounted at /auth (public routing shell, 2026-07-16). ?next= is where the
@@ -47,10 +41,15 @@ export default function AuthPage({ theme, setTheme }: Props) {
   // it would sign the user in THERE, not here. Native offers password sign-in
   // only; confirmation/reset emails still work, they just finish in a browser.
   const native = isNativeApp();
-  const [authMethod, setAuthMethod] = useState<AuthMethod>(native ? "password" : "magic-link");
+  const signingUp = searchParams.get("mode") === "signup";
+  const [authMethod, setAuthMethod] = useState<AuthMethod>(
+    native || signingUp ? "password" : "magic-link",
+  );
 
   const [magicLinkMode, setMagicLinkMode] = useState<MagicLinkMode>("request-link");
-  const [passwordMode, setPasswordMode] = useState<PasswordMode>("sign-in");
+  const [passwordMode, setPasswordMode] = useState<PasswordMode>(
+    signingUp ? "sign-up" : "sign-in",
+  );
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -59,22 +58,49 @@ export default function AuthPage({ theme, setTheme }: Props) {
   const [tosError, setTosError] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resent, setResent] = useState(false);
   // Shown after ANY failed password sign-in — never the result of asking the
   // server whether this email has a password. Keeping it unconditional is what
   // preserves GoTrue's property that wrong-password and no-password-set are
   // indistinguishable from outside.
   const [showPasswordHelp, setShowPasswordHelp] = useState(false);
+  const [wanted] = useState(() => pendingAddName());
 
   /** Clear both error surfaces on any mode/method transition. */
   function clearErrors() {
     setError(null);
     setShowPasswordHelp(false);
+    setResent(false);
   }
 
   function switchAuthMethod(next: AuthMethod) {
     setAuthMethod(next);
     clearErrors();
     setTosError(false);
+  }
+
+  function switchPasswordMode(next: PasswordMode) {
+    setPasswordMode(next);
+    clearErrors();
+    setTosError(false);
+  }
+
+  function fail(authError: { message: string }) {
+    setError(friendlyError(authError.message, (authError as { code?: string }).code));
+  }
+
+  async function sendLink(): Promise<boolean> {
+    setBusy(true);
+    try {
+      const { error: authError } = await supabase.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo },
+      });
+      if (authError) fail(authError);
+      return !authError;
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function requestLink(ev: React.FormEvent) {
@@ -91,21 +117,12 @@ export default function AuthPage({ theme, setTheme }: Props) {
       return;
     }
 
-    setBusy(true);
-    try {
-      const { error: authError } = await supabase.auth.signInWithOtp({
-        email,
-        options: { emailRedirectTo },
-      });
+    if (await sendLink()) setMagicLinkMode("check-email");
+  }
 
-      if (authError) {
-        setError(friendlyError(authError.message, (authError as { code?: string }).code));
-      } else {
-        setMagicLinkMode("check-email");
-      }
-    } finally {
-      setBusy(false);
-    }
+  async function resendLink() {
+    clearErrors();
+    if (await sendLink()) setResent(true);
   }
 
   async function requestPasswordReset(ev: React.FormEvent) {
@@ -123,11 +140,8 @@ export default function AuthPage({ theme, setTheme }: Props) {
         redirectTo: `${publicAppOrigin()}/reset-password`,
       });
 
-      if (authError) {
-        setError(friendlyError(authError.message, (authError as { code?: string }).code));
-      } else {
-        setPasswordMode("reset-link-sent");
-      }
+      if (authError) fail(authError);
+      else setPasswordMode("reset-link-sent");
     } finally {
       setBusy(false);
     }
@@ -151,8 +165,8 @@ export default function AuthPage({ theme, setTheme }: Props) {
         setTosError(true);
         return;
       }
-      // Shared client-side rule (min length + match) — same copy the inline
-      // hints show, and the same helper /settings + /reset-password use.
+      // Shared client-side rule (min length + match), also used by /settings
+      // and /reset-password.
       const invalid = validateNewPassword(password, confirmPassword);
       if (invalid) {
         setError(invalid);
@@ -167,11 +181,8 @@ export default function AuthPage({ theme, setTheme }: Props) {
           options: { emailRedirectTo },
         });
 
-        if (authError) {
-          setError(friendlyError(authError.message, (authError as { code?: string }).code));
-        } else {
-          setPasswordMode("check-email");
-        }
+        if (authError) fail(authError);
+        else setPasswordMode("check-email");
       } finally {
         setBusy(false);
       }
@@ -186,7 +197,7 @@ export default function AuthPage({ theme, setTheme }: Props) {
       });
 
       if (authError) {
-        setError(friendlyError(authError.message, (authError as { code?: string }).code));
+        fail(authError);
         // Unconditional — see showPasswordHelp's declaration. A magic-link-only
         // account and a mistyped password produce the identical response here,
         // and the hint must not distinguish them.
@@ -198,402 +209,255 @@ export default function AuthPage({ theme, setTheme }: Props) {
     }
   }
 
-  // Inline sign-up password guidance (issue #11). Purely presentational —
-  // the authoritative gate is validateNewPassword() on submit.
-  const strength = passwordStrength(password);
-  const confirmMatches = confirmPassword.length > 0 && confirmPassword === password;
+  const errorLine = error && (
+    <p className="cx-error" role="alert">
+      {error}
+    </p>
+  );
 
-  return (
-    <div className="app-shell app-shell--auth">
-      <div className="auth-toolbar">
-        <ThemeToggle theme={theme} setTheme={setTheme} />
-      </div>
+  const wantedLine = wanted && (
+    <p className="ac-wanted">We’ll add {wanted} once you’re in.</p>
+  );
 
-      <h1 className="app-title">Card Garage</h1>
-      <p className="app-hero-tagline">Skip the estimate. See the trade.</p>
-
-      <p className="auth-back-link">
-        <Link to="/">← Back to browsing</Link>
-      </p>
-
-      {!native && (
-        <div className="auth-method-toggle" role="tablist" aria-label="Sign-in method">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={authMethod === "magic-link"}
-            className={authMethod === "magic-link" ? "active" : ""}
-            onClick={() => switchAuthMethod("magic-link")}
-          >
-            Magic Link
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={authMethod === "password"}
-            className={authMethod === "password" ? "active" : ""}
-            onClick={() => switchAuthMethod("password")}
-          >
-            Password
-          </button>
-        </div>
+  const terms = (
+    <>
+      <Checkbox
+        checked={tosChecked}
+        onChange={(checked) => {
+          setTosChecked(checked);
+          if (checked) setTosError(false);
+        }}
+      >
+        I agree to the{" "}
+        <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
+          Terms of Service
+        </a>{" "}
+        and{" "}
+        <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+          Privacy Policy
+        </a>
+      </Checkbox>
+      {tosError && (
+        <p className="cx-error" role="alert">
+          Please accept the Terms of Service and Privacy Policy to continue.
+        </p>
       )}
+    </>
+  );
 
-      {authMethod === "magic-link" && magicLinkMode === "request-link" && (
-        <section>
-          <h2>Sign in</h2>
-          <form onSubmit={requestLink} noValidate>
-            <label htmlFor="auth-email">Email</label>
-            <input
-              id="auth-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="email"
-              autoFocus
-            />
+  const emailField = (
+    <Field
+      label="Email"
+      type="email"
+      value={email}
+      onChange={(e) => setEmail(e.target.value)}
+      required
+      autoComplete="email"
+      placeholder="you@example.com"
+    />
+  );
 
-            <div className="auth-tos-row">
-              <input
-                id="auth-tos"
-                type="checkbox"
-                checked={tosChecked}
-                onChange={(e) => {
-                  setTosChecked(e.target.checked);
-                  if (e.target.checked) setTosError(false);
-                }}
-              />
-              <label htmlFor="auth-tos" className="auth-tos-label">
-                I agree to the{" "}
-                <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
-                  Terms of Service
-                </a>{" "}
-                and{" "}
-                <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
-                  Privacy Policy
-                </a>
-              </label>
-            </div>
-            {tosError && (
-              <p className="error auth-tos-error">
-                Please accept the Terms of Service and Privacy Policy to continue.
-              </p>
-            )}
+  const browse = (
+    <Btn variant="quiet" block to="/">
+      Look around without signing in
+    </Btn>
+  );
 
-            <button type="submit" disabled={busy}>
-              {busy ? "Sending…" : "Send me a sign-in link"}
-            </button>
-          </form>
+  const methodPicker = !native && (
+    <Segmented
+      label="Sign-in method"
+      className="ac-method"
+      value={authMethod}
+      onChange={switchAuthMethod}
+      options={[
+        { value: "magic-link", label: "Email link" },
+        { value: "password", label: "Password" },
+      ]}
+    />
+  );
 
-          {error && <p className="error">{error}</p>}
-        </section>
-      )}
+  const shell = { theme, setTheme };
+  const signInShell = {
+    ...shell,
+    title: "Skip the estimate. See the trade.",
+    sub: "Tuned for accuracy, not hype.",
+    fan: "below" as const,
+  };
 
-      {authMethod === "magic-link" && magicLinkMode === "check-email" && (
-        <section className="auth-check-email">
-          <h2>Check your email</h2>
-          <p>We sent a sign-in link to <strong>{email}</strong>.</p>
-          <p className="text-muted">
-            Click the link in the email to access your dashboard. The link expires after 1 hour.
-          </p>
-          <button
-            type="button"
-            className="secondary"
+  if (authMethod === "magic-link") {
+    if (magicLinkMode === "check-email") {
+      return (
+        <AuthShell
+          {...shell}
+          fan="above"
+          title="Check your email"
+          sub={
+            <>
+              We sent a sign-in link to <strong>{email}</strong>. It works for 1 hour.
+            </>
+          }
+        >
+          {wantedLine}
+          <Btn variant="outline" busy={busy} onClick={() => void resendLink()}>
+            {busy ? "Sending…" : "Send a new link"}
+          </Btn>
+          {resent && (
+            <p className="cx-hint ac-center" role="status">
+              Sent. Check your email again.
+            </p>
+          )}
+          {errorLine}
+          <Btn
+            variant="quiet"
+            block
             onClick={() => {
               setMagicLinkMode("request-link");
               clearErrors();
             }}
           >
-            Send a new link
-          </button>
-        </section>
-      )}
+            Use a different email
+          </Btn>
+        </AuthShell>
+      );
+    }
+    return (
+      <AuthShell {...signInShell}>
+        {methodPicker}
+        <form onSubmit={requestLink} noValidate>
+          {emailField}
+          {terms}
+          {errorLine}
+          <Btn type="submit" block busy={busy}>
+            {busy ? "Sending…" : "Email me a sign-in link"}
+          </Btn>
+        </form>
+        {browse}
+      </AuthShell>
+    );
+  }
 
-      {authMethod === "password" && (passwordMode === "sign-in" || passwordMode === "sign-up") && (
-        <section>
-          <h2>{passwordMode === "sign-up" ? "Create account" : "Sign in"}</h2>
-          <form onSubmit={submitPassword} noValidate>
-            <label htmlFor="auth-password-email">Email</label>
-            <input
-              id="auth-password-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="email"
-              autoFocus
-            />
+  if (passwordMode === "forgot-password") {
+    return (
+      <AuthShell
+        {...shell}
+        title="Reset your password"
+        sub="We’ll email you a link to set a new one."
+      >
+        <form onSubmit={requestPasswordReset} noValidate>
+          {emailField}
+          {errorLine}
+          <Btn type="submit" block busy={busy}>
+            {busy ? "Sending…" : "Send reset link"}
+          </Btn>
+        </form>
+        <Btn variant="quiet" block onClick={() => switchPasswordMode("sign-in")}>
+          Back to sign in
+        </Btn>
+      </AuthShell>
+    );
+  }
 
-            <label htmlFor="auth-password">Password</label>
-            <input
-              id="auth-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              autoComplete={passwordMode === "sign-up" ? "new-password" : "current-password"}
-              aria-describedby={passwordMode === "sign-up" ? "auth-password-hint" : undefined}
-            />
+  if (passwordMode === "reset-link-sent" || passwordMode === "check-email") {
+    const reset = passwordMode === "reset-link-sent";
+    return (
+      <AuthShell
+        {...shell}
+        fan="above"
+        title="Check your email"
+        sub={
+          <>
+            We sent a {reset ? "password reset" : "confirmation"} link to <strong>{email}</strong>.
+          </>
+        }
+      >
+        {wantedLine}
+        <p className="cx-sub ac-center">
+          {!reset
+            ? "Tap it to confirm your account, then sign in with your password."
+            : native
+              ? "Open the link to set a new password in your browser, then come back and sign in here. It works for 1 hour."
+              : "Tap it to set a new password. It works for 1 hour."}
+        </p>
+        <Btn variant="outline" onClick={() => switchPasswordMode("sign-in")}>
+          Back to sign in
+        </Btn>
+      </AuthShell>
+    );
+  }
 
-            {passwordMode === "sign-up" && (
-              <>
-                {password.length > 0 && (
-                  <div className="auth-strength">
-                    <div className="auth-strength-bar" aria-hidden="true">
-                      {[0, 1, 2, 3].map((i) => (
-                        <i
-                          key={i}
-                          className={
-                            "auth-strength-seg" +
-                            (i < strength.score ? ` is-on s${strength.score}` : "")
-                          }
-                        />
-                      ))}
-                    </div>
-                    <span className={`auth-strength-label s${strength.score}`}>
-                      {strength.label}
-                    </span>
-                  </div>
-                )}
-                <p id="auth-password-hint" className="auth-field-hint">
-                  At least {MIN_PASSWORD_LENGTH} characters. A number or symbol makes it stronger.
-                </p>
-              </>
-            )}
+  const creating = passwordMode === "sign-up";
 
-            {/* Suppressed while the post-failure hint is up — that panel carries
-                its own "Forgot password?" and two of them on screen is noise. */}
-            {passwordMode === "sign-in" && !showPasswordHelp && (
-              <p className="auth-switch-mode">
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => {
-                    setPasswordMode("forgot-password");
-                    clearErrors();
-                  }}
-                >
-                  Forgot password?
-                </button>
-              </p>
-            )}
+  return (
+    <AuthShell
+      {...(creating
+        ? { ...shell, title: "Create your account", sub: "Free to start. No card needed." }
+        : signInShell)}
+    >
+      {creating ? wantedLine : methodPicker}
+      <form onSubmit={submitPassword} noValidate>
+        {emailField}
 
-            {passwordMode === "sign-up" && (
-              <>
-                <label htmlFor="auth-password-confirm">Confirm password</label>
-                <input
-                  id="auth-password-confirm"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                  autoComplete="new-password"
-                  aria-describedby={confirmPassword.length > 0 ? "auth-password-match" : undefined}
-                />
+        {creating ? (
+          <PasswordFields
+            label="Password"
+            password={password}
+            confirm={confirmPassword}
+            onPassword={setPassword}
+            onConfirm={setConfirmPassword}
+          />
+        ) : (
+          <Field
+            label="Password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            autoComplete="current-password"
+          />
+        )}
 
-                {confirmPassword.length > 0 && (
-                  <p
-                    id="auth-password-match"
-                    className={`auth-match ${confirmMatches ? "is-ok" : "is-bad"}`}
-                    aria-live="polite"
-                  >
-                    {confirmMatches ? "✓ Passwords match" : "Passwords don't match yet"}
-                  </p>
-                )}
+        {creating && terms}
+        {errorLine}
 
-                <div className="auth-tos-row">
-                  <input
-                    id="auth-password-tos"
-                    type="checkbox"
-                    checked={tosChecked}
-                    onChange={(e) => {
-                      setTosChecked(e.target.checked);
-                      if (e.target.checked) setTosError(false);
-                    }}
-                  />
-                  <label htmlFor="auth-password-tos" className="auth-tos-label">
-                    I agree to the{" "}
-                    <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
-                      Terms of Service
-                    </a>{" "}
-                    and{" "}
-                    <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
-                      Privacy Policy
-                    </a>
-                  </label>
-                </div>
-                {tosError && (
-                  <p className="error auth-tos-error">
-                    Please accept the Terms of Service and Privacy Policy to continue.
-                  </p>
-                )}
-              </>
-            )}
+        <Btn type="submit" block busy={busy}>
+          {busy
+            ? creating ? "Creating account…" : "Signing in…"
+            : creating ? "Create account" : "Sign in"}
+        </Btn>
+      </form>
 
-            <button type="submit" disabled={busy}>
-              {busy
-                ? passwordMode === "sign-up" ? "Creating account…" : "Signing in…"
-                : passwordMode === "sign-up" ? "Create account" : "Sign in"}
-            </button>
-          </form>
-
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-
-          {showPasswordHelp && passwordMode === "sign-in" && (
-            <div className="auth-password-help">
-              <p className="text-muted">
-                Signed up with a magic link? You may not have a password yet — set one
-                with <strong>Forgot password?</strong>
-                {native ? "." : ", or sign in with a link instead."}
-              </p>
-              <p className="auth-switch-mode">
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => {
-                    setPasswordMode("forgot-password");
-                    clearErrors();
-                  }}
-                >
-                  Forgot password?
-                </button>
-                {!native && (
-                  <>
-                    {" "}
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => switchAuthMethod("magic-link")}
-                    >
-                      Email me a sign-in link
-                    </button>
-                  </>
-                )}
-              </p>
+      {showPasswordHelp && !creating && (
+        <div className="cx-note">
+          <p className="cx-note-body">
+            Signed up with an email link? You may not have a password yet. Set one with{" "}
+            <strong>Forgot your password?</strong>
+            {native ? "." : " Or we can email you a sign-in link instead."}
+          </p>
+          {!native && (
+            <div className="cx-note-actions">
+              <Btn size="sm" variant="outline" onClick={() => switchAuthMethod("magic-link")}>
+                Email me a sign-in link
+              </Btn>
             </div>
           )}
-
-          <p className="auth-switch-mode">
-            {passwordMode === "sign-up" ? (
-              <>
-                Already have an account?{" "}
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => {
-                    setPasswordMode("sign-in");
-                    clearErrors();
-                    setTosError(false);
-                  }}
-                >
-                  Sign in
-                </button>
-              </>
-            ) : (
-              <>
-                Need an account?{" "}
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => {
-                    setPasswordMode("sign-up");
-                    clearErrors();
-                    setTosError(false);
-                  }}
-                >
-                  Create one
-                </button>
-              </>
-            )}
-          </p>
-        </section>
+        </div>
       )}
 
-      {authMethod === "password" && passwordMode === "forgot-password" && (
-        <section>
-          <h2>Reset your password</h2>
-          <form onSubmit={requestPasswordReset} noValidate>
-            <label htmlFor="auth-forgot-email">Email</label>
-            <input
-              id="auth-forgot-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="email"
-              autoFocus
-            />
-
-            <button type="submit" disabled={busy}>
-              {busy ? "Sending…" : "Send reset link"}
-            </button>
-          </form>
-
-          {error && <p className="error">{error}</p>}
-
-          <p className="auth-switch-mode">
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => {
-                setPasswordMode("sign-in");
-                clearErrors();
-              }}
-            >
-              Back to sign in
-            </button>
-          </p>
-        </section>
+      {creating ? (
+        <Btn variant="quiet" block onClick={() => switchPasswordMode("sign-in")}>
+          I already have an account
+        </Btn>
+      ) : (
+        <>
+          <Btn variant="quiet" block onClick={() => switchPasswordMode("forgot-password")}>
+            Forgot your password?
+          </Btn>
+          <Btn variant="quiet" block onClick={() => switchPasswordMode("sign-up")}>
+            Create an account
+          </Btn>
+          {browse}
+        </>
       )}
-
-      {authMethod === "password" && passwordMode === "reset-link-sent" && (
-        <section className="auth-check-email">
-          <h2>Check your email</h2>
-          <p>
-            We sent a password reset link to <strong>{email}</strong>.
-          </p>
-          <p className="text-muted">
-            {native
-              ? "Open the link in the email to set a new password in your browser, then come back and sign in here. The link expires after 1 hour."
-              : "Click the link in the email to set a new password. The link expires after 1 hour."}
-          </p>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => {
-              setPasswordMode("sign-in");
-              clearErrors();
-            }}
-          >
-            Back to sign in
-          </button>
-        </section>
-      )}
-
-      {authMethod === "password" && passwordMode === "check-email" && (
-        <section className="auth-check-email">
-          <h2>Check your email</h2>
-          <p>We sent a confirmation link to <strong>{email}</strong>.</p>
-          <p className="text-muted">
-            Click the link in the email to confirm your account, then sign in with your password.
-          </p>
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => {
-              setPasswordMode("sign-in");
-              clearErrors();
-            }}
-          >
-            Back to sign in
-          </button>
-        </section>
-      )}
-    </div>
+    </AuthShell>
   );
 }

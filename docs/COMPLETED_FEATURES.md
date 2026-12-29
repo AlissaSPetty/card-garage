@@ -21,6 +21,22 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## Collector redesign (2026-12-29)
+
+**Landed:** 2026-12-29, web 0.3.0 and iOS 1.1. Frontend and iOS assets only.
+
+**What it does (user's view).** A new look and layout for the web and iPhone app, made for collectors and phones first: a colour block the user picks (six colours, light or dark) at the top of each page, new header with a bottom nav on phones, and new Home, Sets, box, search, deals, card, collection, binder, alerts, sign-in and settings pages. Each set has one page for its cards and boxes. One add-a-card flow is used everywhere. The approved design is in `docs/design/collector-redesign/`.
+
+**Surfaces.** `listing-admin/src/` (kit in `ui/`, one stylesheet per section, `addCard/`, `cardPage/`, `collection/`, `binders/`, `settings/`, `alerts/`), `listing-admin/resources/`, iOS icon and splash. New routes are listed in `docs/FRONTEND.md`.
+
+**Removed on purpose.** Grading profit calculator, collectors-who-own-this, filters on Deals, TCGplayer Direct price, page numbers and list view, the Cards/Sealed switch, the floating feedback button.
+
+**Verified.** Type check, unit tests, and browser checks with local sample accounts at phone and desktop widths. Signed-out pages opened in the iPhone simulator with live data. Two independent code reviews, findings fixed.
+
+**Not verified.** A real iPhone, live Stripe, live emails, a screen reader pass, and live eBay refresh (not run locally). Not opened on prod.
+
+---
+
 ## Tabs, failed searches and safer outlier review on /admin (admin-panel PR 3)
 
 **Landed:** built 2026-12-23 on branch `admin-panel-pr3`, not yet merged. Frontend only, no migration.

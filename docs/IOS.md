@@ -66,7 +66,8 @@ xcodebuild -project App.xcodeproj -scheme App -sdk iphonesimulator \
 ### Icon and splash
 
 `resources/icon.svg` (1024 artboard, full-bleed — iOS applies the rounded mask) and
-`resources/splash.svg` (2732 square, the mark on the dark page colour) are the sources.
+`resources/splash.svg` (2732 square, the mark on the dark page colour `#101014`) are the sources. The mark is a white
+"CG" on Cobalt `#3339e0`, the default block colour.
 `npm run ios:icons` renders them with sharp (borrowed from `listing-pipeline/`; run `npm ci`
 there once) into the asset catalog **without an alpha channel** (App Store Connect rejects an
 icon with alpha) plus `resources/icon-preview.png` (180 px) for checking legibility. Edit the
@@ -127,15 +128,14 @@ Claude Code runs it as the `deploy-testflight` skill.
 ## Native behaviour (what differs from the web)
 
 - **Billing (Guideline 3.1.1 / 3.1.3).** The app has no In-App Purchase, so on iOS
-  `purchasesAllowed()` is false and every purchase surface is hidden: the Settings
-  "Plan & billing" section becomes a status-only "Plan" (no prices, plan cards, Upgrade /
-  Manage / billing-portal buttons, no `UpgradeModal`; `callStripe()` refuses to run); the
-  header's `◆ UPGRADE TO PRO` button, account-menu upgrade row and drawer upgrade card; the
-  `PaidLock` / `LockedPanel` "Upgrade →" CTAs (message kept, link dropped); the alert-cap
-  "upgrade for more" link; the downgrade banner's "Manage plan →" and "by upgrading again";
-  and the binder cap errors' "upgrade" wording. No copy says or links to "subscribe on the
-  web" (anti-steering). Tier **reads** are untouched — a web subscriber gets their paid
-  features in the app (multiplatform services, 3.1.3(b)).
+  `purchasesAllowed()` is false. Settings shows only the plan's name (no prices, plan views,
+  Upgrade or billing-portal buttons; `?view=plan|plans` redirects to Settings and
+  `settings/useStripe.ts` refuses to run). `Unlock` shows only "This is part of a paid plan."
+  (no price, trial, link or lock art); `PaidLock` keeps its message and drops the link; the
+  alert, binder, card-page and downgrade-banner upgrade wording is hidden or reworded. The
+  header has no purchase UI on any platform. No copy says or links to "subscribe on the web"
+  (anti-steering). Tier **reads** are untouched: a web subscriber gets their paid features in
+  the app (multiplatform services, 3.1.3(b)).
 - **Sign-in.** Email + password only in the app (magic link is hidden: its link would sign
   the user in to the browser, not the app). Sign-up confirmation and password-reset emails
   still work — their links open the **web** app in a browser.
@@ -147,11 +147,14 @@ Claude Code runs it as the `deploy-testflight` skill.
 - **External links** (eBay listings, methodology, Terms/Privacy) open in the in-app browser
   (SFSafariViewController via `@capacitor/browser`); the webview itself never leaves the
   bundled app. Capacitor's native navigation policy is the backstop for anything missed.
+- **Header and buttons.** One header in the user's block colour, a bottom nav (below 900px),
+  and no floating buttons: feedback is a sheet opened from Settings and error screens.
+- **CSV export.** There are no downloads in the app, so export opens the share sheet.
 - **Safe areas / chrome.** `nativeShell.ts` sets `viewport-fit=cover` + a fixed scale (no
   input focus-zoom) and `html.cg-native`; the `Native iOS shell` block at the end of
-  `styles.css` pads the header, auth pages, drawer, FABs and toasts with
-  `env(safe-area-inset-*)` and disables document overscroll. Status-bar text follows the
-  theme. Edge-swipe back is enabled.
+  `styles.css` disables document overscroll. Safe areas come from `--cx-safe-*`,
+  `--cx-header-h` and `--cx-nav-h` in `ui/tokens.css`. Status-bar text follows the text
+  colour of the user's block colour (`primaryColor.ts`). Edge-swipe back is enabled.
 - **iPhone only** (`TARGETED_DEVICE_FAMILY = 1`); it runs on iPad in compatibility mode. To
   ship a native iPad build set it to `1,2` and supply iPad screenshots.
 
@@ -176,7 +179,7 @@ swipe-back, and focusing a search field (no zoom).
   app adds native chrome (status bar, splash, safe areas, swipe-back, in-app browser), and it
   is a real tool (collection tracking, price alerts by email). Push notifications for alerts
   and the card scanner are the strongest future answers.
-- **5.1.1(v) account deletion** — already in-app: Settings → Danger zone → Delete account.
+- **5.1.1(v) account deletion** — already in-app: Settings → Delete account.
 - **Sign-in for review** — provide a demo email/password account in App Review Information.
 - **Universal Links (follow-up, not built)** — to make confirmation/reset/invite emails open
   the app: add the Associated Domains capability (`applinks:app.cardgarage.io`), serve

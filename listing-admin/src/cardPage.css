@@ -1,0 +1,167 @@
+/* One card or box: /card/:id and its two lists. Prefix cp-. */
+
+/* ── Hero ────────────────────────────────────────────────────────────────── */
+.cp-name { margin-top: 18px; text-align: center; }
+.cp-place { text-align: center; }
+.cp-pill {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 99px;
+  background: none;
+  color: var(--cx-ink);
+  font: 700 0.875rem/1.35 var(--font-body);
+}
+.cp-pill--tap { position: relative; cursor: pointer; }
+.cp-pill--tap::after { content: ""; position: absolute; inset: -11px -8px; }
+
+.cp-art { position: relative; margin-top: 8px; }
+.cp-art .cx-artview { width: min(210px, 56vw); margin-top: 0; }
+.cp-art--box .cx-artview { width: min(230px, 60vw); }
+.cp-side { position: absolute; top: 0; right: -6px; display: grid; gap: 4px; }
+.cp-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: none; color: var(--cx-ink); cursor: pointer; }
+@media (hover: hover) { .cp-icon:hover { background: var(--cx-block-pill); } }
+
+/* A graded copy in its case. */
+.cp-slab {
+  width: min(244px, 64vw);
+  margin: 0 auto;
+  padding: 10px 12px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--cx-ink) 22%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--cx-ink) 45%, transparent);
+}
+.cp-slab .cx-artview { width: 100%; }
+.cp-slab-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #17171c;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.cp-slab-label b { font: 700 1.5rem/1.1 var(--font-display); }
+
+.cp-big { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.cp-big p { min-width: 0; margin: 0; }
+.cp-big > p > b {
+  display: block;
+  font: 700 2.1rem/1.05 var(--font-display);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.cp-big > p > .cp-big-words { font-size: 1.5rem; }
+/* Only the price decides when the stepper drops below; the label just wraps. */
+.cp-big > p > span { display: block; width: 0; min-width: max(100%, 9em); margin-top: 5px; color: var(--cx-muted); }
+.cp-sold { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-height: 44px; margin-top: 6px; }
+.cp-ebay { margin-top: 14px; }
+.cp-ebay .cx-btn { width: 100%; }
+.cp-ebay .cx-sub { text-align: center; }
+.cp-found { margin-top: 18px; }
+.cp-found .cx-btn + .cx-btn { margin-top: 10px; }
+
+/* ── Body ────────────────────────────────────────────────────────────────── */
+.cp-gap { margin-top: 18px; }
+.cp-tap { display: inline-flex; align-items: center; min-height: 44px; }
+.cp-row-sold { padding-block: 6px; }
+.cp-row-sold .cp-sold { flex: 1; margin: 0; }
+.cp-notes:not(:empty) { margin-top: 18px; }
+.cp-fine { font-size: 0.9375rem; }
+.cp-links { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.cp-links .cx-btn { width: auto; min-width: 0; margin-top: 4px; padding-inline: 0; }
+.cp-top-label { margin-top: 16px; }
+.cp-alert { margin-top: 18px; }
+
+.cp-grade {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #17171c;
+  box-shadow: 0 0 0 1px var(--cx-line);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.cp-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.cp-stats div { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 12px; border-radius: var(--cx-radius); background: var(--cx-tint); }
+.cp-stats dt { color: var(--cx-ink); font-size: 0.9375rem; line-height: 1.3; }
+.cp-stats dd { margin: 0; font: 700 1.6rem/1.15 var(--font-display); font-variant-numeric: tabular-nums; }
+
+/* ── Chart ───────────────────────────────────────────────────────────────── */
+.cp-history-change { margin: 0; font-weight: 700; }
+.cp-history .cx-chips { margin-bottom: 10px; }
+.cp-ranges { margin-top: 12px; }
+.cp-ranges .cx-seg-btn { padding-inline: 2px; font-size: 0.875rem; }
+.cp-chart { margin-top: 16px; touch-action: pan-y; }
+.cp-chart-note { font-size: 0.9375rem; }
+.cp-tip { display: grid; gap: 2px; padding: 8px 12px; border-radius: 10px; background: var(--cx-ink); color: var(--cx-bg); font-size: 0.9375rem; }
+.cp-tip b { font-variant-numeric: tabular-nums; }
+.cp-tip i { font-style: normal; font-weight: 500; }
+
+/* ── Listings, copies, grades ────────────────────────────────────────────── */
+.cp-listings, .cp-copies, .cp-grades { margin: 0; padding: 0; list-style: none; }
+.cp-listings--all { margin-top: 14px; }
+.cp-listing { display: grid; gap: 4px; padding: 14px 0; border-bottom: 1px solid var(--cx-line); }
+.cp-listing-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.cp-listing-top b { font: 700 1.35rem/1.15 var(--font-display); font-variant-numeric: tabular-nums; }
+.cp-listing-top .cx-row-title { min-width: 0; overflow-wrap: anywhere; }
+.cp-listing-do { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 6px; }
+.cp-listing-do .cx-btn { margin: 0; }
+.cp-copy { align-items: flex-start; }
+
+.cp-grades { margin-top: 10px; }
+.cp-grade-row { flex-wrap: wrap; width: 100%; text-align: left; }
+.cp-grade-row .cp-grade { min-width: 78px; text-align: center; }
+.cp-grade-row .cx-conf { font-size: 0.9375rem; }
+.cp-grade-row.is-on .cp-grade { box-shadow: 0 0 0 2.5px var(--cx-link); }
+.cp-grade-more { flex-basis: 100%; }
+
+/* ── Loading ─────────────────────────────────────────────────────────────── */
+.cp-skel-art { width: min(210px, 56vw); aspect-ratio: 0.717; margin: 18px auto 0; border-radius: 10px; }
+.cp-skel-name { margin: 18px auto 0; }
+
+/* ── Wide: the art stays put on the left while the rest scrolls ──────────── */
+@media (min-width: 900px) {
+  .cp-shell {
+    --cp-art: 300px;
+    --cp-inset: calc(var(--cp-art) + 56px);
+    position: relative;
+  }
+  .cp-shell .cx-hero-in,
+  .cp-shell .cx-body { padding-left: calc(var(--cx-gutter) + var(--cp-inset)); }
+  .cp-shell .cx-trail { margin-left: calc(-1 * var(--cp-inset)); }
+  .cp-aside {
+    position: absolute;
+    z-index: 2;
+    top: 76px;
+    bottom: 60px;
+    left: max(var(--cx-gutter), calc((100% - var(--cx-max)) / 2));
+    width: var(--cp-art);
+    pointer-events: none;
+  }
+  .cp-aside > div { position: sticky; top: calc(var(--cx-header-h, 72px) + 20px); pointer-events: auto; }
+  .cp-aside .cp-art { margin: 0; }
+  .cp-aside .cx-artview,
+  .cp-aside .cp-slab { width: 100%; }
+  .cp-aside .cx-art { box-shadow: 0 10px 34px rgba(0, 0, 0, 0.28); }
+  /* Beside the title, so they never scroll off the colour block with the art. */
+  .cp-shell .cx-hero-in { position: relative; }
+  .cp-hero-top { position: absolute; top: 72px; right: var(--cx-gutter); }
+  .cp-hero-top .cp-side { position: static; grid-auto-flow: column; }
+  .cp-shell .cp-name { padding-right: 110px; }
+  .cp-shell .cp-name,
+  .cp-shell .cp-place { text-align: left; }
+  .cp-shell .cx-hero-in { min-height: 380px; }
+  .cp-shell .cp-ebay .cx-sub { text-align: left; }
+  .cp-big, .cp-sold, .cp-ebay, .cp-found { max-width: 520px; }
+  .cp-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 44px; align-items: start; }
+  .cp-pair > :only-child { grid-column: 1 / -1; }
+}

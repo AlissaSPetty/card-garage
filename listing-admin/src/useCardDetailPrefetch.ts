@@ -3,10 +3,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
 import { SOLD_COMP_SELECT } from "./catalogTile";
 
+/** The card page and its hover prefetch share one cache entry, so they read the same columns. */
+export const CARD_IDENTITY_SELECT =
+  "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, retail_price_cents, retail_price_source, created_at, updated_at, set_release_date";
+
 /**
  * Hover-prefetch the card detail page (identity + sold comps), debounced and
  * concurrency-capped so a fast scan across tiles doesn't storm the network.
- * Shared by the dashboard's Hot-24 carousel and the reusable <CatalogGrid>.
+ * Used by every ProductTile.
  */
 export function useCardDetailPrefetch(): {
   prefetchCardDetail: (cardId: string) => void;
@@ -33,10 +37,8 @@ export function useCardDetailPrefetch(): {
             retry: false,
             queryFn: async () => {
               const { data, error } = await supabase
-                .from("pokemon_card_images_with_market_activity")
-                .select(
-                  "id, tcgplayer_product_id, tcgplayer_price_cents, tcgplayer_prices_by_finish, name, image_url, holo_image_url, reverse_holo_image_url, series, card_set, details, rarity, artist, card_number, created_at, updated_at",
-                )
+                .from("pokemon_card_images")
+                .select(CARD_IDENTITY_SELECT)
                 .eq("id", cardId)
                 .maybeSingle();
               // Throw on error — a swallowed failure would cache null as a

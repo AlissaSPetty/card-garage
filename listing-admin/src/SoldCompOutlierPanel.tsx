@@ -5,6 +5,7 @@ import { supabase } from "./supabaseClient";
 import { LoadError, errorText } from "./admin/LoadError";
 import { usePricechartingMatches } from "./admin/usePricechartingMatches";
 import { relativeTime } from "./adminTime";
+import { fmtCents } from "./priceFormat";
 import {
   BAD_DATA_PC_REASON,
   BULK_OUTLIER_REVIEW_CAP,
@@ -517,9 +518,9 @@ export default function SoldCompOutlierPanel() {
                       )}
                     </td>
                     <td>{row.sample_size ?? "—"}</td>
-                    <td>${(row.average_price_cents / 100).toFixed(2)}</td>
+                    <td>{fmtCents(row.average_price_cents)}</td>
                     <td title={row.baseline_finish ? `Baseline: ${row.baseline_finish}` : undefined}>
-                      ${(row.tcgplayer_price_cents / 100).toFixed(2)}
+                      {fmtCents(row.tcgplayer_price_cents)}
                     </td>
                     <td className={row.price_ratio < 0.25 || row.price_ratio > 4 ? "admin-fail-count" : ""}>
                       {row.price_ratio}×

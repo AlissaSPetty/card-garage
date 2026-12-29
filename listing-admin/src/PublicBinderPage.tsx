@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./supabaseClient";
 import { signInPath } from "./authRedirect";
-import { fmtDollars } from "./collection/collectionMetrics";
-import { chunkedIn } from "./idChunks";
+import { isSingleCard } from "./catalogKind";
+import { chunkedIn, ROWS_PAGE_SIZE } from "./idChunks";
+import { countLine } from "./binders/model";
+import { fmtCents } from "./priceFormat";
 import { writeActiveCollectionId } from "./activeCollection";
 import { useMyCollections } from "./useMyCollections";
 import {
@@ -15,6 +17,19 @@ import {
   useMyJoinRequest,
   useRequestCollaboration,
 } from "./useBinder";
+import {
+  BoxTile,
+  Btn,
+  CardTile,
+  EmptyState,
+  ErrorState,
+  Hero,
+  Note,
+  Page,
+  SkeletonTiles,
+  TileGrid,
+} from "./ui";
+import "./binders.css";
 
 /**
  * PublicBinderPage — `/b/:token`
@@ -27,10 +42,9 @@ import {
  * the RLS note in 20261036000000 flags that lots expose price_cents).
  * Holdings show quantities and catalog prices only.
  *
- * The header action adapts to the viewer (BinderAccessActions): anon → sign in;
- * owner → manage; existing member → open; a signed-in non-member → "Request to
- * collaborate", which files a real request the owner approves/rejects in
- * BinderManagePanel (issue #57).
+ * The button adapts to the viewer (BinderAccessActions): the owner gets the
+ * settings, a member opens it, a signed-in visitor asks to join (the owner
+ * answers in BinderSettingsPage, issue #57), and signed out it signs in first.
  */
 
 type BinderHeader = {
@@ -50,7 +64,7 @@ type CardRow = {
   id: string;
   name: string;
   card_number: string | null;
-  card_set: string | null;
+  rarity: string | null;
   image_url: string | null;
   tcgplayer_price_cents: number | null;
 };
@@ -78,13 +92,20 @@ async function fetchBinderByToken(token: string): Promise<BinderHeader | null> {
 }
 
 async function fetchBinderHoldings(collectionId: string): Promise<HoldingRow[]> {
-  const { data, error } = await supabase
-    .from("user_collection_cards")
-    .select("pokemon_card_image_id, card_type, quantity")
-    .eq("collection_id", collectionId)
-    .gt("quantity", 0);
-  if (error) throw new Error(error.message);
-  return (data ?? []) as HoldingRow[];
+  const out: HoldingRow[] = [];
+  for (let from = 0; ; from += ROWS_PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from("user_collection_cards")
+      .select("pokemon_card_image_id, card_type, quantity")
+      .eq("collection_id", collectionId)
+      .gt("quantity", 0)
+      .order("id")
+      .range(from, from + ROWS_PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as HoldingRow[];
+    out.push(...rows);
+    if (rows.length < ROWS_PAGE_SIZE) return out;
+  }
 }
 
 async function fetchCardDetails(ids: string[]): Promise<CardRow[]> {
@@ -92,7 +113,7 @@ async function fetchCardDetails(ids: string[]): Promise<CardRow[]> {
   return chunkedIn(ids, async (chunk) => {
     const { data, error } = await supabase
       .from("pokemon_card_images")
-      .select("id, name, card_number, card_set, image_url, tcgplayer_price_cents")
+      .select("id, name, card_number, rarity, image_url, tcgplayer_price_cents")
       .in("id", chunk);
     if (error) throw new Error(error.message);
     return (data ?? []) as CardRow[];
@@ -127,141 +148,138 @@ export default function PublicBinderPage({ session }: { session: Session | null 
     staleTime: 300_000,
   });
 
-  if (!token) {
+  if (token && headerQuery.isLoading) {
     return (
-      <div className="app-shell cg-cd cg-pub-binder">
-        <p className="text-muted">Invalid binder link.</p>
-      </div>
+      <Page hero={<Hero title="Shared binder" sub="Loading…" />}>
+        <SkeletonTiles count={6} label="Loading binder" />
+      </Page>
     );
   }
 
-  if (headerQuery.isLoading) {
+  if (headerQuery.isError) {
     return (
-      <div className="app-shell cg-cd cg-pub-binder">
-        <p className="text-muted">Loading binder…</p>
-      </div>
-    );
-  }
-
-  if (headerQuery.isError || headerQuery.data == null) {
-    return (
-      <div className="app-shell cg-cd cg-pub-binder">
-        <h1 className="cg-pub-binder-title">Binder not found</h1>
-        <p className="text-muted">
-          This binder doesn&apos;t exist, is private, or the link has changed.
-        </p>
-        {session ? (
-          <Link className="cg-cd-btn cg-cd-btn--ghost" to="/collection">
-            Go to my collection
-          </Link>
-        ) : (
-          <Link className="cg-cd-btn cg-cd-btn--ghost" to={signInPath(`/b/${token}`)}>
-            Sign in →
-          </Link>
-        )}
-      </div>
+      <Page hero={<Hero title="Shared binder" />}>
+        <ErrorState title="This binder didn’t load" onRetry={() => void headerQuery.refetch()}>
+          Check your connection and try again.
+        </ErrorState>
+      </Page>
     );
   }
 
   const binder = headerQuery.data;
-  const holdings = holdingsQuery.data ?? [];
-  const cardMap = new Map<string, CardRow>(
-    (cardsQuery.data ?? []).map((c) => [c.id, c]),
-  );
-
-  // Aggregate: sum quantities across finishes per card, keep highest-quantity finish for display.
-  type AggCard = { card: CardRow; totalQty: number; primaryFinish: string; primaryQty: number };
-  const aggMap = new Map<string, AggCard>();
-  for (const h of holdings) {
-    const card = cardMap.get(h.pokemon_card_image_id);
-    if (!card) continue;
-    const existing = aggMap.get(h.pokemon_card_image_id);
-    if (!existing) {
-      aggMap.set(h.pokemon_card_image_id, {
-        card,
-        totalQty: h.quantity,
-        primaryFinish: h.card_type,
-        primaryQty: h.quantity,
-      });
-    } else {
-      existing.totalQty += h.quantity;
-      // Track the finish with the most copies for the type badge.
-      if (h.quantity > existing.primaryQty) {
-        existing.primaryFinish = h.card_type;
-        existing.primaryQty = h.quantity;
-      }
-    }
+  if (binder == null) {
+    return (
+      <Page
+        hero={
+          <Hero
+            title="We can’t find that binder"
+            sub="The link may be wrong, or the owner made the binder private."
+          >
+            {session ? (
+              <Btn variant="hero" to="/collection">
+                Go to my collection
+              </Btn>
+            ) : (
+              <Btn variant="hero" to={signInPath(`/b/${token}`)}>
+                Sign in
+              </Btn>
+            )}
+          </Hero>
+        }
+      />
+    );
   }
 
-  const rows = [...aggMap.values()].sort((a, b) =>
-    a.card.name.localeCompare(b.card.name),
-  );
-
-  const totalCards = rows.reduce((s, r) => s + r.totalQty, 0);
+  const tiles = binderTiles(holdingsQuery.data ?? [], cardsQuery.data ?? []);
+  const isLoading = holdingsQuery.isLoading || (cardIds.length > 0 && cardsQuery.isLoading);
+  const failed = holdingsQuery.isError || cardsQuery.isError;
+  const counts = { cards: 0, boxes: 0 };
+  for (const t of tiles) counts[t.isBox ? "boxes" : "cards"] += t.quantity;
 
   return (
-    <div className="app-shell cg-cd cg-pub-binder">
-      <div className="cg-pub-binder-header">
-        <div className="cg-pub-binder-meta">
-          <h1 className="cg-pub-binder-title">{binder.name}</h1>
-          <span className="cg-pub-binder-count">
-            {totalCards} {totalCards === 1 ? "card" : "cards"} · {rows.length}{" "}
-            {rows.length === 1 ? "unique" : "unique"}
-          </span>
-        </div>
-        <div className="cg-pub-binder-actions">
+    <Page
+      hero={
+        <Hero
+          title={binder.name}
+          sub={isLoading || failed ? "Shared with you" : `${countLine(counts)}, shared with you`}
+        >
           <BinderAccessActions session={session} binder={binder} token={token} />
-        </div>
-      </div>
-
-      {holdingsQuery.isLoading || (cardIds.length > 0 && cardsQuery.isLoading) ? (
-        <p className="text-muted" aria-live="polite">Loading cards…</p>
-      ) : rows.length === 0 ? (
-        <p className="text-muted">This binder is empty.</p>
+        </Hero>
+      }
+    >
+      {isLoading ? (
+        <SkeletonTiles count={6} label="Loading cards" />
+      ) : failed ? (
+        <ErrorState
+          title="The cards didn’t load"
+          onRetry={() => {
+            void holdingsQuery.refetch();
+            void cardsQuery.refetch();
+          }}
+        />
+      ) : tiles.length === 0 ? (
+        <EmptyState title="Nothing in it yet">Cards show up here once they’re added.</EmptyState>
       ) : (
-        <div className="cg-pub-binder-grid">
-          {rows.map(({ card, totalQty, primaryFinish }) => (
-            <Link
-              key={card.id}
-              className="cg-pub-binder-card"
-              to={`/card/${card.id}/${encodeURIComponent(
-                card.name.toLowerCase().replace(/\s+/g, "-"),
-              )}`}
-            >
-              {card.image_url ? (
-                <img
-                  className="cg-pub-binder-img"
-                  src={card.image_url}
-                  alt={card.name}
-                  loading="lazy"
-                />
-              ) : (
-                <div className="cg-pub-binder-img cg-pub-binder-img--placeholder" aria-hidden />
-              )}
-              <div className="cg-pub-binder-info">
-                <span className="cg-pub-binder-name">{card.name}</span>
-                <span className="cg-pub-binder-sub">
-                  {card.card_set}
-                  {card.card_number ? ` · #${card.card_number}` : ""}
-                </span>
-                <div className="cg-pub-binder-row">
-                  <span className="cg-pub-binder-qty">×{totalQty}</span>
-                  {primaryFinish && primaryFinish !== "Normal" && (
-                    <span className="cg-pub-binder-finish">{primaryFinish}</span>
-                  )}
-                  {card.tcgplayer_price_cents != null && (
-                    <span className="cg-pub-binder-price">
-                      {fmtDollars(card.tcgplayer_price_cents)}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </Link>
-          ))}
-        </div>
+        <TileGrid>
+          {tiles.map(({ card, quantity, versions, isBox }) => {
+            const Tile = isBox ? BoxTile : CardTile;
+            return (
+              <Tile
+                key={card.id}
+                name={card.name}
+                imageUrl={card.image_url}
+                seed={card.id}
+                to={`/card/${card.id}`}
+                quantity={quantity}
+                sub={versions || undefined}
+                price={card.tcgplayer_price_cents != null ? fmtCents(card.tcgplayer_price_cents) : undefined}
+              />
+            );
+          })}
+        </TileGrid>
       )}
-    </div>
+      <Note>
+        This page shows the cards, versions and today’s prices.
+      </Note>
+    </Page>
   );
+}
+
+type BinderTile = {
+  card: CardRow;
+  quantity: number;
+  /** Named only when it says something: "Holofoil", "Normal, Reverse Holofoil". */
+  versions: string;
+  isBox: boolean;
+};
+
+/** One tile per card, all its versions added up, most valuable first. */
+function binderTiles(holdings: HoldingRow[], cards: CardRow[]): BinderTile[] {
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const rows = new Map<string, { card: CardRow; quantity: number; finishes: HoldingRow[] }>();
+  for (const h of holdings) {
+    const card = byId.get(h.pokemon_card_image_id);
+    if (!card) continue;
+    const row = rows.get(card.id) ?? { card, quantity: 0, finishes: [] };
+    row.quantity += h.quantity;
+    row.finishes.push(h);
+    rows.set(card.id, row);
+  }
+  return [...rows.values()]
+    .map(({ card, quantity, finishes }) => {
+      const names = finishes.sort((a, b) => b.quantity - a.quantity).map((h) => h.card_type);
+      return {
+        card,
+        quantity,
+        versions: names.every((n) => n === "Normal") ? "" : names.join(", "),
+        isBox: !isSingleCard(card),
+      };
+    })
+    .sort(
+      (a, b) =>
+        (b.card.tcgplayer_price_cents ?? -1) - (a.card.tcgplayer_price_cents ?? -1) ||
+        a.card.name.localeCompare(b.card.name),
+    );
 }
 
 /**
@@ -297,38 +315,26 @@ function BinderAccessActions({
 
   if (!session) {
     return (
-      <Link className="cg-cd-btn cg-cd-btn--primary" to={signInPath(`/b/${token}`)}>
-        Sign in →
-      </Link>
+      <Btn variant="hero" to={signInPath(`/b/${token}`)}>
+        Ask to join
+      </Btn>
     );
   }
 
-  if (isOwner) {
+  if (isOwner || isMember) {
     return (
-      <Link
-        className="cg-cd-btn cg-cd-btn--ghost"
-        to="/collection"
+      <Btn
+        variant="hero"
+        to={isOwner ? "/collection/binder" : "/collection"}
         onClick={() => writeActiveCollectionId(binder.id)}
       >
-        Manage binder →
-      </Link>
-    );
-  }
-
-  if (isMember) {
-    return (
-      <Link
-        className="cg-cd-btn cg-cd-btn--ghost"
-        to="/collection"
-        onClick={() => writeActiveCollectionId(binder.id)}
-      >
-        Open binder →
-      </Link>
+        {isOwner ? "Binder settings" : "Open this binder"}
+      </Btn>
     );
   }
 
   // Either read is still in flight. Render nothing rather than briefly offering
-  // "Request to collaborate" to someone who already has a pending request or is
+  // "Ask to join" to someone who already has a pending request or is
   // blocked — the reads resolve a moment later and replace it, so the button is
   // not just wrong but un-clickable in practice (the server answers ZB080 /
   // ZB085). A disabled query reports isLoading false, so this only ever gates
@@ -341,35 +347,33 @@ function BinderAccessActions({
 
   if (pending) {
     return (
-      <div className="cg-pub-binder-request">
-        <span className="cg-pub-binder-request-note" role="status">
-          Request sent — waiting for the owner to approve.
-        </span>
-        {pendingRow != null && (
-          <button
-            type="button"
-            className="cg-cd-btn cg-cd-btn--ghost"
-            disabled={cancel.isPending}
-            onClick={() => {
-              setError(null);
-              cancel.mutate(
-                { requestId: pendingRow.id, collectionId: binder.id },
-                {
-                  onSuccess: () => setRequested(false),
-                  onError: (err) => setError(binderErrorMessage(err)),
-                },
-              );
-            }}
-          >
-            {cancel.isPending ? "Cancelling…" : "Cancel request"}
-          </button>
-        )}
-        {error && (
-          <span className="cg-pub-binder-request-error" role="alert">
-            {error}
-          </span>
-        )}
-      </div>
+      <AskNote
+        title="Request sent"
+        error={error}
+        actions={
+          pendingRow != null && (
+            <button
+              type="button"
+              className="cx-link bn-ask-act"
+              disabled={cancel.isPending}
+              onClick={() => {
+                setError(null);
+                cancel.mutate(
+                  { requestId: pendingRow.id, collectionId: binder.id },
+                  {
+                    onSuccess: () => setRequested(false),
+                    onError: (err) => setError(binderErrorMessage(err)),
+                  },
+                );
+              }}
+            >
+              {cancel.isPending ? "Canceling…" : "Cancel request"}
+            </button>
+          )
+        }
+      >
+        We’ll let the owner know. You can add cards once they say yes.
+      </AskNote>
     );
   }
 
@@ -378,7 +382,7 @@ function BinderAccessActions({
   // happened and NO button.
   //
   // Two deliberate choices here. (1) No button: the previous version dropped
-  // straight back to a bare "Request to collaborate", so from the requester's
+  // straight back to a bare "Ask to join", so from the requester's
   // side the request had simply vanished and re-clicking was the reasonable
   // reading — saying what happened is what stops the page looking broken, and
   // once it is said, re-asking is not something the UI should invite. (2) The
@@ -389,20 +393,17 @@ function BinderAccessActions({
   // workaround. The server still refuses a blocked pair (ZB085) regardless.
   if (myBlock.data?.blocked_at != null || (!pending && latest?.status === "rejected")) {
     return (
-      <div className="cg-pub-binder-request">
-        <span className="cg-pub-binder-request-note" role="status">
-          The owner declined your request.
-        </span>
-      </div>
+      <AskNote title="Not this time">
+        The owner declined your request. You can still look at the cards.
+      </AskNote>
     );
   }
 
   return (
-    <div className="cg-pub-binder-request">
-      <button
-        type="button"
-        className="cg-cd-btn cg-cd-btn--primary"
-        disabled={request.isPending}
+    <div className="bn-ask">
+      <Btn
+        variant="hero"
+        busy={request.isPending}
         onClick={() => {
           setError(null);
           request.mutate(
@@ -414,13 +415,40 @@ function BinderAccessActions({
           );
         }}
       >
-        {request.isPending ? "Sending…" : "Request to collaborate →"}
-      </button>
+        {request.isPending ? "Asking…" : "Ask to join"}
+      </Btn>
       {error && (
-        <span className="cg-pub-binder-request-error" role="alert">
+        <p className="cx-error" role="alert">
           {error}
-        </span>
+        </p>
       )}
+    </div>
+  );
+}
+
+function AskNote({
+  title,
+  children,
+  actions,
+  error,
+}: {
+  title: string;
+  children: ReactNode;
+  actions?: ReactNode;
+  error?: string | null;
+}) {
+  return (
+    <div className="bn-ask" role="status">
+      <div className="cx-note">
+        <h2 className="cx-h2">{title}</h2>
+        <p className="bn-tight">{children}</p>
+        {actions}
+        {error && (
+          <p className="cx-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

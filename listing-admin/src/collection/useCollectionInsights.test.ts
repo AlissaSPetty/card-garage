@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asMap, downsample, liquidityFor, ownedCardNumbersBySet } from "./useCollectionInsights";
+import { asMap, ownedCardNumbersBySet } from "./useCollectionInsights";
 import type { PortfolioLine } from "../usePortfolioValuation";
 
 /**
@@ -31,22 +31,6 @@ describe("asMap", () => {
 
   it("returns an empty Map rather than throwing on a primitive", () => {
     expect(asMap<number>("{}").size).toBe(0);
-  });
-});
-
-describe("existing helpers still behave", () => {
-  it("downsamples to the target while keeping the extremes", () => {
-    const out = downsample([1, 2, 3, 4, 5, 6, 7, 8], 4);
-    expect(out).toHaveLength(4);
-    expect(out[0]).toBe(1);
-    expect(out.at(-1)).toBe(8);
-  });
-
-  it("classifies liquidity", () => {
-    expect(liquidityFor(undefined)).toBe("none");
-    expect(liquidityFor(0)).toBe("none");
-    expect(liquidityFor(2)).toBe("slow");
-    expect(liquidityFor(9)).toBe("liquid");
   });
 });
 

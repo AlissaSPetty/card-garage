@@ -1,0 +1,37 @@
+/* Home. Prefix hs- (shared pieces are in sets.css). */
+.hs-progress { margin-top: 18px; }
+@media (min-width: 700px) { .hs-six .cx-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.hs-gap-sm { margin-top: 14px; }
+
+.hs-worth,
+.hs-worth-skel { margin-top: 14px; }
+.hs-worth {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: var(--cx-radius);
+  background: var(--cx-tint);
+  color: var(--cx-ink);
+  text-decoration: none;
+}
+.hs-worth-top { display: flex; justify-content: space-between; gap: 12px; font-weight: 500; }
+.hs-worth-open { color: var(--cx-link); font-weight: 700; }
+.hs-worth strong { font: 700 2.25rem/1.1 var(--font-display); letter-spacing: -0.02em; }
+@media (hover: hover) { .hs-worth:hover .hs-worth-open { text-decoration: underline; } }
+
+.hs-start { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.hs-start p { margin: 0; }
+.hs-start .cx-btn { margin: 0; }
+.hs-save { color: var(--cx-up); font-weight: 500; }
+
+.hs-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 40px;
+  color: var(--cx-muted);
+  font-size: 0.875rem;
+}
+.hs-foot .cx-link { display: inline-flex; align-items: center; min-height: 44px; }

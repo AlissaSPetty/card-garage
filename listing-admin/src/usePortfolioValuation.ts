@@ -1,5 +1,5 @@
 import { isSingleCard } from "./catalogKind";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
 import { collectionKey, useCollectionQuantities } from "./useCollection";
@@ -12,6 +12,7 @@ import { gradedDisplayPriceCents, type GradedSummaryRow } from "./gradedSummarie
 import {
   primaryPriceCentsForFinish,
   tcgCardLevelPriceBasis,
+  tcgplayerActiveFinishes,
   tcgPrimaryBasisForFinish,
   type TcgFinish,
   type TcgValueBasis,
@@ -76,6 +77,16 @@ type LotRow = {
   grading_company: string | null;
   grade: string | null;
   acquired_at: string | null;
+  created_at?: string | null;
+};
+
+/** One dated batch of copies behind a holding. */
+export type LineLot = {
+  quantity: number;
+  acquiredAt: string | null;
+  createdAt: string | null;
+  /** Null when no price was saved. */
+  priceCents: number | null;
 };
 
 const LOTS_PAGE_SIZE = 1000;
@@ -167,6 +178,8 @@ export type PortfolioLine = {
   unitValueCents: number | null;
   lineTotalCents: number;
   soldMissing: boolean;
+  /** The card only comes in this version, so naming it tells you nothing. */
+  onlyVersion?: boolean;
   /**
    * Materialized 24h TCGplayer move for the card (magnitude + sign), the same
    * pair the catalog grid and Hot 24 read. Card-level, not per-finish — the
@@ -208,6 +221,8 @@ export type PortfolioLine = {
    * rather than costing a second fetch.
    */
   acquiredAt: string | null;
+  /** When the copies were added. Empty or absent when nothing was dated (binder adds). */
+  lots?: readonly LineLot[];
   /** Set on graded lines (graded-cards Phase 4): the holding's grade identity. */
   gradingCompany?: string;
   grade?: string;
@@ -576,7 +591,7 @@ export function usePortfolioValuation(
         let query = supabase
           .from("user_collection_card_lots")
           .select(
-            "pokemon_card_image_id, card_type, quantity, price_cents, market_value_at_add_cents, market_value_at_add_captured_at, grading_company, grade, acquired_at",
+            "pokemon_card_image_id, card_type, quantity, price_cents, market_value_at_add_cents, market_value_at_add_captured_at, grading_company, grade, acquired_at, created_at",
           );
         // A binder's lots carry the OWNER's user_id, and RLS is now
         // member-or-public, so the two filters are alternatives, not a pair —
@@ -629,6 +644,8 @@ export function usePortfolioValuation(
   // portfolio total within ~1s without a full page refetch (POST-08 AC #3).
   const ownedIdsRef = useRef<string[]>([]);
   ownedIdsRef.current = ownedCardIds;
+  // Its own name: the last page’s channel is still closing when the next page opens one.
+  const instance = useId();
   useEffect(() => {
     if (!userId) return;
     let debounce: ReturnType<typeof setTimeout> | null = null;
@@ -641,7 +658,7 @@ export function usePortfolioValuation(
       }, 800);
     };
     const ch = supabase
-      .channel("portfolio_valuation_sold_comps")
+      .channel(`portfolio_valuation_sold_comps:${instance}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "market_sold_comps" },
@@ -655,7 +672,7 @@ export function usePortfolioValuation(
       if (debounce) clearTimeout(debounce);
       void supabase.removeChannel(ch);
     };
-  }, [userId, queryClient]);
+  }, [userId, queryClient, instance]);
 
   const costBasisUnitByKey = useMemo(
     () => averageCostBasisUnitCentsByKey(lotsQuery.data ?? []),
@@ -666,6 +683,23 @@ export function usePortfolioValuation(
     () => weightedAcquiredAtByKey(lotsQuery.data ?? []),
     [lotsQuery.data],
   );
+
+  const lotsByKey = useMemo(() => {
+    const out = new Map<string, LineLot[]>();
+    for (const lot of lotsQuery.data ?? []) {
+      if (lot.quantity <= 0) continue;
+      const key = lotKey(lot);
+      const list = out.get(key) ?? [];
+      list.push({
+        quantity: lot.quantity,
+        acquiredAt: lot.acquired_at,
+        createdAt: lot.created_at ?? null,
+        priceCents: lot.price_cents,
+      });
+      out.set(key, list);
+    }
+    return out;
+  }, [lotsQuery.data]);
 
   const valueAtAddByKey = useMemo(
     () => averageValueAtAddUnitCentsByKey(lotsQuery.data ?? []),
@@ -692,6 +726,7 @@ export function usePortfolioValuation(
       const tcgUnitCents = isSealed
         ? card.tcgplayer_price_cents
         : primaryPriceCentsForFinish(card, cardType as TcgFinish);
+      const activeFinishes = tcgplayerActiveFinishes(card);
       const soldRow = soldByKey.get(key);
       const soldUnitCents = soldRow?.average_price_cents ?? null;
       const unitValueCents = blendUnitValueCents(tcgUnitCents, soldUnitCents, soldRow?.source ?? null);
@@ -720,6 +755,10 @@ export function usePortfolioValuation(
         unitValueCents,
         lineTotalCents,
         soldMissing: soldUnitCents == null,
+        onlyVersion:
+          !isSealed &&
+          (activeFinishes.length === 0 ? cardType === "Normal" : activeFinishes.every((f) => f === cardType)) &&
+          !Object.entries(qty).some(([k, n]) => n > 0 && k !== key && k.startsWith(`${cardId}::`)),
         deltaCents: signedDeltaCents(card),
         soldTrust: soldTrustInputsFrom(soldRow, card),
         costBasisUnitCents: costBasisUnitCents == null ? null : Math.round(costBasisUnitCents),
@@ -732,6 +771,7 @@ export function usePortfolioValuation(
         valueAtAddQuantity: valueAtAdd == null ? 0 : Math.min(valueAtAdd.quantity, quantity),
         valueAtAddEarliestCapturedAt: valueAtAdd?.earliestCapturedAt ?? null,
         acquiredAt: acquiredAtByKey.get(key) ?? null,
+        lots: lotsByKey.get(key) ?? [],
       });
     }
     // Graded holdings (graded-cards Phase 4): valued off the grade's summary
@@ -798,6 +838,7 @@ export function usePortfolioValuation(
         valueAtAddQuantity: valueAtAdd == null ? 0 : Math.min(valueAtAdd.quantity, quantity),
         valueAtAddEarliestCapturedAt: valueAtAdd?.earliestCapturedAt ?? null,
         acquiredAt: acquiredAtByKey.get(key) ?? null,
+        lots: lotsByKey.get(key) ?? [],
         gradingCompany: parsed.company,
         grade: parsed.grade,
         valueBasis: basis,
@@ -812,7 +853,7 @@ export function usePortfolioValuation(
     }
     out.sort((a, b) => b.lineTotalCents - a.lineTotalCents);
     return out;
-  }, [quantities.data, gradedQuantities.data, cardsQuery.data, soldQuery.data, gradedSummariesQuery.data, costBasisUnitByKey, acquiredAtByKey, valueAtAddByKey]);
+  }, [quantities.data, gradedQuantities.data, cardsQuery.data, soldQuery.data, gradedSummariesQuery.data, costBasisUnitByKey, acquiredAtByKey, lotsByKey, valueAtAddByKey]);
 
   const totals = useMemo(() => {
     let totalValueCents = 0;
@@ -849,9 +890,17 @@ export function usePortfolioValuation(
   const partialError =
     soldQuery.error ?? lotsQuery.error ?? gradedSummariesQuery.error ?? null;
 
+  const refetch = useCallback(() => {
+    for (const q of [quantities, gradedQuantities, cardsQuery, soldQuery, lotsQuery, gradedSummariesQuery]) {
+      if (q.isError) void q.refetch();
+    }
+  }, [quantities, gradedQuantities, cardsQuery, soldQuery, lotsQuery, gradedSummariesQuery]);
+
   return {
     lines,
     totals,
+    /** Tries the reads that failed again. */
+    refetch,
     isLoading:
       quantities.isLoading || gradedQuantities.isLoading || cardsQuery.isLoading ||
       soldQuery.isLoading || lotsQuery.isLoading || gradedSummariesQuery.isLoading,

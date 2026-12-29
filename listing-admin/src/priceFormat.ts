@@ -7,7 +7,8 @@
 
 export function fmtCents(cents: number | null): string {
   if (cents == null) return "—";
-  return `$${(cents / 100).toFixed(2)}`;
+  // Display only (thousands separators): never for a CSV or an input value.
+  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function formatRelativeAgo(iso: string | null | undefined): string {

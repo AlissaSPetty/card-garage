@@ -1,5 +1,5 @@
 /**
- * ChangePasswordEditor — the /settings inline password card (2026-08-08,
+ * ChangePasswordEditor — the /settings password form (2026-08-08,
  * replacing AccountPasswordSection). secure_password_change=true means GoTrue
  * may or may not demand a reauthentication nonce depending on how recently the
  * session authenticated, so both branches are covered; the component is written
@@ -30,10 +30,10 @@ function fillAndSave(password = "longenough1", confirm = password) {
   fireEvent.change(screen.getByLabelText("New password"), {
     target: { value: password },
   });
-  fireEvent.change(screen.getByLabelText("Confirm new password"), {
+  fireEvent.change(screen.getByLabelText("Type it again"), {
     target: { value: confirm },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
 }
 
 beforeEach(() => {
@@ -66,7 +66,7 @@ describe("reauthentication nonce path", () => {
     fireEvent.change(screen.getByLabelText("6-digit code"), {
       target: { value: "123456" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
 
     await waitFor(() =>
       expect(updateUser).toHaveBeenLastCalledWith({
@@ -115,7 +115,7 @@ describe("validation", () => {
     render(<ChangePasswordEditor onDone={onDone} onCancel={onCancel} />);
     fillAndSave();
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "That's already your password",
+      "That’s already your password",
     );
   });
 });

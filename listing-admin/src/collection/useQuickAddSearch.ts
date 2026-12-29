@@ -1,30 +1,14 @@
 import { isSingleCard } from "../catalogKind";
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../supabaseClient";
 import { nameSearchPatterns } from "../cardNameSearch";
-import { addCollectionLot } from "../useCollectionLots";
-import { userCollectionQueryKey } from "../useCollection";
-import { userGradedCollectionQueryKey } from "../useGradedCollection";
-import {
-  collectionKeyPart,
-  PERSONAL_COLLECTION_TARGET,
-  type CollectionTarget,
-} from "../activeCollection";
 import { tcgplayerActiveFinishes, type TcgFinish } from "../tcgFinishScope";
 
 /**
- * The holdings search doubles as quick-add: typing a card the collector does
- * NOT own offers to add it (design handoff, "Interactions & behavior").
- *
- * The search box is the only text input on the page, so a collector who types
- * a card they've just pulled expects it to end up in the collection — before
- * this, the list simply went empty and the way in was the catalog on another
- * route.
- *
- * Deliberately narrow: it searches by name only, caps at a handful of results,
- * and never shows a card that is already a holding — a quick-add that offers
- * something you own reads as a bug and invites double-counting.
+ * Searching your own cards also offers the ones you don't have yet, so a card
+ * you just pulled can be added from the same box. By name only, a handful of
+ * results, and never something you already own.
  */
 
 /** Minimum characters before searching — shorter prefixes match half the catalog. */
@@ -46,6 +30,8 @@ export type QuickAddCandidate = {
   /** Finishes this card actually prints in — the add needs one. */
   finishes: TcgFinish[];
   isSealed: boolean;
+  /** The catalog row, ready for `openAdd`. */
+  card: CardRow;
 };
 
 type CardRow = {
@@ -80,15 +66,10 @@ export function useDebounced<T>(value: T, delayMs: number): T {
  * catalog grid's owned filter did (see `idChunks.ts`). Over-fetching a few rows
  * and dropping them here costs nothing at this result size.
  */
-/**
- * `ownedOnly` is the holdings bar's OWNED ONLY toggle: with it on, the search
- * is scoped to the collection and the catalog is never queried at all — the
- * point of the toggle is to stop app-wide cards appearing, so suppressing the
- * fetch (not just the render) is the honest implementation.
- */
 export function useQuickAddSearch(
   query: string,
   ownedCardIds: ReadonlySet<string>,
+  /** Only your own cards: the catalog is never asked. */
   ownedOnly = false,
 ) {
   const debouncedQuery = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS);
@@ -133,76 +114,9 @@ export function useQuickAddSearch(
         // Sealed product has no finish; the collection stores it as "Normal".
         finishes: isSealed ? ["Normal"] : finishes.length > 0 ? finishes : ["Normal"],
         isSealed,
+        card: row,
       };
     });
 
   return { candidates, isSearching: enabled && result.isFetching, enabled };
-}
-
-export type QuickAddVars = { cardId: string; cardType: TcgFinish };
-
-/**
- * Adds one copy through `collection_add_lot()`.
- *
- * NOT `collection_adjust_quantity()`: a bare quantity bump creates no lot row,
- * which is the exact divergence `collection_backfill_unlotted_lots()` exists to
- * repair. `price_cents` is null because a quick-add records no purchase price —
- * the table trigger then stamps the market value at add, so the holding still
- * yields a cost basis, labelled "(est.)".
- *
- * `target` scopes the write to the active collection (collaborative binders).
- * It is handed to `addCollectionLot` whole — that function, not this one, owns
- * the personal-vs-binder RPC argument, and on a shared binder it surfaces
- * `LOT_BINDER_UNSUPPORTED` rather than silently filing the card in the personal
- * collection. The caches invalidated below are the ACTIVE collection's, keyed by
- * `collectionId`.
- */
-export function useQuickAdd(
-  userId: string | undefined,
-  target: CollectionTarget = PERSONAL_COLLECTION_TARGET,
-  /**
-   * `caps.canWriteCards` for `target`. Defaults true — the pre-binder
-   * behaviour, and the behaviour whenever the membership list hasn't resolved
-   * (see `collectionWriteGate.ts`). When false the mutation refuses BEFORE it
-   * reaches Postgres: the UI already disables its Add buttons, and this is the
-   * backstop so a stray call can't slip past into a write the RPC would only
-   * bounce (ZB0xx) after a round trip.
-   */
-  canWrite = true,
-) {
-  const qc = useQueryClient();
-  const { collectionId } = target;
-  return useMutation<void, Error, QuickAddVars>({
-    mutationFn: async ({ cardId, cardType }) => {
-      if (!canWrite) {
-        throw new Error("This collection is read-only, so nothing can be added to it.");
-      }
-      await addCollectionLot(
-        userId ?? "",
-        cardId,
-        {
-          card_type: cardType,
-          quantity: 1,
-          price_cents: null,
-          acquired_at: new Date().toISOString().slice(0, 10),
-        },
-        target,
-      );
-    },
-    onSuccess: () => {
-      if (!userId) return;
-      void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId, collectionId) });
-      void qc.invalidateQueries({
-        queryKey: userGradedCollectionQueryKey(userId, collectionId),
-      });
-      // The lots query too, or the new holding renders with no cost basis
-      // until a reload: quantities come from the collection key, but the
-      // captured market-value-at-add that produces the "(est.)" basis lives in
-      // the lots read, which nothing else here invalidates. Caught in the
-      // browser — the row appeared instantly but its basis was blank.
-      void qc.invalidateQueries({
-        queryKey: ["portfolio-valuation-lots", userId, collectionKeyPart(collectionId)],
-      });
-    },
-  });
 }

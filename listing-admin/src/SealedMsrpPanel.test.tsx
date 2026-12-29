@@ -194,11 +194,9 @@ describe("bulk", () => {
     expect(invalidate.mock.calls.map(([f]) => f!.queryKey![0])).toEqual([
       "admin-sealed-msrp",
       "admin-sealed-msrp-counts",
-      "pokemon-dashboard-sealed-grid",
+      "boxes",
       "search-sealed",
       "card-detail-identity",
-      "collection-sealed-meta",
-      "collection-sealed-ghosts",
     ]);
   });
 

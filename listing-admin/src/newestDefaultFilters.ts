@@ -1,16 +1,12 @@
-// Shared, briefly-memoized read of the `newest_default_grid_group_filters` RPC
-// (2026-12-20). Home (latest-release feature), Sets (latest tile) and the
-// catalog grid (PokemonDashboard default filters) all need the same one-row
-// answer. Before this, index.html's early-boot prefetch was consumed ONLY by
-// PokemonDashboard — which is no longer on `/` since the UI overhaul — so a
-// cold home load fired the RPC twice (prefetch + HomePage's own call) and the
-// prefetch was wasted. Every caller now goes through here:
+// Shared, briefly memoized read of the `newest_default_grid_group_filters` RPC: the
+// newest main set. Home, Sets and the set pages all ask for it, usually within the same
+// second (useNewestSetName), and index.html already asked before the app booted:
 //
 //   1. the first call adopts the index.html prefetch (takeEarlyDefaultFilters)
 //      when it is present and succeeded;
 //   2. otherwise it makes one supabase.rpc call;
 //   3. the in-flight/settled promise is shared for MEMO_TTL_MS so concurrent
-//      and near-in-time callers (Home → Sets drill-in → grid) reuse it.
+//      and near-in-time callers (Home → Sets → a set) reuse it.
 //
 // A rejected promise is evicted immediately so the next caller retries. The
 // newest set changes at most once per catalog ingest, so a 5-minute memo is

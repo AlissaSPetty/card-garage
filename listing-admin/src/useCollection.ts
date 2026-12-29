@@ -33,7 +33,7 @@ export function userCollectionQueryKey(userId: string, collectionId: string | nu
   return [USER_COLLECTION_QUERY_PREFIX, userId, collectionKeyPart(collectionId)] as const;
 }
 
-/** Mirrors the `compKey()` idiom in PokemonDashboard. */
+/** Mirrors the `compKey()` idiom in catalogTile.ts. */
 export function collectionKey(cardId: string, cardType: string): string {
   return `${cardId}::${cardType}`;
 }

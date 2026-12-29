@@ -1,8 +1,7 @@
 /**
  * settingsModel.ts — pure, framework-free helpers for the /settings page.
  * Everything with a right/wrong answer lives here so it can be unit-tested
- * without React or Supabase: username shape, password strength, and the
- * notification-row catalogue.
+ * without React or Supabase: username shape, password strength and initials.
  */
 
 import { MIN_PASSWORD_LENGTH } from "../authErrors";
@@ -63,44 +62,14 @@ export function passwordStrength(pw: string): PasswordStrength {
   return { score, label };
 }
 
-// ── Notification rows ─────────────────────────────────────────────────────
-// Column on profiles ↔ label/description. Order is the render order.
+// ── Notification columns on profiles ──────────────────────────────────────
+// Only price alerts have a switch: nothing sends the other three yet, so their
+// saved values are left alone.
 export type NotifKey =
   | "notif_price_alerts"
   | "notif_weekly_digest"
   | "notif_product_news"
   | "notif_account_security";
-
-export type NotifRow = { key: NotifKey; label: string; desc: string };
-
-export const NOTIF_ROWS: readonly NotifRow[] = [
-  {
-    key: "notif_price_alerts",
-    label: "Price alert emails",
-    desc: "The moment a card or product crosses one of your thresholds",
-  },
-  {
-    key: "notif_weekly_digest",
-    label: "Weekly portfolio digest",
-    desc: "Every Monday — total value, biggest movers, new comps",
-  },
-  {
-    key: "notif_product_news",
-    label: "Product news & tips",
-    desc: "Occasional emails about new features and set drops",
-  },
-  {
-    key: "notif_account_security",
-    label: "Account & security",
-    desc: "Sign-in from a new device, email changes, receipts",
-  },
-];
-
-/** "3 of 4 emails on" — the mobile summary line. */
-export function notifSummary(prefs: Record<NotifKey, boolean>): string {
-  const on = NOTIF_ROWS.filter((r) => prefs[r.key]).length;
-  return `${on} of ${NOTIF_ROWS.length} emails on`;
-}
 
 // ── Initials for the gradient avatar placeholder ──────────────────────────
 export function avatarInitials(name: string | null, email: string | null): string {

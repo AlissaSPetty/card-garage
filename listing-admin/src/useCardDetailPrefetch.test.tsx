@@ -89,7 +89,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   mockFrom.mockReset();
   mockFrom.mockImplementation((table: string) => {
-    if (table === "pokemon_card_images_with_market_activity") {
+    if (table === "pokemon_card_images") {
       return makeBuilder({ data: CARD_ROW, error: null });
     }
     if (table === "market_sold_comps") {
@@ -122,7 +122,7 @@ describe("useCardDetailPrefetch", () => {
     expect(queryClient.getQueryData(["card-detail-identity", CARD_ID])).toEqual(CARD_ROW);
     expect(queryClient.getQueryData(["card-detail-sold-comps", CARD_ID])).toEqual(SOLD_ROWS);
     expect(new Set(tablesQueried())).toEqual(
-      new Set(["pokemon_card_images_with_market_activity", "market_sold_comps"]),
+      new Set(["pokemon_card_images", "market_sold_comps"]),
     );
   });
 
@@ -154,7 +154,7 @@ describe("useCardDetailPrefetch", () => {
 
     await vi.advanceTimersByTimeAsync(60); // 210ms after the second call
     expect(new Set(tablesQueried())).toEqual(
-      new Set(["pokemon_card_images_with_market_activity", "market_sold_comps"]),
+      new Set(["pokemon_card_images", "market_sold_comps"]),
     );
   });
 
@@ -166,13 +166,13 @@ describe("useCardDetailPrefetch", () => {
       resolveIdentity = resolve;
     });
     mockFrom.mockImplementation((table: string) =>
-      table === "pokemon_card_images_with_market_activity"
+      table === "pokemon_card_images"
         ? makeBuilder(identityPromise)
         : makeBuilder({ data: SOLD_ROWS, error: null }),
     );
 
     const identityCalls = () =>
-      tablesQueried().filter((t) => t === "pokemon_card_images_with_market_activity").length;
+      tablesQueried().filter((t) => t === "pokemon_card_images").length;
 
     const { result } = setup();
     for (const id of ["c1", "c2", "c3"]) {
@@ -275,7 +275,7 @@ describe("useCardDetailPrefetch", () => {
     });
     await vi.advanceTimersByTimeAsync(200 + 1_000); // debounce + time for any retries
     const calls = tablesQueried();
-    expect(calls.filter((t) => t === "pokemon_card_images_with_market_activity")).toHaveLength(1);
+    expect(calls.filter((t) => t === "pokemon_card_images")).toHaveLength(1);
     expect(calls.filter((t) => t === "market_sold_comps")).toHaveLength(1);
   });
 });

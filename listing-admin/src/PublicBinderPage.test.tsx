@@ -30,7 +30,7 @@ vi.mock("./supabaseClient", () => ({
 
 type Result = { data: unknown; error: unknown };
 
-/** A chainable Supabase-query stub that resolves at .maybeSingle()/.in()/.gt()/.order(). */
+/** A chainable Supabase-query stub that resolves at .maybeSingle()/.in()/.range()/.order(). */
 function makeBuilder(opts: {
   maybeSingle?: Result;
   gt?: Result;
@@ -49,7 +49,10 @@ function makeBuilder(opts: {
     isCalls.push([col, val]);
     return builder;
   };
-  builder.gt = () => Promise.resolve(opts.gt ?? { data: [], error: null });
+  // Holdings: .gt().order().range(), paged.
+  builder.gt = () => ({
+    order: () => ({ range: () => Promise.resolve(opts.gt ?? { data: [], error: null }) }),
+  });
   builder.in = () => Promise.resolve(opts.inResult ?? { data: [], error: null });
   // Awaitable for queries that END at .order() (useMyCollections), and
   // chainable for those that continue .order().limit().maybeSingle() (the
@@ -131,11 +134,11 @@ describe("PublicBinderPage", () => {
 
     renderPage();
 
-    expect(await screen.findByText("Binder not found")).toBeInTheDocument();
+    expect(await screen.findByText("We can’t find that binder")).toBeInTheDocument();
     // The fix: the fetch constrains archived_at IS NULL.
     expect(isCalls).toContainEqual(["archived_at", null]);
     // No holdings grid, no card rows are ever rendered.
-    expect(document.querySelector(".cg-pub-binder-grid")).toBeNull();
+    expect(document.querySelector(".cx-tile")).toBeNull();
     expect(screen.queryByText(/×/)).not.toBeInTheDocument();
   });
 
@@ -176,7 +179,7 @@ describe("PublicBinderPage", () => {
                 id: "card-1",
                 name: "Pikachu",
                 card_number: "58/102",
-                card_set: "Base Set",
+                rarity: "Common",
                 image_url: null,
                 tcgplayer_price_cents: 500,
               },
@@ -193,6 +196,16 @@ describe("PublicBinderPage", () => {
     expect(await screen.findByText("Trade Binder")).toBeInTheDocument();
     expect(await screen.findByText("Pikachu")).toBeInTheDocument();
     expect(screen.getByText("×2")).toBeInTheDocument();
+    expect(screen.getByText("Holo")).toBeInTheDocument();
+    expect(screen.getByText("$5.00")).toBeInTheDocument();
+    expect(screen.getByText("2 cards, shared with you")).toBeInTheDocument();
+    // Signed out, asking to join signs in first and comes back to this link.
+    expect(screen.getByRole("link", { name: "Ask to join" })).toHaveAttribute(
+      "href",
+      `/auth?next=${encodeURIComponent("/b/tok-123")}`,
+    );
+    // What the owner paid lives in the lots table: this page must never ask for it.
+    expect(mockFrom.mock.calls.map(([t]) => t)).not.toContain("user_collection_card_lots");
   });
 
   it("lets a signed-in non-member send a collaboration request (issue #57)", async () => {
@@ -221,7 +234,7 @@ describe("PublicBinderPage", () => {
 
     renderSignedIn("viewer-1");
 
-    const btn = await screen.findByRole("button", { name: /request to collaborate/i });
+    const btn = await screen.findByRole("button", { name: /ask to join/i });
     await userEvent.click(btn);
 
     expect(mockRpc).toHaveBeenCalledWith("request_binder_collaboration", {
@@ -230,7 +243,7 @@ describe("PublicBinderPage", () => {
     });
     // Optimistic pending state after the request resolves.
     expect(
-      await screen.findByText(/waiting for the owner to approve/i),
+      await screen.findByText(/once they say yes/i),
     ).toBeInTheDocument();
   });
 
@@ -264,10 +277,10 @@ describe("PublicBinderPage", () => {
     renderSignedIn("viewer-1");
 
     expect(
-      await screen.findByText(/waiting for the owner to approve/i),
+      await screen.findByText(/once they say yes/i),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /request to collaborate/i }),
+      screen.queryByRole("button", { name: /ask to join/i }),
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /cancel request/i }),
@@ -277,7 +290,7 @@ describe("PublicBinderPage", () => {
   it("hides the request button while the pending-request read is still in flight", async () => {
     // The read that tells us whether this viewer already has a pending request
     // resolves a beat after the binder header. Until it lands we must not offer
-    // "Request to collaborate" — a viewer who already has one open would see a
+    // "Ask to join" — a viewer who already has one open would see a
     // button that only ever answers ZB080.
     let releasePending: (r: Result) => void = () => {};
     const pendingRead = new Promise<Result>((resolve) => {
@@ -312,7 +325,7 @@ describe("PublicBinderPage", () => {
     expect(await screen.findByText("Trade Binder")).toBeInTheDocument();
     // ...but no request button while the pending read is unresolved.
     expect(
-      screen.queryByRole("button", { name: /request to collaborate/i }),
+      screen.queryByRole("button", { name: /ask to join/i }),
     ).not.toBeInTheDocument();
 
     releasePending({
@@ -321,16 +334,16 @@ describe("PublicBinderPage", () => {
     });
 
     expect(
-      await screen.findByText(/waiting for the owner to approve/i),
+      await screen.findByText(/once they say yes/i),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /request to collaborate/i }),
+      screen.queryByRole("button", { name: /ask to join/i }),
     ).not.toBeInTheDocument();
   });
 
   it("tells a declined requester what happened instead of silently re-offering", async () => {
     // The whole point of widening useMyJoinRequest past status = 'pending':
-    // a decline used to drop the page back to a bare "Request to collaborate"
+    // a decline used to drop the page back to a bare "Ask to join"
     // with no trace, which reads as the app having lost the request.
     mockFrom.mockImplementation((table: string) => {
       if (table === "user_collections") {
@@ -436,11 +449,25 @@ describe("PublicBinderPage", () => {
     // owner_user_id === session user
     renderSignedIn("owner-2");
 
-    expect(await screen.findByText("Manage binder →")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Binder settings" })).toHaveAttribute(
+      "href",
+      "/collection/binder",
+    );
     expect(
-      screen.queryByRole("button", { name: /request to collaborate/i }),
+      screen.queryByRole("button", { name: /ask to join/i }),
     ).not.toBeInTheDocument();
     // The owner path must not query collection_join_requests as the requester.
     await waitFor(() => expect(mockRpc).not.toHaveBeenCalled());
+  });
+
+  it("says so when the cards fail to load, instead of calling the binder empty", async () => {
+    mockFrom.mockImplementation((table: string) =>
+      table === "user_collections"
+        ? makeBuilder({ maybeSingle: { data: PUBLIC_BINDER, error: null } })
+        : makeBuilder({ gt: { data: null, error: { message: "boom" } } }),
+    );
+    renderPage();
+    expect(await screen.findByText("The cards didn’t load")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing in it yet")).not.toBeInTheDocument();
   });
 });

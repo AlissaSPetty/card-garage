@@ -14,9 +14,11 @@ import { queryClient } from "./queryClient";
 import { supabase } from "./supabaseClient";
 import { useIsOperator } from "./useIsOperator";
 import AuthPage from "./AuthPage";
-import ThemeToggle from "./ThemeToggle";
+import { AddCardProvider } from "./addCard";
 import SiteHeader from "./SiteHeader";
-import FeedbackButton from "./FeedbackButton";
+import FeedbackDialog from "./FeedbackDialog";
+import PageLoading from "./PageLoading";
+import ColorWelcome from "./settings/ColorWelcome";
 
 /**
  * The global site header (SiteHeader) is chrome above every route EXCEPT the
@@ -44,15 +46,16 @@ function HeaderGate({
 }
 
 /**
- * The feedback FAB is chrome above every route, same rule as HeaderGate: hide
- * it on the auth surfaces, which shouldn't carry app chrome mid-auth.
+ * The feedback sheet, opened from Settings and error screens with
+ * `openFeedback()`. Same rule as HeaderGate: not on the auth surfaces.
  */
 function FeedbackGate({ session }: { session: Session | null }) {
   const location = useLocation();
   if (location.pathname === "/auth" || location.pathname === "/reset-password") {
     return null;
   }
-  return <FeedbackButton session={session} />;
+  // Keyed by page, so Back closes the sheet.
+  return <FeedbackDialog key={location.pathname} session={session} />;
 }
 
 const HomePage = lazy(() => import("./HomePage"));
@@ -68,7 +71,13 @@ const SettingsPage = lazy(() => import("./SettingsPage"));
 const AcceptInvitePage = lazy(() => import("./AcceptInvitePage"));
 const PublicBinderPage = lazy(() => import("./PublicBinderPage"));
 const SetsDirectoryPage = lazy(() => import("./SetsDirectoryPage"));
-const PokemonDashboard = lazy(() => import("./PokemonDashboard"));
+const CatalogPage = lazy(() => import("./CatalogPage"));
+const BoxesPage = lazy(() => import("./BoxesPage"));
+const MoversPage = lazy(() => import("./MoversPage"));
+const EverythingPage = lazy(() => import("./collection/EverythingPage"));
+const ImportPage = lazy(() => import("./collection/ImportPage"));
+const WishlistPage = lazy(() => import("./collection/WishlistPage"));
+const BinderSettingsPage = lazy(() => import("./BinderSettingsPage"));
 
 const url = import.meta.env.VITE_SUPABASE_URL ?? "";
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -157,32 +166,22 @@ export default function App() {
 
   if (!url || !anon) {
     return (
-      <p className="error">
+      <p className="error app-shell">
         Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY for this app.
       </p>
     );
   }
 
   if (!authReady) {
-    return (
-      <div className="app-loading-shell" aria-busy="true" aria-live="polite">
-        <div className="auth-toolbar app-loading-toolbar">
-          <ThemeToggle theme={theme} setTheme={setTheme} />
-        </div>
-        <div className="app-loading-inner">
-          <div className="app-loading-spinner" aria-hidden />
-          <p className="app-loading-title">Card Garage</p>
-          <p className="app-loading-sub">Loading…</p>
-        </div>
-      </div>
-    );
+    return <PageLoading brand />;
   }
 
   // Public routing shell (2026-07-16): no whole-app login gate. Browse routes
-  // render for everyone; /collection /alerts /settings require a session via
-  // RequireSession; /auth hosts AuthPage and returns to ?next= on sign-in.
+  // render for everyone; /alerts /settings and the pages under /collection
+  // require a session via RequireSession (/collection itself has a signed-out
+  // page); /auth hosts AuthPage and returns to ?next= on sign-in.
   return (
-    <>
+    <AddCardProvider session={session}>
       <HeaderGate
         session={session}
         theme={theme}
@@ -190,10 +189,10 @@ export default function App() {
         onSignOut={signOut}
       />
       <FeedbackGate session={session} />
-      <Suspense fallback={<p className="text-muted text-sm">Loading page…</p>}>
+      <ColorWelcome session={session} />
+      <Suspense fallback={<PageLoading />}>
         <Routes>
-        {/* Home dashboard (Phase 3). The browsable grid relocated to /sets;
-            this is the domain-aware landing page. Public, like the catalog. */}
+        {/* Public: signed-out visitors get their own version. */}
         <Route path="/" element={<HomePage session={session} />} />
         <Route
           path="/auth"
@@ -204,12 +203,7 @@ export default function App() {
         <Route
           path="/card/:cardId"
           element={
-            <CardDetailPage
-              session={session}
-              theme={theme}
-              setTheme={setTheme}
-              onSignOut={signOut}
-            />
+            <CardDetailPage session={session} />
           }
         />
         <Route
@@ -248,14 +242,12 @@ export default function App() {
         <Route
           path="/collection"
           element={
-            <RequireSession session={session}>
-              <CollectionPage
-                session={session!}
-                theme={theme}
-                setTheme={setTheme}
-                onSignOut={signOut}
-              />
-            </RequireSession>
+            <CollectionPage
+              session={session}
+              theme={theme}
+              setTheme={setTheme}
+              onSignOut={signOut}
+            />
           }
         />
         <Route
@@ -271,17 +263,7 @@ export default function App() {
             </RequireSession>
           }
         />
-        <Route
-          path="/set"
-          element={
-            <SetCompletionPage
-              session={session}
-              theme={theme}
-              setTheme={setTheme}
-              onSignOut={signOut}
-            />
-          }
-        />
+        <Route path="/set" element={<SetCompletionPage session={session} />} />
         {/* Public like the BIN data it reads (20260811000000) — the eBay
             links on this page are the affiliate surface. */}
         <Route
@@ -328,31 +310,42 @@ export default function App() {
           path="/reset-password"
           element={<ResetPasswordPage theme={theme} setTheme={setTheme} />}
         />
-        {/* Sets directory (Phase 4, D5) — domain-aware set-tile directory; a
-            ?set= drill-in reuses the full PokemonDashboard grid scoped to a set.
-            Public, like the catalog. */}
+        {/* Every set. Old /sets?set= links land on that set's own page (/set?set=). */}
+        <Route path="/sets" element={<SetsDirectoryPage session={session} />} />
+        <Route path="/sets/boxes" element={<BoxesPage session={session} />} />
+        {/* Every card, any set. Public, like the rest of the catalog. */}
+        <Route path="/catalog" element={<CatalogPage session={session} />} />
+        <Route path="/movers" element={<MoversPage session={session} />} />
         <Route
-          path="/sets"
+          path="/collection/all"
           element={
-            <SetsDirectoryPage
-              session={session}
-              theme={theme}
-              setTheme={setTheme}
-              onSignOut={signOut}
-            />
+            <RequireSession session={session}>
+              <EverythingPage session={session!} />
+            </RequireSession>
           }
         />
-        {/* Browse-all-cards catalog — full PokemonDashboard with no set scope,
-            all panels on. Public, like the catalog. */}
         <Route
-          path="/catalog"
+          path="/collection/wishlist"
           element={
-            <PokemonDashboard
-              session={session}
-              theme={theme}
-              setTheme={setTheme}
-              onSignOut={signOut}
-            />
+            <RequireSession session={session}>
+              <WishlistPage session={session!} />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/collection/import"
+          element={
+            <RequireSession session={session}>
+              <ImportPage session={session!} />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/collection/binder"
+          element={
+            <RequireSession session={session}>
+              <BinderSettingsPage session={session!} />
+            </RequireSession>
           }
         />
         {/* Unknown paths land on Home (the app's landing surface since Phase 3)
@@ -360,6 +353,6 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
-    </>
+    </AddCardProvider>
   );
 }

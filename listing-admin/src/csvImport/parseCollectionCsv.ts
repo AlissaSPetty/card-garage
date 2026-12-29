@@ -130,3 +130,23 @@ export function parseSealedCsvRows(text: string): ParsedSealedCsvRow[] {
     return { rowIndex: i + 1, name, quantity, priceCents, acquiredAt, error };
   });
 }
+
+export type ParsedMixedCsvRow =
+  | { kind: "card"; row: ParsedSinglesCsvRow }
+  | { kind: "box"; row: ParsedSealedCsvRow };
+
+/**
+ * One file with cards and boxes together. A row with no set, no card number and
+ * no finish is a box: a card always needs all three. Each row then goes through
+ * the same checks as a file of only cards or only boxes.
+ */
+export function parseMixedCsvRows(text: string): ParsedMixedCsvRow[] {
+  const cards = parseSinglesCsvRows(text);
+  const boxes = parseSealedCsvRows(text);
+  const blank = (v: string | undefined) => (v ?? "").trim() === "";
+  return parseCsvRows(text).map((raw, i) =>
+    blank(raw.set) && blank(raw.card_number) && blank(raw.finish)
+      ? { kind: "box", row: boxes[i]! }
+      : { kind: "card", row: cards[i]! },
+  );
+}

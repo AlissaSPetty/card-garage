@@ -170,3 +170,34 @@ export function IconFeedback({ size, strokeWidth, ...rest }: IconProps & { strok
     </svg>
   );
 }
+
+/* ── Redesign icons (24px grid, 2px round strokes) ───────────────────────── */
+
+function pathIcon(d: string) {
+  return function PathIcon({ size = 24, strokeWidth, ...rest }: IconProps & { strokeWidth?: number }) {
+    return (
+      <svg {...base({ size, strokeWidth, ...rest })}>
+        <path d={d} />
+      </svg>
+    );
+  };
+}
+
+export const IconHome = pathIcon("M4 11l8-7 8 7v9h-5v-6H9v6H4z");
+export const IconSets = pathIcon("M12 3l9 5-9 5-9-5zM3 13l9 5 9-5");
+export const IconSearch = pathIcon("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5");
+export const IconCollection = pathIcon("M5 3h14v18H5zM9 3v18");
+export const IconDeals = pathIcon("M3 12V4h8l10 10-8 7zM7.5 8.5h.01");
+export const IconBell = pathIcon("M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4");
+export const IconSun = pathIcon(
+  "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4",
+);
+export const IconMoon = pathIcon("M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z");
+export const IconChevronDown = pathIcon("M6 9l6 6 6-6");
+export const IconCheck = pathIcon("M5 12.5l5 5L19 7");
+export const IconFilter = pathIcon("M4 7h16M7 12h10M10 17h4");
+export const IconShare = pathIcon("M12 15V4M8 7.5L12 3.5l4 4M5 12v8h14v-8");
+export const IconLink = pathIcon(
+  "M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.3 1.3M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.3-1.3",
+);
+export const IconLock = pathIcon("M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3");

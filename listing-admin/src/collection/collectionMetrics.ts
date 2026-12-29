@@ -25,7 +25,6 @@ import {
   PRICE_DISCOVERY_SINGLES_DAYS,
   addDaysToDayKey,
   inLaunchWeek,
-  priceDiscoveryDay,
   priceDiscoveryPhase,
   releaseDayKey,
 } from "../priceDiscovery";
@@ -93,90 +92,6 @@ export function isGraded(line: PortfolioLine): boolean {
   return line.gradingCompany != null;
 }
 
-/**
- * The short tag chip beside a holding's name: the grade for a slab, the finish
- * for a raw single, nothing for sealed product (which has no finish concept).
- */
-export function holdingTag(line: PortfolioLine): string | null {
-  if (isGraded(line)) return line.cardType;
-  if (line.isSealed) return null;
-  return line.cardType === "Reverse Holo" ? "Reverse" : line.cardType;
-}
-
-/** `161 · Scarlet & Violet` style subtitle, skipping the parts that are absent. */
-export function holdingSubtitle(line: PortfolioLine): string {
-  const parts: string[] = [];
-  if (line.cardNumber && line.cardNumber.trim()) parts.push(line.cardNumber.trim());
-  if (line.cardSet) parts.push(line.cardSet);
-  else if (line.isSealed) parts.push("Sealed product");
-  if (line.series && line.series !== line.cardSet) parts.push(line.series);
-  return parts.join(" · ");
-}
-
-// ---------------------------------------------------------------------------
-// Portfolio shape
-// ---------------------------------------------------------------------------
-
-export type RawGradedSplit = {
-  rawValueCents: number;
-  gradedValueCents: number;
-  rawUnits: number;
-  gradedUnits: number;
-  /** Graded share of value, 0–100. */
-  gradedValuePct: number;
-  /** Graded share of unit count, 0–100. */
-  gradedUnitPct: number;
-};
-
-/**
- * Raw vs graded split by both value and unit count. The design prints the
- * juxtaposition as a sentence ("4% of your cards hold 22% of your value"),
- * which only lands because these are two different denominators.
- */
-export function rawGradedSplit(lines: readonly PortfolioLine[]): RawGradedSplit {
-  let rawValueCents = 0;
-  let gradedValueCents = 0;
-  let rawUnits = 0;
-  let gradedUnits = 0;
-  for (const line of lines) {
-    if (isGraded(line)) {
-      gradedValueCents += line.lineTotalCents;
-      gradedUnits += line.quantity;
-    } else {
-      rawValueCents += line.lineTotalCents;
-      rawUnits += line.quantity;
-    }
-  }
-  const totalValue = rawValueCents + gradedValueCents;
-  const totalUnits = rawUnits + gradedUnits;
-  return {
-    rawValueCents,
-    gradedValueCents,
-    rawUnits,
-    gradedUnits,
-    gradedValuePct: totalValue > 0 ? (gradedValueCents / totalValue) * 100 : 0,
-    gradedUnitPct: totalUnits > 0 ? (gradedUnits / totalUnits) * 100 : 0,
-  };
-}
-
-/**
- * The "4% of your cards hold 22% of your value" line. Returns null when the
- * comparison would be vacuous (no graded holdings, or graded is not actually
- * punching above its weight) rather than printing a limp truism.
- */
-export function rawGradedInsight(split: RawGradedSplit): string | null {
-  if (split.gradedUnits === 0 || split.gradedValueCents === 0) return null;
-  if (split.gradedValuePct <= split.gradedUnitPct) return null;
-  return `${Math.round(split.gradedUnitPct)}% of your cards hold ${Math.round(
-    split.gradedValuePct,
-  )}% of your value.`;
-}
-
-/** Total owned units across every holding (not the number of holdings). */
-export function totalUnits(lines: readonly PortfolioLine[]): number {
-  return lines.reduce((sum, line) => sum + line.quantity, 0);
-}
-
 // ---------------------------------------------------------------------------
 // View modes
 // ---------------------------------------------------------------------------
@@ -184,185 +99,13 @@ export function totalUnits(lines: readonly PortfolioLine[]): number {
 /** Which module set the page renders. Re-exported from CollectionChrome. */
 export type ScopeMode = "singles" | "sealed" | "all";
 
-// ---------------------------------------------------------------------------
-// Ownership mode — the sealed view's OWNED / ALL SEALED preference
-// ---------------------------------------------------------------------------
-
-/**
- * Which products the sealed view counts.
- *
- * Deliberately NOT called `scope`: the page already has a `ScopeMode`
- * (`all | singles | sealed`) that decides *which module set renders*, and the
- * sealed handoff calls this second, unrelated switch "scope" too. One name for
- * both is a guaranteed bug, so the handoff's `scope` is `ownership` here.
- *
- * - `owned` (default) — only products with quantity ≥ 1.
- * - `all` — appends tracked catalog products the collector does not own, as
- *   price context. Every count in the region follows this: group metas and the
- *   holdings footer both re-count.
- */
-export type OwnershipMode = "owned" | "all";
-
-/** Persisted per user, because it is a viewing mode and must survive a Singles ↔ Sealed switch. */
-export const OWNERSHIP_STORAGE_KEY = "listing-admin-collection-ownership";
-
-/** Narrow an unvalidated localStorage read; anything unrecognised falls back to `owned`. */
-export function parseOwnershipMode(stored: string | null): OwnershipMode {
-  return stored === "all" ? "all" : "owned";
-}
-
-// ---------------------------------------------------------------------------
-// Where value sits — donut + ranked breakdowns
-// ---------------------------------------------------------------------------
-
-export type GroupingMode = "series" | "set" | "card";
-
-export type ValueSlice = {
-  key: string;
-  name: string;
-  valueCents: number;
-  /** Share of total portfolio value, 0–100. */
-  pct: number;
-  /** Distinct cards (not units) behind the slice. */
-  cardCount: number;
-  /** Distinct sets behind the slice — only meaningful when grouping by series. */
-  setCount: number;
-};
-
 const UNGROUPED_LABEL = "Unattributed";
-
-function groupLabel(line: PortfolioLine, mode: GroupingMode): string {
-  if (mode === "series") return line.series ?? (line.isSealed ? "Sealed" : UNGROUPED_LABEL);
-  if (mode === "set") return line.cardSet ?? (line.isSealed ? "Sealed" : UNGROUPED_LABEL);
-  return line.name;
-}
-
-/**
- * Portfolio value grouped by series / set / card, richest first.
- *
- * `card` mode collapses every finish and grade of one card into a single row —
- * the question "which card holds the most of my money" is about the card, not
- * about one of its printings. Series and set modes key on the label, so two
- * sets sharing a name would merge; the catalog's set names are unique in
- * practice and the alternative (keying on an id we don't carry per line) would
- * need another fetch.
- */
-export function valueByGroup(
-  lines: readonly PortfolioLine[],
-  mode: GroupingMode,
-): ValueSlice[] {
-  const totalCents = lines.reduce((sum, line) => sum + line.lineTotalCents, 0);
-  const buckets = new Map<
-    string,
-    { name: string; valueCents: number; cards: Set<string>; sets: Set<string> }
-  >();
-
-  for (const line of lines) {
-    const name = groupLabel(line, mode);
-    const key = mode === "card" ? line.cardId : name;
-    const bucket = buckets.get(key) ?? {
-      name,
-      valueCents: 0,
-      cards: new Set<string>(),
-      sets: new Set<string>(),
-    };
-    bucket.valueCents += line.lineTotalCents;
-    bucket.cards.add(line.cardId);
-    if (line.cardSet) bucket.sets.add(line.cardSet);
-    buckets.set(key, bucket);
-  }
-
-  return Array.from(buckets, ([key, bucket]) => ({
-    key,
-    name: bucket.name,
-    valueCents: bucket.valueCents,
-    pct: totalCents > 0 ? (bucket.valueCents / totalCents) * 100 : 0,
-    cardCount: bucket.cards.size,
-    setCount: bucket.sets.size,
-  })).sort((a, b) => b.valueCents - a.valueCents);
-}
-
-/**
- * Collapse a ranked list to `keep` slices plus one aggregated remainder, the
- * way the donut needs it. The remainder is explicit ("XY + 3 more") rather
- * than a silent truncation — the segments must always sum to the total, or the
- * donut is lying about concentration.
- */
-export function withRemainder(slices: readonly ValueSlice[], keep: number): ValueSlice[] {
-  if (slices.length <= keep) return slices.slice();
-  const head = slices.slice(0, keep - 1);
-  const tail = slices.slice(keep - 1);
-  const tailValue = tail.reduce((sum, s) => sum + s.valueCents, 0);
-  const tailPct = tail.reduce((sum, s) => sum + s.pct, 0);
-  const cardCount = tail.reduce((sum, s) => sum + s.cardCount, 0);
-  const setCount = tail.reduce((sum, s) => sum + s.setCount, 0);
-  return [
-    ...head,
-    {
-      key: "__remainder__",
-      name: `${tail[0]!.name} + ${tail.length - 1} more`,
-      valueCents: tailValue,
-      pct: tailPct,
-      cardCount,
-      setCount,
-    },
-  ];
-}
-
-/**
- * Concentration copy for the donut footer: how much of the portfolio sits in
- * the single biggest card and in the top ten. Null for a collection too small
- * for the statement to mean anything.
- */
-export function concentrationNote(lines: readonly PortfolioLine[]): string | null {
-  const byCard = valueByGroup(lines, "card");
-  if (byCard.length < 3) return null;
-  const top = byCard[0]!.pct;
-  const top10 = byCard.slice(0, 10).reduce((sum, s) => sum + s.pct, 0);
-  return `Top card is ${Math.round(top)}% of value · top 10 are ${Math.round(top10)}%`;
-}
-
-/** Bar width as a percentage OF THE LEADER (not of the total) — ranked bars. */
-export function barPctOfLeader(valueCents: number, leaderCents: number): number {
-  if (leaderCents <= 0) return 0;
-  return Math.max(0, Math.min(100, (valueCents / leaderCents) * 100));
-}
 
 // ---------------------------------------------------------------------------
 // Value confidence
 // ---------------------------------------------------------------------------
 
 export type ConfidenceBand = "real" | "market" | "price-discovery" | "estimated" | "stale";
-
-export type ValueConfidence = {
-  realCents: number;
-  /** Value resting on a real TCGplayer market price (see `confidenceBandFor`). */
-  marketCents: number;
-  /**
-   * Value resting on a TCGplayer price for a card/product in its
-   * price-discovery window (`priceDiscoveryPhase` !== settled/null) — a
-   * launch-window price, which is real but systematically high (see
-   * `confidenceBandFor`). Deliberately NOT part of `backedCents`.
-   */
-  priceDiscoveryCents: number;
-  estimatedCents: number;
-  staleCents: number;
-  totalCents: number;
-  /**
-   * real + market — value standing on a real, transaction-derived marketplace
-   * price of some kind. The banner's headline number: "backed" is the honest
-   * claim, "backed by an eBay sale" is only true of `realCents`.
-   */
-  backedCents: number;
-  /** Real share of total value, 0–100. */
-  realPct: number;
-  marketPct: number;
-  priceDiscoveryPct: number;
-  estimatedPct: number;
-  stalePct: number;
-  /** realPct + marketPct, computed on the cents so it cannot drift from them. */
-  backedPct: number;
-};
 
 /** Sold values older than this are reported as stale by the banner. */
 export const CONFIDENCE_STALE_DAYS = 14;
@@ -451,7 +194,7 @@ function tcgRestingBand(line: PortfolioLine, now: number): ConfidenceBand {
  * decides which input a band is a statement ABOUT, so a capped line bands on
  * the TCG price (`market`).
  */
-function soldCompDrivesValue(line: PortfolioLine): boolean {
+export function soldCompDrivesValue(line: PortfolioLine): boolean {
   const sold = line.soldUnitCents;
   if (sold == null) return false;
   const tcg = line.tcgUnitCents;
@@ -558,101 +301,18 @@ export function confidenceBandFor(line: PortfolioLine, now = Date.now()): Confid
   return tcgRestingBand(line, now);
 }
 
-/** Portfolio value split across the confidence bands. */
-export function valueConfidence(
-  lines: readonly PortfolioLine[],
-  now = Date.now(),
-): ValueConfidence {
-  let realCents = 0;
-  let marketCents = 0;
-  let priceDiscoveryCents = 0;
-  let estimatedCents = 0;
-  let staleCents = 0;
-  for (const line of lines) {
-    const band = confidenceBandFor(line, now);
-    if (band === "real") realCents += line.lineTotalCents;
-    else if (band === "market") marketCents += line.lineTotalCents;
-    else if (band === "price-discovery") priceDiscoveryCents += line.lineTotalCents;
-    else if (band === "stale") staleCents += line.lineTotalCents;
-    else estimatedCents += line.lineTotalCents;
-  }
-  const totalCents =
-    realCents + marketCents + priceDiscoveryCents + estimatedCents + staleCents;
-  const share = (part: number) => (totalCents > 0 ? (part / totalCents) * 100 : 0);
-  return {
-    realCents,
-    marketCents,
-    // Price-discovery value is deliberately NOT in `backedCents`: it is real
-    // data that is systematically high, which is the opposite of the claim
-    // "backed" makes.
-    priceDiscoveryCents,
-    estimatedCents,
-    staleCents,
-    totalCents,
-    backedCents: realCents + marketCents,
-    realPct: share(realCents),
-    marketPct: share(marketCents),
-    priceDiscoveryPct: share(priceDiscoveryCents),
-    estimatedPct: share(estimatedCents),
-    stalePct: share(staleCents),
-    backedPct: share(realCents + marketCents),
-  };
-}
-
-/**
- * Per-row trust glyph level, 1–3 filled bars. Mirrors the composite tier the
- * rest of the app already shows on the grid and card detail, so a holding
- * cannot read "strong" here and "low" one click away.
- */
-export function trustLevelFor(
-  line: PortfolioLine,
-  now = Date.now(),
-): { level: 1 | 2 | 3; label: string } {
-  const band = confidenceBandFor(line, now);
-  if (band === "real") return { level: 3, label: "strong" };
-  // A real TCGplayer market price outranks a weak eBay comp, and must not
-  // share the one-bar "thin" state with a holding we have nothing for.
-  if (band === "market") return { level: 2, label: "market" };
-  // A price-discovery price is real but measured systematically high, so it
-  // reads as one bar — not the two a settled market price earns.
-  if (band === "price-discovery") return { level: 1, label: "price discovery" };
-  if (band === "stale") return { level: 1, label: "stale" };
-  const trust = line.soldTrust;
-  if (trust == null) return { level: 1, label: "thin" };
-  const tier = soldTrustAssessment({
-    source: trust.source,
-    confidence: trust.confidence,
-    sampleSize: trust.sampleSize,
-    updatedAt: trust.updatedAt,
-    flagged: false,
-    corroboration: trust.corroboration,
-    corroborationMarketCents: trust.corroborationMarketCents,
-  }, now).tier;
-  return tier === "medium" ? { level: 2, label: "fair" } : { level: 1, label: "thin" };
-}
-
 // ---------------------------------------------------------------------------
 // Hero: range windows and the value series
 // ---------------------------------------------------------------------------
 
-export type RangeKey = "7D" | "30D" | "90D" | "1Y" | "ALL";
+export type RangeKey = "30D" | "60D" | "90D" | "1Y";
 
-export const RANGE_KEYS: readonly RangeKey[] = ["7D", "30D", "90D", "1Y", "ALL"];
+export const RANGE_KEYS: readonly RangeKey[] = ["30D", "60D", "90D", "1Y"];
 
-/** Days of history a range covers; null for ALL (everything retained). */
-export function rangeDays(range: RangeKey): number | null {
-  switch (range) {
-    case "7D":
-      return 7;
-    case "30D":
-      return 30;
-    case "90D":
-      return 90;
-    case "1Y":
-      return 365;
-    case "ALL":
-      return null;
-  }
+const RANGE_DAYS: Record<RangeKey, number> = { "30D": 30, "60D": 60, "90D": 90, "1Y": 365 };
+
+export function rangeDays(range: RangeKey): number {
+  return RANGE_DAYS[range];
 }
 
 export type ValuePoint = {
@@ -722,86 +382,11 @@ export function sliceToRange(
   range: RangeKey,
   now = Date.now(),
 ): ValuePoint[] {
-  const days = rangeDays(range);
-  if (days == null) return points.slice();
-  const cutoff = now - days * DAY_MS;
+  const cutoff = now - (rangeDays(range) + 1) * DAY_MS;
   return points.filter((p) => {
     const ms = new Date(`${p.date}T00:00:00Z`).getTime();
     return Number.isFinite(ms) && ms >= cutoff;
   });
-}
-
-export type HeroSummary = {
-  currentCents: number;
-  /** Change across the selected range; null when the range has < 2 points. */
-  changeCents: number | null;
-  changePct: number | null;
-  allTimeHighCents: number | null;
-  /** How far below the all-time high we sit now, 0–100; null when at peak. */
-  offPeakPct: number | null;
-  /** Most recent day-over-day move; null with < 2 points. */
-  netTodayCents: number | null;
-};
-
-/**
- * The four figures the hero prints, derived from the sliced series plus the
- * live current value.
- *
- * `currentCents` comes from usePortfolioValuation (a live join), not from the
- * last snapshot — snapshots are written once a day, so trusting the series for
- * "what is it worth now" would show a stale number next to a live one
- * elsewhere on the page. The all-time high is taken over the FULL series, not
- * the slice, because "all-time" means all time regardless of the zoom.
- */
-export function heroSummary(
-  currentCents: number,
-  sliced: readonly ValuePoint[],
-  fullSeries: readonly ValuePoint[],
-): HeroSummary {
-  const first = sliced[0];
-  const changeCents = first == null || sliced.length < 2 ? null : currentCents - first.totalCents;
-  const peak = fullSeries.reduce<number | null>(
-    (max, p) => (max == null || p.totalCents > max ? p.totalCents : max),
-    null,
-  );
-  const allTimeHighCents = peak == null ? null : Math.max(peak, currentCents);
-  const prior = sliced.length >= 2 ? sliced[sliced.length - 2]!.totalCents : null;
-
-  return {
-    currentCents,
-    changeCents,
-    changePct: first == null || sliced.length < 2 ? null : pctChange(first.totalCents, currentCents),
-    allTimeHighCents,
-    offPeakPct:
-      allTimeHighCents == null || allTimeHighCents <= 0 || currentCents >= allTimeHighCents
-        ? null
-        : ((allTimeHighCents - currentCents) / allTimeHighCents) * 100,
-    netTodayCents: prior == null ? null : currentCents - prior,
-  };
-}
-
-/**
- * Portfolio-wide "growth since added": today's market value against what the
- * same copies were worth on the day they were added (20260923000000's captured
- * value, widened by 20261003010000).
- *
- * **A market question, not a money one.** It deliberately does not touch cost
- * basis — how much the collector paid is a separate story told by unrealized
- * gain. Both sides are weighted by `valueAtAddQuantity`, the units that
- * actually carry a captured value, so a holding contributes at the size it can
- * be measured at rather than its full quantity. Null when nothing does.
- */
-export function growthSinceAdded(lines: readonly PortfolioLine[]): number | null {
-  let thenCents = 0;
-  let nowCents = 0;
-  for (const line of lines) {
-    if (line.valueAtAddUnitCents == null || line.unitValueCents == null) continue;
-    if (line.valueAtAddQuantity <= 0) continue;
-    thenCents += line.valueAtAddUnitCents * line.valueAtAddQuantity;
-    nowCents += line.unitValueCents * line.valueAtAddQuantity;
-  }
-  if (thenCents <= 0) return null;
-  return pctChange(thenCents, nowCents);
 }
 
 /**
@@ -814,49 +399,6 @@ export function holdingGrowthPct(line: PortfolioLine): number | null {
   if (line.valueAtAddUnitCents == null || line.unitValueCents == null) return null;
   if (line.valueAtAddUnitCents <= 0) return null;
   return pctChange(line.valueAtAddUnitCents, line.unitValueCents);
-}
-
-/**
- * True when only some of a holding's copies carry an acquisition-time value —
- * the change figure is real but describes part of the holding, which the row
- * has to say rather than imply.
- */
-export function holdingGrowthPartial(line: PortfolioLine): boolean {
-  return line.valueAtAddQuantity > 0 && line.valueAtAddQuantity < line.quantity;
-}
-
-/**
- * Hover copy for a since-added figure. The "—" case has to explain itself:
- * a blank cell next to a card the collector has held for a year reads as a bug
- * unless it says what is missing.
- */
-export function growthSinceAddedTitle(line: PortfolioLine): string {
-  if (line.valueAtAddUnitCents == null) {
-    return "No market value was recorded when this was added, so there is nothing to measure today's price against.";
-  }
-  const then = fmtDollars(line.valueAtAddUnitCents);
-  const scope = holdingGrowthPartial(line)
-    ? ` Covers ${line.valueAtAddQuantity} of ${line.quantity} copies — the rest were added without a recorded value.`
-    : "";
-  return `Worth ${then} each when added, against today's ${fmtDollars(line.unitValueCents ?? 0)}. Market movement, not profit — it ignores what you paid.${scope}${addedDuringLaunchNote(line)}`;
-}
-
-/**
- * Price-discovery plan A.5: when the value at add was captured in the card's
- * launch week (or before release), say so — that number was a launch price,
- * so the since-added figure partly measures launch decay. The figure itself
- * is unchanged. Empty string otherwise.
- */
-function addedDuringLaunchNote(line: PortfolioLine): string {
-  const captured = line.valueAtAddEarliestCapturedAt;
-  if (!captured) return "";
-  const capturedMs = Date.parse(captured);
-  if (!Number.isFinite(capturedMs)) return "";
-  const day = priceDiscoveryDay(line.setReleaseDate, capturedMs);
-  if (day == null || day > LAUNCH_WEEK_LAST_DAY) return "";
-  return day < 0
-    ? " Added before release — the value at add was a presale price."
-    : " Added during launch week — the value at add was a launch price.";
 }
 
 // ---------------------------------------------------------------------------
@@ -919,13 +461,13 @@ export function launchMarkers(
         "launch",
         held.releaseDay,
         addDaysToDayKey(held.releaseDay, LAUNCH_WEEK_LAST_DAY),
-        `${held.setName} launch week — prices were in price discovery.`,
+        `${held.setName} launch week, when prices were still settling.`,
       ],
       [
         "discovery",
         addDaysToDayKey(held.releaseDay, LAUNCH_WEEK_LAST_DAY + 1),
         addDaysToDayKey(held.releaseDay, windowDays - 1),
-        `${held.setName} price discovery — new-release prices were still finding their level.`,
+        `${held.setName} was new, and prices were still settling.`,
       ],
     ];
     for (const [kind, a, b, title] of parts) {
@@ -969,88 +511,6 @@ export function launchWeekUncountedCards(lines: readonly PortfolioLine[], now: n
     if (inLaunchWeek(priceDiscoveryPhase(line.setReleaseDate, line.isSealed, now))) ids.add(line.cardId);
   }
   return ids.size;
-}
-
-// ---------------------------------------------------------------------------
-// SVG path geometry (charts and sparklines)
-// ---------------------------------------------------------------------------
-
-export type ChartGeometry = {
-  /** `x,y x,y …` for a <polyline>. */
-  line: string;
-  /** Closed `M … Z` path for the area fill beneath the line. */
-  area: string;
-};
-
-/**
- * Project a value series into an SVG viewBox. `min`/`max` are supplied by the
- * caller so several series can share one scale — the hero draws raw and total
- * on the same axes, and independently-scaled lines would cross misleadingly.
- */
-export function chartGeometry(
-  values: readonly number[],
-  width: number,
-  height: number,
-  min: number,
-  max: number,
-): ChartGeometry {
-  if (values.length === 0) return { line: "", area: "" };
-  const span = max - min || 1;
-  const x = (i: number) => (values.length === 1 ? width : (i / (values.length - 1)) * width);
-  const y = (v: number) => height - ((v - min) / span) * height;
-  const points = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
-  return {
-    line: points.join(" "),
-    area: `M 0,${height} L ${points.join(" L ")} L ${width.toFixed(1)},${height} Z`,
-  };
-}
-
-/**
- * Sparkline points auto-scaled to their own extent, with 2px of vertical
- * breathing room so a flat series doesn't render as a line clipped to the edge.
- */
-export function sparklinePoints(
-  values: readonly number[],
-  width: number,
-  height: number,
-): string {
-  if (values.length === 0) return "";
-  if (values.length === 1) return `0,${(height / 2).toFixed(1)} ${width},${(height / 2).toFixed(1)}`;
-  const lo = Math.min(...values);
-  const hi = Math.max(...values);
-  const span = hi - lo || 1;
-  return values
-    .map((v, i) => {
-      const x = (i / (values.length - 1)) * width;
-      const y = height - 2 - ((v - lo) / span) * (height - 4);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
-}
-
-/** "Nice" gridline values inside [min, max] for the hero chart's y-axis. */
-export function gridlineValues(min: number, max: number, count = 4): number[] {
-  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return [];
-  const rawStep = (max - min) / (count + 1);
-  const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
-  const step = [1, 2, 2.5, 5, 10]
-    .map((m) => m * magnitude)
-    .find((s) => s >= rawStep) ?? 10 * magnitude;
-  const out: number[] = [];
-  for (let v = Math.ceil(min / step) * step; v < max; v += step) {
-    if (v > min) out.push(Math.round(v));
-  }
-  return out.reverse();
-}
-
-/** Compact axis money: `$8k`, `$750`, `$1.2k`. */
-export function fmtAxisDollars(cents: number): string {
-  const dollars = cents / 100;
-  if (Math.abs(dollars) >= 1000) {
-    const k = dollars / 1000;
-    return `$${k >= 10 ? Math.round(k) : k.toFixed(1).replace(/\.0$/, "")}k`;
-  }
-  return `$${Math.round(dollars)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1146,17 +606,6 @@ export function setCompletion(
 // ---------------------------------------------------------------------------
 
 export type HoldingsGrouping = "set" | "series" | "none";
-export type HoldingsSort = "value" | "name" | "quantity" | "recent";
-
-/** Sub-$0.99 unit value — the same bulk threshold the ingest guard uses. */
-export const BULK_UNIT_CENTS = 99;
-
-export type HoldingsFilter = {
-  /** Free-text match against name, set, number and grade. */
-  query: string;
-  /** Drop holdings whose unit value is under BULK_UNIT_CENTS. */
-  hideBulk: boolean;
-};
 
 export function matchesQuery(line: PortfolioLine, query: string): boolean {
   const q = query.trim().toLowerCase();
@@ -1166,42 +615,6 @@ export function matchesQuery(line: PortfolioLine, query: string): boolean {
     .join(" ")
     .toLowerCase();
   return haystack.includes(q);
-}
-
-export function filterHoldings(
-  lines: readonly PortfolioLine[],
-  filter: HoldingsFilter,
-): PortfolioLine[] {
-  return lines.filter((line) => {
-    if (!matchesQuery(line, filter.query)) return false;
-    if (filter.hideBulk && (line.unitValueCents ?? 0) < BULK_UNIT_CENTS) return false;
-    return true;
-  });
-}
-
-export function sortHoldings(
-  lines: readonly PortfolioLine[],
-  sort: HoldingsSort,
-): PortfolioLine[] {
-  const out = lines.slice();
-  switch (sort) {
-    case "name":
-      return out.sort((a, b) => a.name.localeCompare(b.name));
-    case "quantity":
-      return out.sort((a, b) => b.quantity - a.quantity || b.lineTotalCents - a.lineTotalCents);
-    case "recent":
-      // The valuation hook carries no acquisition date, so "recent" ranks by
-      // the 24h move — the closest honest proxy for "what changed lately".
-      // Holdings with no recorded move sort last rather than as zero.
-      return out.sort((a, b) => {
-        const av = a.deltaCents == null ? -Infinity : Math.abs(a.deltaCents);
-        const bv = b.deltaCents == null ? -Infinity : Math.abs(b.deltaCents);
-        return bv - av;
-      });
-    case "value":
-    default:
-      return out.sort((a, b) => b.lineTotalCents - a.lineTotalCents);
-  }
 }
 
 export type HoldingsGroup = {

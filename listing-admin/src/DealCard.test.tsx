@@ -65,11 +65,11 @@ const DEAL: DealRow = {
 
 const SESSION = { user: { id: "user-1" } } as unknown as Session;
 
-function renderCard(deal: DealRow, session: Session | null) {
+function renderCard(deal: DealRow, session: Session | null, showPercent = false) {
   return render(
     <MemoryRouter>
       <ul>
-        <DealCard deal={deal} session={session} />
+        <DealCard deal={deal} session={session} showPercent={showPercent} />
       </ul>
     </MemoryRouter>,
   );
@@ -90,14 +90,14 @@ describe("DealCard condition", () => {
     expect(screen.getByText("Ungraded")).toBeInTheDocument();
   });
 
-  it("renders a muted fallback when condition is not stated", () => {
+  it("renders a muted fallback when condition is not listed", () => {
     renderCard({ ...DEAL, bin_condition: null }, SESSION);
-    expect(screen.getByText("Condition not stated")).toBeInTheDocument();
+    expect(screen.getByText("Condition not listed")).toBeInTheDocument();
   });
 });
 
 describe("DealCard verify-listing caution", () => {
-  const CAUTION = "Verify listing — unusually low";
+  const CAUTION = "Check this one";
 
   it.each([60, 61, 85])("shows at a %i%% headline discount", (pct) => {
     renderCard({ ...DEAL, headline_discount_pct: pct }, SESSION);
@@ -121,108 +121,67 @@ describe("DealCard verify-listing caution", () => {
 });
 
 describe("DealCard price anchors", () => {
-  // DEAL: sold_avg_cents 18000, tcg_market_cents 15000 — TCGplayer is the
-  // lower anchor, so it's the headline and the comp becomes the footnote.
-  // 1 - 10000/15000 = 33.3% -> 33%; savings vs. the headline = $50.00.
-  it("uses TCGplayer as the headline (lower anchor) with the comp as a footnote, and the badge/savings match it", () => {
+  // DEAL: sold_avg_cents 18000, tcg_market_cents 15000. TCGplayer is the lower
+  // anchor, so it is the one named, and the saving is against it.
+  const line = () => screen.getByText(/^Asking price\./);
+
+  it("names exactly one baseline: TCGplayer when it is the lower one", () => {
     renderCard(DEAL, SESSION);
-    expect(screen.getByText(/^\$150\.00$/)).toBeInTheDocument();
-    expect(screen.getByText("−33%")).toBeInTheDocument();
-    expect(screen.getByText(/^Sold comp\s+\$180\.00$/)).toBeInTheDocument();
-    expect(screen.getByText(/^Saves \$50\.00/)).toBeInTheDocument();
+    expect(line()).toHaveTextContent("Asking price. TCGplayer has it at $150.00.");
+    expect(screen.queryByText(/sells for|\$180\.00|Recent sales/)).not.toBeInTheDocument();
+    expect(screen.getByText(/^Save \$50\.00$/)).toBeInTheDocument();
   });
 
-  // With no TCGplayer price for the finish, the comp is the only anchor and
-  // behaves exactly as before: headline, badge and savings all vs. the comp,
-  // and no footnote.
-  it("uses the comp as the headline with no footnote when the finish has no TCGplayer price", () => {
-    renderCard(
-      { ...DEAL, tcg_market_cents: null, headline_discount_pct: 44, headline_savings_cents: 8000 },
-      SESSION,
-    );
-    expect(screen.getByText(/^\$180\.00$/)).toBeInTheDocument();
-    expect(screen.getByText("−44%")).toBeInTheDocument();
-    expect(screen.getByText(/^Saves \$80\.00/)).toBeInTheDocument();
+  it.each([
+    ["there is no TCGplayer price", null],
+    ["the TCGplayer price is zero", 0],
+  ])("uses the sold figure when %s", (_why, tcg) => {
+    renderCard({ ...DEAL, tcg_market_cents: tcg, headline_discount_pct: 44, headline_savings_cents: 8000 }, SESSION);
+    expect(line()).toHaveTextContent("Asking price. Usually sells for $180.00.");
+    expect(screen.getByText(/^Save \$80\.00$/)).toBeInTheDocument();
+    expect(screen.queryByText(/TCGplayer|\$0\.00/)).not.toBeInTheDocument();
+  });
+
+  it.each([15000, 18000])("uses the sold figure when it is not above TCGplayer (%i)", (tcg) => {
+    renderCard({ ...DEAL, sold_avg_cents: 15000, tcg_market_cents: tcg }, SESSION);
+    expect(line()).toHaveTextContent("Asking price. Usually sells for $150.00.");
     expect(screen.queryByText(/TCGplayer/)).not.toBeInTheDocument();
   });
 
-  it("treats a zero TCGplayer baseline as absent, not as $0", () => {
-    renderCard(
-      { ...DEAL, tcg_market_cents: 0, headline_discount_pct: 44, headline_savings_cents: 8000 },
-      SESSION,
-    );
-    expect(screen.getByText(/^\$180\.00$/)).toBeInTheDocument();
-    expect(screen.queryByText(/TCGplayer/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/\$0\.00/)).not.toBeInTheDocument();
+  it("shows % off only when asked (the list sorted by % off), from the view's headline columns", () => {
+    const deal = { ...DEAL, discount_pct: 44, savings_cents: 8000, headline_discount_pct: 37, headline_savings_cents: 5555 };
+    const { unmount } = renderCard(deal, SESSION);
+    expect(screen.getByText(/^Save \$55\.55/).textContent).not.toContain("%");
+    unmount();
+    renderCard(deal, SESSION, true);
+    expect(screen.getByText(/^Save \$55\.55/)).toHaveTextContent("Save $55.55 (37%)");
   });
 
-  // sold_avg_cents === tcg_market_cents: the comp wins the tie and the
-  // TCGplayer figure still shows as a footnote (real corroborating data).
-  it("prefers the comp as headline on a tie, showing TCGplayer as a footnote", () => {
-    renderCard(
-      { ...DEAL, sold_avg_cents: 15000, tcg_market_cents: 15000, discount_pct: 33, savings_cents: 5000 },
-      SESSION,
-    );
-    expect(screen.getByText(/^\$150\.00$/)).toBeInTheDocument();
-    expect(screen.getByText(/^TCGplayer market\s+\$150\.00$/)).toBeInTheDocument();
-    expect(screen.getByText("−33%")).toBeInTheDocument();
-  });
+  it.each(["observed", "pokemonpricetracker", "pricecharting", null])(
+    "leaves sources to the card page (%s)",
+    (source) => {
+      renderCard({ ...DEAL, tcg_market_cents: null, sold_source: source as string }, SESSION);
+      expect(screen.queryByText(/Observed|Est\.|PriceCharting|Legacy|recent sale/)).not.toBeInTheDocument();
+    },
+  );
 
-  // sold_avg_cents lower than tcg_market_cents: comp stays the headline (as
-  // in the base DEAL fixture's inverse) and TCGplayer is the footnote.
-  it("uses the comp as the headline with TCGplayer as a footnote when the comp is the lower anchor", () => {
-    renderCard(
-      { ...DEAL, sold_avg_cents: 15000, tcg_market_cents: 18000, discount_pct: 33, savings_cents: 5000 },
-      SESSION,
-    );
-    expect(screen.getByText(/^\$150\.00$/)).toBeInTheDocument();
-    expect(screen.getByText(/^TCGplayer market\s+\$180\.00$/)).toBeInTheDocument();
-    expect(screen.getByText("−33%")).toBeInTheDocument();
-  });
-
-  // The struck-through headline price carries a small badge naming its source
-  // in place of a text label; the footnote stays plain text with no badge.
-  it("badges the struck-through headline price with its source (TCGplayer)", () => {
-    renderCard(DEAL, SESSION);
-    expect(screen.getByText(/^\$150\.00$/).parentElement!).toHaveTextContent("TCGplayer");
-    expect(screen.getByText(/^Sold comp\s+\$180\.00$/)).toBeInTheDocument();
-    expect(screen.queryByText("Observed")).not.toBeInTheDocument();
-  });
-
-  it("badges the struck-through headline price with the comp's sold source when the comp is lower", () => {
-    renderCard(
-      { ...DEAL, sold_avg_cents: 15000, tcg_market_cents: 18000, discount_pct: 33, savings_cents: 5000 },
-      SESSION,
-    );
-    expect(screen.getByText(/^\$150\.00$/).parentElement!).toHaveTextContent("Observed");
-    expect(screen.getByText(/^TCGplayer market\s+\$180\.00$/)).toBeInTheDocument();
-  });
-
-  // The badge and "Saves" are the view's headline columns verbatim — the same
-  // numbers the min-discount filter reads — never the comp-based discount_pct
-  // and never recomputed client-side.
-  it("renders headline_discount_pct / headline_savings_cents from the view, not the comp-based columns", () => {
-    renderCard(
-      { ...DEAL, discount_pct: 44, savings_cents: 8000, headline_discount_pct: 37, headline_savings_cents: 5555 },
-      SESSION,
-    );
-    expect(screen.getByText("−37%")).toBeInTheDocument();
-    expect(screen.getByText(/^Saves \$55\.55/)).toBeInTheDocument();
-    expect(screen.queryByText("−44%")).not.toBeInTheDocument();
+  it("drops the card number from the end of the name", () => {
+    renderCard({ ...DEAL, name: "Charizard - 4/102" }, SESSION);
+    expect(screen.getByRole("link", { name: "Charizard" })).toBeInTheDocument();
   });
 });
 
 describe("DealCard mark-sold", () => {
   it("renders both the eBay link and a Mark sold button", () => {
     renderCard(DEAL, SESSION);
-    expect(screen.getByText("View on eBay →")).toBeInTheDocument();
+    expect(screen.getByText("View on eBay")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mark sold" })).toBeInTheDocument();
   });
 
   it("hides Mark sold when there is no eBay item id", () => {
     renderCard({ ...DEAL, bin_ebay_item_id: null }, SESSION);
     expect(screen.queryByRole("button", { name: "Mark sold" })).not.toBeInTheDocument();
-    expect(screen.getByText("View on eBay →")).toBeInTheDocument();
+    expect(screen.getByText("View on eBay")).toBeInTheDocument();
   });
 
   it("opens the sign-in prompt (and does not mutate) when logged out", async () => {
@@ -249,7 +208,7 @@ describe("DealCard mark-sold", () => {
     renderCard(DEAL, SESSION);
     await userEvent.click(screen.getByRole("button", { name: "Mark sold" }));
     // getItem proves the listing ENDED, not that it sold — the label says so.
-    expect(screen.getByText("✓ Listing ended")).toBeInTheDocument();
+    expect(screen.getByText("Listing ended")).toBeInTheDocument();
     expect(screen.getByText(/recorded as a sale/i)).toBeInTheDocument();
   });
 
@@ -258,7 +217,7 @@ describe("DealCard mark-sold", () => {
     renderCard(DEAL, SESSION);
     await userEvent.click(screen.getByRole("button", { name: "Mark sold" }));
     expect(screen.getByText("Marked sold")).toBeInTheDocument();
-    expect(screen.getByText(/couldn't verify it ended/)).toBeInTheDocument();
+    expect(screen.getByText(/couldn’t confirm it ended/)).toBeInTheDocument();
   });
 
   it("shows an error with a retry that resets", async () => {
@@ -266,40 +225,9 @@ describe("DealCard mark-sold", () => {
     markState.error = new Error("boom");
     renderCard(DEAL, SESSION);
     await userEvent.click(screen.getByRole("button", { name: "Mark sold" }));
-    expect(screen.getByText("✕ Couldn't mark sold")).toBeInTheDocument();
+    expect(screen.getByText("Couldn’t mark it sold")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(markReset).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("DealCard sold-source badge", () => {
-  // The comp's source badge rides on the struck-through headline price, so
-  // these fixtures drop the TCGplayer price to make the comp the headline.
-  it("renders the Observed badge for an observed comp", () => {
-    renderCard({ ...DEAL, tcg_market_cents: null, sold_source: "observed" }, SESSION);
-    expect(screen.getByText("Observed")).toBeInTheDocument();
-  });
-
-  it("renders the Est. badge for a PokemonPriceTracker comp", () => {
-    renderCard({ ...DEAL, tcg_market_cents: null, sold_source: "pokemonpricetracker" }, SESSION);
-    expect(screen.getByText("Est.")).toBeInTheDocument();
-  });
-
-  it("renders the PriceCharting badge, with no sale-count clause, for a PriceCharting comp", () => {
-    renderCard({ ...DEAL, tcg_market_cents: null, sold_source: "pricecharting", sold_sample_size: null }, SESSION);
-    expect(screen.getByText("PriceCharting")).toBeInTheDocument();
-    expect(screen.queryByText(/comp from/)).not.toBeInTheDocument();
-  });
-
-  // market_deal_finder gates on is_real_sold_source, so a null/legacy source
-  // should never reach a deal card. Assert the "always real-sold" assumption is
-  // enforced client-side too: no "Legacy" badge if that gate ever slips.
-  it("renders NO badge for a null sold_source (never a Legacy badge)", () => {
-    renderCard({ ...DEAL, tcg_market_cents: null, sold_source: null as unknown as string }, SESSION);
-    expect(screen.queryByText("Legacy")).not.toBeInTheDocument();
-    // The surrounding copy still renders around the absent badge.
-    expect(screen.getByText(/comp from 5 sales/)).toBeInTheDocument();
-    expect(screen.getByText(/listing seen/)).toBeInTheDocument();
   });
 });
 

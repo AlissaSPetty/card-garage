@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type Key } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
+  Area,
   CartesianGrid,
-  Legend,
+  ComposedChart,
   Line,
-  LineChart,
   ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
@@ -13,8 +14,9 @@ import {
 } from "recharts";
 import { supabase } from "./supabaseClient";
 import type { TcgFinish } from "./tcgFinishScope";
-import { isFirstPartySoldSource, soldSourceMeta } from "./soldCompSource";
-import { releaseChartBands } from "./priceDiscovery";
+import { isAskingSource } from "./soldCompSource";
+import { releaseChartBands, releaseDayKey } from "./priceDiscovery";
+import { Chip, ChipRow, Delta, SectionHead, Segmented, Skeleton } from "./ui";
 
 /**
  * Row from the unified price-history contract view `card_price_history`
@@ -37,29 +39,6 @@ export type PriceHistoryRow = {
 
 const KNOWN_FINISHES: readonly TcgFinish[] = ["Normal", "Holo", "Reverse Holo"];
 
-const FINISH_COLORS: Record<TcgFinish, string> = {
-  Normal: "#2563eb",
-  Holo: "#d97706",
-  "Reverse Holo": "#059669",
-};
-
-/** Reserved palette for graded lines — distinct from every FINISH_COLORS hue. */
-const GRADE_COLORS = [
-  "#92400e", // brown
-  "#db2777", // pink
-  "#0891b2", // cyan
-  "#65a30d", // lime
-  "#475569", // slate
-  "#e11d48", // rose
-];
-
-export function gradeColor(index: number): string {
-  return GRADE_COLORS[index % GRADE_COLORS.length];
-}
-
-/** Grades visible by default when the graded toggle is first enabled. */
-export const DEFAULT_VISIBLE_GRADES = 3;
-
 /** Chart data key for a sold-series line. */
 function soldKey(finish: TcgFinish): string {
   return `${finish} (sold)`;
@@ -76,19 +55,20 @@ export type ChartPoint = {
   day: string;
 };
 
-/** Selectable history window. "all" is the full series — kept alongside the
- *  fixed windows per the UI-overhaul Regression Guard (§10). */
-export type HistoryRange = 7 | 30 | 90 | 180 | "all";
+/** How far back to look, in days. "all" is the full series. */
+export type HistoryRange = 30 | 60 | 90 | 365 | "all";
 
-export const HISTORY_RANGES: ReadonlyArray<{ value: HistoryRange; label: string; aria: string }> = [
-  { value: 7, label: "7D", aria: "7 days" },
-  { value: 30, label: "30D", aria: "30 days" },
-  { value: 90, label: "90D", aria: "90 days" },
-  { value: 180, label: "180D", aria: "180 days" },
-  { value: "all", label: "All", aria: "Full history" },
+const CARD_RANGES: readonly { value: HistoryRange; label: string }[] = [
+  { value: 30, label: "30 days" },
+  { value: 60, label: "60 days" },
+  { value: 90, label: "90 days" },
+  { value: 365, label: "1 year" },
+  { value: "all", label: "All time" },
 ];
-
-export const DEFAULT_HISTORY_RANGE: HistoryRange = 90;
+const BOX_RANGES: readonly { value: HistoryRange; label: string }[] = [
+  { value: 30, label: "30 days" },
+  { value: "all", label: "Since release" },
+];
 
 function localDayKey(iso: string): string {
   const d = new Date(iso);
@@ -100,14 +80,21 @@ function localDayKey(iso: string): string {
 
 function fmtDayLabel(day: string): string {
   const [y, m, d] = day.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
+    year: y === new Date().getFullYear() ? undefined : "numeric",
   });
 }
 
 function fmtDollars(v: number): string {
-  return `$${v.toFixed(2)}`;
+  const whole = v >= 100 || Number.isInteger(v);
+  return v.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  });
 }
 
 /**
@@ -248,7 +235,7 @@ export function buildDailySeries(rows: PriceHistoryRow[]): {
  * is fetched once; this is a pure display filter over it (the query is
  * unchanged). "all" returns every point — the full-series view stays reachable.
  */
-export function windowSeriesByDays(points: ChartPoint[], range: HistoryRange): ChartPoint[] {
+export function windowSeriesByDays(points: ChartPoint[], range: number | "all"): ChartPoint[] {
   if (range === "all" || points.length === 0) return points;
   const last = points[points.length - 1].day;
   const [y, m, d] = last.split("-").map(Number);
@@ -258,339 +245,255 @@ export function windowSeriesByDays(points: ChartPoint[], range: HistoryRange): C
   return points.filter((p) => p.day >= cutoffKey);
 }
 
+type Series = "raw" | "graded";
+
+async function fetchHistory(cardId: string, series: Series): Promise<PriceHistoryRow[]> {
+  const { data, error } = await supabase
+    .from("card_price_history")
+    .select("card_type, series, price_cents, observed_at, source, grade, sample_size")
+    .eq("card_id", cardId)
+    .in("series", series === "raw" ? ["tcgplayer", "ebay_sold"] : ["graded_sold"])
+    // Newest first, so a very long history loses its oldest days, not this month.
+    .order("observed_at", { ascending: false })
+    .limit(4000);
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as PriceHistoryRow[]).reverse();
+}
+
 export type PriceHistoryChartProps = {
   cardId: string;
-  /**
-   * Whether the card has graded summaries (CardDetailPage already fetched
-   * them) — gates the "Show graded" toggle without an extra existence probe.
-   */
-  hasGradedData?: boolean;
-  /**
-   * Set release date + sealed flag (price-discovery plan A.3): shade launch
-   * week (days 0–7, darker) and the rest of the discovery window (lighter),
-   * with a "Release" line at day 0 — only where they intersect the visible
-   * range. Omit for no markers.
-   */
+  /** Show this version's price, */
+  finish?: string;
+  /** or this grade's ("PSA 9"). */
+  grade?: string;
+  /** Marks release week and the settling-in weeks. */
   releaseDate?: string | null;
   isSealed?: boolean;
 };
 
+type Shown = { day: string; main?: number; sold?: number };
+
+/** Price history for one version or grade: one line, plus eBay sales as a dashed one. */
 export default function PriceHistoryChart({
   cardId,
-  hasGradedData = false,
+  finish,
+  grade,
   releaseDate = null,
   isSealed = false,
 }: PriceHistoryChartProps) {
-  const [rows, setRows] = useState<PriceHistoryRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [showGraded, setShowGraded] = useState(false);
-  // null until the lazy graded query resolves (fires on first toggle-on)
-  const [gradedRows, setGradedRows] = useState<PriceHistoryRow[] | null>(null);
-  // null = default selection (top DEFAULT_VISIBLE_GRADES by sample size)
-  const [selectedGrades, setSelectedGrades] = useState<Set<string> | null>(null);
-  const [range, setRange] = useState<HistoryRange>(DEFAULT_HISTORY_RANGE);
+  const [range, setRange] = useState<HistoryRange>(30);
+  const [pickedGrade, setPickedGrade] = useState<{ from?: string; grade: string } | null>(null);
+  const series: Series = finish ? "raw" : "graded";
+  const history = useQuery({
+    queryKey: ["card-price-history", cardId, series],
+    queryFn: () => fetchHistory(cardId, series),
+    staleTime: 1000 * 60 * 10,
+  });
 
-  useEffect(() => {
-    let cancelled = false;
-    setRows(null);
-    setError(null);
-    setShowGraded(false);
-    setGradedRows(null);
-    setSelectedGrades(null);
-    void (async () => {
-      const { data, error: e } = await supabase
-        .from("card_price_history")
-        .select("card_type, series, price_cents, observed_at, source")
-        .eq("card_id", cardId)
-        .in("series", ["tcgplayer", "ebay_sold"])
-        .order("observed_at", { ascending: true })
-        .limit(4000);
-      if (cancelled) return;
-      if (e) {
-        setError(e.message);
-        return;
-      }
-      setRows((data ?? []) as PriceHistoryRow[]);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [cardId]);
-
-  // Lazy second query — contract-compliant ("display work adds series toggles
-  // over this view"): fires once, the first time the graded toggle is enabled.
-  useEffect(() => {
-    if (!showGraded || gradedRows !== null) return;
-    let cancelled = false;
-    void (async () => {
-      const { data, error: e } = await supabase
-        .from("card_price_history")
-        .select("card_type, series, price_cents, observed_at, source, grade, sample_size")
-        .eq("card_id", cardId)
-        .eq("series", "graded_sold")
-        .order("observed_at", { ascending: true })
-        .limit(4000);
-      if (cancelled) return;
-      if (e) {
-        setError(e.message);
-        return;
-      }
-      setGradedRows((data ?? []) as PriceHistoryRow[]);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [showGraded, gradedRows, cardId]);
-
-  const mergedRows = useMemo(
-    () => (showGraded && gradedRows ? [...(rows ?? []), ...gradedRows] : rows ?? []),
-    [rows, gradedRows, showGraded],
+  const built = useMemo(
+    // Asking prices are not sales, so they never join the eBay line.
+    () => buildDailySeries((history.data ?? []).filter((r) => r.series !== "ebay_sold" || !isAskingSource(r.source))),
+    [history.data],
   );
 
-  const { points, finishes, soldFinishes, grades } = useMemo(
-    () => buildDailySeries(mergedRows),
-    [mergedRows],
-  );
+  // Tapping a grade in the list above moves the chart too.
+  const chips = built.grades.slice(0, 3);
+  if (grade && built.grades.includes(grade) && !chips.includes(grade)) chips.unshift(grade);
+  const wanted = pickedGrade && pickedGrade.from === grade ? pickedGrade.grade : grade;
+  const shownGrade = wanted && built.grades.includes(wanted) ? wanted : chips[0];
 
-  // Client-side window over the full fetched series — the "All" option keeps
-  // the full-series view (Regression Guard).
-  const windowedPoints = useMemo(() => windowSeriesByDays(points, range), [points, range]);
+  const { shown, hasTcg } = useMemo(() => {
+    const mainKey = finish ?? shownGrade ?? "";
+    const sKey = finish ? `${finish} (sold)` : "";
+    const num = (v: unknown) => (typeof v === "number" ? v : undefined);
+    let points = windowSeriesByDays(built.points, range).map(
+      (p): Shown => ({ day: p.day, main: num(p[mainKey]), sold: num(p[sKey]) }),
+    );
+    const tcg = points.some((p) => p.main != null);
+    // Without a TCGplayer price the eBay line is the only one, so it leads.
+    if (!tcg) points = points.map((p) => ({ day: p.day, main: p.sold }));
+    const first = points.findIndex((p) => p.main != null || p.sold != null);
+    return { shown: first < 0 ? [] : points.slice(first), hasTcg: tcg };
+  }, [built.points, range, finish, shownGrade]);
 
-  const releaseBands = useMemo(
-    () =>
-      windowedPoints.length >= 2
-        ? releaseChartBands(
-            releaseDate,
-            isSealed,
-            windowedPoints[0]!.day,
-            windowedPoints[windowedPoints.length - 1]!.day,
-          )
-        : null,
-    [releaseDate, isSealed, windowedPoints],
-  );
+  const release = releaseDayKey(releaseDate);
+  const bands =
+    shown.length > 1 ? releaseChartBands(releaseDate, isSealed, shown[0].day, shown[shown.length - 1].day) : null;
 
-  const visibleGrades = useMemo(() => {
-    if (!showGraded) return [];
-    if (selectedGrades == null) return grades.slice(0, DEFAULT_VISIBLE_GRADES);
-    return grades.filter((g) => selectedGrades.has(g));
-  }, [showGraded, grades, selectedGrades]);
-
-  const toggleGrade = (grade: string) => {
-    setSelectedGrades((prev) => {
-      const next = new Set(prev ?? grades.slice(0, DEFAULT_VISIBLE_GRADES));
-      if (next.has(grade)) next.delete(grade);
-      else next.add(grade);
-      return next;
-    });
-  };
+  const line = shown.filter((p): p is Shown & { main: number } => p.main != null);
+  const first = line[0];
+  const last = line[line.length - 1];
+  const enough = line.length > 1;
+  const hasSold = hasTcg && shown.some((p) => p.sold != null);
+  const label = finish ? (isSealed ? "" : `${finish}, `) : `${shownGrade}, `;
+  const what = !finish ? "average eBay sale" : hasTcg ? "TCGplayer price" : "eBay sales";
+  const fullLine = `${label}${what}`;
+  const ranges = isSealed ? BOX_RANGES : CARD_RANGES;
+  const rangeWords =
+    range === "all"
+      ? release && first && first.day <= release
+        ? "since release"
+        : `since ${first ? fmtDayLabel(first.day) : "the start"}`
+      : range === 365
+        ? "in a year"
+        : `in ${range} days`;
 
   return (
-    <div className="cd-section">
-      <div className="cd-section-head">
-        <h3>Price History</h3>
-        <span className="text-muted text-sm" style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem" }}>
-          TCGplayer market price{soldFinishes.length > 0 ? " + eBay sold (dashed)" : ""} · per finish
-          {hasGradedData && (
-            <button
-              type="button"
-              className="secondary"
-              aria-pressed={showGraded}
-              onClick={() => setShowGraded((v) => !v)}
-              style={{ fontSize: "0.8em", padding: "0.15rem 0.5rem" }}
-            >
-              {showGraded ? "Hide graded" : "Show graded"}
-            </button>
-          )}
-        </span>
-      </div>
-      {soldFinishes.length > 0 ? (
-        <span className="text-muted text-sm" style={{ padding: "0 1rem", display: "block" }}>
-          Solid dots = our own confirmed sales (observed) · hollow dots = a third-party estimate (PokemonPriceTracker)
-        </span>
-      ) : null}
-      {showGraded && gradedRows !== null && grades.length === 0 ? (
-        <span className="text-muted text-sm" style={{ padding: "0 1rem", display: "block" }}>
-          No graded price history yet for this card.
-        </span>
-      ) : null}
-      {showGraded && grades.length > 0 ? (
-        <span className="text-sm" style={{ padding: "0.25rem 1rem", display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
-          {grades.map((grade) => {
-            const active = visibleGrades.includes(grade);
-            return (
-              <button
-                key={grade}
-                type="button"
-                className="secondary graded-chart-chip"
-                aria-pressed={active}
-                onClick={() => toggleGrade(grade)}
-                style={{
-                  fontSize: "0.78em",
-                  padding: "0.1rem 0.5rem",
-                  borderRadius: "999px",
-                  opacity: active ? 1 : 0.55,
-                  borderColor: active ? gradeColor(grades.indexOf(grade)) : undefined,
-                }}
-              >
-                {grade}
-              </button>
-            );
-          })}
-        </span>
-      ) : null}
-      {error ? (
-        <p className="error" style={{ padding: "0.75rem 1rem" }}>{error}</p>
-      ) : rows === null ? (
-        <p className="text-muted text-sm" style={{ padding: "0.75rem 1rem", margin: 0 }}>Loading price history…</p>
-      ) : points.length < 2 ? (
-        <p className="text-muted text-sm" style={{ padding: "0.75rem 1rem", margin: 0 }}>
-          Not enough price history to chart. Cards under $0.99 are excluded from price
-          history tracking; other cards gain history with each nightly catalog ingest.
+    <section className="cp-history">
+      <SectionHead title="Price history" />
+      {!finish && chips.length > 1 && (
+        <ChipRow label="Grade on the chart">
+          {chips.map((g) => (
+            <Chip key={g} pressed={g === shownGrade} onClick={() => setPickedGrade({ from: grade, grade: g })}>
+              {g}
+            </Chip>
+          ))}
+        </ChipRow>
+      )}
+      {enough && (
+        <p className="cp-history-change">
+          <Delta cents={Math.round((last.main - first.main) * 100)} after={rangeWords} />
+        </p>
+      )}
+      <Segmented
+        label="Time range"
+        value={String(range)}
+        onChange={(v) => setRange(ranges.find((r) => String(r.value) === v)!.value)}
+        options={ranges.map((r) => ({ value: String(r.value), label: r.label }))}
+        className="cp-ranges"
+      />
+      {history.isPending ? (
+        <Skeleton height={190} className="cp-gap" />
+      ) : history.isError ? (
+        <p className="cx-sub" role="alert">
+          Price history didn’t load.{" "}
+          <button type="button" className="cx-link" onClick={() => void history.refetch()}>
+            Try again
+          </button>
+        </p>
+      ) : !enough ? (
+        <p className="cx-sub">
+          Not enough price history yet. We save a price every night, except for cards under $0.99.
         </p>
       ) : (
-        <div style={{ padding: "0.75rem 0 0.5rem" }}>
-          <div className="cd-hist-ranges" role="group" aria-label="Price history range">
-            {HISTORY_RANGES.map(({ value, label, aria }) => (
-              <button
-                key={String(value)}
-                type="button"
-                className={`cd-hist-range${range === value ? " cd-hist-range--active" : ""}`}
-                aria-pressed={range === value}
-                aria-label={aria}
-                onClick={() => setRange(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <p className="chart-forward-fill-note">
-            Days without new data carry the previous price forward. Only days with
-            available price data are shown.
+        <>
+          <p className="cx-sr">
+            {fullLine}, {fmtDayLabel(first.day)} to today: from {fmtDollars(first.main)} to {fmtDollars(last.main)}.
+            Lowest {fmtDollars(Math.min(...line.map((p) => p.main)))}, highest{" "}
+            {fmtDollars(Math.max(...line.map((p) => p.main)))}.
           </p>
-          <ResponsiveContainer width="100%" height={220}>
-            <LineChart
-              data={windowedPoints}
-              margin={{ top: 4, right: 16, bottom: 4, left: 4 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.25} />
-              <XAxis
-                dataKey="day"
-                tickFormatter={fmtDayLabel}
-                minTickGap={32}
-                tick={{ fontSize: 11 }}
-              />
-              <YAxis
-                tickFormatter={fmtDollars}
-                tick={{ fontSize: 11 }}
-                width={58}
-                domain={["auto", "auto"]}
-              />
-              <Tooltip
-                formatter={(value, name, item) => {
-                  const formatted = typeof value === "number" ? fmtDollars(value) : String(value ?? "");
-                  const payload = (item as { payload?: ChartPoint })?.payload;
-                  const src = payload?.[`${String(name)}__source`];
-                  const meta = typeof src === "string" && src ? soldSourceMeta(src) : null;
-                  return meta ? `${formatted} · ${meta.label}` : formatted;
-                }}
-                labelFormatter={(label) =>
-                  fmtDayLabel(typeof label === "string" ? label : "")
-                }
-              />
-              <Legend />
-              {releaseBands?.discovery && (
-                <ReferenceArea
-                  x1={releaseBands.discovery.x1}
-                  x2={releaseBands.discovery.x2}
-                  fill="var(--cg-accent, #7c3aed)"
-                  fillOpacity={0.06}
-                  ifOverflow="hidden"
-                  label={{ value: "Price discovery", position: "insideTopRight", fontSize: 10 }}
+          <div className="cp-chart" aria-hidden="true">
+            <ResponsiveContainer width="100%" height={200}>
+              <ComposedChart data={shown} margin={{ top: 10, right: 8, bottom: 0, left: 0 }} accessibilityLayer={false}>
+                <CartesianGrid vertical={false} stroke="var(--cx-line)" />
+                {bands?.discovery && (
+                  <ReferenceArea {...bands.discovery} fill="var(--cx-link)" fillOpacity={0.05} ifOverflow="hidden" />
+                )}
+                {bands?.launch && (
+                  <ReferenceArea {...bands.launch} fill="var(--cx-link)" fillOpacity={0.12} ifOverflow="hidden" />
+                )}
+                {bands?.releaseDay && (
+                  <ReferenceLine
+                    x={bands.releaseDay}
+                    stroke="var(--cx-muted)"
+                    strokeDasharray="2 3"
+                    label={{ value: "Release", position: "insideTopLeft", fontSize: 12, fill: "var(--cx-muted)" }}
+                  />
+                )}
+                <XAxis
+                  dataKey="day"
+                  ticks={[shown[0].day, shown[shown.length - 1].day]}
+                  interval={0}
+                  tick={<DayTick lastDay={shown[shown.length - 1].day} />}
+                  axisLine={false}
+                  tickLine={false}
+                  height={26}
                 />
-              )}
-              {releaseBands?.launch && (
-                <ReferenceArea
-                  x1={releaseBands.launch.x1}
-                  x2={releaseBands.launch.x2}
-                  fill="var(--cg-accent, #7c3aed)"
-                  fillOpacity={0.14}
-                  ifOverflow="hidden"
-                  label={{ value: "Launch week", position: "insideTopLeft", fontSize: 10 }}
+                <YAxis
+                  tickFormatter={fmtDollars}
+                  tick={{ fontSize: 12, fill: "var(--cx-muted)" }}
+                  tickCount={3}
+                  width={56}
+                  domain={["auto", "auto"]}
+                  axisLine={false}
+                  tickLine={false}
                 />
-              )}
-              {releaseBands?.releaseDay && (
-                <ReferenceLine
-                  x={releaseBands.releaseDay}
-                  stroke="var(--cg-text-muted, #6b7280)"
-                  strokeDasharray="2 3"
-                  label={{ value: "Release", position: "insideBottomLeft", fontSize: 10 }}
+                <Tooltip
+                  cursor={{ stroke: "var(--cx-muted)", strokeWidth: 1 }}
+                  content={<ChartTip main={what} />}
+                  isAnimationActive={false}
                 />
-              )}
-              {finishes.map((finish) => (
-                <Line
-                  key={finish}
-                  type="stepAfter"
-                  dataKey={finish}
-                  stroke={FINISH_COLORS[finish]}
+                <Area
+                  type="linear"
+                  dataKey="main"
+                  stroke="var(--cx-link)"
+                  strokeWidth={2.2}
+                  fill="var(--cx-link)"
+                  fillOpacity={0.12}
                   dot={false}
-                  strokeWidth={2}
-                  connectNulls
-                  isAnimationActive={false}
-                  legendType="line"
-                />
-              ))}
-              {visibleGrades.map((grade) => (
-                <Line
-                  key={grade}
-                  type="stepAfter"
-                  dataKey={grade}
-                  stroke={gradeColor(grades.indexOf(grade))}
-                  dot={false}
-                  strokeWidth={1.5}
+                  activeDot={{ r: 5, fill: "var(--cx-link)", stroke: "var(--cx-bg)", strokeWidth: 2 }}
                   connectNulls
                   isAnimationActive={false}
                 />
-              ))}
-              {soldFinishes.map((finish) => (
-                <Line
-                  key={soldKey(finish)}
-                  type="stepAfter"
-                  dataKey={soldKey(finish)}
-                  stroke={FINISH_COLORS[finish]}
-                  strokeDasharray="5 4"
-                  dot={(dotProps: {
-                    cx?: number;
-                    cy?: number;
-                    payload?: ChartPoint;
-                    key?: Key | null;
-                  }) => {
-                    const src = dotProps.payload?.[soldSourceKey(finish)];
-                    const dotKey = dotProps.key ?? undefined;
-                    if (!src || dotProps.cx == null || dotProps.cy == null) {
-                      return <g key={dotKey} />;
-                    }
-                    const filled = isFirstPartySoldSource(String(src));
-                    return (
-                      <circle
-                        key={dotKey}
-                        cx={dotProps.cx}
-                        cy={dotProps.cy}
-                        r={3}
-                        fill={filled ? FINISH_COLORS[finish] : "var(--surface)"}
-                        stroke={FINISH_COLORS[finish]}
-                        strokeWidth={1.5}
-                      />
-                    );
-                  }}
-                  strokeWidth={1.5}
-                  connectNulls
-                  isAnimationActive={false}
-                  legendType="circle"
-                />
-              ))}
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+                {hasSold && (
+                  <Line
+                    type="linear"
+                    dataKey="sold"
+                    stroke="var(--cx-link)"
+                    strokeWidth={1.8}
+                    strokeDasharray="4 5"
+                    dot={false}
+                    activeDot={{ r: 4, fill: "var(--cx-link)", stroke: "var(--cx-bg)", strokeWidth: 2 }}
+                    isAnimationActive={false}
+                  />
+                )}
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+          <p className="cx-sub cp-chart-note">
+            {fullLine}.{hasSold && " The dashed line is what it sold for on eBay."}
+            {bands?.launch && " The shaded part is release week, when prices jump around."} Days with no change keep the
+            last price.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function DayTick({ x, y, payload, lastDay }: { x?: number; y?: number; payload?: { value: string }; lastDay: string }) {
+  if (!payload) return null;
+  const isLast = payload.value === lastDay;
+  return (
+    <text x={x} y={(y ?? 0) + 14} textAnchor={isLast ? "end" : "start"} fontSize={12} fill="var(--cx-muted)">
+      {isLast ? "Today" : fmtDayLabel(payload.value)}
+    </text>
+  );
+}
+
+function ChartTip({
+  active,
+  payload,
+  main,
+}: {
+  active?: boolean;
+  payload?: readonly { payload?: Shown }[];
+  main: string;
+}) {
+  const p = payload?.[0]?.payload;
+  if (!active || !p) return null;
+  return (
+    <div className="cp-tip">
+      <span>{fmtDayLabel(p.day)}</span>
+      {p.main != null && (
+        <b>
+          {fmtDollars(p.main)} <i>{main}</i>
+        </b>
+      )}
+      {p.sold != null && (
+        <b>
+          {fmtDollars(p.sold)} <i>eBay sales</i>
+        </b>
       )}
     </div>
   );

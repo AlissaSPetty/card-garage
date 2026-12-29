@@ -69,7 +69,7 @@ export function collectionWriteGate(
     return {
       blocked: true,
       reason: ARCHIVED_WRITE_REASON,
-      note: `${named} is archived, so it's read-only. Unarchive it to make changes.`,
+      note: `${named} is archived, so it’s read-only. Unarchive it to make changes.`,
     };
   }
   return {

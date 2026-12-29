@@ -3,10 +3,7 @@ import {
   validateUsername,
   normalizeUsername,
   passwordStrength,
-  notifSummary,
   avatarInitials,
-  NOTIF_ROWS,
-  type NotifKey,
 } from "./settingsModel";
 
 describe("validateUsername", () => {
@@ -52,16 +49,6 @@ describe("passwordStrength", () => {
     const s = passwordStrength("password1");
     expect(s.score).toBeGreaterThanOrEqual(1);
     expect(s.label).not.toBe("");
-  });
-});
-
-describe("notifSummary", () => {
-  const all = (v: boolean): Record<NotifKey, boolean> =>
-    Object.fromEntries(NOTIF_ROWS.map((r) => [r.key, v])) as Record<NotifKey, boolean>;
-  it("counts enabled rows", () => {
-    expect(notifSummary(all(true))).toBe("4 of 4 emails on");
-    const three = { ...all(true), notif_product_news: false };
-    expect(notifSummary(three)).toBe("3 of 4 emails on");
   });
 });
 

@@ -1,4 +1,5 @@
 import { fetchRetailPriceSources } from "./retailPriceSource";
+import { setPath } from "./setPath";
 import { supabase } from "./supabaseClient";
 import { ID_CHUNK, chunkedIn } from "./idChunks";
 import { IS_SINGLE_COLUMN, setChecklistRows } from "./catalogKind";
@@ -32,7 +33,12 @@ export type CardSortOption =
   | "price_high"
   | "price_low"
   | "name_asc"
-  | "name_desc";
+  | "name_desc"
+  | "release_new"
+  | "release_old"
+  /** Size of the last TCGplayer price change, either way. */
+  | "move_high"
+  | "move_low";
 export type OwnedFilterOption = "all" | "owned" | "not_owned";
 export type TrendFilterOption = "all" | "up" | "down";
 
@@ -103,7 +109,9 @@ export function usesSearchRelevanceOrder(filters: PokemonCardFilters): boolean {
 }
 
 /** True when no filter narrows the grid — the query then excludes hot movers (see below). */
-export function isUnfilteredGridQuery(filters: PokemonCardFilters): boolean {
+
+/** True when no filter narrows the grid — the query then excludes hot movers (see below). */
+function isUnfilteredGridQuery(filters: PokemonCardFilters): boolean {
   return (
     !filters.name.trim() &&
     !filters.series.trim() &&
@@ -149,6 +157,8 @@ export type PokemonCardImageRow = {
 export type DashboardGridQueryResult = {
   rows: PokemonCardImageRow[];
   total: number;
+  /** Rows the server sent for this page. More than `rows` when owned ones were taken out here. */
+  fetched?: number;
 };
 
 export const SEALED_PRODUCTS_PAGE_SIZE = 25;
@@ -159,7 +169,7 @@ const SEALED_PRODUCTS_BROWSE_SELECT =
 // Sealed grid sorts: no set-number concept, but release date applies (the old
 // tabbed sealed browser's "newest" sort, restored 2026-07-17).
 // No name sort: sealed names are long strings that lead with their set, so
-// alphabetical is a fake grouping (see SEALED_SORT_CHIPS in PokemonDashboard).
+// alphabetical is a fake grouping.
 export type SealedSortOption =
   | "price_high"
   | "price_low"
@@ -255,59 +265,135 @@ export function fetchSealedDashboardGrid(args: {
    * filters and sort still AND on top.
    */
   exactName?: string;
+  /** Raw series values of a series GROUP. Replaces `filters.series`, which is one raw value. */
+  seriesValues?: string[];
+  /** Have / missing, by id. */
+  owned?: OwnedFilterOption;
+  ownedCardIds?: string[];
   /** TanStack Query's signal — aborting cancels the PostgREST request (and its
    *  DB statement) when the key changes mid-flight, instead of letting every
    *  abandoned fetch run to completion server-side. */
   signal?: AbortSignal;
 }): Promise<DashboardGridQueryResult> {
-  const { page, filters, nameTier = 2, pageSize = SEALED_PRODUCTS_PAGE_SIZE, exactName, signal } = args;
+  const { page, filters, nameTier = 2, pageSize = SEALED_PRODUCTS_PAGE_SIZE, exactName, seriesValues, owned = "all", ownedCardIds = [], signal } = args;
+  if (owned === "owned" && ownedCardIds.length === 0) return Promise.resolve({ rows: [], total: 0 });
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
-  let q = supabase
-    .from("pokemon_sealed_products_browse")
-    // count: "estimated" (not "exact") — see the note in fetchPokemonDashboardGrid.
-    .select(SEALED_GRID_SELECT, { count: "estimated" });
-  // Name match walks the relaxation ladder (cardNameSearch.ts): tier 0 is the
-  // old phrase `ilike`, tiers 1–2 are word-boundary patterns, each its own
-  // filter on the same column, which PostgREST ANDs. A sealed product's name
-  // leads with its set, so "elite trainer box surging" is a normal thing to
-  // type and returns nothing as a phrase — but "surging sparks booster box"
-  // IS a phrase, and tier 0 keeps its exact old result set.
-  const sealedNameFilter = exactName ? null : nameSearchFilterForTier(filters.name, nameTier);
-  if (exactName) {
-    q = q.eq("name_lc", exactNameKey(exactName));
-  } else if (sealedNameFilter?.kind === "phrase") {
-    q = q.ilike("name", sealedNameFilter.pattern);
-  } else if (sealedNameFilter?.kind === "patterns") {
-    for (const pat of sealedNameFilter.patterns) q = q.filter("name", "imatch", pat);
-  }
-  if (filters.category && filters.category !== "all") q = q.eq("category", filters.category);
-  if (filters.series.trim()) q = q.eq("series", filters.series.trim());
-  if (filters.card_set.trim()) q = q.eq("card_set", filters.card_set.trim());
+  const fits = ownedCardIds.length <= ID_CHUNK;
   const ord = SEALED_SORT_ORDER[filters.sort] ?? SEALED_SORT_ORDER[SEALED_DEFAULT_SORT];
-  let ordered = ord.unreleasedLast
-    ? q
-        .order("is_unreleased", { ascending: true, nullsFirst: false })
-        .order(ord.column, { ascending: ord.ascending, nullsFirst: false })
-    : q.order(ord.column, { ascending: ord.ascending, nullsFirst: false });
-  // Secondary name order under every sealed sort — no sealed sort leads with
-  // name (there is no name sort), so this never doubles up on the primary key.
-  ordered = ordered.order("name", { ascending: true });
-  // Trailing unique tiebreak: rows with identical sort keys (same release date
-  // + name) otherwise have no stable order across paginated range() fetches.
-  // The sealed indexes already end in `id`, so this is free for indexed sorts.
-  ordered = ordered.order("id", { ascending: true });
-  // typeof guard: duck-typed test mocks of the builder don't implement abortSignal.
-  if (signal && typeof ordered.abortSignal === "function") ordered = ordered.abortSignal(signal);
-  return ordered.range(from, to).then(async ({ data, error: e, count }) => {
-    if (e) throw e;
-    const rows = (data ?? []) as unknown as PokemonCardImageRow[];
+  const buildQuery = (ownedIn: string[] | null) => {
+    let q = supabase
+      .from("pokemon_sealed_products_browse")
+      // count: "estimated" (not "exact") — see the note in fetchPokemonDashboardGrid.
+      .select(SEALED_GRID_SELECT, { count: "estimated" });
+    // Name match walks the relaxation ladder (cardNameSearch.ts): tier 0 is the
+    // old phrase `ilike`, tiers 1–2 are word-boundary patterns, each its own
+    // filter on the same column, which PostgREST ANDs. A sealed product's name
+    // leads with its set, so "elite trainer box surging" is a normal thing to
+    // type and returns nothing as a phrase — but "surging sparks booster box"
+    // IS a phrase, and tier 0 keeps its exact old result set.
+    const sealedNameFilter = exactName ? null : nameSearchFilterForTier(filters.name, nameTier);
+    if (exactName) {
+      q = q.eq("name_lc", exactNameKey(exactName));
+    } else if (sealedNameFilter?.kind === "phrase") {
+      q = q.ilike("name", sealedNameFilter.pattern);
+    } else if (sealedNameFilter?.kind === "patterns") {
+      for (const pat of sealedNameFilter.patterns) q = q.filter("name", "imatch", pat);
+    }
+    if (filters.category && filters.category !== "all") q = q.eq("category", filters.category);
+    // A set beats its series: see the note in fetchPokemonDashboardGrid.
+    if (seriesValues && !filters.card_set.trim()) q = q.in("series", seriesValues);
+    else if (filters.series.trim()) q = q.eq("series", filters.series.trim());
+    if (filters.card_set.trim()) q = q.eq("card_set", filters.card_set.trim());
+    if (ownedIn) q = q.in("id", ownedIn);
+    else if (owned === "not_owned" && ownedCardIds.length > 0 && fits) {
+      q = q.not("id", "in", `(${ownedCardIds.join(",")})`);
+    }
+    let ordered = ord.unreleasedLast
+      ? q
+          .order("is_unreleased", { ascending: true, nullsFirst: false })
+          .order(ord.column, { ascending: ord.ascending, nullsFirst: false })
+      : q.order(ord.column, { ascending: ord.ascending, nullsFirst: false });
+    // Secondary name order under every sealed sort — no sealed sort leads with
+    // name (there is no name sort), so this never doubles up on the primary key.
+    ordered = ordered.order("name", { ascending: true });
+    // Trailing unique tiebreak: rows with identical sort keys (same release date
+    // + name) otherwise have no stable order across paginated range() fetches.
+    // The sealed indexes already end in `id`, so this is free for indexed sorts.
+    ordered = ordered.order("id", { ascending: true });
+    // typeof guard: duck-typed test mocks of the builder don't implement abortSignal.
+    if (signal && typeof ordered.abortSignal === "function") ordered = ordered.abortSignal(signal);
+    return ordered;
+  };
+  const withSources = async (rows: PokemonCardImageRow[]) => {
     const sources = await fetchRetailPriceSources(rows, signal);
-    return {
-      rows: rows.map((r) => ({ ...r, retail_price_source: sources.get(r.id) ?? null })),
-      total: count ?? 0,
-    };
-  }) as Promise<DashboardGridQueryResult>;
+    return rows.map((r) => ({ ...r, retail_price_source: sources.get(r.id) ?? null }));
+  };
+  const run = async (): Promise<DashboardGridQueryResult> => {
+    // Too many owned ids for one URL: read them in chunks, then sort and page here
+    // (the same approach as the singles grid below).
+    if (owned === "owned" && !fits) {
+      const all = await chunkedIn<PokemonCardImageRow>(ownedCardIds, async (chunk, cFrom, cTo) => {
+        const { data, error } = await buildQuery(chunk).range(cFrom, cTo);
+        if (error) throw error;
+        return (data ?? []) as unknown as PokemonCardImageRow[];
+      });
+      all.sort(sealedRowComparator(filters.sort));
+      return { rows: await withSources(all.slice(from, to + 1)), total: all.length };
+    }
+    const { data, error, count } = await buildQuery(owned === "owned" ? ownedCardIds : null).range(from, to);
+    if (error) throw error;
+    let rows = (data ?? []) as unknown as PokemonCardImageRow[];
+    const fetched = rows.length;
+    if (owned === "not_owned" && !fits) {
+      const mine = new Set(ownedCardIds);
+      rows = rows.filter((r) => !mine.has(r.id));
+    }
+    return { rows: await withSources(rows), total: count ?? 0, fetched };
+  };
+  return run();
+}
+
+/** Client mirror of SEALED_SORT_ORDER, for the chunked "owned" path only. */
+function sealedRowComparator(sort: SealedSortOption) {
+  const { ascending } = SEALED_SORT_ORDER[sort] ?? SEALED_SORT_ORDER[SEALED_DEFAULT_SORT];
+  const dir = ascending ? 1 : -1;
+  const byPrice = sort === "price_high" || sort === "price_low";
+  return (a: PokemonCardImageRow, b: PokemonCardImageRow) =>
+    (byPrice
+      ? cmpNullsLast(a.tcgplayer_price_cents, b.tcgplayer_price_cents, cmpNum, dir)
+      : cmpNullsLast(a.set_release_date, b.set_release_date, cmpText, dir)) ||
+    a.name.localeCompare(b.name);
+}
+
+/** Boxes and packs of one set, the everyday ones first. */
+export type SetBoxRow = PokemonCardImageRow & { category: string | null };
+
+const BOX_ORDER = ["booster_box", "elite_trainer_box", "booster_bundle", "single_pack", "collection_tin"];
+
+const oneStoreOnly = (r: SetBoxRow) => /pok[eé]mon center|\bexclusive\b|\bcostco\b|sam['’]?s club/i.test(r.name);
+
+/** Boxes people can buy anywhere first, then the ones only one store sells. */
+export async function fetchBoxesForSets(cardSets: readonly string[]): Promise<SetBoxRow[]> {
+  const { data, error } = await supabase
+    .from("pokemon_sealed_products_browse")
+    .select(SEALED_GRID_SELECT)
+    .in("card_set", [...cardSets])
+    .order("tcgplayer_price_cents", { ascending: false, nullsFirst: false })
+    .order("id", { ascending: true })
+    .limit(400);
+  if (error) throw error;
+  const rank = (r: SetBoxRow) => {
+    const i = BOX_ORDER.indexOf(r.category ?? "");
+    return i < 0 ? BOX_ORDER.length : i;
+  };
+  return ((data ?? []) as unknown as SetBoxRow[]).sort(
+    (a, b) =>
+      cardSets.indexOf(a.card_set ?? "") - cardSets.indexOf(b.card_set ?? "") ||
+      Number(a.tcgplayer_price_cents == null) - Number(b.tcgplayer_price_cents == null) ||
+      Number(oneStoreOnly(a)) - Number(oneStoreOnly(b)) ||
+      rank(a) - rank(b),
+  );
 }
 
 /**
@@ -325,10 +411,7 @@ export function fetchSealedDashboardGrid(args: {
 
 /** Builds the path to the set-completion page for a card's series + card_set. */
 export function buildSetCompletionPath(series: string | null | undefined, card_set: string): string {
-  const params = new URLSearchParams();
-  if (series && series.trim()) params.set("series", series.trim());
-  params.set("set", card_set);
-  return `/set?${params.toString()}`;
+  return setPath(card_set, series?.trim());
 }
 
 /**
@@ -347,6 +430,8 @@ export type SetValueRankRow = {
   image_url: string | null;
   card_number: string | null;
   tcgplayer_price_cents: number | null;
+  /** For the "asking" label on the set's top cards. */
+  tcgplayer_prices_by_finish: Record<string, unknown> | null;
 };
 
 /**
@@ -362,7 +447,7 @@ export function fetchSetValueRankRows(args: { card_set: string }): Promise<SetVa
   const { card_set } = args;
   return supabase
     .from("pokemon_card_images_with_market_activity")
-    .select("id, rarity, name, image_url, card_number, tcgplayer_price_cents")
+    .select("id, rarity, name, image_url, card_number, tcgplayer_price_cents, tcgplayer_prices_by_finish")
     // Singles (incl. unnumbered, 20261116000000), then narrowed to the set's
     // checklist client-side — numbered-only unless the set has no numbered
     // card (setChecklistRows, catalogKind.ts).
@@ -391,10 +476,14 @@ export type SetCompletionCardRow = {
   rarity: string | null;
   tcgplayer_price_cents: number | null;
   tcgplayer_prices_by_finish: Record<string, unknown> | null;
+  card_set: string | null;
+  set_release_date: string | null;
+  tcgplayer_card_max_abs_price_delta_cents: number | null;
+  tcgplayer_card_price_delta_sign: number | null;
 };
 
 const SET_COMPLETION_CARD_SELECT =
-  "id, name, image_url, card_number, rarity, tcgplayer_price_cents, tcgplayer_prices_by_finish";
+  "id, name, image_url, card_number, rarity, tcgplayer_price_cents, tcgplayer_prices_by_finish, card_set, set_release_date, tcgplayer_card_max_abs_price_delta_cents, tcgplayer_card_price_delta_sign";
 
 /**
  * Every single card in a set (full rows, card-number order) — backs the
@@ -488,6 +577,26 @@ export function gridRowComparator(
       byCardNumber(a, b) ||
       cmpNullsLast(a.name, b.name, cmpText);
   }
+  if (sort === "release_new" || sort === "release_old") {
+    const dir = sort === "release_old" ? 1 : -1;
+    return (a, b) =>
+      cmpNullsLast(a.set_release_date, b.set_release_date, cmpText, dir) ||
+      byCardNumber(a, b) ||
+      cmpNullsLast(a.name, b.name, cmpText) ||
+      cmpNullsLast(a.id, b.id, cmpText);
+  }
+  if (sort === "move_high" || sort === "move_low") {
+    const dir = sort === "move_low" ? 1 : -1;
+    return (a, b) =>
+      cmpNullsLast(
+        a.tcgplayer_card_max_abs_price_delta_cents,
+        b.tcgplayer_card_max_abs_price_delta_cents,
+        cmpNum,
+        dir,
+      ) ||
+      cmpNullsLast(a.name, b.name, cmpText) ||
+      cmpNullsLast(a.id, b.id, cmpText);
+  }
   if (setPick) {
     return (a, b) => byCardNumber(a, b) || cmpNullsLast(a.name, b.name, cmpText);
   }
@@ -540,10 +649,12 @@ export function fetchPokemonDashboardGrid(args: {
    * has its own `exactName` on fetchSealedDashboardGrid.
    */
   exactName?: string;
+  /** Only cards whose last TCGplayer change went this way. */
+  trend?: TrendFilterOption;
   /** See fetchSealedDashboardGrid — cancels the server-side query on abort. */
   signal?: AbortSignal;
 }): Promise<DashboardGridQueryResult> {
-  const { page, filters, seriesValues = [], hotIds, ownedCardIds = [], nameTier = 2, pageSize = POKEMON_CARDS_PAGE_SIZE, exactName, signal } = args;
+  const { page, filters, seriesValues = [], hotIds, ownedCardIds = [], nameTier = 2, pageSize = POKEMON_CARDS_PAGE_SIZE, exactName, trend = "all", signal } = args;
 
   // Short-circuit: "owned" filter with no owned cards → always empty.
   if (filters.owned === "owned" && ownedCardIds.length === 0) {
@@ -664,6 +775,7 @@ export function fetchPokemonDashboardGrid(args: {
     // routing). A closed set of 28 catalog values, so this never approaches
     // the URL-length limits that force chunking on id lists.
     if (filters.rarityValues.length > 0) q = q.in("rarity", filters.rarityValues);
+    if (trend !== "all") q = q.eq("tcgplayer_card_price_delta_sign", trend === "up" ? 1 : -1);
     if (ownedIn) {
       q = q.in("id", ownedIn);
     } else if (filters.owned === "not_owned" && ownedCardIds.length > 0 && ownedIdsFitInUrl) {
@@ -692,6 +804,21 @@ export function fetchPokemonDashboardGrid(args: {
         .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
         .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
         .order("name", { ascending: true });
+    } else if (sort === "release_new" || sort === "release_old") {
+      ordered = q
+        .order("set_release_date", { ascending: sort === "release_old", nullsFirst: false })
+        .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
+        .order("card_number_sort_secondary", { ascending: true, nullsFirst: false })
+        .order("name", { ascending: true })
+        .order("id", { ascending: true });
+    } else if (sort === "move_high" || sort === "move_low") {
+      ordered = q
+        .order("tcgplayer_card_max_abs_price_delta_cents", {
+          ascending: sort === "move_low",
+          nullsFirst: false,
+        })
+        .order("name", { ascending: true })
+        .order("id", { ascending: true });
     } else if (setPick) {
       ordered = q
         .order("card_number_sort_primary", { ascending: true, nullsFirst: false })
@@ -742,6 +869,9 @@ export function fetchPokemonDashboardGrid(args: {
   // POKEMON_CARDS_PAGE_SIZE after filtering would shift every subsequent
   // page's offset and duplicate rows across pages.
   //
+  // `fetched` tells the pages how many rows were really read, so an all-owned
+  // page keeps loading instead of looking like the end (fillEmptyPages.ts).
+  //
   // The cost is that a page renders short by however many of its rows the user
   // owns — and that is NOT always marginal. Measured 2026-07-26 against a
   // 431-holding fixture whose filtered view was mostly owned: 7 tiles on a
@@ -754,8 +884,8 @@ export function fetchPokemonDashboardGrid(args: {
       .range(from, to)
       .then(({ data, error: e, count }) => {
         if (e) throw e;
-        const rows = ((data ?? []) as PokemonCardImageRow[]).filter((r) => !ownedSet.has(r.id));
-        return { rows, total: count ?? 0 };
+        const all = (data ?? []) as PokemonCardImageRow[];
+        return { rows: all.filter((r) => !ownedSet.has(r.id)), total: count ?? 0, fetched: all.length };
       }) as Promise<DashboardGridQueryResult>;
   }
 

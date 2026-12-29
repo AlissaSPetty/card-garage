@@ -1,3 +1,5 @@
+import { stripTrailingCardNumber } from "../catalogTile";
+import { purchasesAllowed } from "../nativePlatform";
 /**
  * alertsModel.ts — pure derivations for the rebuilt Price Alerts page.
  *
@@ -21,6 +23,8 @@
  */
 
 import type { AlertSubscription } from "../useAlerts";
+import { formatMoney } from "../ui/Rows";
+import { fmtCents } from "../priceFormat";
 
 export type Direction = "up" | "down" | "flat";
 
@@ -96,47 +100,6 @@ export type AlertRow = {
   hasDown: boolean;
   lastTriggeredAt: string | null;
 };
-
-/**
- * A live BIN deal (from `market_deal_finder`) matched to an alerted card, so the
- * ALL tab can offer "Mark sold" on rows whose card currently has a deal listing.
- * An alert row alone carries no listing — this is what supplies the ebay item id
- * + BIN price the mark-sold call needs.
- */
-export type AlertDeal = {
-  cardId: string;
-  cardType: string;
-  ebayItemId: string | null;
-  binPriceCents: number;
-  /**
-   * `market_deal_finder.headline_discount_pct` — measured against the lower of
-   * the sold comp and the TCGplayer market, i.e. the same number DealCard's
-   * badge shows, so "biggest discount" means the same thing on every surface.
-   */
-  discountPct: number;
-};
-
-/**
- * One alert row = one card, but a card can have deals on several finishes /
- * multiple listings. Keep the biggest-discount one per card as the row's
- * mark-sold target (a listing with an ebay item id wins a tie, since one with
- * none cannot be verified).
- */
-export function bestDealByCard(deals: readonly AlertDeal[]): Map<string, AlertDeal> {
-  const map = new Map<string, AlertDeal>();
-  for (const d of deals) {
-    const cur = map.get(d.cardId);
-    if (cur == null) {
-      map.set(d.cardId, d);
-      continue;
-    }
-    const better =
-      d.discountPct > cur.discountPct ||
-      (d.discountPct === cur.discountPct && cur.ebayItemId == null && d.ebayItemId != null);
-    if (better) map.set(d.cardId, d);
-  }
-  return map;
-}
 
 export type AlertFilter = "all" | "hit" | "armed";
 
@@ -287,8 +250,8 @@ export function buildAlertRows(
 
     const row: AlertRow = {
       cardId,
-      name: meta?.name ?? "Card",
-      subtitle: [meta?.cardNumber, meta?.cardSet].filter(Boolean).join(" · ") || "—",
+      name: meta ? stripTrailingCardNumber(meta.name, meta.cardNumber) : "Card",
+      subtitle: [meta?.cardNumber, meta?.cardSet].filter(Boolean).join(", "),
       imageUrl: meta?.imageUrl ?? null,
       isSealed: isSealedCardNumber(meta?.cardNumber),
       currentPriceCents,
@@ -336,6 +299,21 @@ function sortRows(a: AlertRow, b: AlertRow): number {
   return (b.currentPriceCents ?? 0) - (a.currentPriceCents ?? 0);
 }
 
+/** Whole dollars without ".00", cents otherwise: a threshold is never rounded. */
+export function alertPrice(cents: number): string {
+  return cents % 100 === 0 ? formatMoney(cents) : fmtCents(cents);
+}
+
+/** "Drops to $200", "PSA 9 rises to $2,500", "Joins the 24 biggest movers". */
+export function alertLabel(a: AlertSubscription): string {
+  if (a.alert_kind === "hot_mover_enter") return "Joins the 24 biggest movers";
+  const words = alertSide(a.alert_kind) === "down" ? "Drops to" : "Rises to";
+  const price = a.threshold_cents != null ? alertPrice(a.threshold_cents) : "";
+  return a.grading_company != null
+    ? `${a.grading_company} ${a.grade} ${words.toLowerCase()} ${price}`
+    : `${words} ${price}`;
+}
+
 /**
  * Map a raw create-alert error to reader-friendly copy. A card can hold any
  * number of alerts, but the DB refuses an EXACT duplicate (same finish +
@@ -348,6 +326,7 @@ export function friendlyAlertError(message: string): string {
   if (m.includes("duplicate key") || m.includes("unique constraint")) {
     return "You already have that exact alert on this card.";
   }
+  if (!purchasesAllowed() && m.includes("upgrade")) return "Alerts are part of a paid plan.";
   return message;
 }
 
@@ -447,16 +426,16 @@ export function priceSuggestions(
   if (values.length > 0) {
     const last30 = values.slice(-30);
     if (side === "up") {
-      out.push({ label: "90D HIGH", cents: Math.round(Math.max(...values)) });
-      out.push({ label: "30D HIGH", cents: Math.round(Math.max(...last30)) });
+      out.push({ label: "90 day high", cents: Math.round(Math.max(...values)) });
+      out.push({ label: "30 day high", cents: Math.round(Math.max(...last30)) });
     } else {
-      out.push({ label: "90D LOW", cents: Math.round(Math.min(...values)) });
-      out.push({ label: "30D LOW", cents: Math.round(Math.min(...last30)) });
+      out.push({ label: "90 day low", cents: Math.round(Math.min(...values)) });
+      out.push({ label: "30 day low", cents: Math.round(Math.min(...last30)) });
     }
   }
   if (costBasisCents != null && costBasisCents > 0) {
-    if (side === "up") out.push({ label: "2× PAID", cents: costBasisCents * 2 });
-    else out.push({ label: "WHAT I PAID", cents: costBasisCents });
+    if (side === "up") out.push({ label: "Twice what you paid", cents: costBasisCents * 2 });
+    else out.push({ label: "What you paid", cents: costBasisCents });
   }
   // De-dup identical values (90D and 30D high often coincide on a short series).
   const seen = new Set<number>();

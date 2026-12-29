@@ -1,0 +1,39 @@
+/* Deals page and "Mark sold" (class prefix sd-). */
+.sd-tap { min-height: 44px; }
+.sd-sponsored { margin: 6px 0 0; font-size: 0.9rem; color: var(--cx-muted); }
+.sd-deals { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 32px; }
+@media (min-width: 800px) { .sd-deals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sd-deal { display: flex; gap: 14px; align-items: flex-start; padding: 16px 0; border-bottom: 1px solid var(--cx-line); }
+.sd-deal-art { flex: 0 0 104px; }
+.sd-deal-body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; font-variant-numeric: tabular-nums; }
+.sd-deal-body p { margin: 0; }
+.sd-deal-name { color: var(--cx-ink); font-weight: 700; font-size: 1.05rem; overflow-wrap: anywhere; text-decoration: none; }
+.sd-deal-price { font: 700 1.75rem/1.25 var(--font-display); color: var(--cx-ink); }
+.sd-deal-line, .sd-deal-meta { color: var(--cx-muted); }
+.sd-deal-save { color: var(--cx-up); font-weight: 700; }
+.sd-check {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1.5px solid var(--cx-link);
+  border-radius: 10px;
+  color: var(--cx-ink);
+  font-size: 0.95rem;
+}
+.sd-settling {
+  margin: 6px 0;
+  padding: 2px 10px;
+  border-radius: 99px;
+  background: var(--cx-tint);
+  color: var(--cx-ink);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.sd-deal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 10px; }
+.sd-deal-actions .cx-btn { margin: 0; }
+.sd-marksold { min-height: 44px; min-width: 44px; }
+.sd-sold { display: flex; flex-direction: column; align-items: flex-start; }
+.sd-sold-label { font-weight: 700; }
+.sd-foot { margin: 16px 0 0; color: var(--cx-muted); }

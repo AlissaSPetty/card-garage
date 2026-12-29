@@ -1,17 +1,11 @@
 import { useState } from "react";
 import { supabase } from "../supabaseClient";
-import { Button } from "../ui";
-import { IconEye, IconEyeOff, IconClose } from "../ui/icons";
-import {
-  friendlyError,
-  validateNewPassword,
-  MIN_PASSWORD_LENGTH,
-} from "../authErrors";
-import { passwordStrength } from "./settingsModel";
+import { Btn, Field } from "../ui";
+import { friendlyError, validateNewPassword } from "../authErrors";
+import PasswordFields from "./PasswordFields";
 
 /**
- * Inline change-password card (design 1b · CHANGE PASSWORD). Serves both a
- * first-time set (magic-link account, no current password) and a later change
+ * Change-password form, shown in a sheet. Serves both a first-time set (magic-link account, no current password) and a later change
  * with one form — the app never looks up which case it is (no-enumeration
  * constraint, docs/FRONTEND.md), so there is no "current password" field: proof
  * of recency comes from GoTrue's reauthentication nonce when it asks for it.
@@ -30,15 +24,11 @@ export default function ChangePasswordEditor({
 }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [show, setShow] = useState(false);
   const [nonce, setNonce] = useState("");
   const [needsNonce, setNeedsNonce] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const strength = passwordStrength(password);
-  const confirmMatches = confirm.length > 0 && confirm === password;
 
   async function submit(ev: React.FormEvent) {
     ev.preventDefault();
@@ -75,7 +65,7 @@ export default function ChangePasswordEditor({
         }
         setNeedsNonce(true);
         setNotice(
-          "For security, confirm it's you — we've emailed a 6-digit code. Enter it below and save again.",
+          "To check it’s you, we’ve emailed a 6-digit code. Enter it below and save again.",
         );
         return;
       }
@@ -86,113 +76,47 @@ export default function ChangePasswordEditor({
   }
 
   return (
-    <form className="cg-set-editor" onSubmit={submit} noValidate>
-      <label className="cg-set-field-label" htmlFor="set-pw-new">
-        New password
-      </label>
-      <div className="cg-set-input-wrap">
-        <input
-          id="set-pw-new"
-          className="cg-set-input"
-          type={show ? "text" : "password"}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="new-password"
+    <form onSubmit={submit} noValidate>
+      <PasswordFields
+        password={password}
+        confirm={confirm}
+        onPassword={setPassword}
+        onConfirm={setConfirm}
+        revealable
+        autoFocus
+      />
+
+      {needsNonce && (
+        <Field
+          label="6-digit code"
+          inputMode="numeric"
+          value={nonce}
+          onChange={(e) => setNonce(e.target.value)}
+          autoComplete="one-time-code"
+          placeholder="From your email"
+          hint="We only ask for a code if you signed in a while ago."
           autoFocus
           required
         />
-        <button
-          type="button"
-          className="cg-set-input-affordance"
-          onClick={() => setShow((s) => !s)}
-          aria-label={show ? "Hide password" : "Show password"}
-          aria-pressed={show}
-          title={show ? "Hide password" : "Show password"}
-        >
-          {show ? <IconEyeOff size={16} aria-hidden /> : <IconEye size={16} aria-hidden />}
-        </button>
-      </div>
-
-      {password.length > 0 && (
-        <div className="cg-set-strength" aria-hidden={false}>
-          <div className="cg-set-strength-bar">
-            {[0, 1, 2, 3].map((i) => (
-              <i
-                key={i}
-                className={
-                  "cg-set-strength-seg" +
-                  (i < strength.score ? ` is-on s${strength.score}` : "")
-                }
-              />
-            ))}
-          </div>
-          <span className={`cg-set-strength-label s${strength.score}`}>
-            {strength.label}
-          </span>
-        </div>
       )}
-
-      <label className="cg-set-field-label" htmlFor="set-pw-confirm">
-        Confirm new password
-      </label>
-      <div className="cg-set-input-wrap">
-        <input
-          id="set-pw-confirm"
-          className="cg-set-input"
-          type={show ? "text" : "password"}
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          autoComplete="new-password"
-          required
-        />
-        {confirmMatches && <span className="cg-set-input-ok" aria-hidden>✓</span>}
-      </div>
-
-      {needsNonce && (
-        <>
-          <label className="cg-set-field-label" htmlFor="set-pw-nonce">
-            6-digit code
-          </label>
-          <div className="cg-set-input-wrap">
-            <input
-              id="set-pw-nonce"
-              className="cg-set-input"
-              type="text"
-              inputMode="numeric"
-              value={nonce}
-              onChange={(e) => setNonce(e.target.value)}
-              autoComplete="one-time-code"
-              autoFocus
-              required
-            />
-          </div>
-        </>
-      )}
-
-      <p className="cg-set-hint">
-        At least {MIN_PASSWORD_LENGTH} characters with a number or symbol. You'll be
-        signed out of other devices.
-      </p>
 
       {notice && (
-        <p className="cg-set-notice" role="status">
+        <p className="cx-hint" role="status">
           {notice}
         </p>
       )}
       {error && (
-        <p className="cg-set-error" role="alert">
+        <p className="cx-error" role="alert">
           {error}
         </p>
       )}
 
-      <div className="cg-set-editor-actions">
-        <Button family="set" variant="ghost" onClick={onCancel} aria-label="Cancel" title="Cancel" className="cg-set-icon-btn">
-          <IconClose size={15} aria-hidden />
-        </Button>
-        <Button family="set" variant="primary" type="submit" disabled={busy}>
-          {busy ? "Saving…" : "Update password"}
-        </Button>
-      </div>
+      <Btn type="submit" block busy={busy}>
+        {busy ? "Saving…" : "Save new password"}
+      </Btn>
+      <Btn variant="quiet" block onClick={onCancel}>
+        Cancel
+      </Btn>
     </form>
   );
 }

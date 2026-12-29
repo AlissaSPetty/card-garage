@@ -1,4 +1,5 @@
 import { useEffect, type ReactElement } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
@@ -41,33 +42,28 @@ vi.mock("./searchSuggest", () => ({
   },
 }));
 
-// Isolate the page's own logic (two sections, paging, zero-result logging) —
-// CatalogGrid's internals are covered by its own suite.
-vi.mock("./CatalogGrid", () => ({
-  default: ({ isSealedMode, rows, totalRaw }: { isSealedMode: boolean; rows: unknown[]; totalRaw: number }) => (
-    <div data-testid={isSealedMode ? "sealed-grid" : "singles-grid"}>
-      {rows.length} rows / {totalRaw} total
-    </div>
+// Isolate the page's own logic (two sections, paging, zero-result logging):
+// tiles, the search field and the set data have their own suites.
+vi.mock("./ProductTile", () => ({
+  ProductTile: ({ row, box }: { row: { id: string }; box?: boolean }) => (
+    <div data-testid={box ? "box-tile" : "card-tile"}>{row.id}</div>
   ),
 }));
-
-vi.mock("./useCollection", () => ({
-  useCollectionQuantities: () => ({ data: {} }),
-  collectionKey: (id: string, f: string) => `${id}::${f}`,
+vi.mock("./useOwnedStepper", () => ({ useOwnedStepper: () => () => undefined }));
+vi.mock("./SearchCombobox", () => ({ SearchField: () => <input aria-label="Search" /> }));
+vi.mock("./useSetsDirectory", () => ({ useSetsDirectory: () => ({ groups: [], sets: [] }) }));
+let newestSet: string | null = null;
+let ownedError = false;
+vi.mock("./useSetData", () => ({
+  useNewestSetName: () => ({ data: newestSet }),
+  useSetCards: (name: string | null) => ({
+    data: name ? [{ id: "newest-card", tcgplayer_price_cents: 100 }] : [],
+  }),
+  useSetBoxes: (names: string[]) => ({ data: names.length ? [{ id: "newest-box" }] : [] }),
+  useOwnedIds: () => ({ ids: [], isPending: false, isError: ownedError, refetch: vi.fn() }),
 }));
-vi.mock("./useCollectionLots", () => ({
-  useQuickAdjustLot: () => ({ mutate: vi.fn() }),
-}));
-vi.mock("./useIsOperator", () => ({
-  useIsOperator: () => ({ isOperator: false, isOperatorReady: true }),
-}));
-vi.mock("./useSubscriptionTier", () => ({
-  useSubscriptionTier: () => ({ tier: "free" }),
-}));
-vi.mock("./SignInPrompt", () => ({
-  useSignInPrompt: () => ({ open: vi.fn(), element: null }),
-}));
-
+const openFeedback = vi.fn();
+vi.mock("./feedback", () => ({ openFeedback: () => openFeedback() }));
 beforeEach(() => {
   fetchSingles.mockReset();
   fetchSealed.mockReset();
@@ -75,7 +71,14 @@ beforeEach(() => {
   suggestEnabledCalls.length = 0;
   seenKeys.length = 0;
   suggestionFor = null;
+  newestSet = null;
+  ownedError = false;
+  openFeedback.mockReset();
 });
+
+/** The ids of the tiles on screen, cards or boxes. */
+const tiles = (kind: "card" | "box") => screen.queryAllByTestId(`${kind}-tile`).map((t) => t.textContent);
+const click = (role: "button" | "link", name: string | RegExp) => fireEvent.click(screen.getByRole(role, { name }));
 
 /** Every distinct location.key the router produced, in order (navigation count). */
 const seenKeys: string[] = [];
@@ -125,13 +128,13 @@ function HistoryButtons() {
 
 function harness(
   path: string,
-  opts: { state?: unknown; navTo?: { to: string; state?: unknown }; qc?: QueryClient } = {},
+  opts: { state?: unknown; navTo?: { to: string; state?: unknown }; qc?: QueryClient; session?: Session } = {},
 ): ReactElement {
   const qc = opts.qc ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return (
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[path]}>
-        <SearchPage session={null} theme="light" setTheme={() => {}} onSignOut={() => {}} />
+        <SearchPage session={opts.session ?? null} theme="light" setTheme={() => {}} onSignOut={() => {}} />
         <LocProbe />
         {opts.state !== undefined && <PushOnMount to={path} state={opts.state} />}
         {opts.navTo && <NavTo to={opts.navTo.to} state={opts.navTo.state} />}
@@ -142,28 +145,29 @@ function harness(
 }
 
 describe("SearchPage", () => {
-  it("shows Cards by default and switches to Sealed via the toggle, each counted", async () => {
+  it("has no price, trial or upgrade touchpoint, so nothing differs in the iPhone app", async () => {
+    newestSet = "SV08: Surging Sparks";
+    fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
+    fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 1 });
+    render(harness("/search?q=charizard"));
+    await waitFor(() => expect(tiles("card")).toEqual(["a"]));
+    expect(document.body.textContent).not.toMatch(/\$12|free for|a month|upgrade|trial|paid plan/i);
+    expect(screen.queryByRole("link", { name: /upgrade|plan/i })).toBeNull();
+  });
+
+  it("shows boxes and cards together, each with its own See all", async () => {
     fetchSingles.mockResolvedValue({ rows: [{ id: "a" }, { id: "b" }], total: 42 });
     fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 3 });
 
     render(harness("/search?q=charizard"));
 
-    // Cards tab active by default; sealed grid not mounted, but its tab shows a
-    // live count (both queries run regardless of which tab is visible).
-    await waitFor(() => {
-      expect(screen.getByTestId("singles-grid")).toHaveTextContent("2 rows / 42 total");
-    });
-    expect(screen.queryByTestId("sealed-grid")).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Sealed · 3/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Cards · 42/ })).toBeInTheDocument();
-    expect(screen.getByText(/Results for/)).toBeInTheDocument();
+    await waitFor(() => expect(tiles("card")).toEqual(["a", "b"]));
+    await waitFor(() => expect(tiles("box")).toEqual(["s1"]));
+    expect(screen.getByRole("link", { name: "See all 42 cards" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See all 3 boxes and packs" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
 
-    // Switching surfaces the sealed grid and hides the cards one.
-    fireEvent.click(screen.getByRole("tab", { name: /Sealed/ }));
-    expect(screen.getByTestId("sealed-grid")).toHaveTextContent("1 rows / 3 total");
-    expect(screen.queryByTestId("singles-grid")).not.toBeInTheDocument();
-
-    // singles searches by relevance, sealed by name
+    // singles searches by relevance, sealed by newest
     expect(fetchSingles).toHaveBeenCalledWith(
       expect.objectContaining({ filters: expect.objectContaining({ name: "charizard", sort: "relevance" }) }),
     );
@@ -185,57 +189,141 @@ describe("SearchPage", () => {
     );
   });
 
-  it("does not fetch or render sections without a query", async () => {
+  it("does not search without a query, and shows the newest set to start from", async () => {
+    newestSet = "SV08: Surging Sparks";
     render(harness("/search"));
-    expect(screen.getByText(/Type a card name/)).toBeInTheDocument();
-    expect(screen.queryByTestId("singles-grid")).not.toBeInTheDocument();
+    expect(tiles("card")).toEqual(["newest-card"]);
+    expect(tiles("box")).toEqual(["newest-box"]);
+    expect(screen.getByRole("textbox", { name: "Search" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /See the set/ })).toBeInTheDocument();
     expect(fetchSingles).not.toHaveBeenCalled();
     expect(fetchSealed).not.toHaveBeenCalled();
   });
 
-  it("restores the active tab, sealed filters and page from the URL", async () => {
-    fetchSingles.mockResolvedValue({ rows: [], total: 0 });
+  it("restores what is shown, box filters and how far you had loaded from the URL", async () => {
+    fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
     fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 20 });
 
     render(harness("/search?q=box&tab=sealed&scat=booster_box&ssort=price_high&spage=2"));
 
-    // Sealed tab is active from the URL (cards grid not mounted).
-    await waitFor(() => {
-      expect(screen.getByTestId("sealed-grid")).toBeInTheDocument();
-    });
-    expect(screen.queryByTestId("singles-grid")).not.toBeInTheDocument();
-
-    // The sealed query reflects every restored param.
+    await waitFor(() => expect(tiles("box")).toEqual(["s1"]));
+    expect(tiles("card")).toEqual([]);
     expect(fetchSealed).toHaveBeenCalledWith(
       expect.objectContaining({
-        page: 2,
-        filters: expect.objectContaining({
-          name: "box",
-          category: "booster_box",
-          sort: "price_high",
-        }),
+        page: 1,
+        pageSize: 48,
+        filters: expect.objectContaining({ name: "box", category: "booster_box", sort: "price_high" }),
       }),
     );
   });
 
-  it("writes the active tab into the URL when toggled (shareable/back-navigable)", async () => {
+  it("writes what is shown into the URL (shareable/back-navigable)", async () => {
     fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
-    fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+    fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 2 });
 
     render(harness("/search?q=charizard"));
 
-    await waitFor(() => {
-      expect(screen.getByTestId("singles-grid")).toBeInTheDocument();
-    });
-    // Default tab isn't written (absent = default).
+    await screen.findByRole("link", { name: "See all 2 boxes and packs" });
     expect(screen.getByTestId("loc")).not.toHaveTextContent("tab=");
 
-    fireEvent.click(screen.getByRole("tab", { name: /Sealed/ }));
-    await waitFor(() => {
-      expect(screen.getByTestId("loc")).toHaveTextContent("tab=sealed");
-    });
-    // q is preserved alongside the new tab param.
+    click("link", "See all 2 boxes and packs");
+    await waitFor(() => expect(screen.getByTestId("loc")).toHaveTextContent("tab=sealed"));
     expect(screen.getByTestId("loc")).toHaveTextContent("q=charizard");
+
+    click("button", "Remove Boxes only");
+    await waitFor(() => expect(screen.getByTestId("loc")).not.toHaveTextContent("tab="));
+  });
+
+  it("loads more with Show more rather than page numbers", async () => {
+    fetchSingles.mockResolvedValue({ rows: Array.from({ length: 24 }, (_, i) => ({ id: `c${i}` })), total: 60 });
+    fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+
+    render(harness("/search?q=charizard&tab=cards"));
+    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+
+    await waitFor(() => expect(fetchSingles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 48 })));
+    expect(screen.getByTestId("loc")).toHaveTextContent("cpage=2");
+  });
+
+  it("counts rows read, not rows left, for Show more under Missing", async () => {
+    fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 60, fetched: 24 });
+    render(harness("/search?q=charizard&tab=cards&cowned=not_owned"));
+    expect(await screen.findByRole("button", { name: "Show more" })).toBeInTheDocument();
+  });
+
+  it("reads past owned cards by itself, a limited number of times, then asks", async () => {
+    fetchSingles.mockImplementation(({ pageSize }: { pageSize: number }) =>
+      Promise.resolve({ rows: [], total: 900, fetched: pageSize }),
+    );
+    render(harness("/search?q=charizard&tab=cards&cowned=not_owned"));
+    expect(await screen.findByText(/You have all the cards we’ve checked so far/)).toBeInTheDocument();
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(fetchSingles.mock.calls.map((c) => c[0].pageSize)).toEqual([24, 144, 264]);
+    expect(screen.queryByText(/No match/)).toBeNull();
+    click("button", "Show more");
+    await waitFor(() => expect(fetchSingles).toHaveBeenLastCalledWith(expect.objectContaining({ pageSize: 384 })));
+  });
+
+  it("shows no Have or Missing list when the collection didn’t load", () => {
+    ownedError = true;
+    render(harness("/search?q=charizard&cowned=not_owned", { session: { user: { id: "u" } } as Session }));
+    expect(screen.getByRole("alert")).toHaveTextContent("We can’t show what you’ve collected");
+    expect(fetchSingles).not.toHaveBeenCalled();
+    expect(screen.queryByText(/No match/)).toBeNull();
+  });
+
+  it("keeps the boxes when only the cards fail, and tries just the cards again", async () => {
+    fetchSingles.mockRejectedValueOnce(new Error("x"));
+    fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
+    fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 1 });
+    render(harness("/search?q=charizard"));
+    expect(await screen.findByText("We can’t load the cards")).toBeInTheDocument();
+    expect(tiles("box")).toEqual(["s1"]);
+    click("button", "Try again");
+    await waitFor(() => expect(tiles("card")).toEqual(["a"]));
+    expect(fetchSealed).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps results on screen when a refresh fails, and one message when both sections fail", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    fetchSingles.mockResolvedValueOnce({ rows: [{ id: "a" }], total: 1 });
+    fetchSealed.mockResolvedValueOnce({ rows: [], total: 1 });
+    fetchSingles.mockRejectedValue(new Error("x"));
+    fetchSealed.mockRejectedValue(new Error("x"));
+    const { unmount } = render(harness("/search?q=charizard", { qc }));
+    await waitFor(() => expect(tiles("card")).toEqual(["a"]));
+    await act(() => qc.refetchQueries());
+    expect(fetchSingles).toHaveBeenCalledTimes(2);
+    expect(tiles("card")).toEqual(["a"]);
+    expect(screen.queryByText(/didn’t load|can’t load/)).toBeNull();
+    unmount();
+    render(harness("/search?q=mew"));
+    expect(await screen.findByText("Search didn’t load")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+  });
+
+  it("says nothing matched, offers the name without the number, and a way to report it", async () => {
+    newestSet = "SV08: Surging Sparks";
+    fetchSingles.mockResolvedValue({ rows: [], total: 0 });
+    fetchSealed.mockResolvedValue({ rows: [], total: 0 });
+
+    render(harness("/search?q=pikachu+999%2F999"));
+
+    expect(await screen.findByText("No match for that one", undefined, { timeout: 4000 })).toBeInTheDocument();
+    click("button", "Tell us a card is missing");
+    expect(openFeedback).toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: /See the set/ })).toBeInTheDocument();
+    click("button", /^Search for “pikachu”$/);
+    await waitFor(() => expect(screen.getByTestId("loc").textContent).toBe("/search?q=pikachu"));
+  });
+
+  it("shows the boxes when only boxes match, and never says nothing matched", async () => {
+    fetchSingles.mockResolvedValue({ rows: [], total: 0 });
+    fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 42 });
+    render(harness("/search?q=booster+bundle"));
+    await waitFor(() => expect(tiles("box")).toEqual(["s1"]));
+    await waitFor(() => expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ nameTier: 2 })));
+    expect(screen.queryByText("No match for that one")).not.toBeInTheDocument();
   });
 
   // ── Typo correction (fuzzy search phase 2) ────────────────────────────────
@@ -247,7 +335,7 @@ describe("SearchPage", () => {
 
       render(harness("/search?q=charizard"));
 
-      await waitFor(() => expect(screen.getByTestId("singles-grid")).toBeInTheDocument());
+      await waitFor(() => expect(tiles("card")).toEqual(["a"]));
       await new Promise((r) => setTimeout(r, 300));
 
       expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ nameTier: 0 }));
@@ -294,7 +382,7 @@ describe("SearchPage", () => {
 
       render(harness("/search?q=charizard"));
 
-      await waitFor(() => expect(screen.getByTestId("singles-grid")).toBeInTheDocument());
+      await waitFor(() => expect(tiles("card")).toEqual(["a"]));
       await new Promise((r) => setTimeout(r, 300));
       expect(suggestEnabledCalls.every((c) => c.enabled === false)).toBe(true);
       expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument();
@@ -325,7 +413,7 @@ describe("SearchPage", () => {
       const notice = await screen.findByText(/Showing results for/);
       expect(notice).toHaveTextContent("charizard");
       await waitFor(() =>
-        expect(screen.getByTestId("singles-grid")).toHaveTextContent("1 rows / 7 total"),
+        expect(tiles("card")).toEqual(["a"]),
       );
       // The URL still carries what the user typed — the correction is a view
       // over their query, not an edit of it.
@@ -379,7 +467,7 @@ describe("SearchPage", () => {
       // can render before that (legitimate) fetch fires, which read as a 4th
       // call and flaked CI (expected 4 to be 3).
       await waitFor(() =>
-        expect(screen.getByTestId("singles-grid")).toHaveTextContent("1 rows / 7 total"),
+        expect(tiles("card")).toEqual(["a"]),
       );
 
       const settled = fetchSingles.mock.calls.length;
@@ -402,7 +490,7 @@ describe("SearchPage", () => {
       render(harness("/search?q=charizrd"));
       await screen.findByText(/Showing results for/);
 
-      fireEvent.click(screen.getByRole("button", { name: /Search instead for/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^Search instead for/ }));
       await waitFor(() =>
         expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument(),
       );
@@ -411,7 +499,7 @@ describe("SearchPage", () => {
       await new Promise((r) => setTimeout(r, 300));
       expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument();
       expect(suggestEnabledCalls.at(-1)?.enabled).toBe(false);
-      expect(screen.getByTestId("singles-grid")).toHaveTextContent("0 rows / 0 total");
+      expect(screen.getByText("No match for that one")).toBeInTheDocument();
     });
   });
 
@@ -470,7 +558,7 @@ describe("SearchPage", () => {
           }),
         ),
       );
-      expect(screen.getByRole("button", { name: /Reset filters/i })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Remove Secret Rare" })).toBeEnabled();
     });
   });
 
@@ -486,8 +574,7 @@ describe("SearchPage", () => {
           expect.objectContaining({ exactName: "Pikachu ex" }),
         ),
       );
-      // Defaults to the Cards tab.
-      expect(screen.getByTestId("singles-grid")).toBeInTheDocument();
+      await waitFor(() => expect(tiles("card")).toEqual(["a"]));
       // Never asks the suggestion/ladder machinery anything in exact mode.
       expect(suggestEnabledCalls.every((c) => c.enabled === false)).toBe(true);
       expect(screen.queryByText(/Showing results for/)).not.toBeInTheDocument();
@@ -555,13 +642,13 @@ describe("SearchPage", () => {
           expect.objectContaining({ exactName: "Surging Sparks Elite Trainer Box" }),
         ),
       );
-      expect(screen.getByTestId("sealed-grid")).toBeInTheDocument();
+      await waitFor(() => expect(tiles("box")).toEqual(["s1"]));
       expect(screen.getByText(/Exact name:/)).toHaveTextContent("Surging Sparks Elite Trainer Box");
       // Cards: not exact, searched at tier 0 (the plain phrase), never climbing.
       await waitFor(() =>
         expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ exactName: undefined, nameTier: 0 })),
       );
-      await waitFor(() => expect(screen.getByRole("tab", { name: /Cards · 0/ })).toBeInTheDocument());
+      await new Promise((r) => setTimeout(r, 100));
       expect(fetchSingles.mock.calls.every(([a]) => (a as { nameTier: number }).nameTier === 0)).toBe(true);
       // Neither ladder (nor its typo-correction lookup) runs for a pick...
       expect(suggestEnabledCalls.every((c) => c.enabled === false)).toBe(true);
@@ -578,7 +665,7 @@ describe("SearchPage", () => {
       expect(screen.getByTestId("loc")).toHaveTextContent("/search?q=Surging+Sparks+Elite+Trainer+Box&tab=sealed");
     });
 
-    it("switching tabs pins exact to the section it was picked in", async () => {
+    it("changing what is shown keeps exact pinned to the section it was picked in", async () => {
       fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 29 });
       fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 10 });
 
@@ -587,144 +674,15 @@ describe("SearchPage", () => {
         expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ exactName: "Charizard ex" })),
       );
 
-      fireEvent.click(screen.getByRole("tab", { name: /Sealed/ }));
+      click("button", "Remove Cards only");
       expect(screen.getByTestId("loc")).toHaveTextContent("exact=cards");
+      expect(screen.getByText(/Exact name:/)).toBeInTheDocument();
+
+      // Boxes alone are not exact: no notice there.
+      fireEvent.click(await screen.findByRole("link", { name: "See all 10 boxes and packs" }));
       expect(screen.getByTestId("loc")).toHaveTextContent("tab=sealed");
-      // Sealed is NOT exact; no exact notice on the sealed tab.
       expect(fetchSealed).not.toHaveBeenCalledWith(expect.objectContaining({ exactName: "Charizard ex" }));
       expect(screen.queryByText(/Exact name:/)).not.toBeInTheDocument();
-
-      // Back on Cards, still exact.
-      fireEvent.click(screen.getByRole("tab", { name: /Cards/ }));
-      expect(screen.getByText(/Exact name:/)).toBeInTheDocument();
-    });
-  });
-
-  describe("auto tab: Cards empty after the whole ladder, Sealed has rows", () => {
-    const sealedRows = { rows: [{ id: "s1" }, { id: "s2" }], total: 42 };
-    const sealedTabSelected = () => screen.getByRole("tab", { name: /Sealed/ }).getAttribute("aria-selected") === "true";
-
-    it("lands on Sealed with no navigation (no history entry, no tab param), Cards · 0 still visible", async () => {
-      fetchSingles.mockResolvedValue({ rows: [], total: 0 });
-      fetchSealed.mockResolvedValue(sealedRows);
-      render(harness("/search?q=booster+bundle"));
-      await waitFor(() => expect(screen.getByTestId("sealed-grid")).toHaveTextContent("2 rows / 42 total"));
-      expect(sealedTabSelected()).toBe(true);
-      expect(screen.getByRole("tab", { name: /Cards · 0/ })).toBeInTheDocument();
-      // The whole ladder ran first (tiers 0, 1, 2 + the rescue lookup).
-      expect(fetchSingles.mock.calls.map((c) => (c[0] as { nameTier: number }).nameTier)).toEqual([0, 1, 2]);
-      expect(screen.getByTestId("loc").textContent).toBe("/search?q=booster+bundle");
-      expect(seenKeys).toHaveLength(1);
-    });
-
-    it("does not flip mid-ladder: while a later rung is still in flight, Cards stays", async () => {
-      fetchSingles.mockImplementation((a: { nameTier: number }) =>
-        a.nameTier < 2 ? Promise.resolve({ rows: [], total: 0 }) : new Promise(() => {}),
-      );
-      fetchSealed.mockResolvedValue(sealedRows);
-      render(harness("/search?q=booster+bundle"));
-      await waitFor(() =>
-        expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ nameTier: 2 })),
-      );
-      await waitFor(() => expect(screen.getByRole("tab", { name: /Sealed · 42/ })).toBeInTheDocument());
-      expect(screen.getByTestId("singles-grid")).toBeInTheDocument();
-      expect(sealedTabSelected()).toBe(false);
-    });
-
-    it("does not flip while the typo-correction lookup is still in flight", async () => {
-      fetchSingles.mockResolvedValue({ rows: [], total: 0 });
-      fetchSealed.mockResolvedValue(sealedRows);
-      suggestionFor = () => SUGGESTION_PENDING;
-      render(harness("/search?q=booster+bundle"));
-      await waitFor(() =>
-        expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ nameTier: 2 })),
-      );
-      await waitFor(() => expect(suggestEnabledCalls.some((c) => c.enabled)).toBe(true));
-      await new Promise((r) => setTimeout(r, 50));
-      expect(sealedTabSelected()).toBe(false);
-    });
-
-    it("does not flip when typo correction then finds cards", async () => {
-      fetchSingles.mockImplementation((a: { filters: { name: string } }) =>
-        Promise.resolve(a.filters.name === "charizard" ? { rows: [{ id: "c" }], total: 55 } : { rows: [], total: 0 }),
-      );
-      fetchSealed.mockResolvedValue(sealedRows);
-      suggestionFor = (q) => (q === "charizrd" ? { original: "charizrd", corrected: "charizard", rarityValues: [] } : null);
-      render(harness("/search?q=charizrd"));
-      await waitFor(() => expect(screen.getByTestId("singles-grid")).toHaveTextContent("1 rows / 55 total"));
-      expect(sealedTabSelected()).toBe(false);
-    });
-
-    it.each([
-      ["an explicit tab=cards param", "/search?q=booster+bundle&tab=cards", { rows: [], total: 0 }, sealedRows],
-      ["Cards has rows", "/search?q=charizard", { rows: [{ id: "c" }], total: 3 }, sealedRows],
-      ["Sealed is empty too", "/search?q=zzzznope", { rows: [], total: 0 }, { rows: [], total: 0 }],
-      ["an exact pick (exact=1, old link without tab)", "/search?q=Booster+Bundle&exact=1", { rows: [], total: 0 }, sealedRows],
-    ])("stays on Cards with %s", async (_label, path, singles, sealed) => {
-      fetchSingles.mockResolvedValue(singles);
-      fetchSealed.mockResolvedValue(sealed);
-      render(harness(path));
-      await waitFor(() => expect(fetchSealed).toHaveBeenCalled());
-      await waitFor(() => expect(screen.getByRole("tab", { name: /Sealed · \d+/ })).toBeInTheDocument());
-      await waitFor(() => expect(screen.getByRole("tab", { name: /Cards · \d+/ })).toBeInTheDocument());
-      // Give any (wrong) flip a chance to land.
-      await new Promise((r) => setTimeout(r, 50));
-      expect(screen.getByTestId("singles-grid")).toBeInTheDocument();
-      expect(sealedTabSelected()).toBe(false);
-    });
-
-    it("never flips back; a Cards click is explicit and sticks; a new term re-evaluates", async () => {
-      fetchSingles.mockImplementation((a: { filters: { name: string } }) =>
-        Promise.resolve(a.filters.name === "charizard" ? { rows: [{ id: "c" }], total: 55 } : { rows: [], total: 0 }),
-      );
-      fetchSealed.mockResolvedValue(sealedRows);
-      render(harness("/search?q=booster+bundle", { navTo: { to: "/search?q=charizard" } }));
-      await waitFor(() => expect(sealedTabSelected()).toBe(true));
-
-      // Explicit click on Cards: written out, so "absent = auto" cannot win.
-      fireEvent.click(screen.getByRole("tab", { name: /Cards/ }));
-      expect(screen.getByTestId("loc")).toHaveTextContent("tab=cards");
-      expect(screen.getByTestId("singles-grid")).toBeInTheDocument();
-      await new Promise((r) => setTimeout(r, 50));
-      expect(sealedTabSelected()).toBe(false);
-
-      // A new term (no tab param, as a fresh search) re-evaluates: cards found -> Cards.
-      fireEvent.click(screen.getByRole("button", { name: /^nav / }));
-      await waitFor(() => expect(screen.getByTestId("singles-grid")).toHaveTextContent("1 rows / 55 total"));
-      expect(sealedTabSelected()).toBe(false);
-    });
-
-    describe("scroll latch interplay", () => {
-      let scrollSpy: ReturnType<typeof vi.fn>;
-      beforeEach(() => {
-        scrollSpy = vi.fn();
-        Element.prototype.scrollIntoView = scrollSpy as unknown as Element["scrollIntoView"];
-      });
-
-      it("a plain typed search that auto-flips never scrolls", async () => {
-        fetchSingles.mockResolvedValue({ rows: [], total: 0 });
-        fetchSealed.mockResolvedValue(sealedRows);
-        render(harness("/search?q=booster+bundle"));
-        await waitFor(() => expect(sealedTabSelected()).toBe(true));
-        expect(scrollSpy).not.toHaveBeenCalled();
-      });
-
-      it("with a latch armed, the flip neither scrolls by itself nor counts as a navigation", async () => {
-        let resolveSealed!: (v: unknown) => void;
-        fetchSingles.mockResolvedValue({ rows: [], total: 0 });
-        fetchSealed.mockReturnValue(new Promise((r) => (resolveSealed = r)));
-        render(harness("/search?q=booster+bundle", { state: { scrollToResults: true } }));
-        expect(scrollSpy).toHaveBeenCalledTimes(1);
-        // Cards lands (empty, ladder finished) -> the latch's one re-assert.
-        await waitFor(() => expect(fetchSingles).toHaveBeenCalledWith(expect.objectContaining({ nameTier: 2 })));
-        await waitFor(() => expect(scrollSpy).toHaveBeenCalledTimes(2));
-        const keys = seenKeys.length;
-        resolveSealed(sealedRows);
-        await waitFor(() => expect(sealedTabSelected()).toBe(true));
-        await new Promise((r) => setTimeout(r, 50));
-        expect(scrollSpy).toHaveBeenCalledTimes(2);
-        expect(seenKeys).toHaveLength(keys);
-      });
     });
   });
 
@@ -747,7 +705,7 @@ describe("SearchPage", () => {
       expect(scrollSpy).toHaveBeenCalledTimes(1);
       const target = scrollSpy.mock.contexts[0] as HTMLElement;
       expect(target.className).toBe("search-results");
-      expect(target.contains(screen.getByTestId("singles-grid"))).toBe(true);
+      expect(target).toBe(screen.getByRole("region", { name: "Search results" }));
       expect(scrollSpy.mock.calls[0][0]).toMatchObject({ block: "start" });
 
       resolve({ rows: [{ id: "a" }], total: 19 });
@@ -758,7 +716,7 @@ describe("SearchPage", () => {
       fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
       fetchSealed.mockResolvedValue({ rows: [], total: 0 });
       render(harness("/search?q=Mewtwo&exact=1&tab=cards", { state: { scrollToResults: true } }));
-      const region = screen.getByRole("region", { name: "Card results" });
+      const region = screen.getByRole("region", { name: "Search results" });
       expect(document.activeElement).toBe(region);
       expect(region.getAttribute("tabindex")).toBe("-1");
     });
@@ -774,7 +732,7 @@ describe("SearchPage", () => {
           navTo: { to: "/search?q=char&tab=cards", state: { scrollToResults: true } },
         }),
       );
-      await waitFor(() => expect(screen.getByTestId("singles-grid")).toHaveTextContent("1 rows / 22 total"));
+      await waitFor(() => expect(tiles("card")).toEqual(["a"]));
       expect(scrollSpy).not.toHaveBeenCalled();
 
       // Same query key -> the section is already landed at navigation time.
@@ -801,7 +759,7 @@ describe("SearchPage", () => {
           expect.objectContaining({ filters: expect.objectContaining({ sort: expect.stringMatching(/^name_/) }) }),
         ),
       );
-      await waitFor(() => expect(screen.getByTestId("singles-grid")).toHaveTextContent("1 rows / 22 total"));
+      await waitFor(() => expect(tiles("card")).toEqual(["a"]));
       expect(scrollSpy).toHaveBeenCalledTimes(1);
     });
 
@@ -813,7 +771,7 @@ describe("SearchPage", () => {
           navTo: { to: "/search?q=Charizard+ex&exact=1&tab=cards", state: { scrollToResults: true } },
         }),
       );
-      await waitFor(() => expect(screen.getByTestId("singles-grid")).toHaveTextContent("22 total"));
+      await waitFor(() => expect(tiles("card")).toEqual(["a"]));
 
       let resolve!: (v: unknown) => void;
       fetchSingles.mockReturnValue(new Promise((r) => (resolve = r)));
@@ -838,7 +796,7 @@ describe("SearchPage", () => {
           navTo: { to: "/search?q=Charizard+ex&exact=1&tab=cards", state: { scrollToResults: true } },
         }),
       );
-      await waitFor(() => expect(screen.getByTestId("singles-grid")).toHaveTextContent("22 total"));
+      await waitFor(() => expect(tiles("card")).toEqual(["a"]));
 
       let resolve!: (v: unknown) => void;
       fetchSingles.mockReturnValue(new Promise((r) => (resolve = r)));
@@ -849,7 +807,7 @@ describe("SearchPage", () => {
       // Keyboard scrolling (PageDown) counts as the user taking over.
       fireEvent.keyDown(window, { key: "PageDown" });
       resolve({ rows: [{ id: "b" }], total: 29 });
-      await waitFor(() => expect(screen.getByTestId("singles-grid")).toHaveTextContent("29 total"));
+      await waitFor(() => expect(tiles("card")).toEqual(["b"]));
       expect(scrollSpy).toHaveBeenCalledTimes(1);
     });
 
@@ -857,7 +815,7 @@ describe("SearchPage", () => {
       fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 22 });
       fetchSealed.mockResolvedValue({ rows: [], total: 0 });
       render(harness("/search?q=char&cpage=2&spage=3", { navTo: { to: "/search?q=charizard&cpage=2&spage=3" } }));
-      await waitFor(() => expect(screen.getByTestId("singles-grid")).toHaveTextContent("22 total"));
+      await waitFor(() => expect(tiles("card")).toEqual(["a"]));
       fireEvent.click(screen.getByRole("button", { name: /^nav / }));
       await waitFor(() => expect(screen.getByTestId("loc")).toHaveTextContent("/search?q=charizard"));
       expect(screen.getByTestId("loc").textContent).toBe("/search?q=charizard");
@@ -876,8 +834,7 @@ describe("SearchPage", () => {
         land: async () => {
           resolveSingles({ rows: [{ id: "a" }], total: 19 });
           resolveSealed({ rows: [{ id: "s" }], total: 3 });
-          await waitFor(() => expect(screen.getByRole("tab", { name: /Cards · 19/ })).toBeInTheDocument());
-          await waitFor(() => expect(screen.getByRole("tab", { name: /Sealed · 3/ })).toBeInTheDocument());
+          await waitFor(() => expect(tiles("card").length + tiles("box").length).toBeGreaterThan(0));
         },
       };
     }
@@ -920,12 +877,12 @@ describe("SearchPage", () => {
       expect(scrollSpy).toHaveBeenCalledTimes(1);
     });
 
-    it("C6: any other navigation (a tab click) disarms it", async () => {
+    it("C6: any other navigation (a filter change) disarms it", async () => {
       const { land } = await armedPick();
-      // A click on the tab is the user moving on; fireEvent.click sends no
+      // Removing the chip is the user moving on; fireEvent.click sends no
       // pointerdown, so only the navigation disarm is under test here.
-      fireEvent.click(screen.getByRole("tab", { name: /Sealed/ }));
-      expect(screen.getByTestId("loc")).toHaveTextContent("tab=sealed");
+      click("button", "Remove Cards only");
+      expect(screen.getByTestId("loc")).not.toHaveTextContent("tab=");
       await land();
       expect(scrollSpy).toHaveBeenCalledTimes(1);
     });
@@ -934,12 +891,12 @@ describe("SearchPage", () => {
       fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 19 });
       fetchSealed.mockResolvedValue({ rows: [{ id: "s" }], total: 3 });
       render(harness("/search?q=Pikachu+ex&exact=1&tab=cards", { state: { scrollToResults: true } }));
-      await waitFor(() => expect(screen.getByRole("tab", { name: /Cards · 19/ })).toBeInTheDocument());
+      await waitFor(() => expect(tiles("card")).toEqual(["a"]));
       const afterPick = scrollSpy.mock.calls.length;
       expect(afterPick).toBeGreaterThanOrEqual(1);
 
-      // The user moves on (tab switch = a new entry), focus elsewhere...
-      fireEvent.click(screen.getByRole("tab", { name: /Sealed/ }));
+      // The user moves on (a filter change = a new entry), focus elsewhere...
+      click("button", "Remove Cards only");
       const back = screen.getByRole("button", { name: "history-back" });
       back.focus();
       // ...then Back onto the pick's entry: state is still on that entry.
@@ -979,7 +936,7 @@ describe("SearchPage", () => {
             navTo: { to: "/search?q=char&tab=cards", state: { scrollToResults: true } },
           }),
         );
-        await waitFor(() => expect(screen.getByTestId("singles-grid")).toHaveTextContent("22 total"));
+        await waitFor(() => expect(tiles("card")).toEqual(["a"]));
         fireEvent.click(screen.getByRole("button", { name: /^nav / }));
         expect(scrollSpy).toHaveBeenCalledTimes(1);
       }
@@ -1026,11 +983,11 @@ describe("SearchPage", () => {
       fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
       fetchSealed.mockResolvedValue({ rows: [], total: 0 });
       render(harness("/search?q=charizard"));
-      await waitFor(() => expect(screen.getByTestId("singles-grid")).toHaveTextContent("1 rows"));
+      await waitFor(() => expect(tiles("card")).toEqual(["a"]));
       expect(scrollSpy).not.toHaveBeenCalled();
     });
 
-    it("scrolls on 'View more' to the sealed tab, and again on a re-pick while already on /search (no remount)", async () => {
+    it("scrolls on 'See all' for boxes, and again on a re-pick while already on /search (no remount)", async () => {
       fetchSingles.mockResolvedValue({ rows: [{ id: "a" }], total: 1 });
       fetchSealed.mockResolvedValue({ rows: [{ id: "s1" }], total: 37 });
 
@@ -1041,13 +998,13 @@ describe("SearchPage", () => {
         }),
       );
       expect(scrollSpy).toHaveBeenCalled();
-      expect((scrollSpy.mock.contexts[0] as HTMLElement).contains(screen.getByTestId("sealed-grid"))).toBe(true);
-      await waitFor(() => expect(screen.getByTestId("sealed-grid")).toHaveTextContent("1 rows / 37 total"));
+      expect((scrollSpy.mock.contexts[0] as HTMLElement).className).toBe("search-results");
+      await waitFor(() => expect(tiles("box")).toEqual(["s1"]));
 
       scrollSpy.mockClear();
       fireEvent.click(screen.getByRole("button", { name: /^nav / }));
       await waitFor(() => expect(scrollSpy).toHaveBeenCalled());
-      expect((scrollSpy.mock.contexts[0] as HTMLElement).contains(screen.getByTestId("singles-grid"))).toBe(true);
+      expect((scrollSpy.mock.contexts[0] as HTMLElement).className).toBe("search-results");
     });
   });
 });

@@ -71,13 +71,6 @@ export async function fetchSeriesGroups(): Promise<SeriesGroup[]> {
   return seriesGroupsFromRpc(data);
 }
 
-export function seriesGroupsByTier(
-  groups: SeriesGroup[],
-  tier: SeriesTier,
-): SeriesGroup[] {
-  return groups.filter((g) => g.tier === tier);
-}
-
 export function findSeriesGroup(
   groups: SeriesGroup[],
   groupKey: string,
@@ -97,18 +90,3 @@ export function seriesValuesForGroup(groups: SeriesGroup[], groupKey: string): s
   return findSeriesGroup(groups, groupKey)?.seriesValues ?? [];
 }
 
-/**
- * Set-label cleanup inside a group. Only Sun & Moon and XY strip a prefix, and
- * only because every one of their set names repeats the era ("SM - Lost
- * Thunder" inside a dropdown already labelled Sun & Moon) — that is exactly
- * what stripSmPrefix/stripXyPrefix did before groups existed.
- *
- * Deliberately NOT generalized to every group: "ME05: Pitch Black" and "SV10:
- * Destined Rivals" carry a set NUMBER in the prefix that sellers navigate by,
- * so stripping it there would lose information rather than noise.
- */
-export function setLabelForGroup(groupKey: string, cardSet: string): string {
-  if (groupKey === "sm") return cardSet.replace(/^SM\s*-\s*/i, "").replace(/^SM\s+/i, "").trim();
-  if (groupKey === "xy") return cardSet.replace(/^XY\s*-\s*/i, "").replace(/^XY\s+/i, "").trim();
-  return cardSet;
-}

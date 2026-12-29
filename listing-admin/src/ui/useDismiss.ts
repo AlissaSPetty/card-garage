@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import { pushLayer } from "./modalLayer";
 
 /**
  * The one place the app's "dismiss this floating layer" behaviour lives.
@@ -49,6 +50,7 @@ export function useDismiss({
 }): void {
   useEffect(() => {
     if (!active) return;
+    const popLayer = pushLayer();
     const onPointerDown = (ev: PointerEvent) => {
       const target = ev.target as Node;
       if (ref.current?.contains(target)) return;
@@ -70,6 +72,7 @@ export function useDismiss({
     if (closeOnScroll) window.addEventListener("scroll", onReposition, true);
     window.addEventListener("resize", onReposition);
     return () => {
+      popLayer();
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("keydown", onKeyDown);
       if (closeOnScroll) window.removeEventListener("scroll", onReposition, true);
