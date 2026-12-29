@@ -168,7 +168,7 @@ describe("Unlock", () => {
   it("in the iPhone app says one neutral line: no price, trial or link", () => {
     native.purchasesAllowed = false;
     const { container } = unlock();
-    expect(container).toHaveTextContent(/^This is part of a paid plan\.$/);
+    expect(container).toHaveTextContent(/^Part of a paid plan$/);
     expect(container.querySelector("a, button")).toBeNull();
   });
 });

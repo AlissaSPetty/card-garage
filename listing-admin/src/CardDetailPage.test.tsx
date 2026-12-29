@@ -3,7 +3,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AddCardProvider } from "./addCard";
 import CardDetailPage from "./CardDetailPage";
+import { ToastProvider } from "./toast";
+
+// Recharts can't lay out in jsdom; what matters here is who gets the chart.
+vi.mock("./PriceHistoryChart", () => ({
+  default: (p: { finish?: string; grade?: string }) => <div data-testid="chart">{p.grade ?? p.finish ?? "all"}</div>,
+}));
+
+const mockRpc = vi.fn();
 
 // ---------------------------------------------------------------------------
 // Supabase mock
@@ -16,6 +25,7 @@ const mockRemoveChannel = vi.fn();
 vi.mock("./supabaseClient", () => ({
   supabase: {
     from: (...args: unknown[]) => mockFrom(...args),
+    rpc: (...args: unknown[]) => mockRpc(...args),
     functions: { invoke: (...args: unknown[]) => mockInvoke(...args) },
     channel: (...args: unknown[]) => mockChannel(...args),
     removeChannel: (...args: unknown[]) => mockRemoveChannel(...args),
@@ -102,7 +112,7 @@ function queryBuilder(response: QueryResponse | Promise<QueryResponse>) {
       onRejected?: (reason: unknown) => unknown,
     ) => promise.then(onFulfilled, onRejected),
   };
-  for (const method of ["select", "eq", "neq", "not", "is", "in", "ilike", "gte", "order", "limit", "range"]) {
+  for (const method of ["select", "eq", "neq", "not", "is", "or", "lte", "lt", "gt", "match", "in", "ilike", "gte", "order", "limit", "range"]) {
     builder[method] = (...args: unknown[]) => {
       (builder.calls as [string, unknown[]][]).push([method, args]);
       return builder;
@@ -118,6 +128,7 @@ function buildFromMock({
   soldError = null as { message: string } | null,
   observations = [] as unknown[],
   observedSales = [] as unknown[],
+  storedListings = [] as unknown[],
   gradedSummaries = [] as unknown[],
   // Alerts/history/graded prices are tier-gated. Default the mock to a paid
   // tier so the pre-gating tests keep exercising the unlocked paths; the
@@ -137,11 +148,11 @@ function buildFromMock({
     if (table === "market_rss_active_observations") {
       return queryBuilder({ data: observations, error: null });
     }
+    if (table === "market_rss_cards") {
+      return queryBuilder({ data: storedListings, error: null });
+    }
     if (table === "graded_card_sold_summaries") {
       return queryBuilder({ data: gradedSummaries, error: null });
-    }
-    if (table === "listing_catalog_meta") {
-      return queryBuilder({ data: { updated_at: "2024-01-01T00:00:00Z" }, error: null });
     }
     if (table === "billing_subscriptions") {
       return queryBuilder({ data: { tier }, error: null });
@@ -155,27 +166,21 @@ function buildFromMock({
 
 const session = { user: { id: "u1", email: "tester@example.com" } } as Session;
 
-function renderPage(sessionOverride: Session | null = session) {
+function renderPage(sessionOverride: Session | null = session, search = "") {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[`/cards/${CARD_ID}`]}>
-        <Routes>
-          <Route
-            path="/cards/:cardId"
-            element={
-              <CardDetailPage
-                session={sessionOverride}
-                theme="light"
-                setTheme={() => {}}
-                onSignOut={() => {}}
-              />
-            }
-          />
-        </Routes>
-      </MemoryRouter>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[`/card/${CARD_ID}${search}`]}>
+          <AddCardProvider session={sessionOverride}>
+            <Routes>
+              <Route path="/card/:cardId" element={<CardDetailPage session={sessionOverride} />} />
+            </Routes>
+          </AddCardProvider>
+        </MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -185,6 +190,7 @@ function renderPage(sessionOverride: Session | null = session) {
 // ---------------------------------------------------------------------------
 beforeEach(() => {
   mockFrom.mockImplementation(buildFromMock());
+  mockRpc.mockImplementation(() => queryBuilder({ data: null, error: null }));
   mockInvoke.mockResolvedValue(DEFAULT_INVOKE_RESPONSE);
   mockChannel.mockImplementation(channelStub);
   mockRemoveChannel.mockResolvedValue(undefined);
@@ -198,221 +204,184 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
-describe("CardDetailPage — card metadata", () => {
-  it("shows skeleton placeholders before card data arrives", () => {
-    // Card resolves eventually; check the initial render state
+const RECENT_RELEASE = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+const BOX = {
+  ...MOCK_CARD,
+  name: "Base Set Booster Box",
+  card_number: null as unknown as string,
+  rarity: null as unknown as string,
+};
+const OBSERVED_SALE = {
+  quantity: 1,
+  observed_at: new Date(Date.now() - 86_400_000).toISOString(),
+  price_cents: 999,
+  card_type: "Normal",
+  method: "qty_delta",
+};
+const TWO_VERSIONS = {
+  ...MOCK_CARD,
+  tcgplayer_prices_by_finish: {
+    Normal: { market_cents: 250, low_cents: 200, high_cents: 300, direct_cents: 240 },
+    Holofoil: { market_cents: 500, low_cents: 400, high_cents: 600, direct_cents: 490 },
+  },
+};
+const listing = (n: number, cents: number, finish = "Normal") => ({
+  id: `bin-${n}`,
+  card_type: finish,
+  average_price_cents: cents,
+  updated_at: new Date().toISOString(),
+  listing_url: `https://www.ebay.com/itm/${n}`,
+  price_cents_history: [cents],
+  ebay_item_id: `v1|${n}|0`,
+  rss_title: `Charizard listing ${n}`,
+});
+
+/** The page is ready once the card's name is up. */
+const ready = (name = "Charizard") => screen.findByRole("heading", { level: 1, name });
+const section = (name: string) => screen.getByRole("region", { name });
+const given = (over: Parameters<typeof buildFromMock>[0]) => mockFrom.mockImplementation(buildFromMock(over));
+
+describe("CardDetailPage: the card", () => {
+  it("holds the page's place while the card loads", () => {
     mockFrom.mockImplementation(() => queryBuilder(new Promise(() => {})));
     mockInvoke.mockReturnValue(new Promise(() => {}));
-
-    const { container } = renderPage();
-    expect(container.querySelector(".skeleton-block")).toBeInTheDocument();
+    renderPage();
+    expect(screen.getByRole("heading", { name: "Loading card" })).toBeInTheDocument();
   });
 
-  it("renders card name after load", async () => {
+  it("shows name, set, number, rarity and artist, and a way back to the set", async () => {
     renderPage();
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Charizard" })).toBeInTheDocument();
-    });
+    await ready();
+    expect(screen.getByText("Base Set, 4/102")).toBeInTheDocument();
+    const about = section("About this card");
+    expect(within(about).getByText("Rare Holo")).toBeInTheDocument();
+    expect(within(about).getByText("Mitsuhiro Arita")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Base Set" })).toBeInTheDocument();
   });
 
-  it("renders series, set, and card number", async () => {
+  it("says so when there is no such card", async () => {
+    given({ card: null });
     renderPage();
-    // Series renders in both the tags row and the meta grid
-    await waitFor(() => {
-      expect(screen.getAllByText("Base Set Series").length).toBeGreaterThanOrEqual(1);
-    });
-    // Use regex to match set label without colliding with series text
-    expect(screen.getAllByText(/Base Set/).length).toBeGreaterThanOrEqual(1);
-    // Card number renders in both the art overlay and the tag row
-    expect(screen.getAllByText("4/102").length).toBeGreaterThanOrEqual(1);
+    expect(await screen.findByText("We can’t find that card")).toBeInTheDocument();
   });
 
-  it("renders rarity", async () => {
+  it("offers a retry when the card doesn't load, without the server's words", async () => {
+    given({ card: null, cardError: { message: "relation does not exist" } });
     renderPage();
-    await waitFor(() => {
-      expect(screen.getByText("Rare Holo")).toBeInTheDocument();
-    });
+    expect(await screen.findByText("This card didn’t load")).toBeInTheDocument();
+    expect(screen.queryByText(/relation does not exist/)).toBeNull();
+    given({});
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    await ready();
+  });
+
+  it("opens the art full screen; Close and Escape both leave it", async () => {
+    renderPage();
+    await ready();
+    const art = screen.getByRole("button", { name: "See Charizard full screen" });
+    fireEvent.click(art);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(art);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 
-describe("CardDetailPage — market overview (sold comps)", () => {
-  it("shows finish labels in the market overview when multiple finishes are active", async () => {
-    // Finish labels only render with >1 active finish in the source-card layout
-    mockFrom.mockImplementation(
-      buildFromMock({
-        card: {
-          ...MOCK_CARD,
-          tcgplayer_prices_by_finish: {
-            Normal: { market_cents: 250, low_cents: 200, high_cents: 300, direct_cents: 240 },
-            Holofoil: { market_cents: 500, low_cents: 400, high_cents: 600, direct_cents: 490 },
-          },
+describe("CardDetailPage: prices", () => {
+  it("leads with TCGplayer and shows eBay sales beside it", async () => {
+    renderPage();
+    await ready();
+    expect(await screen.findByText("TCGplayer price")).toBeInTheDocument();
+    expect(await screen.findByText("Average eBay sale")).toBeInTheDocument();
+    expect(screen.getAllByText("$2.50").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("lets you choose a version, and the price follows", async () => {
+    given({ card: TWO_VERSIONS });
+    renderPage();
+    await ready();
+    expect(screen.getByText("TCGplayer price").parentElement).toHaveTextContent("$2.50");
+    fireEvent.click(within(screen.getByRole("group", { name: "Version" })).getByText("Holo"));
+    expect(screen.getByText("TCGplayer price").parentElement).toHaveTextContent("$5");
+    // Holo has no eBay row at all: not checked, which is not the same as none sold.
+    expect(screen.getByText("Not checked yet")).toBeInTheDocument();
+  });
+
+  it("says no sales yet when we looked and found none", async () => {
+    given({
+      soldComps: [{ ...MOCK_SOLD_COMPS[0], average_price_cents: null, sample_size: 0, last_checked_at: "2024-01-01T00:00:00Z" }],
+    });
+    renderPage();
+    await ready();
+    expect(await screen.findByText("No eBay sales yet")).toBeInTheDocument();
+    expect(screen.queryByText("Average eBay sale")).toBeNull();
+  });
+
+  it("never calls an asking price a sale", async () => {
+    given({
+      soldComps: [{ ...MOCK_SOLD_COMPS[0], average_price_cents: 777, sample_size: 4, source: "browse_estimate" }],
+    });
+    renderPage();
+    await ready();
+    const asking = await screen.findByText("Sellers are asking");
+    expect(asking.closest(".cx-row")).toHaveTextContent("$7.77");
+    expect(asking.closest(".cx-row")).toHaveTextContent("Not a sale");
+    expect(screen.queryByText("Average eBay sale")).toBeNull();
+    expect(screen.getAllByText("$7.77")).toHaveLength(1);
+  });
+});
+
+describe("CardDetailPage: new releases", () => {
+  it("says prices are still settling, and only then", async () => {
+    given({ card: { ...MOCK_CARD, set_release_date: RECENT_RELEASE } });
+    renderPage();
+    await ready();
+    expect(await screen.findByText("Day 3 of 60")).toBeInTheDocument();
+    cleanup();
+    given({});
+    renderPage();
+    await ready();
+    expect(screen.queryByText(/of 60/)).toBeNull();
+  });
+
+  it("leads with the last sale while settling, and keeps the average below", async () => {
+    given({
+      card: { ...MOCK_CARD, set_release_date: RECENT_RELEASE },
+      soldComps: [
+        {
+          ...MOCK_SOLD_COMPS[0],
+          source: "observed",
+          average_price_cents: 270,
+          most_recent_sold_price_cents: 311,
+          most_recent_sold_end_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
         },
-      }),
-    );
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getAllByText("Normal").length).toBeGreaterThanOrEqual(1);
+      ],
     });
-    expect(screen.getAllByText("Holo").length).toBeGreaterThanOrEqual(1);
+    renderPage();
+    await ready();
+    const line = await screen.findByText("Last eBay sale");
+    expect(line).toHaveTextContent("$3.11");
+    expect(screen.getByText("Average eBay sale").closest(".cx-row")).toHaveTextContent("$2.70");
   });
 
-  it("shows formatted sold average price", async () => {
+  it("a settled card has no last-sale line", async () => {
     renderPage();
-    await waitFor(() => {
-      // $2.50 appears in the eBay sold column; TCGplayer column may also show it
-      expect(screen.getAllByText("$2.50").length).toBeGreaterThanOrEqual(1);
-    });
+    await ready();
+    await screen.findByText("Average eBay sale");
+    expect(screen.queryByText("Last eBay sale")).toBeNull();
   });
 
-  it("shows 'Not individually sold' when checked but sample size is zero", async () => {
-    mockFrom.mockImplementation(
-      buildFromMock({
-        soldComps: [
-          {
-            ...MOCK_SOLD_COMPS[0],
-            sample_size: 0,
-            last_checked_at: "2024-01-01T00:00:00Z",
-          },
-        ],
-      }),
-    );
+  it("marks a sale from release week", async () => {
+    given({ card: { ...MOCK_CARD, set_release_date: RECENT_RELEASE }, observedSales: [OBSERVED_SALE] });
     renderPage();
-    await waitFor(() => {
-      expect(screen.getByText(/Not individually sold/)).toBeInTheDocument();
-    });
+    await ready();
+    const sales = await screen.findByRole("region", { name: "Recent eBay sales" });
+    expect(sales).toHaveTextContent("$9.99");
+    expect(sales).toHaveTextContent("Release week");
   });
 
-  it("shows TCGplayer price in market overview", async () => {
-    renderPage();
-    await waitFor(() => {
-      // $2.50 appears twice: once for sold comps, once for TCGplayer
-      const cells = screen.getAllByText("$2.50");
-      expect(cells.length).toBeGreaterThanOrEqual(2);
-    });
-  });
-
-  it("shows 'No sold comp data yet' when there are no sold comps", async () => {
-    mockFrom.mockImplementation(buildFromMock({ soldComps: [] }));
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText(/No sold comp data yet/)).toBeInTheDocument();
-    });
-  });
-
-  it("shows em-dash for a finish with no sold comp", async () => {
-    // Card has Normal+Holo prices but sold comp only for Normal
-    mockFrom.mockImplementation(
-      buildFromMock({
-        card: {
-          ...MOCK_CARD,
-          tcgplayer_prices_by_finish: {
-            Normal: { market_cents: 250, low_cents: 200, high_cents: 300, direct_cents: 240 },
-            Holofoil: { market_cents: 500, low_cents: 400, high_cents: 600, direct_cents: 490 },
-          },
-        },
-      }),
-    );
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Charizard" })).toBeInTheDocument();
-    });
-    // Holo finish has no sold comp → "—" in the eBay sold column
-    const dashes = screen.getAllByText("—");
-    expect(dashes.length).toBeGreaterThan(0);
-  });
-});
-
-describe("CardDetailPage — price discovery (A.1)", () => {
-  const RECENT_RELEASE = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
-
-  it("shows the price-discovery chip in the Market Overview head for a recently released card", async () => {
-    mockFrom.mockImplementation(
-      buildFromMock({ card: { ...MOCK_CARD, set_release_date: RECENT_RELEASE } }),
-    );
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText("Price discovery · day 3")).toBeInTheDocument();
-    });
-  });
-
-  it("shows no chip for a settled card (set_release_date null)", async () => {
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Charizard" })).toBeInTheDocument();
-    });
-    expect(screen.queryByText(/Price discovery/)).toBeNull();
-    expect(screen.queryByText("Presale")).toBeNull();
-  });
-
-  it("leads the eBay Sold headline with the last sale when recent and in window", async () => {
-    mockFrom.mockImplementation(
-      buildFromMock({
-        card: { ...MOCK_CARD, set_release_date: RECENT_RELEASE },
-        soldComps: [
-          {
-            ...MOCK_SOLD_COMPS[0],
-            average_price_cents: 1000,
-            most_recent_sold_price_cents: 2500,
-            most_recent_sold_end_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
-          },
-        ],
-      }),
-    );
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText(/\$25\.00/)).toBeInTheDocument();
-    });
-    expect(screen.getByText(/last sale, 2 days ago/)).toBeInTheDocument();
-    expect(screen.getByText(/Median \$10\.00/)).toBeInTheDocument();
-  });
-
-  it("settled cards keep the exact pre-existing eBay Sold display (byte-identical)", async () => {
-    // MOCK_CARD has no set_release_date (settled/null phase) — this is the
-    // existing "shows formatted sold average price" behavior, unaffected.
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getAllByText("$2.50").length).toBeGreaterThanOrEqual(1);
-    });
-    expect(screen.queryByText(/last sale/)).toBeNull();
-  });
-});
-
-describe("CardDetailPage — Recent sales list + Sales-tab auto-open (A.1)", () => {
-  const RECENT_RELEASE = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
-  const OBSERVED_SALE = {
-    quantity: 1,
-    observed_at: new Date(Date.now() - 1 * 86_400_000).toISOString(),
-    price_cents: 999,
-    card_type: "Normal",
-    method: "qty_delta",
-  };
-
-  it("shows a Recent sales list and opens the Sales tab first when in window with a sale", async () => {
-    mockFrom.mockImplementation(
-      buildFromMock({
-        card: { ...MOCK_CARD, set_release_date: RECENT_RELEASE },
-        observedSales: [OBSERVED_SALE],
-      }),
-    );
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByRole("tab", { name: "Sales" })).toHaveAttribute("aria-selected", "true");
-    });
-    expect(screen.getByText("$9.99")).toBeInTheDocument();
-  });
-
-  it("defaults to Price history when settled, even with observed sales", async () => {
-    mockFrom.mockImplementation(buildFromMock({ observedSales: [OBSERVED_SALE] }));
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByRole("tab", { name: "Price history" })).toHaveAttribute(
-        "aria-selected",
-        "true",
-      );
-    });
-  });
-
-  it("excludes identity-flagged sales from the observed-sales read (20261110000000)", async () => {
+  it("leaves out sales whose title fails the identity check (20261110000000)", async () => {
     const builders: Record<string, unknown>[] = [];
     const base = buildFromMock({ observedSales: [OBSERVED_SALE] });
     mockFrom.mockImplementation((table: string) => {
@@ -426,177 +395,110 @@ describe("CardDetailPage — Recent sales list + Sales-tab auto-open (A.1)", () 
       expect(b.calls as [string, unknown[]][]).toContainEqual(["is", ["listing_mismatch_reason", null]]);
     }
   });
+});
 
-  it("does not show the Recent sales list when settled", async () => {
-    mockFrom.mockImplementation(buildFromMock({ observedSales: [OBSERVED_SALE] }));
+describe("CardDetailPage: boxes", () => {
+  it("is about a box: no card number, no graded copies", async () => {
+    given({ card: BOX, soldComps: [] });
     renderPage();
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Charizard" })).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByRole("tab", { name: "Sales" }));
-    await waitFor(() => {
-      expect(screen.queryByText("$9.99")).toBeNull();
-    });
+    await screen.findByRole("heading", { level: 1 });
+    expect(section("About this box")).toBeInTheDocument();
+    expect(screen.queryByText("4/102")).toBeNull();
+    expect(screen.queryByText("Graded")).toBeNull();
+    // No row yet means it's waiting for its first check, not that it never gets one.
+    expect(await screen.findByText("Not checked yet")).toBeInTheDocument();
+  });
+
+  it("shows the real eBay price once there are sales", async () => {
+    given({ card: BOX, soldComps: [{ ...MOCK_SOLD_COMPS[0], source: "observed", source_confidence: 0.8 }] });
+    renderPage();
+    expect(await screen.findByText("Average eBay sale")).toBeInTheDocument();
+    expect(screen.queryByText("Not checked yet")).toBeNull();
   });
 });
 
-describe("CardDetailPage — sealed products", () => {
-  const SEALED_CARD: typeof MOCK_CARD = {
-    ...MOCK_CARD,
-    name: "Base Set Booster Box",
-    card_number: null as unknown as string,
-    rarity: null as unknown as string,
-  };
-
-  it("labels a sealed product instead of showing a card number", async () => {
-    mockFrom.mockImplementation(buildFromMock({ card: SEALED_CARD, soldComps: [] }));
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Base Set Booster Box" })).toBeInTheDocument();
-    });
-    expect(screen.getAllByText("Sealed Product").length).toBeGreaterThanOrEqual(1);
-  });
-
-  // Sealed became sold-comp-eligible 2026-07-25 (20260923010000): a sealed
-  // product with no comp row is awaiting its first sweep, NOT permanently
-  // untracked. The old copy here was "Not tracked (sealed)".
-  it("shows 'Not checked yet' in the market overview sold column", async () => {
-    mockFrom.mockImplementation(buildFromMock({ card: SEALED_CARD, soldComps: [] }));
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText(/Not checked yet/)).toBeInTheDocument();
-    });
-    expect(screen.queryByText(/Not tracked \(sealed\)/)).toBeNull();
-  });
-
-  it("shows the real eBay sold price once observed data exists for a sealed product", async () => {
-    mockFrom.mockImplementation(
-      buildFromMock({
-        card: SEALED_CARD,
-        soldComps: [
-          {
-            ...MOCK_SOLD_COMPS[0],
-            source: "observed",
-            source_confidence: 0.8,
-          },
-        ],
-      }),
-    );
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getAllByText("eBay Sold").length).toBeGreaterThanOrEqual(1);
-    });
-    expect(screen.queryByText(/Not tracked \(sealed\)/)).not.toBeInTheDocument();
-  });
-});
-
-describe("CardDetailPage — BIN section", () => {
-  it("shows loading skeleton while BIN fetch is in progress", async () => {
+describe("CardDetailPage: on eBay now", () => {
+  it("shows it's checking while the live look runs", async () => {
     mockInvoke.mockReturnValue(new Promise(() => {}));
     renderPage();
-    // Card must load first (skeleton is inside {card && ...})
-    await waitFor(() => {
-      expect(screen.getByText(/Fetching Buy It Now/)).toBeInTheDocument();
-    });
+    await ready();
+    expect(await screen.findByText("Checking eBay")).toBeInTheDocument();
   });
 
-  it("free tier: BIN section fetches and renders (free since 20260811000000); alerts + history stay locked", async () => {
-    mockFrom.mockImplementation(buildFromMock({ tier: "free" }));
+  it("free plan: listings are looked up live; the chart stays locked", async () => {
+    given({ tier: "free" });
     renderPage();
-    // The live fetch runs for any signed-in tier.
     await waitFor(() => {
       expect(mockInvoke).toHaveBeenCalledWith(
         "market-comps-card-fetch",
         expect.objectContaining({ body: { pokemon_card_image_id: CARD_ID, force: false } }),
       );
     });
-    await waitFor(() => {
-      expect(screen.getByText(/0 listings/)).toBeInTheDocument();
-    });
-    expect(screen.queryByText(/are a Seller Pro feature/)).not.toBeInTheDocument();
-    // Alerts + price history are locked.
-    expect(screen.getByText(/Price alerts are a paid feature/)).toBeInTheDocument();
-    expect(screen.queryByText("+ Add alert")).not.toBeInTheDocument();
+    expect(await screen.findByText(/Nobody is selling this card on eBay right now/)).toBeInTheDocument();
+    expect(await screen.findByText(/price has moved over a full year/)).toBeInTheDocument();
+    expect(screen.queryByTestId("chart")).toBeNull();
   });
 
-  it("logged out: renders prices and the BIN section without invoking the live fetch (public browsing)", async () => {
+  it("paid plan: gets the chart, no lock", async () => {
+    renderPage();
+    expect(await screen.findByTestId("chart")).toHaveTextContent("Normal");
+    expect(screen.queryByText(/price has moved over a full year/)).toBeNull();
+  });
+
+  it("signed out: shows prices and stored listings, and never starts a live look", async () => {
+    given({ storedListings: [listing(1, 900), listing(2, 1100, "Holo")] });
     renderPage(null);
-    // Public data still renders.
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Charizard" })).toBeInTheDocument();
-    });
+    await ready();
     expect(screen.getAllByText("$2.50").length).toBeGreaterThanOrEqual(1);
-    // BIN section renders stored data only — no stored rows in this mock, so
-    // the sign-in hint appears and the edge function is never invoked.
-    await waitFor(() => {
-      expect(screen.getByText(/No stored listings yet/)).toBeInTheDocument();
-    });
-    expect(screen.queryByText(/Fetching Buy It Now/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Charizard listing 1")).toBeInTheDocument();
     expect(mockInvoke).not.toHaveBeenCalled();
-    const signInLinks = screen.getAllByRole("link", { name: "Sign in →" });
-    expect(signInLinks.length).toBeGreaterThanOrEqual(1);
-    expect(signInLinks[0]).toHaveAttribute(
+    // Their collection isn't shown, and adding asks them to sign in.
+    expect(screen.queryByRole("region", { name: "Your copies" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "I found this one" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("signed out with nothing stored: offers sign-in that returns here", async () => {
+    renderPage(null);
+    await ready();
+    expect(await screen.findByText(/We haven’t checked eBay for this one yet/)).toBeInTheDocument();
+    expect(mockInvoke).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
       `/auth?next=${encodeURIComponent(`/card/${CARD_ID}`)}`,
     );
-    // My Collection panel is replaced by a sign-in CTA.
-    expect(screen.getByText(/Track your collection/)).toBeInTheDocument();
-    // Alerts panel prompts sign-in instead of upgrade.
-    expect(screen.getByText(/Sign in to set price alerts/)).toBeInTheDocument();
-    expect(screen.queryByText(/Price alerts are a paid feature/)).not.toBeInTheDocument();
-    // Account/sign-in controls now live in the global SiteHeader (mounted by
-    // App), no longer in the card-detail sub-header.
   });
 
-  it("hides loading message after BIN fetch resolves", async () => {
+  it.each([
+    ["the call fails", { data: null, error: { message: "eBay API error" } }],
+    ["the answer isn't ok", { data: { ok: false, error: "No eBay credentials", errors: [] }, error: null }],
+  ])("offers a retry when %s, in plain words", async (_, response) => {
+    mockInvoke.mockResolvedValue(response);
     renderPage();
-    await waitFor(() => {
-      expect(screen.queryByText(/Fetching Buy It Now/)).not.toBeInTheDocument();
-    });
+    expect(await screen.findByText(/We couldn’t check eBay just now/)).toBeInTheDocument();
+    expect(screen.queryByText(/eBay API error|credentials/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledTimes(2));
   });
 
-  it("shows cached notice when response is cached", async () => {
+  it("lists every listing on its own page, marked as sponsored asking prices", async () => {
     mockInvoke.mockResolvedValue({
-      data: { ok: true, cached: true, cooldownMinutes: 15, fetchedAt: null, rows: [], errors: [] },
+      data: { ok: true, fetchedAt: new Date().toISOString(), rows: [listing(1, 900)], errors: [] },
       error: null,
     });
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText(/Using cached results/)).toBeInTheDocument();
-    });
-    expect(screen.getByText(/15 minutes/)).toBeInTheDocument();
-  });
-
-  it("shows error message when BIN invoke fails", async () => {
-    mockFrom.mockImplementation(buildFromMock());
-    mockInvoke.mockResolvedValue({ data: null, error: { message: "eBay API error" } });
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText(/eBay API error/)).toBeInTheDocument();
-    });
-  });
-
-  it("shows error from payload when ok is false", async () => {
-    mockInvoke.mockResolvedValue({
-      data: { ok: false, error: "No eBay credentials", errors: [] },
-      error: null,
-    });
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText(/No eBay credentials/)).toBeInTheDocument();
-    });
-  });
-
-  it("shows the listing count after successful fetch", async () => {
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText(/0 listings/)).toBeInTheDocument();
-    });
+    renderPage(session, "?view=ebay");
+    await ready("Charizard on eBay");
+    expect(await screen.findByText("Charizard listing 1")).toBeInTheDocument();
+    expect(screen.getByText(/^Asking prices/)).toBeInTheDocument();
+    expect(screen.getByText(/Sponsored links/)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "View on eBay: Charizard listing 1" });
+    expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+    expect(screen.getByRole("button", { name: /mark/i })).toBeInTheDocument();
   });
 });
 
-describe("CardDetailPage — graded prices (paid, migration 20260811000000)", () => {
-  const MOCK_GRADED_SUMMARIES = [
+describe("CardDetailPage: graded prices (paid, migration 20260811000000)", () => {
+  const SUMMARIES = [
     {
       grading_company: "PSA",
       grade: "10",
@@ -611,196 +513,41 @@ describe("CardDetailPage — graded prices (paid, migration 20260811000000)", ()
       updated_at: "2024-01-01T00:00:00Z",
     },
   ];
-
-  it("paid tier: renders the graded prices table, no locked panel", async () => {
-    mockFrom.mockImplementation(buildFromMock({ gradedSummaries: MOCK_GRADED_SUMMARIES }));
-    renderPage();
-    // Graded content lives under the Grading research tab (D16) — select it.
-    await waitFor(() => {
-      expect(screen.getByRole("tab", { name: "Grading" })).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByRole("tab", { name: "Grading" }));
-    await waitFor(() => {
-      expect(screen.getByRole("heading", { name: "Graded Prices (eBay sold)" })).toBeInTheDocument();
-    });
-    // "PSA" also appears as an <option> in the always-visible graded add row's
-    // grading-company select, and again in the Grading ROI table (which is
-    // derived from these same summaries) — so scope to the summary table.
-    const gradedTable = document.querySelector(".graded-comps-table") as HTMLElement;
-    expect(gradedTable).not.toBeNull();
-    expect(within(gradedTable).getByRole("cell", { name: "PSA" })).toBeInTheDocument();
-    expect(within(gradedTable).getByText("$510.00")).toBeInTheDocument();
-    expect(screen.queryByText(/Per-grade eBay sold prices .* are a paid feature/)).not.toBeInTheDocument();
-  });
-
-  it("free tier: locks the graded section with an upgrade CTA and never queries summaries", async () => {
-    mockFrom.mockImplementation(
-      buildFromMock({ tier: "free", gradedSummaries: MOCK_GRADED_SUMMARIES }),
-    );
-    renderPage();
-    // The graded lock lives under the Grading research tab (D16) — select it.
-    await waitFor(() => {
-      expect(screen.getByRole("tab", { name: "Grading" })).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByRole("tab", { name: "Grading" }));
-    await waitFor(() => {
-      expect(
-        screen.getByText(/Per-grade eBay sold prices \(PSA \/ CGC \/ BGS \/ SGC\) are a paid feature/),
-      ).toBeInTheDocument();
-    });
-    // (getAllBy: the history-chart gate renders its own Upgrade → link too.)
-    expect(screen.getAllByRole("link", { name: "Upgrade →" }).length).toBeGreaterThanOrEqual(1);
-    // The summaries query is skipped entirely (RLS would blank it anyway).
-    expect(mockFrom).not.toHaveBeenCalledWith("graded_card_sold_summaries");
-    expect(screen.queryByRole("cell", { name: "PSA" })).not.toBeInTheDocument();
-  });
-
-  it("logged out: locks the graded section with a sign-in CTA", async () => {
-    mockFrom.mockImplementation(buildFromMock({ gradedSummaries: MOCK_GRADED_SUMMARIES }));
-    renderPage(null);
-    await waitFor(() => {
-      expect(screen.getByRole("tab", { name: "Grading" })).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByRole("tab", { name: "Grading" }));
-    await waitFor(() => {
-      expect(
-        screen.getByText(/Per-grade eBay sold prices \(PSA \/ CGC \/ BGS \/ SGC\) are a paid feature/),
-      ).toBeInTheDocument();
-    });
-    expect(mockFrom).not.toHaveBeenCalledWith("graded_card_sold_summaries");
-  });
-});
-
-describe("CardDetailPage — research tabs (D16)", () => {
-  it("defaults to the Price history tab and exposes tab/panel a11y wiring", async () => {
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByRole("tab", { name: "Price history" })).toBeInTheDocument();
-    });
-    const historyTab = screen.getByRole("tab", { name: "Price history" });
-    expect(historyTab).toHaveAttribute("aria-selected", "true");
-    expect(historyTab).toHaveAttribute("tabindex", "0");
-    // The other tabs are present but not selected (roving tabindex).
-    const salesTab = screen.getByRole("tab", { name: "Sales" });
-    expect(salesTab).toHaveAttribute("aria-selected", "false");
-    expect(salesTab).toHaveAttribute("tabindex", "-1");
-    // Flaky under load (issue seen on CI, pre-existing/unrelated to this
-    // change): the Grading tab renders off the same `card` state as the
-    // other two, but sometimes lands a tick later — findByRole retries
-    // instead of asserting on whatever's painted the instant Price history
-    // shows up.
-    expect(await screen.findByRole("tab", { name: "Grading" })).toBeInTheDocument();
-    // aria-controls points at a rendered panel.
-    const panelId = historyTab.getAttribute("aria-controls");
-    expect(panelId).toBeTruthy();
-    expect(document.getElementById(panelId!)).toHaveAttribute("role", "tabpanel");
-  });
-
-  it("moves selection with the Right arrow key (roving tabindex)", async () => {
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByRole("tab", { name: "Price history" })).toBeInTheDocument();
-    });
-    fireEvent.keyDown(screen.getByRole("tab", { name: "Price history" }), { key: "ArrowRight" });
-    await waitFor(() => {
-      expect(screen.getByRole("tab", { name: "Sales" })).toHaveAttribute("aria-selected", "true");
-    });
-    expect(screen.getByRole("tab", { name: "Price history" })).toHaveAttribute("aria-selected", "false");
-  });
-
-  it("drops the Grading tab for sealed products (can't be graded)", async () => {
-    const SEALED_CARD = {
-      ...MOCK_CARD,
-      name: "Base Set Booster Box",
-      card_number: null as unknown as string,
-      rarity: null as unknown as string,
-    };
-    mockFrom.mockImplementation(buildFromMock({ card: SEALED_CARD, soldComps: [] }));
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByRole("tab", { name: "Price history" })).toBeInTheDocument();
-    });
-    expect(screen.getByRole("tab", { name: "Sales" })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Grading" })).not.toBeInTheDocument();
-  });
-});
-
-describe("CardDetailPage — sealed collection terminology (D10)", () => {
-  const SEALED_CARD = {
-    ...MOCK_CARD,
-    name: "Base Set Booster Box",
-    card_number: null as unknown as string,
-    rarity: null as unknown as string,
+  const openGraded = async () => {
+    const tabs = await screen.findByRole("group", { name: "Version" });
+    fireEvent.click(within(tabs).getByText("Graded"));
   };
 
-  it("uses a single 'Copies' holdings section with no Raw Cards / Graded split", async () => {
-    mockFrom.mockImplementation(buildFromMock({ card: SEALED_CARD, soldComps: [] }));
+  it("paid plan: lists what each grade sells for", async () => {
+    given({ gradedSummaries: SUMMARIES });
     renderPage();
-    await waitFor(() => {
-      expect(screen.getByText("Copies")).toBeInTheDocument();
-    });
-    expect(screen.queryByText("Raw Cards")).not.toBeInTheDocument();
-    expect(screen.queryByText("Graded")).not.toBeInTheDocument();
+    await openGraded();
+    const row = await screen.findByRole("button", { name: /PSA 10.*12 sales/ });
+    expect(row).toHaveTextContent("$510");
+    expect(row).toHaveTextContent("12 sales");
+    expect(screen.queryByText("See what graded copies sell for")).toBeNull();
+    expect(await screen.findByTestId("chart")).toHaveTextContent("PSA 10");
+  });
+
+  it.each([
+    ["free plan", session, "/settings#set-sec-plan"],
+    ["signed out", null, `/auth?next=${encodeURIComponent(`/card/${CARD_ID}`)}`],
+  ])("%s: locked, and the prices are never asked for", async (_, who, to) => {
+    given({ tier: "free", gradedSummaries: SUMMARIES });
+    renderPage(who);
+    await openGraded();
+    expect(await screen.findByRole("heading", { name: "See what graded copies sell for" })).toBeInTheDocument();
+    expect(document.querySelector(".cx-unlock a")).toHaveAttribute("href", to);
+    expect(mockFrom).not.toHaveBeenCalledWith("graded_card_sold_summaries");
+    expect(screen.queryByText(/PSA 10/)).toBeNull();
   });
 });
 
-describe("CardDetailPage — image lightbox", () => {
-  it("opens lightbox when card image is clicked", async () => {
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /View large image/i })).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByRole("button", { name: /View large image/i }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-  });
-
-  it("closes lightbox when Close button is clicked", async () => {
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /View large image/i })).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByRole("button", { name: /View large image/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  });
-
-  it("closes lightbox on Escape key", async () => {
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /View large image/i })).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByRole("button", { name: /View large image/i }));
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  });
-});
-
-describe("CardDetailPage — realtime subscription", () => {
-  it("subscribes to a card-scoped sold comps channel", async () => {
-    renderPage();
-    await waitFor(() => {
-      expect(mockChannel).toHaveBeenCalledWith(`market_sold_comps:${CARD_ID}`);
-    });
-  });
-
-  it("removes the channel on unmount", async () => {
+describe("CardDetailPage: live updates", () => {
+  it("listens for new eBay sales on this card, and stops on the way out", async () => {
     const { unmount } = renderPage();
-    await waitFor(() => {
-      expect(mockChannel).toHaveBeenCalled();
-    });
+    await waitFor(() => expect(mockChannel).toHaveBeenCalledWith(`market_sold_comps:${CARD_ID}`));
     unmount();
     expect(mockRemoveChannel).toHaveBeenCalled();
-  });
-});
-
-describe("CardDetailPage — error states", () => {
-  it("shows DB error when card fetch fails", async () => {
-    mockFrom.mockImplementation(
-      buildFromMock({ card: null, cardError: { message: "relation does not exist" } }),
-    );
-    renderPage();
-    await waitFor(() => {
-      expect(screen.getByText(/relation does not exist/)).toBeInTheDocument();
-    });
   });
 });

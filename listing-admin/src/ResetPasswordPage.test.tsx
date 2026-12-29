@@ -13,6 +13,8 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ResetPasswordPage from "./ResetPasswordPage";
 
+vi.mock("./HeroFan", () => ({ default: () => null }));
+
 const getSession = vi.fn();
 const updateUser = vi.fn();
 const resetPasswordForEmail = vi.fn();
@@ -67,7 +69,7 @@ describe("arrival states", () => {
   it("shows the invalid panel — not a form — on a cold visit with no session", async () => {
     renderPage();
     expect(
-      await screen.findByText("This reset link is invalid or has expired"),
+      await screen.findByText("This link doesn’t work anymore"),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("New password")).toBeNull();
   });
@@ -76,7 +78,7 @@ describe("arrival states", () => {
     setHash("#error=access_denied&error_code=otp_expired&error_description=Email+link+expired");
     renderPage();
     expect(
-      await screen.findByText("This reset link is invalid or has expired"),
+      await screen.findByText("This link doesn’t work anymore"),
     ).toBeInTheDocument();
     expect(getSession).not.toHaveBeenCalled();
   });
@@ -93,10 +95,10 @@ describe("the form", () => {
     fireEvent.change(screen.getByLabelText("New password"), {
       target: { value: password },
     });
-    fireEvent.change(screen.getByLabelText("Confirm password"), {
+    fireEvent.change(screen.getByLabelText("Type it again"), {
       target: { value: confirm },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save new password" }));
   }
 
   it("enforces the 8-character minimum before calling Supabase", async () => {
@@ -118,7 +120,7 @@ describe("the form", () => {
   it("shows the success panel after a successful update", async () => {
     await renderReady();
     fill("longenough1", "longenough1");
-    expect(await screen.findByText("Password updated")).toBeInTheDocument();
+    expect(await screen.findByText("Your password is changed")).toBeInTheDocument();
     expect(updateUser).toHaveBeenCalledWith({ password: "longenough1" });
   });
 
@@ -129,7 +131,7 @@ describe("the form", () => {
     });
     fill("longenough1", "longenough1");
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "That's already your password — choose a different one.",
+      "That’s already your password. Choose a different one.",
     );
   });
 });
@@ -137,12 +139,12 @@ describe("the form", () => {
 describe("inline resend on the invalid panel", () => {
   it("sends a fresh link and confirms it", async () => {
     renderPage();
-    await screen.findByText("This reset link is invalid or has expired");
+    await screen.findByText("This link doesn’t work anymore");
 
     fireEvent.change(screen.getByLabelText("Email"), {
       target: { value: "person@example.com" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Send a new reset link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send a new link" }));
 
     await waitFor(() =>
       expect(resetPasswordForEmail).toHaveBeenCalledWith("person@example.com", {
@@ -154,8 +156,8 @@ describe("inline resend on the invalid panel", () => {
 
   it("requires an email address", async () => {
     renderPage();
-    await screen.findByText("This reset link is invalid or has expired");
-    fireEvent.click(screen.getByRole("button", { name: "Send a new reset link" }));
+    await screen.findByText("This link doesn’t work anymore");
+    fireEvent.click(screen.getByRole("button", { name: "Send a new link" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Please enter your email address.",
     );

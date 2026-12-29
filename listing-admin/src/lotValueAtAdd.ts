@@ -9,6 +9,8 @@
  * answers one question only: what has this holding done since it was added.
  */
 
+import { fmtCents } from "./priceFormat";
+
 export type ValueAtAddFields = {
   price_cents: number | null;
   acquired_at: string;
@@ -72,7 +74,7 @@ export function valueAtAddSummary(
   if (lot.market_value_at_add_cents == null) return null;
   const pct = sinceAddedPct(acquisitionValueCents(lot), currentUnitCents ?? null);
   if (pct == null) {
-    const amount = `$${(lot.market_value_at_add_cents / 100).toFixed(2)}`;
+    const amount = fmtCents(lot.market_value_at_add_cents);
     const when = isBackfilledValueAtAdd(lot) ? "when recorded" : "when added";
     return { text: `${amount} ${when}`, direction: "flat" };
   }
@@ -98,7 +100,7 @@ function derivationClause(source: ValueAtAddFields["market_value_at_add_source"]
  */
 export function valueAtAddNote(lot: ValueAtAddFields): string {
   if (lot.market_value_at_add_cents == null) return "";
-  const amount = `$${(lot.market_value_at_add_cents / 100).toFixed(2)}`;
+  const amount = fmtCents(lot.market_value_at_add_cents);
   const how = derivationClause(lot.market_value_at_add_source);
   if (isBackfilledValueAtAdd(lot)) {
     return `Market value recorded on ${lot.market_value_at_add_captured_at?.slice(0, 10)}, after this copy was added: ${amount} — ${how}. Too late to measure change since you got it, so no since-added figure is shown.`;

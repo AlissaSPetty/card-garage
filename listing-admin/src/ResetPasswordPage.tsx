@@ -4,7 +4,9 @@ import { supabase } from "./supabaseClient";
 import { friendlyError, validateNewPassword } from "./authErrors";
 import { publicAppOrigin } from "./nativePlatform";
 import { type Theme } from "./theme";
-import ThemeToggle from "./ThemeToggle";
+import AuthShell from "./AuthShell";
+import PasswordFields from "./settings/PasswordFields";
+import { Btn, Field, Skeleton } from "./ui";
 
 interface Props {
   theme: Theme;
@@ -119,119 +121,104 @@ export default function ResetPasswordPage({ theme, setTheme }: Props) {
     }
   }
 
+  const shell = { theme, setTheme };
+  const toSignIn = (
+    <Btn variant="quiet" block onClick={() => navigate("/auth")}>
+      Back to sign in
+    </Btn>
+  );
+
+  if (phase === "done") {
+    return (
+      <AuthShell
+        {...shell}
+        fan="above"
+        title="Your password is changed"
+        sub="You’re signed in on this device."
+      >
+        <Btn onClick={() => navigate("/")}>Go to Card Garage</Btn>
+      </AuthShell>
+    );
+  }
+
+  if (phase === "invalid") {
+    if (resendSent) {
+      return (
+        <AuthShell
+          {...shell}
+          title="Check your email"
+          sub={
+            <>
+              We sent a password reset link to <strong>{resendEmail}</strong>. It works for 1 hour.
+            </>
+          }
+        >
+          {toSignIn}
+        </AuthShell>
+      );
+    }
+    return (
+      <AuthShell
+        {...shell}
+        title="This link doesn’t work anymore"
+        sub="Reset links work once, for 1 hour. Enter your email and we’ll send a new one."
+      >
+        <form onSubmit={resend} noValidate>
+          <Field
+            label="Email"
+            type="email"
+            value={resendEmail}
+            onChange={(e) => setResendEmail(e.target.value)}
+            required
+            autoComplete="email"
+            placeholder="you@example.com"
+          />
+          {resendError && (
+            <p className="cx-error" role="alert">
+              {resendError}
+            </p>
+          )}
+          <Btn type="submit" block busy={resendBusy}>
+            {resendBusy ? "Sending…" : "Send a new link"}
+          </Btn>
+        </form>
+        {toSignIn}
+      </AuthShell>
+    );
+  }
+
   return (
-    <div className="app-shell app-shell--auth">
-      <div className="auth-toolbar">
-        <ThemeToggle theme={theme} setTheme={setTheme} />
-      </div>
-
-      <h1 className="app-title">Card Garage</h1>
-
-      {phase === "verifying" && (
-        <section>
-          <div className="app-loading-spinner" aria-hidden="true" />
-          <p className="text-muted">
+    <AuthShell
+      {...shell}
+      title="Set a new password"
+      sub={phase === "ready" ? "This opens from the link in your email." : undefined}
+    >
+      {phase === "verifying" ? (
+        <>
+          <p className="cx-sub" role="status">
             {hadRecoveryHash ? "Verifying your link…" : "Checking your session…"}
           </p>
-        </section>
-      )}
-
-      {phase === "invalid" &&
-        (resendSent ? (
-          <section className="auth-check-email">
-            <h2>Check your email</h2>
-            <p>
-              We sent a password reset link to <strong>{resendEmail}</strong>.
-            </p>
-            <p className="text-muted">
-              Click the link in the email to set a new password. The link expires after 1
-              hour.
-            </p>
-          </section>
-        ) : (
-          <section className="auth-check-email">
-            <h2>This reset link is invalid or has expired</h2>
-            <p className="text-muted">
-              Reset links can only be used once, and expire after 1 hour. Enter your email
-              and we'll send a fresh one.
-            </p>
-            <form onSubmit={resend} noValidate>
-              <label htmlFor="reset-resend-email">Email</label>
-              <input
-                id="reset-resend-email"
-                type="email"
-                value={resendEmail}
-                onChange={(e) => setResendEmail(e.target.value)}
-                required
-                autoComplete="email"
-                autoFocus
-              />
-              <button type="submit" disabled={resendBusy}>
-                {resendBusy ? "Sending…" : "Send a new reset link"}
-              </button>
-            </form>
-
-            {resendError && (
-              <p className="error" role="alert">
-                {resendError}
-              </p>
-            )}
-
-            <p className="auth-switch-mode">
-              <button type="button" className="link-button" onClick={() => navigate("/auth")}>
-                Back to sign in
-              </button>
-            </p>
-          </section>
-        ))}
-
-      {phase === "done" && (
-        <section className="auth-check-email">
-          <h2>Password updated</h2>
-          <p>Your password has been changed.</p>
-          <button type="button" onClick={() => navigate("/")}>
-            Continue to dashboard
-          </button>
-        </section>
-      )}
-
-      {phase === "ready" && (
-        <section>
-          <h2>Set a new password</h2>
-          <form onSubmit={submit} noValidate>
-            <label htmlFor="reset-password">New password</label>
-            <input
-              id="reset-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              autoComplete="new-password"
-              autoFocus
-            />
-
-            <label htmlFor="reset-password-confirm">Confirm password</label>
-            <input
-              id="reset-password-confirm"
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              autoComplete="new-password"
-            />
-
-            <button type="submit" disabled={busy}>
-              {busy ? "Updating…" : "Update password"}
-            </button>
-          </form>
-
+          <Skeleton height={50} />
+        </>
+      ) : (
+        <form onSubmit={submit} noValidate>
+          <PasswordFields
+            password={password}
+            confirm={confirmPassword}
+            onPassword={setPassword}
+            onConfirm={setConfirmPassword}
+            autoFocus
+          />
           {error && (
-            <p className="error" role="alert">
+            <p className="cx-error" role="alert">
               {error}
             </p>
           )}
-        </section>
+          <Btn type="submit" block busy={busy}>
+            {busy ? "Saving…" : "Save new password"}
+          </Btn>
+        </form>
       )}
-    </div>
+    </AuthShell>
   );
 }

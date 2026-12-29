@@ -1,21 +1,35 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
-import { supabase, supabaseUrl } from "./supabaseClient";
+import { supabase } from "./supabaseClient";
 import { BILLING_QUERY_PREFIX } from "./billingQuery";
-import { normalizeTier, isPaidTier } from "./tierConfig";
-import { Button } from "./ui";
+import { isPaidTier, normalizeTier, tierAllowsAlerts, type SubscriptionTier } from "./tierConfig";
 import { purchasesAllowed } from "./nativePlatform";
-import { IconUpload, IconTrash, IconPencil, IconClose } from "./ui/icons";
+import { openFeedback } from "./feedback";
+import { useIsOperator } from "./useIsOperator";
+import DowngradeCountdownBanner from "./DowngradeCountdownBanner";
 import {
-  NOTIF_ROWS,
-  avatarInitials,
-  validateUsername,
-  normalizeUsername,
-  type NotifKey,
-} from "./settings/settingsModel";
+  BackTrail,
+  Btn,
+  Checkbox,
+  ColorPicker,
+  ConfirmSheet,
+  ErrorState,
+  Field,
+  Hero,
+  ListRow,
+  Note,
+  Page,
+  SectionHead,
+  Sheet,
+  Skeleton,
+  SkeletonList,
+  Unlock,
+} from "./ui";
+import { IconCheck } from "./ui/icons";
+import { avatarInitials, normalizeUsername, validateUsername } from "./settings/settingsModel";
 import {
   useProfile,
   useUpdateProfile,
@@ -23,12 +37,23 @@ import {
   useUploadAvatar,
   useRemoveAvatar,
   useDeleteAccount,
-  type ProfileRow,
 } from "./settings/useAccountSettings";
 import ChangeEmailEditor from "./settings/ChangeEmailEditor";
 import ChangePasswordEditor from "./settings/ChangePasswordEditor";
-import UpgradeModal from "./settings/UpgradeModal";
-import DeleteAccountModal from "./settings/DeleteAccountModal";
+import ChangesSheet from "./settings/ChangesSheet";
+import { PRIVACY_URL, TERMS_URL } from "./settings/legal";
+import {
+  FREE_FACTS,
+  PRO_FACTS,
+  PRO_NAME,
+  PRO_PRICE,
+  PRO_TRIAL_DAYS,
+  TIER_NAME,
+  type PlanFact,
+} from "./settings/planFacts";
+import { shortDate } from "./settings/useDowngrade";
+import { useStripe } from "./settings/useStripe";
+import "./settings/settings.css";
 
 type Props = {
   session: Session;
@@ -37,64 +62,46 @@ type Props = {
   onSignOut: () => void;
 };
 
-type NavKey = "account" | "security" | "plan" | "notifications" | "danger";
-
-const NAV_ITEMS: readonly { key: NavKey; label: string; danger?: boolean }[] = [
-  { key: "account", label: "Account" },
-  { key: "security", label: "Password & security" },
-  { key: "plan", label: "Plan & billing" },
-  { key: "notifications", label: "Notifications" },
-  { key: "danger", label: "Danger zone", danger: true },
-];
-
-const TIER_LABEL: Record<string, string> = {
-  free: "Free",
-  collector_pro: "Collector Pro",
-  seller_pro: "Seller Pro",
-  collector_seller: "Collector + Seller",
-  shop: "Shop",
-};
-const TIER_PRICE: Record<string, string> = {
-  free: "$0",
-  collector_pro: "$8/mo",
-  seller_pro: "$12/mo",
-  collector_seller: "$18/mo",
-  shop: "$25/mo",
-};
-
 type BillingRow = {
   tier: string;
   status: string;
   stripe_subscription_id: string | null;
   current_period_end: string | null;
+  had_paid_subscription: boolean | null;
 };
 
-export default function SettingsPage({ session }: Props) {
+type Plan = {
+  tier: SubscriptionTier;
+  paid: boolean;
+  /** "Jan 4", or empty. */
+  date: string;
+  pastDue: boolean;
+  hasSubscription: boolean;
+  hadPaid: boolean;
+};
+
+const CRUMBS = [
+  { label: "Home", to: "/" },
+  { label: "Settings", to: "/settings" },
+];
+
+/**
+ * /settings. `?view=plan|plans|emails` are its sub-pages, so RequireSession and
+ * the old #set-sec-plan deep link keep working on the one route.
+ */
+export default function SettingsPage({ session, onSignOut }: Props) {
   const userId = session.user.id;
-  const email = session.user.email ?? "";
-  const emailVerified = Boolean(session.user.email_confirmed_at);
-  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const view = params.get("view");
 
-  const [activeNav, setActiveNav] = useState<NavKey>("account");
-  const [editing, setEditing] = useState<
-    "email" | "password" | "displayName" | "username" | null
-  >(null);
-  const [modal, setModal] = useState<"upgrade" | "delete" | null>(null);
-
-  const profileQuery = useProfile(userId);
-  const profile = profileQuery.data;
-  const updateProfile = useUpdateProfile(userId);
-  const toggleNotif = useToggleNotif(userId);
-  const uploadAvatar = useUploadAvatar(userId);
-  const removeAvatar = useRemoveAvatar(userId);
-  const deleteAccount = useDeleteAccount(session);
-
-  const { data: billing } = useQuery<BillingRow | null>({
-    queryKey: [BILLING_QUERY_PREFIX, userId],
+  // Not the bare [prefix, userId] key: useSubscriptionTier caches `tier` alone
+  // there, and whichever fetched last would decide the shape.
+  const billing = useQuery<BillingRow | null>({
+    queryKey: [BILLING_QUERY_PREFIX, userId, "details"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("billing_subscriptions")
-        .select("tier, status, stripe_subscription_id, current_period_end")
+        .select("tier, status, stripe_subscription_id, current_period_end, had_paid_subscription")
         .eq("user_id", userId)
         .maybeSingle();
       if (error) throw new Error(error.message);
@@ -102,67 +109,103 @@ export default function SettingsPage({ session }: Props) {
     },
   });
 
-  const { data: cardCount } = useQuery<number>({
-    queryKey: ["settings-owned-count", userId],
-    queryFn: async () => {
-      const { count, error } = await supabase
-        .from("user_collection_cards")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId);
-      if (error) throw new Error(error.message);
-      return count ?? 0;
-    },
-  });
+  const tier = normalizeTier(billing.data?.tier);
+  const plan: Plan = {
+    tier,
+    paid: isPaidTier(tier),
+    date: shortDate(billing.data?.current_period_end),
+    pastDue: billing.data?.status === "past_due",
+    hasSubscription: Boolean(billing.data?.stripe_subscription_id),
+    hadPaid: Boolean(billing.data?.had_paid_subscription),
+  };
 
-  const tier = normalizeTier(billing?.tier);
-  const paid = isPaidTier(tier);
-  const renewal = billing?.current_period_end
-    ? new Date(billing.current_period_end).toLocaleDateString(undefined, {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      })
-    : null;
-
-  // App Store 3.1.1/3.1.3: in the iOS app the plan section is status-only —
-  // no prices, no Upgrade/Manage buttons, no Stripe Checkout or portal, and no
-  // copy pointing at buying elsewhere (nativePlatform.ts purchasesAllowed()).
+  // App Store 3.1.1: the iOS app shows the plan's name and nothing to buy.
   const canPurchase = purchasesAllowed();
 
-  const [planBusy, setPlanBusy] = useState(false);
-  const [planError, setPlanError] = useState<string | null>(null);
-  const [signOutAllBusy, setSignOutAllBusy] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  async function callStripe(path: string) {
-    // Defence in depth: nothing renders a Stripe trigger on iOS, but never
-    // open Checkout / the portal from inside the app even if one slips in.
-    if (!canPurchase) return;
-    setPlanError(null);
-    setPlanBusy(true);
-    try {
-      const res = await fetch(`${supabaseUrl}/functions/v1/${path}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-      });
-      const body = await res.json();
-      if (!res.ok || !body.url) throw new Error(body.error ?? "Something went wrong");
-      window.location.href = body.url as string;
-    } catch (err) {
-      setPlanError(err instanceof Error ? err.message : "Something went wrong");
-      setPlanBusy(false);
+  if (view === "emails") return <EmailsView session={session} tier={tier} />;
+  if (view === "plan" || view === "plans") {
+    if (!canPurchase) return <Navigate to="/settings" replace />;
+    if (billing.isPending || billing.isError) {
+      return (
+        <Page narrow hero={<Hero narrow trail={<BackTrail crumbs={CRUMBS} />} title="Your plan" />}>
+          {billing.isPending ? (
+            <SkeletonList count={4} />
+          ) : (
+            <ErrorState title="Your plan didn’t load" onRetry={() => void billing.refetch()} />
+          )}
+        </Page>
+      );
     }
+    return view === "plans" ? <PlansView plan={plan} /> : <PlanView userId={userId} plan={plan} />;
   }
 
+  return (
+    <MainView
+      session={session}
+      onSignOut={onSignOut}
+      plan={plan}
+      billingState={billing.isPending ? "loading" : billing.isError ? "error" : "ready"}
+      retryBilling={() => void billing.refetch()}
+    />
+  );
+}
+
+// ── Main page ───────────────────────────────────────────────────────────────
+
+type SheetName = "name" | "username" | "email" | "password" | "signout" | "legal" | "delete";
+
+function MainView({
+  session,
+  onSignOut,
+  plan,
+  billingState,
+  retryBilling,
+}: {
+  session: Session;
+  onSignOut: () => void;
+  plan: Plan;
+  billingState: "loading" | "error" | "ready";
+  retryBilling: () => void;
+}) {
+  const userId = session.user.id;
+  const email = session.user.email ?? "";
+  const navigate = useNavigate();
+  const location = useLocation();
+  const canPurchase = purchasesAllowed();
+  const stripe = useStripe();
+  const { isOperator } = useIsOperator(userId);
+
+  const profileQuery = useProfile(userId);
+  const profile = profileQuery.data;
+  const updateProfile = useUpdateProfile(userId);
+  const uploadAvatar = useUploadAvatar(userId);
+  const removeAvatar = useRemoveAvatar(userId);
+  const deleteAccount = useDeleteAccount(session);
+
+  const [sheet, setSheet] = useState<SheetName | null>(null);
+  const [signingOutAll, setSigningOutAll] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const planRef = useRef<HTMLDivElement>(null);
+  const close = () => {
+    setSheet(null);
+    updateProfile.reset();
+    deleteAccount.reset();
+  };
+
+  // The header, the upgrade links and /billing all point at #set-sec-plan.
+  useEffect(() => {
+    if (location.hash === "#set-sec-plan" && billingState === "ready") {
+      planRef.current?.scrollIntoView?.({ block: "start" });
+    }
+  }, [location.hash, billingState]);
+
   async function signOutEverywhere() {
-    setSignOutAllBusy(true);
+    setSigningOutAll(true);
     try {
       await supabase.auth.signOut({ scope: "global" });
     } finally {
-      setSignOutAllBusy(false);
+      setSigningOutAll(false);
+      setSheet(null);
     }
   }
 
@@ -172,778 +215,509 @@ export default function SettingsPage({ session }: Props) {
       await supabase.auth.signOut();
       navigate("/", { replace: true });
     } catch {
-      /* error surfaced via deleteAccount.error */
+      /* shown in the sheet from deleteAccount.error */
     }
   }
-
-  function scrollToSection(key: NavKey) {
-    setActiveNav(key);
-    document.getElementById(`set-sec-${key}`)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
-  }
-
-  // Deep link: /settings#set-sec-plan (the header's "Plan & billing" +
-  // upgrade CTAs, since /billing was removed 2026-08-08) scrolls to and
-  // highlights that section on arrival.
-  const location = useLocation();
-  useEffect(() => {
-    const key = location.hash.replace(/^#set-sec-/, "");
-    if (key && key !== location.hash && NAV_ITEMS.some((i) => i.key === key)) {
-      scrollToSection(key as NavKey);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.hash]);
 
   const displayName = profile?.display_name ?? "";
   const username = profile?.username ?? "";
-  const initials = avatarInitials(displayName || null, email);
+  const alertsSub = plan.paid || isOperator || !canPurchase
+    ? `Price alerts are ${profile?.notif_price_alerts === false ? "off" : "on"}`
+    : "Price alerts come with the paid plan";
+  const avatarError = uploadAvatar.error ?? removeAvatar.error;
 
-  return (
-    <div className="app-shell">
-      <div className="cg-cd cg-set">
-        {/* ── Left settings nav ─────────────────────────────────── */}
-        <aside className="cg-set-nav">
-          <div className="cg-set-nav-top">
-            <div className="cg-set-breadcrumb">
-              <Link to="/collection">My Collection</Link>
-              <span className="cg-set-crumb-sep">/</span> Settings
-            </div>
-            <div className="cg-set-userchip">
-              <Avatar url={profile?.avatar_url} initials={initials} size="sm" />
-              <div className="cg-set-userchip-id">
-                <div className="cg-set-userchip-name">{displayName || email}</div>
-                <span className={`cg-set-pill ${paid ? "is-pro" : ""}`}>
-                  {paid ? "PRO" : "FREE"}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="cg-set-nav-eyebrow">Settings</div>
-          <nav className="cg-set-nav-list">
-            {NAV_ITEMS.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                className={
-                  "cg-set-nav-item" +
-                  (activeNav === item.key ? " is-active" : "") +
-                  (item.danger ? " is-danger" : "")
-                }
-                onClick={() => scrollToSection(item.key)}
-              >
-                <span className="cg-set-nav-dot" aria-hidden />
-                {item.key === "plan" && !canPurchase ? "Plan" : item.label}
-              </button>
-            ))}
-          </nav>
-
-          <div className="cg-set-signedin">
-            <div className="cg-set-nav-eyebrow">Signed in as</div>
-            <div className="cg-set-mono cg-set-signedin-email">{email}</div>
+  const hero = (
+    <Hero trail={<BackTrail crumbs={CRUMBS.slice(0, 1)} />}>
+      <div className="ac-who">
+        {profile?.avatar_url ? (
+          <img className="ac-avatar" src={profile.avatar_url} alt="" />
+        ) : (
+          <span className="ac-avatar" aria-hidden="true">
+            {avatarInitials(displayName || null, email).slice(0, 2)}
+          </span>
+        )}
+        <div className="ac-who-text">
+          <h1 className="cx-h1">{displayName || email}</h1>
+          <div className="ac-who-actions">
             <button
               type="button"
-              className="cg-set-linkbtn"
-              onClick={signOutEverywhere}
-              disabled={signOutAllBusy}
+              className="cx-link ac-textbtn"
+              disabled={uploadAvatar.isPending}
+              onClick={() => fileRef.current?.click()}
             >
-              {signOutAllBusy ? "Signing out…" : "Sign out of all devices →"}
+              {uploadAvatar.isPending ? "Uploading…" : "Change photo"}
             </button>
+            {profile?.avatar_url && (
+              <button
+                type="button"
+                className="cx-link ac-textbtn"
+                disabled={removeAvatar.isPending}
+                onClick={() => removeAvatar.mutate()}
+              >
+                Remove photo
+              </button>
+            )}
           </div>
-
-          <div className="cg-set-nav-footer">
-            Card Garage · <span>{TIER_LABEL[tier]}</span>
-          </div>
-        </aside>
-
-        {/* ── Content panel ─────────────────────────────────────── */}
-        <main className="cg-set-panel">
-          <div className="cg-set-panel-head">
-            <h1 className="cg-set-h1">Settings</h1>
-            <p className="cg-set-panel-sub">
-              Manage your account, sign-in, plan and how Card Garage emails you.
+          {avatarError && (
+            <p className="cx-error" role="alert">
+              {avatarError.message}
             </p>
-          </div>
+          )}
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) uploadAvatar.mutate(file);
+            e.target.value = "";
+          }}
+        />
+      </div>
+    </Hero>
+  );
 
-          <div className="cg-set-sections">
-            {/* ═══ Account ═══ */}
-            <section id="set-sec-account" className="cg-set-section">
-              <SectionHead title="Account" eyebrow="WHO YOU ARE" />
-              <div className="cg-set-card">
-                <div className="cg-set-row cg-set-row--photo">
-                  <Avatar url={profile?.avatar_url} initials={initials} size="lg" />
-                  <div className="cg-set-row-main">
-                    <div className="cg-set-row-label">Profile photo</div>
-                    <div className="cg-set-row-desc">
-                      PNG, JPG or WebP, up to 2 MB. Shown on shared collections.
-                    </div>
-                  </div>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    hidden
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) uploadAvatar.mutate(file);
-                      e.target.value = "";
-                    }}
-                  />
-                  <Button
-                    family="set"
-                    variant="ghost"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploadAvatar.isPending}
-                    aria-label="Upload avatar"
-                    title="Upload avatar"
-                    className="cg-iconbtn"
-                  >
-                    <IconUpload size={15} aria-hidden className="cg-set-btn-icon" />
-                    <span className="cg-set-btn-label">{uploadAvatar.isPending ? "Uploading…" : "Upload"}</span>
-                  </Button>
-                  {profile?.avatar_url && (
-                    <Button
-                      family="set"
-                      variant="quiet"
-                      onClick={() => removeAvatar.mutate()}
-                      aria-label="Remove avatar"
-                      title="Remove avatar"
-                      className="cg-iconbtn"
-                    >
-                      <IconTrash size={15} aria-hidden className="cg-set-btn-icon" />
-                      <span className="cg-set-btn-label">Remove</span>
-                    </Button>
-                  )}
-                </div>
-                {uploadAvatar.error && (
-                  <p className="cg-set-error cg-set-row-error" role="alert">
-                    {uploadAvatar.error.message}
-                  </p>
-                )}
+  return (
+    <Page hero={hero} className="ac-settings">
+      {billingState === "ready" && plan.pastDue && <DowngradeCountdownBanner userId={userId} />}
+      {billingState === "ready" && !plan.pastDue && plan.paid && plan.date && canPurchase && (
+        <Note
+          title={`Your plan renews ${plan.date}`}
+          actions={
+            <Btn size="sm" to="/settings?view=plan">
+              Manage plan
+            </Btn>
+          }
+        />
+      )}
 
-                <InlineTextRow
-                  label="Display name"
-                  desc="Appears on your public collection"
-                  value={displayName}
-                  placeholder="—"
-                  editing={editing === "displayName"}
-                  onEdit={() => setEditing("displayName")}
-                  onCancel={() => setEditing(null)}
-                  onSave={async (v) => {
-                    await updateProfile.mutateAsync({ display_name: v.trim() || null });
-                    setEditing(null);
-                  }}
-                  saving={updateProfile.isPending}
-                  error={editing === "displayName" ? updateProfile.error?.message : null}
-                />
-
-                <InlineTextRow
-                  label="Username"
-                  desc={username ? `cardgarage.co/@${username}` : "Pick a public @handle"}
-                  value={username}
-                  mono
-                  prefix="@"
-                  placeholder="not set"
-                  editing={editing === "username"}
-                  onEdit={() => setEditing("username")}
-                  onCancel={() => setEditing(null)}
-                  validate={validateUsername}
-                  transform={normalizeUsername}
-                  onSave={async (v) => {
-                    await updateProfile.mutateAsync({ username: normalizeUsername(v) });
-                    setEditing(null);
-                  }}
-                  saving={updateProfile.isPending}
-                  error={editing === "username" ? updateProfile.error?.message : null}
-                />
-
-                <div className="cg-set-row cg-set-row--stacked">
-                  <div className="cg-set-row-grid">
-                    <div>
-                      <div className="cg-set-row-label">Email address</div>
-                      <div className="cg-set-row-desc">
-                        Used for sign-in and price alerts
-                      </div>
-                    </div>
-                    <div className="cg-set-row-value">
-                      <span className="cg-set-mono">{email}</span>
-                      {emailVerified && (
-                        <span className="cg-set-verified">
-                          <i aria-hidden /> VERIFIED
-                        </span>
-                      )}
-                    </div>
-                    {editing !== "email" && (
-                      <Button
-                        family="set"
-                        variant="ghost"
-                        onClick={() => setEditing("email")}
-                        aria-label="Change email"
-                        title="Change email"
-                        className="cg-set-icon-btn"
-                      >
-                        <IconPencil size={15} aria-hidden />
-                      </Button>
-                    )}
-                  </div>
-                  {editing === "email" && (
-                    <ChangeEmailEditor
-                      currentEmail={email}
-                      onCancel={() => setEditing(null)}
-                    />
-                  )}
-                </div>
-              </div>
-            </section>
-
-            {/* ═══ Password & security ═══ */}
-            <section id="set-sec-security" className="cg-set-section">
-              <SectionHead title="Password & security" eyebrow="SIGN-IN" />
-              <div className="cg-set-card">
-                <div className="cg-set-row cg-set-row--info">
-                  <div className="cg-set-row-main">
-                    <div className="cg-set-row-label">Magic link sign-in</div>
-                    <div className="cg-set-row-desc">
-                      We email a one-time link to{" "}
-                      <span className="cg-set-mono-inline">{email}</span> — no password
-                      needed. Links go to your account email; change it under Account.
-                    </div>
-                  </div>
-                </div>
-
-                <div className="cg-set-row cg-set-row--stacked">
-                  <div className="cg-set-row-grid">
-                    <div>
-                      <div className="cg-set-row-label">Password</div>
-                      <div className="cg-set-row-desc">
-                        Set a password as a backup way in, or change the one you have.
-                      </div>
-                    </div>
-                    <div className="cg-set-row-value cg-set-row-value--muted">
-                      Magic link keeps working
-                    </div>
-                    {editing !== "password" && (
-                      <Button
-                        family="set"
-                        variant="ghost"
-                        onClick={() => setEditing("password")}
-                        aria-label="Set or change password"
-                        title="Set or change password"
-                        className="cg-set-icon-btn"
-                      >
-                        <IconPencil size={15} aria-hidden />
-                      </Button>
-                    )}
-                  </div>
-                  {editing === "password" && (
-                    <ChangePasswordEditor
-                      onDone={() => setEditing(null)}
-                      onCancel={() => setEditing(null)}
-                    />
-                  )}
-                </div>
-
-                <div className="cg-set-row cg-set-row--soon">
-                  <div className="cg-set-row-main">
-                    <div className="cg-set-row-label">Two-factor authentication</div>
-                    <div className="cg-set-row-desc">
-                      Require a code from your phone at sign-in
-                    </div>
-                  </div>
-                  <span className="cg-set-soon">Coming soon</span>
-                </div>
-
-                <div className="cg-set-row cg-set-row--stacked">
-                  <div className="cg-set-sessions-head">
-                    <div className="cg-set-row-label">Active sessions</div>
-                    <button
-                      type="button"
-                      className="cg-set-linkbtn cg-set-linkbtn--danger"
-                      onClick={signOutEverywhere}
-                      disabled={signOutAllBusy}
-                    >
-                      {signOutAllBusy ? "Signing out…" : "Sign out all"}
-                    </button>
-                  </div>
-                  <div className="cg-set-session-row">
-                    <span className="cg-set-session-icon" aria-hidden>▤</span>
-                    <div className="cg-set-row-main">
-                      <div className="cg-set-session-device">This device</div>
-                      <div className="cg-set-row-desc">
-                        {navigatorLabel()} · signed in now
-                      </div>
-                    </div>
-                    <span className="cg-set-tag">CURRENT</span>
-                  </div>
-                  <p className="cg-set-hint">
-                    A full device list is on the way. "Sign out all" ends every other
-                    session immediately.
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            {/* ═══ Plan & billing ═══ */}
-            <section id="set-sec-plan" className="cg-set-section">
-              <SectionHead
-                title={canPurchase ? "Plan & billing" : "Plan"}
-                eyebrow={paid ? "YOUR SUBSCRIPTION" : "CURRENT PLAN"}
+      <div className="ac-cols">
+        <div>
+          <SectionHead title="Profile" />
+          {profileQuery.isPending ? (
+            <SkeletonList count={3} />
+          ) : profileQuery.isError ? (
+            <ErrorState title="Your profile didn’t load" onRetry={() => void profileQuery.refetch()} />
+          ) : (
+            <>
+              <ListRow
+                title="Display name"
+                sub={displayName || "Add your name"}
+                onClick={() => setSheet("name")}
               />
+              <ListRow
+                title="Username"
+                sub={username ? `@${username}` : "Pick a public name"}
+                onClick={() => setSheet("username")}
+              />
+              <ListRow title="Email" sub={email} onClick={() => setSheet("email")} />
+            </>
+          )}
 
-              {!canPurchase ? (
-                <div className={`cg-set-plan-banner ${paid ? "" : "is-free"}`}>
-                  <span className={`cg-set-plan-badge ${paid ? "is-pro" : ""}`}>
-                    {paid ? "PRO" : "FREE"}
-                  </span>
-                  <div className="cg-set-plan-banner-main">
-                    <div className="cg-set-plan-headline">
-                      {paid ? `${TIER_LABEL[tier]} — active` : "Free plan"}
-                    </div>
-                    <div className="cg-set-plan-sub">
-                      {paid
-                        ? "All of your plan's features are available in this app."
-                        : "You're on the Free plan."}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className={`cg-set-plan-banner ${paid ? "" : "is-free"}`}>
-                    <span className={`cg-set-plan-badge ${paid ? "is-pro" : ""}`}>
-                      {paid ? "PRO" : "FREE"}
-                    </span>
-                    <div className="cg-set-plan-banner-main">
-                      <div className="cg-set-plan-headline">
-                        {paid
-                          ? `${TIER_LABEL[tier]} — active`
-                          : "Upgrade to Seller Pro"}
-                      </div>
-                      <div className="cg-set-plan-sub">
-                        {paid
-                          ? `${renewal ? `Renews ${renewal} · ` : ""}${TIER_PRICE[tier]} · unlimited cards & alerts`
-                          : "You're on the Free plan. Unlock unlimited cards, live comps and alerts."}
-                      </div>
-                    </div>
-                    {paid ? (
-                      <Button
-                        family="set"
-                        variant="ghost"
-                        onClick={() => callStripe("stripe-create-portal")}
-                        disabled={planBusy}
-                      >
-                        {planBusy ? "…" : "Manage"}
-                      </Button>
-                    ) : (
-                      <Button
-                        family="set"
-                        variant="primary"
-                        onClick={() => setModal("upgrade")}
-                      >
-                        Upgrade
-                      </Button>
-                    )}
-                  </div>
+          <SectionHead title="Your color" />
+          <ColorPicker />
 
-                  <div className="cg-set-plan-cards">
-                    <PlanCard
-                      name="Free"
-                      price="$0"
-                      per="/ forever"
-                      current={!paid}
-                      features={[
-                        "Track up to 100 cards",
-                        "Daily price refresh",
-                        "3 active price alerts",
-                        "Portfolio value chart",
-                      ]}
-                    />
-                    <PlanCard
-                      name="Seller Pro"
-                      price="$12"
-                      per="/ month"
-                      accent
-                      current={paid}
-                      features={[
-                        "Unlimited cards & sealed",
-                        "Live intraday comps + graded prices",
-                        "Unlimited price alerts",
-                        "Full set-completion & P&L tracking",
-                      ]}
-                    />
-                  </div>
-
-                  {planError && (
-                    <p className="cg-set-error" role="alert">
-                      {planError}
-                    </p>
-                  )}
-
-                  {paid && billing?.stripe_subscription_id && (
-                    <div className="cg-set-stripe-row">
-                      <span className="cg-set-stripe-icon" aria-hidden>⇱</span>
-                      <div className="cg-set-row-main">
-                        <div className="cg-set-row-label">Billing is handled by Stripe</div>
-                        <div className="cg-set-row-desc">
-                          {renewal ? `Renews ${renewal} · ` : ""}manage your card, receipts and
-                          invoices in the Stripe billing portal
-                        </div>
-                      </div>
-                      <Button
-                        family="set"
-                        variant="primary"
-                        onClick={() => callStripe("stripe-create-portal")}
-                        disabled={planBusy}
-                      >
-                        {planBusy ? "…" : "Open billing portal →"}
-                      </Button>
-                    </div>
-                  )}
-                </>
-              )}
-            </section>
-
-            {/* ═══ Notifications ═══ */}
-            <section id="set-sec-notifications" className="cg-set-section">
-              <SectionHead title="Notifications" eyebrow="WHAT WE EMAIL" />
-
-              <div className="cg-set-sendingto">
-                <span className="cg-set-sendingto-tag">
-                  <i className="cg-set-dot" aria-hidden />{" "}
-                  {/* Wrapped so the narrowest phones (≤340px) can hide it
-                      visually — the label plus the Change button's 44px tap
-                      target left almost no room for the email itself, which
-                      was truncating to nearly nothing (mobile audit). That
-                      rule uses the .sr-only clip treatment rather than
-                      `display: none`, so this text is still announced; an
-                      aria-label on this roleless wrapper would not reliably
-                      be. */}
-                  <span className="cg-set-sendingto-tag-text">Sending to</span>
-                </span>
-                <span className="cg-set-mono" title={email}>{email}</span>
-                <button
-                  type="button"
-                  className="cg-set-linkbtn cg-set-sendingto-change"
-                  onClick={() => {
-                    setEditing("email");
-                    scrollToSection("account");
-                  }}
-                  aria-label="Change notification email"
-                  title="Change notification email"
+          <div id="set-sec-plan" ref={planRef} className="ac-anchor">
+            <SectionHead title={plan.paid && canPurchase ? "Plan and billing" : "Your plan"} />
+            {billingState === "loading" ? (
+              <Skeleton height={60} />
+            ) : billingState === "error" ? (
+              <ErrorState title="Your plan didn’t load" onRetry={retryBilling} />
+            ) : !canPurchase ? (
+              <ListRow
+                title={TIER_NAME[plan.tier]}
+                sub={plan.paid ? "Everything in your plan works here" : undefined}
+                right="Active"
+              />
+            ) : plan.paid ? (
+              <>
+                <ListRow
+                  title={TIER_NAME[plan.tier]}
+                  sub={[
+                    plan.tier === "seller_pro" ? PRO_PRICE : "",
+                    plan.date ? `renews ${plan.date}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                  to="/settings?view=plan"
+                />
+                {plan.hasSubscription && (
+                  <ListRow
+                    title="Receipts and payment card"
+                    sub="Opens Stripe, who handle payments"
+                    onClick={() => void stripe.open("stripe-create-portal")}
+                  />
+                )}
+              </>
+            ) : (
+              <>
+                <ListRow
+                  title={TIER_NAME.free}
+                  sub={plan.hadPaid ? undefined : "No card on file"}
+                  right="Active"
+                />
+                <Unlock
+                  trialAvailable={!plan.hadPaid}
+                  busy={stripe.busy}
+                  onUnlock={() => void stripe.open("stripe-create-checkout")}
                 >
-                  <IconPencil size={14} aria-hidden />
-                </button>
-              </div>
-
-              <div className="cg-set-card">
-                {NOTIF_ROWS.map((row) => {
-                  const on = profile ? notifValue(profile, row.key) : true;
-                  return (
-                    <button
-                      key={row.key}
-                      type="button"
-                      className="cg-set-row cg-set-row--toggle"
-                      onClick={() =>
-                        toggleNotif.mutate({ key: row.key, value: !on })
-                      }
-                      aria-pressed={on}
-                      disabled={!profile}
-                    >
-                      <div className="cg-set-row-main">
-                        <div className="cg-set-row-label">{row.label}</div>
-                        <div className="cg-set-row-desc">{row.desc}</div>
-                      </div>
-                      <span className={`cg-set-switch ${on ? "is-on" : ""}`}>
-                        <i />
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* ═══ Danger zone ═══ */}
-            <section id="set-sec-danger" className="cg-set-section">
-              <SectionHead title="Danger zone" eyebrow="CAREFUL" danger />
-              <div className="cg-set-card cg-set-card--danger">
-                <div className="cg-set-row">
-                  <div className="cg-set-row-main">
-                    <div className="cg-set-row-label">Delete account</div>
-                    <div className="cg-set-row-desc cg-set-row-desc--danger">
-                      Permanently remove your account, collection and alerts. Can't be
-                      undone.
-                    </div>
-                  </div>
-                  <Button
-                    family="set"
-                    variant="danger"
-                    onClick={() => setModal("delete")}
-                  >
-                    Delete account
-                  </Button>
-                </div>
-              </div>
-            </section>
+                  Charts, price history, graded prices, price alerts and more binders.
+                </Unlock>
+                <Btn variant="quiet" block to="/settings?view=plans">
+                  Compare the plans
+                </Btn>
+              </>
+            )}
+            {stripe.error && (
+              <p className="cx-error" role="alert">
+                {stripe.error}
+              </p>
+            )}
           </div>
-        </main>
+        </div>
+
+        <div>
+          {isOperator && (
+            <>
+              <SectionHead title="Only you can see this" />
+              <ListRow title="Admin" sub="Price checks, updates and failed searches" to="/admin" />
+            </>
+          )}
+          <SectionHead title="Everything else" />
+          <ListRow title="Emails we send you" sub={alertsSub} to="/settings?view=emails" />
+          <ListRow title="Password and sign-in" onClick={() => setSheet("password")} />
+          <ListRow title="Sign out on all devices" onClick={() => setSheet("signout")} />
+          <ListRow
+            title="Send feedback"
+            sub="Tell us what’s broken or missing"
+            onClick={openFeedback}
+          />
+          <ListRow title="Terms and privacy" onClick={() => setSheet("legal")} />
+          <Btn variant="outline" onClick={onSignOut}>
+            Sign out
+          </Btn>
+          <Btn variant="danger-quiet" block onClick={() => setSheet("delete")}>
+            Delete account
+          </Btn>
+        </div>
       </div>
 
-      {modal === "upgrade" && canPurchase && (
-        <UpgradeModal
-          ownedCardCount={cardCount ?? null}
-          busy={planBusy}
-          error={planError}
-          onUpgrade={() => callStripe("stripe-create-checkout")}
-          onClose={() => setModal(null)}
+      {sheet === "name" && (
+        <TextSheet
+          title="Display name"
+          label="Display name"
+          hint="Shown to people you share binders with."
+          initial={displayName}
+          busy={updateProfile.isPending}
+          error={updateProfile.error?.message}
+          onClose={close}
+          onSave={async (v) => {
+            await updateProfile.mutateAsync({ display_name: v.trim() || null });
+            close();
+          }}
         />
       )}
-      {modal === "delete" && (
-        <DeleteAccountModal
-          cardCount={cardCount ?? null}
-          sealedCount={null}
-          isPaid={paid}
-          busy={deleteAccount.isPending}
-          error={deleteAccount.error?.message ?? null}
-          onConfirm={onDelete}
-          onCancel={() => setModal(null)}
+      {sheet === "username" && (
+        <TextSheet
+          title="Username"
+          label="Username"
+          prefix="@"
+          hint="Lowercase letters, numbers and underscores."
+          initial={username}
+          validate={validateUsername}
+          busy={updateProfile.isPending}
+          error={updateProfile.error?.message}
+          onClose={close}
+          onSave={async (v) => {
+            await updateProfile.mutateAsync({ username: normalizeUsername(v) });
+            close();
+          }}
         />
       )}
-    </div>
+      {sheet === "email" && <ChangeEmailEditor currentEmail={email} onClose={close} />}
+      <Sheet
+        open={sheet === "password"}
+        onClose={close}
+        title="Change your password"
+        sub="You can also sign in with a link we email you."
+      >
+        <ChangePasswordEditor onDone={close} onCancel={close} />
+      </Sheet>
+      <ConfirmSheet
+        open={sheet === "signout"}
+        title="Sign out on all devices?"
+        body="You’ll need to sign in again, here too."
+        confirmLabel="Sign out everywhere"
+        busyLabel="Signing out…"
+        cancelLabel="Stay signed in"
+        busy={signingOutAll}
+        onConfirm={() => void signOutEverywhere()}
+        onClose={close}
+      />
+      <Sheet open={sheet === "legal"} onClose={close} title="Terms and privacy">
+        <ListRow title="Terms of Service" href={TERMS_URL} chevron />
+        <ListRow title="Privacy Policy" href={PRIVACY_URL} chevron />
+      </Sheet>
+      <ConfirmSheet
+        open={sheet === "delete"}
+        title="Delete your account?"
+        body={
+          <>
+            This removes your collection, price alerts and history. You can’t undo it.
+            {plan.paid && " Your plan is canceled and you won’t be charged again."} Shared binders
+            pass to someone else in them.
+          </>
+        }
+        typedWord="DELETE"
+        danger
+        confirmLabel="Delete forever"
+        busyLabel="Deleting…"
+        cancelLabel="Keep my account"
+        busy={deleteAccount.isPending}
+        error={deleteAccount.error?.message}
+        onConfirm={() => void onDelete()}
+        onClose={close}
+      />
+    </Page>
   );
 }
 
-// ── small building blocks ───────────────────────────────────────────────────
-
-function notifValue(profile: ProfileRow, key: NotifKey): boolean {
-  return profile[key];
-}
-
-function navigatorLabel(): string {
-  if (typeof navigator === "undefined") return "This browser";
-  const ua = navigator.userAgent;
-  const os = /Mac/.test(ua)
-    ? "macOS"
-    : /Windows/.test(ua)
-      ? "Windows"
-      : /Android/.test(ua)
-        ? "Android"
-        : /iPhone|iPad/.test(ua)
-          ? "iOS"
-          : "This browser";
-  const browser = /Firefox/.test(ua)
-    ? "Firefox"
-    : /Edg/.test(ua)
-      ? "Edge"
-      : /Chrome/.test(ua)
-        ? "Chrome"
-        : /Safari/.test(ua)
-          ? "Safari"
-          : "";
-  return browser ? `${os} · ${browser}` : os;
-}
-
-function Avatar({
-  url,
-  initials,
-  size,
-}: {
-  url: string | null | undefined;
-  initials: string;
-  size: "sm" | "lg";
-}) {
-  if (url) {
-    return <img className={`cg-set-avatar cg-set-avatar--${size}`} src={url} alt="" />;
-  }
-  return (
-    <span className={`cg-set-avatar cg-set-avatar--${size} cg-set-avatar--ph`} aria-hidden>
-      {initials}
-    </span>
-  );
-}
-
-function SectionHead({
+function TextSheet({
   title,
-  eyebrow,
-  danger,
+  label,
+  hint,
+  prefix,
+  initial,
+  validate,
+  busy,
+  error,
+  onSave,
+  onClose,
 }: {
   title: string;
-  eyebrow: string;
-  danger?: boolean;
+  label: string;
+  hint: string;
+  prefix?: ReactNode;
+  initial: string;
+  validate?: (v: string) => string | null;
+  busy: boolean;
+  error?: string;
+  onSave: (v: string) => Promise<void>;
+  onClose: () => void;
 }) {
+  const [draft, setDraft] = useState(initial);
+  const [invalid, setInvalid] = useState<string | null>(null);
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const problem = validate ? validate(draft) : null;
+    setInvalid(problem);
+    // A failed save is shown from `error`.
+    if (!problem) void onSave(draft).catch(() => {});
+  }
+
   return (
-    <div className="cg-set-sechead">
-      <h2 className={`cg-set-h2 ${danger ? "is-danger" : ""}`}>{title}</h2>
-      <span className="cg-set-eyebrow">{eyebrow}</span>
-    </div>
+    <Sheet open onClose={onClose} title={title}>
+      <form onSubmit={submit} noValidate>
+        <Field
+          label={label}
+          prefix={prefix}
+          hint={hint}
+          error={invalid ?? error}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          autoComplete="off"
+          data-autofocus
+        />
+        <Btn type="submit" block busy={busy}>
+          {busy ? "Saving…" : "Save"}
+        </Btn>
+        <Btn variant="quiet" block onClick={onClose}>
+          Cancel
+        </Btn>
+      </form>
+    </Sheet>
   );
 }
 
-function PlanCard({
-  name,
-  price,
-  per,
-  features,
-  accent,
-  current,
-}: {
-  name: string;
-  price: string;
-  per: string;
-  features: string[];
-  accent?: boolean;
-  current?: boolean;
-}) {
+// ── Sub-pages ───────────────────────────────────────────────────────────────
+
+function EmailsView({ session, tier }: { session: Session; tier: SubscriptionTier }) {
+  const userId = session.user.id;
+  const profile = useProfile(userId);
+  const toggle = useToggleNotif(userId);
+  const on = profile.data?.notif_price_alerts ?? true;
+
   return (
-    <div className={`cg-set-plancard ${current ? "is-current" : ""}`}>
-      <div className="cg-set-plancard-head">
-        <span className="cg-set-plancard-name">{name}</span>
-        {current && <span className="cg-set-tag">CURRENT</span>}
-      </div>
-      <div className="cg-set-plancard-price">
-        <span className="cg-set-price-figure">{price}</span>
-        <span className="cg-set-price-per">{per}</span>
-      </div>
-      <ul className="cg-set-plancard-features">
-        {features.map((f) => (
-          <li key={f}>
-            <span className={accent ? "cg-set-check" : "cg-set-bullet"} aria-hidden>
-              {accent ? "✓" : "•"}
+    <Page
+      narrow
+      className="ac-sub"
+      hero={
+        <Hero
+          narrow
+          trail={<BackTrail crumbs={CRUMBS} />}
+          title="Emails we send you"
+          sub={`Sent to ${session.user.email ?? ""}`}
+        />
+      }
+    >
+      {profile.isPending ? (
+        <SkeletonList count={1} />
+      ) : profile.isError || !profile.data ? (
+        <ErrorState title="Your settings didn’t load" onRetry={() => void profile.refetch()} />
+      ) : (
+        <>
+          <Checkbox
+            checked={on}
+            onChange={(value) => toggle.mutate({ key: "notif_price_alerts", value })}
+          >
+            <span className="ac-check-title">Price alerts</span>
+            <span className="ac-check-sub">When a card or box hits your price</span>
+          </Checkbox>
+          {toggle.isError && (
+            <p className="cx-error" role="alert">
+              That didn’t save. Try again.
+            </p>
+          )}
+          {!tierAllowsAlerts(tier) && purchasesAllowed() && (
+            <p className="cx-hint">Price alerts come with the paid plan.</p>
+          )}
+          <p className="cx-hint">You’ll still get sign-in links and password emails.</p>
+        </>
+      )}
+    </Page>
+  );
+}
+
+function PlanView({ userId, plan }: { userId: string; plan: Plan }) {
+  const stripe = useStripe();
+  const [asking, setAsking] = useState(false);
+  const price = plan.tier === "seller_pro" ? `, ${PRO_PRICE}` : "";
+
+  return (
+    <Page
+      narrow
+      className="ac-sub"
+      hero={
+        <Hero
+          narrow
+          trail={<BackTrail crumbs={CRUMBS} />}
+          title="Your plan"
+          sub={`${TIER_NAME[plan.tier]}${price}`}
+        />
+      }
+    >
+      {plan.pastDue && <DowngradeCountdownBanner userId={userId} />}
+      {plan.paid && plan.date && !plan.pastDue && <p className="cx-sub">Your plan renews {plan.date}</p>}
+      <ListRow title="Compare the plans" to="/settings?view=plans" />
+      {plan.paid && plan.hasSubscription && (
+        <>
+          <ListRow
+            title="Receipts and payment card"
+            sub="Opens Stripe, who handle payments"
+            onClick={() => void stripe.open("stripe-create-portal")}
+          />
+          <Btn variant="outline" onClick={() => setAsking(true)}>
+            Switch to free
+          </Btn>
+        </>
+      )}
+      {stripe.error && !asking && (
+        <p className="cx-error" role="alert">
+          {stripe.error}
+        </p>
+      )}
+      <ChangesSheet
+        open={asking}
+        onClose={() => setAsking(false)}
+        userId={userId}
+        title="Switch to the free plan?"
+        sub={plan.date ? `You keep everything until ${plan.date}. After that:` : "After that:"}
+      >
+        {stripe.error && (
+          <p className="cx-error" role="alert">
+            {stripe.error}
+          </p>
+        )}
+        <Btn block onClick={() => setAsking(false)}>
+          Keep my plan
+        </Btn>
+        <Btn
+          variant="quiet"
+          block
+          busy={stripe.busy}
+          onClick={() => void stripe.open("stripe-create-portal")}
+        >
+          Switch to free
+        </Btn>
+      </ChangesSheet>
+    </Page>
+  );
+}
+
+function Facts({ title, facts }: { title: string; facts: readonly PlanFact[] }) {
+  return (
+    <section>
+      <SectionHead title={title} />
+      <ul className="ac-facts">
+        {facts.map((f) => (
+          <li key={f.title}>
+            <IconCheck size={22} aria-hidden />
+            <span>
+              <strong>{f.title}</strong>
+              {f.sub && <span>{f.sub}</span>}
             </span>
-            {f}
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   );
 }
 
-// InlineTextRow — a 200/1fr/auto setting row whose value flips to an input on Edit.
-function InlineTextRow({
-  label,
-  desc,
-  value,
-  placeholder,
-  mono,
-  prefix,
-  editing,
-  onEdit,
-  onCancel,
-  onSave,
-  validate,
-  transform,
-  saving,
-  error,
-}: {
-  label: string;
-  desc: string;
-  value: string;
-  placeholder: string;
-  mono?: boolean;
-  prefix?: string;
-  editing: boolean;
-  onEdit: () => void;
-  onCancel: () => void;
-  onSave: (v: string) => void | Promise<void>;
-  validate?: (v: string) => string | null;
-  transform?: (v: string) => string;
-  saving?: boolean;
-  error?: string | null;
-}) {
-  const [draft, setDraft] = useState(value);
-  const [localError, setLocalError] = useState<string | null>(null);
-
-  // Re-seed the draft each time the row enters edit mode.
-  const [wasEditing, setWasEditing] = useState(false);
-  if (editing && !wasEditing) {
-    setWasEditing(true);
-    setDraft(value);
-    setLocalError(null);
-  } else if (!editing && wasEditing) {
-    setWasEditing(false);
-  }
-
-  function submit() {
-    const v = transform ? transform(draft) : draft;
-    const invalid = validate ? validate(draft) : null;
-    if (invalid) {
-      setLocalError(invalid);
-      return;
-    }
-    setLocalError(null);
-    void onSave(v);
-  }
-
-  if (!editing) {
-    return (
-      <div className="cg-set-row cg-set-row--grid">
-        <div>
-          <div className="cg-set-row-label">{label}</div>
-          <div className="cg-set-row-desc">{desc}</div>
-        </div>
-        <div className={`cg-set-row-value ${mono ? "cg-set-mono" : ""}`}>
-          {value ? (
-            <>
-              {prefix}
-              {value}
-            </>
-          ) : (
-            <span className="cg-set-row-value--muted">{placeholder}</span>
+function PlansView({ plan }: { plan: Plan }) {
+  const stripe = useStripe();
+  return (
+    <Page
+      className="ac-sub"
+      hero={
+        <Hero
+          trail={<BackTrail crumbs={CRUMBS} />}
+          title={`Free or ${PRO_NAME}`}
+          sub="Switch back to free whenever you like."
+        />
+      }
+    >
+      <div className="ac-cols">
+        <Facts
+          title={plan.paid ? "What free includes" : "What you have now, free"}
+          facts={FREE_FACTS}
+        />
+        <Facts
+          title={plan.paid ? `What ${PRO_NAME} adds, yours now` : `What ${PRO_NAME} adds`}
+          facts={PRO_FACTS}
+        />
+      </div>
+      {!plan.paid && (
+        <div className="ac-cta">
+          <Btn
+            block
+            busy={stripe.busy}
+            onClick={() => void stripe.open("stripe-create-checkout")}
+          >
+            {plan.hadPaid ? `Unlock for ${PRO_PRICE}` : `Try it free for ${PRO_TRIAL_DAYS} days`}
+          </Btn>
+          <p className="cx-hint">
+            {plan.hadPaid ? "Cancel anytime." : `Then ${PRO_PRICE}. Cancel anytime.`}
+          </p>
+          {stripe.error && (
+            <p className="cx-error" role="alert">
+              {stripe.error}
+            </p>
           )}
         </div>
-        <Button
-          family="set"
-          variant="ghost"
-          onClick={onEdit}
-          aria-label={`Edit ${label.toLowerCase()}`}
-          title={`Edit ${label.toLowerCase()}`}
-          className="cg-set-icon-btn"
-        >
-          <IconPencil size={15} aria-hidden />
-        </Button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="cg-set-row cg-set-row--stacked">
-      <div className="cg-set-row-grid">
-        <div>
-          <div className="cg-set-row-label">{label}</div>
-          <div className="cg-set-row-desc">{desc}</div>
-        </div>
-        <div className="cg-set-input-wrap cg-set-input-wrap--focus cg-set-row-value">
-          {prefix && <span className="cg-set-input-prefix">{prefix}</span>}
-          <input
-            className="cg-set-input"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            autoFocus
-            onKeyDown={(e) => {
-              if (e.key === "Enter") submit();
-              if (e.key === "Escape") onCancel();
-            }}
-          />
-        </div>
-        <div className="cg-set-inline-actions">
-          <Button family="set" variant="quiet" onClick={onCancel} aria-label="Cancel" title="Cancel" className="cg-set-icon-btn">
-            <IconClose size={15} aria-hidden />
-          </Button>
-          <Button
-            family="set"
-            variant="primary"
-            onClick={submit}
-            disabled={saving}
-          >
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </div>
-      </div>
-      {(localError || error) && (
-        <p className="cg-set-error cg-set-row-error" role="alert">
-          {localError || error}
-        </p>
       )}
-    </div>
+    </Page>
   );
 }

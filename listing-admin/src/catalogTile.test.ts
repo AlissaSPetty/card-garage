@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  retailStoreLabel,
   stripSetCodePrefix,
   formatCardNumberDisplay,
   stripTrailingCardNumber,
-  fmtTcgplayerDelta,
-  tcgplayerDeltaToneClass,
-  isCardOwned,
-  cardOwnedTotal,
   ordinal,
   fmtCents,
   compKey,
@@ -19,15 +14,6 @@ import {
 } from "./catalogTile";
 
 describe("catalogTile formatters", () => {
-  it("retailStoreLabel matches the SQL retailer checks", () => {
-    expect(retailStoreLabel("Costco Booster Box")).toBe("Costco");
-    expect(retailStoreLabel("Sams Club Bundle")).toBe("Sam's Club");
-    expect(retailStoreLabel("Sam's Club Bundle")).toBe("Sam's Club");
-    expect(retailStoreLabel("Target Exclusive ETB")).toBe("Target");
-    expect(retailStoreLabel("Regular Booster Box")).toBeNull();
-    expect(retailStoreLabel(null)).toBeNull();
-  });
-
   it("stripSetCodePrefix drops a leading set code", () => {
     expect(stripSetCodePrefix("ME05: Phantasmal Flames")).toBe("Phantasmal Flames");
     expect(stripSetCodePrefix("Base Set")).toBe("Base Set");
@@ -44,28 +30,6 @@ describe("catalogTile formatters", () => {
     expect(stripTrailingCardNumber("Charizard - 025/165", "025/165")).toBe("Charizard");
     expect(stripTrailingCardNumber("Charizard", "025/165")).toBe("Charizard");
     expect(stripTrailingCardNumber("Charizard", null)).toBe("Charizard");
-  });
-
-  it("fmtTcgplayerDelta signs the value", () => {
-    expect(fmtTcgplayerDelta(150)).toBe("+$1.50");
-    expect(fmtTcgplayerDelta(-150)).toBe("$-1.50");
-    expect(fmtTcgplayerDelta(null)).toBe("—");
-  });
-
-  it("tcgplayerDeltaToneClass picks the tone", () => {
-    expect(tcgplayerDeltaToneClass(1)).toBe("tcgplayer-delta-up");
-    expect(tcgplayerDeltaToneClass(-1)).toBe("tcgplayer-delta-down");
-    expect(tcgplayerDeltaToneClass(0)).toBe("tcgplayer-delta-flat");
-    expect(tcgplayerDeltaToneClass(null)).toBe("tcgplayer-delta-na");
-  });
-
-  it("isCardOwned / cardOwnedTotal read the qty map", () => {
-    const qty = { "c1::Normal": 2, "c1::Holo": 1, "c2::Normal": 0 };
-    expect(isCardOwned("c1", qty)).toBe(true);
-    expect(isCardOwned("c2", qty)).toBe(false);
-    expect(isCardOwned("c1", undefined)).toBe(false);
-    expect(cardOwnedTotal("c1", ["Normal", "Holo"], qty)).toBe(3);
-    expect(cardOwnedTotal("c2", ["Normal"], qty)).toBe(0);
   });
 
   it("ordinal handles the teen exceptions", () => {

@@ -40,8 +40,7 @@ import "./header.css";
 // script did not run.
 initThemeFromStorage();
 initPrimaryColor();
-// There is no Cards/Sealed switch any more. Drop a stored "sealed" so nobody is
-// stuck on it with no way back, until the last reader of domainScope.ts is gone.
+// Left over from the old Cards/Sealed switch.
 try {
   localStorage.removeItem("listing-admin-domain");
 } catch {

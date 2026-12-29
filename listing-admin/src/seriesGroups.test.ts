@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   findSeriesGroup,
-  seriesGroupsByTier,
   seriesGroupsFromRpc,
   seriesValuesForGroup,
-  setLabelForGroup,
   type SeriesGroup,
 } from "./seriesGroups";
 
@@ -72,13 +70,6 @@ describe("seriesGroupsFromRpc", () => {
 describe("group lookup", () => {
   const groups: SeriesGroup[] = seriesGroupsFromRpc(ROWS);
 
-  it("splits by tier", () => {
-    expect(seriesGroupsByTier(groups, "main").map((g) => g.groupKey)).toEqual(["me"]);
-    expect(seriesGroupsByTier(groups, "secondary").map((g) => g.groupKey)).toEqual([
-      "burger-king-promos",
-    ]);
-  });
-
   it("resolves a group's raw series values", () => {
     expect(seriesValuesForGroup(groups, "me")).toEqual(["ME", "MEE"]);
   });
@@ -88,20 +79,5 @@ describe("group lookup", () => {
     expect(seriesValuesForGroup(groups, "")).toEqual([]);
     expect(seriesValuesForGroup([], "me")).toEqual([]);
     expect(findSeriesGroup(groups, "")).toBeUndefined();
-  });
-});
-
-describe("setLabelForGroup", () => {
-  it("strips the repeated era prefix inside Sun & Moon and XY", () => {
-    expect(setLabelForGroup("sm", "SM - Lost Thunder")).toBe("Lost Thunder");
-    expect(setLabelForGroup("sm", "SM Promos")).toBe("Promos");
-    expect(setLabelForGroup("xy", "XY - Flashfire")).toBe("Flashfire");
-    expect(setLabelForGroup("xy", "XY Base Set")).toBe("Base Set");
-  });
-
-  it("leaves numbered set codes intact — they are navigation, not noise", () => {
-    expect(setLabelForGroup("me", "ME05: Pitch Black")).toBe("ME05: Pitch Black");
-    expect(setLabelForGroup("sv", "SV10: Destined Rivals")).toBe("SV10: Destined Rivals");
-    expect(setLabelForGroup("base", "Fossil")).toBe("Fossil");
   });
 });

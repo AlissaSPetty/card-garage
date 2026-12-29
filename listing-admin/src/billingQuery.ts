@@ -11,16 +11,9 @@
 export const BILLING_QUERY_PREFIX = "billing-subscription";
 
 /**
- * Renewal window + subscription status for the `/collection` downgrade
- * countdown banner (collaborative binders §7).
- *
- * DELIBERATELY NOT `BILLING_QUERY_PREFIX`. Two callers already register that
- * key with different selects — `useSubscriptionTier` fetches `tier` alone,
- * `SettingsPage` fetches four columns — so whichever observer last set the
- * query's options decides which shape lands in the cache. Reading
- * `current_period_end` off that key would return `undefined` on any page where
- * the narrow one won, and the banner would silently never render. A separate
- * key costs one small select and cannot be starved by the other two.
+ * Subscription status for the payment-failed notice (DowngradeCountdownBanner).
+ * Its own key, not `BILLING_QUERY_PREFIX`: that one is registered with other
+ * selects, and whichever fetched last would decide the shape.
  */
 export const BILLING_PERIOD_QUERY_PREFIX = "billing-period";
 

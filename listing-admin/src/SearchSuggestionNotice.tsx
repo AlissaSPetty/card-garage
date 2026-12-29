@@ -1,5 +1,5 @@
 /**
- * "Showing results for X · Search instead for Y" — the visible half of the
+ * "Showing results for X / Search instead for Y", the visible half of the
  * search ladder's rescue stage (searchSuggest.ts).
  *
  * ONE definition of this copy, rendered by both the dashboard grid and
@@ -22,6 +22,8 @@
  */
 
 import type { SearchSuggestion } from "./searchSuggest";
+import { Note } from "./ui";
+import "./search.css";
 
 export default function SearchSuggestionNotice({
   suggestion,
@@ -34,30 +36,26 @@ export default function SearchSuggestionNotice({
   const rarity = suggestion.rarityValues.join(", ");
   const hasName = suggestion.corrected.trim() !== "";
   return (
-    <div className="search-suggest" role="status">
-      <span className="search-suggest-applied">
-        {hasName ? (
-          <>
-            Showing results for <strong>“{suggestion.corrected}”</strong>
-            {rarity ? (
-              <>
-                {" "}
-                in <strong>{rarity}</strong>
-              </>
-            ) : null}
-          </>
-        ) : (
-          <>
-            Showing all <strong>{rarity}</strong> cards
-          </>
-        )}
-      </span>
-      <span className="search-suggest-sep" aria-hidden>
-        ·
-      </span>
-      <button type="button" className="search-suggest-undo" onClick={onKeepOriginal}>
+    <Note role="status">
+      {hasName ? (
+        <>
+          Showing results for <strong>{suggestion.corrected}</strong>
+          {rarity ? (
+            <>
+              {" "}
+              in <strong>{rarity}</strong>
+            </>
+          ) : null}
+        </>
+      ) : (
+        <>
+          Showing all <strong>{rarity}</strong> cards
+        </>
+      )}
+      <br />
+      <button type="button" className="cx-link sd-tap" onClick={onKeepOriginal}>
         Search instead for “{suggestion.original}”
       </button>
-    </div>
+    </Note>
   );
 }

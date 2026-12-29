@@ -297,9 +297,7 @@ export const SEALED_MSRP_COUNTS_KEY = "admin-sealed-msrp-counts";
 export const MSRP_QUERY_KEYS: readonly string[] = [
   SEALED_MSRP_ROWS_KEY,
   SEALED_MSRP_COUNTS_KEY,
-  "pokemon-dashboard-sealed-grid",
+  "boxes",
   "search-sealed",
   "card-detail-identity",
-  "collection-sealed-meta",
-  "collection-sealed-ghosts",
 ];

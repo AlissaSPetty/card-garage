@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
-import { useDismiss, IconSearch } from "./ui";
+import { useDismiss, IconSearch, IconClose, CardArt, BoxArt } from "./ui";
 import {
   useNameSuggestions,
   formatNameSuggestion,
   nameSuggestionsEligible,
   sectionHasMore,
   EMPTY_NAME_SUGGESTIONS,
+  useSuggestionArt,
+  suggestionArtKey,
   type NameSuggestionRow,
   type NameSuggestionSection,
 } from "./nameSuggestions";
 import { SCROLL_TO_RESULTS_STATE, wantsScrollToResults } from "./searchScroll";
+import "./search.css";
 
 // Debounce for live search: waits for a typing pause before routing.
 const SEARCH_DEBOUNCE_MS = 300;
@@ -68,8 +71,8 @@ type ComboItem =
   | { type: "more"; section: NameSuggestionSection };
 
 const SUGGESTION_SECTIONS: ReadonlyArray<{ key: NameSuggestionSection; label: string; moreLabel: string }> = [
-  { key: "cards", label: "Cards", moreLabel: "View more cards" },
-  { key: "sealed", label: "Sealed products", moreLabel: "View more sealed products" },
+  { key: "cards", label: "Cards", moreLabel: "See all cards" },
+  { key: "sealed", label: "Boxes and packs", moreLabel: "See all boxes and packs" },
 ];
 
 export function SearchCombobox({
@@ -102,6 +105,7 @@ export function SearchCombobox({
   const formRef = useRef<HTMLFormElement>(null);
   const suggestQuery = useNameSuggestions(value);
   const grouped = suggestQuery.data ?? EMPTY_NAME_SUGGESTIONS;
+  const art = useSuggestionArt(grouped).data;
 
   // Non-empty sections, in display order, plus the ONE flattened item list
   // the keyboard highlight indexes into (options + "View more" rows).
@@ -180,7 +184,13 @@ export function SearchCombobox({
   };
 
   const handleKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (!showList) return;
+    if (!showList) {
+      if (e.key === "ArrowDown" && !open) {
+        e.preventDefault();
+        setOpen(true);
+      }
+      return;
+    }
     if (e.key === "ArrowDown") {
       e.preventDefault();
       keyboardHighlightRef.current = true;
@@ -228,10 +238,11 @@ export function SearchCombobox({
           onChange(e.target.value);
           setOpen(true);
         }}
-        onFocus={() => {
-          setOpen(true);
-          onFocus?.();
-        }}
+        // Focus alone never opens the list: landing on /search focuses this
+        // field, and the suggestions would cover the results. Typing, clicking
+        // or the down arrow opens it.
+        onFocus={() => onFocus?.()}
+        onClick={() => setOpen(true)}
         onBlur={() => onBlur?.()}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
@@ -239,6 +250,19 @@ export function SearchCombobox({
         autoComplete="off"
       />
       {showKbdHint && <span className="cx-search-kbd" aria-hidden>/</span>}
+      {variant === "mobile" && value !== "" && (
+        <button
+          type="button"
+          className="sd-search-clear"
+          aria-label="Clear"
+          onClick={() => {
+            onChange("");
+            inputRef.current?.focus();
+          }}
+        >
+          <IconClose size={20} />
+        </button>
+      )}
       {showList && (
         <div className="cx-suggest cx-surface" role="listbox" id={listId} aria-label="Search suggestions">
           {sections.map((sec) => {
@@ -256,6 +280,8 @@ export function SearchCombobox({
                 {sec.rows.map((row) => {
                   const i = flatIndex++;
                   const item: ComboItem = { type: "option", section: sec.key, row };
+                  const found = art?.get(suggestionArtKey(sec.key, row.display_name));
+                  const Art = sec.key === "cards" ? CardArt : BoxArt;
                   return (
                     <div
                       key={`${sec.key}-${row.display_name}`}
@@ -268,8 +294,15 @@ export function SearchCombobox({
                       onClick={() => activate(item)}
                       onMouseEnter={() => hoverHighlight(i)}
                     >
-                      <span className="cx-suggest-name">{row.display_name}</span>
-                      <span className="cx-suggest-count">({row.card_count})</span>
+                      <span className="sd-suggest-art" aria-hidden="true">
+                        <Art imageUrl={found?.imageUrl} name={row.display_name} />
+                      </span>
+                      <span className="sd-suggest-text">
+                        <span className="cx-suggest-name">{row.display_name}</span>
+                        <span className="cx-suggest-count">
+                          {found?.sub || (sec.key === "cards" ? `${row.card_count} ${row.card_count === 1 ? "card" : "cards"}` : "")}
+                        </span>
+                      </span>
                     </div>
                   );
                 })}
@@ -288,7 +321,7 @@ export function SearchCombobox({
                         onClick={() => activate(item)}
                         onMouseEnter={() => hoverHighlight(i)}
                       >
-                        <span className="cx-suggest-name">View more</span>
+                        <span className="cx-suggest-name">See all</span>
                         <span className="cx-suggest-more-arrow" aria-hidden>→</span>
                       </div>
                     );
@@ -365,7 +398,8 @@ export function useLiveSearch({ isHeader }: { isHeader: boolean }) {
   // (on /search) or the bare results page (elsewhere).
   const buildSearchTarget = (term: string): string => {
     const onSearch = location.pathname === "/search";
-    if (!term) return onSearch ? "/" : "/search";
+    // The page's own field (phones) stays on /search when cleared.
+    if (!term) return onSearch && isHeader ? "/" : "/search";
     if (onSearch) {
       const params = new URLSearchParams(location.search);
       params.set("q", term);
@@ -381,8 +415,8 @@ export function useLiveSearch({ isHeader }: { isHeader: boolean }) {
   // Live search: as the user types, route to the dedicated /search results page
   // (debounced). Once already on /search, keystrokes replace the entry so they
   // don't flood browser history. The header persists across routes, so the
-  // input keeps focus while results update. Clearing the field while ON /search
-  // exits to the homepage — an empty results page is nothing to look at.
+  // input keeps focus while results update. Clearing the header field on /search
+  // goes home; clearing the page's own field (phones) stays on /search.
   useEffect(() => {
     // This effect also re-runs on every route change (location is in its deps).
     // Only a genuine keystroke should auto-route — otherwise clicking a card
@@ -400,7 +434,7 @@ export function useLiveSearch({ isHeader }: { isHeader: boolean }) {
     if (onSearch && currentQ === q) return;
     const id = window.setTimeout(() => {
       // Reaching here with no term means we're on /search and it had a query
-      // (the guards above cover every other empty case) → go home.
+      // (the guards above cover every other empty case).
       navigate(buildSearchTarget(q), { replace: onSearch });
     }, SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(id);

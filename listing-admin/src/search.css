@@ -1,0 +1,14 @@
+/* Search page and search field extras (class prefix sd-). */
+.sd-search-clear { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; border: 0; background: none; color: inherit; cursor: pointer; }
+.cx-suggest-option .sd-suggest-art { flex: none; width: 34px; }
+.sd-suggest-text { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; }
+.sd-suggest-text .cx-suggest-name { white-space: normal; overflow-wrap: anywhere; }
+.sd-tap { min-height: 44px; }
+.sd-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; }
+.sd-toolbar .cx-btn { margin: 0; }
+.sd-summary { margin: 0; font-weight: 700; }
+.search-results { outline: none; scroll-margin-top: var(--cx-header-h); }
+.sd-more { display: flex; justify-content: center; margin-top: 24px; }
+.sd-actions { display: flex; flex-direction: column; gap: 10px; max-width: 420px; margin: 16px auto 0; }
+.sd-actions .cx-btn { margin: 0; width: 100%; }
+.cx-hero .cx-phone-only .cx-search { margin-top: 12px; }

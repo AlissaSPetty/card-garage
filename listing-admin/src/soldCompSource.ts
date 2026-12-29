@@ -8,6 +8,7 @@
  */
 
 import { inLaunchWeek, priceDiscoveryPhase } from "./priceDiscovery";
+import { fmtCents } from "./priceFormat";
 
 export type SoldSourceMeta = {
   /** Short badge text. */
@@ -560,7 +561,7 @@ export function uncorroboratedDemotes(source: string | null | undefined): boolea
 /** Trust-meter reason line for an uncorroborated comp. */
 export function uncorroboratedReason(marketCents: number | null | undefined): string {
   return marketCents != null && marketCents > 0
-    ? `Disagrees with TCGplayer market ($${(marketCents / 100).toFixed(2)}) — possible wrong match`
+    ? `Disagrees with TCGplayer market (${fmtCents(marketCents)}) — possible wrong match`
     : "Disagrees with TCGplayer market — possible wrong match";
 }
 

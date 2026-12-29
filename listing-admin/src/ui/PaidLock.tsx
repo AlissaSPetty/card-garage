@@ -7,7 +7,7 @@ import { purchasesAllowed } from "../nativePlatform";
  *
  * Two versions had grown up in parallel — `PaidFeatureLock` (`cd-paid-lock`,
  * inline/centered, branches Sign-in vs Upgrade on session) and
- * CollectionPrimitives' `LockedPanel` (`cg-cd-locked`, always Upgrade). This is
+ * the old `LockedPanel` (`cg-cd-locked`, always Upgrade). This is
  * both, keyed by `variant`. The design rule is visible-but-locked: free users
  * see the feature exists and what it would tell them, never a blank space.
  *
@@ -45,7 +45,7 @@ export default function PaidLock({
 }: PaidLockProps) {
   const canSignIn = signInHref != null;
   const showUpgrade = requiresPaidTier && (!canSignIn || Boolean(sessionUserId));
-  const upgradeLabel = cta ?? (variant === "panel" ? "Upgrade to Collector Pro →" : "Upgrade →");
+  const upgradeLabel = cta ?? (variant === "panel" ? "Upgrade to Seller Pro →" : "Upgrade →");
   const canPurchase = purchasesAllowed();
 
   if (variant === "panel") {

@@ -5,20 +5,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   QUICK_ADD_LIMIT,
   QUICK_ADD_MIN_CHARS,
-  useQuickAdd,
   useQuickAddSearch,
 } from "./useQuickAddSearch";
 
 /**
- * The search half of quick-add. The panel's rendering is covered in
- * HoldingsList.test.tsx; what matters here is that it never offers a card the
- * collector already owns (that reads as a bug and invites double-counting),
- * that a short prefix doesn't fire a half-catalog query, and that the add goes
- * through the LOT rpc rather than a bare quantity bump.
+ * The search behind "Add a card" suggestions: it never offers a card the
+ * collector already owns (that invites double-counting) and a short prefix
+ * doesn't fire a half-catalog query.
  */
 
 const state = vi.hoisted(() => ({ rows: [] as unknown[], calls: [] as Record<string, unknown[]>[] }));
-const rpc = vi.hoisted(() => vi.fn());
 
 vi.mock("../supabaseClient", () => ({
   supabase: {
@@ -39,7 +35,6 @@ vi.mock("../supabaseClient", () => ({
       });
       return proxy;
     },
-    rpc: (...args: unknown[]) => rpc(...args),
   },
   supabaseUrl: "http://localhost",
   supabaseAnonKey: "anon",
@@ -67,8 +62,6 @@ function card(id: string, name: string, over: Record<string, unknown> = {}) {
 beforeEach(() => {
   state.rows = [];
   state.calls.length = 0;
-  rpc.mockReset();
-  rpc.mockResolvedValue({ error: null });
 });
 
 describe("useQuickAddSearch", () => {
@@ -139,58 +132,5 @@ describe("useQuickAddSearch", () => {
     const { result } = renderHook(() => useQuickAddSearch("odd", new Set()), { wrapper });
     await waitFor(() => expect(result.current.candidates).toHaveLength(1));
     expect(result.current.candidates[0]!.finishes.length).toBeGreaterThan(0);
-  });
-});
-
-describe("useQuickAdd", () => {
-  it("writes through collection_add_lot with no purchase price", async () => {
-    const { result } = renderHook(() => useQuickAdd("user-1"), { wrapper });
-    result.current.mutate({ cardId: "a", cardType: "Holo" });
-    await waitFor(() => expect(rpc).toHaveBeenCalled());
-
-    // A bare collection_adjust_quantity() bump creates no lot row — the exact
-    // divergence collection_backfill_unlotted_lots() exists to repair.
-    expect(rpc.mock.calls[0]![0]).toBe("collection_add_lot");
-    const args = rpc.mock.calls[0]![1] as Record<string, unknown>;
-    expect(args.p_card_id).toBe("a");
-    expect(args.p_card_type).toBe("Holo");
-    expect(args.p_quantity).toBe(1);
-    // Null price → the table trigger stamps market value at add, so the
-    // holding still yields a cost basis, labelled "(est.)".
-    expect(args.p_price_cents).toBeNull();
-  });
-
-  it("invalidates the lots read too, so the new row shows its captured value at add", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const invalidated: unknown[] = [];
-    vi.spyOn(client, "invalidateQueries").mockImplementation((filters) => {
-      invalidated.push((filters as { queryKey?: unknown })?.queryKey);
-      return Promise.resolve();
-    });
-    const { result } = renderHook(() => useQuickAdd("user-1"), {
-      wrapper: ({ children }) => (
-        <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      ),
-    });
-
-    result.current.mutate({ cardId: "a", cardType: "Normal" });
-    await waitFor(() => expect(invalidated.length).toBeGreaterThan(0));
-
-    // Quantities alone are not enough: the captured market-value-at-add that
-    // produces the "(est.)" label lives in the lots read.
-    // "personal" is the collection-scope segment every collection cache key
-    // carries since collaborative binders landed (collectionKeyPart(null)).
-    expect(invalidated).toContainEqual([
-      "portfolio-valuation-lots",
-      "user-1",
-      "personal",
-    ]);
-  });
-
-  it("refuses to write when signed out", async () => {
-    const { result } = renderHook(() => useQuickAdd(undefined), { wrapper });
-    result.current.mutate({ cardId: "a", cardType: "Normal" });
-    await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(rpc).not.toHaveBeenCalled();
   });
 });

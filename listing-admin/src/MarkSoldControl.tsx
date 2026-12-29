@@ -2,22 +2,13 @@ import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { useSignInPrompt } from "./SignInPrompt";
 import { useMarkSold } from "./useMarkSold";
+import "./deals.css";
 
 /**
- * The "Mark sold" affordance + its optimistic state machine, shared by every
- * surface that shows a live BIN listing the user can assert sold:
- *   - `DealCard` (the `/deals` page and the alerts "25% off" tab), and
- *   - `AlertsTable` rows on the alerts ALL tab whose card currently has a deal.
- *
- * On click it flips to an immediate optimistic "Marking sold…" (shown even if
- * verification later fails), then market-listing-mark-sold corroborates with a
- * getItem call: if the listing is gone it records the sale + drops the deal off
- * the finder; if it is still live the copy stays honest ("couldn't verify").
- * eBay cannot confirm a specific *sale* from one call — only that a listing
- * ended — so this never claims more than it knows.
- *
- * The hooks (sign-in prompt, mutation, local optimistic flag) live here so each
- * listing in a list owns its own instance.
+ * "Mark sold" on a live eBay listing (deals page and card page). The mark shows
+ * at once; market-listing-mark-sold then checks the listing with eBay and, if it
+ * is gone, records the sale. One call can only show a listing ended, not that it
+ * sold, so the words never claim more than that.
  */
 
 export type MarkSoldControlProps = {
@@ -28,10 +19,7 @@ export type MarkSoldControlProps = {
   binPriceCents: number;
   /** Logged-out click opens the sign-in prompt instead of mutating. */
   session?: Session | null;
-  /**
-   * "deal" (default) = the deal-card actions column.
-   * "inline" = compact, for the alerts table's actions cell.
-   */
+  /** "inline" sits inside a listing row on the card page. */
   variant?: "deal" | "inline";
 };
 
@@ -41,21 +29,20 @@ export default function MarkSoldControl({
   ebayItemId,
   binPriceCents,
   session,
-  variant = "deal",
 }: MarkSoldControlProps) {
   const [marked, setMarked] = useState(false);
   const markSold = useMarkSold();
-  const prompt = useSignInPrompt("Sign in to mark listings as sold.");
+  const prompt = useSignInPrompt(
+    "Sign in to mark it sold",
+    "It helps keep prices right for everyone. We’ll bring you back here after.",
+  );
 
   // No eBay item id = nothing to verify against.
   if (!ebayItemId) return null;
 
-  const btnClass = variant === "inline" ? "cg-cd-chip-btn cg-cd-marksold-btn" : "deal-card-marksold";
-  const statusWrap = variant === "inline" ? "deal-card-sold cg-cd-marksold-status" : "deal-card-sold";
-
-  const onClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const onClick = () => {
     if (!session) {
-      prompt.open(e);
+      prompt.open();
       return;
     }
     // Immediate optimistic indicator — shown even if verification later fails.
@@ -70,38 +57,34 @@ export default function MarkSoldControl({
 
   if (marked) {
     const res = markSold.data;
-    let cls = statusWrap;
     let label = "Marking sold…";
     let note: string | null = null;
 
     if (markSold.isError) {
-      cls += " deal-card-sold--error";
-      label = "✕ Couldn't mark sold";
+      label = "Couldn’t mark it sold";
       note = markSold.error?.message ?? "Something went wrong. Try again.";
     } else if (res) {
       if (res.verified) {
-        cls += " deal-card-sold--verified";
         // getItem confirms the listing ENDED (404/410/qty-0), not that it sold
         // vs. was cancelled or expired — so the label claims only what we know.
-        label = "✓ Listing ended";
+        label = "Listing ended";
         note = res.alreadyRecorded
-          ? "The listing has ended — already recorded. This deal will clear shortly."
-          : "The listing has ended — recorded as a sale. This deal will clear shortly.";
+          ? "The listing has ended and was already recorded. It’ll drop off shortly."
+          : "The listing has ended, so it’s recorded as a sale. It’ll drop off shortly.";
       } else {
-        cls += " deal-card-sold--unverified";
         label = "Marked sold";
-        note = "Still listed on eBay — we couldn't verify it ended.";
+        note = "It’s still listed on eBay, so we couldn’t confirm it ended.";
       }
     }
 
     return (
-      <div className={cls} role="status" aria-live="polite">
-        <span className="deal-card-sold-label">{label}</span>
-        {note && <span className="deal-card-sold-note">{note}</span>}
+      <div className="sd-sold" role="status" aria-live="polite">
+        <span className="sd-sold-label">{label}</span>
+        {note && <span className="cx-row-sub">{note}</span>}
         {markSold.isError && (
           <button
             type="button"
-            className="deal-card-sold-retry"
+            className="cx-link sd-tap"
             onClick={() => {
               markSold.reset();
               setMarked(false);
@@ -116,7 +99,7 @@ export default function MarkSoldControl({
 
   return (
     <>
-      <button type="button" className={btnClass} onClick={onClick}>
+      <button type="button" className="cx-link sd-marksold" onClick={onClick}>
         Mark sold
       </button>
       {prompt.element}

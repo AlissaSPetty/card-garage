@@ -25,6 +25,7 @@
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabaseClient";
+import { setDisplayName } from "./setKinds";
 
 /** Below this length a suggestion is a guess, not a lookup — mirrors the omnibox's own MIN_RELEVANCE_NAME_LENGTH gate. */
 export const NAME_SUGGESTION_MIN_LENGTH = 3;
@@ -136,5 +137,63 @@ export function useNameSuggestions(term: string) {
     staleTime: 60_000,
     retry: false,
     refetchOnWindowFocus: false,
+  });
+}
+
+/** Picture and line under each suggested name. */
+export type SuggestionArt = { imageUrl: string | null; sub: string };
+
+export const suggestionArtKey = (section: NameSuggestionSection, name: string) =>
+  `${section}:${name.trim().replace(/\s+/g, " ").toLowerCase()}`;
+
+type ArtRow = { key: string; image_url: string | null; card_set: string | null };
+
+async function fetchArtRows(section: NameSuggestionSection, names: string[]): Promise<ArtRow[]> {
+  // Same case-folded key the RPC counted and a pick filters on.
+  const column = section === "cards" ? "name_base_lc" : "name_lc";
+  let q = supabase
+    .from(section === "cards" ? "pokemon_card_images_with_market_activity" : "pokemon_sealed_products_browse")
+    .select(`key:${column}, image_url, card_set`)
+    .in(column, names.map((n) => n.trim().replace(/\s+/g, " ").toLowerCase()));
+  if (section === "cards") q = q.eq("is_single", true);
+  const { data, error } = await q.order("set_release_date", { ascending: false, nullsFirst: false }).limit(200);
+  if (error) throw error;
+  return (data ?? []) as unknown as ArtRow[];
+}
+
+/** Art and set for the names on screen. A nicety: the list works without it. */
+export function useSuggestionArt(grouped: GroupedNameSuggestions) {
+  const cards = grouped.cards.map((r) => r.display_name);
+  const sealed = grouped.sealed.map((r) => r.display_name);
+  return useQuery({
+    queryKey: [NAME_SUGGESTION_QUERY_PREFIX, "art", cards, sealed],
+    enabled: cards.length + sealed.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: async () => {
+      const out = new Map<string, SuggestionArt>();
+      for (const [section, names, rows] of [
+        ["cards", cards, grouped.cards],
+        ["sealed", sealed, grouped.sealed],
+      ] as const) {
+        if (names.length === 0) continue;
+        const found = await fetchArtRows(section, names);
+        for (const row of rows) {
+          const key = suggestionArtKey(section, row.display_name);
+          const mine = found.filter((f) => suggestionArtKey(section, f.key) === key);
+          if (mine.length === 0) continue;
+          const sets = new Set(mine.map((f) => f.card_set));
+          const set = sets.size === 1 && mine[0].card_set ? setDisplayName(mine[0].card_set) : null;
+          const count = `${row.card_count} ${row.card_count === 1 ? "card" : "cards"}`;
+          out.set(key, {
+            imageUrl: mine.find((f) => f.image_url)?.image_url ?? null,
+            sub: section === "sealed" ? (set ?? "") : set ? `${count} in ${set}` : count,
+          });
+        }
+      }
+      return out;
+    },
   });
 }

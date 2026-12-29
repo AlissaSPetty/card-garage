@@ -9,6 +9,8 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AuthPage from "./AuthPage";
 
+vi.mock("./HeroFan", () => ({ default: () => null }));
+
 const signInWithPassword = vi.fn();
 const signUp = vi.fn((..._a: unknown[]) => Promise.resolve({ error: null }));
 
@@ -25,9 +27,9 @@ vi.mock("./supabaseClient", () => ({
   supabaseAnonKey: "anon",
 }));
 
-function renderPage() {
+function renderPage(path = "/auth") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <AuthPage theme="light" setTheme={() => {}} />
     </MemoryRouter>,
   );
@@ -36,7 +38,7 @@ function renderPage() {
 /** Switch to the password tab and submit a sign-in that fails. */
 async function failedSignIn() {
   renderPage();
-  fireEvent.click(screen.getByRole("tab", { name: "Password" }));
+  fireEvent.click(screen.getByRole("button", { name: "Password" }));
   fireEvent.change(screen.getByLabelText("Email"), {
     target: { value: "person@example.com" },
   });
@@ -59,7 +61,7 @@ describe("failed password sign-in", () => {
     await failedSignIn();
     expect(screen.getByRole("alert")).toHaveTextContent("Incorrect email or password.");
     expect(screen.getByText(/You may not have a password yet/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Forgot password?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Forgot your password?" })).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Email me a sign-in link" }),
     ).toBeInTheDocument();
@@ -76,13 +78,13 @@ describe("failed password sign-in", () => {
 
   it("does not show the hint before a sign-in is attempted", () => {
     renderPage();
-    fireEvent.click(screen.getByRole("tab", { name: "Password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Password" }));
     expect(screen.queryByText(/You may not have a password yet/)).toBeNull();
   });
 
   it("Forgot password? lands in the reset form", async () => {
     await failedSignIn();
-    fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forgot your password?" }));
     expect(screen.getByRole("heading", { name: "Reset your password" })).toBeInTheDocument();
     expect(screen.queryByText(/You may not have a password yet/)).toBeNull();
   });
@@ -91,7 +93,7 @@ describe("failed password sign-in", () => {
     await failedSignIn();
     fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
     expect(
-      screen.getByRole("button", { name: "Send me a sign-in link" }),
+      screen.getByRole("button", { name: "Email me a sign-in link" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/You may not have a password yet/)).toBeNull();
   });
@@ -107,8 +109,8 @@ describe("sign-up inline password guidance (issue #11)", () => {
   /** Switch to the password tab and open the Create account form. */
   function openSignUp() {
     renderPage();
-    fireEvent.click(screen.getByRole("tab", { name: "Password" }));
-    fireEvent.click(screen.getByRole("button", { name: "Create one" }));
+    fireEvent.click(screen.getByRole("button", { name: "Password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
   }
 
   it("shows the minimum-length hint on the Create account form", () => {
@@ -118,7 +120,7 @@ describe("sign-up inline password guidance (issue #11)", () => {
 
   it("does not show the min-length hint on the Sign in form", () => {
     renderPage();
-    fireEvent.click(screen.getByRole("tab", { name: "Password" }));
+    fireEvent.click(screen.getByRole("button", { name: "Password" }));
     expect(screen.queryByText(/At least 8 characters/i)).toBeNull();
   });
 
@@ -139,11 +141,11 @@ describe("sign-up inline password guidance (issue #11)", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "hunter2000" } });
     // Nothing until the confirm field has content.
     expect(screen.queryByText(/Passwords/)).toBeNull();
-    fireEvent.change(screen.getByLabelText("Confirm password"), {
+    fireEvent.change(screen.getByLabelText("Type it again"), {
       target: { value: "hunter" },
     });
-    expect(screen.getByText(/Passwords don't match yet/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Confirm password"), {
+    expect(screen.getByText(/Passwords don’t match yet/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Type it again"), {
       target: { value: "hunter2000" },
     });
     expect(screen.getByText(/Passwords match/)).toBeInTheDocument();
@@ -155,7 +157,7 @@ describe("sign-up inline password guidance (issue #11)", () => {
       target: { value: "new@example.com" },
     });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "short1" } });
-    fireEvent.change(screen.getByLabelText("Confirm password"), {
+    fireEvent.change(screen.getByLabelText("Type it again"), {
       target: { value: "short1" },
     });
     fireEvent.click(screen.getByLabelText(/I agree to the/));
@@ -164,5 +166,18 @@ describe("sign-up inline password guidance (issue #11)", () => {
       "Password must be at least 8 characters.",
     );
     expect(signUp).not.toHaveBeenCalled();
+  });
+});
+
+describe("arriving from “Create a free account”", () => {
+  it("opens on the create-account form and names the waiting card", () => {
+    sessionStorage.setItem(
+      "cg:pending-add",
+      JSON.stringify({ card: { id: "c1", name: "Mew" }, kind: "add", at: Date.now() }),
+    );
+    renderPage("/auth?mode=signup&next=%2Fsets");
+    expect(screen.getByRole("heading", { name: "Create your account" })).toBeInTheDocument();
+    expect(screen.getByText("We’ll add Mew once you’re in.")).toBeInTheDocument();
+    sessionStorage.clear();
   });
 });

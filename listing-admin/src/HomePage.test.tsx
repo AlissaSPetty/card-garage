@@ -1,235 +1,144 @@
-import type { ReactElement } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Session } from "@supabase/supabase-js";
 import HomePage from "./HomePage";
-import type { Domain } from "./domainScope";
 
-// Domain is driven from the header switch; control it per test.
-let domain: Domain = "cards";
-vi.mock("./domainScope", () => ({
-  useDomain: () => [domain, vi.fn()],
-}));
-
-// Chrome / heavy children are stubbed — the smoke test exercises HomePage's own
-// composition (which sections render, and the domain-conditional Top24 vs
-// sealed block), not those components' internals.
-vi.mock("./Top24Carousel", () => ({
-  default: () => <div>top24-stub</div>,
-}));
-vi.mock("./CollectionQuickViewWidget", () => ({
-  default: () => <div>collection-widget-stub</div>,
-}));
-vi.mock("./DealCard", () => ({
-  default: () => <li>deal-card-stub</li>,
-}));
-vi.mock("./CardImage", () => ({
-  default: ({ imageUrl, alt }: { imageUrl?: string | null; alt?: string }) => (
-    <div data-testid="card-image" data-img={imageUrl ?? ""} data-alt={alt ?? ""}>
-      card-image
-    </div>
-  ),
+const h = vi.hoisted(() => ({
+  owned: { ids: [] as string[], isPending: false, isError: false, refetch: vi.fn() },
+  bySet: new Map<string, unknown>(),
+  totals: {} as Record<string, unknown>,
+  cards: {} as Record<string, unknown[]>,
+  deals: [] as unknown[],
+  value: { lines: [], totals: { totalValueCents: 843000 }, isLoading: false, error: null, partialError: null } as Record<string, unknown>,
 }));
 
-// TCGdex set images. Absence is the normal case (68 of ~217 sets carry none),
-// so the default is an empty map and each test opts in.
-let setImages = new Map<string, { logoUrl?: string; symbolUrl?: string }>();
-vi.mock("./useSetImages", () => ({
-  useSetImages: () => setImages,
+vi.mock("./supabaseClient", () => ({
+  supabase: { from: () => ({ select: () => ({ in: () => Promise.resolve({ data: [], error: null }) }) }) },
 }));
-
-vi.mock("./activeCollection", () => ({
-  useActiveCollection: () => ({
-    collectionId: null,
-    binderId: null,
-    collection: null,
-    isPersonal: true,
-    isResolving: false,
+vi.mock("./useSetData", () => ({
+  useNewestSetName: () => ({ data: "ME05: New", isPending: false }),
+  useOwnedIds: () => h.owned,
+  useOwnedBySet: () => ({ bySet: h.bySet, isPending: false, isError: false }),
+  useSetCards: (set: string | null) => ({ data: h.cards[set ?? ""] ?? [], isPending: false, isError: false }),
+  useSetBoxes: () => ({ data: [] }),
+}));
+vi.mock("./setTotals", () => ({ useSetTotals: () => ({ data: h.totals, isPending: false }) }));
+vi.mock("./useMovers", () => ({
+  useMovers: () => ({
+    isPending: false,
+    data: [{ id: "m", name: "Lucario", image_url: null, tcgplayer_price_cents: 299800, deltaCents: 25500 }],
   }),
 }));
-
-let dealsResult: { data: unknown[]; isPending: boolean; error: unknown } = {
-  data: [],
-  isPending: false,
-  error: null,
-};
-vi.mock("./useDealFinder", () => ({
-  DEFAULT_DEAL_FILTERS: {},
-  useDealFinder: () => dealsResult,
+vi.mock("./useDealFinder", () => ({ DEFAULT_DEAL_FILTERS: {}, useDealFinder: () => ({ data: h.deals }) }));
+vi.mock("./usePortfolioValuation", () => ({ usePortfolioValuation: () => h.value }));
+vi.mock("./activeCollection", async (orig) => ({
+  ...(await orig<typeof import("./activeCollection")>()),
+  useActiveCollection: () => ({ collectionId: null, collection: { name: "My Collection" } }),
 }));
+vi.mock("./DowngradeCountdownBanner", () => ({ default: () => <p>billing notice</p> }));
 
-const fetchSealed = vi.fn();
-vi.mock("./pokemonDashboardGridFetch", () => ({
-  fetchSealedDashboardGrid: (...a: unknown[]) => fetchSealed(...a),
-}));
-
-// Representative (highest-value) card art URL. Real so tests can tell whether
-// the hero flashed it before the logo resolved.
-let cardImageUrl: string | null = null;
-
-const rpcMock = vi.fn();
-function makeBuilder(result: unknown) {
-  const b: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "or", "not", "neq", "order", "limit", "in", "gt", "lte"]) {
-    b[m] = vi.fn(() => b);
-  }
-  // maybeSingle() resolves with the first element (or null) wrapped in {data, error}
-  b["maybeSingle"] = vi.fn(() => {
-    const rows = Array.isArray((result as { data?: unknown }).data)
-      ? ((result as { data: unknown[] }).data[0] ?? null)
-      : null;
-    return Promise.resolve({ data: rows, error: null });
-  });
-  (b as { then: unknown }).then = (res: (v: unknown) => unknown) =>
-    Promise.resolve(result).then(res);
-  return b;
-}
-vi.mock("./supabaseClient", () => ({
-  supabase: {
-    rpc: (...a: unknown[]) => rpcMock(...a),
-    from: (table: string) =>
-      table === "pokemon_series_group"
-        ? makeBuilder({ data: [{ group_display_name: "Mega Evolution" }], error: null })
-        : table === "pokemon_sealed_products_browse"
-        ? makeBuilder({
-            data: [
-              { id: "s1", name: "Booster Box", image_url: null, card_set: "Test Set", set_release_date: "2026-08-01", tcgplayer_price_cents: 12000, category: "Booster Box" },
-            ],
-            error: null,
-          })
-        : makeBuilder({
-            data: [
-              { id: "c1", name: "Rep Card", image_url: cardImageUrl, set_release_date: "2026-09-01" },
-            ],
-            error: null,
-          }),
-  },
-}));
+const session = { user: { id: "u" } } as Session;
+const card = (id: string) => ({ id, name: id, image_url: "x.png", tcgplayer_price_cents: 100, card_number: "1/2" });
+const inSet = (...ids: string[]) => ({ cards: new Set(ids), numbered: new Set(ids), boxes: new Set() });
+const deal = (over = {}) => ({
+  pokemon_card_image_id: "d", card_type: "Normal", name: "Gengar ex", card_number: "108/112", image_url: null,
+  bin_price_cents: 84000, headline_savings_cents: 30000, headline_discount_pct: 26,
+  bin_listing_url: "https://www.ebay.com/itm/1", bin_updated_at: new Date().toISOString(), ...over,
+});
+const show = (s: Session | null) =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <HomePage session={s} />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
 
 beforeEach(() => {
-  domain = "cards";
-  setImages = new Map();
-  cardImageUrl = null;
-  dealsResult = { data: [], isPending: false, error: null };
-  rpcMock.mockReset();
-  rpcMock.mockImplementation((fn: string) => {
-    if (fn === "list_distinct_pokemon_card_sets_for_series_group") {
-      return Promise.resolve({
-        data: [
-          { card_set: "ME04: Test Set" },
-          { card_set: "ME03: Prior Set" },
-          { card_set: "ME02: Earlier Set" },
-          { card_set: "ME01: First Set" },
-        ],
-        error: null,
-      });
-    }
-    return Promise.resolve({
-      data: [{ series_group: "me", card_set: "ME04: Test Set" }],
-      error: null,
-    });
-  });
-  fetchSealed.mockReset();
-  fetchSealed.mockResolvedValue({
-    rows: [
-      {
-        id: "s1",
-        name: "Booster Box",
-        image_url: null,
-        card_set: "Test Set",
-        series: "ME",
-        set_release_date: "2026-08-01",
-        tcgplayer_price_cents: 12000,
-      },
-    ],
-    total: 1,
-  });
+  Object.assign(h.owned, { ids: [], isPending: false, isError: false });
+  h.bySet = new Map();
+  h.totals = {};
+  h.cards = { "ME05: New": [card("a"), card("b"), card("c")] };
+  h.deals = [];
+  Object.assign(h.value, { error: null, partialError: null });
 });
 
-function harness(session: Session | null): ReactElement {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return (
-    <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <HomePage session={session} />
-      </MemoryRouter>
-    </QueryClientProvider>
-  );
-}
-
 describe("HomePage", () => {
-  it("renders the page H1 and every section heading (cards domain)", async () => {
-    render(harness(null));
-    expect(screen.getByRole("heading", { level: 1, name: "Today on Card Garage" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Latest release" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Discover" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Partner offers" })).toBeInTheDocument();
-    // Partner-offers sponsored disclosure is present near the heading.
-    expect(screen.getByText(/Sponsored · affiliate links/)).toBeInTheDocument();
+  it("signed out: the pitch, one way in, movers, nothing personal", () => {
+    show(null);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Skip the estimate. See the trade.");
+    expect(screen.getByRole("link", { name: "Start your collection" })).toHaveAttribute("href", "/auth");
+    expect(screen.getByText("Lucario")).toBeInTheDocument();
+    expect(screen.queryByText("My Collection")).toBeNull();
   });
 
-  it("shows the Top 24 carousel in the cards domain, not the sealed block", async () => {
-    render(harness(null));
-    expect(screen.getByText("top24-stub")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Notable sealed products" })).toBeNull();
+  it("new account: search, import, or the newest set", () => {
+    show(session);
+    expect(screen.getByRole("link", { name: "Find your first card" })).toHaveAttribute("href", "/search");
+    expect(screen.getByRole("link", { name: "Import a spreadsheet" })).toHaveAttribute("href", "/collection/import");
+    expect(screen.getByText("0 of 3 collected")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the set" })).toHaveAttribute("href", "/set?set=ME05%3A+New");
   });
 
-  it("resolves the latest-release feature to the real newest set", async () => {
-    render(harness(null));
-    // The hero carries no title copy — the CTA link (encoding the raw
-    // "ME04: Test Set" card_set) is what proves the right set resolved.
-    await waitFor(() => {
-      const link = screen.getByRole("link", { name: "Browse Set" });
-      expect(link.getAttribute("href")).toContain(encodeURIComponent("ME04: Test Set"));
-    });
+  it("never shows the new-account page to someone whose collection failed to load", () => {
+    h.owned.isError = true;
+    show(session);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("We can’t load your collection");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(h.owned.refetch).toHaveBeenCalled();
   });
 
-  it("never shows the highest-value card art in the hero while the logo loads (issue #90)", async () => {
-    // Card data resolves first with real art; the signed logo URL hasn't
-    // arrived yet (useSetImages returns an empty map until it does).
-    cardImageUrl = "https://cdn.example/rep-card.png";
-    render(harness(null));
-    const heroLink = await screen.findByRole("link", { name: "Browse Test Set" });
-    const heroImg = within(heroLink).getByTestId("card-image");
-    expect(heroImg.getAttribute("data-img")).toBe("");
+  it("shows progress in the newest set and the value of the collection", () => {
+    h.owned.ids = ["a"];
+    h.bySet = new Map([["ME05: New", inSet("a")]]);
+    show(session);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("You’ve collected 1 of 3");
+    expect(screen.getByText("2 cards to go in New")).toBeInTheDocument();
+    expect(screen.getByText("$8,430")).toBeInTheDocument();
+    expect(screen.getByText("billing notice")).toBeInTheDocument();
+    expect(screen.getByText("1. Lucario")).toBeInTheDocument();
   });
 
-  it("shows the set logo in the hero once it resolves", async () => {
-    cardImageUrl = "https://cdn.example/rep-card.png";
-    setImages = new Map([["ME04: Test Set", { logoUrl: "https://cdn.example/set-logo.png" }]]);
-    render(harness(null));
-    const heroLink = await screen.findByRole("link", { name: "Browse Test Set" });
-    const heroImg = within(heroLink).getByTestId("card-image");
-    expect(heroImg.getAttribute("data-img")).toBe("https://cdn.example/set-logo.png");
+  it("falls back to the set someone is closest to finishing", () => {
+    h.owned.ids = ["x", "y"];
+    h.bySet = new Map([["Jungle", inSet("x", "y")]]);
+    h.totals = { Jungle: { total: 3, numberedOnly: true, valueCents: null } };
+    h.cards.Jungle = [card("x"), card("y"), card("z")];
+    show(session);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("You’ve collected 2 of 3");
+    expect(screen.getByRole("link", { name: "See the whole set" })).toHaveAttribute("href", "/set?set=Jungle");
   });
 
-  it("shows the sealed highlights block (not Top 24) in the sealed domain", async () => {
-    domain = "sealed";
-    render(harness(null));
-    expect(screen.getByRole("heading", { name: "Notable sealed products" })).toBeInTheDocument();
-    expect(screen.queryByText("top24-stub")).toBeNull();
-    await waitFor(() => {
-      expect(screen.getByText("Booster Box")).toBeInTheDocument();
-    });
+  it("does not show an amount when prices could not be read", () => {
+    h.owned.ids = ["a"];
+    h.value.partialError = new Error("x");
+    show(session);
+    expect(screen.queryByText("$8,430")).toBeNull();
+    expect(screen.getByText("We can’t work out the value right now")).toBeInTheDocument();
   });
 
-  it("renders partner-offer deal cards when the finder returns deals", async () => {
-    dealsResult = {
-      data: [
-        { pokemon_card_image_id: "c1", card_type: "Normal", bin_updated_at: new Date().toISOString() },
-        { pokemon_card_image_id: "c2", card_type: "Holo", bin_updated_at: new Date().toISOString() },
-      ],
-      isPending: false,
-      error: null,
-    };
-    render(harness(null));
-    expect(screen.getAllByText("deal-card-stub")).toHaveLength(2);
+  it("marks deals as sponsored asking prices and hides stale or doubtful ones", () => {
+    h.owned.ids = ["a"];
+    h.deals = [
+      deal(),
+      deal({ pokemon_card_image_id: "old", name: "Old", bin_updated_at: "2020-01-01T00:00:00Z" }),
+      deal({ pokemon_card_image_id: "odd", name: "Odd", headline_discount_pct: 80 }),
+    ];
+    show(session);
+    const shelf = screen.getByRole("region", { name: "Deals on eBay" });
+    expect(within(shelf).getByText("Sponsored links. We may earn a commission.")).toBeInTheDocument();
+    const link = within(shelf).getByRole("link", { name: /Gengar ex/ });
+    expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow sponsored");
+    expect(within(shelf).getByText("$840 asking")).toBeInTheDocument();
+    expect(within(shelf).queryByText("Old")).toBeNull();
+    expect(within(shelf).queryByText("Odd")).toBeNull();
   });
 
-  it("shows an honest empty note when there are no offers", async () => {
-    render(harness(null));
-    expect(screen.getByText(/No active listings under comp right now/)).toBeInTheDocument();
+  it("leaves the deals shelf out when there are none", () => {
+    h.owned.ids = ["a"];
+    show(session);
+    expect(screen.queryByText("Deals on eBay")).toBeNull();
   });
 });

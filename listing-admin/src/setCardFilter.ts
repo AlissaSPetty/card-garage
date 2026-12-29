@@ -9,10 +9,6 @@
  * tokenizer (`nameSearchTokens`), applied client-side, so a name-or-number
  * search on the set page behaves the way it does everywhere else.
  *
- * The sort options are the exact `CardSortOption` values the shared singles
- * Sort chips emit (`SINGLES_SORT_CHIPS`), so the set page renders the identical
- * Sort row the dashboard and /search do.
- *
  * Pure — no Supabase, no React.
  */
 
@@ -25,13 +21,13 @@ import { nameSearchTokens } from "./cardNameSearch";
 import type { CardSortOption } from "./pokemonDashboardGridFetch";
 
 /** Card-number order is the default — the printed order a set is filled in. */
-export const SET_GRID_DEFAULT_SORT: CardSortOption = "card_number_asc";
 
 /** The minimum shape the filter/sort needs from a card row. */
 export type SetGridCard = {
   name: string;
   card_number: string | null;
   tcgplayer_price_cents: number | null;
+  tcgplayer_card_max_abs_price_delta_cents?: number | null;
 };
 
 /**
@@ -147,6 +143,15 @@ export function sortSetCards<T extends SetGridCard>(
       return rows.sort((a, b) => cmpPrice(a, b, true));
     case "price_high":
       return rows.sort((a, b) => cmpPrice(a, b, false));
+    case "move_high":
+    case "move_low": {
+      const size = (c: SetGridCard) => c.tcgplayer_card_max_abs_price_delta_cents;
+      return rows.sort((a, b) => {
+        const [x, y] = [size(a), size(b)];
+        if (x == null || y == null) return Number(x == null) - Number(y == null);
+        return sort === "move_low" ? x - y : y - x;
+      });
+    }
     case "card_number_desc":
       return rows.reverse();
     default:

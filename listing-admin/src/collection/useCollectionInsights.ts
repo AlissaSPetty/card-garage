@@ -2,30 +2,13 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../supabaseClient";
 import type { PortfolioLine } from "../usePortfolioValuation";
-import type { GradedSummaryRow } from "../gradedSummaries";
-import { holdingKey, isGraded, isBaseSetNumber, setChecklistKey } from "./collectionMetrics";
+import { setChecklistKey } from "./collectionMetrics";
 import { setChecklistRows } from "../catalogKind";
 
 /**
- * useCollectionInsights.ts — the enrichment reads behind the `/collection`
- * analysis modules (sell-or-grade, movers sparklines, set completion,
- * watchlist). Everything the hero, confidence banner and holdings list need
- * already rides on usePortfolioValuation; this file covers only what does not.
- *
- * Two rules shape it:
- *
- * 1. **Scope to what renders.** Collections run to thousands of holdings, but
- *    the ranked modules show ten rows. Enrichment is fetched for the top
- *    `CANDIDATE_LIMIT` holdings by value, never the whole collection — the
- *    alternative is a multi-megabyte fetch to render a top-10 list.
- * 2. **Chunk every `.in()`.** PostgREST filters travel in the URL; a few
- *    thousand uuids blow past server header limits and fail the whole request.
- *    `chunked()` splits the id list and merges the pages.
- *
- * Tier gating is left to the server. Graded summaries are paid-or-operator by
- * RLS (migration 20260811000000), so a free caller's query returns zero rows
- * rather than an error — the UI renders its locked state from the tier flag,
- * and the query result agreeing is a belt-and-braces consequence, not the gate.
+ * The extra reads behind `/collection`: eBay listings, sale counts, set
+ * checklists and wishlist cards. Only the most valuable holdings are looked up,
+ * never a whole collection, and every id list is split so it fits in a URL.
  */
 
 /** Holdings deep enough down the ranking never appear in a ranked module. */
@@ -52,60 +35,70 @@ async function chunked<T>(
 }
 
 // ---------------------------------------------------------------------------
-// Lowest active BIN per card
+// Live eBay listing per card
 // ---------------------------------------------------------------------------
 
 export type BinQuote = {
   cardId: string;
   cardType: string;
   priceCents: number;
-  listingUrl: string | null;
+  listingUrl: string;
   updatedAt: string | null;
 };
 
 type BinRow = {
   pokemon_card_image_id: string;
   card_type: string;
-  average_price_cents: number | null;
+  price_cents_history: unknown;
   listing_url: string | null;
   updated_at: string | null;
 };
 
+/** A listing nobody has seen for two weekly crawls has probably ended. */
+const BIN_FRESH_DAYS = 14;
+
+/** The linked listing's own price. The row's average covers several listings. */
+function linkedListingCents(history: unknown): number | null {
+  const last = Array.isArray(history) ? Number(history[history.length - 1]) : NaN;
+  return Number.isFinite(last) && last > 0 ? last : null;
+}
+
 /**
- * Cheapest live eBay BIN per (card, finish).
- *
- * BIN data is deliberately free-tier and even anonymous (migration
- * 20260811000000) because the outbound listing links are the affiliate
- * surface — so this query is never gated. It is a READ of stored rows only:
- * the app has no user-triggered price refresh anywhere (invariant #2), and the
- * card-detail live fetch stays on the card detail page.
+ * The live eBay listing we link to, per (card, finish): one seller's asking
+ * price, not the lowest and not a sale. Free for everyone. Reads stored rows
+ * only; nothing here triggers a refresh. Listings that failed the "is it this
+ * card" check are left out.
  */
-export function useLowestBinByHolding(cardIds: readonly string[]) {
-  const key = ["collection-bin", cardIds.join(",")] as const;
+export function useEbayListingByHolding(cardIds: readonly string[]) {
   return useQuery({
-    queryKey: key,
+    // "v2": the price was an average before (query is persisted).
+    queryKey: ["collection-bin", "v2", cardIds.join(",")],
     enabled: cardIds.length > 0,
     staleTime: 5 * 60_000,
     queryFn: async (): Promise<Map<string, BinQuote>> => {
+      const since = new Date(Date.now() - BIN_FRESH_DAYS * 86_400_000).toISOString();
       const rows = await chunked(cardIds, async (chunk) => {
         const { data, error } = await supabase
           .from("market_rss_cards")
-          .select("pokemon_card_image_id, card_type, average_price_cents, listing_url, updated_at")
-          .in("pokemon_card_image_id", chunk);
+          .select("pokemon_card_image_id, card_type, price_cents_history, listing_url, updated_at")
+          .in("pokemon_card_image_id", chunk)
+          .is("listing_mismatch_reason", null)
+          .gte("updated_at", since);
         if (error) throw new Error(error.message);
         return (data ?? []) as BinRow[];
       });
 
       const byKey = new Map<string, BinQuote>();
       for (const row of rows) {
-        if (row.average_price_cents == null || row.average_price_cents <= 0) continue;
+        const priceCents = linkedListingCents(row.price_cents_history);
+        if (priceCents == null || !row.listing_url) continue;
         const k = `${row.pokemon_card_image_id}::${row.card_type}`;
         const existing = byKey.get(k);
-        if (existing != null && existing.priceCents <= row.average_price_cents) continue;
+        if (existing != null && existing.priceCents <= priceCents) continue;
         byKey.set(k, {
           cardId: row.pokemon_card_image_id,
           cardType: row.card_type,
-          priceCents: row.average_price_cents,
+          priceCents,
           listingUrl: row.listing_url,
           updatedAt: row.updated_at,
         });
@@ -121,18 +114,6 @@ export function useLowestBinByHolding(cardIds: readonly string[]) {
 
 /** Observed sales in 30 days at or above which a card reads as liquid. */
 export const LIQUID_SALES_30D = 5;
-
-export type Liquidity = "liquid" | "slow" | "none";
-
-export function liquidityFor(sales30d: number | undefined): Liquidity {
-  if (sales30d == null || sales30d === 0) return "none";
-  return sales30d >= LIQUID_SALES_30D ? "liquid" : "slow";
-}
-
-export function liquidityLabel(liquidity: Liquidity): string {
-  if (liquidity === "liquid") return "● Liquid";
-  return liquidity === "slow" ? "Slow" : "No sales";
-}
 
 /**
  * 30-day observed sale counts per card.
@@ -184,49 +165,6 @@ export function useSalesVelocity(cardIds: readonly string[]) {
         );
       }
       return counts;
-    },
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Graded summaries for raw grading candidates
-// ---------------------------------------------------------------------------
-
-export type GradedSummaryWithCard = GradedSummaryRow & { pokemon_card_image_id: string };
-
-/**
- * Per-grade sold aggregates for RAW holdings, so "what would this be worth
- * graded" can be answered without guessing. Distinct from the valuation hook's
- * graded query, which covers slabs the user already owns.
- *
- * Paid-or-operator by RLS. A free caller gets an empty map and the module
- * renders its locked state — never a broken one.
- */
-export function useGradingCandidateSummaries(cardIds: readonly string[], enabled: boolean) {
-  const key = ["collection-grading-candidates", cardIds.join(",")] as const;
-  return useQuery({
-    queryKey: key,
-    enabled: enabled && cardIds.length > 0,
-    staleTime: 30 * 60_000,
-    queryFn: async (): Promise<Map<string, GradedSummaryWithCard[]>> => {
-      const rows = await chunked(cardIds, async (chunk) => {
-        const { data, error } = await supabase
-          .from("graded_card_sold_summaries")
-          .select(
-            "pokemon_card_image_id, grading_company, grade, sale_count, average_price_cents, median_price_cents, min_price_cents, max_price_cents, smart_price_cents, smart_price_confidence, market_trend, updated_at",
-          )
-          .in("pokemon_card_image_id", chunk);
-        if (error) throw new Error(error.message);
-        return (data ?? []) as GradedSummaryWithCard[];
-      });
-
-      const byCard = new Map<string, GradedSummaryWithCard[]>();
-      for (const row of rows) {
-        const list = byCard.get(row.pokemon_card_image_id) ?? [];
-        list.push(row);
-        byCard.set(row.pokemon_card_image_id, list);
-      }
-      return byCard;
     },
   });
 }
@@ -309,11 +247,14 @@ export type WatchedCard = {
   cardNumber: string | null;
   cardSet: string | null;
   priceCents: number | null;
+  rarity: string | null;
+  setReleaseDate: string | null;
+  pricesByFinish: Record<string, unknown> | null;
 };
 
-/** Display details for watchlist cards, which by definition are not holdings. */
+/** Display details for cards on the wishlist or with an alert. */
 export function useWatchedCardDetails(cardIds: readonly string[]) {
-  const key = ["collection-watched-cards", cardIds.join(",")] as const;
+  const key = ["collection-watched-cards", "v2", cardIds.join(",")] as const;
   return useQuery({
     queryKey: key,
     enabled: cardIds.length > 0,
@@ -322,7 +263,7 @@ export function useWatchedCardDetails(cardIds: readonly string[]) {
       const rows = await chunked(cardIds, async (chunk) => {
         const { data, error } = await supabase
           .from("pokemon_card_images")
-          .select("id, name, image_url, card_number, card_set, tcgplayer_price_cents")
+          .select("id, name, image_url, card_number, card_set, rarity, tcgplayer_price_cents, tcgplayer_prices_by_finish, set_release_date")
           .in("id", chunk);
         if (error) throw new Error(error.message);
         return (data ?? []) as {
@@ -331,7 +272,10 @@ export function useWatchedCardDetails(cardIds: readonly string[]) {
           image_url: string | null;
           card_number: string | null;
           card_set: string | null;
+          rarity: string | null;
           tcgplayer_price_cents: number | null;
+          tcgplayer_prices_by_finish: Record<string, unknown> | null;
+          set_release_date: string | null;
         }[];
       });
       return new Map(
@@ -344,6 +288,9 @@ export function useWatchedCardDetails(cardIds: readonly string[]) {
             cardNumber: r.card_number,
             cardSet: r.card_set,
             priceCents: r.tcgplayer_price_cents,
+            rarity: r.rarity,
+            setReleaseDate: r.set_release_date,
+            pricesByFinish: r.tcgplayer_prices_by_finish,
           },
         ]),
       );
@@ -352,81 +299,18 @@ export function useWatchedCardDetails(cardIds: readonly string[]) {
 }
 
 // ---------------------------------------------------------------------------
-// Sparkline history
-// ---------------------------------------------------------------------------
-
-/** Points kept per sparkline — enough to read a shape, cheap enough to fetch. */
-export const SPARKLINE_POINTS = 20;
-
-/**
- * Short TCGplayer price series per card, for the movers and holdings
- * sparklines.
- *
- * Price history is a paid feature (MVP-03), so `enabled` must carry the tier
- * check; free users get no series and the rows render without a sparkline
- * rather than with an empty box. Scoped to the handful of cards actually on
- * screen — a per-row history fetch across a 400-row list is not viable.
- */
-export function useCardSparklines(cardIds: readonly string[], enabled: boolean) {
-  const key = ["collection-sparklines", cardIds.join(",")] as const;
-  return useQuery({
-    queryKey: key,
-    enabled: enabled && cardIds.length > 0,
-    staleTime: 30 * 60_000,
-    queryFn: async (): Promise<Map<string, number[]>> => {
-      const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-      const byCard = new Map<string, number[]>();
-      for (const cardId of cardIds) {
-        const { data, error } = await supabase
-          .from("card_price_history")
-          .select("price_cents, observed_at")
-          .eq("card_id", cardId)
-          .eq("series", "tcgplayer")
-          .gte("observed_at", since)
-          .order("observed_at", { ascending: true })
-          .limit(400);
-        if (error) throw new Error(error.message);
-        const values = ((data ?? []) as { price_cents: number | null }[])
-          .map((r) => r.price_cents)
-          .filter((v): v is number => v != null);
-        if (values.length >= 2) byCard.set(cardId, downsample(values, SPARKLINE_POINTS));
-      }
-      return byCard;
-    },
-  });
-}
-
-/**
- * Evenly thin a series to at most `target` points, always keeping the first and
- * last. Sampling rather than averaging keeps the extremes a sparkline exists to
- * show — a smoothed line flattens exactly the spike the user is looking for.
- */
-export function downsample(values: readonly number[], target: number): number[] {
-  if (values.length <= target) return values.slice();
-  const out: number[] = [];
-  for (let i = 0; i < target; i++) {
-    out.push(values[Math.round((i / (target - 1)) * (values.length - 1))]!);
-  }
-  return out;
-}
-
-// ---------------------------------------------------------------------------
 // Composed hook
 // ---------------------------------------------------------------------------
 
 export type CollectionInsights = {
-  /** Lowest live BIN, keyed by `cardId::cardType`. */
+  /** The live eBay listing we link to, keyed by `cardId::cardType`. */
   binByHolding: Map<string, BinQuote>;
   /** 30-day observed sales, keyed by card id. */
   salesByCard: Map<string, number>;
-  /** Per-grade sold aggregates for raw grading candidates, keyed by card id. */
-  gradedByCard: Map<string, GradedSummaryWithCard[]>;
   /** Card numbers per set, for completion denominators. */
   catalogBySet: Map<string, SetCatalogEntry[]>;
   /** Watchlist card details, keyed by card id. */
   watchedById: Map<string, WatchedCard>;
-  /** Short TCG price series per card, keyed by card id (paid only). */
-  sparklineByCard: Map<string, number[]>;
   isLoading: boolean;
 };
 
@@ -455,10 +339,6 @@ export function asMap<V>(data: unknown): Map<string, V> {
 export type CollectionInsightsOptions = {
   /** Card ids on the watchlist (owned or not). */
   watchedCardIds: readonly string[];
-  /** True when the viewer may read graded prices and price history. */
-  hasPaidData: boolean;
-  /** Card ids currently rendered in the holdings list, for their sparklines. */
-  visibleCardIds: readonly string[];
 };
 
 /**
@@ -470,7 +350,7 @@ export function useCollectionInsights(
   lines: readonly PortfolioLine[],
   options: CollectionInsightsOptions,
 ): CollectionInsights {
-  const { watchedCardIds, hasPaidData, visibleCardIds } = options;
+  const { watchedCardIds } = options;
 
   // Ranked candidates: the top holdings by value, one entry per card.
   const candidateCardIds = useMemo(() => {
@@ -478,20 +358,6 @@ export function useCollectionInsights(
     const out: string[] = [];
     for (const line of lines) {
       if (seen.has(line.cardId)) continue;
-      seen.add(line.cardId);
-      out.push(line.cardId);
-      if (out.length >= CANDIDATE_LIMIT) break;
-    }
-    return out;
-  }, [lines]);
-
-  // Grading candidates are RAW holdings only — a slab is already graded, and
-  // asking "should you grade this" of a PSA 10 is nonsense.
-  const rawCandidateCardIds = useMemo(() => {
-    const seen = new Set<string>();
-    const out: string[] = [];
-    for (const line of lines) {
-      if (isGraded(line) || line.isSealed || seen.has(line.cardId)) continue;
       seen.add(line.cardId);
       out.push(line.cardId);
       if (out.length >= CANDIDATE_LIMIT) break;
@@ -513,25 +379,16 @@ export function useCollectionInsights(
       .map(([name]) => name);
   }, [lines]);
 
-  const unownedWatchedIds = useMemo(() => {
-    const owned = new Set(lines.map((l) => l.cardId));
-    return watchedCardIds.filter((id) => !owned.has(id));
-  }, [watchedCardIds, lines]);
-
-  const bin = useLowestBinByHolding(candidateCardIds);
+  const bin = useEbayListingByHolding(candidateCardIds);
   const velocity = useSalesVelocity(candidateCardIds);
-  const graded = useGradingCandidateSummaries(rawCandidateCardIds, hasPaidData);
   const catalog = useSetCatalog(completionSetNames);
-  const watched = useWatchedCardDetails(unownedWatchedIds);
-  const sparklines = useCardSparklines(visibleCardIds, hasPaidData);
+  const watched = useWatchedCardDetails(watchedCardIds);
 
   return {
     binByHolding: asMap<BinQuote>(bin.data),
     salesByCard: asMap<number>(velocity.data),
-    gradedByCard: asMap<GradedSummaryWithCard[]>(graded.data),
     catalogBySet: asMap<SetCatalogEntry[]>(catalog.data),
     watchedById: asMap<WatchedCard>(watched.data),
-    sparklineByCard: asMap<number[]>(sparklines.data),
     isLoading: bin.isLoading || velocity.isLoading || catalog.isLoading,
   };
 }
@@ -560,20 +417,3 @@ export function ownedCardNumbersBySet(
   }
   return bySet;
 }
-
-/**
- * Distinct owned cards in a set under the current keying. Re-exported here so
- * the completion module has one import for both sides of the fraction.
- */
-export function ownedInScope(
-  cardNumbers: ReadonlySet<string>,
-  mode: "base" | "art",
-): number {
-  if (mode === "art") return cardNumbers.size;
-  let count = 0;
-  for (const number of cardNumbers) if (isBaseSetNumber(number)) count++;
-  return count;
-}
-
-/** Stable per-holding lookup key, re-exported so modules import one module. */
-export { holdingKey };

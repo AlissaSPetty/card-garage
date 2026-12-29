@@ -10,9 +10,8 @@ import { forwardRef, type SelectHTMLAttributes } from "react";
  * option text never runs under it. The chevron is a per-theme data-URI token
  * (`--cg-select-chevron`), so dark mode needs nothing here.
  *
- * Deliberately NO wrapper element: every caller's existing layout rules
- * (`.sp-filter-bar .db-filter-field select`, `.cd-alert-sentence
- * select.cd-lot-input`, …) keep matching the same `<select>` they always did.
+ * Deliberately NO wrapper element: a caller's layout rules for its own
+ * `<select>` keep matching it directly.
  * Pass `className` for the surface's own styling; it is appended.
  *
  * Use this instead of a raw `<select>` — ui/Select.test.tsx fails the build on

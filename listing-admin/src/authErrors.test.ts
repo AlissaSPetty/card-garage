@@ -3,6 +3,7 @@ import {
   ERROR_CODE_MAP,
   ERROR_MAP,
   MIN_PASSWORD_LENGTH,
+  UNKNOWN_AUTH_ERROR,
   friendlyError,
   validateNewPassword,
 } from "./authErrors";
@@ -33,12 +34,13 @@ describe("friendlyError", () => {
     );
   });
 
-  it("returns unknown messages verbatim", () => {
-    expect(friendlyError("Something entirely new went wrong")).toBe(
-      "Something entirely new went wrong",
+  it("never shows the server's own text", () => {
+    expect(friendlyError("Error sending magic link email", "unexpected_failure")).toBe(
+      "We couldn’t send the email. Please try again in a few minutes.",
     );
-    expect(friendlyError("Something entirely new went wrong", "brand_new_code")).toBe(
-      "Something entirely new went wrong",
+    expect(friendlyError("Error sending recovery email")).toMatch(/couldn’t send the email/);
+    expect(friendlyError("Database error saving new user", "brand_new_code")).toBe(
+      UNKNOWN_AUTH_ERROR,
     );
   });
 

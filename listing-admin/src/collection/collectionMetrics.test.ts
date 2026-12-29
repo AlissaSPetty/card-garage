@@ -2,42 +2,21 @@ import { describe, expect, it } from "vitest";
 import type { PortfolioLine } from "../usePortfolioValuation";
 import { PRICE_DISCOVERY_SINGLES_DAYS, PRICE_DISCOVERY_SEALED_DAYS } from "../priceDiscovery";
 import {
-  BULK_UNIT_CENTS,
   CONFIDENCE_STALE_DAYS,
-  chartGeometry,
-  concentrationNote,
   confidenceBandFor,
-  filterHoldings,
-  fmtAxisDollars,
   fmtDeltaDollars,
   fmtDollars,
   fmtPct,
-  gridlineValues,
   groupHoldings,
-  growthSinceAdded,
-  growthSinceAddedTitle,
-  holdingGrowthPartial,
   holdingGrowthPct,
-  heroSummary,
   historyForScope,
-  holdingSubtitle,
-  holdingTag,
   isBaseSetNumber,
   netTodayCents,
-  parseOwnershipMode,
-  rawGradedInsight,
-  rawGradedSplit,
   setCompletion,
   setChecklistKey,
   sliceToRange,
-  sortHoldings,
-  sparklinePoints,
   tcgMarketBackedBasis,
   topMovers,
-  trustLevelFor,
-  valueByGroup,
-  valueConfidence,
-  withRemainder,
   type ValuePoint,
 } from "./collectionMetrics";
 
@@ -114,125 +93,6 @@ describe("formatting", () => {
     expect(fmtPct(-13.24)).toBe("−13.2%");
     expect(fmtPct(0)).toBe("0.0%");
     expect(fmtPct(null)).toBe("—");
-  });
-
-  it("abbreviates axis money above $1000", () => {
-    expect(fmtAxisDollars(800_000)).toBe("$8k");
-    expect(fmtAxisDollars(120_000)).toBe("$1.2k");
-    expect(fmtAxisDollars(75_000)).toBe("$750");
-  });
-});
-
-describe("holding identity", () => {
-  it("tags a slab with its grade and a raw single with its finish", () => {
-    expect(holdingTag(line({ cardType: "PSA 10", gradingCompany: "PSA", grade: "10" }))).toBe(
-      "PSA 10",
-    );
-    expect(holdingTag(line({ cardType: "Reverse Holo" }))).toBe("Reverse");
-  });
-
-  it("gives sealed product no finish tag, because it has no finish", () => {
-    expect(holdingTag(line({ isSealed: true, cardType: "Normal" }))).toBeNull();
-  });
-
-  it("omits the series from the subtitle when it duplicates the set", () => {
-    expect(holdingSubtitle(line({ cardSet: "Base Set", series: "Base Set" }))).toBe(
-      "004/102 · Base Set",
-    );
-  });
-});
-
-describe("rawGradedSplit", () => {
-  const lines = [
-    line({ cardId: "a", quantity: 9, lineTotalCents: 100_00 }),
-    line({
-      cardId: "b",
-      cardType: "PSA 10",
-      gradingCompany: "PSA",
-      grade: "10",
-      quantity: 1,
-      lineTotalCents: 900_00,
-    }),
-  ];
-
-  it("splits value and units on different denominators", () => {
-    const split = rawGradedSplit(lines);
-    expect(split.rawUnits).toBe(9);
-    expect(split.gradedUnits).toBe(1);
-    expect(split.gradedValuePct).toBeCloseTo(90);
-    expect(split.gradedUnitPct).toBeCloseTo(10);
-  });
-
-  it("states the disparity only when graded punches above its weight", () => {
-    expect(rawGradedInsight(rawGradedSplit(lines))).toBe(
-      "10% of your cards hold 90% of your value.",
-    );
-    expect(rawGradedInsight(rawGradedSplit([line()]))).toBeNull();
-  });
-});
-
-describe("valueByGroup", () => {
-  const lines = [
-    line({ cardId: "a", cardSet: "Base Set", series: "Base", lineTotalCents: 500_00 }),
-    line({ cardId: "a", cardType: "PSA 9", gradingCompany: "PSA", grade: "9", cardSet: "Base Set", series: "Base", lineTotalCents: 300_00 }),
-    line({ cardId: "b", cardSet: "Evolving Skies", series: "Sword & Shield", lineTotalCents: 200_00 }),
-  ];
-
-  it("collapses every finish and grade of one card in card mode", () => {
-    const byCard = valueByGroup(lines, "card");
-    expect(byCard).toHaveLength(2);
-    expect(byCard[0]!.valueCents).toBe(800_00);
-    expect(byCard[0]!.pct).toBeCloseTo(80);
-  });
-
-  it("counts distinct cards, not units, behind a series", () => {
-    const bySeries = valueByGroup(lines, "series");
-    expect(bySeries[0]!.name).toBe("Base");
-    expect(bySeries[0]!.cardCount).toBe(1);
-    expect(bySeries[0]!.setCount).toBe(1);
-  });
-
-  it("labels sealed product rather than dropping it into Unattributed", () => {
-    const [slice] = valueByGroup([line({ isSealed: true, series: null, cardSet: null })], "series");
-    expect(slice!.name).toBe("Sealed");
-  });
-});
-
-describe("withRemainder", () => {
-  const slices = valueByGroup(
-    Array.from({ length: 8 }, (_, i) =>
-      line({ cardId: `c${i}`, series: `S${i}`, lineTotalCents: (8 - i) * 100_00 }),
-    ),
-    "series",
-  );
-
-  it("preserves the total when folding the tail", () => {
-    const kept = withRemainder(slices, 5);
-    const before = slices.reduce((s, x) => s + x.valueCents, 0);
-    const after = kept.reduce((s, x) => s + x.valueCents, 0);
-    expect(kept).toHaveLength(5);
-    expect(after).toBe(before);
-  });
-
-  it("names the remainder explicitly instead of truncating silently", () => {
-    expect(withRemainder(slices, 5)[4]!.name).toBe("S4 + 3 more");
-  });
-
-  it("is a no-op when the list already fits", () => {
-    expect(withRemainder(slices.slice(0, 3), 5)).toHaveLength(3);
-  });
-});
-
-describe("concentrationNote", () => {
-  it("reports top-card and top-10 share", () => {
-    const lines = Array.from({ length: 4 }, (_, i) =>
-      line({ cardId: `c${i}`, lineTotalCents: [500_00, 300_00, 150_00, 50_00][i]! }),
-    );
-    expect(concentrationNote(lines)).toBe("Top card is 50% of value · top 10 are 100%");
-  });
-
-  it("stays silent for a collection too small to concentrate", () => {
-    expect(concentrationNote([line()])).toBeNull();
   });
 });
 
@@ -412,19 +272,6 @@ describe("value confidence", () => {
     }
   });
 
-  it("exempts an uncorroborated observed comp: it bands as its tier says (operator decision 2026-12-01)", () => {
-    const obs = realTrust({
-      source: "observed",
-      confidence: 1,
-      corroboration: "uncorroborated",
-      corroborationMarketCents: 4_000,
-    });
-    expect(
-      confidenceBandFor(line({ soldTrust: obs, soldUnitCents: 12_000, tcgUnitCents: 4_000 }), NOW),
-    ).toBe("real");
-    expect(trustLevelFor(line({ soldTrust: obs, soldUnitCents: 12_000, tcgUnitCents: 4_000 }), NOW).level).toBe(3);
-  });
-
   it("counts a medium-trust comp sitting UNDER the TCG price as market", () => {
     // PPT is medium tier by source; below TCG it is not the number on screen.
     const trust = realTrust({ source: "pokemonpricetracker", confidence: null });
@@ -539,107 +386,6 @@ describe("value confidence", () => {
     const rechecked = realTrust({ updatedAt: iso(60), checkedAt: iso(1) });
     expect(confidenceBandFor(line({ soldTrust: rechecked }), NOW)).not.toBe("stale");
   });
-
-  it("splits portfolio value across the four bands and sums to the total", () => {
-    const lines = [
-      line({ cardId: "a", lineTotalCents: 500_00, soldTrust: realTrust() }),
-      // No comp, real TCG market price → market.
-      line({ cardId: "b", lineTotalCents: 300_00, soldTrust: null }),
-      // No comp and only an asking TCG fallback → estimated.
-      line({ cardId: "c", lineTotalCents: 100_00, soldTrust: null, tcgBasis: "low" }),
-      // Old comp that IS the number → stale.
-      line({
-        cardId: "d",
-        lineTotalCents: 100_00,
-        soldUnitCents: 14_000,
-        tcgUnitCents: 10_000,
-        soldTrust: realTrust({ updatedAt: iso(40), checkedAt: iso(40) }),
-      }),
-    ];
-    const c = valueConfidence(lines, NOW);
-    expect(c.realCents).toBe(500_00);
-    expect(c.marketCents).toBe(300_00);
-    expect(c.estimatedCents).toBe(100_00);
-    expect(c.staleCents).toBe(100_00);
-    expect(c.realCents + c.marketCents + c.estimatedCents + c.staleCents).toBe(c.totalCents);
-    expect(c.realPct).toBeCloseTo(50);
-    expect(c.marketPct).toBeCloseTo(30);
-    expect(c.estimatedPct).toBeCloseTo(10);
-    expect(c.stalePct).toBeCloseTo(10);
-  });
-
-  it("reports backed as real + market, on the cents so it cannot drift", () => {
-    const lines = [
-      line({ cardId: "a", lineTotalCents: 500_00, soldTrust: realTrust() }),
-      line({ cardId: "b", lineTotalCents: 300_00, soldTrust: null }),
-      line({ cardId: "c", lineTotalCents: 200_00, soldTrust: null, tcgBasis: "low" }),
-    ];
-    const c = valueConfidence(lines, NOW);
-    expect(c.backedCents).toBe(800_00);
-    expect(c.backedPct).toBeCloseTo(80);
-    expect(c.backedPct).toBeCloseTo(c.realPct + c.marketPct);
-  });
-
-  it("reports every band as zero for an empty portfolio rather than dividing by zero", () => {
-    const c = valueConfidence([], NOW);
-    expect([
-      c.realPct,
-      c.marketPct,
-      c.priceDiscoveryPct,
-      c.estimatedPct,
-      c.stalePct,
-      c.backedPct,
-    ]).toEqual([0, 0, 0, 0, 0, 0]);
-  });
-
-  it("splits launch-window value into its own band, sums to 100%, and excludes it from backed", () => {
-    const lines = [
-      line({ cardId: "a", lineTotalCents: 500_00, soldTrust: realTrust() }),
-      line({ cardId: "b", lineTotalCents: 300_00, soldTrust: null }),
-      line({
-        cardId: "c",
-        lineTotalCents: 200_00,
-        soldTrust: null,
-        setReleaseDate: iso(3).slice(0, 10),
-      }),
-    ];
-    const c = valueConfidence(lines, NOW);
-    expect(c.priceDiscoveryCents).toBe(200_00);
-    expect(c.realCents + c.marketCents + c.priceDiscoveryCents + c.estimatedCents + c.staleCents).toBe(
-      c.totalCents,
-    );
-    expect(
-      c.realPct + c.marketPct + c.priceDiscoveryPct + c.estimatedPct + c.stalePct,
-    ).toBeCloseTo(100);
-    // Launch-window value is real but systematically high — not "backed".
-    expect(c.backedCents).toBe(800_00);
-    expect(c.backedPct).toBeCloseTo(80);
-  });
-
-  it("gives a launch-window holding one trust bar, not the two a settled market price earns", () => {
-    const t = trustLevelFor(
-      line({ soldTrust: null, setReleaseDate: iso(3).slice(0, 10) }),
-      NOW,
-    );
-    expect(t.level).toBe(1);
-    expect(t.label).toBe("price discovery");
-  });
-
-  it("maps bands onto a 1-3 bar trust glyph", () => {
-    expect(trustLevelFor(line({ soldTrust: realTrust() }), NOW).level).toBe(3);
-    expect(
-      trustLevelFor(line({ soldTrust: realTrust({ source: "pokemonpricetracker", confidence: null }) }), NOW)
-        .level,
-    ).toBe(2);
-    // A TCG-market-priced holding is not "thin" — it outranks a holding we
-    // have nothing real for, which stays at one bar.
-    const market = trustLevelFor(line({ soldTrust: null }), NOW);
-    expect(market.level).toBe(2);
-    expect(market.label).toBe("market");
-    expect(
-      trustLevelFor(line({ soldTrust: null, tcgUnitCents: null, tcgBasis: null }), NOW).level,
-    ).toBe(1);
-  });
 });
 
 describe("hero series", () => {
@@ -650,86 +396,15 @@ describe("hero series", () => {
     gradedCents: 100_000 + i * 200,
   }));
 
-  it("slices to the selected window and returns everything for ALL", () => {
-    expect(sliceToRange(points, "7D", NOW).length).toBeLessThanOrEqual(8);
-    expect(sliceToRange(points, "30D", NOW).length).toBeLessThanOrEqual(31);
-    expect(sliceToRange(points, "ALL", NOW)).toHaveLength(120);
-  });
-
-  it("takes the current value live, not from the last snapshot", () => {
-    const sliced = sliceToRange(points, "30D", NOW);
-    const summary = heroSummary(800_000, sliced, points);
-    expect(summary.currentCents).toBe(800_000);
-    expect(summary.changeCents).toBe(800_000 - sliced[0]!.totalCents);
-  });
-
-  it("takes the all-time high over the full series, not the visible slice", () => {
-    const sliced = sliceToRange(points, "7D", NOW);
-    const summary = heroSummary(600_000, sliced, points);
-    expect(summary.allTimeHighCents).toBe(719_000);
-    expect(summary.offPeakPct).toBeCloseTo(((719_000 - 600_000) / 719_000) * 100);
-  });
-
-  it("reports no off-peak gap when today is the peak", () => {
-    expect(heroSummary(900_000, points, points).offPeakPct).toBeNull();
-  });
-
-  it("returns nulls rather than a fake zero when there is no history", () => {
-    const summary = heroSummary(500_00, [], []);
-    expect(summary.changeCents).toBeNull();
-    expect(summary.changePct).toBeNull();
-    expect(summary.netTodayCents).toBeNull();
+  it("slices to the selected window, day one included", () => {
+    expect(sliceToRange(points, "30D", NOW)).toHaveLength(31);
+    expect(sliceToRange(points, "60D", NOW)).toHaveLength(61);
+    expect(sliceToRange(points, "90D", NOW)).toHaveLength(91);
+    expect(sliceToRange(points, "1Y", NOW)).toHaveLength(120);
   });
 });
 
-describe("growthSinceAdded", () => {
-  it("measures today's value against the value at add, over the units that have one", () => {
-    const lines = [
-      line({
-        cardId: "a",
-        quantity: 1,
-        unitValueCents: 200_00,
-        valueAtAddUnitCents: 100_00,
-        valueAtAddQuantity: 1,
-      }),
-      line({ cardId: "b", quantity: 1, unitValueCents: 900_00 }),
-    ];
-    expect(growthSinceAdded(lines)).toBeCloseTo(100);
-  });
-
-  it("ignores cost basis entirely — what was paid is a different question", () => {
-    const lines = [
-      line({
-        quantity: 1,
-        unitValueCents: 150_00,
-        costBasisTotalCents: 10_00,
-        valueAtAddUnitCents: 100_00,
-        valueAtAddQuantity: 1,
-      }),
-    ];
-    expect(growthSinceAdded(lines)).toBeCloseTo(50);
-  });
-
-  it("weights a partially covered holding by the units it can measure", () => {
-    const lines = [
-      line({
-        quantity: 10,
-        unitValueCents: 200_00,
-        valueAtAddUnitCents: 100_00,
-        valueAtAddQuantity: 2,
-      }),
-      line({ cardId: "b", quantity: 1, unitValueCents: 100_00, valueAtAddUnitCents: 100_00, valueAtAddQuantity: 1 }),
-    ];
-    // 2 units doubled + 1 unit flat: (400_00 + 100_00) vs (200_00 + 100_00).
-    expect(growthSinceAdded(lines)).toBeCloseTo(66.6667, 3);
-  });
-
-  it("is null when no holding has a value at add", () => {
-    expect(growthSinceAdded([line()])).toBeNull();
-  });
-});
-
-describe("holdingGrowthPct / holdingGrowthPartial", () => {
+describe("holdingGrowthPct", () => {
   it("measures the unit value against the unit value at add", () => {
     expect(
       holdingGrowthPct(
@@ -742,73 +417,6 @@ describe("holdingGrowthPct / holdingGrowthPartial", () => {
     expect(
       holdingGrowthPct(line({ unitValueCents: 1_250, costBasisUnitCents: 400 })),
     ).toBeNull();
-  });
-
-  it("flags a holding only some of whose copies carry a value at add", () => {
-    expect(
-      holdingGrowthPartial(line({ quantity: 4, valueAtAddUnitCents: 900, valueAtAddQuantity: 1 })),
-    ).toBe(true);
-    expect(
-      holdingGrowthPartial(line({ quantity: 4, valueAtAddUnitCents: 900, valueAtAddQuantity: 4 })),
-    ).toBe(false);
-    expect(holdingGrowthPartial(line({ quantity: 4 }))).toBe(false);
-  });
-});
-
-describe("growthSinceAddedTitle", () => {
-  it("says what is missing when there is no figure, rather than leaving a bare dash", () => {
-    expect(growthSinceAddedTitle(line())).toContain("No market value was recorded");
-  });
-
-  it("never lets the figure read as profit", () => {
-    const title = growthSinceAddedTitle(
-      line({ quantity: 1, unitValueCents: 1_250, valueAtAddUnitCents: 1_000, valueAtAddQuantity: 1 }),
-    );
-    expect(title).toContain("$10");
-    expect(title).toContain("Market movement, not profit");
-  });
-
-  it("states the covered share when only some copies have a value", () => {
-    expect(
-      growthSinceAddedTitle(
-        line({ quantity: 4, unitValueCents: 1_250, valueAtAddUnitCents: 1_000, valueAtAddQuantity: 1 }),
-      ),
-    ).toContain("1 of 4 copies");
-  });
-});
-
-describe("chart geometry", () => {
-  it("shares one scale across series so lines cannot cross misleadingly", () => {
-    const a = chartGeometry([0, 50, 100], 700, 200, 0, 100);
-    const b = chartGeometry([0, 25, 50], 700, 200, 0, 100);
-    expect(a.line).toBe("0.0,200.0 350.0,100.0 700.0,0.0");
-    expect(b.line).toBe("0.0,200.0 350.0,150.0 700.0,100.0");
-  });
-
-  it("closes the area path back to the baseline", () => {
-    const { area } = chartGeometry([10, 20], 100, 50, 0, 20);
-    expect(area.startsWith("M 0,50 L")).toBe(true);
-    expect(area.endsWith("L 100.0,50 Z")).toBe(true);
-  });
-
-  it("returns empty geometry for an empty series instead of NaN", () => {
-    expect(chartGeometry([], 700, 200, 0, 1)).toEqual({ line: "", area: "" });
-  });
-
-  it("draws a flat sparkline inside the box rather than clipped to its edge", () => {
-    const points = sparklinePoints([5, 5, 5], 78, 22).split(" ");
-    expect(points).toHaveLength(3);
-    for (const p of points) expect(Number(p.split(",")[1])).toBeLessThan(22);
-  });
-
-  it("picks gridlines strictly inside the range", () => {
-    const values = gridlineValues(0, 840_000);
-    expect(values.length).toBeGreaterThan(0);
-    for (const v of values) {
-      expect(v).toBeGreaterThan(0);
-      expect(v).toBeLessThan(840_000);
-    }
-    expect(values[0]).toBeGreaterThan(values[values.length - 1]!);
   });
 });
 
@@ -878,32 +486,6 @@ describe("holdings list", () => {
     line({ cardId: "b", name: "Pikachu ex", cardSet: "Surging Sparks", lineTotalCents: 74_00, unitValueCents: 74_00 }),
     line({ cardId: "c", name: "Bulk Pawmot", cardSet: "Surging Sparks", lineTotalCents: 50, unitValueCents: 50 }),
   ];
-
-  it("matches the search across name, set and number", () => {
-    expect(filterHoldings(lines, { query: "surging", hideBulk: false })).toHaveLength(2);
-    expect(filterHoldings(lines, { query: "umbreon", hideBulk: false })).toHaveLength(1);
-    expect(filterHoldings(lines, { query: "  ", hideBulk: false })).toHaveLength(3);
-  });
-
-  it("hides sub-99c holdings under the bulk filter", () => {
-    const kept = filterHoldings(lines, { query: "", hideBulk: true });
-    expect(kept).toHaveLength(2);
-    expect(kept.every((l) => (l.unitValueCents ?? 0) >= BULK_UNIT_CENTS)).toBe(true);
-  });
-
-  it("sorts by line total, name and quantity", () => {
-    expect(sortHoldings(lines, "value")[0]!.name).toBe("Umbreon ex");
-    expect(sortHoldings(lines, "name")[0]!.name).toBe("Bulk Pawmot");
-    expect(sortHoldings(lines, "quantity")[0]!.quantity).toBe(2);
-  });
-
-  it("sorts holdings with no recorded move last, not as zero", () => {
-    const withMoves = [
-      line({ cardId: "x", deltaCents: null, lineTotalCents: 999_00 }),
-      line({ cardId: "y", deltaCents: -500, lineTotalCents: 1_00 }),
-    ];
-    expect(sortHoldings(withMoves, "recent")[0]!.cardId).toBe("y");
-  });
 
   it("groups by set, richest group first", () => {
     const groups = groupHoldings(lines, "set");
@@ -990,19 +572,6 @@ describe("movers", () => {
   });
 });
 
-describe("parseOwnershipMode", () => {
-  it("defaults to owned, including for an absent or corrupt stored value", () => {
-    expect(parseOwnershipMode(null)).toBe("owned");
-    expect(parseOwnershipMode("")).toBe("owned");
-    expect(parseOwnershipMode("ALL")).toBe("owned");
-    expect(parseOwnershipMode("sealed")).toBe("owned");
-  });
-
-  it("round-trips the only non-default value", () => {
-    expect(parseOwnershipMode("all")).toBe("all");
-  });
-});
-
 describe("historyForScope", () => {
   // total = singles + sealed + graded
   const snap = (over: Record<string, unknown> = {}) => ({
@@ -1078,7 +647,6 @@ import {
   rangeStartLaunchSet,
   launchWeekUncountedCards,
   launchWeekCaption,
-  growthSinceAddedTitle as growthTitlePr2,
 } from "./collectionMetrics";
 
 describe("launchMarkers", () => {
@@ -1091,7 +659,7 @@ describe("launchMarkers", () => {
       expect.objectContaining({ setName: "ME06: Delta Reign", kind: "launch", x1: "2026-11-06", x2: "2026-11-13" }),
       expect.objectContaining({ kind: "discovery", x1: "2026-11-14", x2: "2026-11-30" }),
     ]);
-    expect(out[0]!.title).toBe("ME06: Delta Reign launch week — prices were in price discovery.");
+    expect(out[0]!.title).toBe("ME06: Delta Reign launch week, when prices were still settling.");
   });
 
   it(`requires the set to be at least ${LAUNCH_MARKER_MIN_SHARE * 100}% of the current total`, () => {
@@ -1155,24 +723,5 @@ describe("launchWeekUncountedCards / launchWeekCaption", () => {
     expect(launchWeekCaption(0)).toBeNull();
     expect(launchWeekCaption(1)).toBe("1 holding in launch week isn't counted in today's change.");
     expect(launchWeekCaption(3)).toBe("3 holdings in launch week aren't counted in today's change.");
-  });
-});
-
-describe("growthSinceAddedTitle — added during launch week", () => {
-  const base = { setReleaseDate: "2026-11-06", valueAtAddUnitCents: 4_000, valueAtAddQuantity: 1, unitValueCents: 2_000 };
-  it("notes a value captured in launch week", () => {
-    expect(growthTitlePr2(line({ ...base, valueAtAddEarliestCapturedAt: "2026-11-09T10:00:00Z" }))).toMatch(
-      /Added during launch week — the value at add was a launch price\.$/,
-    );
-  });
-  it("notes a value captured before release", () => {
-    expect(growthTitlePr2(line({ ...base, valueAtAddEarliestCapturedAt: "2026-11-01T10:00:00Z" }))).toMatch(
-      /Added before release — the value at add was a presale price\.$/,
-    );
-  });
-  it("adds nothing from day 8, or without a capture time", () => {
-    const day8 = growthTitlePr2(line({ ...base, valueAtAddEarliestCapturedAt: "2026-11-14T00:00:00Z" }));
-    expect(day8).not.toMatch(/launch|presale/);
-    expect(growthTitlePr2(line(base))).not.toMatch(/launch|presale/);
   });
 });

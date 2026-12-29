@@ -835,7 +835,12 @@ select.cg-select { font-family: var(--font-body); }
 
 /* Toasts (toast.tsx) */
 .cg-toaster,
-html.cg-native .cg-toaster { bottom: calc(var(--cx-nav-h) + 16px); }
+html.cg-native .cg-toaster {
+  bottom: calc(var(--cx-nav-h) + 16px);
+  /* Centred with left: 50%, which would otherwise squeeze it to half the screen. */
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--cx-gutter));
+}
 .cg-toast {
   padding: 13px 18px;
   border: 0;
@@ -845,11 +850,17 @@ html.cg-native .cg-toaster { bottom: calc(var(--cx-nav-h) + 16px); }
   font: 700 1rem/1.35 var(--font-body);
 }
 
-/* The card page's add button sits above the bottom nav. */
-html:root .cd-collection-fab {
-  right: var(--cx-gutter);
-  bottom: calc(var(--cx-nav-h) + 16px);
-  --fab-on-accent: var(--cx-on-fill);
-  --cg-accent: var(--cx-fill);
-  --cg-accent-hover: var(--cx-fill);
+.cg-toast--action { display: flex; align-items: center; gap: 8px; padding-block: 5px; text-align: left; }
+.cx-toast-action {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin-right: -10px;
+  padding: 0 10px;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
+.cx-toast-action:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+

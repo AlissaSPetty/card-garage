@@ -52,9 +52,10 @@ vi.mock("./FeedbackDialog", () => ({ default: () => null }));
 vi.mock("./HomePage", () => ({
   default: () => <div>home-page</div>,
 }));
-vi.mock("./PokemonDashboard", () => ({
-  default: () => <div>dashboard-page</div>,
+vi.mock("./CatalogPage", () => ({
+  default: () => <div>catalog-page</div>,
 }));
+vi.mock("./BoxesPage", () => ({ default: () => <div>boxes-page</div> }));
 vi.mock("./AuthPage", () => ({
   default: () => <div>auth-page</div>,
 }));
@@ -123,14 +124,18 @@ describe("App routing — logged out (public browsing)", () => {
     });
   });
 
-  it("redirects /collection to /auth?next=%2Fcollection", async () => {
+  it("renders /collection without a session (it has its own signed-out page)", async () => {
     renderAt("/collection");
     await waitFor(() => {
-      expect(screen.getByText("auth-page")).toBeInTheDocument();
+      expect(screen.getByText("collection-page")).toBeInTheDocument();
     });
-    expect(screen.getByTestId("location")).toHaveTextContent(
-      "/auth?next=%2Fcollection",
-    );
+  });
+
+  it.each(["all", "wishlist", "import"])("sends /collection/%s to sign in", async (page) => {
+    renderAt(`/collection/${page}`);
+    await waitFor(() => {
+      expect(screen.getByTestId("location")).toHaveTextContent(`/auth?next=%2Fcollection%2F${page}`);
+    });
   });
 
   it("redirects /alerts likewise", async () => {
@@ -164,6 +169,16 @@ describe("App routing — logged out (public browsing)", () => {
       expect(screen.getByText("search-page")).toBeInTheDocument();
     });
     expect(screen.getByTestId("location")).toHaveTextContent("/search?q=charizard");
+  });
+
+  it.each([
+    ["/catalog", "catalog-page"],
+    ["/sets/boxes?set=Jungle", "boxes-page"],
+    ["/set?set=Jungle", "set-completion-page"],
+  ])("renders %s without a session (public)", async (path, marker) => {
+    renderAt(path);
+    expect(await screen.findByText(marker)).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent(path);
   });
 
   it("renders the sets directory at /sets without a session (public)", async () => {

@@ -39,7 +39,8 @@ type SnapshotRow = {
   graded_value_cents: number | null;
 };
 
-export const PORTFOLIO_HISTORY_DAYS = 90;
+/** One row a day, so a year stays well under PostgREST's 1000-row cap. */
+export const PORTFOLIO_HISTORY_DAYS = 365;
 
 export function usePortfolioHistory(collectionId: string | null | undefined) {
   return useQuery({

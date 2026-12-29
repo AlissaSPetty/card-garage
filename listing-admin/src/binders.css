@@ -1,0 +1,101 @@
+/* Binders: the switcher sheet, binder settings, invitations and shared binders (prefix bn-). */
+
+.bn-list { margin: 0; padding: 0; list-style: none; }
+
+/* ── Rows ────────────────────────────────────────────────────────────────── */
+.bn-cover { flex: none; width: 44px; }
+.bn-cover--letter {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 0.717;
+  border-radius: var(--cx-radius-card);
+  background: var(--cx-tint);
+  color: var(--cx-ink);
+  font: 700 1.35rem/1 var(--font-display);
+}
+.bn-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--cx-fill);
+  color: var(--cx-on-fill);
+  font-weight: 700;
+}
+.bn-actions { display: flex; flex: none; align-items: center; gap: 4px; }
+.bn-actions--stack { flex-direction: column; align-items: flex-end; gap: 0; }
+.bn-act { min-height: 44px; min-width: 44px; padding: 0 6px; text-align: center; cursor: pointer; }
+.bn-act:last-child { margin-right: -6px; }
+.cx-link.bn-act--plain,
+.bn-plain.cx-btn--quiet { color: var(--cx-ink); }
+.bn-act:disabled,
+.bn-fine-act:disabled { opacity: 0.55; cursor: not-allowed; }
+.bn-line { display: block; }
+.bn-open { display: flex; flex: 1; align-items: center; gap: 14px; min-width: 0; text-align: left; }
+.bn-tag {
+  padding: 2px 9px;
+  border: 1.5px solid currentColor;
+  border-radius: 99px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.bn-fine { margin: 0; color: var(--cx-muted); font-size: 0.9375rem; line-height: 44px; }
+.bn-msg { margin: 10px 0 0; overflow-wrap: anywhere; }
+.cx-link.bn-fine-act {
+  justify-self: start;
+  min-height: 44px;
+  color: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.bn-center { text-align: center; }
+.bn-tight { margin-top: 6px; }
+.cx-btn.bn-see { padding-inline: 4px; }
+.bn-url { width: 100%; margin: 0; overflow-wrap: anywhere; user-select: all; }
+
+/* ── Switcher ────────────────────────────────────────────────────────────── */
+.bn-switcher .cx-row { padding-block: 12px; }
+.bn-new { display: flex; align-items: center; gap: 10px; min-height: 60px; cursor: pointer; }
+/* The header owns the sheet and its title; this sits level with it. */
+.bn-used {
+  position: absolute;
+  top: 30px;
+  right: var(--cx-gutter);
+  color: var(--cx-muted);
+  font-weight: 700;
+}
+@media (min-width: 700px) { .bn-used { top: 34px; right: 28px; } }
+/* A sheet opened from the switcher takes its place instead of piling on top. */
+.cx-scrim:has(.bn-switcher):has(~ .cx-scrim) { background: none; }
+.cx-scrim:has(.bn-switcher):has(~ .cx-scrim) > .cx-sheet { visibility: hidden; }
+
+/* ── Choices in a sheet ──────────────────────────────────────────────────── */
+.bn-choices { margin: 10px 0 0; padding: 0; border: 0; }
+.bn-radio { align-items: center; margin: 0; padding: 10px 0; }
+
+/* ── Settings ────────────────────────────────────────────────────────────── */
+.bn-seg { max-width: none; }
+.bn-rows { margin-top: 20px; }
+.bn-rows .cx-row { min-height: 64px; }
+@media (min-width: 900px) {
+  .bn-cols { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 72px; }
+  .bn-rows { margin-top: 32px; }
+}
+
+/* ── Invitation and shared binder ────────────────────────────────────────── */
+.bn-fan { display: flex; align-items: flex-end; justify-content: center; gap: 12px; margin: 22px 0 4px; }
+.bn-fan .cx-art { width: 92px; }
+.bn-fan .cx-art:nth-child(2) { width: 134px; }
+.bn-ask { margin-top: 18px; }
+.bn-ask > .cx-btn { margin-top: 0; }
+.bn-ask-act { min-height: 44px; cursor: pointer; }
+.cx-hero .cx-link.bn-ask-act { text-decoration: none; }
+.bn-below { margin-top: 22px; }
+.cx-hero .bn-ask .cx-note { margin: 0; background: var(--cx-block-inset); }
+.cx-hero .bn-ask .cx-error { color: var(--cx-ink); }
+@media (min-width: 700px) { .bn-ask .cx-note { max-width: 520px; } }

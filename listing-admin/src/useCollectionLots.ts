@@ -72,7 +72,7 @@ const ERR_LOT_NOT_PERSONAL = "ZB030";
  *  raise on a personal target. */
 const ERR_PERSONAL_COLLECTION = "ZB042";
 
-function lotsKey(
+export function lotsKey(
   userId: string | undefined,
   cardId: string,
   collectionId: string | null,
@@ -85,12 +85,13 @@ function lotsKey(
   ] as const;
 }
 
-export function useCollectionLots(
+/** Query options, so a caller outside a hook can `fetchQuery` the same cache entry. */
+export function collectionLotsQuery(
   userId: string | undefined,
   cardId: string,
   collectionId: string | null = null,
 ) {
-  return useQuery({
+  return {
     queryKey: lotsKey(userId, cardId, collectionId),
     queryFn: async (): Promise<CollectionLot[]> => {
       let query = supabase
@@ -113,6 +114,16 @@ export function useCollectionLots(
       if (error) throw error;
       return (data ?? []) as CollectionLot[];
     },
+  };
+}
+
+export function useCollectionLots(
+  userId: string | undefined,
+  cardId: string,
+  collectionId: string | null = null,
+) {
+  return useQuery({
+    ...collectionLotsQuery(userId, cardId, collectionId),
     enabled: Boolean(userId && cardId),
   });
 }
@@ -324,13 +335,16 @@ export function useQuickAdjustLot(
     },
     onMutate: async (vars) => {
       if (!userId) return {};
-      const lKey = lotsKey(userId, cardId, collectionId);
+      const lKey = lotsKey(userId, cardId || vars.cardId, collectionId);
       await qc.cancelQueries({ queryKey: lKey });
       const previousLots = qc.getQueryData<CollectionLot[]>(lKey);
       const today = todayDateString();
       // A binder write creates no lot row (see the header note), so an
       // optimistic one would paint a line the refetch then removes.
       if (!binderId) qc.setQueryData<CollectionLot[]>(lKey, (old) => {
+        // Off the card page the list may never have loaded: don't cache a
+        // one-line list as if it were complete.
+        if (!old && !cardId) return old;
         const list = old ? [...old] : [];
         const idx = list.findIndex(
           (l) =>
@@ -528,7 +542,12 @@ export function useSetLotDate(
   });
 }
 
-export type ReduceLotVars = { id: string; amount: number };
+export type ReduceLotVars = {
+  id: string;
+  amount: number;
+  /** For a hook mounted without a card (AddCardProvider): whose lot this is. */
+  cardId?: string;
+};
 
 type ReduceLotContext = {
   previousLots?: CollectionLot[];
@@ -562,9 +581,10 @@ export function useReduceLotQuantity(
       });
       if (error) throw error;
     },
-    onMutate: async ({ id, amount }) => {
+    onMutate: async ({ id, amount, cardId: varCardId }) => {
       if (!userId) return {};
-      const lKey = lotsKey(userId, cardId, collectionId);
+      const forCard = cardId || varCardId || "";
+      const lKey = lotsKey(userId, forCard, collectionId);
       await qc.cancelQueries({ queryKey: lKey });
       const previousLots = qc.getQueryData<CollectionLot[]>(lKey);
       const target = previousLots?.find((l) => l.id === id);
@@ -587,7 +607,7 @@ export function useReduceLotQuantity(
           previousGradedQty = qc.getQueryData<GradedCollectionQuantities>(gKey);
           qc.setQueryData<GradedCollectionQuantities>(gKey, (old) => {
             const next = { ...(old ?? {}) };
-            const k = gradedKey(cardId, target.grading_company!, target.grade!);
+            const k = gradedKey(forCard, target.grading_company!, target.grade!);
             const qty = Math.max(0, (next[k] ?? 0) - amount);
             if (qty === 0) delete next[k];
             else next[k] = qty;
@@ -599,7 +619,7 @@ export function useReduceLotQuantity(
           previousQty = qc.getQueryData<CollectionQuantities>(cKey);
           qc.setQueryData<CollectionQuantities>(cKey, (old) => {
             const next = { ...(old ?? {}) };
-            const k = collectionKey(cardId, target.card_type);
+            const k = collectionKey(forCard, target.card_type);
             const qty = Math.max(0, (next[k] ?? 0) - amount);
             if (qty === 0) delete next[k];
             else next[k] = qty;
@@ -610,10 +630,10 @@ export function useReduceLotQuantity(
 
       return { previousLots, previousQty, previousGradedQty };
     },
-    onError: (_err, _vars, ctx) => {
+    onError: (_err, vars, ctx) => {
       if (!userId) return;
       if (ctx?.previousLots !== undefined) {
-        qc.setQueryData(lotsKey(userId, cardId, collectionId), ctx.previousLots);
+        qc.setQueryData(lotsKey(userId, cardId || vars.cardId || "", collectionId), ctx.previousLots);
       }
       if (ctx?.previousGradedQty !== undefined) {
         qc.setQueryData(userGradedCollectionQueryKey(userId, collectionId), ctx.previousGradedQty);
@@ -622,9 +642,9 @@ export function useReduceLotQuantity(
         qc.setQueryData(userCollectionQueryKey(userId, collectionId), ctx.previousQty);
       }
     },
-    onSettled: () => {
+    onSettled: (_data, _err, vars) => {
       if (!userId) return;
-      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId, collectionId) });
+      void qc.invalidateQueries({ queryKey: lotsKey(userId, cardId || vars.cardId || "", collectionId) });
       void qc.invalidateQueries({ queryKey: userCollectionQueryKey(userId, collectionId) });
       void qc.invalidateQueries({ queryKey: userGradedCollectionQueryKey(userId, collectionId) });
     },

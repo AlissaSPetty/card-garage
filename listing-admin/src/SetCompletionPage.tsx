@@ -1,323 +1,342 @@
 import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
-import type { Theme } from "./theme";
-import CardImage from "./CardImage";
-import CollectionQuantityStepper from "./CollectionQuantityStepper";
-import { fetchCardsForSet, type SetCompletionCardRow } from "./pokemonDashboardGridFetch";
-import { collectionKey, useCollectionQuantities } from "./useCollection";
-import { useQuickAdjustLot } from "./useCollectionLots";
-import { useActiveCollection } from "./activeCollection";
-import { useCollectionCapabilities } from "./useCollectionCapabilities";
-import { collectionWriteGate } from "./collectionWriteGate";
-import { useSubscriptionTier } from "./useSubscriptionTier";
-import { useIsOperator } from "./useIsOperator";
-import { collectionStepperFinishes } from "./tcgFinishScope";
-import { useSignInPrompt } from "./SignInPrompt";
+import { useAddCard } from "./addCard";
+import { useCardRarities } from "./cardRarities";
+import { FilterChips, FilterSheet, countFilters, type CatalogFilters, type FilterSection } from "./FilterSheet";
+import { readFilters, writeFilters } from "./filterParams";
+import { cardNumberPrimaryValue, filterAndSortSetCards } from "./setCardFilter";
+import { priceDiscoveryPhase } from "./priceDiscovery";
+import { ProductTile } from "./ProductTile";
+import { setDisplayName } from "./setKinds";
+import { isSecretCard, rarityGroups, setTotal } from "./setProgress";
+import { fromSortValue, SORTS, toSortValue, type SortKey } from "./sortOptions";
+import {
+  BackTrail, Btn, EmptyState, ErrorState, Field, FilterButton, formatMoney, Hero, IconSearch, Meter, Note,
+  Page, SectionHead, Segmented, SetLogo, Shelf, Skeleton, SkeletonTiles, SortBar, TileGrid,
+} from "./ui";
+import { useCatalogRefresh } from "./useCatalogRefresh";
+import { useOwnedIds, useSetBoxes, useSetCards } from "./useSetData";
 import { useSetImages } from "./useSetImages";
-import CatalogSearchSortBar from "./CatalogSearchSortBar";
-import { filterAndSortSetCards, SET_GRID_DEFAULT_SORT } from "./setCardFilter";
-import type { CardSortOption } from "./pokemonDashboardGridFetch";
+import "./sets.css";
 
-type Props = {
-  /** null = logged-out visitor (public browsing, 2026-07-16). */
+const SORT_KEYS: SortKey[] = ["number", "price", "name", "move"];
+/** Most sets fit; the few giant promo lists open the rest on a tap. */
+const FIRST_CARDS = 240;
+
+/** One set, cards and boxes together: /set?set=… Build links with setPath(). */
+export default function SetCompletionPage({ session }: { session: Session | null }) {
+  const [params, setParams] = useSearchParams();
+  const cardSet = (params.get("set") ?? "").trim();
+  if (!cardSet) {
+    return (
+      <Page hero={<Hero trail={<BackTrail crumbs={[{ label: "Sets", to: "/sets" }]} />} title="Pick a set" />}>
+        <EmptyState title="This link has no set in it" action={<Btn to="/sets">See all sets</Btn>} />
+      </Page>
+    );
+  }
+  return <OneSet key={cardSet} cardSet={cardSet} session={session} params={params} setParams={setParams} />;
+}
+
+function OneSet({
+  cardSet,
+  session,
+  params,
+  setParams,
+}: {
+  cardSet: string;
   session: Session | null;
-  theme: Theme;
-  setTheme: (t: Theme) => void;
-  onSignOut: () => void;
-};
-
-type OwnedFilter = "all" | "owned" | "missing";
-
-/** Mirrors CardDetailPage.tsx's rarity tiers so the two completion views agree. */
-const RARITY_TIERS: Array<{ label: string; set: ReadonlySet<string> }> = [
-  {
-    label: "SIR",
-    set: new Set(["Special Illustration Rare", "Illustration Rare", "Hyper Rare"]),
-  },
-  {
-    label: "UR",
-    set: new Set(["Ultra Rare", "Double Rare", "Shiny Ultra Rare"]),
-  },
-  {
-    label: "RARE",
-    set: new Set([
-      "Rare", "Holo Rare", "Secret Rare", "Shiny Holo Rare", "Shiny Rare",
-      "ACE SPEC Rare", "Amazing Rare", "Rainbow Rare", "Rare BREAK", "Rare Ace",
-      "Radiant Rare", "Prism Rare", "Classic Collection",
-    ]),
-  },
-  { label: "CMN", set: new Set(["Common", "Uncommon"]) },
-];
-
-/** "ME04: Chaos Rising" -> "Chaos Rising" — mirrors CardDetailPage.tsx. */
-function stripSetCodePrefix(name: string): string {
-  return name.replace(/^[A-Za-z0-9]{2,6}:\s+/, "");
-}
-
-function formatCardNumberDisplay(n: string | null | undefined): string {
-  if (n == null) return "—";
-  const t = n.trim();
-  if (!t) return "—";
-  const m = t.match(/^(\d{1,4})\s*\/\s*(\d{1,4})$/);
-  if (m) return `${m[1]}/${m[2]}`;
-  return t;
-}
-
-function fmtCents(cents: number | null): string {
-  if (cents == null) return "—";
-  return `$${(cents / 100).toFixed(2)}`;
-}
-
-export default function SetCompletionPage({ session }: Props) {
+  params: URLSearchParams;
+  setParams: ReturnType<typeof useSearchParams>[1];
+}) {
   const userId = session?.user?.id;
-  // Logged-out stepper clicks open an anchored "Sign in →" popover in place
-  // (same pattern as PokemonDashboard) instead of redirecting.
-  const collectionSignInPrompt = useSignInPrompt("Sign in to track your collection.");
-  const stepperRequireAuth = userId ? undefined : collectionSignInPrompt.open;
-  const [searchParams] = useSearchParams();
-  const series = searchParams.get("series") ?? "";
-  const cardSet = (searchParams.get("set") ?? "").trim();
-  const [ownedFilter, setOwnedFilter] = useState<OwnedFilter>("all");
-  // The same search + sort a collector gets on the dashboard and /search, but
-  // client-side: this page already loads every card in the set (for the
-  // completion count), so there is nothing to re-query — see setCardFilter.ts.
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<CardSortOption>(SET_GRID_DEFAULT_SORT);
-  const [error, setError] = useState<string | null>(null);
+  const cardsQuery = useSetCards(cardSet);
+  const boxesQuery = useSetBoxes(useMemo(() => [cardSet], [cardSet]));
+  const owned = useOwnedIds(userId);
+  const { canAdd } = useAddCard();
+  const rarities = useCardRarities().data?.options;
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  useCatalogRefresh(["set-cards", "set-boxes"]);
 
-  const cardsQuery = useQuery({
-    queryKey: ["set-completion-cards", series, cardSet],
-    // No series argument: card_set identifies a set on its own (see
-    // pokemonDashboardGridFetch.ts). `series` stays in the URL and in the query
-    // key — it is still displayed under the heading, and existing links carry it.
-    queryFn: () => fetchCardsForSet({ card_set: cardSet }),
-    enabled: Boolean(cardSet),
-    staleTime: 1000 * 60 * 5,
-  });
+  const name = setDisplayName(cardSet);
+  const logo = useSetImages(useMemo(() => [cardSet], [cardSet])).get(cardSet)?.logoUrl ?? null;
+  const cards = useMemo(() => cardsQuery.data ?? [], [cardsQuery.data]);
+  const boxes = boxesQuery.data ?? [];
+  const mine = useMemo(() => new Set(owned.ids), [owned.ids]);
+  const has = (id: string) => mine.has(id);
+  const signedIn = Boolean(userId);
+  const progressReady = signedIn && !owned.isPending && !owned.isError;
 
-  // Set completion is measured against — and added to — the app's active
-  // collection (collaborative binders), not always the personal one.
-  const activeCollection = useActiveCollection(userId);
-  const collectionQuantities = useCollectionQuantities(userId, activeCollection.collectionId);
-  // Inline +/- buttons write lot rows (with date) so they show on card detail.
-  const quickAdjustLot = useQuickAdjustLot(userId, "", activeCollection);
-  // Same archived-binder refusal the dashboard/search steppers show. Not in
-  // the §4 brief, but this page's steppers write to the SAME active collection,
-  // and leaving one grid live while the others refuse reads as a bug.
-  const { tier } = useSubscriptionTier(userId);
-  const { isOperator } = useIsOperator(userId);
-  const collectionCaps = useCollectionCapabilities(activeCollection.collection, tier, isOperator);
-  const cardWriteGate = collectionWriteGate(
-    collectionCaps,
-    collectionCaps.canWriteCards,
-    activeCollection.collection?.name ?? null,
-  );
+  const filters = readFilters(params, "cards");
+  const search = params.get("q") ?? "";
+  const sort = fromSortValue(params.get("sort"), SORT_KEYS, { key: "number", dir: "asc" });
+  // One set never needs the series or set pickers; "Have / Missing" is the tabs above the grid.
+  const sections: FilterSection[] = ["rarity", "cardNumber", "trend"];
+  const sheetRarities = useMemo(() => {
+    const here = new Set(cards.map((c) => c.rarity));
+    return (rarities ?? []).filter((r) => here.has(r.rarity));
+  }, [cards, rarities]);
 
-  const ownedCardIds = useMemo(
-    () => new Set(Object.keys(collectionQuantities.data ?? {}).map((k) => k.split("::")[0])),
-    [collectionQuantities.data],
-  );
+  const update = (change: (p: URLSearchParams) => URLSearchParams | void) =>
+    setParams(
+      (old) => {
+        const next = new URLSearchParams(old);
+        return change(next) ?? next;
+      },
+      { replace: true, preventScrollReset: true },
+    );
+  // `set` and `series` in this page's URL say which set it is; they are not filters here.
+  const setFilters = (f: CatalogFilters) =>
+    update((p) => writeFilters(p, { ...f, cardSet, series: p.get("series") ?? "" }));
 
-  const cards = cardsQuery.data ?? [];
+  const tab = progressReady ? filters.owned : "all";
+  const shown = useMemo(() => {
+    let list = filterAndSortSetCards(cards, { search, sort: toSortValue(sort.key, sort.dir) });
+    if (filters.rarity.length) list = list.filter((c) => c.rarity != null && filters.rarity.includes(c.rarity));
+    if (filters.cardNumber) list = list.filter((c) => matchesNumber(c.card_number, filters.cardNumber));
+    if (filters.trend !== "any") {
+      const sign = filters.trend === "up" ? 1 : -1;
+      list = list.filter((c) => c.tcgplayer_card_price_delta_sign === sign);
+    }
+    if (tab !== "all") list = list.filter((c) => mine.has(c.id) === (tab === "have"));
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `filters` is rebuilt each render; these are its parts.
+  }, [cards, search, sort.key, sort.dir, filters.rarity.join("|"), filters.cardNumber, filters.trend, tab, mine]);
 
-  const setImageKeys = useMemo(() => (cardSet ? [cardSet] : []), [cardSet]);
-  const logoUrl = useSetImages(setImageKeys).get(cardSet)?.logoUrl;
+  const total = useMemo(() => setTotal(cards), [cards]);
+  const count = cards.length;
+  const got = cards.filter((c) => has(c.id)).length;
+  const gotBoxes = boxes.filter((b) => has(b.id)).length;
+  const secrets = cards.filter((c) => isSecretCard(c.card_number));
+  const phase = priceDiscoveryPhase(cards[0]?.set_release_date, false);
+  const priceNote =
+    phase === "presale" ? "Presale prices." : phase === "settled" || phase === "null" ? null : "Prices are still settling.";
 
-  const stats = useMemo(() => {
-    const total = cards.length;
-    const ownedCards = cards.filter((c) => ownedCardIds.has(c.id));
-    const owned = ownedCards.length;
-    const tiers = RARITY_TIERS.map((tier) => {
-      const tierCards = cards.filter((c) => c.rarity != null && tier.set.has(c.rarity));
-      const tierOwned = tierCards.filter((c) => ownedCardIds.has(c.id)).length;
-      return { label: tier.label, owned: tierOwned, total: tierCards.length };
-    }).filter((t) => t.total > 0);
-    return { total, owned, tiers };
-  }, [cards, ownedCardIds]);
+  const loading = cardsQuery.isPending;
+  const failed = cardsQuery.isError && !cardsQuery.data;
+  const nothing = !loading && !failed && count === 0;
+  const unknownSet = nothing && !boxesQuery.isPending && !boxesQuery.isError && boxes.length === 0;
 
-  // Search + sort run over the loaded set; the owned filter then narrows the
-  // searched result. The All/Owned/Missing counts reflect the SEARCH-scoped
-  // view (so the toggle matches what is on screen), while the completion box
-  // above always measures the whole set.
-  const searchedCards = useMemo(
-    () => filterAndSortSetCards(cards, { search, sort }),
-    [cards, search, sort],
-  );
-  const searchedOwned = useMemo(
-    () => searchedCards.filter((c) => ownedCardIds.has(c.id)).length,
-    [searchedCards, ownedCardIds],
-  );
-  const visibleCards = useMemo(() => {
-    if (ownedFilter === "owned") return searchedCards.filter((c) => ownedCardIds.has(c.id));
-    if (ownedFilter === "missing") return searchedCards.filter((c) => !ownedCardIds.has(c.id));
-    return searchedCards;
-  }, [searchedCards, ownedCardIds, ownedFilter]);
+  const secretLine = [
+    secrets.length > 0 && `${secrets.filter((c) => has(c.id)).length} of ${secrets.length} secret cards`,
+    gotBoxes > 0 && `${gotBoxes} sealed`,
+  ].filter(Boolean);
 
-  const percent = stats.total > 0 ? (stats.owned / stats.total) * 100 : 0;
-  const isLoading = cardsQuery.isLoading || collectionQuantities.isLoading;
-  const setDisplayName = cardSet ? stripSetCodePrefix(cardSet) : "";
+  const filtersOn = countFilters(filters, sections);
+  const visible = showAll ? shown : shown.slice(0, FIRST_CARDS);
 
   return (
-    <div className="app-shell">
-      <main className="billing-page cg-set-checklist-page">
-        {!cardSet ? (
-          <p className="text-muted">No set specified.</p>
-        ) : (
-          <>
-            <Link
-              to="/"
-              className="text-muted text-sm"
-              style={{ display: "inline-block", marginBottom: 6 }}
-            >
-              ← Back to catalog
-            </Link>
-            <h1 className="billing-page-title">{setDisplayName} — Set Completion</h1>
-            {series && <p className="text-muted" style={{ marginTop: -8 }}>{series}</p>}
-            {error && <p className="error">{error}</p>}
+    <Page
+      hero={
+        <Hero trail={<BackTrail crumbs={[{ label: "Sets", to: "/sets" }]} />}>
+          <h1 className="hs-set-logo">
+            <SetLogo cardSet={name} logoUrl={logo} size="lg" />
+          </h1>
+          {loading ? (
+            <div role="status">
+              <span className="cx-sr">Loading {name}</span>
+              <Skeleton height={34} width={200} className="hs-center" />
+              {signedIn && <Skeleton height={52} className="hs-gap" />}
+            </div>
+          ) : (
+            count > 0 && (
+              <>
+                {total.valueCents != null && (
+                  <p className="hs-value">
+                    <strong>{formatMoney(total.valueCents)}</strong>
+                    <span>
+                      estimated for {count === 1 ? "the one card" : `all ${count} cards`}.
+                      {priceNote && (
+                        <>
+                          <br />
+                          {priceNote}
+                        </>
+                      )}
+                    </span>
+                  </p>
+                )}
+                {progressReady && (
+                  <>
+                    <Meter
+                      value={got}
+                      max={count}
+                      label={`${name} collected`}
+                      left={`${got} of ${count} collected`}
+                      right={got === count ? "Complete" : `${count - got} to go`}
+                    />
+                    {secretLine.length > 0 && <p className="hs-secret">{secretLine.join(", ")}</p>}
+                  </>
+                )}
+              </>
+            )
+          )}
+        </Hero>
+      }
+    >
+      {signedIn && owned.isError && (
+        <Note
+          role="alert"
+          title="We can’t show what you’ve collected"
+          actions={<Btn size="sm" onClick={owned.refetch}>Try again</Btn>}
+        >
+          Your cards are safe. We’re just having trouble reading them right now.
+        </Note>
+      )}
+      {signedIn && !canAdd && (
+        <Note>This binder is archived, so you can look but not add cards.</Note>
+      )}
 
-            {isLoading ? (
-              <p className="text-muted">Loading…</p>
-            ) : stats.total === 0 ? (
-              <p className="text-muted">No cards found for this set.</p>
+      {unknownSet && (
+        <EmptyState title="Nothing here yet" action={<Btn to="/sets">See all sets</Btn>}>
+          Cards and boxes show up here as they’re announced.
+        </EmptyState>
+      )}
+
+      {boxes.length > 0 && (
+        <div id="boxes" className="hs-anchor">
+          <Shelf title="Boxes and packs" seeAll={{ to: `/sets/boxes?set=${encodeURIComponent(cardSet)}` }}>
+            {boxes.slice(0, 12).map((b) => (
+              <ProductTile key={b.id} row={b} box square showSettling={priceNote == null} />
+            ))}
+          </Shelf>
+        </div>
+      )}
+
+      {progressReady && count > 0 && (
+        <section aria-labelledby="hs-rarity">
+          <SectionHead id="hs-rarity" title="By rarity" />
+          <div className="hs-rarities">
+            {rarityGroups(cards, has).map((g) => (
+              <Meter
+                key={g.label}
+                value={g.owned}
+                max={g.total}
+                label={g.label}
+                left={g.label}
+                right={`${g.owned} of ${g.total}`}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {failed ? (
+        <ErrorState title="We can’t load this set" onRetry={() => void cardsQuery.refetch()}>
+          This is on us. Your collection is fine.
+        </ErrorState>
+      ) : (
+        !nothing && (
+          <section aria-labelledby="hs-cards">
+            <SectionHead id="hs-cards" title="Cards" />
+            {loading ? (
+              <SkeletonTiles count={9} label={`Loading cards from ${name}`} />
             ) : (
               <>
-                <div className="cd-set-completion" style={{ maxWidth: 480, marginBottom: "1.25rem" }}>
-                  <div className="cd-set-completion-head">
-                    {logoUrl && <img src={logoUrl} alt={cardSet} className="cd-set-logo" />}
-                    <span className="cd-collection-heading">Overall</span>
-                    <span className="cd-set-completion-fraction">
-                      {stats.owned}/{stats.total}
-                    </span>
-                  </div>
-                  <div className="cd-set-completion-bar">
-                    <div className="cd-set-completion-fill" style={{ width: `${percent.toFixed(1)}%` }} />
-                  </div>
-                  <p className="cd-set-completion-sub">{percent.toFixed(1)}% complete</p>
-
-                  {stats.tiers.length > 0 && (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10 }}>
-                      {stats.tiers.map((t) => (
-                        <div key={t.label}>
-                          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.62rem" }}>
-                            <span className="cd-set-completion-chip-label">{t.label}</span>
-                            <span className="text-muted">{t.owned}/{t.total}</span>
-                          </div>
-                          <div className="cd-set-completion-bar">
-                            <div
-                              className="cd-set-completion-fill"
-                              style={{ width: `${t.total > 0 ? ((t.owned / t.total) * 100).toFixed(1) : 0}%` }}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                <div className="hs-bar">
+                  <span>{canAdd ? "Tap + to add a card" : `${count} cards`}</span>
+                  <FilterButton count={filtersOn} onClick={() => setSheetOpen(true)} />
                 </div>
-
-                <CatalogSearchSortBar
-                  search={search}
-                  onSearchChange={setSearch}
-                  sort={sort}
-                  onSortChange={setSort}
-                  searchPlaceholder={`Search ${setDisplayName || "this set"} — name or number`}
-                  idPrefix="set-completion-search"
+                <FilterChips value={filters} onChange={setFilters} sections={sections} />
+                {progressReady && (
+                  <div className="hs-tabs">
+                    <Segmented
+                      label="Which cards"
+                      value={tab}
+                      onChange={(next) => setFilters({ ...filters, owned: next })}
+                      options={[
+                        { value: "all", label: `All ${count}` },
+                        { value: "have", label: `Collected ${got}` },
+                        { value: "missing", label: `Missing ${count - got}` },
+                      ]}
+                    />
+                  </div>
+                )}
+                <div className="hs-find">
+                  <Field
+                    label={<span className="cx-sr">Find in this set</span>}
+                    type="search"
+                    prefix={<IconSearch size={20} />}
+                    placeholder="Name or number"
+                    value={search}
+                    onChange={(e) => {
+                      const q = e.target.value;
+                      update((p) => (q ? p.set("q", q) : p.delete("q")));
+                    }}
+                  />
+                </div>
+                <SortBar
+                  sticky
+                  options={SORT_KEYS.map((k) => SORTS[k])}
+                  value={sort.key}
+                  dir={sort.dir}
+                  onChange={(key, dir) => update((p) => p.set("sort", toSortValue(key, dir)))}
                 />
-
-                <div className="db-view-toggle" style={{ marginBottom: 12 }}>
-                  <button
-                    className={ownedFilter === "all" ? "active" : ""}
-                    onClick={() => setOwnedFilter("all")}
-                  >
-                    All ({searchedCards.length})
-                  </button>
-                  <button
-                    className={ownedFilter === "owned" ? "active" : ""}
-                    onClick={() => setOwnedFilter("owned")}
-                  >
-                    Owned ({searchedOwned})
-                  </button>
-                  <button
-                    className={ownedFilter === "missing" ? "active" : ""}
-                    onClick={() => setOwnedFilter("missing")}
-                  >
-                    Missing ({searchedCards.length - searchedOwned})
-                  </button>
-                </div>
-
-                <div className="db-card-grid">
-                  {visibleCards.map((card: SetCompletionCardRow) => {
-                    const owned = ownedCardIds.has(card.id);
-                    const finishes = collectionStepperFinishes({
-                      tcgplayer_prices_by_finish: card.tcgplayer_prices_by_finish,
-                      tcgplayer_price_cents: card.tcgplayer_price_cents,
-                    });
-                    return (
-                      <div key={card.id} className="db-card-tile">
-                        <Link to={`/card/${card.id}`} className="db-card-tile-link">
-                          <div className="db-card-art">
-                            <CardImage
-                              imageUrl={card.image_url}
-                              name={card.name}
-                              seed={card.id}
-                              imgClassName="db-card-art-img"
-                            />
-                            {owned && (
-                              <div className="db-owned-badge-sm" style={{ position: "absolute", top: 6, left: 6 }}>
-                                Owned
-                              </div>
-                            )}
-                          </div>
-                          <div className="db-card-body">
-                            <div className="db-card-name-row">
-                              <span className="db-card-name">{card.name}</span>
-                            </div>
-                            <div className="db-card-sub">
-                              {formatCardNumberDisplay(card.card_number)}
-                              {card.rarity ? ` · ${card.rarity}` : ""}
-                            </div>
-                            <div className="db-card-sub">{fmtCents(card.tcgplayer_price_cents)}</div>
-                          </div>
-                        </Link>
-                        {finishes.length > 0 && (
-                          <div className="db-card-stepper-row" onClick={(e) => e.stopPropagation()}>
-                            {finishes.map((finish) => (
-                              <div key={finish} className="db-card-stepper-item">
-                                <span className="db-card-stepper-lbl">
-                                  {finish}
-                                </span>
-                                <CollectionQuantityStepper
-                                  inlineButtons
-                                  quantity={collectionQuantities.data?.[collectionKey(card.id, finish)] ?? 0}
-                                  finishLabel={`${card.name} ${finish}`}
-                                  disabled={cardWriteGate.blocked}
-                                  disabledTitle={cardWriteGate.reason ?? undefined}
-                                  onAdjust={(delta) =>
-                                    quickAdjustLot.mutate(
-                                      { cardId: card.id, cardType: finish, delta },
-                                      { onError: (e) => setError(e.message) },
-                                    )
-                                  }
-                                  onRequireAuth={stepperRequireAuth}
-                                />
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                {visibleCards.length === 0 && (
-                  <p className="text-muted">No cards match this filter.</p>
+                {shown.length === 0 ? (
+                  <NoMatch
+                    tab={tab}
+                    filtered={filtersOn > 0 || search.trim() !== ""}
+                    onClear={() =>
+                      update((p) => {
+                        for (const k of ["q", "rarity", "number", "trend", "owned"]) p.delete(k);
+                      })
+                    }
+                  />
+                ) : (
+                  <TileGrid>
+                    {visible.map((c, i) => (
+                      <ProductTile
+                        key={c.id}
+                        row={c}
+                        showSettling={false}
+                        loading={i < 6 ? "eager" : "lazy"}
+                      />
+                    ))}
+                  </TileGrid>
+                )}
+                {visible.length < shown.length && (
+                  <div className="hs-more">
+                    <Btn variant="outline" onClick={() => setShowAll(true)}>
+                      Show {shown.length - visible.length} more
+                    </Btn>
+                  </div>
                 )}
               </>
             )}
-          </>
-        )}
-      </main>
-      {collectionSignInPrompt.element}
-    </div>
+          </section>
+        )
+      )}
+
+      <FilterSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        value={filters}
+        onChange={setFilters}
+        sections={sections}
+        options={{ rarities: sheetRarities }}
+        count={shown.length}
+      />
+    </Page>
   );
+}
+
+function NoMatch({ tab, filtered, onClear }: { tab: CatalogFilters["owned"]; filtered: boolean; onClear: () => void }) {
+  if (!filtered && tab === "missing") {
+    return <EmptyState title="You have them all">Every card in this set is in your collection.</EmptyState>;
+  }
+  if (!filtered && tab === "have") {
+    return <EmptyState title="None collected yet">Tap + on a card to add your first one.</EmptyState>;
+  }
+  return (
+    <EmptyState title="No cards match" action={<Btn onClick={onClear}>Clear filters</Btn>}>
+      Try fewer filters or another spelling.
+    </EmptyState>
+  );
+}
+
+/** "4" is card 4 (not 14), "102/88" is that exact card, "TG12" matches as text. */
+function matchesNumber(printed: string | null, wanted: string): boolean {
+  if (/^\d+$/.test(wanted)) return cardNumberPrimaryValue(printed) === Number(wanted);
+  const plain = (s: string) => s.toLowerCase().replace(/\s/g, "").replace(/(^|\/)0+(?=\d)/g, "$1");
+  return plain(printed ?? "").includes(plain(wanted));
 }

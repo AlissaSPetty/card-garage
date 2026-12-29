@@ -1,14 +1,5 @@
-// Shared catalog-tile helpers + constants, extracted from PokemonDashboard so
-// both the dashboard-hosted grid and the standalone <CatalogGrid> (used by the
-// dashboard AND the /search page) render tiles from one source. Pure/formatting
-// only — no React, no data fetching.
-import { collectionKey } from "./useCollection";
+// Formatting and price helpers shared by every card tile. No React, no data fetching.
 import type { TcgFinish } from "./tcgFinishScope";
-import type {
-  PokemonCardImageRow,
-  CardSortOption,
-  SealedSortOption,
-} from "./pokemonDashboardGridFetch";
 
 export type MarketSoldCompRow = {
   id: string;
@@ -37,38 +28,6 @@ export const SOLD_COMP_SELECT =
 
 export const SET_VALUE_RANK_MIN_CENTS = 100;
 
-// Sealed products have no finish variants — sold/BIN comps already treat
-// them as a single 'Normal' row (see CLAUDE.md §3), so collecting them
-// reuses that same convention: one quantity per product, card_type 'Normal'.
-export const SEALED_PRODUCT_CARD_TYPE = "Normal";
-
-// Exhaustive over both sort unions — adding a sort value without a caption
-// is a compile error.
-export const SORT_LABELS: Record<CardSortOption | SealedSortOption, string> = {
-  card_number: "set number",
-  card_number_asc: "card number low → high",
-  card_number_desc: "card number high → low",
-  relevance: "best match — newest set first",
-  name_asc: "name A → Z",
-  name_desc: "name Z → A",
-  price_low: "price low → high",
-  price_high: "price high → low",
-  release_new: "release newest → oldest",
-  release_old: "release oldest → newest",
-};
-
-// Mirrors the retailer checks in public.sealed_product_category() (SQL) —
-// products get the DB "retail_stores" category from the same store names,
-// but the category alone doesn't say *which* store. Tile names get
-// truncated in the grid, so callers show this as a badge to disambiguate.
-export function retailStoreLabel(name: string | null | undefined): string | null {
-  if (!name) return null;
-  if (/\bcostco\b/i.test(name)) return "Costco";
-  if (/sam'?s club/i.test(name)) return "Sam's Club";
-  if (/\btarget exclusive\b/i.test(name)) return "Target";
-  return null;
-}
-
 /** "ME05: Phantasmal Flames" -> "Phantasmal Flames" — grid tiles read the
  *  set code as noise (same rule as CardDetailPage/SetCompletionPage). */
 export function stripSetCodePrefix(name: string): string {
@@ -96,30 +55,6 @@ export function stripTrailingCardNumber(name: string, cardNumber: string | null 
   return stripped || name;
 }
 
-export function fmtTcgplayerDelta(cents: number | null): string {
-  if (cents == null) return "—";
-  const sign = cents > 0 ? "+" : "";
-  return `${sign}$${(cents / 100).toFixed(2)}`;
-}
-
-export function tcgplayerDeltaToneClass(cents: number | null): string {
-  if (cents == null) return "tcgplayer-delta-na";
-  if (cents > 0) return "tcgplayer-delta-up";
-  if (cents < 0) return "tcgplayer-delta-down";
-  return "tcgplayer-delta-flat";
-}
-
-export function isCardOwned(cardId: string, quantities: Record<string, number> | undefined): boolean {
-  if (!quantities) return false;
-  const prefix = `${cardId}::`;
-  return Object.keys(quantities).some((k) => k.startsWith(prefix) && quantities[k] > 0);
-}
-
-export function cardOwnedTotal(cardId: string, finishes: TcgFinish[], quantities: Record<string, number> | undefined): number {
-  if (!quantities) return 0;
-  return finishes.reduce((s, f) => s + (quantities[collectionKey(cardId, f)] ?? 0), 0);
-}
-
 export function ordinal(n: number): string {
   const rem100 = n % 100;
   if (rem100 >= 11 && rem100 <= 13) return `${n}th`;
@@ -127,10 +62,7 @@ export function ordinal(n: number): string {
   return `${n}${suffix}`;
 }
 
-export function fmtCents(cents: number | null): string {
-  if (cents == null) return "—";
-  return `$${(cents / 100).toFixed(2)}`;
-}
+export { fmtCents } from "./priceFormat";
 
 export function compKey(pokemonId: string, cardType: string): string {
   return `${pokemonId}::${cardType}`;
@@ -186,22 +118,6 @@ export function tcgcsvPricesForFinish(
 export function tcgPrimaryCents(d: TcgFinishPrices | null): number | null {
   if (!d) return null;
   return d.market_cents ?? d.low_cents ?? d.direct_cents ?? null;
-}
-
-export function tcgDeltaCentsForFinish(
-  row: PokemonCardImageRow,
-  finish: TcgFinish,
-): number | null {
-  switch (finish) {
-    case "Normal":
-      return row.tcgplayer_delta_normal_cents;
-    case "Holo":
-      return row.tcgplayer_delta_holo_cents;
-    case "Reverse Holo":
-      return row.tcgplayer_delta_reverse_holo_cents;
-    default:
-      return null;
-  }
 }
 
 // soldRangeLabel / isThinSoldSample live in the dependency-free soldRange.ts so

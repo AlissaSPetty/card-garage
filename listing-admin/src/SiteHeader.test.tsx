@@ -56,6 +56,7 @@ vi.mock("./nameSuggestions", async (orig) => {
     useNameSuggestions: (term: string) => ({
       data: actual.nameSuggestionsEligible(term) ? suggestionRows : undefined,
     }),
+    useSuggestionArt: () => ({ data: undefined }),
   };
 });
 
@@ -433,14 +434,14 @@ describe("SiteHeader name-suggestion dropdown", () => {
     expect(sections).toHaveLength(2);
     // Order: Cards first, then Sealed products — each a group named by its heading.
     expect(sections[0]).toBe(within(desktopListbox()).getByRole("group", { name: "Cards" }));
-    expect(sections[1]).toBe(within(desktopListbox()).getByRole("group", { name: "Sealed products" }));
+    expect(sections[1]).toBe(within(desktopListbox()).getByRole("group", { name: "Boxes and packs" }));
     expect(within(sections[0]).getByRole("option", { name: "Charizard (55)" })).toBeTruthy();
     expect(within(sections[1]).getByRole("option", { name: "Charizard ex Premium Collection (1)" })).toBeTruthy();
 
     // Cards-only result: no Sealed group at all.
     cleanupAndRender(groups([prefixRow("Pikachu", 5)]), "pika");
     expect(within(desktopListbox()).getAllByRole("group")).toHaveLength(1);
-    expect(within(desktopListbox()).queryByText("Sealed products")).toBeNull();
+    expect(within(desktopListbox()).queryByText("Boxes and packs")).toBeNull();
 
     // Sealed-only result: no Cards group.
     cleanupAndRender(groups([], [prefixRow("Surging Sparks Elite Trainer Box", 1)]), "surging");
@@ -460,8 +461,8 @@ describe("SiteHeader name-suggestion dropdown", () => {
     render(<Harness />);
     fireEvent.change(searchBox(), { target: { value: "char" } });
     const list = desktopListbox();
-    expect(within(list).getByRole("option", { name: "View more cards" })).toBeTruthy();
-    expect(within(list).queryByRole("option", { name: "View more sealed products" })).toBeNull();
+    expect(within(list).getByRole("option", { name: "See all cards" })).toBeTruthy();
+    expect(within(list).queryByRole("option", { name: "See all boxes and packs" })).toBeNull();
     // 5 + 1 view-more + 5
     expect(within(list).getAllByRole("option")).toHaveLength(11);
   });
@@ -556,7 +557,7 @@ describe("SiteHeader name-suggestion dropdown", () => {
     expect(within(list).getAllByRole("group")).toHaveLength(1);
     expect(within(list).queryByText("Did you mean")).toBeNull();
     expect(within(list).getByRole("option", { name: "Delta Reign Booster Bundle (1)" })).toBeTruthy();
-    expect(within(list).getByRole("option", { name: "View more sealed products" })).toBeTruthy();
+    expect(within(list).getByRole("option", { name: "See all boxes and packs" })).toBeTruthy();
   });
 
   it("never shows 'View more' under a fuzzy ('Did you mean') section", () => {
@@ -568,9 +569,9 @@ describe("SiteHeader name-suggestion dropdown", () => {
     render(<Harness />);
     fireEvent.change(searchBox(), { target: { value: "charzard" } });
     const list = desktopListbox();
-    expect(within(list).queryByRole("option", { name: "View more cards" })).toBeNull();
+    expect(within(list).queryByRole("option", { name: "See all cards" })).toBeNull();
     // The prefix sealed section still gets one.
-    expect(within(list).getByRole("option", { name: "View more sealed products" })).toBeTruthy();
+    expect(within(list).getByRole("option", { name: "See all boxes and packs" })).toBeTruthy();
   });
 
   it("drops a highlight that no longer points at a row when the list shrinks under the same term", () => {
@@ -666,10 +667,10 @@ describe("SiteHeader name-suggestion dropdown", () => {
     act(() => input.focus());
     fireEvent.change(input, { target: { value: "card" } });
 
-    // 5 card options, then "View more cards" (6th), then the sealed row (7th).
+    // 5 card options, then "See all cards" (6th), then the sealed row (7th).
     for (let i = 0; i < 6; i++) act(() => fireEvent.keyDown(input, { key: "ArrowDown" }));
     expect(input.getAttribute("aria-activedescendant")).toBe(
-      within(desktopListbox()).getByRole("option", { name: "View more cards" }).id,
+      within(desktopListbox()).getByRole("option", { name: "See all cards" }).id,
     );
     act(() => fireEvent.keyDown(input, { key: "ArrowDown" }));
     expect(input.getAttribute("aria-activedescendant")).toBe(
@@ -712,7 +713,7 @@ describe("SiteHeader name-suggestion dropdown", () => {
     render(<Harness />);
     fireEvent.change(searchBox(), { target: { value: " charizard " } });
 
-    fireEvent.click(within(desktopListbox()).getByRole("option", { name: "View more sealed products" }));
+    fireEvent.click(within(desktopListbox()).getByRole("option", { name: "See all boxes and packs" }));
 
     expect(loc()).toBe("/search?q=charizard&tab=sealed");
     expect(screen.getByTestId("loc-state").textContent).toBe(SCROLL_STATE);
@@ -726,14 +727,14 @@ describe("SiteHeader name-suggestion dropdown", () => {
     render(<Harness />);
     const input = searchBox();
     fireEvent.change(input, { target: { value: "char" } });
-    fireEvent.click(within(desktopListbox()).getByRole("option", { name: "View more cards" }));
+    fireEvent.click(within(desktopListbox()).getByRole("option", { name: "See all cards" }));
     expect(loc()).toBe("/search?q=char&tab=cards");
 
     // Same target again.
     act(() => input.focus());
     fireEvent.change(input, { target: { value: "char " } });
     fireEvent.change(input, { target: { value: "char" } });
-    fireEvent.click(within(desktopListbox()).getByRole("option", { name: "View more cards" }));
+    fireEvent.click(within(desktopListbox()).getByRole("option", { name: "See all cards" }));
     expect(loc()).toBe("/search?q=char&tab=cards");
     expect(screen.getByTestId("loc-state").textContent).toBe(SCROLL_STATE);
 
@@ -770,6 +771,35 @@ describe("SiteHeader name-suggestion dropdown", () => {
     expect(loc()).toBe("/search?q=Mewtwo&exact=1&tab=cards");
     expect(screen.getByTestId("loc-state").textContent).toBe(SCROLL_STATE);
     expect(document.activeElement).toBe(searchBox());
+  });
+
+  it("focus alone never opens the list, so landing on /search leaves the results uncovered", () => {
+    suggestionRows = groups([prefixRow("Mewtwo", 7)]);
+    render(
+      <MemoryRouter initialEntries={["/search?q=mew"]}>
+        <SiteHeader session={null} theme="dark" setTheme={() => {}} onSignOut={() => {}} />
+      </MemoryRouter>,
+    );
+    const input = searchBox();
+    expect(input.value).toBe("mew");
+    act(() => input.focus());
+    expect(screen.queryAllByRole("listbox")).toHaveLength(0);
+
+    fireEvent.click(input);
+    expect(desktopListbox()).toBeTruthy();
+  });
+
+  it("the down arrow opens the list for a keyboard user", () => {
+    suggestionRows = groups([prefixRow("Mewtwo", 7)]);
+    render(
+      <MemoryRouter initialEntries={["/search?q=mew"]}>
+        <SiteHeader session={null} theme="dark" setTheme={() => {}} onSignOut={() => {}} />
+      </MemoryRouter>,
+    );
+    const input = searchBox();
+    act(() => input.focus());
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(desktopListbox()).toBeTruthy();
   });
 
   it("Enter with nothing highlighted does not pick a suggestion", () => {

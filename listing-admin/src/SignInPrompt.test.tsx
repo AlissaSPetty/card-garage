@@ -24,30 +24,31 @@ function renderAt(path: string) {
 }
 
 describe("useSignInPrompt", () => {
-  it("opens an anchored dialog with the message and a ?next= sign-in link", () => {
+  it("opens a sheet whose account links come back to this page", () => {
     renderAt("/set?series=SV&set=Foo");
     expect(screen.queryByRole("dialog")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "add card" }));
-    const dialog = screen.getByRole("dialog", { name: "Sign in required" });
-    expect(dialog).toHaveTextContent("Sign in to track your collection.");
-    expect(screen.getByRole("link", { name: "Sign in →" })).toHaveAttribute(
+    expect(screen.getByRole("dialog", { name: "Sign in to track your collection" })).toBeInTheDocument();
+    const next = encodeURIComponent("/set?series=SV&set=Foo");
+    expect(screen.getByRole("link", { name: "I already have an account" })).toHaveAttribute(
       "href",
-      `/auth?next=${encodeURIComponent("/set?series=SV&set=Foo")}`,
+      `/auth?next=${next}`,
+    );
+    expect(screen.getByRole("link", { name: "Create a free account" })).toHaveAttribute(
+      "href",
+      `/auth?next=${next}&mode=signup`,
     );
   });
 
-  it("closes on Escape and on outside pointerdown", () => {
+  it("closes on Escape and on Keep looking around", () => {
     renderAt("/");
-    fireEvent.click(screen.getByRole("button", { name: "add card" }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-
+    const open = () => fireEvent.click(screen.getByRole("button", { name: "add card" }));
+    open();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "add card" }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    fireEvent.pointerDown(document.body);
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Keep looking around" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

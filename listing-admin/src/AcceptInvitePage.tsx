@@ -1,41 +1,31 @@
-import { useEffect, useRef } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { signInPath } from "./authRedirect";
 import { writeActiveCollectionId } from "./activeCollection";
-import { useAcceptInviteQuery, binderErrorMessage } from "./useBinder";
+import {
+  ACCEPT_INVITE_QUERY_KEY_PREFIX,
+  binderErrorCode,
+  binderErrorMessage,
+  useAcceptInviteQuery,
+} from "./useBinder";
+import { supabase } from "./supabaseClient";
 import { useToast } from "./toast";
+import { Btn, CardArt, Hero, Page } from "./ui";
+import "./binders.css";
 
 /**
- * AcceptInvitePage — the `/accept-invite?token=…` landing page for a binder
- * invitation email.
+ * `/accept-invite?token=…`, where the link in an invitation email lands.
  *
- * Public route: an invitee usually arrives logged out (often on a device that
- * has never seen this app), so the signed-out state is a first-class branch,
- * not an error. It links to `/auth?next=/accept-invite?token=…` so the token
- * survives the round trip through sign-up.
+ * Public: an invitee usually arrives signed out, often on a device that has
+ * never seen this app, so that is a first-class state. Its button goes to
+ * `/auth?next=/accept-invite?token=…`, so the token survives signing up.
  *
- * Signed in, the token is redeemed once on mount. There is deliberately no
- * retry button: `accept_invite()` is not idempotent in its *messaging* — a
- * second call on a token that already worked answers ZB052 "already a member",
- * which is a fine thing to read but a terrible thing to make somebody trigger.
- * The one-shot ref guard below also absorbs StrictMode's double effect in dev.
+ * Signed in, the token is redeemed once on mount. A refusal from the server
+ * (expired, wrong address, already in) is final, so only a failure without one
+ * of its codes (no connection) offers another try.
  */
-
-/** Per-code copy. Anything not listed falls through to binderErrorMessage(). */
-const INVITE_ERROR_COPY: Record<string, string> = {
-  ZB050: "This invitation has expired or is not valid.",
-  ZB051: "This invitation was sent to a different email address.",
-  ZB052: "You're already a member of this binder.",
-};
-
-function errorCode(err: unknown): string | null {
-  if (err && typeof err === "object" && "code" in err) {
-    const code = (err as { code?: unknown }).code;
-    if (typeof code === "string") return code;
-  }
-  return null;
-}
 
 export default function AcceptInvitePage({ session }: { session: Session | null }) {
   const [searchParams] = useSearchParams();
@@ -57,6 +47,8 @@ export default function AcceptInvitePage({ session }: { session: Session | null 
   // re-toast/redirect.
   const navigate = useNavigate();
   const { addToast } = useToast();
+  const qc = useQueryClient();
+  const [switching, setSwitching] = useState(false);
   const handledRef = useRef(false);
   useEffect(() => {
     if (!accept.isSuccess || handledRef.current) return;
@@ -65,68 +57,158 @@ export default function AcceptInvitePage({ session }: { session: Session | null 
     if (accept.data?.collectionId) {
       writeActiveCollectionId(accept.data.collectionId);
     }
-    addToast(`Successfully joined ${name}`);
+    addToast(`You’ve joined ${name}`);
     navigate("/collection", { replace: true });
   }, [accept.isSuccess, accept.data, addToast, navigate]);
 
-  const errCode = accept.isError ? errorCode(accept.error) : null;
+  const authPath = signInPath(`/accept-invite?token=${encodeURIComponent(token)}`);
 
+  /** Sign out, then come back to this invitation as someone else. */
+  async function switchAccounts() {
+    setSwitching(true);
+    await supabase.auth.signOut();
+    // The refusal belonged to the old account; the next one gets its own answer.
+    qc.removeQueries({ queryKey: [ACCEPT_INVITE_QUERY_KEY_PREFIX, token] });
+    navigate(authPath, { replace: true });
+  }
+
+  const toCollection = (variant: "hero" | "quiet") => (
+    <Btn variant={variant} to="/collection">
+      Go to my collection
+    </Btn>
+  );
+
+  if (!token) {
+    return (
+      <Invitation
+        title="This link is incomplete"
+        sub="Open the link in your invitation email again, or ask for a new one."
+      >
+        {signedIn ? toCollection("hero") : <Btn variant="hero" to="/">Go to Card Garage</Btn>}
+      </Invitation>
+    );
+  }
+  if (!signedIn && !switching) {
+    return (
+      <Invitation
+        title="You’re invited to a binder"
+        sub="Collect together. You’ll both be able to add cards."
+        below="Use the email address the invitation was sent to. You’ll land in the binder right after."
+      >
+        <Btn variant="hero" to={authPath}>
+          Create an account or log in
+        </Btn>
+      </Invitation>
+    );
+  }
+  if (switching || accept.isPending) {
+    return (
+      <Invitation title="You’re invited to a binder" sub={switching ? "Signing you out…" : "Opening it…"} live />
+    );
+  }
+  if (accept.isSuccess) {
+    return <Invitation title="You’re in" sub="Taking you to the binder…" live />;
+  }
+
+  switch (binderErrorCode(accept.error)) {
+    case "ZB050":
+      return (
+        <Invitation title="This invitation has expired" sub="Ask the person who sent it for a new one." live>
+          {toCollection("hero")}
+        </Invitation>
+      );
+    case "ZB051": {
+      const email = session?.user.email;
+      return (
+        <Invitation
+          title="This invitation is for another email"
+          sub={`${
+            email ? `You’re signed in as ${email}. ` : ""
+          }Sign in with the address the invitation was sent to.`}
+          live
+        >
+          <Btn variant="hero" onClick={() => void switchAccounts()}>
+            Switch accounts
+          </Btn>
+          {toCollection("quiet")}
+        </Invitation>
+      );
+    }
+    case "ZB052":
+      return (
+        <Invitation title="You’re already in this binder" sub="You’ll find it in your binders." live>
+          {toCollection("hero")}
+        </Invitation>
+      );
+    case "ZB053":
+    case "ZB067":
+      return (
+        <Invitation
+          title="This binder is full"
+          sub="Ask the person who invited you to make room, then open the link again."
+          live
+        >
+          {toCollection("hero")}
+        </Invitation>
+      );
+    case null:
+      return (
+        <Invitation title="That didn’t work" sub="Check your connection and try again." live>
+          <Btn variant="hero" busy={accept.isFetching} onClick={() => void accept.refetch()}>
+            Try again
+          </Btn>
+          {toCollection("quiet")}
+        </Invitation>
+      );
+    default:
+      return (
+        <Invitation title="We can’t open this invitation" sub={binderErrorMessage(accept.error)} live>
+          {toCollection("hero")}
+        </Invitation>
+      );
+  }
+}
+
+/** Decoration only: the invitation does not say which binder until it is accepted. */
+const FAN = [
+  { id: 85503, name: "Flareon" },
+  { id: 726565, name: "Eevee" },
+  { id: 90139, name: "Umbreon" },
+];
+
+function Invitation({
+  title,
+  sub,
+  below,
+  live = false,
+  children,
+}: {
+  title: string;
+  sub: string;
+  below?: string;
+  /** Read out: it appears after the page has loaded. */
+  live?: boolean;
+  children?: ReactNode;
+}) {
   return (
-    // `cg-cd` carries the --cd-* token block the cg-cd-btn classes below read;
-    // it is otherwise only a background, so it composes with the auth shell.
-    <div className="app-shell app-shell--auth cg-cd">
-      <h1 className="app-title">Card Garage</h1>
-      <section className="auth-check-email cg-invite">
-        <h2 className="cg-invite-title">Binder invitation</h2>
-
-        {!token ? (
-          <p className="text-muted">
-            This link is missing its invitation token. Open the link from your invitation
-            email again, or ask whoever invited you to send a new one.
-          </p>
-        ) : !signedIn ? (
-          <>
-            <p className="text-muted">
-              You need an account to accept this invitation.
-            </p>
-            {/* signInPath() encodes the whole path, so the ?token= survives
-                the round trip (sanitizeNextPath preserves a query string). */}
-            <Link
-              className="cg-cd-btn cg-cd-btn--primary"
-              to={signInPath(`/accept-invite?token=${token}`)}
-            >
-              Sign in / Create account →
-            </Link>
-          </>
-        ) : accept.isPending ? (
-          <p className="text-muted" aria-live="polite">
-            Accepting your invitation…
-          </p>
-        ) : accept.isSuccess ? (
-          <p className="text-muted" role="status">
-            You&apos;ve joined — taking you to your collection…
-          </p>
-        ) : errCode === "ZB052" ? (
-          <>
-            <p className="text-muted" role="status">
-              {INVITE_ERROR_COPY.ZB052}
-            </p>
-            <Link className="cg-cd-btn cg-cd-btn--primary" to="/collection">
-              Go to my collection →
-            </Link>
-          </>
-        ) : (
-          <>
-            <p className="error" role="alert">
-              {(errCode && INVITE_ERROR_COPY[errCode]) ||
-                binderErrorMessage(accept.error)}
-            </p>
-            <Link className="cg-cd-btn cg-cd-btn--ghost" to="/collection">
-              Go to my collection →
-            </Link>
-          </>
-        )}
-      </section>
-    </div>
+    <Page
+      hero={
+        <Hero title={title} sub={<span role={live ? "status" : undefined}>{sub}</span>}>
+          <div className="bn-fan" aria-hidden="true">
+            {FAN.map((c) => (
+              <CardArt
+                key={c.id}
+                name={c.name}
+                loading="eager"
+                imageUrl={`https://tcgplayer-cdn.tcgplayer.com/product/${c.id}_400w.jpg`}
+              />
+            ))}
+          </div>
+          {children}
+        </Hero>
+      }
+    >
+      {below && <p className="cx-sub bn-below">{below}</p>}
+    </Page>
   );
 }

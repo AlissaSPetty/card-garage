@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { relativeTime } from "../adminTime";
+import { fmtCents } from "../priceFormat";
 import {
   buildGuardRejectionNotes,
   guardDailyTitle,
@@ -433,15 +434,15 @@ function GuardCharts({
                     <td>{row.sample_size ?? "\u2014"}</td>
                     <td>
                       {row.rejected_average_cents != null
-                        ? `$${(row.rejected_average_cents / 100).toFixed(2)}`
+                        ? fmtCents(row.rejected_average_cents)
                         : "\u2014"}
                     </td>
                     <td className="text-xs">
                       {row.baseline_market_cents != null
-                        ? `$${(row.baseline_market_cents / 100).toFixed(2)}`
+                        ? fmtCents(row.baseline_market_cents)
                         : "\u2014"}
                       {row.baseline_low_cents != null && row.baseline_high_cents != null
-                        ? ` ($${(row.baseline_low_cents / 100).toFixed(0)}–$${(row.baseline_high_cents / 100).toFixed(0)})`
+                        ? ` ($${Math.round(row.baseline_low_cents / 100).toLocaleString("en-US")}–$${Math.round(row.baseline_high_cents / 100).toLocaleString("en-US")})`
                         : ""}
                     </td>
                     <td className="admin-time-cell text-xs" title={row.rejected_at}>

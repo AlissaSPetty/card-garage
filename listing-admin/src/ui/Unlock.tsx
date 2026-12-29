@@ -9,13 +9,16 @@ const BARS = [38, 52, 46, 66, 60, 78, 72, 90];
  * A paid feature shown locked: blurred bars, a lock, and the free trial.
  *
  * In the iPhone app (App Store 3.1.1) there is no price, trial, link or lock
- * art: only "This is part of a paid plan." Do not add upgrade copy around it.
+ * art: only "Part of a paid plan" and `nativeNote`. Do not add upgrade copy around it.
  */
 export function Unlock({
   title = "Unlock to see more",
   children,
   trialAvailable = true,
   to = "/settings#set-sec-plan",
+  onUnlock,
+  busy = false,
+  nativeNote,
 }: {
   title?: string;
   /** What they would see: "See your collection over 30, 60, 90 days or a year." */
@@ -23,14 +26,21 @@ export function Unlock({
   /** False for someone who already used the trial. */
   trialAvailable?: boolean;
   to?: string;
+  /** Act in place (start checkout) instead of linking to `to`. */
+  onUnlock?: () => void;
+  busy?: boolean;
+  /** One plain sentence for the iPhone app: "Price alerts come with a paid plan." */
+  nativeNote?: string;
 }) {
   if (!purchasesAllowed()) {
     return (
       <div className="cx-note">
-        <p className="cx-note-body">This is part of a paid plan.</p>
+        <p className="cx-note-title">Part of a paid plan</p>
+        {nativeNote && <p className="cx-note-body">{nativeNote}</p>}
       </div>
     );
   }
+  const label = trialAvailable ? "Try it free for 14 days" : "Unlock for $12 a month";
   return (
     <div className="cx-unlock cx-on-block">
       <div className="cx-unlock-art" aria-hidden="true">
@@ -45,18 +55,16 @@ export function Unlock({
       </div>
       <h3 className="cx-unlock-title">{title}</h3>
       {children != null && <p className="cx-sub">{children}</p>}
-      {trialAvailable ? (
-        <>
-          <Btn variant="hero" block to={to}>
-            Try it free for 14 days
-          </Btn>
-          <p className="cx-unlock-fine">Then $12 a month.</p>
-        </>
+      {onUnlock ? (
+        <Btn variant="hero" block busy={busy} onClick={onUnlock}>
+          {label}
+        </Btn>
       ) : (
         <Btn variant="hero" block to={to}>
-          Unlock for $12 a month
+          {label}
         </Btn>
       )}
+      {trialAvailable && <p className="cx-unlock-fine">Then $12 a month.</p>}
     </div>
   );
 }
