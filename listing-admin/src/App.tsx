@@ -15,6 +15,7 @@ import { supabase } from "./supabaseClient";
 import { useIsOperator } from "./useIsOperator";
 import AuthPage from "./AuthPage";
 import ThemeToggle from "./ThemeToggle";
+import { AddCardProvider } from "./addCard";
 import SiteHeader from "./SiteHeader";
 import FeedbackDialog from "./FeedbackDialog";
 
@@ -80,6 +81,10 @@ const AcceptInvitePage = lazy(() => import("./AcceptInvitePage"));
 const PublicBinderPage = lazy(() => import("./PublicBinderPage"));
 const SetsDirectoryPage = lazy(() => import("./SetsDirectoryPage"));
 const PokemonDashboard = lazy(() => import("./PokemonDashboard"));
+const MoversPage = lazy(() => import("./MoversPage"));
+const EverythingPage = lazy(() => import("./collection/EverythingPage"));
+const WishlistPage = lazy(() => import("./collection/WishlistPage"));
+const BinderSettingsPage = lazy(() => import("./BinderSettingsPage"));
 
 const url = import.meta.env.VITE_SUPABASE_URL ?? "";
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -193,7 +198,7 @@ export default function App() {
   // render for everyone; /collection /alerts /settings require a session via
   // RequireSession; /auth hosts AuthPage and returns to ?next= on sign-in.
   return (
-    <>
+    <AddCardProvider session={session}>
       <HeaderGate
         session={session}
         theme={theme}
@@ -366,11 +371,36 @@ export default function App() {
             />
           }
         />
+        <Route path="/movers" element={<MoversPage session={session} />} />
+        <Route
+          path="/collection/all"
+          element={
+            <RequireSession session={session}>
+              <EverythingPage session={session!} />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/collection/wishlist"
+          element={
+            <RequireSession session={session}>
+              <WishlistPage session={session!} />
+            </RequireSession>
+          }
+        />
+        <Route
+          path="/collection/binder"
+          element={
+            <RequireSession session={session}>
+              <BinderSettingsPage session={session!} />
+            </RequireSession>
+          }
+        />
         {/* Unknown paths land on Home (the app's landing surface since Phase 3)
             rather than a stale dashboard fallback — a clean 404 behavior. */}
         <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
-    </>
+    </AddCardProvider>
   );
 }
