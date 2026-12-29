@@ -59,8 +59,8 @@ async function renderOpaque(svg, size, background, out) {
   console.log(`wrote ${out.replace(appRoot + "/", "")} (${size}x${size}, ${check.channels}ch)`);
 }
 
-const BRAND_INK = "#5a3d9a";
-const SPLASH_BG = "#191623";
+const BRAND_INK = "#3339e0";
+const SPLASH_BG = "#101014";
 
 await renderOpaque(iconSvg, 180, BRAND_INK, resolve(here, "icon-preview.png"));
 

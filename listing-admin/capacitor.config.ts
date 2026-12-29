@@ -32,7 +32,7 @@ const config: CapacitorConfig = {
       // the app stuck on the launch screen.
       launchAutoHide: true,
       launchShowDuration: 3000,
-      backgroundColor: "#191623",
+      backgroundColor: "#101014",
       showSpinner: false,
     },
     StatusBar: {
