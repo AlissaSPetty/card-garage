@@ -46,6 +46,14 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 
 ---
 
+## collector-redesign
+- Status: in-progress
+- Owner: card-garage lead (this session), ICs: ic-specialist, ic-generalist
+- Updated: 2026-12-29T05:48Z
+- Task: Build the approved redesign (docs/design/collector-redesign/) across listing-admin and correct the plan facts in Settings. Branch `impeccable-redesign`. Client only, no migration. Operator approved push to main and a TestFlight upload.
+- Next: Foundation (fonts, tokens, six colours, shared kit, header + bottom nav), then sections A to G in parallel, integrate, review, land, upload.
+- Blocker: none
+
 ## admin-panel-rebuild
 - Status: in-progress
 - Owner: operator session, built directly (mode b)
