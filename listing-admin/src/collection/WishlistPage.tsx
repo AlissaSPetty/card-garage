@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
+import { EBAY_DISCLOSURE } from "../ebayDisclosure";
 import { supabase } from "../supabaseClient";
 import { useActiveCollection } from "../activeCollection";
 import { useAddCard } from "../addCard";
@@ -155,6 +156,7 @@ export default function WishlistPage({ session }: { session: Session }) {
         <Missing userId={userId} />
       ) : (
         <>
+          {cheapest.size > 0 && <p className="cx-sub">{EBAY_DISCLOSURE}</p>}
           <ul className="co-wishes">
             {wishes.map((w) => (
               <WishRow
@@ -170,10 +172,7 @@ export default function WishlistPage({ session }: { session: Session }) {
             ))}
           </ul>
           {cheapest.size > 0 && (
-            <p className="co-foot">
-              An asking price is what one seller wants, not a sale. eBay links are sponsored, so we may earn a
-              commission.
-            </p>
+            <p className="co-foot">An asking price is what one seller wants, not a sale.</p>
           )}
         </>
       )}

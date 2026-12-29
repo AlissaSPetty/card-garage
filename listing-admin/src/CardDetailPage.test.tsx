@@ -501,7 +501,7 @@ describe("CardDetailPage: on eBay now", () => {
     await ready("Charizard on eBay");
     expect(await screen.findByText("Charizard listing 1")).toBeInTheDocument();
     expect(screen.getByText(/^Asking prices/)).toBeInTheDocument();
-    expect(screen.getByText(/Sponsored links/)).toBeInTheDocument();
+    expect(screen.getByText(/As an eBay Partner/)).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "View on eBay: Charizard listing 1" });
     expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow sponsored");
     expect(screen.getByRole("button", { name: /mark/i })).toBeInTheDocument();

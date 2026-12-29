@@ -8,6 +8,7 @@ import { stripTrailingCardNumber } from "./catalogTile";
 import { netTodayCents } from "./collection/collectionMetrics";
 import { dealNeedsVerification } from "./DealCard";
 import DowngradeCountdownBanner from "./DowngradeCountdownBanner";
+import { EBAY_DISCLOSURE } from "./ebayDisclosure";
 import { inPriceDiscoveryWindow, priceDiscoveryPhase } from "./priceDiscovery";
 import { CardFan, ProductTile, tilePrice } from "./ProductTile";
 import { setPath } from "./setPath";
@@ -278,7 +279,7 @@ function DealsShelf() {
   );
   if (deals.length === 0) return null;
   return (
-    <Shelf title="Deals on eBay" sub="Sponsored links. We may earn a commission." seeAll={{ to: "/deals" }}>
+    <Shelf title="Deals on eBay" sub={EBAY_DISCLOSURE} seeAll={{ to: "/deals" }}>
       {deals.map((d) => (
         <DealTile key={`${d.pokemon_card_image_id}-${d.card_type}`} deal={d} />
       ))}

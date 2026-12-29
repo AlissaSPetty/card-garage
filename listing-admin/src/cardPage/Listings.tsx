@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { signInPath } from "../authRedirect";
+import { EBAY_DISCLOSURE } from "../ebayDisclosure";
 import MarkSoldControl from "../MarkSoldControl";
 import { timeAgo } from "../timeAgo";
 import { Btn, ErrorState, Hero, BackTrail, Note, Page, SectionHead, Segmented, SkeletonList } from "../ui";
@@ -57,11 +58,14 @@ export function OnEbayNow({ view, finish, all }: { view: CardView; finish: strin
         link={count > 2 || (count > 0 && mine.length === 0) ? { to: all, label: `See all ${count}` } : undefined}
       />
       {mine.length > 0 ? (
-        <ul className="cp-listings">
-          {mine.slice(0, 2).map((l) => (
-            <ListingRow key={l.href} view={view} listing={l} />
-          ))}
-        </ul>
+        <>
+          <p className="cx-sub">{EBAY_DISCLOSURE}</p>
+          <ul className="cp-listings">
+            {mine.slice(0, 2).map((l) => (
+              <ListingRow key={l.href} view={view} listing={l} />
+            ))}
+          </ul>
+        </>
       ) : listings.busy ? (
         <SkeletonList count={2} label="Checking eBay" />
       ) : listings.error ? null : !session && !listings.known ? (
@@ -125,7 +129,7 @@ export function ListingsView({
           sub={`Asking prices${checked(listings.checkedAt)}`}
         >
           {withSome.length > 1 && <Segmented label="Version" value={current} onChange={onTab} options={tabs} />}
-          <p className="cx-sub">Sponsored links. We may earn a commission.</p>
+          <p className="cx-sub">{EBAY_DISCLOSURE}</p>
         </Hero>
       }
     >

@@ -149,7 +149,7 @@ describe("HomePage", () => {
     ];
     show(session);
     const shelf = screen.getByRole("region", { name: "Deals on eBay" });
-    expect(within(shelf).getByText("Sponsored links. We may earn a commission.")).toBeInTheDocument();
+    expect(within(shelf).getByText("As an eBay Partner, we may be compensated if you make a purchase.")).toBeInTheDocument();
     const link = within(shelf).getByRole("link", { name: /Gengar ex/ });
     expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow sponsored");
     expect(within(shelf).getByText("$840 asking")).toBeInTheDocument();

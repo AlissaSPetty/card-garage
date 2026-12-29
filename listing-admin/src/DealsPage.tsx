@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import type { Theme } from "./theme";
 import DealCard from "./DealCard";
+import { EBAY_DISCLOSURE } from "./ebayDisclosure";
 import { DEFAULT_DEAL_FILTERS, useDealFinder, type DealSort } from "./useDealFinder";
 import { Btn, EmptyState, ErrorState, Hero, Page, SkeletonList, SortBar, type SortDir, type SortOption } from "./ui";
 import "./deals.css";
@@ -42,7 +43,7 @@ export default function DealsPage({ session }: Props) {
     <Page
       hero={
         <Hero title="Deals" sub="On eBay now, for at least 20% less than the card has been selling for.">
-          <p className="sd-sponsored">Sponsored links. We may earn a commission.</p>
+          <p className="sd-sponsored">{EBAY_DISCLOSURE}</p>
         </Hero>
       }
     >

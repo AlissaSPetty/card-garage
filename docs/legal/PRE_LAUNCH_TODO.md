@@ -132,6 +132,19 @@ Do not consider this feature launched until each is checked against production:
 
 ---
 
+## eBay Partner Network
+
+The app's disclosure (`listing-admin/src/ebayDisclosure.ts`) calls us an eBay Partner.
+
+- [ ] **Accepted into the program before the new disclosure deploys.** Until then it is not true.
+- [ ] **Campaign ID on eBay links.** They carry no tracking yet, so they earn nothing.
+- [ ] **Written approval for the iPhone app**, via https://partnernetwork.ebay.com/page/mobile-apps.
+      Keep tracking out of the app until eBay approves it.
+- [ ] **Terms of Service section 5** says we are not affiliated with eBay. Reword it once accepted
+      (`docs/legal/` and the copy in `listing-admin/public/legal/`).
+
+---
+
 ## Infrastructure
 
 - [ ] Register a production domain

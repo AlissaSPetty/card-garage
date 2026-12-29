@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { EBAY_DISCLOSURE } from "../ebayDisclosure";
 import { useAddCard } from "../addCard";
 import { publicAppOrigin } from "../nativePlatform";
 import { setPath } from "../setPath";
@@ -264,7 +265,7 @@ export function EbayButton({ listings, all }: { listings: Listing[]; all: string
           See {listings.length} on eBay {from}
         </Btn>
       )}
-      <p className="cx-sub">{one ? "Sponsored link" : "Sponsored links"}. We may earn a commission.</p>
+      <p className="cx-sub">{EBAY_DISCLOSURE}</p>
     </div>
   );
 }
