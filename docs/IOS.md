@@ -149,9 +149,9 @@ Claude Code runs it as the `deploy-testflight` skill.
   bundled app. Capacitor's native navigation policy is the backstop for anything missed.
 - **Safe areas / chrome.** `nativeShell.ts` sets `viewport-fit=cover` + a fixed scale (no
   input focus-zoom) and `html.cg-native`; the `Native iOS shell` block at the end of
-  `styles.css` pads the header, auth pages, drawer, FABs and toasts with
-  `env(safe-area-inset-*)` and disables document overscroll. Status-bar text follows the
-  theme. Edge-swipe back is enabled.
+  `styles.css` disables document overscroll. Safe areas come from `--cx-safe-*`,
+  `--cx-header-h` and `--cx-nav-h` in `ui/tokens.css`. Status-bar text follows the text
+  colour of the user's block colour (`primaryColor.ts`). Edge-swipe back is enabled.
 - **iPhone only** (`TARGETED_DEVICE_FAMILY = 1`); it runs on iPad in compatibility mode. To
   ship a native iPad build set it to `1,2` and supply iPad screenshots.
 
