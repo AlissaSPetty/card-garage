@@ -23,10 +23,12 @@ type ArtProps = {
   owned?: boolean;
   loading?: "lazy" | "eager";
   className?: string;
+  /** Drawn over the picture, clipped to its corners. */
+  overlay?: ReactNode;
 };
 
 /** Card art on its own: 63:88, real corner radius, full colour, no frame. */
-export function CardArt({ imageUrl, name, seed, owned, loading, className }: ArtProps) {
+export function CardArt({ imageUrl, name, seed, owned, loading, className, overlay }: ArtProps) {
   return (
     <span className={cx("cx-art", className)}>
       <CardImage
@@ -38,6 +40,7 @@ export function CardArt({ imageUrl, name, seed, owned, loading, className }: Art
         imgClassName="cx-art-img"
         wrapperClassName="cx-art-img"
       />
+      {overlay}
       {owned && <OwnedCheck />}
     </span>
   );

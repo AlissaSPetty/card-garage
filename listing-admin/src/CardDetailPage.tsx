@@ -29,6 +29,7 @@ import {
   EbayButton,
   FoundOrWant,
   GRADED,
+  isFoil,
   HeroFrame,
   HeroIcons,
   HeroStepper,
@@ -137,6 +138,7 @@ function Main({
   const [picked, setPicked] = useState<Grade | null>(null);
   const [trustOpen, setTrustOpen] = useState(false);
   const [alertOpen, setAlertOpen] = useState(false);
+  const [sweep, setSweep] = useState(0);
 
   const locked = tierReady && !gradedAllowed;
   const hasGraded = !sealed && (locked || graded.length > 0 || ownedGraded.length > 0);
@@ -172,7 +174,12 @@ function Main({
           : "Average eBay sale"
         : "We’ll show one as soon as there is one";
 
-  const art = <CardArtBlock view={view} grade={gradedAllowed ? grade : null} icons={phone} />;
+  const pickVersion = (v: string) => {
+    onVersion(v);
+    if (isFoil(v)) setSweep((n) => n + 1);
+  };
+
+  const art = <CardArtBlock view={view} grade={gradedAllowed ? grade : null} icons={phone} foil={!sealed && isFoil(tab)} sweep={sweep} />;
   const ebay = <EbayButton listings={listings} all={allEbay} />;
   const soldLine = <SoldLine sold={sold} loading={view.soldLoading} onWhy={() => setTrustOpen(true)} />;
   const unlockTo = session ? undefined : signInPath(`/card/${card.id}`);
@@ -187,7 +194,7 @@ function Main({
           </div>
         )
       }>
-      <VersionTabs options={tabs} value={tab} onChange={onVersion} />
+      <VersionTabs options={tabs} value={tab} onChange={pickVersion} />
       {onGraded ? (
         locked ? (
           <div className="cp-big">

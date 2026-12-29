@@ -308,6 +308,18 @@ describe("CardDetailPage: prices", () => {
     expect(screen.getByText("Not checked yet")).toBeInTheDocument();
   });
 
+  it("shines only on a foil version, and sweeps only when one is picked", async () => {
+    given({ card: TWO_VERSIONS });
+    const { container } = renderPage();
+    await ready();
+    const versions = within(screen.getByRole("group", { name: "Version" }));
+    expect(container.querySelector(".cx-foil")).toBeNull();
+    fireEvent.click(versions.getByText("Holo"));
+    expect(container.querySelector(".cx-foil-sweep")).not.toBeNull();
+    fireEvent.click(versions.getByText("Normal"));
+    expect(container.querySelector(".cx-foil")).toBeNull();
+  });
+
   it("says no sales yet when we looked and found none", async () => {
     given({
       soldComps: [{ ...MOCK_SOLD_COMPS[0], average_price_cents: null, sample_size: 0, last_checked_at: "2024-01-01T00:00:00Z" }],

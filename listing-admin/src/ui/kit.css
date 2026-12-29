@@ -574,6 +574,44 @@ div.cx-art-img { display: grid; aspect-ratio: auto; border-radius: 0; }
 .cx-artview { display: block; width: min(248px, 64vw); margin: 10px auto 0; }
 .cx-artview--tap { cursor: zoom-in; }
 .cx-artview:focus-visible { outline-offset: 5px; border-radius: 12px; }
+
+/* Foil: a band of light when a holo version is picked, and a shine under the mouse. */
+.cx-foil { position: absolute; inset: 0; pointer-events: none; }
+.cx-foil > span { position: absolute; inset: -50%; }
+.cx-foil-rainbow,
+.cx-foil-glare { opacity: 0; transition: opacity 250ms ease-out; }
+.cx-foil-rainbow {
+  background: repeating-linear-gradient(
+    115deg,
+    #ff6f91 0%, #ffd66b 6%, #8dff9a 12%, #6fd9ff 18%, #b28cff 24%, #ff6f91 30%
+  );
+  mix-blend-mode: soft-light;
+}
+.cx-foil-glare {
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.18) 45%, transparent 70%);
+  mix-blend-mode: soft-light;
+}
+.cx-foil-sweep {
+  background: linear-gradient(
+    115deg,
+    transparent 38%, rgba(141, 216, 255, 0.35) 44%, rgba(255, 255, 255, 0.8) 50%, rgba(255, 176, 224, 0.35) 56%, transparent 62%
+  );
+  translate: -100% 0;
+}
+@media (hover: hover) {
+  .cx-artview:hover .cx-foil-rainbow { opacity: 0.75; }
+  .cx-artview:hover .cx-foil-glare { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* The rainbow slides against the mouse, the glare sits under it. */
+  .cx-foil-rainbow { translate: calc(var(--foil-x, 0) * -0.4%) calc(var(--foil-y, 0) * -0.4%); }
+  .cx-foil-glare { translate: calc(var(--foil-x, 0) * 0.5%) calc(var(--foil-y, 0) * 0.5%); }
+  .cx-foil-sweep { animation: cx-foil-sweep 900ms ease-in-out; }
+}
+@keyframes cx-foil-sweep {
+  from { translate: -60% 0; }
+  to { translate: 60% 0; }
+}
 .cx-full {
   position: fixed;
   z-index: 320;

@@ -23,6 +23,9 @@ import type { CardView, Listing } from "./cardView";
 import { price, type SoldView } from "./model";
 
 export const GRADED = "Graded";
+
+/** The versions printed on foil, so their picture shines. */
+export const isFoil = (version: string) => version === "Holo" || version === "Reverse Holo";
 export type Grade = { company: string; grade: string };
 
 export function useWishlist(view: CardView) {
@@ -87,13 +90,18 @@ export function CardArtBlock({
   view,
   grade = null,
   icons = false,
+  foil = false,
+  sweep,
 }: {
   view: CardView;
   grade?: Grade | null;
   icons?: boolean;
+  foil?: boolean;
+  /** See ArtViewer. */
+  sweep?: number;
 }) {
   const { card, sealed, name } = view;
-  const art = <ArtViewer imageUrl={card.image_url} name={name} seed={card.id} box={sealed} />;
+  const art = <ArtViewer imageUrl={card.image_url} name={name} seed={card.id} box={sealed} foil={foil} sweep={sweep} />;
   return (
     <div className={cx("cp-art", sealed && "cp-art--box")}>
       {grade ? (

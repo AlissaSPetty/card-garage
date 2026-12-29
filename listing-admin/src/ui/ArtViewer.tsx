@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { BoxArt, CardArt } from "./Tiles";
 import { IconClose } from "./icons";
@@ -15,6 +15,8 @@ export function ArtViewer({
   seed,
   owned,
   box = false,
+  foil = false,
+  sweep = 0,
 }: {
   imageUrl?: string | null;
   /** A larger file for full screen. Defaults to `imageUrl`. */
@@ -24,10 +26,18 @@ export function ArtViewer({
   owned?: boolean;
   /** Box or pack: square, on white. */
   box?: boolean;
+  /** A holo version: the card shines under the mouse. */
+  foil?: boolean;
+  /** Raise it to run one band of light across a foil card. */
+  sweep?: number;
 }) {
   const [open, setOpen] = useState(false);
   const art = { imageUrl, name, seed, owned, loading: "eager" as const };
-  const picture = box ? <BoxArt {...art} square /> : <CardArt {...art} />;
+  const picture = box ? (
+    <BoxArt {...art} square />
+  ) : (
+    <CardArt {...art} overlay={foil && imageUrl ? <Foil sweep={sweep} /> : undefined} />
+  );
   if (!imageUrl) return <div className="cx-artview">{picture}</div>;
   return (
     <>
@@ -37,6 +47,7 @@ export function ArtViewer({
         aria-label={`See ${name} full screen`}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
+        onPointerMove={foil ? followPointer : undefined}
       >
         {picture}
       </button>
@@ -46,6 +57,27 @@ export function ArtViewer({
           document.body,
         )}
     </>
+  );
+}
+
+/** Where the mouse is on the card, as -50 to 50 from its middle. Set on the element: no re-render per move. */
+function followPointer(e: PointerEvent<HTMLElement>) {
+  if (e.pointerType === "touch") return;
+  const el = e.currentTarget;
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  el.style.setProperty("--foil-x", String(((e.clientX - r.left) / r.width) * 100 - 50));
+  el.style.setProperty("--foil-y", String(((e.clientY - r.top) / r.height) * 100 - 50));
+}
+
+function Foil({ sweep }: { sweep: number }) {
+  return (
+    <span className="cx-foil" aria-hidden="true">
+      <span className="cx-foil-rainbow" />
+      <span className="cx-foil-glare" />
+      {/* A new key starts the animation again. */}
+      {sweep > 0 && <span key={sweep} className="cx-foil-sweep" />}
+    </span>
   );
 }
 
