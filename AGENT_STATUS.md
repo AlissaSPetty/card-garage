@@ -47,11 +47,11 @@ TEMPLATE — copy this block for a new workstream, then fill it in:
 ---
 
 ## collector-redesign
-- Status: in-progress
-- Owner: card-garage lead (this session), ICs: ic-specialist, ic-generalist
-- Updated: 2026-12-29T05:48Z
-- Task: Build the approved redesign (docs/design/collector-redesign/) across listing-admin and correct the plan facts in Settings. Branch `impeccable-redesign`. Client only, no migration. Operator approved push to main and a TestFlight upload.
-- Next: Foundation (fonts, tokens, six colours, shared kit, header + bottom nav), then sections A to G in parallel, integrate, review, land, upload.
+- Status: done
+- Owner: card-garage lead, ICs: ic-specialist, ic-generalist
+- Updated: 2026-12-29T06:57Z
+- Task: Approved redesign (docs/design/collector-redesign/) built across listing-admin, plan facts in Settings corrected, reviewed by two independent reviewers and fixed. Client only, no migration. Web 0.3.0, iOS 1.1.
+- Next: Operator tests the TestFlight build.
 - Blocker: none
 
 ## admin-panel-rebuild
