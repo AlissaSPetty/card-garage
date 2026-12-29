@@ -39,15 +39,3 @@
 .hs-start p { margin: 0; }
 .hs-start .cx-btn { margin: 0; }
 .hs-save { color: var(--cx-up); font-weight: 500; }
-
-.hs-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  margin-top: 40px;
-  color: var(--cx-muted);
-  font-size: 0.875rem;
-}
-.hs-foot .cx-link { display: inline-flex; align-items: center; min-height: 44px; }

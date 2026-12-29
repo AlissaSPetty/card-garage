@@ -13,6 +13,7 @@
  * Pure presentational (no Supabase/session/Realtime imports) — safe for
  * CardPricingPanel and the public SEO pages that share it.
  */
+import { PRICE_METHODOLOGY_URL } from "./settings/legal";
 import { AnchoredPopover, useAnchoredPopover } from "./ui/AnchoredPopover";
 import {
   ANY_CONDITION_TITLE,
@@ -40,7 +41,7 @@ const BARS_FOR_TIER: Record<SoldTrustAssessment["tier"], number> = {
  * satellite, which is where the explainer page lives), relative when this
  * component is rendered by public-pages itself (no env var set, same origin).
  */
-export const PRICE_METHODOLOGY_URL = `${import.meta.env.VITE_PUBLIC_SITE_URL ?? ""}/how-we-calculate-prices`;
+export { PRICE_METHODOLOGY_URL };
 
 function MeterGlyph({
   assessment,

@@ -42,8 +42,9 @@ test passes.
 
 ## Legal documents
 
-- [ ] Form a legal entity (LLC or corp) and obtain an EIN
-- [ ] Fill in `[COMPANY NAME]` in `TERMS_OF_SERVICE.md` and `PRIVACY_POLICY.md` — *audit 2026-08-30: all placeholders still present (`[COMPANY NAME]` ×11 across both docs); ready to fill in one pass once entity details exist*
+- [x] Form a legal entity: **Pettyfolk LLC**, registered (confirmed by the operator 2026-12-29)
+- [ ] Confirm the EIN has been obtained
+- [x] Fill in `[COMPANY NAME]` in `TERMS_OF_SERVICE.md` and `PRIVACY_POLICY.md` (both say Pettyfolk LLC)
 - [ ] Fill in `[CONTACT EMAIL]` in both documents
 - [ ] Fill in `[MAILING ADDRESS]` in both documents
 - [ ] Fill in `[STATE]` (governing law) in `TERMS_OF_SERVICE.md`

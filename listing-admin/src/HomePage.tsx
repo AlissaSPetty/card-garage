@@ -12,7 +12,6 @@ import { EBAY_DISCLOSURE } from "./ebayDisclosure";
 import { inPriceDiscoveryWindow, priceDiscoveryPhase } from "./priceDiscovery";
 import { CardFan, ProductTile, tilePrice } from "./ProductTile";
 import { setPath } from "./setPath";
-import { PRICE_METHODOLOGY_URL } from "./SoldTrustMeter";
 import { supabase } from "./supabaseClient";
 import TopItems from "./TopItems";
 import {
@@ -69,7 +68,6 @@ function SignedOutHome() {
       }
     >
       <MoversShelf title="On the move" sub="Biggest price changes since the last update" ranked={false} />
-      <Footer />
     </Page>
   );
 }
@@ -133,7 +131,6 @@ function NewAccountHome({ userId }: { userId: string }) {
         </section>
       )}
       <MoversShelf />
-      <Footer />
     </Page>
   );
 }
@@ -147,7 +144,6 @@ function CollectorHome({ userId }: { userId: string }) {
       <MoversShelf />
       <BoxesShelf cardSet={newest.data ?? null} />
       <DealsShelf />
-      <Footer />
     </Page>
   );
 }
@@ -321,7 +317,7 @@ function ShelfSkeleton() {
   ));
 }
 
-/* ── Loading, broken, footer ─────────────────────────────────────────────── */
+/* ── Loading, broken ─────────────────────────────────────────────── */
 
 function HeroSkeleton() {
   return (
@@ -363,16 +359,5 @@ function BrokenHome({ onRetry }: { onRetry: () => void }) {
     >
       <StillStuck />
     </Page>
-  );
-}
-
-function Footer() {
-  return (
-    <footer className="hs-foot">
-      <a href={PRICE_METHODOLOGY_URL} target="_blank" rel="noopener noreferrer" className="cx-link">
-        How we work out prices
-      </a>
-      <span>v{__APP_VERSION__}</span>
-    </footer>
   );
 }

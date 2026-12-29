@@ -1,0 +1,46 @@
+/* The site footer. Prefix sf-. */
+/* Pages fill the screen above it, so it never jumps up while one loads. */
+.sf-page { min-height: calc(100dvh - var(--cx-header-h, 72px)); }
+/* The footer clears the phone's bottom nav, so pages no longer have to. */
+.sf-page .cx-page,
+.sf-page .app-shell { padding-bottom: 48px; }
+
+.sf {
+  padding: 32px 0 calc(var(--cx-nav-h) + 24px);
+  border-top: 1px solid var(--cx-line);
+  background: var(--cx-bg);
+  color: var(--cx-ink);
+  font: 500 0.9375rem/1.45 var(--font-body);
+}
+.sf-in {
+  max-width: calc(var(--cx-max) + 2 * var(--cx-gutter));
+  margin-inline: auto;
+  padding-inline: var(--cx-gutter);
+}
+.sf-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; margin-bottom: 28px; }
+/* The slab face and full-strength ink say "heading"; the links under it are quieter. */
+.sf h2 { margin: 0 0 6px; color: var(--cx-ink); font: 700 1.25rem/1.25 var(--font-display); letter-spacing: -0.01em; }
+.sf ul { margin: 0; padding: 0; list-style: none; }
+.sf a,
+.sf button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cx-muted);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+@media (hover: hover) { .sf :is(a, button):hover { color: var(--cx-ink); text-decoration: underline; text-underline-offset: 4px; } }
+.sf-small { color: var(--cx-muted); font-size: 0.875rem; }
+.sf-small p { max-width: 70ch; margin: 0 0 10px; }
+.sf-small .sf-copy { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; max-width: none; margin: 0; }
+@media (min-width: 900px) {
+  .sf-groups { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sf a,
+  .sf button { min-height: 34px; }
+}

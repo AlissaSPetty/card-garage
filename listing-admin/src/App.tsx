@@ -15,6 +15,7 @@ import { supabase } from "./supabaseClient";
 import { useIsOperator } from "./useIsOperator";
 import AuthPage from "./AuthPage";
 import { AddCardProvider } from "./addCard";
+import SiteFooter from "./SiteFooter";
 import SiteHeader from "./SiteHeader";
 import FeedbackDialog from "./FeedbackDialog";
 import PageLoading from "./PageLoading";
@@ -56,6 +57,18 @@ function FeedbackGate({ session }: { session: Session | null }) {
   }
   // Keyed by page, so Back closes the sheet.
   return <FeedbackDialog key={location.pathname} session={session} />;
+}
+
+/** The page with the site footer under it. Same rule as HeaderGate: not on the auth surfaces. */
+function FooterGate({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  const bare = location.pathname === "/auth" || location.pathname === "/reset-password";
+  return (
+    <>
+      <div className={bare ? undefined : "sf-page"}>{children}</div>
+      {!bare && <SiteFooter />}
+    </>
+  );
 }
 
 const HomePage = lazy(() => import("./HomePage"));
@@ -190,6 +203,7 @@ export default function App() {
       />
       <FeedbackGate session={session} />
       <ColorWelcome session={session} />
+      <FooterGate>
       <Suspense fallback={<PageLoading />}>
         <Routes>
         {/* Public: signed-out visitors get their own version. */}
@@ -353,6 +367,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
+      </FooterGate>
     </AddCardProvider>
   );
 }

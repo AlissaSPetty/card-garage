@@ -207,6 +207,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Agent Issue Resolver (auto-fix labeled issues) | `.github/workflows/agent-issue-resolver.yml`, `.github/agent-resolver-prompt.md`, `.claude/agents/ci-*.md` |
 | Auth / sign-up / public browsing | `listing-admin/src/App.tsx`, `AuthPage.tsx`, `authRedirect.ts`, `authErrors.ts` |
 | Site header + phone bottom nav | `listing-admin/src/SiteHeader.tsx`, `SearchCombobox.tsx`, `header.css` |
+| Site footer | `listing-admin/src/SiteFooter.tsx`, `footer.css` |
 | Shared UI kit, tokens, user colour | `docs/design/collector-redesign/KIT.md`, `listing-admin/src/ui/` (import from `./ui`), `primaryColor.ts` |
 | Settings page (`/settings`) | `listing-admin/src/SettingsPage.tsx` |
 | Billing / subscription | Plan & billing section of `SettingsPage.tsx` (`/billing` route removed) |
