@@ -8,6 +8,7 @@ import { stripTrailingCardNumber } from "./catalogTile";
 import { netTodayCents } from "./collection/collectionMetrics";
 import { dealNeedsVerification } from "./DealCard";
 import DowngradeCountdownBanner from "./DowngradeCountdownBanner";
+import { EBAY_LINK_REL, ebayAffiliateUrl } from "./ebayAffiliate";
 import { EBAY_DISCLOSURE } from "./ebayDisclosure";
 import { inPriceDiscoveryWindow, priceDiscoveryPhase } from "./priceDiscovery";
 import { CardFan, ProductTile, tilePrice } from "./ProductTile";
@@ -293,9 +294,9 @@ function DealTile({ deal }: { deal: DealRow }) {
       <div className="cx-tile-text">
         <a
           className="cx-tile-link"
-          href={deal.bin_listing_url}
+          href={ebayAffiliateUrl(deal.bin_listing_url, "home")}
           target="_blank"
-          rel="noopener noreferrer nofollow sponsored"
+          rel={EBAY_LINK_REL}
         >
           {stripTrailingCardNumber(deal.name, deal.card_number)}
           <span className="cx-sr"> on eBay, opens in a new tab</span>

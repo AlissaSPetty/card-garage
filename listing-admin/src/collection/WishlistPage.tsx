@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
+import { EBAY_LINK_REL, ebayAffiliateUrl } from "../ebayAffiliate";
 import { EBAY_DISCLOSURE } from "../ebayDisclosure";
 import { supabase } from "../supabaseClient";
 import { useActiveCollection } from "../activeCollection";
@@ -232,9 +233,9 @@ function WishRow({
         {listing && (
           <a
             className="cx-link co-wish-link"
-            href={listing.listingUrl}
+            href={ebayAffiliateUrl(listing.listingUrl, "wishlist")}
             target="_blank"
-            rel="noopener noreferrer nofollow sponsored"
+            rel={EBAY_LINK_REL}
           >
             On eBay for {tilePrice(listing.priceCents)}, asking price
           </a>

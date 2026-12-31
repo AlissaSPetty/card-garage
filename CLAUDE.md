@@ -257,6 +257,7 @@ One line per area. Full details, history and gotchas live in `docs/where-to-star
 | Collaborative binders | `listing-admin/src/BinderSettingsPage.tsx`, `binders/`, migrations `20261033000000`–`20261040000000`, `20261117000000` |
 | Price alerts | `listing-admin/src/AlertsPage.tsx`, `alerts/`, `useAlerts.ts`, `supabase/functions/alert-dispatcher/` |
 | Deal finder (`/deals`) | `listing-admin/src/DealsPage.tsx`, `useDealFinder.ts`, migration `20261105000000_deal_finder_launch_week.sql` |
+| eBay affiliate links (campaign ID) | `listing-admin/src/ebayAffiliate.ts`, `ebayDisclosure.ts` |
 | Deal listing identity | `_shared/listing/deal_listing_identity.ts`, migration `20261108000000_deal_listing_identity.sql` |
 | Sold/observed listing identity | `_shared/listing/browse_identity_estimate.ts`, `browse_item_qty.ts`, migration `20261110000000_sold_listing_identity.sql`, `listing-pipeline/cli/backfill-observed-identity.ts` |
 | Sealed unit identity (case / display / set-of-N) | `_shared/listing/sealed_unit_class.ts`, `deal_listing_identity.ts`, migrations `20261111000000_sealed_unit_identity_schema.sql` + `20261112000000_sealed_unit_identity_cleanup.sql` |

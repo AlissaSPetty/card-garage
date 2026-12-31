@@ -21,6 +21,20 @@ records kept for the paper trail their migrations cite).
 
 ---
 
+## eBay affiliate links (2026-12-31)
+
+**Landed:** 2026-12-31. Web only.
+
+**What it does (user's view).** Nothing looks different. eBay listing links on Home, Deals, card pages, listings and the wishlist carry our eBay Partner Network campaign, plus a Sub ID for the page (`home`, `deals`, `card`, `listings`, `wishlist`). Terms section 5 and Privacy Policy section 8 say so.
+
+**Surfaces.** `ebayAffiliate.ts`, `docs/legal/TERMS_OF_SERVICE.md`. The iPhone app has no tracking until eBay approves it. "See sold on eBay" searches have none either.
+
+**Verified.** Type check and unit tests.
+
+**Not verified.** A click appearing in eBay's reports.
+
+---
+
 ## Site footer and eBay disclosure (2026-12-29)
 
 **Landed:** 2026-12-29, web 0.4.0 and iOS 1.2. Frontend only.

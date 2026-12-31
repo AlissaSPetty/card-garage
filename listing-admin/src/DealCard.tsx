@@ -2,6 +2,7 @@ import { isSingleCard } from "./catalogKind";
 import { Link } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { fmtCents, formatRelativeAgo } from "./priceFormat";
+import { EBAY_LINK_REL, ebayAffiliateUrl } from "./ebayAffiliate";
 import MarkSoldControl from "./MarkSoldControl";
 import { stripTrailingCardNumber } from "./catalogTile";
 import { resolveDealAnchors } from "./dealAnchors";
@@ -85,7 +86,7 @@ export default function DealCard({
         <p className="sd-deal-meta">{deal.bin_condition ?? "Condition not listed"}</p>
         <p className="sd-deal-meta">Listing seen {formatRelativeAgo(deal.bin_updated_at)}</p>
         <div className="sd-deal-actions">
-          <Btn size="sm" href={deal.bin_listing_url} target="_blank" rel="noopener noreferrer nofollow sponsored">
+          <Btn size="sm" href={ebayAffiliateUrl(deal.bin_listing_url, "deals")} target="_blank" rel={EBAY_LINK_REL}>
             View on eBay
           </Btn>
           <MarkSoldControl

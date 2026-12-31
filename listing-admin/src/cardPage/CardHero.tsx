@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { EBAY_LINK_REL, ebayAffiliateUrl } from "../ebayAffiliate";
 import { EBAY_DISCLOSURE } from "../ebayDisclosure";
 import { useAddCard } from "../addCard";
 import { publicAppOrigin } from "../nativePlatform";
@@ -257,7 +258,7 @@ export function EbayButton({ listings, all }: { listings: Listing[]; all: string
   return (
     <div className="cp-ebay">
       {one ? (
-        <Btn href={listings[0].href} target="_blank" rel="noopener noreferrer nofollow sponsored">
+        <Btn href={ebayAffiliateUrl(listings[0].href, "card")} target="_blank" rel={EBAY_LINK_REL}>
           See it on eBay {from}
         </Btn>
       ) : (

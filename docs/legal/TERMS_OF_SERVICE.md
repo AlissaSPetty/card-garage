@@ -1,7 +1,7 @@
 # Terms of Service
 
 **Effective date:** June 23, 2026  
-**Last updated:** June 23, 2026
+**Last updated:** December 31, 2026
 
 These Terms of Service ("Terms") govern your access to and use of the platform operated by **Pettyfolk LLC** ("we," "us," or "our"), including the card pricing dashboard, collection tracker, and all related services (collectively, the "Service"). By creating an account or using the Service, you agree to these Terms. If you do not agree, do not use the Service.
 
@@ -65,7 +65,9 @@ The Service aggregates pricing data from third-party sources including TCGplayer
 
 **We make no warranties about the accuracy, completeness, or timeliness of any pricing data.** Prices displayed are historical averages and estimates — they are not offers to buy or sell, and should not be the sole basis for any financial decision. Market conditions change rapidly; always verify pricing independently before transacting.
 
-We are not affiliated with, endorsed by, or sponsored by TCGplayer, eBay, or The Pokémon Company.
+We take part in the eBay Partner Network. As an eBay Partner, we may be compensated if you make a purchase after following a link from the Service to eBay. eBay does not endorse the Service.
+
+We are not affiliated with, endorsed by, or sponsored by TCGplayer or The Pokémon Company.
 
 ---
 

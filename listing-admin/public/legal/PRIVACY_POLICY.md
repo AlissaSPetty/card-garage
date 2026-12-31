@@ -1,7 +1,7 @@
 # Privacy Policy
 
 **Effective date:** June 23, 2026  
-**Last updated:** June 23, 2026
+**Last updated:** December 31, 2026
 
 This Privacy Policy describes how **Pettyfolk LLC** ("we," "us," or "our") collects, uses, and shares information when you use our card pricing and collection platform (the "Service"). It also describes your rights under applicable privacy laws, including the EU/UK General Data Protection Regulation (GDPR) and the California Consumer Privacy Act (CCPA).
 
@@ -186,7 +186,13 @@ The Service uses the following types of storage:
 | Authentication session cookie | Keeps you signed in (essential; cannot be disabled) |
 | IndexedDB (browser storage) | Caches catalog data locally for performance (essential) |
 
-We do not currently use third-party advertising cookies or cross-site tracking. If this changes, we will update this policy and obtain consent where required.
+We do not place third-party advertising cookies on the Service. If this changes, we will update this policy and obtain consent where required.
+
+### Links to eBay
+
+We take part in the eBay Partner Network, so we may be compensated if you make a purchase after following a link from our website to eBay. Those links include a code that identifies us and the page of our website you clicked from. They do not include your name, email address, or account details. Your browser may also tell eBay the address of our website.
+
+Once you follow a link, eBay may use cookies or similar technologies to recognize that you came from us and to record purchases. eBay's use of that information is covered by [eBay's Privacy Notice](https://www.ebay.com/help/policies/member-behaviour-policies/user-privacy-notice-privacy-policy?id=4260). Links in our iPhone app do not currently include this code.
 
 ---
 

@@ -503,7 +503,8 @@ describe("CardDetailPage: on eBay now", () => {
     expect(screen.getByText(/^Asking prices/)).toBeInTheDocument();
     expect(screen.getByText(/As an eBay Partner/)).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "View on eBay: Charizard listing 1" });
-    expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow sponsored");
+    expect(link).toHaveAttribute("rel", "noopener nofollow sponsored");
+    expect(link).toHaveAttribute("href", expect.stringContaining("campid=5339297039&toolid=10001&customid=listings"));
     expect(screen.getByRole("button", { name: /mark/i })).toBeInTheDocument();
   });
 });

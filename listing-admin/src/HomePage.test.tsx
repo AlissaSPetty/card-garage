@@ -151,7 +151,8 @@ describe("HomePage", () => {
     const shelf = screen.getByRole("region", { name: "Deals on eBay" });
     expect(within(shelf).getByText("As an eBay Partner, we may be compensated if you make a purchase.")).toBeInTheDocument();
     const link = within(shelf).getByRole("link", { name: /Gengar ex/ });
-    expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow sponsored");
+    expect(link).toHaveAttribute("rel", "noopener nofollow sponsored");
+    expect(link).toHaveAttribute("href", expect.stringContaining("campid=5339297039&toolid=10001&customid=home"));
     expect(within(shelf).getByText("$840 asking")).toBeInTheDocument();
     expect(within(shelf).queryByText("Old")).toBeNull();
     expect(within(shelf).queryByText("Odd")).toBeNull();

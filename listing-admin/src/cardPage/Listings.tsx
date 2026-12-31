@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { signInPath } from "../authRedirect";
+import { EBAY_LINK_REL, ebayAffiliateUrl, type EbayLinkPlace } from "../ebayAffiliate";
 import { EBAY_DISCLOSURE } from "../ebayDisclosure";
 import MarkSoldControl from "../MarkSoldControl";
 import { timeAgo } from "../timeAgo";
@@ -8,7 +9,7 @@ import type { CardView, Listing } from "./cardView";
 import { listingCompare, price } from "./model";
 import { setPath } from "../setPath";
 
-export function ListingRow({ view, listing }: { view: CardView; listing: Listing }) {
+export function ListingRow({ view, listing, place }: { view: CardView; listing: Listing; place: EbayLinkPlace }) {
   const v = view.views[listing.finish];
   return (
     <li className="cp-listing">
@@ -23,9 +24,9 @@ export function ListingRow({ view, listing }: { view: CardView; listing: Listing
       <div className="cp-listing-do">
         <Btn
           size="sm"
-          href={listing.href}
+          href={ebayAffiliateUrl(listing.href, place)}
           target="_blank"
-          rel="noopener noreferrer nofollow sponsored"
+          rel={EBAY_LINK_REL}
           aria-label={`View on eBay: ${listing.title}`}
         >
           View on eBay
@@ -62,7 +63,7 @@ export function OnEbayNow({ view, finish, all }: { view: CardView; finish: strin
           <p className="cx-sub">{EBAY_DISCLOSURE}</p>
           <ul className="cp-listings">
             {mine.slice(0, 2).map((l) => (
-              <ListingRow key={l.href} view={view} listing={l} />
+              <ListingRow key={l.href} view={view} listing={l} place="card" />
             ))}
           </ul>
         </>
@@ -137,7 +138,7 @@ export function ListingsView({
         <>
           <ul className="cp-listings cp-listings--all">
             {shown.map((l) => (
-              <ListingRow key={`${l.finish} ${l.href}`} view={view} listing={l} />
+              <ListingRow key={`${l.finish} ${l.href}`} view={view} listing={l} place="listings" />
             ))}
           </ul>
           <Note>

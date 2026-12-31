@@ -203,9 +203,9 @@ swipe-back, and focusing a search field (no zoom).
   - Diagnostics → Other Diagnostic Data (the optional "Send feedback" diagnostics: user agent,
     viewport, language, timezone, build — sent only when the user submits feedback).
   - Search queries that return zero results are logged **without** a user id (not linked).
-  No analytics or advertising SDKs are bundled. eBay links are affiliate links opened in the
-  browser; no user data is passed to eBay by the app — confirm against the EPN terms when the
-  affiliate program is live.
+  No analytics or advertising SDKs are bundled. eBay links open in the browser
+  with no affiliate tracking in the app (`listing-admin/src/ebayAffiliate.ts`) until eBay approves
+  the app in writing; no user data is passed to eBay by the app.
 - **Session persistence** — Supabase keeps the session in WKWebView `localStorage`, which iOS
   may evict under storage pressure (user would be signed out). Follow-up if it shows up:
   a `@capacitor/preferences`-backed `auth.storage` adapter.
